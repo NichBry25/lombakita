@@ -79,12 +79,43 @@ export const seedManualPaymentLane = async (
   // One payment per registration, each carrying its own deadline snapshot and its own copy of the
   // account details, never a reference to the institution's live row, so an organiser changing
   // banks cannot repoint a payer who is mid-transfer.
-  type PaySeed = { id: string; reg: string; payer: string; dueAt: Date };
+  type PaySeed = { id: string; reg: string; payer: string; dueAt: Date; amount: number };
   const payments: PaySeed[] = [
-    { id: "seed-pay-a", reg: "seed-reg-a-paid", payer: "seed-user-cand-a", dueAt: d(2) },
-    { id: "seed-pay-b", reg: "seed-reg-b-paid", payer: "seed-user-cand-b", dueAt: d(2) },
-    { id: "seed-pay-c", reg: "seed-reg-c-paid", payer: "seed-user-cand-c", dueAt: d(2) },
-    { id: "seed-pay-d-settled", reg: "seed-reg-d-paid", payer: "seed-user-cand-d", dueAt: d(2) },
+    {
+      id: "seed-pay-a",
+      reg: "seed-reg-a-paid",
+      payer: "seed-user-cand-a",
+      dueAt: d(2),
+      amount: 150000,
+    },
+    {
+      id: "seed-pay-b",
+      reg: "seed-reg-b-paid",
+      payer: "seed-user-cand-b",
+      dueAt: d(2),
+      amount: 150000,
+    },
+    {
+      id: "seed-pay-c",
+      reg: "seed-reg-c-paid",
+      payer: "seed-user-cand-c",
+      dueAt: d(2),
+      amount: 150000,
+    },
+    {
+      id: "seed-pay-d-settled",
+      reg: "seed-reg-d-paid",
+      payer: "seed-user-cand-d",
+      dueAt: d(2),
+      amount: 150000,
+    },
+    {
+      id: "seed-pay-b-review",
+      reg: "seed-reg-b-review",
+      payer: "seed-user-cand-b",
+      dueAt: d(2),
+      amount: 120000,
+    },
   ];
   for (const pay of payments) {
     await sql`
@@ -92,8 +123,8 @@ export const seedManualPaymentLane = async (
         subject_type, competition_registration_id, currency, gross_amount, fee_rule_id,
         fee_basis_points, fee_flat_amount, platform_fee_amount, institution_net_amount, due_at)
       VALUES (${pay.id}, ${pay.payer}, 'seed-inst-a', 'manual_transfer',
-        'competition_registration', ${pay.reg}, 'IDR', 150000, 'seed-feerule-default',
-        250, 0, 0, 150000, ${pay.dueAt})
+        'competition_registration', ${pay.reg}, 'IDR', ${pay.amount}, 'seed-feerule-default',
+        250, 0, 0, ${pay.amount}, ${pay.dueAt})
       ON CONFLICT (id) DO NOTHING
     `;
     await sql`

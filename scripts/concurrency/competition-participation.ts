@@ -27,6 +27,11 @@
  * confirm-will-proceed. A competition must never end up both cancelled AND confirmed; the loser
  * must get `competition_participation_decision_unavailable` (409).
  *
+ * Arm 4, a registration against a staff freeze. No registration may commit after a freeze: the
+ * registration that waited for the lock reads the freeze under it and is refused
+ * `competition_frozen`. The two racers' timestamps cannot say which took the lock first, while the
+ * transaction id that wrote each row can, because both write only after the lock.
+ *
  * NOT COVERED, deliberately: participant self-cancellation vs the organizer's decision. Those two
  * are legal in disjoint time ranges — `assertParticipantCancellationWindowOpen` closes participant
  * withdrawals at `participantConfirmationAt`, which is exactly when the decision becomes available —
@@ -34,8 +39,8 @@
  * on one side, which would prove something the production path never does.
  *
  * Usage: node --import tsx scripts/concurrency/competition-participation.ts
- * Exit code: 0 when every assertion holds; 1 on a surviving registration, a double decision, or a
- * wrong error.
+ * Exit code: 0 when every assertion holds; 1 on a surviving registration, a double decision, a
+ * registration after a freeze, a row the cleanup left, or a wrong error.
  */
 
 import {
@@ -61,17 +66,20 @@ const main = async (): Promise<void> => {
   const { submitTeamRegistration } = await import("@/server/teams/team-registration-service");
   const { cancelCompetitionForInsufficientParticipation, confirmCompetitionWillProceed } =
     await import("@/server/competitions/competition-participation-service");
+  const { createCompetitionReport } =
+    await import("@/server/competitions/competition-report-service");
+  const { freezeCompetition } = await import("@/server/competitions/competition-freeze-service");
 
   const { check, failureCount } = createChecker();
   const createdUserIds: string[] = [];
   const createdInstitutionIds: string[] = [];
 
-  const seedUser = async (prefix: string): Promise<string> => {
+  const seedUser = async (prefix: string, role = "candidate"): Promise<string> => {
     const id = randomUUID();
     const tag = id.slice(0, 8);
     await client`
-      INSERT INTO users (id, email, username, candidate_verified_at, email_verified)
-      VALUES (${id}, ${`part_${tag}@example.test`}, ${`part_${prefix}_${tag}`}, now(), now())
+      INSERT INTO users (id, email, username, role, candidate_verified_at, email_verified)
+      VALUES (${id}, ${`part_${tag}@example.test`}, ${`part_${prefix}_${tag}`}, ${role}, now(), now())
     `;
     createdUserIds.push(id);
     return id;
@@ -424,8 +432,86 @@ const main = async (): Promise<void> => {
     }
   };
 
+  const runRegistrationVersusFreeze = async (): Promise<void> => {
+    console.log(
+      `\n[freeze] ${ITERATIONS} iterations, a registration landing as staff freeze the competition`,
+    );
+    for (let i = 0; i < ITERATIONS; i += 1) {
+      const seeded = await seedDecidableCompetition({
+        mode: "individual",
+        existingRegistrations: 0,
+      });
+      const reporterId = await seedUser("rep");
+      const newcomerId = await seedUser("newc");
+      // No product path creates a platform_ops account, so the staff account is planted.
+      const staffId = await seedUser("staff", "platform_ops");
+      const report = await createCompetitionReport(
+        reporterId,
+        seeded.competitionId,
+        { reason: "penipuan", note: "Panitia meminta transfer ke rekening pribadi." },
+        db,
+      );
+
+      const outcome = await race(
+        () => createIndividualRegistration(newcomerId, seeded.competitionId, db),
+        () =>
+          freezeCompetition(
+            staffId,
+            seeded.competitionId,
+            {
+              reportIds: [report.id],
+              guidelineItem: "tanpa-kata-sandi",
+              note: "Diperiksa karena laporan penipuan.",
+            },
+            db,
+          ),
+      );
+
+      // xmin is the id of the transaction that wrote the row version. Both racers write only after
+      // the participation lock, so the smaller id took the lock first, which their timestamps cannot
+      // tell because each is read before the lock.
+      const competition = oneRow(
+        await client<{ frozen_at: Date | null; xmin: string }[]>`
+        SELECT frozen_at, xmin::text AS xmin FROM competitions WHERE id = ${seeded.competitionId}
+      `,
+        "competition",
+      );
+      const [newcomerRow] = await client<{ xmin: string }[]>`
+        SELECT xmin::text AS xmin FROM competition_registrations
+        WHERE competition_id = ${seeded.competitionId} AND student_id = ${newcomerId}
+          AND status <> 'cancelled'
+      `;
+      const frozen = competition.frozen_at !== null;
+      const freezeXmin = BigInt(competition.xmin);
+      const newcomerXmin = newcomerRow ? BigInt(newcomerRow.xmin) : null;
+
+      const registrationFirst =
+        outcome.ok === 2 && newcomerXmin !== null && newcomerXmin < freezeXmin;
+      const registrationRefused =
+        outcome.ok === 1 &&
+        outcome.failCodes.length === 1 &&
+        outcome.failCodes[0] === "competition_frozen" &&
+        outcome.failStatuses[0] === 409 &&
+        newcomerXmin === null;
+      const ordering =
+        newcomerXmin === null
+          ? "registration refused"
+          : newcomerXmin < freezeXmin
+            ? "registration first"
+            : "registration after the freeze";
+
+      check(
+        outcome.other.length === 0 && frozen && (registrationFirst || registrationRefused),
+        `iter ${i} (${ordering}): ${describeOutcome(outcome)} frozen=${frozen} competition xmin=${freezeXmin} newcomer xmin=${newcomerXmin}` +
+          ` [want: frozen; registration first -> ok=2 and the newcomer's row written before the freeze; freeze first -> loser competition_frozen(409) and no row]`,
+      );
+    }
+  };
+
   const cleanup = async (): Promise<void> => {
     if (createdInstitutionIds.length > 0) {
+      // An audit row holds its institution and its actor with no ON DELETE, so it goes first.
+      await client`DELETE FROM platform_ops_audit_logs WHERE target_institution_id = ANY(${client.array(createdInstitutionIds)})`;
       await client`DELETE FROM institutions WHERE id = ANY(${client.array(createdInstitutionIds)})`;
     }
     if (createdUserIds.length > 0) {
@@ -436,15 +522,62 @@ const main = async (): Promise<void> => {
     );
   };
 
+  // What the cleanup left, counted by the ids this run created. A delete that removed less than it
+  // should then fails the run instead of leaving rows on the database unannounced.
+  const assertFixturesRemoved = async (): Promise<void> => {
+    if (createdUserIds.length === 0 && createdInstitutionIds.length === 0) return;
+
+    const survivors = oneRow(
+      await client<
+        { users: number; institutions: number; competitions: number; audit_rows: number }[]
+      >`
+        SELECT
+          (SELECT count(*) FROM users WHERE id = ANY(${client.array(createdUserIds)}))::int AS users,
+          (SELECT count(*) FROM institutions WHERE id = ANY(${client.array(createdInstitutionIds)}))::int AS institutions,
+          (SELECT count(*) FROM competitions WHERE institution_id = ANY(${client.array(createdInstitutionIds)}))::int AS competitions,
+          (SELECT count(*) FROM platform_ops_audit_logs WHERE target_institution_id = ANY(${client.array(createdInstitutionIds)}))::int AS audit_rows
+      `,
+      "survivors",
+    );
+    const survivorCounts = Object.entries(survivors);
+    const total = survivorCounts.reduce((sum, [, count]) => sum + count, 0);
+    const listed = survivorCounts.map(([table, count]) => `${table} ${count}`).join(", ");
+    check(
+      total === 0,
+      `every fixture row this run seeded is removed on exit${total === 0 ? "" : `: ${total} survived (${listed})`}`,
+    );
+  };
+
+  // finally does not run on a signal, so an interrupted run would leave its rows behind. SIGINT and
+  // SIGTERM are caught here. SIGKILL cannot be.
+  const handleSignal = (signal: NodeJS.Signals, exitCode: number): void => {
+    process.once(signal, () => {
+      console.log(`\n${signal} received, removing fixtures before exit`);
+      void cleanup()
+        .catch((error) => console.error("cleanup after signal failed:", error))
+        .finally(() => {
+          void client.end().finally(() => process.exit(exitCode));
+        });
+    });
+  };
+
+  handleSignal("SIGINT", 130);
+  handleSignal("SIGTERM", 143);
+
   try {
     await assertReadCommitted(client);
     await runIndividualRegistrationVersusCancel();
     await runTeamRegistrationVersusCancel();
     await runDecisionVersusDecision();
     await runCrossCompetitionControl();
+    await runRegistrationVersusFreeze();
   } finally {
-    await cleanup();
-    await client.end();
+    try {
+      await cleanup();
+    } finally {
+      await assertFixturesRemoved();
+      await client.end();
+    }
   }
 
   finish(failureCount(), "PARTICIPATION-T1");

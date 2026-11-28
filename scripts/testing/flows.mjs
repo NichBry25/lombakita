@@ -302,6 +302,26 @@ const main = async () => {
     await page.getByRole("tab", { name: "Centang", exact: true }).click();
     await page.waitForTimeout(1200);
     await capture("centang-tab", "Centang tab: tick requests, name checks and running proofs");
+    await visit(page, "/admin/host-checks");
+    await page.getByRole("tab", { name: "Laporan", exact: true }).click();
+    await page.waitForTimeout(1200);
+    await capture(
+      "laporan-tab",
+      "Laporan tab: an open report group, an overdue freeze and a fraud cascade",
+    );
+    await page.getByRole("button", { name: "Bekukan", exact: true }).first().click();
+    await capture(
+      "freeze-dialog",
+      "freeze dialog: the guideline, the note and the warning under it",
+    );
+    await visit(page, "/admin/host-checks");
+    await page.getByRole("tab", { name: "Laporan", exact: true }).click();
+    await page.waitForTimeout(1200);
+    await page
+      .getByRole("button", { name: "Batalkan karena penipuan", exact: true })
+      .first()
+      .click();
+    await capture("fraud-dialog", "fraud dialog: the transfer line and the cascade sentence");
   });
 
   await runFlow(browser, "ops-moderation", "ops", async (page, capture) => {

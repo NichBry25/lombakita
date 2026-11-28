@@ -80,6 +80,18 @@ export const PAGES = [
     label: "Detail, personal workspace organizer (stored name)",
   },
   {
+    id: "14a-detail-frozen",
+    as: null,
+    path: "/competitions/seed-academy/seed-frozen",
+    label: "Detail, frozen for staff review: the warning, the rail note, no index",
+  },
+  {
+    id: "14b-detail-waiting",
+    as: null,
+    path: "/competitions/seed-academy/seed-waiting",
+    label: "Detail, waiting for the organizer's date check: registration paused",
+  },
+  {
     id: "15-institution-public",
     as: null,
     path: "/institution/seed-academy",
@@ -209,6 +221,12 @@ export const PAGES = [
     label: "Registration detail — bukti transfer rejected, resubmittable",
   },
   {
+    id: "33d-payment-frozen",
+    as: "candB",
+    path: "/candidate-dashboard/registrations/seed-reg-b-review",
+    label: "Registration detail, frozen competition: no transfer, uploads paused",
+  },
+  {
     id: "34-results-list",
     as: "candA",
     path: "/candidate-dashboard/results",
@@ -241,6 +259,12 @@ export const PAGES = [
     path: "/competitions/seed-academy/seed-closing/registration",
     label: "Registration subpage — team mode",
   },
+  {
+    id: "41a-registration-frozen",
+    as: "candA",
+    path: "/competitions/seed-academy/seed-frozen/registration",
+    label: "Registration subpage, frozen competition: the warning in place of the forms",
+  },
   // The cancel affordance in all three states DEC-0131 distinguishes. Registered here rather than
   // folded into 40/41 because the withheld state only exists on a PRICED competition and only once
   // a bukti transfer has been filed, neither of which the free fixtures can produce.
@@ -267,6 +291,12 @@ export const PAGES = [
     as: "candA",
     path: "/competitions/seed-academy/seed-featured",
     label: "Detail as signed-in candidate (save control)",
+  },
+  {
+    id: "42d-detail-reported",
+    as: "candB",
+    path: "/competitions/seed-academy/seed-upcoming",
+    label: "Detail as a candidate who already reported it: Sudah dilaporkan",
   },
   {
     id: "43-institution-public-as-candidate",
@@ -340,10 +370,28 @@ export const PAGES = [
     label: "Competition management detail",
   },
   {
+    id: "55a-competition-detail-frozen",
+    as: "recElev",
+    path: "/institution/seed-academy/competitions/seed-frozen",
+    label: "Competition management detail, frozen: the staff banner and the held controls",
+  },
+  {
+    id: "55b-competition-detail-waiting",
+    as: "recElev",
+    path: "/institution/seed-academy/competitions/seed-waiting",
+    label: "Competition management detail, waiting: the date check banner and Tampilkan lagi",
+  },
+  {
     id: "56-competition-edit",
     as: "recElev",
     path: "/institution/seed-academy/competitions/seed-open/edit",
     label: "Competition editor (published — immutable fields)",
+  },
+  {
+    id: "56a-competition-edit-frozen",
+    as: "recElev",
+    path: "/institution/seed-academy/competitions/seed-frozen/edit",
+    label: "Competition editor, frozen: every field and Simpan held",
   },
   {
     id: "57-competition-edit-draft",
@@ -406,6 +454,12 @@ export const PAGES = [
     as: "recElev",
     path: "/institution/seed-academy/competitions/seed-open/participants",
     label: "Participants console",
+  },
+  {
+    id: "58a-participants-suspended",
+    as: "recElev",
+    path: "/institution/seed-suspended-org/competitions/seed-susp-open/participants",
+    label: "Participants console of a suspended workspace: no export",
   },
   {
     id: "59-participants-done",
@@ -615,7 +669,7 @@ export const PAGES = [
     id: "86a-admin-host-checks-laporan",
     as: "ops",
     path: "/admin/host-checks?tab=laporan",
-    label: "Staff queue, Laporan tab before reports exist",
+    label: "Staff queue, Laporan tab: an open report, an overdue freeze and a fraud cascade",
   },
   {
     id: "86b-admin-fee-rules",

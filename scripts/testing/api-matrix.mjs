@@ -952,6 +952,164 @@ const main = async () => {
     refusedWith(renameAsRec, 403, "forbidden"),
   );
 
+  // Each report and freeze route refuses an anonymous caller and a caller of the wrong role before
+  // any read or write. Any signed-in account may report and press Tampilkan lagi, so their wrong
+  // caller is a host of the competition's workspace and a candidate outside it.
+  const reportAnon = await apiFetch(`/api/v1/competitions/${COMP.open.id}/reports`, {
+    method: "POST",
+    json: { reason: "penipuan" },
+  });
+  record(
+    "RPT-01",
+    "Report refused anon",
+    "401 unauthenticated",
+    `${reportAnon.status} ${errorCode(reportAnon)}`,
+    refusedWith(reportAnon, 401, "unauthenticated"),
+  );
+  const reportByHost = await apiFetch(`/api/v1/competitions/${COMP.open.id}/reports`, {
+    method: "POST",
+    cookie: sessions.recElev,
+    headers: { "X-Expected-User-Id": USERS.recElev.id },
+    json: { reason: "penipuan" },
+  });
+  record(
+    "RPT-02",
+    "Report refused for a host of the competition's workspace",
+    "403 report_by_host",
+    `${reportByHost.status} ${errorCode(reportByHost)}`,
+    refusedWith(reportByHost, 403, "report_by_host"),
+  );
+  const reportQueueAnon = await apiFetch("/api/platform-ops/reports");
+  record(
+    "RPT-03",
+    "Report queue refused anon",
+    "401 unauthenticated",
+    `${reportQueueAnon.status} ${errorCode(reportQueueAnon)}`,
+    refusedWith(reportQueueAnon, 401, "unauthenticated"),
+  );
+  const reportQueueAsHost = await apiFetch("/api/platform-ops/reports", {
+    cookie: sessions.recElev,
+  });
+  record(
+    "RPT-04",
+    "Report queue refused for a host",
+    "403 forbidden",
+    `${reportQueueAsHost.status} ${errorCode(reportQueueAsHost)}`,
+    refusedWith(reportQueueAsHost, 403, "forbidden"),
+  );
+  const reportCloseAnon = await apiFetch(
+    `/api/platform-ops/competitions/${COMP.open.id}/reports/close`,
+    { method: "POST" },
+  );
+  record(
+    "RPT-05",
+    "Report close refused anon",
+    "401 unauthenticated",
+    `${reportCloseAnon.status} ${errorCode(reportCloseAnon)}`,
+    refusedWith(reportCloseAnon, 401, "unauthenticated"),
+  );
+  const reportCloseAsHost = await apiFetch(
+    `/api/platform-ops/competitions/${COMP.open.id}/reports/close`,
+    { method: "POST", cookie: sessions.recElev },
+  );
+  record(
+    "RPT-06",
+    "Report close refused for a host",
+    "403 forbidden",
+    `${reportCloseAsHost.status} ${errorCode(reportCloseAsHost)}`,
+    refusedWith(reportCloseAsHost, 403, "forbidden"),
+  );
+  const freezeAnon = await apiFetch(`/api/platform-ops/competitions/${COMP.open.id}/freeze`, {
+    method: "POST",
+  });
+  record(
+    "FRZ-01",
+    "Freeze refused anon",
+    "401 unauthenticated",
+    `${freezeAnon.status} ${errorCode(freezeAnon)}`,
+    refusedWith(freezeAnon, 401, "unauthenticated"),
+  );
+  const freezeAsHost = await apiFetch(`/api/platform-ops/competitions/${COMP.open.id}/freeze`, {
+    method: "POST",
+    cookie: sessions.recElev,
+  });
+  record(
+    "FRZ-02",
+    "Freeze refused for a host",
+    "403 forbidden",
+    `${freezeAsHost.status} ${errorCode(freezeAsHost)}`,
+    refusedWith(freezeAsHost, 403, "forbidden"),
+  );
+  const freezeLiftAnon = await apiFetch(`/api/platform-ops/competitions/${COMP.open.id}/unfreeze`, {
+    method: "POST",
+  });
+  record(
+    "FRZ-03",
+    "Freeze lift refused anon",
+    "401 unauthenticated",
+    `${freezeLiftAnon.status} ${errorCode(freezeLiftAnon)}`,
+    refusedWith(freezeLiftAnon, 401, "unauthenticated"),
+  );
+  const freezeLiftAsHost = await apiFetch(
+    `/api/platform-ops/competitions/${COMP.open.id}/unfreeze`,
+    { method: "POST", cookie: sessions.recElev },
+  );
+  record(
+    "FRZ-04",
+    "Freeze lift refused for a host",
+    "403 forbidden",
+    `${freezeLiftAsHost.status} ${errorCode(freezeLiftAsHost)}`,
+    refusedWith(freezeLiftAsHost, 403, "forbidden"),
+  );
+  const fraudCancelAnon = await apiFetch(
+    `/api/platform-ops/competitions/${COMP.open.id}/fraud-cancel`,
+    { method: "POST" },
+  );
+  record(
+    "FRZ-05",
+    "Fraud cancellation refused anon",
+    "401 unauthenticated",
+    `${fraudCancelAnon.status} ${errorCode(fraudCancelAnon)}`,
+    refusedWith(fraudCancelAnon, 401, "unauthenticated"),
+  );
+  const fraudCancelAsHost = await apiFetch(
+    `/api/platform-ops/competitions/${COMP.open.id}/fraud-cancel`,
+    { method: "POST", cookie: sessions.recElev },
+  );
+  record(
+    "FRZ-06",
+    "Fraud cancellation refused for a host",
+    "403 forbidden",
+    `${fraudCancelAsHost.status} ${errorCode(fraudCancelAsHost)}`,
+    refusedWith(fraudCancelAsHost, 403, "forbidden"),
+  );
+  const showAgainAnon = await apiFetch(
+    `/api/v1/institutions/${INST.a.slug}/competitions/${COMP.open.id}/show-again`,
+    { method: "POST" },
+  );
+  record(
+    "FRZ-07",
+    "Tampilkan lagi refused anon",
+    "401 unauthenticated",
+    `${showAgainAnon.status} ${errorCode(showAgainAnon)}`,
+    refusedWith(showAgainAnon, 401, "unauthenticated"),
+  );
+  const showAgainAsOutsider = await apiFetch(
+    `/api/v1/institutions/${INST.a.slug}/competitions/${COMP.open.id}/show-again`,
+    {
+      method: "POST",
+      cookie: sessions.candA,
+      headers: { "X-Expected-User-Id": USERS.candA.id },
+    },
+  );
+  record(
+    "FRZ-08",
+    "Tampilkan lagi refused for a candidate outside the workspace",
+    "403 forbidden",
+    `${showAgainAsOutsider.status} ${errorCode(showAgainAsOutsider)}`,
+    refusedWith(showAgainAsOutsider, 403, "forbidden"),
+  );
+
   // ---- publish checklist -------------------------------------------------------
   // A trusted host, an incomplete draft, and a refusal that names what is missing.
   const publishIncomplete = await apiFetch(

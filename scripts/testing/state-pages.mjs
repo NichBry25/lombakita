@@ -181,6 +181,13 @@ const phaseEntries = [
   ),
 ];
 
+// The public page of a competition under staff review and of one waiting for its organizer, shot
+// as each signed-in role sees it.
+const freezeEntries = [
+  ...stateEntries("/competitions/seed-academy/seed-frozen", "frozen", SIGNED_IN),
+  ...stateEntries("/competitions/seed-academy/seed-waiting", "waiting", SIGNED_IN),
+];
+
 // [registration id, owner, state] for the candidate's registration page and the organiser's review.
 const REGISTRATION_STATES = [
   ["seed-reg-a-open", "candA", "confirmed"],
@@ -451,6 +458,7 @@ const validationErrorEntries = [
 export const STATE_PAGES = [
   ...routeEntries,
   ...phaseEntries,
+  ...freezeEntries,
   ...registrationEntries,
   ...paymentEntries,
   ...verificationAndInvitationEntries,
