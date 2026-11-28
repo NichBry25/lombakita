@@ -1,4 +1,16 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
@@ -6,6 +18,7 @@ import type { InstitutionTickNoticePayload } from "@/server/async/contracts";
 import { enqueueInstitutionTickNotice } from "@/server/async/enqueue";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionReports,
   competitions,
   hostOrganizationEmails,
   institutionMemberships,
@@ -96,12 +109,14 @@ export type TickQueueNameCheck = {
   institutionDisplayName: string;
   tickDomain: string | null;
   ownerEmailDomains: string[];
+  trigger: "paid_draft" | "report";
   paidDraft: {
     competitionId: string;
     title: string;
     feeAmount: number;
     feeCurrency: string | null;
-  };
+  } | null;
+  reportedCompetition: { competitionId: string; title: string } | null;
   since: Date;
   siblingClosures: TickQueueClosure[];
 };
@@ -812,7 +827,29 @@ const PAID_DRAFT: SQL = and(
   gt(competitions.feeAmount, 0),
 )!;
 
-const listNameChecksDue = async (tx: TransactionClient): Promise<TickQueueNameCheck[]> => {
+// A ticked workspace whose name no staff member has checked and that has no name proof running.
+// Both reasons for a name check keep it, so the workspace stays listed until decideNameCheck writes
+// name_checked_at or name_proof_due_at.
+export const NAME_CHECK_OPEN: SQL = and(
+  eq(institutions.verificationStatus, "verified"),
+  eq(institutions.tickPath, "domain"),
+  isNull(institutions.nameCheckedAt),
+  isNull(institutions.nameProofDueAt),
+)!;
+
+type NameCheckDue = Pick<
+  TickQueueNameCheck,
+  | "institutionId"
+  | "institutionSlug"
+  | "institutionDisplayName"
+  | "tickDomain"
+  | "trigger"
+  | "paidDraft"
+  | "reportedCompetition"
+  | "since"
+>;
+
+const listPaidDraftNameChecks = async (tx: TransactionClient): Promise<NameCheckDue[]> => {
   const rows = await tx
     .selectDistinctOn([institutions.id], {
       institutionId: institutions.id,
@@ -827,44 +864,90 @@ const listNameChecksDue = async (tx: TransactionClient): Promise<TickQueueNameCh
     })
     .from(institutions)
     .innerJoin(competitions, eq(competitions.institutionId, institutions.id))
-    .where(
-      and(
-        eq(institutions.verificationStatus, "verified"),
-        eq(institutions.tickPath, "domain"),
-        isNull(institutions.nameCheckedAt),
-        isNull(institutions.nameProofDueAt),
-        PAID_DRAFT,
-      ),
-    )
+    .where(and(NAME_CHECK_OPEN, PAID_DRAFT))
     .orderBy(asc(institutions.id), asc(competitions.createdAt), asc(competitions.id));
 
-  rows.sort(
+  return rows.map((row) => ({
+    institutionId: row.institutionId,
+    institutionSlug: row.institutionSlug,
+    institutionDisplayName: row.displayName,
+    tickDomain: row.tickDomain,
+    trigger: "paid_draft",
+    paidDraft: {
+      competitionId: row.competitionId,
+      title: row.title,
+      feeAmount: row.feeAmount ?? 0,
+      feeCurrency: row.feeCurrency,
+    },
+    reportedCompetition: null,
+    since: row.draftCreatedAt,
+  }));
+};
+
+// The tick time bound is the reason a report filed before the tick lists nothing: the tick decision
+// came after that report. The report's own status is not read, so a freeze or a close does not drop
+// the check the report started.
+const listReportedNameChecks = async (tx: TransactionClient): Promise<NameCheckDue[]> => {
+  const rows = await tx
+    .selectDistinctOn([institutions.id], {
+      institutionId: institutions.id,
+      institutionSlug: institutions.slug,
+      displayName: institutions.displayName,
+      tickDomain: institutions.tickDomain,
+      competitionId: competitions.id,
+      title: competitions.title,
+      reportCreatedAt: competitionReports.createdAt,
+    })
+    .from(institutions)
+    .innerJoin(competitions, eq(competitions.institutionId, institutions.id))
+    .innerJoin(competitionReports, eq(competitionReports.competitionId, competitions.id))
+    .where(
+      and(
+        NAME_CHECK_OPEN,
+        isNull(competitions.deletedAt),
+        gte(competitionReports.createdAt, institutions.verifiedAt),
+      ),
+    )
+    .orderBy(asc(institutions.id), asc(competitionReports.createdAt), asc(competitionReports.id));
+
+  return rows.map((row) => ({
+    institutionId: row.institutionId,
+    institutionSlug: row.institutionSlug,
+    institutionDisplayName: row.displayName,
+    tickDomain: row.tickDomain,
+    trigger: "report",
+    paidDraft: null,
+    reportedCompetition: { competitionId: row.competitionId, title: row.title },
+    since: row.reportCreatedAt,
+  }));
+};
+
+const listNameChecksDue = async (tx: TransactionClient): Promise<TickQueueNameCheck[]> => {
+  const paidDraftChecks = await listPaidDraftNameChecks(tx);
+  const reportedChecks = await listReportedNameChecks(tx);
+  const paidDraftInstitutionIds = new Set(paidDraftChecks.map((check) => check.institutionId));
+  const reportedOnlyChecks = reportedChecks.filter(
+    (check) => !paidDraftInstitutionIds.has(check.institutionId),
+  );
+
+  const dueChecks = [...paidDraftChecks, ...reportedOnlyChecks];
+  dueChecks.sort(
     (left, right) =>
-      left.draftCreatedAt.getTime() - right.draftCreatedAt.getTime() ||
+      left.since.getTime() - right.since.getTime() ||
       left.institutionId.localeCompare(right.institutionId),
   );
 
   const domainsByInstitution = await readOwnerEmailDomains(
     tx,
-    rows.map((row) => row.institutionId),
+    dueChecks.map((check) => check.institutionId),
   );
 
   const nameChecks: TickQueueNameCheck[] = [];
-  for (const row of rows) {
+  for (const check of dueChecks) {
     nameChecks.push({
-      institutionId: row.institutionId,
-      institutionSlug: row.institutionSlug,
-      institutionDisplayName: row.displayName,
-      tickDomain: row.tickDomain,
-      ownerEmailDomains: domainsByInstitution.get(row.institutionId) ?? [],
-      paidDraft: {
-        competitionId: row.competitionId,
-        title: row.title,
-        feeAmount: row.feeAmount ?? 0,
-        feeCurrency: row.feeCurrency,
-      },
-      since: row.draftCreatedAt,
-      siblingClosures: await readSiblingClosures(tx, row.institutionId),
+      ...check,
+      ownerEmailDomains: domainsByInstitution.get(check.institutionId) ?? [],
+      siblingClosures: await readSiblingClosures(tx, check.institutionId),
     });
   }
   return nameChecks;
@@ -906,7 +989,8 @@ const listRunningProofs = async (tx: TransactionClient): Promise<TickQueueProof[
 
 // The staff read of the Centang queue. It reads only, and every list is built from the database at
 // the time of the read: pending requests for Instagram or documents, ticked workspaces whose name
-// waits for a check because a paid draft is waiting, and the running name proofs.
+// waits for a check because a paid draft is waiting or a competition was reported after the tick,
+// and the running name proofs.
 export const listTickQueue = async (db: Database = getDb()): Promise<TickQueue> => {
   const now = new Date();
 

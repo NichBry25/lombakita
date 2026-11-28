@@ -130,6 +130,7 @@ import { markRoleAsVerified } from "@/server/auth/role-verification";
 import {
   createInstitutionWorkspaceForUser,
   updateInstitutionProfileForOwnerBySlug,
+  updateInstitutionWorkspaceForOwnerBySlug,
 } from "@/server/institution-workspace/institution-service";
 import {
   acceptInstitutionInvitationForUser,
@@ -143,8 +144,14 @@ import {
 import { savePaymentInstructions } from "@/server/institutions/payment-instructions-service";
 import {
   createCompetitionDraft,
+  softDeleteCompetitionDraft,
+  unpublishCompetition,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
+import {
+  closeCompetitionReports,
+  createCompetitionReport,
+} from "@/server/competitions/competition-report-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
@@ -958,12 +965,14 @@ describe.skipIf(skipWithoutDatabase)("the staff name decision (real database)", 
       ).toMatchObject({
         tickDomain: "acme.example",
         ownerEmailDomains: ["students.acme.example"],
+        trigger: "paid_draft",
         paidDraft: {
           competitionId: paidDraftId,
           title: "Lomba Berbayar",
           feeAmount: PAID_FEE_AMOUNT,
           feeCurrency: "IDR",
         },
+        reportedCompetition: null,
         siblingClosures: [],
       });
 
@@ -980,6 +989,114 @@ describe.skipIf(skipWithoutDatabase)("the staff name decision (real database)", 
       for (const unlisted of [freeOnly, documentsTick, nameCheckDue, proofRunning]) {
         expect(requestIds).not.toContain(unlisted.institutionId);
       }
+    });
+  });
+
+  it("a report lists a workspace ticked by its organization email for the name check", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const reporterId = await signUpParticipant(tx, `pelapor.${freshPart()}@pelapor.local`);
+      const reportInput = { reason: "informasi_palsu", note: null };
+
+      const buildReportedFreeCompetition = async (owner: Owner, title: string) => {
+        const competitionId = await createPublishableDraft(tx, owner, title);
+        await pressPublish(tx, owner, competitionId);
+        expect(await storedStatusOf(tx, competitionId)).toBe("published");
+        const report = await createCompetitionReport(reporterId, competitionId, reportInput, tx);
+        return { competitionId, reportId: report.id };
+      };
+
+      const pathA = await buildPathATick(tx);
+      const reportedOnPathA = await buildReportedFreeCompetition(pathA, "Lomba Dilaporkan");
+
+      const documentsTick = await buildUntickedOwner(tx);
+      await approve(tx, staffId, await submitDocuments(tx, documentsTick));
+      await buildReportedFreeCompetition(documentsTick, "Lomba Dokumen");
+
+      // The report comes before the tick, which is the order a workspace waiting for its tick gives.
+      const reportedBeforeTick = await buildUntickedOwner(tx);
+      await buildReportedFreeCompetition(reportedBeforeTick, "Lomba Sebelum Centang");
+      await tickByOrganizationDomain(reportedBeforeTick.ownerId, reportedBeforeTick.slug, tx);
+
+      const [reportRow] = await tx
+        .select({ createdAt: schema.competitionReports.createdAt })
+        .from(schema.competitionReports)
+        .where(eq(schema.competitionReports.id, reportedOnPathA.reportId));
+
+      const firstQueue = await listTickQueue(tx);
+      const firstIds = firstQueue.nameChecks.map((entry) => entry.institutionId);
+      expect(
+        firstQueue.nameChecks.find((entry) => entry.institutionId === pathA.institutionId),
+      ).toMatchObject({
+        trigger: "report",
+        paidDraft: null,
+        reportedCompetition: {
+          competitionId: reportedOnPathA.competitionId,
+          title: "Lomba Dilaporkan",
+        },
+        since: reportRow!.createdAt,
+      });
+      expect(firstIds).not.toContain(documentsTick.institutionId);
+      expect(firstIds).not.toContain(reportedBeforeTick.institutionId);
+
+      await closeCompetitionReports(
+        staffId,
+        reportedOnPathA.competitionId,
+        { reportIds: [reportedOnPathA.reportId], note: "Tidak ada pelanggaran." },
+        tx,
+      );
+      const queueAfterClose = await listTickQueue(tx);
+      expect(
+        queueAfterClose.nameChecks.find((entry) => entry.institutionId === pathA.institutionId),
+      ).toMatchObject({ trigger: "report" });
+
+      await decideNameCheck(staffId, pathA.institutionId, { decision: "name_ok" }, tx);
+      const queueAfterDecision = await listTickQueue(tx);
+      expect(queueAfterDecision.nameChecks.map((entry) => entry.institutionId)).not.toContain(
+        pathA.institutionId,
+      );
+
+      await updateInstitutionWorkspaceForOwnerBySlug(
+        pathA.ownerId,
+        pathA.slug,
+        { slug: `alamat-baru-${freshPart()}` },
+        tx,
+      );
+      const queueAfterSlugChange = await listTickQueue(tx);
+      expect(
+        queueAfterSlugChange.nameChecks.find(
+          (entry) => entry.institutionId === pathA.institutionId,
+        ),
+      ).toMatchObject({
+        trigger: "report",
+        reportedCompetition: { competitionId: reportedOnPathA.competitionId },
+      });
+
+      const deletedCompetitionOwner = await buildPathATick(tx);
+      const deletedCompetition = await buildReportedFreeCompetition(
+        deletedCompetitionOwner,
+        "Lomba Dihapus",
+      );
+      await unpublishCompetition(
+        deletedCompetitionOwner.ownerId,
+        deletedCompetition.competitionId,
+        tx,
+      );
+      await softDeleteCompetitionDraft(
+        deletedCompetitionOwner.ownerId,
+        deletedCompetition.competitionId,
+        tx,
+      );
+      const [deletedRow] = await tx
+        .select({ deletedAt: schema.competitions.deletedAt })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, deletedCompetition.competitionId));
+      expect(deletedRow?.deletedAt).not.toBeNull();
+
+      const queueWithDeletedCompetition = await listTickQueue(tx);
+      expect(
+        queueWithDeletedCompetition.nameChecks.map((entry) => entry.institutionId),
+      ).not.toContain(deletedCompetitionOwner.institutionId);
     });
   });
 

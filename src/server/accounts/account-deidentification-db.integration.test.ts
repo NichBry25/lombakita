@@ -36,6 +36,7 @@ import {
   competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionRegistrations,
+  competitionReports,
   competitionResults,
   competitionReviews,
   competitionSaves,
@@ -133,6 +134,10 @@ import {
   DeidentificationError,
 } from "./account-deidentification-service";
 import type { Database } from "@/server/db/client";
+import {
+  closeCompetitionReports,
+  createCompetitionReport,
+} from "@/server/competitions/competition-report-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { changeMemberRole, removeMember } from "@/server/institution-members/member-service";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
@@ -3764,6 +3769,98 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           contact: { kind: "whatsapp", value: "628123456789" },
           accountStatus: "active",
         });
+      });
+    });
+  });
+
+  describe("a competition report", () => {
+    const readReport = async (tx: Tx, reportId: string) => {
+      const [row] = await tx
+        .select()
+        .from(competitionReports)
+        .where(eq(competitionReports.id, reportId));
+
+      return row!;
+    };
+
+    it("account deletion scrubs the reporter's note", async () => {
+      await inRollback(async (tx) => {
+        const operator = await plantPerson(tx, "operator", "operator");
+        const host = await plantPerson(tx, "host", "host");
+        const workspace = await createWorkspace(tx, host, "Ruang Laporan", "company");
+        const target = await plantPerson(tx, "target", "candidate");
+        const bystander = await plantPerson(tx, "bystander", "candidate");
+
+        // This file plants its competitions. The report rows are built through the services.
+        const first = await plantPublishedCompetition(tx, workspace, false);
+        const second = await plantPublishedCompetition(tx, workspace, false);
+        const third = await plantPublishedCompetition(tx, workspace, false);
+
+        const targetOnFirst = await createCompetitionReport(
+          target.id,
+          first.id,
+          { reason: "penipuan", note: "Saya sudah transfer ke 0812xxxx atas nama Andi" },
+          tx as never,
+        );
+        const targetOnSecond = await createCompetitionReport(
+          target.id,
+          second.id,
+          { reason: "lainnya", note: "Poster menyesatkan" },
+          tx as never,
+        );
+        const targetOnThird = await createCompetitionReport(
+          target.id,
+          third.id,
+          { reason: "informasi_palsu", note: null },
+          tx as never,
+        );
+        const bystanderOnFirst = await createCompetitionReport(
+          bystander.id,
+          first.id,
+          { reason: "penipuan", note: "Catatan orang lain" },
+          tx as never,
+        );
+        await closeCompetitionReports(
+          operator.id,
+          first.id,
+          { reportIds: [targetOnFirst.id], note: "Tidak ada pelanggaran." },
+          tx as never,
+        );
+
+        await deleteAccountOf(tx, operator, target);
+
+        const keptWithoutNote = await readReport(tx, targetOnThird.id);
+        expect(keptWithoutNote.note).toBeNull();
+        expect(keptWithoutNote.reason).toBe("informasi_palsu");
+
+        const scrubbedClosed = await readReport(tx, targetOnFirst.id);
+        expect(scrubbedClosed).toMatchObject({
+          note: "[dihapus]",
+          reason: "penipuan",
+          status: "closed",
+          handlingNote: "Tidak ada pelanggaran.",
+        });
+        const scrubbedOpen = await readReport(tx, targetOnSecond.id);
+        expect(scrubbedOpen).toMatchObject({
+          note: "[dihapus]",
+          reason: "lainnya",
+          status: "open",
+        });
+
+        const bystanderReport = await readReport(tx, bystanderOnFirst.id);
+        expect(bystanderReport.note).toBe("Catatan orang lain");
+
+        const [audit] = await tx
+          .select()
+          .from(platformOpsAuditLogs)
+          .where(
+            and(
+              eq(platformOpsAuditLogs.targetUserId, target.id),
+              eq(platformOpsAuditLogs.eventType, "account_deidentified"),
+            ),
+          );
+        const metadata = audit!.metadata as { rowsScrubbed: Record<string, number> };
+        expect(metadata.rowsScrubbed.competition_reports).toBe(2);
       });
     });
   });

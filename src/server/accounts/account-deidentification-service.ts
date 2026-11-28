@@ -8,6 +8,7 @@ import {
   competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionRegistrations,
+  competitionReports,
   competitionResults,
   competitionReviews,
   competitionSaves,
@@ -1424,6 +1425,18 @@ const runDeidentificationWrites = async (
       .set({ body: null, updatedAt: sql`now()` })
       .where(eq(competitionReviews.authorUserId, accountId))
       .returning({ id: competitionReviews.id }),
+  );
+
+  // Only the reporter's own words. `handling_note` and `guideline_item` are staff's, and the reason
+  // and the status stay so the report still reads for staff.
+  await scrubIn("competition_reports", () =>
+    tx
+      .update(competitionReports)
+      .set({ note: DEIDENTIFIED_TEXT })
+      .where(
+        and(eq(competitionReports.reporterUserId, accountId), isNotNull(competitionReports.note)),
+      )
+      .returning({ id: competitionReports.id }),
   );
 
   // The public contact of every competition that shows this person's own address or one of the

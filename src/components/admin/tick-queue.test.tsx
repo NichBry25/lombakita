@@ -75,6 +75,8 @@ const nameCheckFixture = (overrides: Partial<TickNameCheckItem> = {}): TickNameC
     feeAmount: 50000,
     feeCurrency: "IDR",
   },
+  trigger: "paid_draft",
+  reportedCompetition: null,
   since: "2026-11-18T03:00:00.000Z",
   siblingClosures: [],
   ...overrides,
@@ -325,7 +327,36 @@ describe("what the queue shows", () => {
         (_content, element) => element?.tagName === "P" && element.textContent === draftSentence,
       ),
     ).toBeTruthy();
+    expect(screen.queryByText(/^Dilaporkan:/)).toBeNull();
     expect(screen.getByText(SIBLING_STAFF)).toBeTruthy();
+    const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Cabut centang",
+      "Minta bukti nama",
+      "Nama sesuai",
+    ]);
+  });
+
+  it("a reported workspace shows the report line", async () => {
+    await showQueue(
+      queueOf({
+        nameChecks: [
+          nameCheckFixture({
+            trigger: "report",
+            paidDraft: null,
+            reportedCompetition: { competitionId: "comp_2", title: "Lomba Puisi" },
+          }),
+        ],
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        (_content, element) =>
+          element?.tagName === "P" && element.textContent === "Dilaporkan: Lomba Puisi",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/^Kompetisi berbayar:/)).toBeNull();
     const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
       "Cabut centang",
