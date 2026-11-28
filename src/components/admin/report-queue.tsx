@@ -1,0 +1,704 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  Button,
+  Card,
+  DetailList,
+  EmptyState,
+  Feedback,
+  FormError,
+  FormField,
+  FormHelp,
+  FormLabel,
+  FormTextareaWithLimit,
+  SelectField,
+  Skeleton,
+  focusFirstInvalidField,
+} from "@/components/ui";
+import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { LocalDate } from "@/components/ui/local-date";
+import { COMPETITION_REPORT_REASON_LABELS } from "@/lib/competitions/competition-freeze-copy";
+import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
+import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
+
+// One report as the queue route answers it. JSON carries the dates as ISO strings.
+export type ReportQueueReport = {
+  id: string;
+  reason: CompetitionReportReason;
+  note: string | null;
+  reporterEmail: string | null;
+  status: "open" | "closed" | "actioned";
+  createdAt: string;
+};
+
+export type ReportQueueGroup = {
+  competitionId: string;
+  title: string;
+  institutionId: string;
+  institutionSlug: string;
+  institutionDisplayName: string;
+  competitionState: "live" | "frozen" | "cancelled" | "unavailable";
+  oldestOpenAt: string;
+  overdue: boolean;
+  viewerConflicted: boolean;
+  reports: ReportQueueReport[];
+};
+
+export type ReportQueueFrozen = {
+  competitionId: string;
+  title: string;
+  institutionId: string;
+  institutionSlug: string;
+  institutionDisplayName: string;
+  frozenAt: string;
+  decisionDueAt: string;
+  overdue: boolean;
+  frozenReason: string | null;
+  transferInFlight: boolean;
+  nameCheckPending: boolean;
+  workspaceSuspended: boolean;
+  frozenWithFraudOf: { competitionId: string; title: string } | null;
+  viewerConflicted: boolean;
+  reports: ReportQueueReport[];
+};
+
+export type ReportQueueItems = { groups: ReportQueueGroup[]; frozen: ReportQueueFrozen[] };
+
+type QueueState =
+  | { status: "loading" }
+  | { status: "failed" }
+  | { status: "ready"; items: ReportQueueItems };
+
+type DecisionRequest = {
+  url: string;
+  body: unknown;
+  successMessageOf: (answer: unknown) => string;
+  fallback: string;
+};
+
+const QUEUE_URL = "/api/platform-ops/reports";
+const COMPETITIONS_URL = "/api/platform-ops/competitions";
+
+const DECISION_NOTE_MAX_LENGTH = 1000;
+
+const CLOSE_FORM_ID = "report-close-form";
+const FREEZE_FORM_ID = "report-freeze-form";
+const LIFT_FORM_ID = "report-lift-form";
+const FRAUD_FORM_ID = "report-fraud-form";
+const GUIDELINE_FIELD_ID = "report-decision-guideline";
+const GUIDELINE_ERROR_ID = "report-decision-guideline-error";
+const NOTE_FIELD_ID = "report-decision-note";
+
+const QUEUE_LOAD_FALLBACK = "Gagal memuat antrean laporan.";
+const QUEUE_LOAD_NETWORK_MESSAGE = "Gagal memuat antrean karena gangguan koneksi.";
+const NEW_REPORTS_HEADING = "Laporan baru";
+const FROZEN_HEADING = "Sedang dibekukan";
+const NO_REPORTS_MESSAGE = "Tidak ada laporan yang menunggu.";
+const NO_FROZEN_MESSAGE = "Tidak ada kompetisi yang sedang dibekukan.";
+const TRANSFER_IN_FLIGHT_LINE = "Ada bukti transfer yang menunggu atau sudah diverifikasi.";
+const NAME_CHECK_PENDING_BADGE = "Nama belum diperiksa";
+const VIEWER_CONFLICTED_LINE =
+  "Anda terkait dengan ruang kerja ini. Laporan ini ditangani staf lain.";
+const WORKSPACE_SUSPENDED_LINE =
+  "Ruang kerja ini ditangguhkan. Pulihkan dulu di Moderasi, atau batalkan kompetisi ini karena penipuan.";
+const FRAUD_RETRY_MESSAGE =
+  "Ruang kerja ini sedang membuat atau mengubah kompetisi. Coba lagi. Jika terus gagal, tangguhkan dulu ruang kerja ini di Moderasi.";
+const NOTE_TO_ORGANIZER_HELP =
+  "Catatan ini dikirim ke penyelenggara. Jangan tulis nama atau isi laporan pelapor.";
+const GUIDELINE_MISSING_MESSAGE = "Pilih pedoman yang dilanggar.";
+const NOTE_MISSING_MESSAGE = "Isi catatan, paling banyak 1000 karakter.";
+
+const COMPETITION_STATE_LINES: Record<"frozen" | "cancelled" | "unavailable", string> = {
+  frozen: "Kompetisi ini sudah dibekukan.",
+  cancelled: "Kompetisi ini sudah dibatalkan.",
+  unavailable: "Kompetisi ini tidak lagi terbit.",
+};
+
+const CLOSE_SENTENCE =
+  "Laporan yang Anda lihat ditutup tanpa tindakan. Laporan baru tetap terbuka.";
+const FREEZE_SENTENCE =
+  "Kompetisi keluar dari daftar dan pencarian. Pendaftaran baru dan bukti transfer baru ditolak. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer. Peserta dan penyelenggara diberi tahu.";
+const LIFT_SENTENCE =
+  "Kompetisi kembali tampil, kecuali batas pendaftaran terlewat selama pemeriksaan. Peserta dan penyelenggara diberi tahu.";
+const FRAUD_SENTENCE =
+  "Semua pendaftaran dibatalkan, semua tim dibubarkan dan ruang kerja penyelenggara ditangguhkan. Bukti transfer tidak diubah. Kompetisi lain yang masih berjalan dari ruang kerja ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
+
+const CLOSED_MESSAGE = "Laporan ditutup.";
+const FROZEN_MESSAGE = "Kompetisi dibekukan.";
+const LIFTED_MESSAGE = "Pembekuan dicabut. Kompetisi tampil lagi di daftar.";
+const LIFTED_WAITING_MESSAGE =
+  "Pembekuan dicabut. Kompetisi menunggu penyelenggara memperbarui jadwal.";
+const FRAUD_CANCELLED_MESSAGE =
+  "Kompetisi dibatalkan karena penipuan. Ruang kerjanya ditangguhkan.";
+
+const DECISION_FALLBACK = {
+  close: "Laporan gagal ditutup. Coba lagi.",
+  freeze: "Kompetisi gagal dibekukan. Coba lagi.",
+  lift: "Pembekuan gagal dicabut. Coba lagi.",
+  fraud: "Kompetisi gagal dibatalkan. Coba lagi.",
+} as const;
+
+// The refusals of the four decision routes in the operator's words. The operator actor's codes are
+// copied because src/server/platform-ops/operator-actor.ts loads the database client and this is a
+// client component.
+const REPORT_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
+  report_nothing_open:
+    "Laporan ini sudah ditangani. Muat ulang halaman untuk melihat antrean terbaru.",
+  report_decision_note_required: NOTE_MISSING_MESSAGE,
+  report_guideline_required: GUIDELINE_MISSING_MESSAGE,
+  report_guideline_unknown:
+    "Pedoman itu tidak ada dalam daftar. Muat ulang halaman lalu pilih lagi.",
+  report_competition_not_found: "Kompetisi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+  competition_not_found: "Kompetisi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+  competition_not_freezable:
+    "Kompetisi ini tidak lagi terbit atau sudah dibatalkan, jadi tidak dapat dibekukan.",
+  competition_already_frozen:
+    "Kompetisi ini sudah dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
+  competition_not_frozen:
+    "Kompetisi ini tidak lagi dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
+  competition_already_cancelled:
+    "Kompetisi ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
+  freeze_lift_workspace_suspended: WORKSPACE_SUSPENDED_LINE,
+  fraud_cancel_retry: FRAUD_RETRY_MESSAGE,
+  operator_actor_conflicted: VIEWER_CONFLICTED_LINE,
+  operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
+  operator_actor_not_platform_ops:
+    "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
+  operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
+};
+
+const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
+  value: code,
+  label: text,
+}));
+
+const queueStateOf = (items: ReportQueueItems | null): QueueState => {
+  if (items === null) return { status: "failed" };
+  return { status: "ready", items };
+};
+
+const decisionRefusalOf = async (response: Response, fallback: string): Promise<string> => {
+  const payload = (await response.json().catch(() => null)) as {
+    error?: { code?: string };
+  } | null;
+  return errorMessageFor(payload?.error?.code, REPORT_DECISION_ERROR_COPY, fallback);
+};
+
+const decisionUrlOf = (competitionId: string, route: string): string =>
+  `${COMPETITIONS_URL}/${encodeURIComponent(competitionId)}/${route}`;
+
+const reportIdsOf = (reports: ReportQueueReport[]): string[] => reports.map((report) => report.id);
+
+// The open reports among those shown, because a competition the fraud cascade froze has none and
+// the route takes an empty list.
+const openReportIdsOf = (reports: ReportQueueReport[]): string[] =>
+  reportIdsOf(reports.filter((report) => report.status === "open"));
+
+// The pop-up footer submits this form. A missing guideline or note shows its field error and sends
+// nothing.
+function DecisionForm({
+  formId,
+  sentence,
+  warning,
+  needsGuideline,
+  showsOrganizerHelp,
+  onSubmit,
+}: {
+  formId: string;
+  sentence: string;
+  warning: string | null;
+  needsGuideline: boolean;
+  showsOrganizerHelp: boolean;
+  onSubmit: (guidelineItem: string | null, note: string) => Promise<ModalOutcome>;
+}) {
+  const runModalTask = useModalTask();
+  const [guidelineItem, setGuidelineItem] = useState("");
+  const [note, setNote] = useState("");
+  const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
+  const trimmedNote = note.trim();
+  const showsGuidelineError = hasTriedToSubmit && needsGuideline && guidelineItem === "";
+  const showsNoteError = hasTriedToSubmit && trimmedNote.length === 0;
+  // A refused submit moves focus to the first field it marks, after the render that marks it.
+  const formRef = useRef<HTMLFormElement>(null);
+  const [errorFocusRequest, setErrorFocusRequest] = useState(0);
+  useEffect(() => {
+    if (errorFocusRequest === 0) return;
+    focusFirstInvalidField(formRef.current);
+  }, [errorFocusRequest]);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setHasTriedToSubmit(true);
+    const isGuidelineMissing = needsGuideline && guidelineItem === "";
+    if (isGuidelineMissing || trimmedNote.length === 0) {
+      setErrorFocusRequest((request) => request + 1);
+      return;
+    }
+    const guidelineToSend = needsGuideline ? guidelineItem : null;
+    void runModalTask(() => onSubmit(guidelineToSend, trimmedNote));
+  };
+
+  return (
+    <form id={formId} ref={formRef} noValidate onSubmit={submit} className="stack-md">
+      <p>{sentence}</p>
+      {warning === null ? null : <Feedback tone="warning">{warning}</Feedback>}
+      {needsGuideline ? (
+        <FormField>
+          <FormLabel htmlFor={GUIDELINE_FIELD_ID} required>
+            Pedoman
+          </FormLabel>
+          <SelectField
+            id={GUIDELINE_FIELD_ID}
+            label="Pedoman"
+            required
+            options={GUIDELINE_OPTIONS}
+            value={guidelineItem}
+            onChange={setGuidelineItem}
+            aria-invalid={showsGuidelineError}
+            aria-describedby={showsGuidelineError ? GUIDELINE_ERROR_ID : undefined}
+          />
+          {showsGuidelineError ? (
+            <FormError id={GUIDELINE_ERROR_ID}>{GUIDELINE_MISSING_MESSAGE}</FormError>
+          ) : null}
+        </FormField>
+      ) : null}
+      <FormField>
+        <FormLabel htmlFor={NOTE_FIELD_ID} required>
+          Catatan
+        </FormLabel>
+        {showsOrganizerHelp ? <FormHelp>{NOTE_TO_ORGANIZER_HELP}</FormHelp> : null}
+        <FormTextareaWithLimit
+          id={NOTE_FIELD_ID}
+          value={note}
+          maxLength={DECISION_NOTE_MAX_LENGTH}
+          rows={4}
+          error={showsNoteError ? NOTE_MISSING_MESSAGE : undefined}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </FormField>
+    </form>
+  );
+}
+
+function RequestBadge({ overdue }: { overdue: boolean }) {
+  return overdue ? (
+    <span className="status-badge" data-status="overdue">
+      Terlambat
+    </span>
+  ) : (
+    <span className="status-badge" data-status="awaiting">
+      Menunggu
+    </span>
+  );
+}
+
+function CompetitionHeading({
+  title,
+  institutionDisplayName,
+  trailing,
+}: {
+  title: string;
+  institutionDisplayName: string;
+  trailing?: ReactNode;
+}) {
+  return (
+    <div className="section-heading">
+      <div>
+        <h3>{title}</h3>
+        <p className="muted-copy">{institutionDisplayName}</p>
+      </div>
+      {trailing}
+    </div>
+  );
+}
+
+function ReportList({ reports }: { reports: ReportQueueReport[] }) {
+  if (reports.length === 0) return null;
+  return (
+    <>
+      <p className="muted-copy">{`${reports.length} laporan`}</p>
+      <ul className="stack-xs">
+        {reports.map((report) => (
+          <li key={report.id}>
+            <p>
+              <strong>{COMPETITION_REPORT_REASON_LABELS[report.reason]}</strong>
+              {" · "}
+              <LocalDate value={report.createdAt} format="longDate" />
+            </p>
+            {report.reporterEmail === null ? null : (
+              <p className="muted-copy">{`Pelapor: ${report.reporterEmail}`}</p>
+            )}
+            {report.note === null ? null : <p>{report.note}</p>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function ReportGroupCard({
+  group,
+  onClose,
+  onFreeze,
+}: {
+  group: ReportQueueGroup;
+  onClose: () => void;
+  onFreeze: () => void;
+}) {
+  return (
+    <Card as="li" className="content-section stack-md">
+      <CompetitionHeading
+        title={group.title}
+        institutionDisplayName={group.institutionDisplayName}
+        trailing={<RequestBadge overdue={group.overdue} />}
+      />
+      {group.competitionState === "live" ? null : (
+        <p className="muted-copy">{COMPETITION_STATE_LINES[group.competitionState]}</p>
+      )}
+      <ReportList reports={group.reports} />
+      {group.viewerConflicted ? (
+        <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>
+      ) : (
+        <div className="record-actions">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Tutup laporan
+          </Button>
+          {group.competitionState === "live" ? (
+            <Button type="button" size="sm" onClick={onFreeze}>
+              Bekukan
+            </Button>
+          ) : null}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function FrozenCompetitionActions({
+  item,
+  onLift,
+  onFraudCancel,
+}: {
+  item: ReportQueueFrozen;
+  onLift: () => void;
+  onFraudCancel: () => void;
+}) {
+  return (
+    <>
+      {item.workspaceSuspended ? (
+        <Feedback tone="warning">{WORKSPACE_SUSPENDED_LINE}</Feedback>
+      ) : null}
+      <div className="record-actions">
+        {item.workspaceSuspended ? null : (
+          <Button type="button" variant="outline" size="sm" onClick={onLift}>
+            Cabut pembekuan
+          </Button>
+        )}
+        <Button type="button" size="sm" onClick={onFraudCancel}>
+          Batalkan karena penipuan
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function FrozenCompetitionCard({
+  item,
+  onLift,
+  onFraudCancel,
+}: {
+  item: ReportQueueFrozen;
+  onLift: () => void;
+  onFraudCancel: () => void;
+}) {
+  const factRows = [
+    { label: "Dibekukan", value: <LocalDate value={item.frozenAt} format="longDate" /> },
+    { label: "Batas keputusan", value: <LocalDate value={item.decisionDueAt} format="longDate" /> },
+    ...(item.frozenReason === null ? [] : [{ label: "Catatan staf", value: item.frozenReason }]),
+  ];
+  return (
+    <Card as="li" className="content-section stack-md">
+      <CompetitionHeading
+        title={item.title}
+        institutionDisplayName={item.institutionDisplayName}
+        trailing={<RequestBadge overdue={item.overdue} />}
+      />
+      {item.nameCheckPending ? (
+        <span className="status-badge" data-status="closing">
+          {NAME_CHECK_PENDING_BADGE}
+        </span>
+      ) : null}
+      <DetailList rows={factRows} />
+      {item.frozenWithFraudOf === null ? null : (
+        <p className="muted-copy">{`Ikut dibekukan karena penipuan pada "${item.frozenWithFraudOf.title}".`}</p>
+      )}
+      {item.transferInFlight ? <Feedback tone="warning">{TRANSFER_IN_FLIGHT_LINE}</Feedback> : null}
+      <ReportList reports={item.reports} />
+      {item.viewerConflicted ? (
+        <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>
+      ) : (
+        <FrozenCompetitionActions item={item} onLift={onLift} onFraudCancel={onFraudCancel} />
+      )}
+    </Card>
+  );
+}
+
+function ReportSection({
+  title,
+  emptySentence,
+  isEmpty,
+  children,
+}: {
+  title: string;
+  emptySentence: string;
+  isEmpty: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="stack-md">
+      <h2>{title}</h2>
+      {isEmpty ? (
+        <EmptyState
+          kind="queue-clear"
+          size="compact"
+          title="Antrean sudah bersih"
+          description={emptySentence}
+        />
+      ) : (
+        <ul className="stack-md">{children}</ul>
+      )}
+    </section>
+  );
+}
+
+// The staff Laporan queue: open reports grouped by competition and the frozen competitions, each
+// decided through its own route.
+export function ReportQueue() {
+  const { addToast } = useToast();
+  const { openModal } = useModal();
+  const [queue, setQueue] = useState<QueueState>({ status: "loading" });
+
+  const fetchReportQueue = useCallback(async (): Promise<ReportQueueItems | null> => {
+    try {
+      const response = await fetch(QUEUE_URL);
+      if (!response.ok) {
+        addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
+        return null;
+      }
+      const payload = (await response.json()) as { reportQueue: ReportQueueItems };
+      return payload.reportQueue;
+    } catch {
+      addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
+      return null;
+    }
+  }, [addToast]);
+
+  const reload = useCallback(async () => {
+    setQueue({ status: "loading" });
+    setQueue(queueStateOf(await fetchReportQueue()));
+  }, [fetchReportQueue]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchReportQueue().then((items) => {
+      if (active) setQueue(queueStateOf(items));
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchReportQueue]);
+
+  const sendDecision = useCallback(
+    async (decision: DecisionRequest): Promise<ModalOutcome> => {
+      try {
+        const response = await fetch(decision.url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(decision.body),
+        });
+        if (!response.ok) {
+          return { ok: false, message: await decisionRefusalOf(response, decision.fallback) };
+        }
+        const answer: unknown = await response.json().catch(() => null);
+        addToast({ type: "success", message: decision.successMessageOf(answer) });
+        void reload();
+        return { ok: true };
+      } catch {
+        return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      }
+    },
+    [addToast, reload],
+  );
+
+  const openClose = (group: ReportQueueGroup) => {
+    openModal({
+      title: "Tutup laporan ini?",
+      wide: true,
+      formId: CLOSE_FORM_ID,
+      body: (
+        <DecisionForm
+          formId={CLOSE_FORM_ID}
+          sentence={CLOSE_SENTENCE}
+          warning={null}
+          needsGuideline={false}
+          showsOrganizerHelp={false}
+          onSubmit={(_guidelineItem, note) =>
+            sendDecision({
+              url: decisionUrlOf(group.competitionId, "reports/close"),
+              body: { reportIds: reportIdsOf(group.reports), note },
+              successMessageOf: () => CLOSED_MESSAGE,
+              fallback: DECISION_FALLBACK.close,
+            })
+          }
+        />
+      ),
+      actions: [{ label: "Batal" }, { label: "Tutup laporan", variant: "primary" }],
+    });
+  };
+
+  const openFreeze = (group: ReportQueueGroup) => {
+    openModal({
+      title: "Bekukan kompetisi ini?",
+      wide: true,
+      formId: FREEZE_FORM_ID,
+      body: (
+        <DecisionForm
+          formId={FREEZE_FORM_ID}
+          sentence={FREEZE_SENTENCE}
+          warning={null}
+          needsGuideline
+          showsOrganizerHelp
+          onSubmit={(guidelineItem, note) =>
+            sendDecision({
+              url: decisionUrlOf(group.competitionId, "freeze"),
+              body: { reportIds: reportIdsOf(group.reports), guidelineItem, note },
+              successMessageOf: () => FROZEN_MESSAGE,
+              fallback: DECISION_FALLBACK.freeze,
+            })
+          }
+        />
+      ),
+      actions: [{ label: "Batal" }, { label: "Bekukan", variant: "primary" }],
+    });
+  };
+
+  const openLift = (item: ReportQueueFrozen) => {
+    const liftSuccessMessageOf = (answer: unknown): string => {
+      const dateCheckRequired = (answer as { dateCheckRequired?: boolean } | null)
+        ?.dateCheckRequired;
+      return dateCheckRequired === true ? LIFTED_WAITING_MESSAGE : LIFTED_MESSAGE;
+    };
+    openModal({
+      title: "Cabut pembekuan?",
+      wide: true,
+      formId: LIFT_FORM_ID,
+      body: (
+        <DecisionForm
+          formId={LIFT_FORM_ID}
+          sentence={LIFT_SENTENCE}
+          warning={null}
+          needsGuideline={false}
+          showsOrganizerHelp
+          onSubmit={(_guidelineItem, note) =>
+            sendDecision({
+              url: decisionUrlOf(item.competitionId, "unfreeze"),
+              body: { note },
+              successMessageOf: liftSuccessMessageOf,
+              fallback: DECISION_FALLBACK.lift,
+            })
+          }
+        />
+      ),
+      actions: [{ label: "Batal" }, { label: "Cabut pembekuan", variant: "primary" }],
+    });
+  };
+
+  const openFraudCancel = (item: ReportQueueFrozen) => {
+    openModal({
+      title: "Batalkan kompetisi karena penipuan?",
+      wide: true,
+      formId: FRAUD_FORM_ID,
+      body: (
+        <DecisionForm
+          formId={FRAUD_FORM_ID}
+          sentence={FRAUD_SENTENCE}
+          warning={item.transferInFlight ? TRANSFER_IN_FLIGHT_LINE : null}
+          needsGuideline
+          showsOrganizerHelp
+          onSubmit={(guidelineItem, note) =>
+            sendDecision({
+              url: decisionUrlOf(item.competitionId, "fraud-cancel"),
+              body: { reportIds: openReportIdsOf(item.reports), guidelineItem, note },
+              successMessageOf: () => FRAUD_CANCELLED_MESSAGE,
+              fallback: DECISION_FALLBACK.fraud,
+            })
+          }
+        />
+      ),
+      actions: [{ label: "Batal" }, { label: "Batalkan karena penipuan", variant: "primary" }],
+    });
+  };
+
+  if (queue.status === "loading") {
+    return (
+      <div
+        className="content-section stack-sm"
+        role="status"
+        aria-busy="true"
+        aria-label="Memuat antrean laporan"
+      >
+        <Skeleton variant="media" />
+        <Skeleton variant="media" />
+        <Skeleton variant="media" />
+      </div>
+    );
+  }
+
+  if (queue.status === "failed") {
+    return (
+      <EmptyState
+        kind="not-found"
+        title="Antrean belum dapat dimuat"
+        description="Muat ulang untuk mencoba lagi."
+        action={{ label: "Muat ulang", onSelect: () => void reload() }}
+      />
+    );
+  }
+
+  const { groups, frozen } = queue.items;
+
+  return (
+    <div className="stack-md">
+      <ReportSection
+        title={NEW_REPORTS_HEADING}
+        emptySentence={NO_REPORTS_MESSAGE}
+        isEmpty={groups.length === 0}
+      >
+        {groups.map((group) => (
+          <ReportGroupCard
+            key={group.competitionId}
+            group={group}
+            onClose={() => openClose(group)}
+            onFreeze={() => openFreeze(group)}
+          />
+        ))}
+      </ReportSection>
+      <ReportSection
+        title={FROZEN_HEADING}
+        emptySentence={NO_FROZEN_MESSAGE}
+        isEmpty={frozen.length === 0}
+      >
+        {frozen.map((item) => (
+          <FrozenCompetitionCard
+            key={item.competitionId}
+            item={item}
+            onLift={() => openLift(item)}
+            onFraudCancel={() => openFraudCancel(item)}
+          />
+        ))}
+      </ReportSection>
+    </div>
+  );
+}

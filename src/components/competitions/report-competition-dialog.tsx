@@ -21,15 +21,9 @@ import {
   REPORT_NOTE_MAX_LENGTH,
   type CompetitionReportReason,
 } from "@/server/competitions/competition-report-core";
+import { COMPETITION_REPORT_REASON_LABELS } from "@/lib/competitions/competition-freeze-copy";
 
 const REPORT_FORM_ID = "report-competition-form";
-
-const REPORT_REASON_LABELS: Record<CompetitionReportReason, string> = {
-  penipuan: "Penipuan",
-  informasi_palsu: "Informasi palsu",
-  konten_tidak_pantas: "Konten tidak pantas",
-  lainnya: "Lainnya",
-};
 
 const NOTE_REQUIRED_MESSAGE = "Tulis catatan untuk alasan Lainnya.";
 
@@ -95,7 +89,7 @@ function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<Mo
           {COMPETITION_REPORT_REASONS.map((option) => (
             <ChoiceCard
               key={option}
-              title={REPORT_REASON_LABELS[option]}
+              title={COMPETITION_REPORT_REASON_LABELS[option]}
               selected={reason === option}
               onSelect={() => setReason(option)}
             />

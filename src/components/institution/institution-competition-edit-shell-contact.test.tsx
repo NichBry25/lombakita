@@ -8,6 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { InstitutionCompetitionEditShell } from "./institution-competition-edit-shell";
 import { CompetitionContactEditor } from "./competition-contact-editor";
@@ -359,6 +360,29 @@ describe("the contact part in the edit shell", () => {
       kind: "whatsapp",
       value: "0812 3456 7890",
     });
+  });
+
+  it("names the contact refused because the competition is frozen", async () => {
+    const published = { ...COMPETITION, status: "published" };
+    stubFetchSequence([
+      () => okJson({ competition: published, publishReadiness: READY }),
+      () => okJson({ contact: null, isDraft: false, suggestion: null }),
+      () =>
+        new Response(JSON.stringify({ error: { code: "competition_frozen" } }), { status: 409 }),
+    ]);
+
+    render(shellWithContactAt(1, { canPublish: true, blockers: [] }));
+
+    const field = await screen.findByLabelText(/^Nomor WhatsApp(?: \* \(wajib\)| \(opsional\))?$/);
+    fireEvent.change(field, { target: { value: "0812 3456 7890" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(
+      await screen.findByText(
+        `Kontak untuk peserta belum tersimpan. ${ORGANIZER_COMPETITION_FROZEN_MESSAGE}`,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Kontak gagal disimpan. Coba lagi.")).toBeNull();
   });
 
   it("shows no contact on a draft's earlier steps", async () => {

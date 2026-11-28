@@ -20,7 +20,8 @@
 // `publishReadiness` key.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -848,6 +849,28 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       fallback: null,
       dialog: null,
     });
+  });
+
+  it("names a save refused because the competition is frozen", async () => {
+    stubFetchSequence([
+      loadPublishedTeam,
+      () => failedJson({ error: { code: "competition_frozen" } }),
+    ]);
+    mount();
+    await screen.findByRole("button", { name: "Simpan" });
+
+    fireEvent.change(screen.getByLabelText(/Pendaftaran berakhir/), {
+      target: {
+        value: toLocalInput(
+          new Date(new Date(PUBLISHED_TEAM.registrationEndAt).getTime() + 4 * DAY),
+        ),
+      },
+    });
+    fireEvent.click(saveButton());
+    await screen.findByText(ORGANIZER_COMPETITION_FROZEN_MESSAGE);
+
+    expect(screen.queryByText("Perubahan gagal disimpan. Coba lagi.")).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
 
@@ -3264,6 +3287,124 @@ describe("InstitutionCompetitionEditShell steps", () => {
           "Tahapan & linimasa belum tersimpan. Gagal menyimpan tahapan. Coba lagi.",
         ),
       ).toBeNull();
+    });
+
+    it("holds Simpan and every field while the competition is frozen and says why", async () => {
+      const calls = stubFetchRoutes(
+        partRoutes({ ...PUBLISHED, frozenAt: "2027-01-05T03:00:00.000Z" }),
+      );
+
+      render(shellWithPartsAt(1));
+
+      const note = await screen.findByText(ORGANIZER_COMPETITION_FROZEN_MESSAGE);
+      const noteElement = note.closest("#competition-frozen-note");
+      expect(noteElement?.getAttribute("data-tone")).toBe("warning");
+      expect(noteElement?.textContent).toBe(ORGANIZER_COMPETITION_FROZEN_MESSAGE);
+      const save = saveButton() as HTMLButtonElement;
+      expect(save.disabled).toBe(true);
+      expect(save.getAttribute("aria-describedby")).toBe("competition-frozen-note");
+      expect(
+        (document.querySelector(".competition-edit-form-fields") as HTMLFieldSetElement).disabled,
+      ).toBe(true);
+      expect(
+        (document.querySelector(".competition-editor-parts") as HTMLFieldSetElement).disabled,
+      ).toBe(true);
+
+      fireEvent.click(save);
+
+      expect(writeKeys(calls)).toEqual([]);
+    });
+
+    it("keeps Simpan open on a published competition that is not frozen", async () => {
+      stubFetchRoutes(partRoutes(PUBLISHED));
+
+      render(shellWithPartsAt(1));
+
+      await screen.findByRole("button", { name: "Simpan" });
+      expect(document.getElementById("competition-frozen-note")).toBeNull();
+      expect((saveButton() as HTMLButtonElement).disabled).toBe(false);
+      expect(
+        (document.querySelector(".competition-edit-form-fields") as HTMLFieldSetElement).disabled,
+      ).toBe(false);
+      expect(
+        (document.querySelector(".competition-editor-parts") as HTMLFieldSetElement).disabled,
+      ).toBe(false);
+    });
+
+    it("names each part refused because the competition is frozen", async () => {
+      const storedRound = {
+        title: "Penyisihan",
+        platformLabel: null,
+        startsAt: null,
+        endsAt: null,
+        description: null,
+      };
+      const rows: Array<{
+        label: string;
+        step: 1 | 2 | 3 | 4;
+        refusedKey: string;
+        change: () => Promise<void>;
+        routes?: RouteResponses;
+      }> = [
+        {
+          label: "Tag",
+          step: 1,
+          refusedKey: `PUT ${COMPETITION_URL}/tags`,
+          change: async () => {
+            fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TAG }));
+          },
+        },
+        {
+          label: "Kelayakan",
+          step: 2,
+          refusedKey: `PUT ${COMPETITION_URL}/eligibility`,
+          change: async () => {
+            fireEvent.change(
+              await screen.findByLabelText(/^Catatan kelayakan(?: \* \(wajib\)| \(opsional\))?$/),
+              { target: { value: "Terbuka untuk pelajar SMA." } },
+            );
+          },
+        },
+        {
+          label: "Tahapan & linimasa",
+          step: 3,
+          refusedKey: `PUT ${COMPETITION_URL}/rounds`,
+          routes: { [`GET ${COMPETITION_URL}/rounds`]: [() => okJson({ rounds: [storedRound] })] },
+          change: async () => {
+            fireEvent.change(
+              await screen.findByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/),
+              { target: { value: "Penyisihan Daring" } },
+            );
+          },
+        },
+        {
+          label: "Biaya pendaftaran",
+          step: 4,
+          refusedKey: `PUT ${COMPETITION_URL}/fee`,
+          change: changeFeeWindowWithAcknowledgement,
+        },
+      ];
+
+      for (const { label, step, refusedKey, change, routes } of rows) {
+        cleanup();
+        stubFetchRoutes({
+          ...partRoutes(PUBLISHED),
+          ...routes,
+          [refusedKey]: [() => refusedWith("competition_frozen")],
+        });
+
+        render(shellWithPartsAt(step));
+
+        await screen.findByRole("button", { name: "Simpan" });
+        await change();
+        fireEvent.click(saveButton());
+
+        expect(
+          await screen.findByText(
+            `${label} belum tersimpan. ${ORGANIZER_COMPETITION_FROZEN_MESSAGE}`,
+          ),
+        ).toBeTruthy();
+      }
     });
 
     it("forgets a server refusal when the reload after a save throws", async () => {

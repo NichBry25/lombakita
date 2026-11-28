@@ -98,6 +98,7 @@ import {
   PUBLISH_LOCK_REASONS,
   type PublishLockedField,
 } from "@/lib/competitions/publish-locks";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import type { CompetitionCategory, CompetitionLocation } from "@/server/db/schema";
 
 type Category = CompetitionCategory;
@@ -127,6 +128,7 @@ type Competition = {
   allowCancellation: boolean;
   cancellationCutoffDays: number | null;
   cancelledAt?: string | null;
+  frozenAt?: string | null;
 };
 
 type PublishValidationFailure = {
@@ -184,6 +186,7 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
     competition_slug_taken:
       "Slug ini sudah dipakai kompetisi lain di institusi ini. Pilih slug lain.",
     competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
+    competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   },
 };
 
@@ -1386,6 +1389,7 @@ export const InstitutionCompetitionEditShell = ({
   // it, and a value the server would refuse holds Simpan back (brokenPublishLocks).
   const isPublished = competition.status === "published";
   const isCancelled = Boolean(competition.cancelledAt);
+  const isFrozen = Boolean(competition.frozenAt);
   const modeLockReason = PUBLISH_LOCK_REASONS.mode;
   const registrationEndFloor = isPublished ? savedSnapshot?.regEnd : regStart;
   const eventStartFloor = isPublished ? savedSnapshot?.evtStart : participantConfirmation || regEnd;
@@ -1719,6 +1723,8 @@ export const InstitutionCompetitionEditShell = ({
             type="button"
             onClick={() => onSaveSection()}
             loading={isSubmitting}
+            disabled={isFrozen}
+            aria-describedby={isFrozen ? "competition-frozen-note" : undefined}
             leadingIcon={<Icon name="save" />}
           >
             Simpan
@@ -1778,6 +1784,11 @@ export const InstitutionCompetitionEditShell = ({
     <main className="page-shell app-page competition-form-page">
       <PageHeader title={competition.title} titleMark={publishedStatusPill} />
       {activeStep !== null && isPublished ? sectionNav : null}
+      {isFrozen ? (
+        <Feedback tone="warning" id="competition-frozen-note">
+          {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
+        </Feedback>
+      ) : null}
       {isDraftStep ? (
         <StepIndicator
           currentStep={activeStep}
@@ -1836,7 +1847,11 @@ export const InstitutionCompetitionEditShell = ({
           onSubmit={isDraftStep ? onStepFormSubmit : onSaveSection}
           className="competition-edit-form"
         >
-          <fieldset className="competition-edit-form-fields" role="none" disabled={isSubmitting}>
+          <fieldset
+            className="competition-edit-form-fields"
+            role="none"
+            disabled={isSubmitting || isFrozen}
+          >
             {showsStep(1) ? (
               <section className="content-section">
                 <div className="section-heading">
@@ -2205,7 +2220,7 @@ export const InstitutionCompetitionEditShell = ({
           <fieldset
             className="competition-editor-parts"
             role="none"
-            disabled={!isEditable || isSubmitting}
+            disabled={!isEditable || isSubmitting || isFrozen}
           >
             {editorPartsNode}
           </fieldset>

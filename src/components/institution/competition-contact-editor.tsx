@@ -15,6 +15,7 @@ import {
   type OrganizerContactKind,
 } from "@/lib/competitions/organizer-contact";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import type {
   OrganizerContactForEditor,
@@ -36,6 +37,7 @@ const CANNOT_CLEAR_MESSAGE =
 const SAVE_FALLBACK = "Kontak gagal disimpan. Coba lagi.";
 
 const SHARED_SAVE_COPY: Partial<Record<string, string>> = {
+  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
   competition_not_found: "Kompetisi tidak ditemukan.",
   competition_invalid_payload:

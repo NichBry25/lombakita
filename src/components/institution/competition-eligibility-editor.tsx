@@ -15,10 +15,12 @@ import {
   PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
 } from "@/lib/competitions/publish-locks";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import type { CompetitionAudience } from "@/server/db/schema";
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
+  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
   competition_eligibility_invalid_payload:
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",

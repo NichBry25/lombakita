@@ -15,7 +15,7 @@ import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
-import type { AuthenticatedSession } from "@/server/auth/access-core";
+import { AccessError, type AuthenticatedSession } from "@/server/auth/access-core";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 
 const mocks = vi.hoisted(() => ({
@@ -216,7 +216,10 @@ import {
   liftCompetitionFreeze,
   showCompetitionAgain,
 } from "@/server/competitions/competition-freeze-service";
-import { createCompetitionReport } from "@/server/competitions/competition-report-service";
+import {
+  createCompetitionReport,
+  getOrganizerFreezeNotice,
+} from "@/server/competitions/competition-report-service";
 import { cancelCompetitionAsOps } from "@/server/finance/ops-payment-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import { RegistrationDocumentError } from "@/server/registration-documents/registration-document-core";
@@ -1519,6 +1522,71 @@ describe.skipIf(skipWithoutDatabase)(
         expect((await competitionRowOf(tx, competitionId)).dateCheckRequiredAt).toBeNull();
         expect(ownerPress.status).toBe(200);
         expect(ownerPress.body).toEqual({ competitionId });
+      });
+    }, 300_000);
+
+    it("the owner and staff read the guideline, the staff note and the decision date of a frozen competition", async () => {
+      await inRollback(async (tx) => {
+        const frozenAt = new Date();
+        const { owner, competitionId } = await buildPublishedCompetition(
+          tx,
+          "Lomba Esai Nasional 2027",
+        );
+        const workspaceStaff = await addMember(tx, owner, "institution_staff");
+        const staffId = await seedStaff(tx);
+        await freezeOnReport(tx, staffId, competitionId, frozenAt);
+
+        const expectedNotice = {
+          decisionDueAt: new Date(frozenAt.getTime() + 7 * DAY_MS),
+          guidelineText:
+            "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman kompetisi.",
+          staffNote: FREEZE_NOTE,
+        };
+
+        expect(await getOrganizerFreezeNotice(owner.ownerId, competitionId, tx)).toEqual(
+          expectedNotice,
+        );
+        expect(await getOrganizerFreezeNotice(workspaceStaff, competitionId, tx)).toEqual(
+          expectedNotice,
+        );
+      });
+    }, 300_000);
+
+    it("a competition that is not frozen has no freeze notice", async () => {
+      await inRollback(async (tx) => {
+        const { owner, competitionId } = await buildPublishedCompetition(
+          tx,
+          "Lomba Esai Nasional 2027",
+        );
+        const staffId = await seedStaff(tx);
+
+        expect(await getOrganizerFreezeNotice(owner.ownerId, competitionId, tx)).toBeNull();
+
+        await freezeOnReport(tx, staffId, competitionId);
+        await lift(tx, staffId, competitionId);
+
+        expect(await getOrganizerFreezeNotice(owner.ownerId, competitionId, tx)).toBeNull();
+      });
+    }, 300_000);
+
+    it("only the workspace's owner and staff read the freeze notice", async () => {
+      await inRollback(async (tx) => {
+        const { owner, competitionId } = await buildPublishedCompetition(
+          tx,
+          "Lomba Esai Nasional 2027",
+        );
+        const workspaceMember = await addMember(tx, owner, "institution_member");
+        const otherOwner = await buildUntickedOwner(tx);
+        const staffId = await seedStaff(tx);
+        await freezeOnReport(tx, staffId, competitionId);
+
+        for (const readerId of [workspaceMember, otherOwner.ownerId, staffId]) {
+          const outcome = await settle(getOrganizerFreezeNotice(readerId, competitionId, tx));
+
+          if (outcome.fulfilled) throw new Error("Expected a refusal, but the read resolved");
+          expect(outcome.error).toBeInstanceOf(AccessError);
+          expect(outcome.error).toMatchObject({ code: "forbidden" });
+        }
       });
     }, 300_000);
   },

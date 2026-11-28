@@ -3,8 +3,9 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { ParticipantsFilterForm } from "./filter-form";
 import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
-import { getDb } from "@/server/db/client";
+import { getDb, type Database } from "@/server/db/client";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { assertInstitutionNotSuspended } from "@/server/competitions/competition-access";
 import {
   getCompetitionIdentityByInstitutionAndSlug,
   loadCompetitionPricing,
@@ -32,6 +33,7 @@ import { ParticipantTeamMembers } from "./participant-team-members";
 import {
   ButtonLink,
   EmptyState,
+  Feedback,
   Icon,
   PageHeader,
   Pagination,
@@ -43,6 +45,7 @@ import {
 } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatDisplayToken } from "@/lib/text/capitalize";
+import { SUSPENDED_WORKSPACE_EXPORTS_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string }>;
@@ -78,6 +81,18 @@ const PARTICIPANT_COLUMNS: readonly TableColumn[] = [
   { key: "documents", header: "Dokumen", kind: "pill" },
   { key: "registeredAt", header: "Terdaftar", kind: "date" },
 ];
+
+// Display only: each export route refuses a suspended workspace itself, and the page asks the
+// routes' own gate so the two cannot disagree.
+const isWorkspaceSuspended = async (institutionId: string, db: Database): Promise<boolean> => {
+  try {
+    await assertInstitutionNotSuspended(institutionId, db);
+    return false;
+  } catch (error) {
+    if (error instanceof CompetitionError && error.code === "institution_suspended") return true;
+    throw error;
+  }
+};
 
 export default async function ParticipantsPage({ params, searchParams }: Props) {
   const { institutionSlug, competitionSlug } = await params;
@@ -115,6 +130,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   // classifier already share, rather than adding a third query that reads the same three columns.
   const { feeAmount } = await loadCompetitionPricing(competitionId, db);
   const isPaid = isPaidCompetition(feeAmount);
+  const exportsWithheld = await isWorkspaceSuspended(institutionId, db);
 
   const resolveParam = (val: string | string[] | undefined, fallback: string): string => {
     if (!val) return fallback;
@@ -259,38 +275,42 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         </section>
       ) : null}
 
-      <section className="export-toolbar glass-chrome" aria-label="Ekspor data kompetisi">
-        <a
-          href={`/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export/registrants`}
-          download
-          className="ui-button"
-          data-variant="link"
-          data-size="sm"
-        >
-          <Icon name="download" size="sm" />
-          <span>Pendaftar</span>
-        </a>
-        <a
-          href={`/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export/submissions`}
-          download
-          className="ui-button"
-          data-variant="link"
-          data-size="sm"
-        >
-          <Icon name="download" size="sm" />
-          <span>Submission</span>
-        </a>
-        <a
-          href={`/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export/results`}
-          download
-          className="ui-button"
-          data-variant="link"
-          data-size="sm"
-        >
-          <Icon name="download" size="sm" />
-          <span>Hasil</span>
-        </a>
-      </section>
+      {exportsWithheld ? (
+        <Feedback tone="info">{SUSPENDED_WORKSPACE_EXPORTS_MESSAGE}</Feedback>
+      ) : (
+        <section className="export-toolbar glass-chrome" aria-label="Ekspor data kompetisi">
+          <a
+            href={`/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export/registrants`}
+            download
+            className="ui-button"
+            data-variant="link"
+            data-size="sm"
+          >
+            <Icon name="download" size="sm" />
+            <span>Pendaftar</span>
+          </a>
+          <a
+            href={`/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export/submissions`}
+            download
+            className="ui-button"
+            data-variant="link"
+            data-size="sm"
+          >
+            <Icon name="download" size="sm" />
+            <span>Submission</span>
+          </a>
+          <a
+            href={`/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export/results`}
+            download
+            className="ui-button"
+            data-variant="link"
+            data-size="sm"
+          >
+            <Icon name="download" size="sm" />
+            <span>Hasil</span>
+          </a>
+        </section>
+      )}
 
       <section className="summary-grid participant-summary" aria-label="Ringkasan peserta">
         <div className="summary-stat">

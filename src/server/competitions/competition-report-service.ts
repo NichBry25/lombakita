@@ -12,7 +12,10 @@ import {
   platformOpsAuditLogs,
   users,
 } from "@/server/db/schema";
-import { isCompetitionHost } from "@/server/competitions/competition-access";
+import {
+  assertCompetitionAccess,
+  isCompetitionHost,
+} from "@/server/competitions/competition-access";
 import { buildPublicVisibilityCondition } from "@/server/competitions/competition-public-service";
 import {
   COMPETITION_FROZEN_EVENT,
@@ -24,6 +27,7 @@ import {
   type CompetitionReportReason,
 } from "@/server/competitions/competition-report-core";
 import { hasCompetitionPaymentInFlight } from "@/server/finance/paid-registration";
+import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
 import { NAME_CHECK_OPEN } from "@/server/institution-verification/name-check-service";
 import {
   assertOperatorHasNoInstitutionRelationship,
@@ -228,6 +232,9 @@ const makeConflictReader = (
 const isReportWindowOver = (since: Date, now: Date): boolean =>
   since.getTime() + REPORT_OVERDUE_AFTER_DAYS * DAY_MS <= now.getTime();
 
+const freezeDecisionDueAtOf = (frozenAt: Date): Date =>
+  new Date(frozenAt.getTime() + REPORT_OVERDUE_AFTER_DAYS * DAY_MS);
+
 const competitionStateOf = (competition: {
   status: string;
   deletedAt: Date | null;
@@ -299,12 +306,15 @@ const readOpenReportGroups = async (
   );
 };
 
-const readFrozenWithFraudOf = async (
-  tx: TransactionClient,
+type FreezeAuditMetadata = { guidelineItem?: unknown; fraudCompetitionId?: unknown };
+
+// The newest row is read because a later freeze of the same competition names its own guideline and its own cause.
+const readNewestFreezeAuditMetadata = async (
+  db: Database | TransactionClient,
   institutionId: string,
   competitionId: string,
-): Promise<ReportQueueFrozen["frozenWithFraudOf"]> => {
-  const [freezeRow] = await tx
+): Promise<FreezeAuditMetadata | null> => {
+  const [freezeRow] = await db
     .select({ metadata: platformOpsAuditLogs.metadata })
     .from(platformOpsAuditLogs)
     .where(
@@ -317,7 +327,15 @@ const readFrozenWithFraudOf = async (
     .orderBy(desc(platformOpsAuditLogs.createdAt), desc(platformOpsAuditLogs.id))
     .limit(1);
 
-  const metadata = freezeRow?.metadata as { fraudCompetitionId?: unknown } | null | undefined;
+  return (freezeRow?.metadata as FreezeAuditMetadata | null | undefined) ?? null;
+};
+
+const readFrozenWithFraudOf = async (
+  tx: TransactionClient,
+  institutionId: string,
+  competitionId: string,
+): Promise<ReportQueueFrozen["frozenWithFraudOf"]> => {
+  const metadata = await readNewestFreezeAuditMetadata(tx, institutionId, competitionId);
   const fraudCompetitionId = metadata?.fraudCompetitionId;
   if (typeof fraudCompetitionId !== "string") return null;
 
@@ -375,7 +393,7 @@ const readFrozenCompetitions = async (
     if (row.frozenAt === null) continue;
 
     const viewerConflicted = await readConflict(row.institutionId);
-    const decisionDueAt = new Date(row.frozenAt.getTime() + REPORT_OVERDUE_AFTER_DAYS * DAY_MS);
+    const decisionDueAt = freezeDecisionDueAtOf(row.frozenAt);
     frozen.push({
       competitionId: row.competitionId,
       title: row.title,
@@ -481,4 +499,43 @@ export const closeCompetitionReports = async (
 
     return { closedReportIds };
   });
+};
+
+export type OrganizerFreezeNotice = {
+  decisionDueAt: Date;
+  guidelineText: string | null;
+  staffNote: string | null;
+};
+
+/**
+ * The freeze as the workspace's owner and staff read it, or null while the competition is not
+ * frozen. The staff note reaches no one else because the public competition read never selects it.
+ */
+export const getOrganizerFreezeNotice = async (
+  actorUserId: string,
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<OrganizerFreezeNotice | null> => {
+  const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  if (competition.frozenAt === null) return null;
+
+  const [freezeRow] = await db
+    .select({ frozenReason: competitions.frozenReason })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  const metadata = await readNewestFreezeAuditMetadata(
+    db,
+    competition.institutionId,
+    competitionId,
+  );
+  const guidelineItem = metadata?.guidelineItem;
+  const guidelineText =
+    typeof guidelineItem === "string" ? competitionGuidelineTextOf(guidelineItem) : null;
+
+  return {
+    decisionDueAt: freezeDecisionDueAtOf(competition.frozenAt),
+    guidelineText,
+    staffNote: freezeRow?.frozenReason ?? null,
+  };
 };

@@ -56,4 +56,24 @@ describe("InstitutionCompetitionsShell row action", () => {
     );
     expect(screen.queryByRole("link", { name: "Lanjutkan" })).toBeNull();
   });
+
+  it("labels a frozen competition Diperiksa", async () => {
+    mountWith([
+      { ...competition("lomba-terbit", "published"), frozenAt: "2027-01-05T03:00:00.000Z" },
+    ]);
+
+    const badge = await screen.findByText("Diperiksa");
+    expect(badge.classList.contains("status-badge")).toBe(true);
+    expect(badge.getAttribute("data-status")).toBe("closing");
+    expect(screen.queryByText("Terbit")).toBeNull();
+    expect(screen.getByRole("link", { name: "Peserta" })).toBeTruthy();
+  });
+
+  it("keeps Terbit on a published competition that is not frozen", async () => {
+    mountWith([competition("lomba-terbit", "published")]);
+
+    const badge = await screen.findByText("Terbit");
+    expect(badge.getAttribute("data-status")).toBe("open");
+    expect(screen.queryByText("Diperiksa")).toBeNull();
+  });
 });

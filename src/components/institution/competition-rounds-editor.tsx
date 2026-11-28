@@ -9,10 +9,12 @@ import {
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON } from "@/lib/competitions/publish-locks";
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
+  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
   competition_rounds_invalid_payload:
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
