@@ -34,6 +34,7 @@ import {
   sendRecruiterVerificationApprovedEmail,
   sendRecruiterVerificationRejectedEmail,
   sendHostTrustRemovedEmail,
+  sendCompetitionFreezeNoticeEmail,
 } from "@/server/notifications/notification-email";
 
 describe("sendRegistrationConfirmedEmail", () => {
@@ -409,6 +410,31 @@ describe("recruiter verification notices", () => {
     expect(call.subject).toBe("Status tepercaya Anda dicabut");
     expect(call.text).toBe(
       "Alasan: X Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya diperiksa staf sebelum tayang.\n\nBuka dasbor Anda di https://lombakita.local/recruiter-dashboard.",
+    );
+  });
+
+  it("freeze notice email carries the title, the body and its audience's page", async () => {
+    const notice = {
+      toEmail: "delivered@resend.dev",
+      recipientId: "u_1",
+      title: "Kompetisi sedang diperiksa",
+      body: "Isi pemberitahuan.",
+      institutionSlug: "komunitas-pena",
+      competitionSlug: "lomba-esai",
+    };
+
+    await sendCompetitionFreezeNoticeEmail({ ...notice, audience: "organizer" });
+    await sendCompetitionFreezeNoticeEmail({ ...notice, audience: "participants" });
+
+    const organizerCall = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(organizerCall.subject).toBe("Kompetisi sedang diperiksa");
+    expect(organizerCall.text).toBe(
+      "Isi pemberitahuan.\n\nBuka kompetisi Anda di https://lombakita.local/institution/komunitas-pena/competitions/lomba-esai.",
+    );
+    const participantsCall = sendEmailMock.mock.calls[1]![0] as Record<string, string>;
+    expect(participantsCall.subject).toBe("Kompetisi sedang diperiksa");
+    expect(participantsCall.text).toBe(
+      "Isi pemberitahuan.\n\nLihat pendaftaranmu di https://lombakita.local/candidate-dashboard.",
     );
   });
 });

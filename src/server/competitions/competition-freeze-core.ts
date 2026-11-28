@@ -1,0 +1,101 @@
+import {
+  isCompetitionGuidelineCode,
+  type CompetitionGuidelineCode,
+} from "@/lib/competitions/competition-guidelines";
+import { parseReportDecisionInput } from "@/server/competitions/competition-report-core";
+
+export const COMPETITION_FREEZE_LIFTED_EVENT = "platform_ops_competition_freeze_lifted";
+
+export type CompetitionFreezeErrorCode =
+  | "competition_not_found"
+  | "competition_not_freezable"
+  | "competition_already_frozen"
+  | "competition_not_frozen"
+  | "freeze_lift_workspace_suspended"
+  | "report_guideline_required"
+  | "report_guideline_unknown";
+
+export class CompetitionFreezeError extends Error {
+  constructor(
+    public readonly code: CompetitionFreezeErrorCode,
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CompetitionFreezeError";
+  }
+}
+
+export const toCompetitionFreezeErrorResponse = (error: CompetitionFreezeError): Response => {
+  return Response.json(
+    { error: { code: error.code, message: error.message } },
+    { status: error.status },
+  );
+};
+
+const readGuidelineItem = (value: unknown): CompetitionGuidelineCode => {
+  if (typeof value !== "string" || value === "") {
+    throw new CompetitionFreezeError(
+      "report_guideline_required",
+      400,
+      "A staff decision on reports names a guideline item",
+    );
+  }
+
+  if (!isCompetitionGuidelineCode(value)) {
+    throw new CompetitionFreezeError(
+      "report_guideline_unknown",
+      400,
+      "The guideline item is not one of the competition guidelines",
+    );
+  }
+
+  return value;
+};
+
+export const parseFreezeInput = (input: {
+  reportIds: unknown;
+  guidelineItem: unknown;
+  note: unknown;
+}): { reportIds: string[]; guidelineItem: CompetitionGuidelineCode; note: string } => {
+  const guidelineItem = readGuidelineItem(input.guidelineItem);
+  const { reportIds, note } = parseReportDecisionInput({
+    reportIds: input.reportIds,
+    note: input.note,
+  });
+
+  return { reportIds, guidelineItem, note };
+};
+
+export const parseLiftInput = (input: { note: unknown }): { note: string } => {
+  const { note } = parseReportDecisionInput({ reportIds: [], note: input.note });
+
+  return { note };
+};
+
+const isAfter = (moment: Date | null, now: Date): boolean => moment === null || moment > now;
+
+// A lift needs the date check when the registration close fell inside the freeze, and the event
+// start and the participant confirmation moment are still ahead, so the organizer can still move
+// the close. Once either has passed, the close can no longer move and the competition returns at
+// once.
+export const liftNeedsDateCheck = (
+  competition: {
+    frozenAt: Date;
+    registrationEndAt: Date | null;
+    eventStartAt: Date | null;
+    participantConfirmationAt: Date | null;
+  },
+  now: Date,
+): boolean => {
+  const { registrationEndAt } = competition;
+  if (registrationEndAt === null) return false;
+
+  const closeFellInsideFreeze =
+    competition.frozenAt <= registrationEndAt && registrationEndAt <= now;
+  if (!closeFellInsideFreeze) return false;
+
+  return (
+    isAfter(competition.eventStartAt, now) && isAfter(competition.participantConfirmationAt, now)
+  );
+};

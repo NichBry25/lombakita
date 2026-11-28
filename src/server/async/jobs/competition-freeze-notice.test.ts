@@ -1,0 +1,214 @@
+// @vitest-environment node
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const { mockGetDb, mockWriteNotification, mockSendCompetitionFreezeNoticeEmail } = vi.hoisted(
+  () => ({
+    mockGetDb: vi.fn(),
+    mockWriteNotification: vi.fn(),
+    mockSendCompetitionFreezeNoticeEmail: vi.fn(),
+  }),
+);
+
+vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
+vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
+vi.mock("@/server/notifications/notification-service", () => ({
+  writeNotification: mockWriteNotification,
+}));
+vi.mock("@/server/notifications/notification-email", () => ({
+  sendCompetitionFreezeNoticeEmail: mockSendCompetitionFreezeNoticeEmail,
+}));
+
+import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
+import { formatWib } from "@/lib/dates/date-format";
+import {
+  processCompetitionFreezeNoticeJob,
+  type CompetitionFreezeNoticeJob,
+} from "./competition-freeze-notice";
+
+const TITLE = "Lomba Esai Nasional 2027";
+const EPOCH = new Date("2027-01-05T03:00:00Z").getTime();
+const FREEZE_NOTE = "Diminta transfer di luar rekening yang tertulis.";
+const GUIDELINE_TEXT = competitionGuidelineTextOf("tanpa-kata-sandi");
+
+const COMPETITION_ROW = {
+  title: TITLE,
+  slug: "lomba-esai",
+  institutionId: "inst_1",
+  institutionSlug: "komunitas-pena",
+};
+
+const RECIPIENTS = [
+  { userId: "u_1", email: "satu@seed.lombakita.local" },
+  { userId: "u_2", email: "dua@seed.lombakita.local" },
+];
+
+// A select that serves one result per call, in call order. The job awaits the competition read at
+// limit and each recipient read at the end of its chain, so the chain answers at either end.
+const makeSequencedSelect = (reads: unknown[][]) => {
+  let call = 0;
+  return vi.fn(() => {
+    const rows = reads[call++] ?? [];
+    const chain: Record<string, unknown> = {};
+    for (const step of ["from", "innerJoin", "where", "orderBy"]) chain[step] = () => chain;
+    chain.limit = () => Promise.resolve(rows);
+    chain.then = (resolve: (value: unknown) => unknown, reject?: (error: unknown) => unknown) =>
+      Promise.resolve(rows).then(resolve, reject);
+    return chain;
+  });
+};
+
+const noticeJob = (data: Record<string, unknown>): CompetitionFreezeNoticeJob =>
+  ({ id: "job_f", data }) as unknown as CompetitionFreezeNoticeJob;
+
+const stageReads = (reads: unknown[][]): void => {
+  mockGetDb.mockReturnValue({ select: makeSequencedSelect(reads) });
+};
+
+const organizerReads = [[COMPETITION_ROW], RECIPIENTS];
+const participantReads = [[COMPETITION_ROW], RECIPIENTS, []];
+
+describe("processCompetitionFreezeNoticeJob", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("words each notice once for both channels", async () => {
+    const decisionDate = formatWib(new Date("2027-01-12T03:00:00Z"), "longDate");
+    const cases: Array<{
+      payload: Record<string, unknown>;
+      audience: "organizer" | "participants";
+      title: string;
+      body: string;
+    }> = [
+      {
+        payload: {
+          kind: "frozen",
+          audience: "organizer",
+          guidelineItem: "tanpa-kata-sandi",
+          note: FREEZE_NOTE,
+        },
+        audience: "organizer",
+        title: "Kompetisi Anda sedang diperiksa",
+        body: `"${TITLE}" dibekukan untuk diperiksa. Pedoman: ${GUIDELINE_TEXT} Catatan staf: ${FREEZE_NOTE} Staf memutuskan paling lambat ${decisionDate}. Selama pemeriksaan Anda tetap dapat memverifikasi atau menolak bukti transfer.`,
+      },
+      {
+        payload: { kind: "frozen", audience: "participants" },
+        audience: "participants",
+        title: "Kompetisi sedang diperiksa",
+        body: `"${TITLE}" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaranmu tetap tersimpan.`,
+      },
+      {
+        payload: {
+          kind: "lifted",
+          audience: "organizer",
+          note: "Tidak terbukti",
+          dateCheckRequired: false,
+        },
+        audience: "organizer",
+        title: "Pemeriksaan selesai",
+        body: `"${TITLE}" tidak lagi dibekukan. Catatan staf: Tidak terbukti.`,
+      },
+      {
+        payload: {
+          kind: "lifted",
+          audience: "organizer",
+          note: "Tidak terbukti",
+          dateCheckRequired: true,
+        },
+        audience: "organizer",
+        title: "Pemeriksaan selesai",
+        body: `"${TITLE}" tidak lagi dibekukan. Catatan staf: Tidak terbukti. Batas pendaftaran terlewat selama pemeriksaan. Majukan batas pendaftaran, lalu tekan Tampilkan lagi.`,
+      },
+      {
+        payload: { kind: "lifted", audience: "participants", dateCheckRequired: false },
+        audience: "participants",
+        title: "Pemeriksaan selesai",
+        body: `"${TITLE}" selesai diperiksa. Pendaftaranmu tetap tersimpan.`,
+      },
+      {
+        payload: { kind: "lifted", audience: "participants", dateCheckRequired: true },
+        audience: "participants",
+        title: "Pemeriksaan selesai",
+        body: `"${TITLE}" selesai diperiksa. Penyelenggara akan memperbarui jadwalnya sebelum pendaftaran dibuka kembali.`,
+      },
+    ];
+
+    for (const testCase of cases) {
+      vi.clearAllMocks();
+      mockWriteNotification.mockResolvedValue(undefined);
+      mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
+      stageReads(testCase.audience === "organizer" ? organizerReads : participantReads);
+
+      await processCompetitionFreezeNoticeJob(
+        noticeJob({ competitionId: "comp_1", epoch: EPOCH, ...testCase.payload }),
+      );
+
+      expect(mockWriteNotification).toHaveBeenCalledTimes(2);
+      for (const call of mockWriteNotification.mock.calls) {
+        expect(call[2]).toBe("competition_freeze_notice");
+        expect(call[3]).toBe(testCase.title);
+        expect(call[4]).toBe(testCase.body);
+      }
+
+      expect(mockSendCompetitionFreezeNoticeEmail).toHaveBeenCalledTimes(2);
+      for (const [index, call] of mockSendCompetitionFreezeNoticeEmail.mock.calls.entries()) {
+        expect(call[0]).toEqual({
+          toEmail: RECIPIENTS[index]!.email,
+          recipientId: RECIPIENTS[index]!.userId,
+          title: testCase.title,
+          body: testCase.body,
+          audience: testCase.audience,
+          institutionSlug: "komunitas-pena",
+          competitionSlug: "lomba-esai",
+        });
+      }
+    }
+  });
+
+  it("a failed email is logged and the next recipient is still told", async () => {
+    stageReads(participantReads);
+    mockWriteNotification.mockResolvedValue(undefined);
+    mockSendCompetitionFreezeNoticeEmail
+      .mockRejectedValueOnce(new Error("smtp down"))
+      .mockResolvedValueOnce(undefined);
+
+    await expect(
+      processCompetitionFreezeNoticeJob(
+        noticeJob({
+          competitionId: "comp_1",
+          kind: "frozen",
+          audience: "participants",
+          epoch: EPOCH,
+        }),
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(mockWriteNotification).toHaveBeenCalledTimes(2);
+    expect(mockSendCompetitionFreezeNoticeEmail).toHaveBeenCalledTimes(2);
+    expect(mockSendCompetitionFreezeNoticeEmail.mock.calls[1]![0]).toMatchObject({
+      recipientId: "u_2",
+    });
+    for (const index of [0, 1]) {
+      const inboxOrder = mockWriteNotification.mock.invocationCallOrder[index]!;
+      const emailOrder = mockSendCompetitionFreezeNoticeEmail.mock.invocationCallOrder[index]!;
+      expect(inboxOrder).toBeLessThan(emailOrder);
+    }
+  });
+
+  it("a competition that no longer exists is skipped", async () => {
+    stageReads([[]]);
+
+    await expect(
+      processCompetitionFreezeNoticeJob(
+        noticeJob({
+          competitionId: "comp_gone",
+          kind: "frozen",
+          audience: "participants",
+          epoch: EPOCH,
+        }),
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(mockWriteNotification).not.toHaveBeenCalled();
+    expect(mockSendCompetitionFreezeNoticeEmail).not.toHaveBeenCalled();
+  });
+});

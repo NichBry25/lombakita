@@ -37,6 +37,7 @@ export const ASYNC_JOB_NAMES = {
   hostTrustRemoved: "host.trust.removed",
   nameProofSweep: "name.proof.sweep",
   institutionTickNotice: "institution.tick.notice",
+  competitionFreezeNotice: "competition.freeze.notice",
 } as const;
 
 export type AsyncJobName = (typeof ASYNC_JOB_NAMES)[keyof typeof ASYNC_JOB_NAMES];
@@ -142,6 +143,21 @@ export type RecruiterVerificationApprovedPayload = {
 export type HostTrustRemovedPayload = {
   userId: string;
   reason: string;
+  epoch: number;
+};
+
+// Staff froze a competition or lifted its freeze. One job per audience, because the organizer's
+// notice carries the staff note and the participants' does not. Recipients are read when the job
+// runs. epoch makes each freeze and each lift its own notice.
+export type CompetitionFreezeNoticeKind = "frozen" | "lifted";
+export type CompetitionFreezeNoticeAudience = "organizer" | "participants";
+export type CompetitionFreezeNoticePayload = {
+  competitionId: string;
+  kind: CompetitionFreezeNoticeKind;
+  audience: CompetitionFreezeNoticeAudience;
+  guidelineItem?: string;
+  note?: string;
+  dateCheckRequired?: boolean;
   epoch: number;
 };
 
@@ -338,6 +354,7 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.hostTrustRemoved]: HostTrustRemovedPayload;
   [ASYNC_JOB_NAMES.nameProofSweep]: NameProofSweepPayload;
   [ASYNC_JOB_NAMES.institutionTickNotice]: InstitutionTickNoticePayload;
+  [ASYNC_JOB_NAMES.competitionFreezeNotice]: CompetitionFreezeNoticePayload;
 };
 
 export const ASYNC_JOB_QUEUE_BY_NAME = {
@@ -379,4 +396,5 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   // participant events, so they sit on the notifications queue.
   [ASYNC_JOB_NAMES.nameProofSweep]: ASYNC_QUEUE_NAMES.infrastructure,
   [ASYNC_JOB_NAMES.institutionTickNotice]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.competitionFreezeNotice]: ASYNC_QUEUE_NAMES.notifications,
 } as const satisfies Record<AsyncJobName, AsyncQueueName>;

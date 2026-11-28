@@ -7,6 +7,7 @@ import {
   ASYNC_JOB_QUEUE_BY_NAME,
   type AsyncJobName,
   type AsyncJobPayloadByName,
+  type CompetitionFreezeNoticePayload,
   type InstitutionTickNoticePayload,
   type PaymentOutcomePayload,
   type PaymentProofSubmittedPayload,
@@ -314,6 +315,19 @@ export const enqueueHostTrustRemoved = async (input: {
     jobName: ASYNC_JOB_NAMES.hostTrustRemoved,
     idempotencyKey: `${input.userId}__${input.epoch}`,
     payload: { userId: input.userId, reason: input.reason, epoch: input.epoch },
+  });
+};
+
+// Keyed by the competition, the kind, the audience and the decision time, so each freeze and each
+// lift tells each audience once. Fire-and-forget from the freeze and the lift; callers must catch
+// errors.
+export const enqueueCompetitionFreezeNotice = async (
+  payload: CompetitionFreezeNoticePayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.competitionFreezeNotice>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.competitionFreezeNotice,
+    idempotencyKey: `${payload.competitionId}__${payload.kind}__${payload.audience}__${payload.epoch}`,
+    payload,
   });
 };
 

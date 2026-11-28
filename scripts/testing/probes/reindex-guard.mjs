@@ -148,6 +148,7 @@ const publishedCompetitionCount = async () => {
       select count(*)::int as count
       from competitions
       where status = 'published' and deleted_at is null
+        and frozen_at is null and date_check_required_at is null
     `;
 
     return row.count;

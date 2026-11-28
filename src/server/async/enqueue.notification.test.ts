@@ -19,6 +19,7 @@ import {
   enqueueRecruiterVerificationApproved,
   enqueueRecruiterVerificationRejected,
   enqueueHostTrustRemoved,
+  enqueueCompetitionFreezeNotice,
 } from "@/server/async/enqueue";
 
 const makeQueue = () => ({
@@ -291,6 +292,29 @@ describe("enqueueHostTrustRemoved", () => {
       { userId: "u_1", reason: "Kontak palsu di beberapa kompetisi.", epoch: 1700000000000 },
       { jobId: "host.trust.removed__u_1__1700000000000" },
     );
+  });
+});
+
+describe("enqueueCompetitionFreezeNotice", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("enqueueCompetitionFreezeNotice keys the job by competition, kind, audience and time", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+    const payload = {
+      competitionId: "comp_1",
+      kind: "frozen" as const,
+      audience: "organizer" as const,
+      guidelineItem: "tanpa-kata-sandi",
+      note: "Diminta transfer.",
+      epoch: 1700000000000,
+    };
+
+    await enqueueCompetitionFreezeNotice(payload);
+
+    expect(queue.add).toHaveBeenCalledWith(ASYNC_JOB_NAMES.competitionFreezeNotice, payload, {
+      jobId: "competition.freeze.notice__comp_1__frozen__organizer__1700000000000",
+    });
   });
 });
 

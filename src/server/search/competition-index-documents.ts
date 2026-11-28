@@ -48,13 +48,20 @@ export type CompetitionIndexRow = {
 };
 
 /**
- * Which competitions belong in the index: published, not soft-deleted.
+ * Which competitions belong in the index: published, not soft-deleted, not frozen and not waiting
+ * for the date check.
  *
  * Shared so a rebuild cannot index a population the sync job would not have written. A rebuild that
- * included drafts would publish them to every search result at once.
+ * included drafts would publish them to every search result at once. A frozen or waiting
+ * competition is off the public list, so the sync job deletes its document through this filter.
  */
 export const publishedCompetitionsFilter = () =>
-  and(eq(competitions.status, "published"), isNull(competitions.deletedAt));
+  and(
+    eq(competitions.status, "published"),
+    isNull(competitions.deletedAt),
+    isNull(competitions.frozenAt),
+    isNull(competitions.dateCheckRequiredAt),
+  );
 
 /**
  * `deadline` is UNIX epoch SECONDS because Meilisearch range filters are numeric; a null

@@ -35,6 +35,7 @@ import { processTeamCancelledBelowMinimumJob } from "@/server/async/jobs/team-ca
 import { processHostTrustRemovedJob } from "@/server/async/jobs/host-trust-removed";
 import { processNameProofSweepJob } from "@/server/async/jobs/name-proof-sweep";
 import { processInstitutionTickNoticeJob } from "@/server/async/jobs/institution-tick-notice";
+import { processCompetitionFreezeNoticeJob } from "@/server/async/jobs/competition-freeze-notice";
 
 export type AsyncJobProcessor<Name extends AsyncJobName = AsyncJobName> = (
   job: Job<AsyncJobPayloadByName[Name], void, Name>,
@@ -98,6 +99,7 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(ASYNC_JOB_NAMES.hostTrustRemoved, processHostTrustRemovedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.nameProofSweep, processNameProofSweepJob),
   defineAsyncJob(ASYNC_JOB_NAMES.institutionTickNotice, processInstitutionTickNoticeJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.competitionFreezeNotice, processCompetitionFreezeNoticeJob),
 ] as const;
 
 const getUniqueQueueNames = (): AsyncQueueName[] => {

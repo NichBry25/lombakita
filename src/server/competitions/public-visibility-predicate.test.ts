@@ -16,7 +16,11 @@ import { describe, expect, it } from "vitest";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { eq } from "drizzle-orm";
-import { buildPublicVisibilityCondition } from "@/server/competitions/competition-public-service";
+import { PgDialect } from "drizzle-orm/pg-core";
+import {
+  buildPublicListingCondition,
+  buildPublicVisibilityCondition,
+} from "@/server/competitions/competition-public-service";
 import { competitions, institutions } from "@/server/db/schema";
 
 // postgres-js connects lazily and `.toSQL()` never executes, so nothing here touches a database.
@@ -48,5 +52,24 @@ describe("buildPublicVisibilityCondition", () => {
 
   it("binds the published status as a parameter rather than interpolating it", () => {
     expect(compile().params).toContain("published");
+  });
+
+  it("buildPublicVisibilityCondition keeps frozen and waiting competitions on their own page", () => {
+    const visibility = new PgDialect().sqlToQuery(buildPublicVisibilityCondition());
+
+    expect(visibility.sql).not.toContain("frozen_at");
+    expect(visibility.sql).not.toContain("date_check_required_at");
+  });
+});
+
+describe("buildPublicListingCondition", () => {
+  it("buildPublicListingCondition adds the frozen and waiting arms to the visibility condition", () => {
+    const dialect = new PgDialect();
+    const listing = dialect.sqlToQuery(buildPublicListingCondition());
+    const visibility = dialect.sqlToQuery(buildPublicVisibilityCondition());
+
+    expect(listing.sql).toContain(visibility.sql);
+    expect(listing.sql).toContain('"competitions"."frozen_at" is null');
+    expect(listing.sql).toContain('"competitions"."date_check_required_at" is null');
   });
 });

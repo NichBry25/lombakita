@@ -86,6 +86,8 @@ const COMPETITION: PublicCompetitionDetail = {
   },
   ctaState: "open",
   phase: "registration_open",
+  underReview: false,
+  registrationPaused: false,
 };
 
 const OFFER_HREF =

@@ -277,10 +277,10 @@ const resolvePage = (raw: number | undefined): number => {
   return Math.min(Math.floor(raw), MAX_PAGE);
 };
 
-// What it means for a competition to be publicly visible, stated once. Every public read — the
-// listing, its count, Meilisearch hydration, the featured rail, and the detail page — applies
-// exactly these conditions, so they are defined here rather than repeated five times where one
-// copy could silently drift from the others.
+// What it means for a competition to be publicly visible, stated once. The detail page applies
+// exactly these conditions, and buildPublicListingCondition builds on them for the listing, its
+// count, Meilisearch hydration, the featured rail and the sitemap, so they are defined here rather
+// than repeated where one copy could silently drift from the others.
 //
 // The institution clause is the reason this exists: a suspended institution has no public
 // footprint. Its own page is already withheld, and its competitions are withheld with it.
@@ -288,14 +288,24 @@ const resolvePage = (raw: number | undefined): number => {
 // controls and which cancels every registration) — withholding here changes public visibility
 // only and leaves competition status, registrations, and results untouched.
 //
-// Callers must join `institutions`; all five already do. Meilisearch carries no suspension field,
-// so the search path enforces this at DB hydration, the same way it re-checks published status
-// rather than trusting the index.
+// Callers must join `institutions`. Meilisearch carries no suspension field, so the search path
+// enforces this at DB hydration, the same way it re-checks published status rather than trusting
+// the index.
 export const buildPublicVisibilityCondition = (): SQL =>
   and(
     eq(competitions.status, "published"),
     isNull(competitions.deletedAt),
     isNull(institutions.suspendedAt),
+  )!;
+
+// The condition for every public read that lists competitions. A frozen competition and one
+// waiting for the date check are off the list, but their detail page stays reachable with its
+// registration closed, so the detail keeps buildPublicVisibilityCondition and does not use this.
+export const buildPublicListingCondition = (): SQL =>
+  and(
+    buildPublicVisibilityCondition(),
+    isNull(competitions.frozenAt),
+    isNull(competitions.dateCheckRequiredAt),
   )!;
 
 // Featured-first sort: applies to all sort modes so featured competitions are always
@@ -465,7 +475,7 @@ export const resolveUseSearch = (filters: PublicListingFilters, meiliAvailable: 
   !isFeeRangeNarrowed(readFeeRange(filters));
 
 const buildDbWhere = (filters: PublicListingFilters) => {
-  const conditions = [buildPublicVisibilityCondition(), buildStatusCondition(filters.status)];
+  const conditions = [buildPublicListingCondition(), buildStatusCondition(filters.status)];
 
   if (filters.q?.trim()) {
     if (hasSearchableQuery(filters.q)) {
@@ -602,17 +612,17 @@ const listFromMeilisearch = async (
     };
   }
 
-  // Hydrate from DB — re-apply status = published + deadline + institution-suspension guards so
-  // Meilisearch results are not trusted as the source of truth. Competitions unpublished, whose
-  // deadline passed, or whose organizer was suspended between indexing and query execution are
-  // filtered out here.
+  // Hydrate from DB — re-apply the listing condition + deadline guards so Meilisearch results are
+  // not trusted as the source of truth. Competitions unpublished, frozen, waiting for the date
+  // check, whose deadline passed, or whose organizer was suspended between indexing and query
+  // execution are filtered out here.
   const rows = await db
     .select(PUBLIC_LISTING_COLUMNS)
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(
       and(
-        buildPublicVisibilityCondition(),
+        buildPublicListingCondition(),
         inArray(competitions.id, ids),
         or(
           isNull(competitions.registrationEndAt),
@@ -665,8 +675,8 @@ export const listPublicCompetitions = async (
   return listFromDb(filters, db);
 };
 
-// Featured competitions for the homepage. Same published + not-deleted + live-deadline guards as
-// the public listing, restricted to is_featured, ordered by featured_order (NULLS LAST). No paging
+// Featured competitions for the homepage. Same listing condition + live-deadline guards as the
+// public listing, restricted to is_featured, ordered by featured_order (NULLS LAST). No paging
 // — the homepage renders a small fixed set.
 export const listFeaturedCompetitions = async (
   limit = 6,
@@ -678,7 +688,7 @@ export const listFeaturedCompetitions = async (
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(
       and(
-        buildPublicVisibilityCondition(),
+        buildPublicListingCondition(),
         eq(competitions.isFeatured, true),
         or(
           isNull(competitions.registrationEndAt),
@@ -701,8 +711,9 @@ export const deriveCTAState = (
   endAt: Date | null,
   now: Date = new Date(),
   cancelledAt: Date | null = null,
+  closedForReview: boolean = false,
 ): RegistrationCTAState => {
-  if (cancelledAt) return "closed";
+  if (cancelledAt || closedForReview) return "closed";
   if (!startAt || !endAt) return "closed";
   if (now < startAt) return "not_yet_open";
   if (now <= endAt) return "open";
@@ -736,6 +747,8 @@ const PUBLIC_DETAIL_COLUMNS = {
   organizerContactKind: competitions.organizerContactKind,
   organizerContactValue: competitions.organizerContactValue,
   publishedAt: competitions.publishedAt,
+  frozenAt: competitions.frozenAt,
+  dateCheckRequiredAt: competitions.dateCheckRequiredAt,
   institutionId: institutions.id,
   institutionSlug: institutions.slug,
   institutionDisplayName: institutions.displayName,
@@ -823,6 +836,10 @@ export type PublicCompetitionDetail = {
   // Where the competition is in its lifecycle, derived at read time from the dates above and
   // whether results have been published. Display only — it authorizes nothing.
   phase: CompetitionPhase;
+  // Staff froze the competition for review. The reason is never exposed.
+  underReview: boolean;
+  // A lift left the competition waiting for its organizer to move the registration close.
+  registrationPaused: boolean;
 };
 
 // Count of confirmed registration rows for the public "terdaftar" figure. Team submission writes
@@ -936,6 +953,8 @@ export const getPublicCompetitionDetail = async (
     0,
   );
   const prizePoolTotal = prizePoolSum > 0 ? prizePoolSum : null;
+  const underReview = row.frozenAt !== null;
+  const registrationPaused = row.dateCheckRequiredAt !== null && row.frozenAt === null;
 
   return {
     id: row.id,
@@ -990,7 +1009,10 @@ export const getPublicCompetitionDetail = async (
       row.registrationEndAt,
       new Date(),
       row.cancelledAt,
+      underReview || registrationPaused,
     ),
+    underReview,
+    registrationPaused,
     phase: deriveCompetitionPhase({
       cancelledAt: row.cancelledAt,
       registrationStartAt: row.registrationStartAt,
@@ -1013,11 +1035,11 @@ export type SitemapCompetitionEntry = {
 /**
  * Every competition detail page a crawler is invited to fetch.
  *
- * Publication state is decided by `buildPublicVisibilityCondition`, the same predicate the listing
- * and the detail page use — so a draft, an archived competition, a soft-deleted one and anything
- * belonging to a suspended organizer are excluded by the WHERE clause, not by a filter applied to
- * rows the query already returned. Reusing it is what stops the sitemap and the page it points at
- * from disagreeing about what "published" means.
+ * Publication state is decided by `buildPublicListingCondition`, the same predicate the listing
+ * uses — so a draft, an archived competition, a soft-deleted one, a frozen one, one waiting for the
+ * date check and anything belonging to a suspended organizer are excluded by the WHERE clause, not
+ * by a filter applied to rows the query already returned. Reusing it is what stops the sitemap and
+ * the listing from disagreeing about what is on the list.
  */
 export const listSitemapCompetitions = async (
   db: Database = getDb(),
@@ -1030,7 +1052,7 @@ export const listSitemapCompetitions = async (
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
-    .where(buildPublicVisibilityCondition());
+    .where(buildPublicListingCondition());
 
   return rows.map((row) => ({
     institutionSlug: row.institutionSlug,

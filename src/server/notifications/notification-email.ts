@@ -442,6 +442,49 @@ export const sendHostTrustRemovedEmail = async (options: {
   });
 };
 
+// The notice of a staff freeze or lift: the notice's title as subject, its body and the page of its
+// audience. The organizer is sent to the competition's workspace page, the participants to their
+// dashboard.
+export const sendCompetitionFreezeNoticeEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  title: string;
+  body: string;
+  audience: "organizer" | "participants";
+  institutionSlug: string;
+  competitionSlug: string;
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("competition_freeze_notice", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+  const base = resolveBaseUrl();
+  const linkLine =
+    options.audience === "organizer"
+      ? `Buka kompetisi Anda di ${base}/institution/${options.institutionSlug}/competitions/${options.competitionSlug}.`
+      : `Lihat pendaftaranmu di ${base}/candidate-dashboard.`;
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: options.title,
+    text: [options.body, "", linkLine].join("\n"),
+  });
+
+  if (error) {
+    throwEmailSendFailure("competition_freeze_notice", error);
+  }
+
+  logger.info("notification.sent", {
+    event: "competition.freeze.notice",
+    recipientId: options.recipientId,
+  });
+};
+
 // A participant is asked for a document. The email carries the ask, the deadline and where to go —
 // enough to act on without signing in first to find out what is wanted.
 export const sendRegistrationDocumentRequestedEmail = async (options: {

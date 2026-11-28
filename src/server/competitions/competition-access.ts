@@ -60,6 +60,8 @@ export const PUBLIC_COMPETITION_COLUMNS = {
   cancellationCutoffDays: competitions.cancellationCutoffDays,
   publishedAt: competitions.publishedAt,
   deletedAt: competitions.deletedAt,
+  frozenAt: competitions.frozenAt,
+  dateCheckRequiredAt: competitions.dateCheckRequiredAt,
   createdAt: competitions.createdAt,
   updatedAt: competitions.updatedAt,
 } as const;
@@ -93,6 +95,8 @@ export type CompetitionRow = {
   cancellationCutoffDays: number | null;
   publishedAt: Date | null;
   deletedAt: Date | null;
+  frozenAt: Date | null;
+  dateCheckRequiredAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
