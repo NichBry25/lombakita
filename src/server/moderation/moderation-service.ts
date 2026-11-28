@@ -10,6 +10,7 @@ import { assertAccountNotDeactivated } from "@/server/accounts/deactivated-accou
 import {
   recordOperatorAuditEntry,
   resolveOperatorActor,
+  type OperatorActorTransaction,
 } from "@/server/platform-ops/operator-actor";
 import {
   assertReasonProvided,
@@ -132,6 +133,23 @@ export const unsuspendUser = async (
   return { userId: targetUserId, suspendedAt: null, suspensionReason: null };
 };
 
+// The compare-and-set on suspended_at null leaves an institution that is already suspended as it
+// is and answers false. The caller writes the audit row.
+export const markInstitutionSuspended = async (
+  tx: OperatorActorTransaction,
+  institutionId: string,
+  reason: string,
+  now: Date,
+): Promise<boolean> => {
+  const changed = await tx
+    .update(institutions)
+    .set({ suspendedAt: now, suspensionReason: reason, updatedAt: now })
+    .where(and(eq(institutions.id, institutionId), isNull(institutions.suspendedAt)))
+    .returning({ id: institutions.id });
+
+  return changed.length > 0;
+};
+
 // Suspends an institution. Operational gate distinct from verification_status — a verified
 // institution may be suspended. Reinstatement restores operations without touching verification.
 export const suspendInstitution = async (
@@ -163,13 +181,8 @@ export const suspendInstitution = async (
       );
     }
 
-    const changed = await tx
-      .update(institutions)
-      .set({ suspendedAt: now, suspensionReason: cleanReason, updatedAt: now })
-      .where(and(eq(institutions.id, targetInstitutionId), isNull(institutions.suspendedAt)))
-      .returning({ id: institutions.id });
-
-    if (changed.length === 0) {
+    const suspended = await markInstitutionSuspended(tx, targetInstitutionId, cleanReason, now);
+    if (!suspended) {
       const [current] = await tx
         .select({ id: institutions.id })
         .from(institutions)

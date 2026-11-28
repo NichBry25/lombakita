@@ -83,6 +83,25 @@ const wordLiftedOrganizerNotice = (
   };
 };
 
+const wordFraudCancelledOrganizerNotice = (
+  payload: CompetitionFreezeNoticePayload,
+  competitionTitle: string,
+  guidelineText: string,
+): Notice => {
+  const staffNote = asSentence(payload.note ?? "");
+  const frozenTitles = payload.frozenCompetitionTitles ?? [];
+  const quotedTitles = frozenTitles.map((title) => `"${title}"`).join(", ");
+  const otherCompetitionsSentence =
+    frozenTitles.length > 0
+      ? ` Kompetisi Anda yang lain ikut dibekukan sampai staf memutuskan: ${quotedTitles}.`
+      : "";
+
+  return {
+    title: "Kompetisi Anda dibatalkan",
+    body: `"${competitionTitle}" dibatalkan oleh staf Lombakita karena penipuan. Pedoman: ${guidelineText} Catatan staf: ${staffNote} Ruang kerja Anda ditangguhkan.${otherCompetitionsSentence} Jika keberatan, hubungi staf Lombakita lewat halaman kontak.`,
+  };
+};
+
 const wordParticipantsNotice = (
   payload: CompetitionFreezeNoticePayload,
   competitionTitle: string,
@@ -115,6 +134,9 @@ const wordNotice = (
   const guidelineText = competitionGuidelineTextOf(payload.guidelineItem ?? "");
   if (guidelineText === null) return null;
 
+  if (payload.kind === "cancelled_for_fraud") {
+    return wordFraudCancelledOrganizerNotice(payload, competitionTitle, guidelineText);
+  }
   return wordFrozenOrganizerNotice(payload, competitionTitle, guidelineText);
 };
 

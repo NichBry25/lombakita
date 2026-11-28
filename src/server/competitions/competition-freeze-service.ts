@@ -8,8 +8,11 @@ import { competitionReports, competitions, institutions } from "@/server/db/sche
 import { assertCompetitionAccess } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import { cancelActiveRegistrationsOfCancelledCompetition } from "@/server/competitions/competition-participation-service";
+import { hasCompetitionPaymentInFlight } from "@/server/finance/paid-registration";
 import { extendRunningManualPaymentDeadlines } from "@/server/finance/payment-deadline-extension";
 import {
+  COMPETITION_CANCELLED_FOR_FRAUD_EVENT,
   COMPETITION_FREEZE_LIFTED_EVENT,
   CompetitionFreezeError,
   liftNeedsDateCheck,
@@ -25,14 +28,24 @@ import {
   OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
 } from "@/server/institution-verification/operator-institution-conflict";
 import {
+  isLiveCompetitionOfInstitution,
+  lockInstitutionCompetitionsForPlaceCheck,
+} from "@/server/institution-members/live-place";
+import { markInstitutionSuspended } from "@/server/moderation/moderation-service";
+import { MODERATION_EVENT } from "@/server/moderation/moderation-core";
+import {
   recordOperatorAuditEntry,
   resolvePlatformOpsActor,
+  type ResolvedPlatformOpsActor,
 } from "@/server/platform-ops/operator-actor";
+import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
 import type { CompetitionFreezeNoticePayload } from "@/server/async/contracts";
 import {
+  enqueueCompetitionCancelled,
   enqueueCompetitionFreezeNotice,
   enqueueCompetitionSearchSync,
 } from "@/server/async/enqueue";
+import { FRAUD_CANCELLATION_REASON } from "@/lib/competitions/competition-participation";
 import { logger } from "@/lib/logger";
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -164,14 +177,6 @@ const actionOpenReports = async (
     )
     .returning({ id: competitionReports.id });
 
-  if (actionedRows.length === 0) {
-    throw new CompetitionReportError(
-      "report_nothing_open",
-      409,
-      "None of the given reports of this competition is still open",
-    );
-  }
-
   return actionedRows.map((row) => row.id);
 };
 
@@ -214,6 +219,14 @@ export const freezeCompetition = async (
       actorUserId,
       now,
     });
+
+    if (actionedIds.length === 0) {
+      throw new CompetitionReportError(
+        "report_nothing_open",
+        409,
+        "None of the given reports of this competition is still open",
+      );
+    }
 
     await recordOperatorAuditEntry(tx, actor, {
       targetInstitutionId: competition.institutionId,
@@ -428,4 +441,277 @@ export const showCompetitionAgain = async (
   });
 
   return { competitionId };
+};
+
+const fraudCancelRetryError = (): CompetitionFreezeError =>
+  new CompetitionFreezeError(
+    "fraud_cancel_retry",
+    409,
+    "The workspace's competitions changed while the cancellation took its locks. Try again",
+  );
+
+const readInstitutionIdOfCompetition = async (
+  tx: TransactionClient,
+  competitionId: string,
+): Promise<string> => {
+  const [competition] = await tx
+    .select({ institutionId: competitions.institutionId })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+
+  if (!competition) {
+    throw new CompetitionFreezeError("competition_not_found", 404, "Competition not found");
+  }
+
+  return competition.institutionId;
+};
+
+const readCompetitionForFraudCancel = async (tx: TransactionClient, competitionId: string) => {
+  const [competition] = await tx
+    .select({
+      frozenAt: competitions.frozenAt,
+      participationConfirmedAt: competitions.participationConfirmedAt,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+
+  if (!competition) {
+    throw new CompetitionFreezeError("competition_not_found", 404, "Competition not found");
+  }
+
+  return competition;
+};
+
+const markCompetitionCancelledForFraud = async (
+  tx: TransactionClient,
+  competitionId: string,
+  now: Date,
+): Promise<void> => {
+  const [cancelledRow] = await tx
+    .update(competitions)
+    .set({
+      cancelledAt: now,
+      cancellationReason: FRAUD_CANCELLATION_REASON,
+      participationConfirmedAt: null,
+      frozenAt: null,
+      frozenReason: null,
+      frozenByUserId: null,
+      dateCheckRequiredAt: null,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(competitions.id, competitionId),
+        eq(competitions.status, "published"),
+        isNull(competitions.cancelledAt),
+        isNotNull(competitions.frozenAt),
+      ),
+    )
+    .returning({ id: competitions.id });
+
+  if (!cancelledRow) {
+    throw new CompetitionFreezeError(
+      "competition_already_cancelled",
+      409,
+      "This competition is no longer a frozen published competition",
+    );
+  }
+};
+
+const suspendInstitutionForFraud = async (
+  tx: TransactionClient,
+  actor: ResolvedPlatformOpsActor,
+  institutionId: string,
+  suspension: { note: string; now: Date },
+): Promise<void> => {
+  const suspended = await markInstitutionSuspended(
+    tx,
+    institutionId,
+    suspension.note,
+    suspension.now,
+  );
+  if (!suspended) return;
+
+  await recordOperatorAuditEntry(tx, actor, {
+    targetInstitutionId: institutionId,
+    eventType: MODERATION_EVENT.institutionSuspended,
+    reason: suspension.note,
+  });
+};
+
+// The returned rows are the only source of the cascade's audit rows, notices and ids, so a
+// competition frozen before it is never reported as frozen by it.
+const freezeLiveCompetitionsOfInstitution = async (
+  tx: TransactionClient,
+  institutionId: string,
+  freeze: { actorUserId: string; note: string; now: Date },
+): Promise<Array<{ id: string; title: string }>> => {
+  const frozenRows = await tx
+    .update(competitions)
+    .set({
+      frozenAt: freeze.now,
+      frozenReason: freeze.note,
+      frozenByUserId: freeze.actorUserId,
+      updatedAt: freeze.now,
+    })
+    .where(
+      and(
+        isLiveCompetitionOfInstitution(institutionId, freeze.now),
+        eq(competitions.status, "published"),
+        isNull(competitions.cancelledAt),
+        isNull(competitions.frozenAt),
+      ),
+    )
+    .returning({ id: competitions.id, title: competitions.title });
+
+  return frozenRows.sort((left, right) => (left.id < right.id ? -1 : 1));
+};
+
+const recordCascadeFreezes = async (
+  tx: TransactionClient,
+  actor: ResolvedPlatformOpsActor,
+  institutionId: string,
+  cascade: { frozenIds: string[]; guidelineItem: string; note: string; fraudCompetitionId: string },
+): Promise<void> => {
+  for (const frozenId of cascade.frozenIds) {
+    await recordOperatorAuditEntry(tx, actor, {
+      targetInstitutionId: institutionId,
+      eventType: COMPETITION_FROZEN_EVENT,
+      reason: cascade.note,
+      metadata: {
+        competitionId: frozenId,
+        guidelineItem: cascade.guidelineItem,
+        reportIds: [],
+        fraudCompetitionId: cascade.fraudCompetitionId,
+      },
+    });
+  }
+};
+
+const dispatchFraudCancellationEffects = (
+  competitionId: string,
+  frozenCompetitions: Array<{ id: string; title: string }>,
+  notice: { guidelineItem: string; note: string; epoch: number },
+): void => {
+  dispatchFreezeEffects(competitionId, [
+    {
+      competitionId,
+      kind: "cancelled_for_fraud",
+      audience: "organizer",
+      guidelineItem: notice.guidelineItem,
+      note: notice.note,
+      frozenCompetitionTitles: frozenCompetitions.map((frozen) => frozen.title),
+      epoch: notice.epoch,
+    },
+  ]);
+
+  enqueueCompetitionCancelled({ competitionId, epoch: notice.epoch }).catch((error) => {
+    logger.warn("competition.cancelled.enqueue-failed", {
+      competitionId,
+      error: errorMessageOf(error),
+    });
+  });
+
+  for (const frozen of frozenCompetitions) {
+    dispatchFreezeEffects(frozen.id, [
+      { competitionId: frozen.id, kind: "frozen", audience: "participants", epoch: notice.epoch },
+    ]);
+  }
+};
+
+// Every competition lock of the workspace is taken before the first write and in the one ascending
+// order the role change and the invitation accept take. No transfer refusal is read, and the note
+// becomes the suspension reason.
+export const cancelCompetitionForFraud = async (
+  actorUserId: string,
+  competitionId: string,
+  input: { reportIds: unknown; guidelineItem: unknown; note: unknown },
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<{ competitionId: string; cancelledAt: Date; frozenCompetitionIds: string[] }> => {
+  const { reportIds, guidelineItem, note } = parseFreezeInput(input);
+
+  const frozenCompetitions = await db.transaction(async (tx) => {
+    const actor = await resolvePlatformOpsActor(tx, actorUserId);
+    const institutionId = await readInstitutionIdOfCompetition(tx, competitionId);
+
+    await lockInstitutionCompetitionsForPlaceCheck(tx, institutionId, fraudCancelRetryError);
+
+    const competition = await readCompetitionForFraudCancel(tx, competitionId);
+
+    await assertOperatorHasNoInstitutionRelationship(
+      tx,
+      actor,
+      institutionId,
+      OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+    );
+
+    if (competition.frozenAt === null) throw notFrozenError();
+
+    const transfersInFlight = await hasCompetitionPaymentInFlight(competitionId, tx);
+
+    await markCompetitionCancelledForFraud(tx, competitionId, now);
+
+    const cancelledRegistrationCount = await cancelActiveRegistrationsOfCancelledCompetition(
+      tx,
+      competitionId,
+      now,
+    );
+    const disbandedTeamIds = await disbandEveryTeamOfCompetition(competitionId, now, tx);
+    const actionedReportIds = await actionOpenReports(tx, competitionId, {
+      reportIds,
+      guidelineItem,
+      note,
+      actorUserId,
+      now,
+    });
+
+    await suspendInstitutionForFraud(tx, actor, institutionId, { note, now });
+
+    const cascadeFrozen = await freezeLiveCompetitionsOfInstitution(tx, institutionId, {
+      actorUserId,
+      note,
+      now,
+    });
+    const frozenCompetitionIds = cascadeFrozen.map((frozen) => frozen.id);
+
+    await recordCascadeFreezes(tx, actor, institutionId, {
+      frozenIds: frozenCompetitionIds,
+      guidelineItem,
+      note,
+      fraudCompetitionId: competitionId,
+    });
+
+    await recordOperatorAuditEntry(tx, actor, {
+      targetInstitutionId: institutionId,
+      eventType: COMPETITION_CANCELLED_FOR_FRAUD_EVENT,
+      reason: note,
+      metadata: {
+        competitionId,
+        guidelineItem,
+        reportIds: actionedReportIds,
+        cancelledRegistrationCount,
+        disbandedTeamCount: disbandedTeamIds.length,
+        transfersInFlight,
+        participationConfirmedAt: competition.participationConfirmedAt?.toISOString() ?? null,
+        frozenCompetitionIds,
+      },
+    });
+
+    return cascadeFrozen;
+  });
+
+  dispatchFraudCancellationEffects(competitionId, frozenCompetitions, {
+    guidelineItem,
+    note,
+    epoch: now.getTime(),
+  });
+
+  return {
+    competitionId,
+    cancelledAt: now,
+    frozenCompetitionIds: frozenCompetitions.map((frozen) => frozen.id),
+  };
 };

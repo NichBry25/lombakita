@@ -406,7 +406,7 @@ const disbandTeams = async (tx: DbOrTx, teamIds: string[], now: Date): Promise<v
 };
 
 // Disbands every team of the competition that is not already cancelled, and returns their ids.
-// Called inside an unpublish's transaction, after its registrations are cancelled.
+// Called inside the transaction of a cancellation of the competition, after its registrations are cancelled.
 export const disbandEveryTeamOfCompetition = async (
   competitionId: string,
   now: Date,

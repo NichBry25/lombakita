@@ -170,6 +170,66 @@ describe("processCompetitionFreezeNoticeJob", () => {
     }
   });
 
+  it("words the organizer's fraud notice with the competitions frozen with it", async () => {
+    stageReads(organizerReads);
+    mockWriteNotification.mockResolvedValue(undefined);
+    mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
+
+    await processCompetitionFreezeNoticeJob(
+      noticeJob({
+        competitionId: "comp_1",
+        kind: "cancelled_for_fraud",
+        audience: "organizer",
+        guidelineItem: "tanpa-kata-sandi",
+        note: FREEZE_NOTE,
+        frozenCompetitionTitles: ["Lomba Puisi 2027", "Lomba Cerpen 2027"],
+        epoch: EPOCH,
+      }),
+    );
+
+    const expectedTitle = "Kompetisi Anda dibatalkan";
+    const expectedBody = `"${TITLE}" dibatalkan oleh staf Lombakita karena penipuan. Pedoman: ${GUIDELINE_TEXT} Catatan staf: ${FREEZE_NOTE} Ruang kerja Anda ditangguhkan. Kompetisi Anda yang lain ikut dibekukan sampai staf memutuskan: "Lomba Puisi 2027", "Lomba Cerpen 2027". Jika keberatan, hubungi staf Lombakita lewat halaman kontak.`;
+    expect(mockWriteNotification).toHaveBeenCalledTimes(2);
+    for (const call of mockWriteNotification.mock.calls) {
+      expect(call[3]).toBe(expectedTitle);
+      expect(call[4]).toBe(expectedBody);
+    }
+    expect(mockSendCompetitionFreezeNoticeEmail).toHaveBeenCalledTimes(2);
+    for (const call of mockSendCompetitionFreezeNoticeEmail.mock.calls) {
+      expect(call[0]).toMatchObject({
+        title: expectedTitle,
+        body: expectedBody,
+        audience: "organizer",
+        institutionSlug: "komunitas-pena",
+        competitionSlug: "lomba-esai",
+      });
+    }
+  });
+
+  it("leaves the sentence out when no other competition was frozen", async () => {
+    stageReads(organizerReads);
+    mockWriteNotification.mockResolvedValue(undefined);
+    mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
+
+    await processCompetitionFreezeNoticeJob(
+      noticeJob({
+        competitionId: "comp_1",
+        kind: "cancelled_for_fraud",
+        audience: "organizer",
+        guidelineItem: "tanpa-kata-sandi",
+        note: FREEZE_NOTE,
+        frozenCompetitionTitles: [],
+        epoch: EPOCH,
+      }),
+    );
+
+    const expectedBody = `"${TITLE}" dibatalkan oleh staf Lombakita karena penipuan. Pedoman: ${GUIDELINE_TEXT} Catatan staf: ${FREEZE_NOTE} Ruang kerja Anda ditangguhkan. Jika keberatan, hubungi staf Lombakita lewat halaman kontak.`;
+    expect(mockWriteNotification).toHaveBeenCalledTimes(2);
+    for (const call of mockWriteNotification.mock.calls) {
+      expect(call[4]).toBe(expectedBody);
+    }
+  });
+
   it("a failed email is logged and the next recipient is still told", async () => {
     stageReads(participantReads);
     mockWriteNotification.mockResolvedValue(undefined);

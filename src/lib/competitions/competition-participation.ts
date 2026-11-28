@@ -3,6 +3,7 @@
 // how many members the team contains.
 
 export const INSUFFICIENT_PARTICIPANTS_REASON = "insufficient_participants" as const;
+export const FRAUD_CANCELLATION_REASON = "fraud" as const;
 
 export type CompetitionParticipationState =
   | "not_configured"
@@ -86,5 +87,18 @@ export const getCompetitionParticipationStateLabel = (
   state: CompetitionParticipationState,
 ): string => PARTICIPATION_STATE_LABELS[state];
 
-export const getCompetitionCancellationReasonLabel = (reason: string | null): string | null =>
-  reason === INSUFFICIENT_PARTICIPANTS_REASON ? "Minimum peserta tidak tercapai." : null;
+export const getCompetitionCancellationReasonLabel = (reason: string | null): string | null => {
+  if (reason === INSUFFICIENT_PARTICIPANTS_REASON) return "Minimum peserta tidak tercapai.";
+  if (reason === FRAUD_CANCELLATION_REASON) {
+    return "Dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.";
+  }
+  return null;
+};
+
+// Staff found the organizer to be a fraud, so the notice names Lombakita and tells a payer what
+// Lombakita knows of the money. DEC-0130 points a payer at the organizer and is not used here.
+export const fraudCancellationNoticeOpening = (competitionTitle: string): string =>
+  `"${competitionTitle}" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.`;
+
+export const FRAUD_CANCELLATION_MONEY_NOTICE =
+  "Jika kamu sudah transfer, uangnya masuk ke rekening penyelenggara, bukan ke Lombakita. Simpan bukti transfermu dan laporkan transfer ini ke bankmu. Jika butuh bantuan, hubungi staf Lombakita lewat halaman kontak.";

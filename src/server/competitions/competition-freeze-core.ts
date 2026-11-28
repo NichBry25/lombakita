@@ -5,6 +5,7 @@ import {
 import { parseReportDecisionInput } from "@/server/competitions/competition-report-core";
 
 export const COMPETITION_FREEZE_LIFTED_EVENT = "platform_ops_competition_freeze_lifted";
+export const COMPETITION_CANCELLED_FOR_FRAUD_EVENT = "platform_ops_competition_cancelled_for_fraud";
 
 export type CompetitionFreezeErrorCode =
   | "competition_not_found"
@@ -12,6 +13,8 @@ export type CompetitionFreezeErrorCode =
   | "competition_already_frozen"
   | "competition_not_frozen"
   | "freeze_lift_workspace_suspended"
+  | "competition_already_cancelled"
+  | "fraud_cancel_retry"
   | "report_guideline_required"
   | "report_guideline_unknown";
 

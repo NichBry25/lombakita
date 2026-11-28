@@ -344,6 +344,44 @@ describe("sendCompetitionCancelledEmail: the refund sentence", () => {
   });
 });
 
+describe("sendCompetitionCancelledEmail: a fraud cancellation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sendEmailMock.mockResolvedValue({ data: { id: "email_1" }, error: null });
+  });
+
+  it("names Lombakita and tells a payer where the money went", async () => {
+    await sendCompetitionCancelledEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_1",
+      competitionTitle: "Lomba Esai Nasional 2027",
+      transferRefundNotice: true,
+      cancelledForFraud: true,
+      cancellationReason: "Minimum peserta tidak tercapai.",
+      publicCompetition: { institutionSlug: "komunitas-pena", competitionSlug: "lomba-esai" },
+    });
+
+    const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(call.text).toBe(
+      '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.\n\nJika kamu sudah transfer, uangnya masuk ke rekening penyelenggara, bukan ke Lombakita. Simpan bukti transfermu dan laporkan transfer ini ke bankmu. Jika butuh bantuan, hubungi staf Lombakita lewat halaman kontak.\nhttps://lombakita.local/kontak\n\nLihat kompetisi lainnya di https://lombakita.local.',
+    );
+  });
+
+  it("tells a registrant who never paid only that Lombakita cancelled it", async () => {
+    await sendCompetitionCancelledEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_2",
+      competitionTitle: "Lomba Esai Nasional 2027",
+      cancelledForFraud: true,
+    });
+
+    const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(call.text).toBe(
+      '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.\n\nLihat kompetisi lainnya di https://lombakita.local.',
+    );
+  });
+});
+
 describe("recruiter verification notices", () => {
   beforeEach(() => {
     vi.clearAllMocks();

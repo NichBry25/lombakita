@@ -58,7 +58,7 @@ export const lockInstitutionCompetitionsForPlaceCheck = async (
   }
 };
 
-const isLiveCompetitionOfInstitution = (institutionId: string, now: Date): SQL | undefined =>
+export const isLiveCompetitionOfInstitution = (institutionId: string, now: Date): SQL | undefined =>
   and(
     eq(competitions.institutionId, institutionId),
     isNull(competitions.deletedAt),

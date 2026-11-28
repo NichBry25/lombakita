@@ -153,6 +153,32 @@ export type CompetitionParticipationDecisionResult = {
   cancelledRegistrationCount: number;
 };
 
+// A cancellation of the competition cancels every registration not already cancelled, at the
+// cancellation's own time, which is how the cancelled notice finds its recipients.
+export const cancelActiveRegistrationsOfCancelledCompetition = async (
+  tx: DbOrTx,
+  competitionId: string,
+  cancelledAt: Date,
+): Promise<number> => {
+  const cancelledRegistrations = await tx
+    .update(competitionRegistrations)
+    .set({
+      status: "cancelled",
+      cancelledAt,
+      cancellationReason: INSTITUTION_CANCELLATION_REASON,
+      updatedAt: cancelledAt,
+    })
+    .where(
+      and(
+        eq(competitionRegistrations.competitionId, competitionId),
+        ne(competitionRegistrations.status, "cancelled"),
+      ),
+    )
+    .returning({ id: competitionRegistrations.id });
+
+  return cancelledRegistrations.length;
+};
+
 export const cancelCompetitionForInsufficientParticipation = async (
   actorUserId: string,
   competitionId: string,
@@ -193,25 +219,15 @@ export const cancelCompetitionForInsufficientParticipation = async (
       );
     }
 
-    const cancelledRegistrations = await tx
-      .update(competitionRegistrations)
-      .set({
-        status: "cancelled",
-        cancelledAt: decisionAt,
-        cancellationReason: INSTITUTION_CANCELLATION_REASON,
-        updatedAt: decisionAt,
-      })
-      .where(
-        and(
-          eq(competitionRegistrations.competitionId, competitionId),
-          ne(competitionRegistrations.status, "cancelled"),
-        ),
-      )
-      .returning({ id: competitionRegistrations.id });
+    const cancelledRegistrationCount = await cancelActiveRegistrationsOfCancelledCompetition(
+      tx,
+      competitionId,
+      decisionAt,
+    );
 
     return {
       competition: cancelledCompetition,
-      cancelledRegistrationCount: cancelledRegistrations.length,
+      cancelledRegistrationCount,
       decisionAt,
     };
   });

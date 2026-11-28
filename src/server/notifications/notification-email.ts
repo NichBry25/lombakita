@@ -10,6 +10,10 @@ import { formatWib } from "@/lib/dates/date-format";
 import { logger } from "@/lib/logger";
 import { resolveEmailDelivery, type EmailDelivery } from "@/server/email/delivery";
 import { throwEmailSendFailure } from "@/server/email/send-failure";
+import {
+  FRAUD_CANCELLATION_MONEY_NOTICE,
+  fraudCancellationNoticeOpening,
+} from "@/lib/competitions/competition-participation";
 
 // A deadline carried on a job payload travels as an ISO string. Rendered in Indonesian long form
 // to match the registration-confirmation email, and with the time included because a document
@@ -229,6 +233,14 @@ export const sendCompetitionEditedEmail = async (options: {
   });
 };
 
+const wordFraudCancelledEmailText = (competitionTitle: string, isPayer: boolean): string =>
+  [
+    fraudCancellationNoticeOpening(competitionTitle),
+    ...(isPayer ? ["", FRAUD_CANCELLATION_MONEY_NOTICE, `${resolveBaseUrl()}/kontak`] : []),
+    "",
+    `Lihat kompetisi lainnya di ${resolveBaseUrl()}.`,
+  ].join("\n");
+
 export const sendCompetitionCancelledEmail = async (options: {
   toEmail: string;
   recipientId: string;
@@ -236,6 +248,8 @@ export const sendCompetitionCancelledEmail = async (options: {
   cancellationReason?: string;
   /** Set only for a recipient who holds a priced payment (see the worker's payer scoping). */
   transferRefundNotice?: boolean;
+  /** Set when staff cancelled the competition for fraud: the words name Lombakita, not the organizer. */
+  cancelledForFraud?: boolean;
   publicCompetition?: {
     institutionSlug: string;
     competitionSlug: string;
@@ -259,23 +273,25 @@ export const sendCompetitionCancelledEmail = async (options: {
     from,
     to: options.toEmail,
     subject: `Kompetisi dibatalkan — ${options.competitionTitle}`,
-    text: [
-      `Kompetisi "${options.competitionTitle}" yang kamu daftarkan telah dibatalkan oleh penyelenggara.`,
-      ...(options.cancellationReason ? ["", `Alasan: ${options.cancellationReason}`] : []),
-      // DEC-0130: the transfer went to the organiser's account and Lombakita never held it, so the
-      // only honest thing this notice can do is say who has the money.
-      ...(options.transferRefundNotice
-        ? [
-            "",
-            "Jika kamu sudah melakukan transfer, dana tersebut ada di rekening penyelenggara. Hubungi penyelenggara secara langsung untuk pengembaliannya. Ketentuan lengkapnya ada di Syarat & Ketentuan Lombakita.",
-            `${resolveBaseUrl()}/syarat-ketentuan#pembatalan-kompetisi`,
-          ]
-        : []),
-      "",
-      publicCompetitionUrl
-        ? `Lihat status kompetisi di ${publicCompetitionUrl}.`
-        : `Lihat kompetisi lainnya di ${resolveBaseUrl()}.`,
-    ].join("\n"),
+    text: options.cancelledForFraud
+      ? wordFraudCancelledEmailText(options.competitionTitle, options.transferRefundNotice === true)
+      : [
+          `Kompetisi "${options.competitionTitle}" yang kamu daftarkan telah dibatalkan oleh penyelenggara.`,
+          ...(options.cancellationReason ? ["", `Alasan: ${options.cancellationReason}`] : []),
+          // DEC-0130: the transfer went to the organiser's account and Lombakita never held it, so the
+          // only honest thing this notice can do is say who has the money.
+          ...(options.transferRefundNotice
+            ? [
+                "",
+                "Jika kamu sudah melakukan transfer, dana tersebut ada di rekening penyelenggara. Hubungi penyelenggara secara langsung untuk pengembaliannya. Ketentuan lengkapnya ada di Syarat & Ketentuan Lombakita.",
+                `${resolveBaseUrl()}/syarat-ketentuan#pembatalan-kompetisi`,
+              ]
+            : []),
+          "",
+          publicCompetitionUrl
+            ? `Lihat status kompetisi di ${publicCompetitionUrl}.`
+            : `Lihat kompetisi lainnya di ${resolveBaseUrl()}.`,
+        ].join("\n"),
   });
 
   if (error) {

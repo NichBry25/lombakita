@@ -148,8 +148,9 @@ export type HostTrustRemovedPayload = {
 
 // Staff froze a competition or lifted its freeze. One job per audience, because the organizer's
 // notice carries the staff note and the participants' does not. Recipients are read when the job
-// runs. epoch makes each freeze and each lift its own notice.
-export type CompetitionFreezeNoticeKind = "frozen" | "lifted";
+// runs. epoch makes each freeze and each lift its own notice. The fraud kind goes to the organizer
+// only, because participants get the cancelled notice, and it carries the titles the cascade froze.
+export type CompetitionFreezeNoticeKind = "frozen" | "lifted" | "cancelled_for_fraud";
 export type CompetitionFreezeNoticeAudience = "organizer" | "participants";
 export type CompetitionFreezeNoticePayload = {
   competitionId: string;
@@ -158,6 +159,7 @@ export type CompetitionFreezeNoticePayload = {
   guidelineItem?: string;
   note?: string;
   dateCheckRequired?: boolean;
+  frozenCompetitionTitles?: string[];
   epoch: number;
 };
 
