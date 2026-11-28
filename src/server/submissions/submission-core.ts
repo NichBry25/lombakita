@@ -34,7 +34,8 @@ export type SubmissionErrorCode =
   | "submission_invalid_payload"
   | "submission_invalid_file_type"
   | "submission_file_missing"
-  | "submission_access_denied";
+  | "submission_access_denied"
+  | "competition_frozen";
 
 // Default HTTP status per code. The `submission_finalized` default is 409 (conflict — the row is
 // locked); the PUT replace path overrides it to 422 at the throw site to match the contract,
@@ -52,6 +53,7 @@ const STATUS_BY_CODE: Record<SubmissionErrorCode, number> = {
   submission_invalid_file_type: 422,
   submission_file_missing: 422,
   submission_access_denied: 403,
+  competition_frozen: 409,
 };
 
 export class SubmissionError extends Error {

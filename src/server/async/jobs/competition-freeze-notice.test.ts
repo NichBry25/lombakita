@@ -67,6 +67,8 @@ const stageReads = (reads: unknown[][]): void => {
 
 const organizerReads = [[COMPETITION_ROW], RECIPIENTS];
 const participantReads = [[COMPETITION_ROW], RECIPIENTS, []];
+// The lift without a date check also reads the competition's running payments, last.
+const liftedParticipantReads = [[COMPETITION_ROW], RECIPIENTS, [], []];
 
 describe("processCompetitionFreezeNoticeJob", () => {
   afterEach(() => vi.clearAllMocks());
@@ -78,6 +80,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
       audience: "organizer" | "participants";
       title: string;
       body: string;
+      reads?: unknown[][];
     }> = [
       {
         payload: {
@@ -123,6 +126,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
         audience: "participants",
         title: "Pemeriksaan selesai",
         body: `"${TITLE}" selesai diperiksa. Pendaftaranmu tetap tersimpan.`,
+        reads: liftedParticipantReads,
       },
       {
         payload: { kind: "lifted", audience: "participants", dateCheckRequired: true },
@@ -136,7 +140,9 @@ describe("processCompetitionFreezeNoticeJob", () => {
       vi.clearAllMocks();
       mockWriteNotification.mockResolvedValue(undefined);
       mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
-      stageReads(testCase.audience === "organizer" ? organizerReads : participantReads);
+      stageReads(
+        testCase.reads ?? (testCase.audience === "organizer" ? organizerReads : participantReads),
+      );
 
       await processCompetitionFreezeNoticeJob(
         noticeJob({ competitionId: "comp_1", epoch: EPOCH, ...testCase.payload }),

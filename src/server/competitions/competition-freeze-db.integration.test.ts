@@ -1156,6 +1156,7 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
           frozenAt: frozenAt.toISOString(),
           liftedAt: liftedAt.toISOString(),
           dateCheckRequired: false,
+          paymentsExtended: 0,
         },
       });
 

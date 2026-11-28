@@ -24,6 +24,7 @@ import {
   resolveActivePaymentGroupMemberUserIdsByPaymentId,
 } from "@/server/finance/paid-registration";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { isActiveTeamMember } from "@/server/teams/team-membership-reads";
 import {
   deleteObject,
@@ -96,7 +97,8 @@ export type ManualProofErrorCode =
   // A key that named no object. The upload never completed, or never happened.
   | "manual_proof_object_missing"
   | "manual_proof_lane_closed"
-  | "manual_proof_concurrently_modified";
+  | "manual_proof_concurrently_modified"
+  | "competition_frozen";
 
 export class ManualProofError extends Error {
   constructor(
@@ -196,12 +198,15 @@ const confirmUploadedProofObject = async (
 // proof on a cancelled registration forever, and would disarm the escape hatch at exactly the
 // moment it is needed.
 //
-//   generateManualProofUploadUrl  all four, ENFORCED AT THE ROUTE via canSubmitProof /
-//                                 canResubmitProof. The only condition-checking point outside this
-//                                 module, and the asymmetry is deliberate: minting a URL writes no
-//                                 row, so the check belongs where the request is shaped.
-//   submitManualPaymentProof      all four, via requireOpenManualLane.
-//   reopenManualPaymentProof      all four, via requireOpenManualLane. A resubmission is a
+//   generateManualProofUploadUrl  all four and the competition is not frozen, ENFORCED AT THE ROUTE
+//                                 via canSubmitProof / canResubmitProof. The only condition-checking
+//                                 point outside this module, and the asymmetry is deliberate:
+//                                 minting a URL writes no row, so the check belongs where the
+//                                 request is shaped.
+//   submitManualPaymentProof      all four, via requireOpenManualLane, and the competition is not
+//                                 frozen, via assertCompetitionNotFrozen.
+//   reopenManualPaymentProof      all four, via requireOpenManualLane, and the competition is not
+//                                 frozen, via assertCompetitionNotFrozen. A resubmission is a
 //                                 submission. The row it writes is indistinguishable from a first
 //                                 attempt once written, so the same conditions must hold.
 //   verifyManualPaymentProof      all four, via requireOpenManualLane. This is the write that turns
@@ -225,7 +230,10 @@ const confirmUploadedProofObject = async (
 type OpenManualLane = { paymentId: string; registrationId: string };
 
 /**
- * THE MANUAL LANE'S WRITE PRECONDITION. The four conditions `laneOpen` is made of, enforced.
+ * THE MANUAL LANE'S WRITE PRECONDITION. The four conditions `laneOpen` is made of that belong to the
+ * payment and its registration, enforced. The fifth, that the competition is not frozen, is
+ * enforced by `assertCompetitionNotFrozen` in the two candidate writes, and the organiser's verdicts
+ * do not take it.
  *
  * `laneOpen` is computed for the candidate's panel to decide which controls to OFFER. Offering is
  * presentation; this is the enforcement, and the two must not be confused. Every write into the
@@ -621,6 +629,11 @@ export const submitManualPaymentProof = async (
     // DEC-0132: a withdrawal of the competition reads whether a transfer is in flight under this
     // lock, so a proof never lands between that read and the withdrawal's commit.
     await acquireCompetitionParticipationLock(tx, competitionId);
+    await assertCompetitionNotFrozen(
+      tx,
+      competitionId,
+      (code, message) => new ManualProofError(code, message, 409),
+    );
 
     const lane = await requireOpenManualLane(tx, payment.id);
 
@@ -1098,6 +1111,11 @@ export const reopenManualPaymentProof = async (
 
     // The same lock a first submission takes, for the same reason.
     await acquireCompetitionParticipationLock(tx, existing.competitionId);
+    await assertCompetitionNotFrozen(
+      tx,
+      existing.competitionId,
+      (code, message) => new ManualProofError(code, message, 409),
+    );
 
     // THE SAME PRECONDITION THE FIRST SUBMISSION TAKES. A resubmission is a submission. The row it
     // writes is indistinguishable from a first attempt once written, so a condition that refuses one

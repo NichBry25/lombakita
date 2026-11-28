@@ -6,6 +6,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import { competitionReports, competitions, institutions } from "@/server/db/schema";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import { extendRunningManualPaymentDeadlines } from "@/server/finance/payment-deadline-extension";
 import {
   COMPETITION_FREEZE_LIFTED_EVENT,
   CompetitionFreezeError,
@@ -260,8 +261,9 @@ const notFrozenError = (): CompetitionFreezeError =>
  * Staff lift a freeze. The competition returns at once, unless its registration close fell inside
  * the freeze while the event start and the participant confirmation moment are still ahead: then
  * it waits off the list, closed to new registrations, until the organizer moves the close and
- * presses Tampilkan lagi. Refused while the workspace is suspended, because a lift would reopen
- * transfers to the account of a workspace staff suspended.
+ * presses Tampilkan lagi. Each running manual payment deadline moves later by the length of the
+ * freeze. Refused while the workspace is suspended, because a lift would reopen transfers to the
+ * account of a workspace staff suspended.
  */
 export const liftCompetitionFreeze = async (
   actorUserId: string,
@@ -315,6 +317,13 @@ export const liftCompetitionFreeze = async (
 
     if (!liftedRow) throw notFrozenError();
 
+    const paymentsExtended = await extendRunningManualPaymentDeadlines(
+      tx,
+      competitionId,
+      frozenAt,
+      now,
+    );
+
     await recordOperatorAuditEntry(tx, actor, {
       targetInstitutionId: competition.institutionId,
       eventType: COMPETITION_FREEZE_LIFTED_EVENT,
@@ -324,6 +333,7 @@ export const liftCompetitionFreeze = async (
         frozenAt: frozenAt.toISOString(),
         liftedAt: now.toISOString(),
         dateCheckRequired: needsDateCheck,
+        paymentsExtended,
       },
     });
 

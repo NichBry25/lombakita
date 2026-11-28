@@ -29,6 +29,7 @@ import {
   type RegistrationDocumentRequestStatus,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import {
   enqueueRegistrationDocumentRequested,
   enqueueRegistrationDocumentReviewed,
@@ -953,6 +954,11 @@ export const prepareRequestDocumentUpload = async (
   }
 
   const request = await requireOpenRequestForCandidate(userId, requestId, db);
+  await assertCompetitionNotFrozen(
+    db,
+    request.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   await sweepOrphanedRequestObjects(
     request.competitionId,
@@ -989,6 +995,11 @@ export const finalizeRequestDocumentUpload = async (
   assertStorageAvailable();
 
   const request = await requireOpenRequestForCandidate(userId, requestId, db);
+  await assertCompetitionNotFrozen(
+    db,
+    request.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   const expectedPrefix = buildRequestObjectPrefix(
     request.competitionId,
@@ -1095,6 +1106,7 @@ export const deleteRequestDocumentFile = async (
       r2Key: competitionDocumentRequestFiles.r2Key,
       requestId: competitionDocumentRequestFiles.requestId,
       status: competitionDocumentRequests.status,
+      competitionId: competitionRegistrations.competitionId,
     })
     .from(competitionDocumentRequestFiles)
     .innerJoin(
@@ -1128,6 +1140,12 @@ export const deleteRequestDocumentFile = async (
       "This document can no longer be removed",
     );
   }
+
+  await assertCompetitionNotFrozen(
+    db,
+    file.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   await db.transaction(async (tx) => {
     await tx

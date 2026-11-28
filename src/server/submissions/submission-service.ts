@@ -39,6 +39,7 @@ import {
   submissionMimeTypeForFileName,
 } from "@/lib/submissions/submission-file";
 import { logger } from "@/lib/logger";
+import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { enqueueSubmissionFinalized } from "@/server/async/enqueue";
 
 // ── Access resolution ───────────────────────────────────────────────────────
@@ -281,6 +282,11 @@ export const generateSubmissionUploadUrl = async (
   }
 
   assertNotCancelled(registration);
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new SubmissionError(code, message),
+  );
 
   if (!isR2Available()) {
     throw new SubmissionError(
@@ -460,6 +466,11 @@ export const createOrReplaceSubmission = async (
   }
 
   assertNotCancelled(registration);
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new SubmissionError(code, message),
+  );
 
   if (!isR2Available()) {
     throw new SubmissionError(
@@ -538,6 +549,11 @@ export const finalizeSubmission = async (
 ): Promise<SubmissionRecord> => {
   const { registration } = await requireAccess(competitionId, registrationId, userId, db);
   assertNotCancelled(registration);
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new SubmissionError(code, message),
+  );
 
   const existing = await getSubmissionRow(registrationId, db);
   if (!existing) {

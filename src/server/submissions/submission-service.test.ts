@@ -31,6 +31,15 @@ vi.mock("@/server/storage/r2.client", () => ({
   deleteObject: mockDeleteObject,
   listObjects: mockListObjects,
 }));
+vi.mock("@/server/competitions/competition-access", async () => {
+  const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
+    "@/server/competitions/competition-access",
+  );
+  return {
+    ...actual,
+    assertCompetitionNotFrozen: vi.fn().mockResolvedValue(undefined),
+  };
+});
 
 // "%PDF-" — the leading bytes of a valid PDF, so the record path's signature check passes for the
 // fixtures below, which all use a .pdf filename.

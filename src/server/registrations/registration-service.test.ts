@@ -31,6 +31,7 @@ vi.mock("@/server/competitions/competition-access", async () => {
   return {
     ...actual,
     assertInstitutionNotSuspended: vi.fn().mockResolvedValue(undefined),
+    assertCompetitionTakesNewParticipantsUnderLock: vi.fn().mockResolvedValue(undefined),
     isCompetitionHost: vi.fn().mockResolvedValue(false),
   };
 });
@@ -50,6 +51,7 @@ type CompetitionRow = {
   eventStartAt: Date | null;
   participantConfirmationAt: Date | null;
   cancelledAt: Date | null;
+  frozenAt: Date | null;
   allowCancellation: boolean;
   cancellationCutoffDays: number | null;
   feeAmount: number | null;
@@ -80,6 +82,7 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   eventStartAt: FUTURE,
   participantConfirmationAt: null,
   cancelledAt: null,
+  frozenAt: null,
   allowCancellation: false,
   cancellationCutoffDays: null,
   feeAmount: null,

@@ -27,7 +27,8 @@ export type RegistrationDocumentErrorCode =
   | "document_request_file_invalid"
   | "document_request_file_too_large"
   | "document_request_file_type_not_allowed"
-  | "document_request_storage_unavailable";
+  | "document_request_storage_unavailable"
+  | "competition_frozen";
 
 export class RegistrationDocumentError extends Error {
   constructor(

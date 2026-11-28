@@ -431,6 +431,65 @@ export const assertInstitutionNotSuspended = async (
   }
 };
 
+export type CompetitionFreezeRefusalCode = "competition_frozen" | "competition_registration_paused";
+
+export const COMPETITION_FREEZE_REFUSAL_MESSAGES: Record<CompetitionFreezeRefusalCode, string> = {
+  competition_frozen: "This competition is under review by Lombakita staff",
+  competition_registration_paused:
+    "Registration of this competition has not reopened since its review",
+};
+
+type CompetitionFreezeRefusal = (code: CompetitionFreezeRefusalCode, message: string) => Error;
+
+const readCompetitionFreezeColumns = async (
+  db: Database | Parameters<Parameters<Database["transaction"]>[0]>[0],
+  competitionId: string,
+): Promise<{ frozenAt: Date | null; dateCheckRequiredAt: Date | null } | null> => {
+  const [row] = await db
+    .select({
+      frozenAt: competitions.frozenAt,
+      dateCheckRequiredAt: competitions.dateCheckRequiredAt,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  return row ?? null;
+};
+
+// Called right after acquireCompetitionParticipationLock, so a freeze that commits while the
+// caller waited for the lock is read here. The caller passes its own error class so each route
+// keeps its own error mapping.
+export const assertCompetitionTakesNewParticipantsUnderLock = async (
+  tx: Database | Parameters<Parameters<Database["transaction"]>[0]>[0],
+  competitionId: string,
+  refuse: CompetitionFreezeRefusal,
+): Promise<void> => {
+  const row = await readCompetitionFreezeColumns(tx, competitionId);
+  if (row?.frozenAt) {
+    throw refuse("competition_frozen", COMPETITION_FREEZE_REFUSAL_MESSAGES.competition_frozen);
+  }
+  if (row?.dateCheckRequiredAt) {
+    throw refuse(
+      "competition_registration_paused",
+      COMPETITION_FREEZE_REFUSAL_MESSAGES.competition_registration_paused,
+    );
+  }
+};
+
+// Frozen-only gate for transfer proofs, called right after the participation lock, and for
+// participant uploads, which take no lock. The caller passes its own error class so each route
+// keeps its own error mapping.
+export const assertCompetitionNotFrozen = async (
+  db: Database | Parameters<Parameters<Database["transaction"]>[0]>[0],
+  competitionId: string,
+  refuse: (code: "competition_frozen", message: string) => Error,
+): Promise<void> => {
+  const row = await readCompetitionFreezeColumns(db, competitionId);
+  if (row?.frozenAt) {
+    throw refuse("competition_frozen", COMPETITION_FREEZE_REFUSAL_MESSAGES.competition_frozen);
+  }
+};
+
 // Guard for the published → draft unpublish transition.
 // Counts any non-cancelled competition_registrations row for the given competition; individual
 // and team registrations both write to this table, so no type discrimination is needed here.

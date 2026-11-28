@@ -16,6 +16,7 @@ import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/se
 import { isParticipantCancellationClosedByConfirmation } from "@/lib/competitions/competition-participation";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
+  assertCompetitionTakesNewParticipantsUnderLock,
   assertInstitutionNotSuspended,
   isCompetitionHost,
 } from "@/server/competitions/competition-access";
@@ -77,6 +78,7 @@ type CompetitionGuardSnapshot = {
   eventStartAt: Date | null;
   participantConfirmationAt: Date | null;
   cancelledAt: Date | null;
+  frozenAt: Date | null;
   allowCancellation: boolean;
   cancellationCutoffDays: number | null;
   feeAmount: number | null;
@@ -98,6 +100,7 @@ const loadCompetitionForRegistration = async (
       eventStartAt: competitions.eventStartAt,
       participantConfirmationAt: competitions.participantConfirmationAt,
       cancelledAt: competitions.cancelledAt,
+      frozenAt: competitions.frozenAt,
       allowCancellation: competitions.allowCancellation,
       cancellationCutoffDays: competitions.cancellationCutoffDays,
       feeAmount: competitions.feeAmount,
@@ -248,7 +251,10 @@ const assertParticipantCancellationWindowOpen = (
   if (!competition.eventStartAt || cutoffDays === null) {
     throw new RegistrationError("cancellation_window_closed", "The cancellation window is closed");
   }
-  const windowEnd = competition.eventStartAt.getTime() - cutoffDays * DAY_MS;
+  // During a freeze only the days-before-the-event cutoff is lifted, so the window ends at the
+  // event start. The arms above still refuse.
+  const effectiveCutoffDays = competition.frozenAt === null ? cutoffDays : 0;
+  const windowEnd = competition.eventStartAt.getTime() - effectiveCutoffDays * DAY_MS;
   if (now.getTime() > windowEnd) {
     throw new RegistrationError("cancellation_window_closed", "The cancellation window has closed");
   }
@@ -317,6 +323,11 @@ export const createIndividualRegistration = async (
   try {
     const inserted = await db.transaction(async (tx) => {
       await acquireCompetitionParticipationLock(tx, competitionId);
+      await assertCompetitionTakesNewParticipantsUnderLock(
+        tx,
+        competitionId,
+        (code, message) => new RegistrationError(code, message),
+      );
       const mutationAt = now ?? new Date();
       const lockedCompetition = await loadCompetitionForRegistration(competitionId, tx);
 

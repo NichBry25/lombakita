@@ -2,12 +2,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/async/jobs/competition-freeze-notice");
 
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, ne } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
   competitions,
+  financePaymentEvents,
+  financePayments,
   institutionMemberships,
   institutions,
   teamMemberships,
@@ -15,6 +17,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { formatWib } from "@/lib/dates/date-format";
+import { foldPaymentEvents } from "@/lib/finance/payment-state";
 import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
 import { asSentence } from "@/lib/finance/payment-display";
 import { logger } from "@/lib/logger";
@@ -182,12 +185,78 @@ const readParticipantRecipients = async (
   return [...recipientByUserId.values()];
 };
 
+const SETTLED_PAYMENT_STATUSES = ["succeeded", "refunded", "expired"];
+
+const wordPaymentDeadlineSentence = (dueAt: Date): string =>
+  `Kamu bisa melanjutkan pembayaran sampai ${formatWib(dueAt, "longDate")}.`;
+
+// The earliest deadline still ahead of `now` among each payer's running manual payments of the
+// competition, which the lift has just moved. Nothing is read of the events when no payment is
+// ahead of `now`.
+const readEarliestRunningDeadlineByPayer = async (
+  db: Database,
+  competitionId: string,
+  now: Date,
+): Promise<Map<string, Date>> => {
+  const deadlineByPayer = new Map<string, Date>();
+
+  const payments = await db
+    .select({
+      id: financePayments.id,
+      payerUserId: financePayments.payerUserId,
+      dueAt: financePayments.dueAt,
+    })
+    .from(financePayments)
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, financePayments.competitionRegistrationId),
+    )
+    .where(
+      and(
+        eq(competitionRegistrations.competitionId, competitionId),
+        eq(financePayments.origin, "manual_transfer"),
+        gt(financePayments.grossAmount, 0),
+        gt(financePayments.dueAt, now),
+      ),
+    );
+  if (payments.length === 0) return deadlineByPayer;
+
+  const events = await db
+    .select()
+    .from(financePaymentEvents)
+    .where(
+      inArray(
+        financePaymentEvents.paymentId,
+        payments.map((payment) => payment.id),
+      ),
+    );
+
+  for (const payment of payments) {
+    const paymentEvents = events.filter((event) => event.paymentId === payment.id);
+    if (SETTLED_PAYMENT_STATUSES.includes(foldPaymentEvents(paymentEvents).status)) continue;
+
+    const earliest = deadlineByPayer.get(payment.payerUserId);
+    if (payment.dueAt && (!earliest || payment.dueAt.getTime() < earliest.getTime())) {
+      deadlineByPayer.set(payment.payerUserId, payment.dueAt);
+    }
+  }
+  return deadlineByPayer;
+};
+
+const isLiftedWithoutDateCheckForParticipants = (
+  payload: CompetitionFreezeNoticePayload,
+): boolean =>
+  payload.kind === "lifted" && payload.audience === "participants" && !payload.dateCheckRequired;
+
 // Tells the organizer or the participants of a competition that staff froze it or lifted the
 // freeze. Recipients are read when the job runs, so a member added after the decision is still
 // told. Each recipient gets the inbox row first and then the email. A failed email is logged and
-// never rethrown, so a retry cannot write a second inbox row to a recipient already reached.
+// never rethrown, so a retry cannot write a second inbox row to a recipient already reached. A
+// payer of a running payment is also told the new deadline when the lift returns the competition at
+// once.
 export const processCompetitionFreezeNoticeJob = async (
   job: CompetitionFreezeNoticeJob,
+  now: Date = new Date(),
 ): Promise<void> => {
   const { competitionId, audience } = job.data;
   const db = getDb();
@@ -213,14 +282,23 @@ export const processCompetitionFreezeNoticeJob = async (
     return;
   }
 
+  const deadlineByPayer = isLiftedWithoutDateCheckForParticipants(job.data)
+    ? await readEarliestRunningDeadlineByPayer(db, competitionId, now)
+    : new Map<string, Date>();
+
   for (const recipient of recipients) {
+    const newDeadline = deadlineByPayer.get(recipient.userId);
+    const body = newDeadline
+      ? `${notice.body} ${wordPaymentDeadlineSentence(newDeadline)}`
+      : notice.body;
+
     await writeInboxNotificationSafely(
       db,
       {
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.competitionFreezeNotice,
         title: notice.title,
-        body: notice.body,
+        body,
       },
       { event: EVENT, jobId: job.id ?? undefined },
     );
@@ -230,7 +308,7 @@ export const processCompetitionFreezeNoticeJob = async (
         toEmail: recipient.email,
         recipientId: recipient.userId,
         title: notice.title,
-        body: notice.body,
+        body,
         audience,
         institutionSlug: competition.institutionSlug,
         competitionSlug: competition.slug,

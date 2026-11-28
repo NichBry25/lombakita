@@ -39,6 +39,7 @@ vi.mock("@/server/competitions/competition-access", async () => {
   return {
     ...actual,
     assertInstitutionNotSuspended: vi.fn().mockResolvedValue(undefined),
+    assertCompetitionTakesNewParticipantsUnderLock: vi.fn().mockResolvedValue(undefined),
     isCompetitionHost: vi.fn().mockResolvedValue(false),
   };
 });
@@ -138,6 +139,7 @@ const competition = (over: Record<string, unknown> = {}) => ({
   eventStartAt: FUTURE,
   participantConfirmationAt: null,
   cancelledAt: null,
+  frozenAt: null,
   allowCancellation: true,
   cancellationCutoffDays: 7,
   feeAmount: null,

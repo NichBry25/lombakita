@@ -49,6 +49,8 @@ export type TeamErrorCode =
   | "team_not_captain"
   | "team_member_not_in_team"
   | "team_forbidden"
+  | "competition_frozen"
+  | "competition_registration_paused"
   // Team registration submission and cancellation.
   | "team_registration_not_allowed"
   | "registration_window_closed"
@@ -100,6 +102,8 @@ const STATUS_BY_CODE: Record<TeamErrorCode, number> = {
   team_not_captain: 403,
   team_member_not_in_team: 404,
   team_forbidden: 403,
+  competition_frozen: 409,
+  competition_registration_paused: 409,
   // Submission/cancellation gates.
   team_registration_not_allowed: 422,
   registration_window_closed: 422,

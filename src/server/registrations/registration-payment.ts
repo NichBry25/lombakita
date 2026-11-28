@@ -91,8 +91,9 @@ const organiserRefusalCodeOf = (error: unknown): string | null => {
  * ledger that every "has this been paid" question then has to learn to ignore.
  *
  * The deadline is resolved HERE, at the moment of registration, and clamped to registration close.
- * It is snapshotted onto the payment and never recomputed, so an organiser who later shortens the
- * window does not move a deadline this candidate was already given.
+ * It is snapshotted onto the payment, so an organiser who later shortens the window does not move a
+ * deadline this candidate was already given. The one later change is the lift of a freeze, which
+ * moves a running deadline later by the length of the freeze (payment-deadline-extension.ts).
  *
  * The three refusals that mean the organiser cannot take money (the institution is unverified, it
  * has published no account, no fee rule is in force) collapse to ONE candidate-facing code. All

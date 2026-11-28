@@ -2109,8 +2109,9 @@ export const financePayments = pgTable(
     feeFlatAmount: bigint("fee_flat_amount", { mode: "number" }).notNull(),
     platformFeeAmount: bigint("platform_fee_amount", { mode: "number" }).notNull(),
     institutionNetAmount: bigint("institution_net_amount", { mode: "number" }).notNull(),
-    // THE DEADLINE THIS PAYMENT WAS GIVEN, snapshotted at creation from the competition's window
-    // and never recomputed. Editing the window does not reach back, which is the entire reason
+    // THE DEADLINE THIS PAYMENT WAS GIVEN, snapshotted at creation from the competition's window.
+    // Its one later write is the lift of a freeze, which moves a running deadline later by the
+    // freeze length. Editing the window does not reach back, which is the entire reason
     // this is a column rather than a join. Required on the manual lane (CHECK below) and null on
     // the gateway lane, where the provider owns expiry.
     dueAt: timestamp("due_at", { mode: "date", withTimezone: true }),

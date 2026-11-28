@@ -27,6 +27,15 @@ vi.mock("@/server/storage/r2.client", () => ({
   readObjectHead: mockReadObjectHead,
   deleteObject: vi.fn(),
 }));
+vi.mock("@/server/competitions/competition-access", async () => {
+  const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
+    "@/server/competitions/competition-access",
+  );
+  return {
+    ...actual,
+    assertCompetitionNotFrozen: vi.fn().mockResolvedValue(undefined),
+  };
+});
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 vi.mock("@/server/async/enqueue", () => ({ enqueueSubmissionFinalized }));
 

@@ -25,6 +25,7 @@ import { isParticipantCancellationClosedByConfirmation } from "@/lib/competition
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
+  assertCompetitionTakesNewParticipantsUnderLock,
   assertInstitutionNotSuspended,
   isCompetitionHost,
 } from "@/server/competitions/competition-access";
@@ -64,6 +65,7 @@ type CompetitionSnapshot = {
   eventStartAt: Date | null;
   participantConfirmationAt: Date | null;
   cancelledAt: Date | null;
+  frozenAt: Date | null;
   allowCancellation: boolean;
   cancellationCutoffDays: number | null;
   feeAmount: number | null;
@@ -117,6 +119,7 @@ const loadCompetition = async (
       eventStartAt: competitions.eventStartAt,
       participantConfirmationAt: competitions.participantConfirmationAt,
       cancelledAt: competitions.cancelledAt,
+      frozenAt: competitions.frozenAt,
       allowCancellation: competitions.allowCancellation,
       cancellationCutoffDays: competitions.cancellationCutoffDays,
       feeAmount: competitions.feeAmount,
@@ -184,7 +187,10 @@ const assertTeamCancellationWindowOpen = (competition: CompetitionSnapshot, now:
   if (!competition.eventStartAt || cutoffDays === null) {
     throw new TeamError("cancellation_window_closed", "The cancellation window is closed");
   }
-  if (now.getTime() > competition.eventStartAt.getTime() - cutoffDays * DAY_MS) {
+  // During a freeze only the days-before-the-event cutoff is lifted, so the window ends at the
+  // event start. The arms above still refuse.
+  const effectiveCutoffDays = competition.frozenAt === null ? cutoffDays : 0;
+  if (now.getTime() > competition.eventStartAt.getTime() - effectiveCutoffDays * DAY_MS) {
     throw new TeamError("cancellation_window_closed", "The cancellation window has closed");
   }
 };
@@ -405,6 +411,11 @@ export const submitTeamRegistration = async (
   try {
     submitResult = await db.transaction(async (tx) => {
       await acquireCompetitionParticipationLock(tx, competitionId);
+      await assertCompetitionTakesNewParticipantsUnderLock(
+        tx,
+        competitionId,
+        (code, message) => new TeamError(code, message),
+      );
       const mutationAt = now ?? new Date();
       const lockedCompetition = await loadCompetition(competitionId, tx);
       if (!lockedCompetition) {

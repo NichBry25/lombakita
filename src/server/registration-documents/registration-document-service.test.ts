@@ -17,6 +17,15 @@ vi.mock("@/server/storage/r2.client", () => ({
   deleteObject: vi.fn(() => Promise.resolve()),
   listObjects: vi.fn(() => Promise.resolve([])),
 }));
+vi.mock("@/server/competitions/competition-access", async () => {
+  const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
+    "@/server/competitions/competition-access",
+  );
+  return {
+    ...actual,
+    assertCompetitionNotFrozen: vi.fn().mockResolvedValue(undefined),
+  };
+});
 
 import {
   RegistrationDocumentError,
