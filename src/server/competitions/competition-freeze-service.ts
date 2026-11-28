@@ -2,9 +2,11 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/competition-freeze-service");
 
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import { competitionReports, competitions, institutions } from "@/server/db/schema";
+import { assertCompetitionAccess } from "@/server/competitions/competition-access";
+import { CompetitionError } from "@/server/competitions/competition-core";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { extendRunningManualPaymentDeadlines } from "@/server/finance/payment-deadline-extension";
 import {
@@ -347,4 +349,83 @@ export const liftCompetitionFreeze = async (
   ]);
 
   return { competitionId, dateCheckRequired };
+};
+
+const refusalForCompetitionNotShownAgain = async (
+  db: Database,
+  competitionId: string,
+): Promise<CompetitionError> => {
+  const [row] = await db
+    .select({
+      dateCheckRequiredAt: competitions.dateCheckRequiredAt,
+      frozenAt: competitions.frozenAt,
+      status: competitions.status,
+      cancelledAt: competitions.cancelledAt,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+
+  const waitingForDateCheck =
+    row !== undefined &&
+    row.dateCheckRequiredAt !== null &&
+    row.frozenAt === null &&
+    row.status === "published" &&
+    row.cancelledAt === null;
+
+  if (!waitingForDateCheck) {
+    return new CompetitionError(
+      "competition_not_waiting_for_date_check",
+      409,
+      "This competition is not waiting to be shown again",
+    );
+  }
+
+  return new CompetitionError(
+    "competition_dates_still_passed",
+    422,
+    "The registration close has passed. Move it later before showing the competition again",
+  );
+};
+
+// The last two date arms let a competition whose registration close can no longer move leave the
+// waiting state, as a lift returns such a competition at once. No audit row, as publish writes none.
+export const showCompetitionAgain = async (
+  actorUserId: string,
+  competitionId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<{ competitionId: string }> => {
+  await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+
+  const [shownRow] = await db
+    .update(competitions)
+    .set({ dateCheckRequiredAt: null, updatedAt: now })
+    .where(
+      and(
+        eq(competitions.id, competitionId),
+        isNotNull(competitions.dateCheckRequiredAt),
+        isNull(competitions.frozenAt),
+        eq(competitions.status, "published"),
+        isNull(competitions.cancelledAt),
+        or(
+          gt(competitions.registrationEndAt, now),
+          lte(competitions.eventStartAt, now),
+          lte(competitions.participantConfirmationAt, now),
+        ),
+      ),
+    )
+    .returning({ id: competitions.id });
+
+  if (!shownRow) throw await refusalForCompetitionNotShownAgain(db, competitionId);
+
+  enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
+    logger.error("competition.search-sync.enqueue-failed", {
+      competitionId,
+      action: "upsert",
+      error: errorMessageOf(error),
+    });
+  });
+
+  return { competitionId };
 };

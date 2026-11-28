@@ -3,6 +3,10 @@ import { requireAdminInstitutionBySlug } from "@/server/institution-members/memb
 import { getDb } from "@/server/db/client";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  CompetitionError,
+  toCompetitionErrorResponse,
+} from "@/server/competitions/competition-core";
 import { ExportOwnershipError, exportSubmissionsAsCsv } from "@/server/participants/export-service";
 
 type RouteContext = {
@@ -33,6 +37,7 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
     if (error instanceof ExportOwnershipError) {
       return Response.json({ error: { code: "not_found" } }, { status: 404 });
     }
+    if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
     return toAccessDeniedResponse(error);
   }
 }

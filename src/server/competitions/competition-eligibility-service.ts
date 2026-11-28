@@ -7,6 +7,7 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitions, type CompetitionAudience } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
+  assertCompetitionNotFrozenForOrganizer,
   assertPublicFieldsUnchangedByRemovedHost,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
@@ -174,6 +175,7 @@ export const setCompetitionEligibilityForEditor = async (
   db: Database = getDb(),
 ): Promise<CompetitionEligibilityFields> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionNotFrozenForOrganizer(competition);
   const eligibilityNote = parseEligibilityNote(payload);
   const audience = parseEligibilityAudience(payload);
   const isEmptyingAudience = audience === null;

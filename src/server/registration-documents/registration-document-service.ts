@@ -438,6 +438,11 @@ export const createDocumentRequestsForRegistrations = async (
 ): Promise<BatchRequestOutcome> => {
   const context = await loadCompetitionContext(institutionId, competitionId, db);
   if (!context) return notFound();
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   const registrations = await db
     .select({
@@ -597,6 +602,11 @@ export const reviewDocumentRequest = async (
 ): Promise<DocumentRequestView> => {
   const found = await loadRequestForInstitution(institutionId, requestId, db);
   if (!found) return notFound();
+  await assertCompetitionNotFrozen(
+    db,
+    found.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   const allowedFrom = allowedSourceStatesForVerdict(review.verdict);
 
@@ -699,6 +709,11 @@ export const extendDocumentRequestDeadline = async (
 ): Promise<DocumentRequestView> => {
   const found = await loadRequestForInstitution(institutionId, requestId, db);
   if (!found) return notFound();
+  await assertCompetitionNotFrozen(
+    db,
+    found.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   const updated = await db.transaction(async (tx) => {
     const rows = await tx
@@ -751,6 +766,11 @@ export const cancelDocumentRequest = async (
 ): Promise<DocumentRequestView> => {
   const found = await loadRequestForInstitution(institutionId, requestId, db);
   if (!found) return notFound();
+  await assertCompetitionNotFrozen(
+    db,
+    found.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   const updated = await db.transaction(async (tx) => {
     const rows = await tx

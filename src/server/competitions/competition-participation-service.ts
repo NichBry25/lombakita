@@ -12,6 +12,7 @@ import { CompetitionError } from "@/server/competitions/competition-core";
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
 import {
   assertCompetitionAccess,
+  assertCompetitionNotFrozenForOrganizer,
   PUBLIC_COMPETITION_COLUMNS,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
@@ -164,6 +165,7 @@ export const cancelCompetitionForInsufficientParticipation = async (
     await acquireCompetitionParticipationLock(tx, competitionId);
     const decisionAt = now ?? new Date();
     const competition = await loadCompetitionForParticipationDecision(competitionId, tx);
+    assertCompetitionNotFrozenForOrganizer(competition);
     await requireParticipationDecision(competition, tx, decisionAt);
 
     const [cancelledCompetition] = await tx
@@ -254,6 +256,7 @@ export const confirmCompetitionWillProceed = async (
     await acquireCompetitionParticipationLock(tx, competitionId);
     const decisionAt = now ?? new Date();
     const currentCompetition = await loadCompetitionForParticipationDecision(competitionId, tx);
+    assertCompetitionNotFrozenForOrganizer(currentCompetition);
     await requireParticipationDecision(currentCompetition, tx, decisionAt);
 
     const [confirmedCompetition] = await tx

@@ -21,6 +21,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { assertInstitutionNotSuspended } from "@/server/competitions/competition-access";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/participants/export-service");
@@ -78,6 +79,7 @@ export const exportRegistrantsAsCsv = async (
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ExportOwnershipError();
   }
+  await assertInstitutionNotSuspended(institutionId, db);
 
   const participantUser = alias(users, "participant_user");
   const participantProfile = alias(userProfiles, "participant_profile");
@@ -166,6 +168,7 @@ export const exportSubmissionsAsCsv = async (
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ExportOwnershipError();
   }
+  await assertInstitutionNotSuspended(institutionId, db);
 
   const participantUser = alias(users, "participant_user");
   const participantProfile = alias(userProfiles, "participant_profile");
@@ -233,6 +236,7 @@ export const exportResultsAsCsv = async (
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ExportOwnershipError();
   }
+  await assertInstitutionNotSuspended(institutionId, db);
 
   const participantUser = alias(users, "participant_user");
   const participantProfile = alias(userProfiles, "participant_profile");

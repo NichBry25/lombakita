@@ -4,8 +4,9 @@
 //
 // `competition-freeze-db.integration.test.ts` wraps every test in a transaction it rolls back, and one
 // connection cannot wait on itself, so it cannot show that the freeze and the lift queue behind the
-// participation lock, that a queued one holds no lock on the competition row, or that a lift clears
-// only the freeze it read. This file COMMITS, on four connections: a control that seeds and reads, a
+// participation lock, that a queued one holds no lock on the competition row, that a lift clears
+// only the freeze it read, or that the organizer's unpublish reads a freeze that committed while it
+// waited for the lock. This file COMMITS, on four connections: a control that seeds and reads, a
 // barrier that holds a lock, and two racers. Each racer is confirmed PARKED behind the barrier by
 // polling `pg_blocking_pids`, never by a timer, before the barrier is released. Everything it writes
 // carries MARKER and is deleted again, and what survived is asserted.
@@ -19,11 +20,12 @@ import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/databas
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
-// This process has no queue, so the two enqueues the freeze and the lift make are replaced.
+// This process has no queue, so the enqueues the freeze, the lift and the unpublish make are replaced.
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/async/enqueue")>()),
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),
   enqueueCompetitionFreezeNotice: vi.fn(async () => ({})),
+  enqueueCompetitionCancelled: vi.fn(async () => ({})),
 }));
 import * as schema from "@/server/db/schema";
 import { CompetitionFreezeError } from "@/server/competitions/competition-freeze-core";
@@ -31,6 +33,8 @@ import {
   freezeCompetition,
   liftCompetitionFreeze,
 } from "@/server/competitions/competition-freeze-service";
+import { CompetitionError } from "@/server/competitions/competition-core";
+import { unpublishCompetition } from "@/server/competitions/competition-service";
 import { createCompetitionReport } from "@/server/competitions/competition-report-service";
 
 // Every row this file creates carries this marker in a slug or a username. The sweep at `beforeAll`
@@ -288,6 +292,36 @@ const seedCommittedFixture = async (): Promise<Fixture> => {
   };
 };
 
+// The owner account and its active owner membership are planted, because no committed path builds
+// them: the unpublish under test checks the caller's membership before it takes the lock.
+const plantOwnerOf = async (fixture: Fixture): Promise<string> => {
+  const id = `${Date.now()}_${seedCounter++}`;
+
+  const [owner] = await control.db
+    .insert(schema.users)
+    .values({
+      email: `${MARKER}_owner_${id}@example.test`,
+      username: `${MARKER}_owner_${id}`,
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: schema.users.id });
+
+  await control.db.insert(schema.institutionMemberships).values({
+    institutionId: fixture.institutionId,
+    userId: owner!.id,
+    membershipRole: "institution_owner",
+    status: "active",
+  });
+
+  return owner!.id;
+};
+
+const statusOf = async (competitionId: string): Promise<string> => {
+  const rows = await control.sql<{ status: string }[]>`
+    select status from competitions where id = ${competitionId}`;
+  return rows[0]!.status;
+};
+
 const freezeOn = (connection: Connection, fixture: Fixture, now?: Date) =>
   freezeCompetition(
     fixture.staffId,
@@ -333,6 +367,9 @@ const purgeMarkedRows = async (): Promise<void> => {
   await control.sql`
     delete from platform_ops_audit_logs where target_institution_id in
       (select id from institutions where slug like ${slug})`;
+  await control.sql`
+    delete from institution_memberships where institution_id in
+      (select id from institutions where slug like ${slug})`;
   await control.sql`delete from competitions where slug like ${slug}`;
   await control.sql`delete from institutions where slug like ${slug}`;
   await control.sql`delete from users where username like ${username}`;
@@ -354,7 +391,10 @@ const countMarkedSurvivors = async (): Promise<Record<string, number>> => {
       join competitions c on c.id = r.competition_id where c.slug like ${slug}
     union all
     select 'platform_ops_audit_logs', count(*) from platform_ops_audit_logs a
-      join institutions i on i.id = a.target_institution_id where i.slug like ${slug}`;
+      join institutions i on i.id = a.target_institution_id where i.slug like ${slug}
+    union all
+    select 'institution_memberships', count(*) from institution_memberships m
+      join institutions i on i.id = m.institution_id where i.slug like ${slug}`;
 
   return Object.fromEntries(rows.map((row) => [row.table_name, Number(row.count)]));
 };
@@ -504,5 +544,33 @@ describe.skipIf(skipWithoutDatabase)("the freeze and the lift, under real conten
     expect(outcome.error).toMatchObject({ code: "competition_not_frozen", status: 409 });
     expect(await frozenAtOf(fixture.competitionId)).toEqual(laterFrozenAt);
     expect(await liftAuditCount(fixture)).toBe(0);
+  }, 60_000);
+
+  // Planted: the freeze is written by the barrier's own transaction while it holds the participation
+  // lock. It stands in for freezeCompetition, which writes the same columns under the same lock, so
+  // the unpublish queued behind the barrier is the one granted the lock after the freeze committed.
+  it("an unpublish that waits for the lock sees a freeze that commits meanwhile", async () => {
+    const fixture = await seedCommittedFixture();
+    const ownerId = await plantOwnerOf(fixture);
+
+    const run = await withParticipationLockHeld(fixture.competitionId, async (track, holder) => {
+      const settled = track(
+        unpublishCompetition(ownerId, fixture.competitionId, racer.db as never),
+      );
+      await awaitBlockedBy(racerPid, barrierPid, "the unpublish");
+
+      await holder.unsafe(
+        "update competitions set frozen_at = now(), frozen_reason = $1, updated_at = now() where id = $2",
+        [FREEZE_NOTE, fixture.competitionId],
+      );
+      return { settled };
+    });
+
+    expect(await statusOf(fixture.competitionId)).toBe("published");
+    const outcome = await run.settled;
+    expect(outcome.ok).toBe(false);
+    if (outcome.ok) return;
+    expect(outcome.error).toBeInstanceOf(CompetitionError);
+    expect(outcome.error).toMatchObject({ code: "competition_frozen", httpStatus: 409 });
   }, 60_000);
 });

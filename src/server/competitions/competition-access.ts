@@ -490,6 +490,25 @@ export const assertCompetitionNotFrozen = async (
   }
 };
 
+// The organizer side of a frozen competition is view only. A write that holds no loaded row or
+// reads under the participation lock calls assertCompetitionNotFrozen with this refuse.
+export const competitionFrozenError = (
+  code: "competition_frozen",
+  message: string,
+): CompetitionError => new CompetitionError(code, 409, message);
+
+// The pure assert reads a row the caller already holds, so it adds no read.
+export const assertCompetitionNotFrozenForOrganizer = (competition: {
+  frozenAt: Date | null;
+}): void => {
+  if (competition.frozenAt) {
+    throw competitionFrozenError(
+      "competition_frozen",
+      COMPETITION_FREEZE_REFUSAL_MESSAGES.competition_frozen,
+    );
+  }
+};
+
 // Guard for the published → draft unpublish transition.
 // Counts any non-cancelled competition_registrations row for the given competition; individual
 // and team registrations both write to this table, so no type discrimination is needed here.

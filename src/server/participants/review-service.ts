@@ -21,18 +21,20 @@ import {
   type CompetitionRegistrationType,
 } from "@/server/db/schema";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
+import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 
 assertServerOnly("server/participants/review-service");
 
 export type ReviewErrorCode =
   | "review_invalid_payload"
   | "review_invalid_status"
-  | "review_registration_not_found";
+  | "review_registration_not_found"
+  | "competition_frozen";
 
 export class ReviewError extends Error {
   constructor(
     public readonly code: ReviewErrorCode,
-    public readonly httpStatus: 400 | 404 | 422,
+    public readonly httpStatus: 400 | 404 | 409 | 422,
     message: string,
   ) {
     super(message);
@@ -228,6 +230,11 @@ export const updateRegistrationReview = async (
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ReviewError("review_registration_not_found", 404, "Registration not found");
   }
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new ReviewError(code, 409, message),
+  );
 
   // Load the registration to determine if it's a team so we can update all members atomically.
   const [reg] = await db

@@ -111,6 +111,10 @@ type CompetitionErrorCode =
   | "competition_fee_not_enabled"
   | "competition_already_cancelled"
   | "competition_participation_not_configured"
+  // Staff froze the competition, so its organizer side is view only until the lift.
+  | "competition_frozen"
+  | "competition_not_waiting_for_date_check"
+  | "competition_dates_still_passed"
   | "competition_participation_decision_unavailable";
 
 // Structured publish-validation failure surfaced to clients.

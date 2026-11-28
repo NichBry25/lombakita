@@ -51,6 +51,7 @@ import {
   assertCompetitionAccess,
   assertCompetitionHasAudience,
   assertCompetitionHasOrganizerContact,
+  assertCompetitionNotFrozenForOrganizer,
   assertCompetitionRead,
   assertInstitutionNameChecked,
   assertInstitutionNotSuspended,
@@ -844,6 +845,7 @@ export const updateCompetitionDraft = async (
   // Published competitions are edited in place through the classifier, which judges each change by
   // its field and direction.
   if (competition.status === "published") {
+    assertCompetitionNotFrozenForOrganizer(competition);
     const changedPublicFields = fieldsChangedByPatch(
       PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL,
       competition,
@@ -1199,6 +1201,7 @@ export const unpublishCompetition = async (
         "A cancelled competition must remain published as a public record",
       );
     }
+    assertCompetitionNotFrozenForOrganizer(competition);
     if (
       isParticipantCancellationClosedByConfirmation(
         competition.participantConfirmationAt,

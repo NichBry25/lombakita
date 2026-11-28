@@ -8,7 +8,9 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitions, type CompetitionStatus } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
+  assertCompetitionNotFrozen,
   assertInstitutionVerified,
+  competitionFrozenError,
   hasActiveRegistrationsForCompetition,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
@@ -134,6 +136,7 @@ export const setCompetitionFee = async (
   // cancellation, and a proof upload or refile.
   const { lockedStatus, notify } = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
+    await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
 
     const status = await loadCompetitionStatus(competitionId, tx);
     const pricing = await loadCompetitionPricing(competitionId, tx);
@@ -251,6 +254,7 @@ export const setCompetitionPaymentWindow = async (
 
   const notify = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
+    await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
 
     const pricing = await loadCompetitionPricing(competitionId, tx);
     if (pricing.feeAmount === null || pricing.feeAmount <= 0) {

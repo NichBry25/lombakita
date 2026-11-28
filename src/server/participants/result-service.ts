@@ -26,6 +26,7 @@ import {
 } from "@/server/db/schema";
 import { isNotNull } from "drizzle-orm";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
+import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { isActiveTeamMember } from "@/server/teams/team-membership-reads";
 
@@ -41,7 +42,8 @@ export type ResultErrorCode =
   | "result_already_published"
   | "result_competition_cancelled"
   | "result_own_place"
-  | "result_actor_is_entrant";
+  | "result_actor_is_entrant"
+  | "competition_frozen";
 
 export class ResultError extends Error {
   constructor(
@@ -411,6 +413,11 @@ export const upsertResultDraft = async (
   return db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
     await assertOwnedCompetitionAcceptsResultMutations(institutionId, competitionId, tx);
+    await assertCompetitionNotFrozen(
+      tx,
+      competitionId,
+      (code, message) => new ResultError(code, 409, message),
+    );
 
     const meta = await loadRegistrationMeta(competitionId, registrationId, tx);
     if (!meta) {
@@ -486,6 +493,11 @@ export const publishResult = async (
   const outcome = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
     await assertOwnedCompetitionAcceptsResultMutations(institutionId, competitionId, tx);
+    await assertCompetitionNotFrozen(
+      tx,
+      competitionId,
+      (code, message) => new ResultError(code, 409, message),
+    );
 
     const meta = await loadRegistrationMeta(competitionId, registrationId, tx);
     if (!meta) {
@@ -613,6 +625,11 @@ export const unpublishResult = async (
   if (!meta) {
     throw new ResultError("result_registration_not_found", 404, "Registration not found");
   }
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new ResultError(code, 409, message),
+  );
 
   const now = new Date();
 
