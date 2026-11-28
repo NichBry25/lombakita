@@ -15,6 +15,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import {
+  COMPETITION_FREEZE_REFUSAL_COPY,
+  PAYMENT_PAUSED_FOR_REVIEW_MESSAGE,
+} from "@/lib/competitions/competition-freeze-copy";
 import { CandidatePaymentPanel, type CandidatePaymentPanelProps } from "./candidate-payment-panel";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
@@ -42,6 +46,8 @@ const panelElement = (
     qris?: QrisState;
     withBankDetails?: boolean;
     instructionsNote?: string | null;
+    competitionUnderReview?: boolean;
+    withoutInstructions?: boolean;
   } = {},
 ) => (
   <UIPrimitivesProvider>
@@ -54,16 +60,19 @@ const panelElement = (
         grossAmount: 150_000,
         dueAt: DUE,
         deadlineSuspended,
+        competitionUnderReview: overrides.competitionUnderReview ?? false,
         status: overrides.status ?? "pending",
         registrationStatus: overrides.registrationStatus ?? "confirmed",
         registrationCancellationReason: overrides.registrationCancellationReason ?? null,
-        instructions: {
-          bankName: overrides.withBankDetails === false ? null : "Bank Mandiri",
-          accountNumber: overrides.withBankDetails === false ? null : "1370012345678",
-          accountHolderName: overrides.withBankDetails === false ? null : "Yayasan Uji",
-          qris: overrides.qris ?? { kind: "none" },
-          instructionsNote: overrides.instructionsNote ?? null,
-        },
+        instructions: overrides.withoutInstructions
+          ? null
+          : {
+              bankName: overrides.withBankDetails === false ? null : "Bank Mandiri",
+              accountNumber: overrides.withBankDetails === false ? null : "1370012345678",
+              accountHolderName: overrides.withBankDetails === false ? null : "Yayasan Uji",
+              qris: overrides.qris ?? { kind: "none" },
+              instructionsNote: overrides.instructionsNote ?? null,
+            },
         proof:
           proof === null
             ? null
@@ -488,5 +497,99 @@ describe("the organiser's QRIS on the payment panel", () => {
 
       expect(screen.getByAltText("Kode QRIS penyelenggara")).toBeTruthy();
     });
+  });
+});
+
+describe("a payment of a competition under staff review", () => {
+  const pill = () => document.querySelector(".section-heading .status-badge")?.textContent ?? "";
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("tells a payer not to transfer while the competition is under review, with no account and no countdown", () => {
+    renderPanel(null, false, {
+      competitionUnderReview: true,
+      withoutInstructions: true,
+      canSubmitProof: false,
+      canResubmitProof: false,
+      status: "pending",
+    });
+
+    expect(screen.getByText(PAYMENT_PAUSED_FOR_REVIEW_MESSAGE)).toBeTruthy();
+    expect(screen.queryByText("Bank Mandiri")).toBeNull();
+    expect(screen.queryByText("1370012345678")).toBeNull();
+    expect(screen.queryByText(/Informasi rekening belum tersedia/)).toBeNull();
+    expect(screen.queryByText("Batas waktu", { selector: "dt" })).toBeNull();
+    expect(pill()).toBe("Menunggu pembayaran");
+    expect(screen.queryByRole("button", { name: "Kirim bukti transfer" })).toBeNull();
+  });
+
+  it("shows the account and the countdown again once the review is over", () => {
+    renderPanel(null, false, { competitionUnderReview: false, canSubmitProof: true });
+
+    expect(screen.queryByText(PAYMENT_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
+    expect(screen.getByText("Bank Mandiri", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Batas waktu", { selector: "dt" })).toBeTruthy();
+  });
+
+  it("keeps the settled note of a paid payment while the competition is under review", () => {
+    renderPanel({ status: "verified" }, false, {
+      competitionUnderReview: true,
+      withoutInstructions: true,
+      status: "succeeded",
+    });
+
+    expect(screen.getByText("Tidak berlaku lagi, pembayaran ini sudah selesai.")).toBeTruthy();
+    expect(screen.getByText(PAYMENT_PAUSED_FOR_REVIEW_MESSAGE)).toBeTruthy();
+  });
+
+  it("names a proof refused because the competition is under review", async () => {
+    const PUT_URL = "https://r2.example.test/put";
+    const answerFor = (url: string): Response => {
+      if (url.endsWith("/upload-url")) {
+        return new Response(JSON.stringify({ uploadUrl: PUT_URL, r2Key: "proof-key-1" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url === PUT_URL) return new Response(null, { status: 200 });
+      return new Response(JSON.stringify({ error: { code: "competition_frozen" } }), {
+        status: 409,
+        headers: { "content-type": "application/json" },
+      });
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => answerFor(String(input))),
+    );
+    renderPanel(null, false, { competitionUnderReview: false, canSubmitProof: true });
+    const input = document.getElementById("payment-panel-proof-file") as HTMLInputElement;
+    const file = new File(["isi"], "bukti.jpg", { type: "image/jpeg" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Kirim bukti transfer" }));
+
+    const refusal = await screen.findByText(COMPETITION_FREEZE_REFUSAL_COPY.competition_frozen);
+    expect(refusal.closest("[data-toast-type]")?.getAttribute("data-toast-type")).toBe("error");
+  });
+
+  it("tells a payer with a rejected proof only not to transfer while the competition is under review", () => {
+    for (const resubmissionAllowed of [true, false]) {
+      const { unmount } = renderPanel({ status: "rejected", resubmissionAllowed }, false, {
+        competitionUnderReview: true,
+        withoutInstructions: true,
+        canSubmitProof: false,
+        canResubmitProof: false,
+      });
+
+      expect(screen.getByText(PAYMENT_PAUSED_FOR_REVIEW_MESSAGE)).toBeTruthy();
+      expect(screen.queryByText(/^Bukti transfer ditolak/)).toBeNull();
+      expect(screen.queryByText(DEADLINE_REFERENCE)).toBeNull();
+      expect(screen.queryByText(AUTO_CANCEL)).toBeNull();
+      expect(screen.queryByText("Batas waktu", { selector: "dt" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Kirim bukti transfer" })).toBeNull();
+      unmount();
+    }
   });
 });

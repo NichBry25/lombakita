@@ -1,0 +1,138 @@
+// @vitest-environment node
+
+// The registration-detail page of a participant, with the notice and the paused panels of a
+// competition under staff review. The page is rendered for real; the services it reads, the three
+// panels and the page header are doubles, and each panel double prints the value the page handed it.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  COMPETITION_UNDER_REVIEW_BODY,
+  COMPETITION_UNDER_REVIEW_TITLE,
+} from "@/lib/competitions/competition-freeze-copy";
+
+const mocks = vi.hoisted(() => ({
+  requireRolePage: vi.fn(),
+  getView: vi.fn(),
+  listDocumentRequests: vi.fn(),
+  loadPayment: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+vi.mock("@/components/ui", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  PageHeader: () => null,
+}));
+vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mocks.requireRolePage }));
+vi.mock("@/server/submissions/submission-service", () => ({
+  getSubmissionViewForRegistration: mocks.getView,
+}));
+vi.mock("@/server/registration-documents/registration-document-service", () => ({
+  listDocumentRequestsForRegistration: mocks.listDocumentRequests,
+}));
+vi.mock("@/server/finance/candidate-payment-view", () => ({
+  loadCandidatePaymentView: mocks.loadPayment,
+}));
+vi.mock("@/components/finance/candidate-payment-panel", () => ({
+  CandidatePaymentPanel: ({ payment }: { payment: { competitionUnderReview: boolean } }) => (
+    <div>{`PAY:${payment.competitionUnderReview}`}</div>
+  ),
+}));
+vi.mock("@/components/registration-documents/candidate-document-request-panel", () => ({
+  CandidateDocumentRequestPanel: ({ uploadsPaused }: { uploadsPaused: boolean }) => (
+    <div>{`DOCS:${uploadsPaused}`}</div>
+  ),
+}));
+vi.mock("@/components/submissions/submission-shell", () => ({
+  SubmissionShell: ({ uploadsPaused }: { uploadsPaused: boolean }) => (
+    <div>{`SHELL:${uploadsPaused}`}</div>
+  ),
+}));
+
+import SubmissionPage from "./page";
+
+const viewOf = (competitionUnderReview: boolean) => ({
+  competitionId: "comp-1",
+  competitionTitle: "Lomba Desain Poster",
+  registrationStatus: "confirmed",
+  registrationType: "individual",
+  eventStartAt: null,
+  eventEndAt: null,
+  windowOpen: true,
+  competitionUnderReview,
+  submission: null,
+});
+
+const paymentViewOf = (competitionUnderReview: boolean) => ({
+  competitionId: "comp-1",
+  currency: "IDR",
+  grossAmount: 150_000,
+  dueAt: null,
+  deadlineSuspended: false,
+  competitionUnderReview,
+  status: "pending",
+  registrationStatus: "confirmed",
+  registrationCancellationReason: null,
+  instructions: null,
+  proof: null,
+  isPayer: true,
+  canSubmitProof: false,
+  canResubmitProof: false,
+});
+
+const renderPage = async (): Promise<string> => {
+  const element = await SubmissionPage({ params: Promise.resolve({ registrationId: "reg-1" }) });
+  return renderToStaticMarkup(element);
+};
+
+// The notice of one tone: from its data-tone attribute to the end of its body.
+const noticesOfTone = (html: string, tone: string): string[] =>
+  html
+    .split(`data-tone="${tone}"`)
+    .slice(1)
+    .map((rest) => rest.slice(0, rest.indexOf("</div></div>")));
+
+beforeEach(() => {
+  mocks.requireRolePage.mockResolvedValue({ user: { id: "user-7" } });
+  mocks.listDocumentRequests.mockResolvedValue([]);
+});
+
+describe("the registration-detail page of a competition under staff review", () => {
+  it("shows the under-review banner and pauses the panels of a frozen competition", async () => {
+    mocks.getView.mockResolvedValue(viewOf(true));
+    mocks.loadPayment.mockResolvedValue(paymentViewOf(true));
+
+    const html = await renderPage();
+
+    const warnings = noticesOfTone(html, "warning").join(" ");
+    expect(warnings).toContain(COMPETITION_UNDER_REVIEW_TITLE);
+    expect(warnings).toContain(COMPETITION_UNDER_REVIEW_BODY);
+    expect(html).toContain("PAY:true");
+    expect(html).toContain("DOCS:true");
+    expect(html).toContain("SHELL:true");
+  });
+
+  it("shows no banner and pauses nothing on a live competition", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(paymentViewOf(false));
+
+    const html = await renderPage();
+
+    expect(html).not.toContain(COMPETITION_UNDER_REVIEW_TITLE);
+    expect(html).toContain("PAY:false");
+    expect(html).toContain("DOCS:false");
+    expect(html).toContain("SHELL:false");
+  });
+
+  it("shows the banner on a free competition, which has no payment panel", async () => {
+    mocks.getView.mockResolvedValue(viewOf(true));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const html = await renderPage();
+
+    expect(html).toContain(COMPETITION_UNDER_REVIEW_TITLE);
+    expect(html).not.toContain("PAY:");
+    expect(html).toContain("DOCS:true");
+    expect(html).toContain("SHELL:true");
+  });
+});

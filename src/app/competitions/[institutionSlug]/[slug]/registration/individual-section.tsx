@@ -9,6 +9,7 @@ import {
   SESSION_MISMATCH_MESSAGE,
   sessionFetch,
 } from "@/lib/session/session-fetch";
+import { COMPETITION_FREEZE_REFUSAL_COPY } from "@/lib/competitions/competition-freeze-copy";
 import {
   COMPETITION_HOST_CANNOT_JOIN_MESSAGE,
   INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
@@ -56,6 +57,7 @@ const ERROR_MESSAGES: Record<string, string> = {
     "Anda sudah pernah mendaftar untuk kompetisi ini. Pendaftaran ulang tidak tersedia.",
   registration_host_of_competition: COMPETITION_HOST_CANNOT_JOIN_MESSAGE,
   institution_suspended: INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
+  ...COMPETITION_FREEZE_REFUSAL_COPY,
   competition_not_found: "Kompetisi tidak ditemukan.",
   registration_not_found: "Pendaftaran tidak ditemukan.",
   registration_not_owner: "Anda tidak dapat membatalkan pendaftaran orang lain.",

@@ -3,6 +3,7 @@
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { Button, Feedback, FormLabel, Icon } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import {
@@ -27,6 +28,7 @@ type SubmissionShellProps = {
   registrationId: string;
   windowOpen: boolean;
   registrationCancelled: boolean;
+  uploadsPaused: boolean;
   initialSubmission: ClientSubmission;
 };
 
@@ -44,6 +46,7 @@ const SUBMISSION_ERROR_COPY: Partial<Record<string, string>> = {
   submission_finalized: "Submission sudah difinalisasi dan tidak dapat diubah.",
   submission_not_found: "Unggah berkas terlebih dahulu sebelum finalisasi.",
   submission_upload_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
+  competition_frozen: UPLOADS_PAUSED_FOR_REVIEW_MESSAGE,
 };
 
 const UPLOAD_URL_ERROR_COPY: Partial<Record<string, string>> = {
@@ -81,6 +84,7 @@ export const SubmissionShell = ({
   registrationId,
   windowOpen,
   registrationCancelled,
+  uploadsPaused,
   initialSubmission,
 }: SubmissionShellProps) => {
   const [submission, setSubmission] = useState<ClientSubmission>(initialSubmission);
@@ -209,6 +213,9 @@ export const SubmissionShell = ({
       {!registrationCancelled && !windowOpen ? (
         <Feedback tone="warning">Jendela submission belum dibuka atau sudah ditutup.</Feedback>
       ) : null}
+      {uploadsPaused && !registrationCancelled && !finalized ? (
+        <Feedback tone="info">{UPLOADS_PAUSED_FOR_REVIEW_MESSAGE}</Feedback>
+      ) : null}
       <section className="content-section submission-status">
         <div className="section-heading">
           <div>
@@ -235,7 +242,7 @@ export const SubmissionShell = ({
         )}
       </section>
 
-      {!finalized && !registrationCancelled && windowOpen ? (
+      {!finalized && !registrationCancelled && windowOpen && !uploadsPaused ? (
         <section className="content-section submission-step">
           <div className="submission-step-heading">
             <span className="submission-step-number data-text">01</span>
@@ -295,7 +302,7 @@ export const SubmissionShell = ({
         </section>
       ) : null}
 
-      {submission && !finalized && !registrationCancelled ? (
+      {submission && !finalized && !registrationCancelled && !uploadsPaused ? (
         <section className="content-section submission-step submission-finalize">
           <div className="submission-step-heading">
             <span className="submission-step-number data-text">02</span>

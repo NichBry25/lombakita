@@ -2,15 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CompetitionCard } from "@/components/competitions/competition-card";
-import { Fact, Icon, IconButtonLink, LinkPendingSlot } from "@/components/ui";
+import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
+import { ButtonLink, Fact, Feedback, Icon, IconButtonLink, LinkPendingSlot } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
-import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
+import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { sessionHasRole } from "@/lib/access/roles";
 import { getCompetitionCategoryLabel, tagsOtherThanCategory } from "@/lib/competitions/categories";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/competition-participation";
+import {
+  COMPETITION_UNDER_REVIEW_BODY,
+  COMPETITION_UNDER_REVIEW_TITLE,
+  REGISTRATION_CLOSED_FOR_REVIEW_NOTE,
+  REGISTRATION_PAUSED_NOTE,
+} from "@/lib/competitions/competition-freeze-copy";
 import {
   getCompetitionPhaseBadgeStatus,
   getCompetitionPhaseLabel,
@@ -34,6 +41,7 @@ import {
 } from "@/server/competitions/competition-reviews-service";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
 import { isCompetitionHost } from "@/server/competitions/competition-access";
+import { hasViewerReportedCompetition } from "@/server/competitions/competition-report-service";
 import { RegisterStickyBar } from "./register-sticky-bar";
 import { shouldShowRegisterBar } from "./register-bar-rule";
 import { RegistrationButton } from "./registration-button";
@@ -242,11 +250,13 @@ export async function generateMetadata({
   const title = `${competition.title} · ${competition.organizer.name} · Lombakita`;
   const description = toShareDescription(competition);
   const path = `/competitions/${institutionSlug}/${slug}`;
+  // A page off the list and the sitemap while frozen or waiting is not offered to an index either.
+  const withheldFromIndex = competition.underReview || competition.registrationPaused;
 
   return {
     title,
     description,
-    robots: INDEXABLE_ROBOTS,
+    robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,
     alternates: { canonical: path },
     openGraph: {
       title,
@@ -284,6 +294,11 @@ export default async function CompetitionDetailPage({
   const isHostOfCompetition = session?.user
     ? await isCompetitionHost(session.user.id, competition.id)
     : false;
+
+  const viewerHasReported =
+    session?.user && !isHostOfCompetition
+      ? await hasViewerReportedCompetition(session.user.id, competition.id)
+      : false;
 
   const isCandidate = sessionHasRole(
     session?.user?.role,
@@ -425,6 +440,12 @@ export default async function CompetitionDetailPage({
                 )}
               </p>
             </section>
+          ) : null}
+
+          {competition.underReview ? (
+            <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
+              {COMPETITION_UNDER_REVIEW_BODY}
+            </Feedback>
           ) : null}
 
           {competition.description ? (
@@ -724,6 +745,11 @@ export default async function CompetitionDetailPage({
                 />
               ) : null}
             </div>
+            {competition.underReview ? (
+              <p className="detail-rail-note">{REGISTRATION_CLOSED_FOR_REVIEW_NOTE}</p>
+            ) : competition.registrationPaused ? (
+              <p className="detail-rail-note">{REGISTRATION_PAUSED_NOTE}</p>
+            ) : null}
             {organizerIsVerified ? (
               <div className="pf-badges">
                 <span className="status-badge" data-status="verified">
@@ -748,6 +774,23 @@ export default async function CompetitionDetailPage({
             ) : null}
 
             <DetailActions {...calendarEvent} />
+            {!session?.user ? (
+              <ButtonLink
+                href={signInPath}
+                variant="link"
+                size="sm"
+                leadingIcon={<Icon name="alert-triangle" size="sm" />}
+              >
+                Laporkan
+              </ButtonLink>
+            ) : null}
+            {session?.user && !isHostOfCompetition ? (
+              <ReportCompetitionButton
+                competitionId={competition.id}
+                expectedUserId={session.user.id}
+                initialReported={viewerHasReported}
+              />
+            ) : null}
           </div>
           {competition.organizerContact ? (
             <>

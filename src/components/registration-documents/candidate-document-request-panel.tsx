@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, Feedback, FormLabel, Icon, IconButton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import {
@@ -49,6 +50,7 @@ const DOCUMENT_FILE_ERROR_COPY: SurfaceCopy = {
   document_request_wrong_status:
     "Status permintaan ini sudah berubah. Muat ulang halaman lalu coba lagi.",
   document_request_storage_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
+  competition_frozen: UPLOADS_PAUSED_FOR_REVIEW_MESSAGE,
 };
 
 const DOCUMENT_UPLOAD_URL_ERROR_COPY: SurfaceCopy = {
@@ -98,9 +100,11 @@ const canRemoveFiles = canUpload;
  */
 export function CandidateDocumentRequestPanel({
   expectedUserId,
+  uploadsPaused,
   requests,
 }: {
   expectedUserId: string;
+  uploadsPaused: boolean;
   requests: CandidateDocumentRequest[];
 }) {
   if (requests.length === 0) return null;
@@ -114,11 +118,16 @@ export function CandidateDocumentRequestPanel({
         Penyelenggara meminta dokumen untuk memastikan Anda memenuhi ketentuan lomba. Pendaftaran
         Anda tetap aktif selama proses ini.
       </p>
+      {uploadsPaused ? <Feedback tone="info">{UPLOADS_PAUSED_FOR_REVIEW_MESSAGE}</Feedback> : null}
 
       <ul className="record-list">
         {requests.map((request) => (
           <li className="record-row" key={request.id}>
-            <DocumentRequestCard expectedUserId={expectedUserId} request={request} />
+            <DocumentRequestCard
+              expectedUserId={expectedUserId}
+              uploadsPaused={uploadsPaused}
+              request={request}
+            />
           </li>
         ))}
       </ul>
@@ -128,9 +137,11 @@ export function CandidateDocumentRequestPanel({
 
 function DocumentRequestCard({
   expectedUserId,
+  uploadsPaused,
   request,
 }: {
   expectedUserId: string;
+  uploadsPaused: boolean;
   request: CandidateDocumentRequest;
 }) {
   const router = useRouter();
@@ -141,8 +152,8 @@ function DocumentRequestCard({
   // Keyed by file id so the spinner stays on the control that was pressed rather than every row.
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
 
-  const uploadable = canUpload(request.status);
-  const removable = canRemoveFiles(request.status);
+  const uploadable = canUpload(request.status) && !uploadsPaused;
+  const removable = canRemoveFiles(request.status) && !uploadsPaused;
 
   const inputId = `document-request-${request.id}-file`;
   const headingId = `document-request-${request.id}-title`;
@@ -322,7 +333,7 @@ function DocumentRequestCard({
         </Feedback>
       ) : null}
 
-      {request.isOverdue ? (
+      {request.isOverdue && !uploadsPaused ? (
         <Feedback tone="warning">
           Batas waktu sudah lewat. Anda masih dapat mengunggah, tetapi penyelenggara sudah dapat
           mengambil keputusan.

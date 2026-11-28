@@ -1,0 +1,210 @@
+// @vitest-environment node
+
+// The competition page of a competition under staff review, and its report control. The page is
+// rendered for real; only the services it reads and the two client controls it mounts are doubles.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  COMPETITION_UNDER_REVIEW_BODY,
+  COMPETITION_UNDER_REVIEW_TITLE,
+  REGISTRATION_CLOSED_FOR_REVIEW_NOTE,
+  REGISTRATION_PAUSED_NOTE,
+} from "@/lib/competitions/competition-freeze-copy";
+import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
+
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  competition: vi.fn(),
+  listCompetitions: vi.fn(),
+  reviewSummary: vi.fn(),
+  reviews: vi.fn(),
+  verificationSummary: vi.fn(),
+  isHost: vi.fn(),
+  hasReported: vi.fn(),
+  reportButton: vi.fn(),
+}));
+
+vi.mock("@/server/auth/session", () => ({ getCurrentSession: mocks.session }));
+vi.mock("@/server/competitions/competition-public-service", () => ({
+  getPublicCompetitionDetail: mocks.competition,
+  listPublicCompetitions: mocks.listCompetitions,
+}));
+vi.mock("@/server/competitions/competition-reviews-service", () => ({
+  getMyReview: vi.fn(),
+  getReviewSummary: mocks.reviewSummary,
+  hasConfirmedRegistration: vi.fn(),
+  listPublicReviews: mocks.reviews,
+}));
+vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
+  isSavedCompetition: vi.fn(),
+}));
+vi.mock("@/server/institution-workspace/institution-service", () => ({
+  loadInstitutionVerificationSummaryBySlug: mocks.verificationSummary,
+}));
+vi.mock("@/server/competitions/competition-access", () => ({
+  isCompetitionHost: mocks.isHost,
+}));
+vi.mock("@/server/competitions/competition-report-service", () => ({
+  hasViewerReportedCompetition: mocks.hasReported,
+}));
+vi.mock("@/components/competitions/report-competition-dialog", () => ({
+  ReportCompetitionButton: (props: { initialReported: boolean }) => {
+    mocks.reportButton(props);
+    return <span>{`REPORT:${props.initialReported}`}</span>;
+  },
+}));
+// DetailActions reads the toast context, which this server render has no provider for.
+vi.mock("./detail-actions", () => ({ DetailActions: () => null }));
+vi.mock("./save-button", () => ({ SaveButton: () => null }));
+
+import CompetitionDetailPage from "./page";
+
+const COMPETITION: PublicCompetitionDetail = {
+  id: "competition-1",
+  slug: "lomba-1",
+  title: "Lomba Desain Poster",
+  description: "Lomba desain poster untuk pelajar dan mahasiswa.",
+  category: null,
+  mode: null,
+  location: null,
+  audience: null,
+  minTeamSize: null,
+  maxTeamSize: null,
+  registrationStartAt: null,
+  registrationEndAt: null,
+  eventStartAt: null,
+  eventEndAt: null,
+  resultAnnouncementAt: null,
+  minimumParticipantEntries: null,
+  participantConfirmationAt: null,
+  participationConfirmedAt: null,
+  cancelledAt: null,
+  cancellationReason: null,
+  participantEntryCount: 0,
+  participationState: "not_configured",
+  feeAmount: null,
+  feeCurrency: null,
+  eligibilityNote: null,
+  organizerContact: null,
+  tags: [],
+  publishedAt: null,
+  registrantCount: 0,
+  prizes: [],
+  prizePoolTotal: null,
+  rounds: [],
+  organizer: {
+    slug: "acme",
+    name: "Acme",
+    logoUrl: null,
+    about: null,
+    websiteUrl: null,
+    socialLinks: [],
+  },
+  ctaState: "open",
+  phase: "registration_open",
+  underReview: false,
+  registrationPaused: false,
+};
+
+const renderPage = async (session: unknown): Promise<string> => {
+  mocks.session.mockResolvedValueOnce(session);
+  const element = await CompetitionDetailPage({
+    params: Promise.resolve({ institutionSlug: "acme", slug: "lomba-1" }),
+  });
+  return renderToStaticMarkup(element);
+};
+
+const CANDIDATE_SESSION = {
+  user: { id: "user-42", role: "candidate", verifiedRoles: ["candidate"] },
+};
+
+const anchorsNamed = (html: string, text: string): string[] =>
+  [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
+    .filter((match) => match[2]?.replace(/<[^>]*>/g, "").trim() === text)
+    .map((match) => match[1] ?? "");
+
+beforeEach(() => {
+  mocks.competition.mockResolvedValue(COMPETITION);
+  mocks.listCompetitions.mockResolvedValue({ data: [] });
+  mocks.reviewSummary.mockResolvedValue({ count: 0, average: null });
+  mocks.reviews.mockResolvedValue([]);
+  mocks.verificationSummary.mockResolvedValue(null);
+  mocks.isHost.mockReset();
+  mocks.isHost.mockResolvedValue(false);
+  mocks.hasReported.mockReset();
+  mocks.hasReported.mockResolvedValue(false);
+  mocks.reportButton.mockReset();
+});
+
+describe("the competition page while the competition is under staff review", () => {
+  it("shows the under-review banner and the rail note on a frozen competition", async () => {
+    mocks.competition.mockResolvedValue({ ...COMPETITION, underReview: true, ctaState: "closed" });
+
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(html).toContain(COMPETITION_UNDER_REVIEW_TITLE);
+    expect(html).toContain(COMPETITION_UNDER_REVIEW_BODY);
+    expect(html).toContain(REGISTRATION_CLOSED_FOR_REVIEW_NOTE);
+    expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
+  });
+
+  it("says registration has not opened again while the competition waits for the date check", async () => {
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      registrationPaused: true,
+      ctaState: "closed",
+    });
+
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(html).toContain(REGISTRATION_PAUSED_NOTE);
+    expect(html).not.toContain(COMPETITION_UNDER_REVIEW_TITLE);
+    expect(html).not.toContain(REGISTRATION_CLOSED_FOR_REVIEW_NOTE);
+  });
+
+  it("shows neither on a live competition", async () => {
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(html).not.toContain(COMPETITION_UNDER_REVIEW_TITLE);
+    expect(html).not.toContain(COMPETITION_UNDER_REVIEW_BODY);
+    expect(html).not.toContain(REGISTRATION_CLOSED_FOR_REVIEW_NOTE);
+    expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
+  });
+});
+
+describe("the report control of the competition page", () => {
+  it("offers Laporkan to a signed-in account that is not a host, with its own report state", async () => {
+    mocks.hasReported.mockResolvedValue(true);
+
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(mocks.hasReported).toHaveBeenCalledTimes(1);
+    expect(mocks.hasReported).toHaveBeenCalledWith("user-42", "competition-1");
+    expect(html).toContain("REPORT:true");
+    expect(mocks.reportButton.mock.calls[0]?.[0]).toMatchObject({
+      competitionId: "competition-1",
+      expectedUserId: "user-42",
+    });
+  });
+
+  it("offers no Laporkan to the competition's host", async () => {
+    mocks.isHost.mockResolvedValue(true);
+
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(mocks.hasReported).not.toHaveBeenCalled();
+    expect(html).not.toContain("REPORT:");
+    expect(html).not.toContain("Laporkan");
+  });
+
+  it("sends a signed-out visitor to sign in from Laporkan", async () => {
+    const html = await renderPage(null);
+
+    expect(mocks.hasReported).not.toHaveBeenCalled();
+    expect(html).not.toContain("REPORT:");
+    const hrefs = anchorsNamed(html, "Laporkan");
+    expect(hrefs).toHaveLength(1);
+    expect(hrefs[0]).toContain("callbackUrl=%2Fcompetitions%2Facme%2Flomba-1");
+  });
+});

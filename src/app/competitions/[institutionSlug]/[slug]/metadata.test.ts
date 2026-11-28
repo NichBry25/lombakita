@@ -26,6 +26,8 @@ const competition = (overrides: Record<string, unknown> = {}) => ({
   title: "Hackathon Nusantara",
   description: "Kompetisi membangun produk digital selama 48 jam.",
   organizer: { name: "Seed Academy", logoUrl: "https://cdn.example.test/logo.png" },
+  underReview: false,
+  registrationPaused: false,
   ...overrides,
 });
 
@@ -63,6 +65,24 @@ describe("competition detail metadata", () => {
 
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
     expect(metadata.alternates?.canonical).toBe("/competitions/seed-academy/seed-open");
+  });
+
+  it("withholds indexing while the competition is under review", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(competition({ underReview: true }));
+
+    const metadata = await generateMetadata({ params: params("seed-academy", "seed-open") });
+
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+    expect(metadata.title).toBe("Hackathon Nusantara · Seed Academy · Lombakita");
+    expect(metadata.alternates?.canonical).toBe("/competitions/seed-academy/seed-open");
+  });
+
+  it("withholds indexing while the competition waits for the date check", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(competition({ registrationPaused: true }));
+
+    const metadata = await generateMetadata({ params: params("seed-academy", "seed-open") });
+
+    expect(metadata.robots).toEqual({ index: false, follow: false });
   });
 
   it("withholds a competition that is unpublished, archived or withheld", async () => {
