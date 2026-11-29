@@ -232,8 +232,9 @@ export default function PrivacyPage() {
             Jika kami menghapus akun Anda, nama, email, profil, dan semua berkas Anda dihapus, dan
             akun tidak dapat digunakan untuk masuk lagi. Catatan yang juga menyangkut orang lain
             tetap disimpan, tetapi tanpa data yang mengidentifikasi Anda: pendaftaran dan hasil
-            lomba, keanggotaan tim, karya yang diunggah anggota tim lain, catatan keuangan termasuk
-            bukti transfer, laporan yang Anda kirim, dan catatan audit keamanan.
+            lomba, keanggotaan tim, karya yang diunggah anggota tim lain, laporan yang Anda kirim,
+            dan catatan audit keamanan. Catatan keuangan, termasuk bukti transfer, tetap disimpan
+            apa adanya sebagai catatan pembayaran.
           </p>
           <p>
             Jika Anda pemilik terakhir sebuah ruang kerja yang masih memiliki anggota lain,
@@ -241,10 +242,11 @@ export default function PrivacyPage() {
             dianonimkan dan ditangguhkan: namanya diganti, halamannya tidak tampil lagi, dan
             kompetisinya tetap disimpan sebagai catatan tetapi tidak tampil untuk umum. Permintaan
             Anda perlu menunggu jika ruang kerja itu masih memiliki bukti transfer yang menunggu
-            pemeriksaan, pembayaran yang masih berjalan, atau undangan yang masih terbuka, atau jika
-            ada ruang kerja yang nama atau alamatnya memakai nama pengguna Anda. Jika Anda kapten
-            sebuah tim yang masih dibentuk, tim itu perlu didaftarkan atau dibubarkan terlebih
-            dahulu.
+            pemeriksaan, pembayaran yang masih berjalan, atau undangan yang masih terbuka. Jika
+            ruang kerja lain yang Anda ikuti masih memakai nama bawaannya atau alamat yang sama
+            dengan nama pengguna Anda, nama atau alamat ruang kerja itu perlu diganti terlebih
+            dahulu. Jika Anda kapten sebuah tim yang masih dibentuk, tim itu perlu didaftarkan atau
+            dibubarkan terlebih dahulu.
           </p>
           <p>
             Email organisasi Anda dilepas, sehingga dapat dipakai akun lain. Catatan pencabutan
