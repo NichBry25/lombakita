@@ -271,6 +271,13 @@ describe("the host step form", () => {
     expect(screen.getByText(STAFF_CHECK_SENTENCE)).toBeTruthy();
   });
 
+  it("links the trusted status section of the guide under the Email organisasi", () => {
+    renderHostStepWith(REGISTERED_CONTACT);
+
+    const link = screen.getByRole("link", { name: "Cara kerja status tepercaya" });
+    expect(link.getAttribute("href")).toBe("/panduan#tepercaya");
+  });
+
   it("drops the staff check sentence once the Email organisasi is confirmed", async () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       if (String(input) === CODE_URL) {

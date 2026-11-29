@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -44,7 +45,7 @@ const CREATE_ERROR_COPY: Partial<Record<string, string>> = {
   institution_display_name_reserved: "Nama institusi ini tidak dapat digunakan. Pilih nama lain.",
   institution_slug_reserved: "Slug ini tidak dapat digunakan. Pilih slug lain.",
   institution_create_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat membuat institusi baru. Institusi yang sudah Anda kelola tetap ada. Hubungi staf Lombakita jika ada pertanyaan.",
+    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat membuat institusi baru. Institusi yang sudah Anda kelola tetap ada. Hubungi staf Lombakita lewat halaman Kontak jika ada pertanyaan.",
   account_deactivated: "Data akun ini sudah dihapus. Tindakan ini tidak tersedia.",
 };
 
@@ -209,6 +210,9 @@ export const InstitutionWorkspaceShell = ({ expectedUserId }: { expectedUserId: 
             <FormHelp>
               Pilih Pribadi jika Anda menyelenggarakan atas nama sendiri. Nama dan alamat institusi
               bisa diubah nanti di pengaturan.
+            </FormHelp>
+            <FormHelp>
+              <Link href="/panduan#ruang-kerja">Tentang ruang kerja</Link>
             </FormHelp>
           </div>
 

@@ -42,6 +42,7 @@ describe("SiteFooter", () => {
     const html = renderToStaticMarkup(<SiteFooter />);
     const linkOrder = [
       'href="/tentang"',
+      'href="/panduan"',
       'href="/kontak"',
       'href="/syarat-ketentuan"',
       'href="/kebijakan-privasi"',

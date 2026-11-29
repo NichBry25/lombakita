@@ -702,7 +702,7 @@ const REMOVAL_REFUSALS: { code: string; status: number; message: string; copy: s
     code: "host_trust_reason_required",
     status: 400,
     message: "A trust removal carries a reason of 1 to 1000 characters",
-    copy: "Alasan wajib diisi, paling banyak 1000 karakter.",
+    copy: "Alasan wajib diisi, maksimal 1000 karakter.",
   },
   {
     code: "host_trust_account_not_found",

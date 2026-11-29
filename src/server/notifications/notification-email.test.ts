@@ -363,7 +363,7 @@ describe("sendCompetitionCancelledEmail: a fraud cancellation", () => {
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
     expect(call.text).toBe(
-      '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.\n\nJika kamu sudah transfer, uangnya masuk ke rekening penyelenggara, bukan ke Lombakita. Simpan bukti transfermu dan laporkan transfer ini ke bankmu. Jika butuh bantuan, hubungi staf Lombakita lewat halaman kontak.\nhttps://lombakita.local/kontak\n\nLihat kompetisi lainnya di https://lombakita.local.',
+      '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.\n\nUang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.\nhttps://lombakita.local/kontak\n\nLihat kompetisi lainnya di https://lombakita.local.',
     );
   });
 

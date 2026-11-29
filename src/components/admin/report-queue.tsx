@@ -100,15 +100,15 @@ const NO_FROZEN_MESSAGE = "Tidak ada kompetisi yang sedang dibekukan.";
 const TRANSFER_IN_FLIGHT_LINE = "Ada bukti transfer yang menunggu atau sudah diverifikasi.";
 const NAME_CHECK_PENDING_BADGE = "Nama belum diperiksa";
 const VIEWER_CONFLICTED_LINE =
-  "Anda terkait dengan ruang kerja ini. Laporan ini ditangani staf lain.";
+  "Anda tidak bisa menangani laporan ini karena Anda terkait dengan ruang kerja ini. Panggil staf lain.";
 const WORKSPACE_SUSPENDED_LINE =
-  "Ruang kerja ini ditangguhkan. Pulihkan dulu di Moderasi, atau batalkan kompetisi ini karena penipuan.";
+  "Ruang kerja ini ditangguhkan. Pulihkan di Moderasi, atau batalkan kompetisi ini karena penipuan.";
 const FRAUD_RETRY_MESSAGE =
-  "Ruang kerja ini sedang membuat atau mengubah kompetisi. Coba lagi. Jika terus gagal, tangguhkan dulu ruang kerja ini di Moderasi.";
+  "Ruang kerja ini sedang membuat atau mengubah kompetisi. Coba lagi. Jika tetap gagal, tangguhkan dulu ruang kerja ini di Moderasi.";
 const NOTE_TO_ORGANIZER_HELP =
   "Catatan ini dikirim ke penyelenggara. Jangan tulis nama atau isi laporan pelapor.";
 const GUIDELINE_MISSING_MESSAGE = "Pilih pedoman yang dilanggar.";
-const NOTE_MISSING_MESSAGE = "Isi catatan, paling banyak 1000 karakter.";
+const NOTE_MISSING_MESSAGE = "Isi catatan, maksimal 1000 karakter.";
 
 const COMPETITION_STATE_LINES: Record<"frozen" | "cancelled" | "unavailable", string> = {
   frozen: "Kompetisi ini sudah dibekukan.",

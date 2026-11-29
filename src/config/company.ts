@@ -34,13 +34,13 @@ export const CANONICAL_SITE_ORIGIN = "https://lombakita.com";
  * `updatedDate` with it.
  */
 export const LEGAL_DOCUMENT = {
-  version: "1.3",
+  version: "1.4",
   // The date these documents became publicly readable. A live, operative document that claims a
   // future effective date misstates its own standing, so this never runs ahead of the deploy.
-  effectiveDate: "2026-11-23",
-  effectiveDateLabel: "23 November 2026",
+  effectiveDate: "2026-11-29",
+  effectiveDateLabel: "29 November 2026",
   // When the text last changed, which is not the same event as taking effect: a correction to a
   // live document leaves `effectiveDate` where it was and moves this one.
-  updatedDate: "2026-11-23",
-  updatedDateLabel: "23 November 2026",
+  updatedDate: "2026-11-29",
+  updatedDateLabel: "29 November 2026",
 } as const;
