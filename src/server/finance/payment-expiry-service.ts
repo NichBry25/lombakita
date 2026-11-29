@@ -7,6 +7,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
+  competitions,
   financeManualPaymentProofs,
   financePaymentEvents,
   financePayments,
@@ -245,6 +246,26 @@ const expireOnePayment = async (
     // candidate's own view of the deadline cannot disagree with this decision.
     if (await isExpirySuspendedByPendingProof(payment.id, scoped)) return null;
 
+    // A payer of a frozen competition was told not to transfer, so the deadline is held until the
+    // lift moves it.
+    const [competitionOfPayment] = await scoped
+      .select({ frozenAt: competitions.frozenAt })
+      .from(competitionRegistrations)
+      .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
+      .where(eq(competitionRegistrations.id, payment.registrationId))
+      .limit(1);
+    if (competitionOfPayment?.frozenAt) return null;
+
+    // The deadline is read again because the lift of a freeze moves it in the same commit that
+    // clears frozen_at, after the selection compared it.
+    const [deadlineOfPayment] = await scoped
+      .select({ dueAt: financePayments.dueAt })
+      .from(financePayments)
+      .where(eq(financePayments.id, payment.id))
+      .limit(1);
+    if (!deadlineOfPayment?.dueAt || deadlineOfPayment.dueAt.getTime() >= now.getTime())
+      return null;
+
     // Already paid. Re-read and re-folded under the lock, because a verification that committed
     // between selection and here is exactly the race this whole function is shaped around.
     const events = await scoped
@@ -310,8 +331,9 @@ const expireOnePayment = async (
  * length of the sweep.
  *
  * A failure on one payment is logged and the sweep continues, for the same reason. The next run
- * picks it up, because the deadline does not move, so an overdue payment stays selectable until it
- * either expired or paid.
+ * picks it up: a deadline only ever moves later, and only when a freeze is lifted, so an overdue
+ * payment stays selectable until it is expired or paid, or until a lift moves its deadline past the
+ * run.
  */
 export const sweepExpiredPayments = async (
   now: Date = new Date(),

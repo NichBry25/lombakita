@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { COMPETITION_FREEZE_REFUSAL_COPY } from "@/lib/competitions/competition-freeze-copy";
 import { IndividualRegistrationSection } from "./individual-section";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
@@ -36,6 +37,24 @@ const renderCancelledCard = (overrides: {
         cancellationClosedForTeamRow={false}
         registrationWithheld={overrides.registrationWithheld ?? false}
         registerAgainClosedByPaymentProof={overrides.registerAgainClosedByPaymentProof}
+      />
+    </UIPrimitivesProvider>,
+  );
+
+const renderRegisterCard = () =>
+  render(
+    <UIPrimitivesProvider>
+      <IndividualRegistrationSection
+        competitionId="comp-1"
+        competitionTitle="Seed Hackathon Nusantara"
+        ctaState="open"
+        initialRegistration={null}
+        expectedUserId="user-1"
+        modeLabel="Daftar"
+        cancellationClosedByPaymentProof={false}
+        cancellationClosedForTeamRow={false}
+        registrationWithheld={false}
+        registerAgainClosedByPaymentProof={false}
       />
     </UIPrimitivesProvider>,
   );
@@ -181,6 +200,34 @@ describe("the register button's refusals", () => {
       await screen.findByText(
         "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
       ),
+    ).toBeTruthy();
+  });
+
+  it("says the competition is under review when the register button is refused", async () => {
+    vi.mocked(sessionFetch).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: { code: "competition_frozen" } }),
+    } as unknown as Response);
+    renderRegisterCard();
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    expect(
+      await screen.findByText(COMPETITION_FREEZE_REFUSAL_COPY.competition_frozen),
+    ).toBeTruthy();
+  });
+
+  it("says registration has not opened again when the register button is refused while waiting", async () => {
+    vi.mocked(sessionFetch).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: { code: "competition_registration_paused" } }),
+    } as unknown as Response);
+    renderRegisterCard();
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    expect(
+      await screen.findByText(COMPETITION_FREEZE_REFUSAL_COPY.competition_registration_paused),
     ).toBeTruthy();
   });
 });

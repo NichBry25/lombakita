@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+
+// The candidate's document panel while the competition is under staff review: uploads and removals
+// are withheld and the files already sent stay listed. Rendered inside the real
+// UIPrimitivesProvider so the toast is the real one.
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import {
+  CandidateDocumentRequestPanel,
+  type CandidateDocumentRequest,
+} from "./candidate-document-request-panel";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const OVERDUE_SENTENCE =
+  "Batas waktu sudah lewat. Anda masih dapat mengunggah, tetapi penyelenggara sudah dapat mengambil keputusan.";
+
+const requestFixture = (overrides: Partial<CandidateDocumentRequest> = {}) => ({
+  id: "req-1",
+  title: "Kartu pelajar",
+  instructions: null,
+  dueAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
+  status: "requested" as const,
+  displayStatus: "requested" as const,
+  isOverdue: false,
+  isLate: false,
+  reviewNote: null,
+  files: [
+    {
+      id: "file-1",
+      originalFileName: "kartu.pdf",
+      fileSizeBytes: 1024,
+      createdAt: "2026-11-20T03:00:00.000Z",
+    },
+  ],
+  ...overrides,
+});
+
+const renderPanel = (uploadsPaused: boolean, overrides: Partial<CandidateDocumentRequest> = {}) =>
+  render(
+    <UIPrimitivesProvider>
+      <CandidateDocumentRequestPanel
+        expectedUserId="user-1"
+        uploadsPaused={uploadsPaused}
+        requests={[requestFixture(overrides)]}
+      />
+    </UIPrimitivesProvider>,
+  );
+
+describe("the document panel while the competition is under staff review", () => {
+  it("pauses uploads and file removal while the competition is under review", () => {
+    renderPanel(true, { isOverdue: true });
+
+    expect(screen.getAllByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toHaveLength(1);
+    expect(screen.getByText("kartu.pdf")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Unggah dokumen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pilih berkas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hapus kartu.pdf" })).toBeNull();
+    expect(screen.queryByText(OVERDUE_SENTENCE)).toBeNull();
+  });
+
+  it("offers upload and removal when uploads are not paused", () => {
+    renderPanel(false);
+
+    expect(screen.queryByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
+    expect(screen.getByRole("button", { name: "Unggah dokumen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pilih berkas" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hapus kartu.pdf" })).toBeTruthy();
+  });
+
+  it("names an upload refused because the competition is under review", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "competition_frozen" } }), {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+    renderPanel(false);
+    const input = document.getElementById("document-request-req-1-file") as HTMLInputElement;
+    const file = new File(["isi"], "ktp.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Unggah dokumen" }));
+
+    const refusal = await screen.findByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE);
+    expect(refusal.closest("[data-toast-type]")?.getAttribute("data-toast-type")).toBe("error");
+  });
+});

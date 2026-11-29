@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { COMPETITION_FREEZE_REFUSAL_COPY } from "@/lib/competitions/competition-freeze-copy";
 import { CompetitionTeamSection } from "./team-section";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
@@ -157,6 +158,49 @@ describe("the team section's refusals", () => {
       await screen.findByText(
         "Anda pemilik atau staf penyelenggara kompetisi ini, jadi tidak dapat ikut mendaftar.",
       ),
+    ).toBeTruthy();
+  });
+
+  it("says the competition is under review when the captain registers the team", async () => {
+    renderTeam(CAPTAIN);
+    stubRefusal("competition_frozen", 409);
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+
+    expect(
+      await screen.findByText(COMPETITION_FREEZE_REFUSAL_COPY.competition_frozen),
+    ).toBeTruthy();
+  });
+
+  it("says registration has not opened again when a team is created while waiting", async () => {
+    render(
+      <UIPrimitivesProvider>
+        <CompetitionTeamSection
+          competitionId="comp-1"
+          competitionMode="team"
+          minTeamSize={2}
+          maxTeamSize={4}
+          registrationOpen
+          expectedUserId="user-new"
+          initialTeam={null}
+          initialMembers={[]}
+          initialPendingInvitations={[]}
+          registrationWithheld={false}
+          cancellationClosedByPaymentProof={false}
+          isFreeCompetition={false}
+          openInvitationCount={0}
+          registrationClosesAt={null}
+          registerAgainClosedByPaymentProof={false}
+        />
+      </UIPrimitivesProvider>,
+    );
+    stubRefusal("competition_registration_paused", 409);
+
+    fireEvent.change(screen.getByPlaceholderText("Nama tim"), { target: { value: "Tim Uji" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buat tim" }));
+
+    expect(
+      await screen.findByText(COMPETITION_FREEZE_REFUSAL_COPY.competition_registration_paused),
     ).toBeTruthy();
   });
 });

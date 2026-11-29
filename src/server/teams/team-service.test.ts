@@ -25,6 +25,7 @@ vi.mock("@/server/competitions/competition-access", async () => {
   return {
     ...actual,
     assertInstitutionNotSuspended: vi.fn().mockResolvedValue(undefined),
+    assertCompetitionTakesNewParticipantsUnderLock: vi.fn().mockResolvedValue(undefined),
     isCompetitionHost: vi.fn().mockResolvedValue(false),
   };
 });

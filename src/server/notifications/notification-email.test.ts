@@ -34,6 +34,7 @@ import {
   sendRecruiterVerificationApprovedEmail,
   sendRecruiterVerificationRejectedEmail,
   sendHostTrustRemovedEmail,
+  sendCompetitionFreezeNoticeEmail,
 } from "@/server/notifications/notification-email";
 
 describe("sendRegistrationConfirmedEmail", () => {
@@ -343,6 +344,44 @@ describe("sendCompetitionCancelledEmail: the refund sentence", () => {
   });
 });
 
+describe("sendCompetitionCancelledEmail: a fraud cancellation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sendEmailMock.mockResolvedValue({ data: { id: "email_1" }, error: null });
+  });
+
+  it("names Lombakita and tells a payer where the money went", async () => {
+    await sendCompetitionCancelledEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_1",
+      competitionTitle: "Lomba Esai Nasional 2027",
+      transferRefundNotice: true,
+      cancelledForFraud: true,
+      cancellationReason: "Minimum peserta tidak tercapai.",
+      publicCompetition: { institutionSlug: "komunitas-pena", competitionSlug: "lomba-esai" },
+    });
+
+    const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(call.text).toBe(
+      '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.\n\nJika kamu sudah transfer, uangnya masuk ke rekening penyelenggara, bukan ke Lombakita. Simpan bukti transfermu dan laporkan transfer ini ke bankmu. Jika butuh bantuan, hubungi staf Lombakita lewat halaman kontak.\nhttps://lombakita.local/kontak\n\nLihat kompetisi lainnya di https://lombakita.local.',
+    );
+  });
+
+  it("tells a registrant who never paid only that Lombakita cancelled it", async () => {
+    await sendCompetitionCancelledEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_2",
+      competitionTitle: "Lomba Esai Nasional 2027",
+      cancelledForFraud: true,
+    });
+
+    const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(call.text).toBe(
+      '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.\n\nLihat kompetisi lainnya di https://lombakita.local.',
+    );
+  });
+});
+
 describe("recruiter verification notices", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -409,6 +448,31 @@ describe("recruiter verification notices", () => {
     expect(call.subject).toBe("Status tepercaya Anda dicabut");
     expect(call.text).toBe(
       "Alasan: X Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya diperiksa staf sebelum tayang.\n\nBuka dasbor Anda di https://lombakita.local/recruiter-dashboard.",
+    );
+  });
+
+  it("freeze notice email carries the title, the body and its audience's page", async () => {
+    const notice = {
+      toEmail: "delivered@resend.dev",
+      recipientId: "u_1",
+      title: "Kompetisi sedang diperiksa",
+      body: "Isi pemberitahuan.",
+      institutionSlug: "komunitas-pena",
+      competitionSlug: "lomba-esai",
+    };
+
+    await sendCompetitionFreezeNoticeEmail({ ...notice, audience: "organizer" });
+    await sendCompetitionFreezeNoticeEmail({ ...notice, audience: "participants" });
+
+    const organizerCall = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(organizerCall.subject).toBe("Kompetisi sedang diperiksa");
+    expect(organizerCall.text).toBe(
+      "Isi pemberitahuan.\n\nBuka kompetisi Anda di https://lombakita.local/institution/komunitas-pena/competitions/lomba-esai.",
+    );
+    const participantsCall = sendEmailMock.mock.calls[1]![0] as Record<string, string>;
+    expect(participantsCall.subject).toBe("Kompetisi sedang diperiksa");
+    expect(participantsCall.text).toBe(
+      "Isi pemberitahuan.\n\nLihat pendaftaranmu di https://lombakita.local/candidate-dashboard.",
     );
   });
 });

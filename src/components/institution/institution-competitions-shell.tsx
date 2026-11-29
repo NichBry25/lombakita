@@ -15,6 +15,7 @@ import {
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { getCompetitionStatusLabel } from "@/lib/competitions/status-labels";
+import { COMPETITION_UNDER_REVIEW_LIST_LABEL } from "@/lib/competitions/competition-freeze-copy";
 
 type Competition = {
   id: string;
@@ -23,6 +24,7 @@ type Competition = {
   status: "draft" | "published";
   eventEndAt: string | null;
   createdAt: string;
+  frozenAt?: string | null;
 };
 
 // Replaces what archiving used to do for an organizer: keep finished competitions out of the way
@@ -39,6 +41,18 @@ const FILTER_OPTIONS: { value: CompetitionListFilter; label: string }[] = [
 
 const hasFinished = (competition: Competition, now: number): boolean =>
   competition.eventEndAt !== null && new Date(competition.eventEndAt).getTime() < now;
+
+const statusToneOf = (competition: Competition, now: number): string => {
+  if (competition.frozenAt) return "closing";
+  if (hasFinished(competition, now)) return "closed";
+  return competition.status === "published" ? "open" : "awaiting";
+};
+
+const statusLabelOf = (competition: Competition, now: number): string => {
+  if (competition.frozenAt) return COMPETITION_UNDER_REVIEW_LIST_LABEL;
+  if (hasFinished(competition, now)) return "Selesai";
+  return getCompetitionStatusLabel(competition.status);
+};
 
 const applyCompetitionFilter = (
   competitions: Competition[],
@@ -182,17 +196,8 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
                 title={c.title}
                 trailing={
                   <>
-                    <span
-                      className="status-badge"
-                      data-status={
-                        hasFinished(c, loadedAt)
-                          ? "closed"
-                          : c.status === "published"
-                            ? "open"
-                            : "awaiting"
-                      }
-                    >
-                      {hasFinished(c, loadedAt) ? "Selesai" : getCompetitionStatusLabel(c.status)}
+                    <span className="status-badge" data-status={statusToneOf(c, loadedAt)}>
+                      {statusLabelOf(c, loadedAt)}
                     </span>
                     {c.status === "draft" ? (
                       <ButtonLink

@@ -144,6 +144,8 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   cancellationCutoffDays: null,
   publishedAt: new Date(),
   deletedAt: null,
+  frozenAt: null,
+  dateCheckRequiredAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,

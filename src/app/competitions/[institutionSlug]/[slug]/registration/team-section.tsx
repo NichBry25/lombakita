@@ -8,6 +8,7 @@ import {
   INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
   NETWORK_ERROR_MESSAGE,
 } from "@/lib/errors/error-copy";
+import { COMPETITION_FREEZE_REFUSAL_COPY } from "@/lib/competitions/competition-freeze-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { getTeamRoleLabel } from "@/lib/access/role-labels";
 import { formatDisplayToken } from "@/lib/text/capitalize";
@@ -107,6 +108,7 @@ const TEAM_ERROR_COPY: SurfaceCopy = {
   team_member_host_of_competition:
     "Tim ini memiliki anggota yang merupakan pemilik atau staf penyelenggara kompetisi ini, jadi tim belum dapat didaftarkan. Keluarkan anggota tersebut, lalu daftarkan tim lagi.",
   institution_suspended: INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
+  ...COMPETITION_FREEZE_REFUSAL_COPY,
   team_at_capacity: "Tim telah mencapai kapasitas maksimum.",
   team_invite_already_pending: "Undangan untuk orang ini masih menunggu jawaban.",
   team_invite_not_found: "Undangan tidak ditemukan. Muat ulang halaman.",

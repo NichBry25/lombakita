@@ -1773,8 +1773,9 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     survival: "detached",
     reason:
       "a report about a competition stays for staff when the reporter is deleted, because " +
-      "`reporter_user_id` and `handled_by_user_id` are SET NULL; `note` and `handling_note` are " +
-      "what survive",
+      "`reporter_user_id` and `handled_by_user_id` are SET NULL. The de-identification action " +
+      "replaces the reporter's `note` with `[dihapus]` and keeps the reason and the status. " +
+      "`handling_note` and `guideline_item` are staff words and survive",
   },
   {
     store: "competition_rounds",

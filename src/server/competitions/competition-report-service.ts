@@ -1,0 +1,541 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/competitions/competition-report-service");
+
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { getDb, type Database } from "@/server/db/client";
+import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
+import {
+  competitionReports,
+  competitions,
+  institutions,
+  platformOpsAuditLogs,
+  users,
+} from "@/server/db/schema";
+import {
+  assertCompetitionAccess,
+  isCompetitionHost,
+} from "@/server/competitions/competition-access";
+import { buildPublicVisibilityCondition } from "@/server/competitions/competition-public-service";
+import {
+  COMPETITION_FROZEN_EVENT,
+  COMPETITION_REPORTS_CLOSED_EVENT,
+  CompetitionReportError,
+  REPORT_OVERDUE_AFTER_DAYS,
+  parseCompetitionReportInput,
+  parseReportDecisionInput,
+  type CompetitionReportReason,
+} from "@/server/competitions/competition-report-core";
+import { hasCompetitionPaymentInFlight } from "@/server/finance/paid-registration";
+import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
+import { NAME_CHECK_OPEN } from "@/server/institution-verification/name-check-service";
+import {
+  assertOperatorHasNoInstitutionRelationship,
+  hasOperatorInstitutionRelationship,
+  OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+} from "@/server/institution-verification/operator-institution-conflict";
+import {
+  recordOperatorAuditEntry,
+  resolvePlatformOpsActor,
+  type ResolvedPlatformOpsActor,
+} from "@/server/platform-ops/operator-actor";
+
+type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const REPORT_ONCE_INDEX = "competition_reports_competition_id_reporter_user_id_unique_idx";
+
+export type ReportQueueReport = {
+  id: string;
+  reason: CompetitionReportReason;
+  note: string | null;
+  reporterEmail: string | null;
+  status: "open" | "closed" | "actioned";
+  createdAt: Date;
+};
+
+export type ReportQueueGroup = {
+  competitionId: string;
+  title: string;
+  institutionId: string;
+  institutionSlug: string;
+  institutionDisplayName: string;
+  competitionState: "live" | "frozen" | "cancelled" | "unavailable";
+  oldestOpenAt: Date;
+  overdue: boolean;
+  viewerConflicted: boolean;
+  reports: ReportQueueReport[];
+};
+
+export type ReportQueueFrozen = {
+  competitionId: string;
+  title: string;
+  institutionId: string;
+  institutionSlug: string;
+  institutionDisplayName: string;
+  frozenAt: Date;
+  decisionDueAt: Date;
+  overdue: boolean;
+  frozenReason: string | null;
+  transferInFlight: boolean;
+  nameCheckPending: boolean;
+  workspaceSuspended: boolean;
+  frozenWithFraudOf: { competitionId: string; title: string } | null;
+  viewerConflicted: boolean;
+  reports: ReportQueueReport[];
+};
+
+export type ReportQueue = { groups: ReportQueueGroup[]; frozen: ReportQueueFrozen[] };
+
+const isReportAlreadySent = (error: unknown): boolean => {
+  const driverError = findPostgresDriverError(error);
+  if (driverError?.code !== "23505") return false;
+
+  const constraint = driverError.constraint_name ?? driverError.constraint ?? "";
+  return constraint === REPORT_ONCE_INDEX;
+};
+
+const assertCompetitionIsVisibleToReport = async (
+  tx: TransactionClient,
+  competitionId: string,
+): Promise<void> => {
+  const [competition] = await tx
+    .select({ id: competitions.id })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(and(eq(competitions.id, competitionId), buildPublicVisibilityCondition()))
+    .limit(1);
+
+  if (!competition) {
+    throw new CompetitionReportError("report_competition_not_found", 404, "Competition not found");
+  }
+};
+
+const assertReporterIsNotHost = async (
+  tx: TransactionClient,
+  reporterUserId: string,
+  competitionId: string,
+): Promise<void> => {
+  const isHost = await isCompetitionHost(reporterUserId, competitionId, tx);
+  if (!isHost) return;
+
+  throw new CompetitionReportError(
+    "report_by_host",
+    403,
+    "An owner or staff member of the competition's workspace cannot report it",
+  );
+};
+
+/**
+ * One report per account per competition. The session gate refuses a suspended account before this
+ * runs, so the service reads no suspension of the reporter.
+ */
+export const createCompetitionReport = async (
+  reporterUserId: string,
+  competitionId: string,
+  input: { reason: unknown; note: unknown },
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<{ id: string }> => {
+  const { reason, note } = parseCompetitionReportInput(input);
+
+  try {
+    return await db.transaction(async (tx) => {
+      await assertCompetitionIsVisibleToReport(tx, competitionId);
+      await assertReporterIsNotHost(tx, reporterUserId, competitionId);
+
+      const [report] = await tx
+        .insert(competitionReports)
+        .values({ competitionId, reporterUserId, reason, note, createdAt: now })
+        .returning({ id: competitionReports.id });
+
+      if (!report) throw new Error("The report insert returned no row");
+      return { id: report.id };
+    });
+  } catch (error) {
+    if (!isReportAlreadySent(error)) throw error;
+
+    throw new CompetitionReportError(
+      "report_already_sent",
+      409,
+      "This account has already reported this competition",
+    );
+  }
+};
+
+export const hasViewerReportedCompetition = async (
+  userId: string,
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<boolean> => {
+  const [report] = await db
+    .select({ id: competitionReports.id })
+    .from(competitionReports)
+    .where(
+      and(
+        eq(competitionReports.competitionId, competitionId),
+        eq(competitionReports.reporterUserId, userId),
+      ),
+    )
+    .limit(1);
+
+  return report !== undefined;
+};
+
+type ReportQueueRow = {
+  id: string;
+  reason: string;
+  note: string | null;
+  status: "open" | "closed" | "actioned";
+  createdAt: Date;
+  reporterEmail: string | null;
+};
+
+const reportColumns = {
+  id: competitionReports.id,
+  reason: competitionReports.reason,
+  note: competitionReports.note,
+  status: competitionReports.status,
+  createdAt: competitionReports.createdAt,
+  reporterEmail: users.email,
+};
+
+// The viewer's relationship to the workspace decides what the report shows: a staff member tied to
+// the workspace sees the reason, the status and the date, and neither the reporter nor the note.
+const toQueueReport = (row: ReportQueueRow, viewerConflicted: boolean): ReportQueueReport => ({
+  id: row.id,
+  reason: row.reason as CompetitionReportReason,
+  note: viewerConflicted ? null : row.note,
+  reporterEmail: viewerConflicted ? null : row.reporterEmail,
+  status: row.status,
+  createdAt: row.createdAt,
+});
+
+type ConflictReader = (institutionId: string) => Promise<boolean>;
+
+const makeConflictReader = (
+  tx: TransactionClient,
+  actor: ResolvedPlatformOpsActor,
+): ConflictReader => {
+  const conflictByInstitution = new Map<string, boolean>();
+
+  return async (institutionId) => {
+    const known = conflictByInstitution.get(institutionId);
+    if (known !== undefined) return known;
+
+    const conflicted = await hasOperatorInstitutionRelationship(tx, actor, institutionId);
+    conflictByInstitution.set(institutionId, conflicted);
+    return conflicted;
+  };
+};
+
+const isReportWindowOver = (since: Date, now: Date): boolean =>
+  since.getTime() + REPORT_OVERDUE_AFTER_DAYS * DAY_MS <= now.getTime();
+
+const freezeDecisionDueAtOf = (frozenAt: Date): Date =>
+  new Date(frozenAt.getTime() + REPORT_OVERDUE_AFTER_DAYS * DAY_MS);
+
+const competitionStateOf = (competition: {
+  status: string;
+  deletedAt: Date | null;
+  cancelledAt: Date | null;
+  frozenAt: Date | null;
+}): ReportQueueGroup["competitionState"] => {
+  if (competition.status !== "published" || competition.deletedAt !== null) return "unavailable";
+  if (competition.cancelledAt !== null) return "cancelled";
+  if (competition.frozenAt !== null) return "frozen";
+  return "live";
+};
+
+const readOpenReportGroups = async (
+  tx: TransactionClient,
+  readConflict: ConflictReader,
+  now: Date,
+): Promise<ReportQueueGroup[]> => {
+  const rows = await tx
+    .select({
+      ...reportColumns,
+      competitionId: competitions.id,
+      title: competitions.title,
+      competitionStatus: competitions.status,
+      deletedAt: competitions.deletedAt,
+      cancelledAt: competitions.cancelledAt,
+      frozenAt: competitions.frozenAt,
+      institutionId: institutions.id,
+      institutionSlug: institutions.slug,
+      institutionDisplayName: institutions.displayName,
+    })
+    .from(competitionReports)
+    .innerJoin(competitions, eq(competitions.id, competitionReports.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .leftJoin(users, eq(users.id, competitionReports.reporterUserId))
+    .where(eq(competitionReports.status, "open"))
+    .orderBy(asc(competitionReports.createdAt), asc(competitionReports.id));
+
+  const groupByCompetition = new Map<string, ReportQueueGroup>();
+  for (const row of rows) {
+    let group = groupByCompetition.get(row.competitionId);
+    if (!group) {
+      const viewerConflicted = await readConflict(row.institutionId);
+      group = {
+        competitionId: row.competitionId,
+        title: row.title,
+        institutionId: row.institutionId,
+        institutionSlug: row.institutionSlug,
+        institutionDisplayName: row.institutionDisplayName,
+        competitionState: competitionStateOf({
+          status: row.competitionStatus,
+          deletedAt: row.deletedAt,
+          cancelledAt: row.cancelledAt,
+          frozenAt: row.frozenAt,
+        }),
+        oldestOpenAt: row.createdAt,
+        overdue: isReportWindowOver(row.createdAt, now),
+        viewerConflicted,
+        reports: [],
+      };
+      groupByCompetition.set(row.competitionId, group);
+    }
+    group.reports.push(toQueueReport(row, group.viewerConflicted));
+  }
+
+  return [...groupByCompetition.values()].sort(
+    (left, right) =>
+      right.oldestOpenAt.getTime() - left.oldestOpenAt.getTime() ||
+      left.competitionId.localeCompare(right.competitionId),
+  );
+};
+
+type FreezeAuditMetadata = { guidelineItem?: unknown; fraudCompetitionId?: unknown };
+
+// The newest row is read because a later freeze of the same competition names its own guideline and its own cause.
+const readNewestFreezeAuditMetadata = async (
+  db: Database | TransactionClient,
+  institutionId: string,
+  competitionId: string,
+): Promise<FreezeAuditMetadata | null> => {
+  const [freezeRow] = await db
+    .select({ metadata: platformOpsAuditLogs.metadata })
+    .from(platformOpsAuditLogs)
+    .where(
+      and(
+        eq(platformOpsAuditLogs.targetInstitutionId, institutionId),
+        eq(platformOpsAuditLogs.eventType, COMPETITION_FROZEN_EVENT),
+        sql`${platformOpsAuditLogs.metadata}->>'competitionId' = ${competitionId}`,
+      ),
+    )
+    .orderBy(desc(platformOpsAuditLogs.createdAt), desc(platformOpsAuditLogs.id))
+    .limit(1);
+
+  return (freezeRow?.metadata as FreezeAuditMetadata | null | undefined) ?? null;
+};
+
+const readFrozenWithFraudOf = async (
+  tx: TransactionClient,
+  institutionId: string,
+  competitionId: string,
+): Promise<ReportQueueFrozen["frozenWithFraudOf"]> => {
+  const metadata = await readNewestFreezeAuditMetadata(tx, institutionId, competitionId);
+  const fraudCompetitionId = metadata?.fraudCompetitionId;
+  if (typeof fraudCompetitionId !== "string") return null;
+
+  const [fraudCompetition] = await tx
+    .select({ title: competitions.title })
+    .from(competitions)
+    .where(eq(competitions.id, fraudCompetitionId))
+    .limit(1);
+
+  if (!fraudCompetition) return null;
+  return { competitionId: fraudCompetitionId, title: fraudCompetition.title };
+};
+
+const readFrozenCompetitions = async (
+  tx: TransactionClient,
+  readConflict: ConflictReader,
+  now: Date,
+): Promise<ReportQueueFrozen[]> => {
+  const frozenRows = await tx
+    .select({
+      competitionId: competitions.id,
+      title: competitions.title,
+      frozenAt: competitions.frozenAt,
+      frozenReason: competitions.frozenReason,
+      institutionId: institutions.id,
+      institutionSlug: institutions.slug,
+      institutionDisplayName: institutions.displayName,
+      workspaceSuspendedAt: institutions.suspendedAt,
+      nameCheckPending: sql<boolean>`${NAME_CHECK_OPEN}`,
+    })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(isNotNull(competitions.frozenAt))
+    .orderBy(asc(competitions.frozenAt), asc(competitions.id));
+
+  if (frozenRows.length === 0) return [];
+
+  const reportRows = await tx
+    .select({ ...reportColumns, competitionId: competitionReports.competitionId })
+    .from(competitionReports)
+    .leftJoin(users, eq(users.id, competitionReports.reporterUserId))
+    .where(
+      and(
+        inArray(
+          competitionReports.competitionId,
+          frozenRows.map((row) => row.competitionId),
+        ),
+        inArray(competitionReports.status, ["open", "actioned"]),
+      ),
+    )
+    .orderBy(asc(competitionReports.createdAt), asc(competitionReports.id));
+
+  const frozen: ReportQueueFrozen[] = [];
+  for (const row of frozenRows) {
+    if (row.frozenAt === null) continue;
+
+    const viewerConflicted = await readConflict(row.institutionId);
+    const decisionDueAt = freezeDecisionDueAtOf(row.frozenAt);
+    frozen.push({
+      competitionId: row.competitionId,
+      title: row.title,
+      institutionId: row.institutionId,
+      institutionSlug: row.institutionSlug,
+      institutionDisplayName: row.institutionDisplayName,
+      frozenAt: row.frozenAt,
+      decisionDueAt,
+      overdue: decisionDueAt.getTime() <= now.getTime(),
+      frozenReason: row.frozenReason,
+      transferInFlight: await hasCompetitionPaymentInFlight(row.competitionId, tx),
+      nameCheckPending: row.nameCheckPending,
+      workspaceSuspended: row.workspaceSuspendedAt !== null,
+      frozenWithFraudOf: await readFrozenWithFraudOf(tx, row.institutionId, row.competitionId),
+      viewerConflicted,
+      reports: reportRows
+        .filter((report) => report.competitionId === row.competitionId)
+        .map((report) => toQueueReport(report, viewerConflicted)),
+    });
+  }
+  return frozen;
+};
+
+export const listReportQueue = async (
+  viewerUserId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<ReportQueue> => {
+  return db.transaction(async (tx) => {
+    const actor = await resolvePlatformOpsActor(tx, viewerUserId);
+    const readConflict = makeConflictReader(tx, actor);
+
+    const groups = await readOpenReportGroups(tx, readConflict, now);
+    const frozen = await readFrozenCompetitions(tx, readConflict, now);
+    return { groups, frozen };
+  });
+};
+
+/**
+ * Closes the open reports of one competition that staff saw, named by id. A report filed after
+ * their read is not in `reportIds` and stays open.
+ */
+export const closeCompetitionReports = async (
+  actorUserId: string,
+  competitionId: string,
+  input: { reportIds: unknown; note: unknown },
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<{ closedReportIds: string[] }> => {
+  const { reportIds, note } = parseReportDecisionInput(input);
+
+  return db.transaction(async (tx) => {
+    const actor = await resolvePlatformOpsActor(tx, actorUserId);
+
+    const [competition] = await tx
+      .select({ institutionId: competitions.institutionId })
+      .from(competitions)
+      .where(eq(competitions.id, competitionId))
+      .limit(1);
+
+    if (!competition) {
+      throw new CompetitionReportError(
+        "report_competition_not_found",
+        404,
+        "Competition not found",
+      );
+    }
+
+    await assertOperatorHasNoInstitutionRelationship(
+      tx,
+      actor,
+      competition.institutionId,
+      OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+    );
+
+    const closedRows = await tx
+      .update(competitionReports)
+      .set({ status: "closed", handledByUserId: actor.userId, handledAt: now, handlingNote: note })
+      .where(
+        and(
+          eq(competitionReports.competitionId, competitionId),
+          inArray(competitionReports.id, reportIds),
+          eq(competitionReports.status, "open"),
+        ),
+      )
+      .returning({ id: competitionReports.id });
+
+    if (closedRows.length === 0) {
+      throw new CompetitionReportError(
+        "report_nothing_open",
+        409,
+        "None of the given reports of this competition is still open",
+      );
+    }
+
+    const closedReportIds = closedRows.map((row) => row.id);
+    await recordOperatorAuditEntry(tx, actor, {
+      targetInstitutionId: competition.institutionId,
+      eventType: COMPETITION_REPORTS_CLOSED_EVENT,
+      reason: note,
+      metadata: { competitionId, reportIds: closedReportIds },
+    });
+
+    return { closedReportIds };
+  });
+};
+
+export type OrganizerFreezeNotice = {
+  decisionDueAt: Date;
+  guidelineText: string | null;
+  staffNote: string | null;
+};
+
+/**
+ * The freeze as the workspace's owner and staff read it, or null while the competition is not
+ * frozen. The staff note reaches no one else because the public competition read never selects it.
+ */
+export const getOrganizerFreezeNotice = async (
+  actorUserId: string,
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<OrganizerFreezeNotice | null> => {
+  const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  if (competition.frozenAt === null) return null;
+
+  const [freezeRow] = await db
+    .select({ frozenReason: competitions.frozenReason })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  const metadata = await readNewestFreezeAuditMetadata(
+    db,
+    competition.institutionId,
+    competitionId,
+  );
+  const guidelineItem = metadata?.guidelineItem;
+  const guidelineText =
+    typeof guidelineItem === "string" ? competitionGuidelineTextOf(guidelineItem) : null;
+
+  return {
+    decisionDueAt: freezeDecisionDueAtOf(competition.frozenAt),
+    guidelineText,
+    staffNote: freezeRow?.frozenReason ?? null,
+  };
+};

@@ -39,6 +39,7 @@ import {
   submissionMimeTypeForFileName,
 } from "@/lib/submissions/submission-file";
 import { logger } from "@/lib/logger";
+import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { enqueueSubmissionFinalized } from "@/server/async/enqueue";
 
 // ── Access resolution ───────────────────────────────────────────────────────
@@ -58,6 +59,7 @@ type AccessCompetition = {
   slug: string;
   eventStartAt: Date | null;
   eventEndAt: Date | null;
+  frozenAt: Date | null;
 };
 
 export type SubmissionAccess = {
@@ -83,6 +85,7 @@ const loadRegistrationWithCompetition = async (
       competitionSlug: competitions.slug,
       eventStartAt: competitions.eventStartAt,
       eventEndAt: competitions.eventEndAt,
+      competitionFrozenAt: competitions.frozenAt,
     })
     .from(competitionRegistrations)
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
@@ -108,6 +111,7 @@ const loadRegistrationWithCompetition = async (
       slug: row.competitionSlug,
       eventStartAt: row.eventStartAt,
       eventEndAt: row.eventEndAt,
+      frozenAt: row.competitionFrozenAt,
     },
   };
 };
@@ -281,6 +285,11 @@ export const generateSubmissionUploadUrl = async (
   }
 
   assertNotCancelled(registration);
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new SubmissionError(code, message),
+  );
 
   if (!isR2Available()) {
     throw new SubmissionError(
@@ -460,6 +469,11 @@ export const createOrReplaceSubmission = async (
   }
 
   assertNotCancelled(registration);
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new SubmissionError(code, message),
+  );
 
   if (!isR2Available()) {
     throw new SubmissionError(
@@ -538,6 +552,11 @@ export const finalizeSubmission = async (
 ): Promise<SubmissionRecord> => {
   const { registration } = await requireAccess(competitionId, registrationId, userId, db);
   assertNotCancelled(registration);
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new SubmissionError(code, message),
+  );
 
   const existing = await getSubmissionRow(registrationId, db);
   if (!existing) {
@@ -589,6 +608,8 @@ export type SubmissionView = {
   eventStartAt: Date | null;
   eventEndAt: Date | null;
   windowOpen: boolean;
+  // Read for display only: the upload, save and finalize paths refuse a frozen competition themselves.
+  competitionUnderReview: boolean;
   submission: SubmissionRecord | null;
 };
 
@@ -618,6 +639,7 @@ export const getSubmissionViewForRegistration = async (
     eventStartAt: loaded.competition.eventStartAt,
     eventEndAt: loaded.competition.eventEndAt,
     windowOpen: isSubmissionWindowOpen(loaded.competition, now),
+    competitionUnderReview: loaded.competition.frozenAt !== null,
     submission,
   };
 };

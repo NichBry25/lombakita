@@ -37,6 +37,13 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
 vi.mock("@/server/competitions/competition-access", () => ({
   isCompetitionHost: mocks.isHost,
 }));
+vi.mock("@/server/competitions/competition-report-service", () => ({
+  hasViewerReportedCompetition: async () => false,
+}));
+// The report button reads the toast and modal context, as DetailActions below reads the toast one.
+vi.mock("@/components/competitions/report-competition-dialog", () => ({
+  ReportCompetitionButton: () => null,
+}));
 // DetailActions reads the toast context, which this server render has no provider for.
 vi.mock("./detail-actions", () => ({ DetailActions: () => null }));
 vi.mock("./save-button", () => ({ SaveButton: () => null }));
@@ -86,6 +93,8 @@ const COMPETITION: PublicCompetitionDetail = {
   },
   ctaState: "open",
   phase: "registration_open",
+  underReview: false,
+  registrationPaused: false,
 };
 
 const OFFER_HREF =

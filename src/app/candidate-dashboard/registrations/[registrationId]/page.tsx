@@ -2,7 +2,11 @@ import { notFound } from "next/navigation";
 import { SubmissionShell } from "@/components/submissions/submission-shell";
 import { CandidateDocumentRequestPanel } from "@/components/registration-documents/candidate-document-request-panel";
 import { CandidatePaymentPanel } from "@/components/finance/candidate-payment-panel";
-import { PageHeader } from "@/components/ui";
+import { Feedback, PageHeader } from "@/components/ui";
+import {
+  COMPETITION_UNDER_REVIEW_BODY,
+  COMPETITION_UNDER_REVIEW_TITLE,
+} from "@/lib/competitions/competition-freeze-copy";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getSubmissionViewForRegistration } from "@/server/submissions/submission-service";
 import { listDocumentRequestsForRegistration } from "@/server/registration-documents/registration-document-service";
@@ -44,6 +48,12 @@ export default async function SubmissionPage({
         backName="Dasbor kandidat"
       />
 
+      {view.competitionUnderReview ? (
+        <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
+          {COMPETITION_UNDER_REVIEW_BODY}
+        </Feedback>
+      ) : null}
+
       {/* PAYMENT LEADS. All three panels below are time-bound, but this is the only one whose
           deadline ENDS the registration when it passes. A document request gates nothing and the
           submission window closes without cancelling anyone. */}
@@ -57,6 +67,7 @@ export default async function SubmissionPage({
             grossAmount: payment.grossAmount,
             dueAt: payment.dueAt ? payment.dueAt.toISOString() : null,
             deadlineSuspended: payment.deadlineSuspended,
+            competitionUnderReview: payment.competitionUnderReview,
             status: payment.status,
             registrationStatus: payment.registrationStatus,
             registrationCancellationReason: payment.registrationCancellationReason,
@@ -81,6 +92,7 @@ export default async function SubmissionPage({
           window usually is not, so the thing with a deadline goes first. It gates nothing. */}
       <CandidateDocumentRequestPanel
         expectedUserId={session.user.id}
+        uploadsPaused={view.competitionUnderReview}
         requests={documentRequests.map((request) => ({
           id: request.id,
           title: request.title,
@@ -106,6 +118,7 @@ export default async function SubmissionPage({
         registrationId={registrationId}
         windowOpen={view.windowOpen}
         registrationCancelled={view.registrationStatus === "cancelled"}
+        uploadsPaused={view.competitionUnderReview}
         initialSubmission={
           view.submission
             ? {

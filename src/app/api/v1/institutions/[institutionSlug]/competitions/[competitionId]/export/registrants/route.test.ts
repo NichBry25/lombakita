@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
+import { CompetitionError } from "@/server/competitions/competition-core";
 
 const { requireAuthenticatedSession, requireAdminInstitutionBySlug, exportRegistrantsAsCsv } =
   vi.hoisted(() => ({
@@ -103,5 +104,25 @@ describe("GET /api/v1/institutions/[institutionSlug]/competitions/[competitionId
 
     const res = await GET(makeGet(), makeParams());
     expect(res.status).toBe(404);
+  });
+
+  it("(f) returns 403 institution_suspended when the workspace is suspended", async () => {
+    requireAuthenticatedSession.mockResolvedValue(ownerSession);
+    requireAdminInstitutionBySlug.mockResolvedValue({
+      institutionId: "inst_1",
+      actorMembershipId: "mem_1",
+    });
+    exportRegistrantsAsCsv.mockRejectedValue(
+      new CompetitionError(
+        "institution_suspended",
+        403,
+        "This institution has been suspended by platform ops",
+      ),
+    );
+
+    const res = await GET(makeGet(), makeParams());
+    expect(res.status).toBe(403);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("institution_suspended");
   });
 });

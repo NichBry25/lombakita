@@ -159,9 +159,10 @@ export const classifyCompetitionEdit = (
   if (priceCurrencyOf(oldRow) !== priceCurrencyOf(newRow)) blocked.push("feeCurrency");
 
   // paymentWindowDays: NOTIFY, never blocked. Shortening the window cannot harm anyone already
-  // paying: a deadline is snapshotted onto each payment at creation and never recomputed, so an
-  // existing pending payment keeps the deadline it was given. It is participant-relevant for
-  // everyone who registers AFTER the change, which is what notify is for.
+  // paying: a deadline is snapshotted onto each payment at creation and never recomputed from the
+  // window, so an existing pending payment keeps the deadline it was given. Only the lift of a staff
+  // freeze moves a running payment's deadline, later by the length of the freeze. It is
+  // participant-relevant for everyone who registers AFTER the change, which is what notify is for.
   if (oldRow.paymentWindowDays !== newRow.paymentWindowDays) {
     notify.push("paymentWindowDays");
   }
@@ -197,9 +198,10 @@ export const classifyCompetitionEdit = (
 
   // registrationEndAt: an earlier close takes away time candidates were promised, so it is BLOCKED.
   // A later close WAITS while a transfer awaits verification: that payment's deadline was clamped
-  // to the old close at creation and is never recomputed (@/lib/finance/payment-window), so the host
-  // decides the transfer before the close moves past it. A verified transfer is settled and holds
-  // nothing back.
+  // to the old close at creation and does not follow the close (@/lib/finance/payment-window), so
+  // the host decides the transfer before the close moves past it. Only the lift of a staff freeze
+  // moves a running payment's deadline, later by the length of the freeze. A verified transfer is
+  // settled and holds nothing back.
   if (timeOf(oldRow.registrationEndAt) !== timeOf(newRow.registrationEndAt)) {
     if (!isLater(oldRow.registrationEndAt, newRow.registrationEndAt)) {
       blocked.push("registrationEndAt");

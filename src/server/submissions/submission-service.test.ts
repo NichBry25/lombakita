@@ -31,6 +31,15 @@ vi.mock("@/server/storage/r2.client", () => ({
   deleteObject: mockDeleteObject,
   listObjects: mockListObjects,
 }));
+vi.mock("@/server/competitions/competition-access", async () => {
+  const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
+    "@/server/competitions/competition-access",
+  );
+  return {
+    ...actual,
+    assertCompetitionNotFrozen: vi.fn().mockResolvedValue(undefined),
+  };
+});
 
 // "%PDF-" — the leading bytes of a valid PDF, so the record path's signature check passes for the
 // fixtures below, which all use a .pdf filename.
@@ -104,6 +113,7 @@ const individualRegRow = {
   competitionSlug: "hackathon",
   eventStartAt: EVENT_START,
   eventEndAt: EVENT_END,
+  competitionFrozenAt: null,
 };
 
 const cancelledRegRow = { ...individualRegRow, registrationStatus: "cancelled" };
@@ -772,6 +782,23 @@ describe("getSubmissionViewForRegistration", () => {
     const { db } = createDbMock([[]]);
     const view = await getSubmissionViewForRegistration("reg_x", "stud_1", db, NOW_IN_WINDOW);
     expect(view).toBeNull();
+  });
+
+  it("says the competition is under review when its freeze is set", async () => {
+    const frozenRow = {
+      ...individualRegRow,
+      competitionFrozenAt: new Date("2026-06-10T00:00:00.000Z"),
+    };
+    const { db } = createDbMock([[frozenRow], []]);
+    const view = await getSubmissionViewForRegistration("reg_1", "stud_1", db, NOW_IN_WINDOW);
+    expect(view?.competitionUnderReview).toBe(true);
+    expect(view?.submission).toBeNull();
+  });
+
+  it("says the competition is not under review when no freeze is set", async () => {
+    const { db } = createDbMock([[individualRegRow], []]);
+    const view = await getSubmissionViewForRegistration("reg_1", "stud_1", db, NOW_IN_WINDOW);
+    expect(view?.competitionUnderReview).toBe(false);
   });
 
   it("returns null when the caller is not the registrant (IDOR guard)", async () => {

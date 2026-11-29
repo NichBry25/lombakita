@@ -207,6 +207,14 @@ describe("publishedCompetitionsFilter", () => {
   it("excludes soft-deleted rows", () => {
     expect(compiled().sql).toContain('"competitions"."deleted_at" is null');
   });
+
+  it("excludes frozen rows", () => {
+    expect(compiled().sql).toContain('"competitions"."frozen_at" is null');
+  });
+
+  it("excludes rows waiting for the date check", () => {
+    expect(compiled().sql).toContain('"competitions"."date_check_required_at" is null');
+  });
 });
 
 /**

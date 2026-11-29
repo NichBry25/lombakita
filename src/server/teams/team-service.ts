@@ -38,6 +38,7 @@ import {
 } from "@/server/async/enqueue";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
+  assertCompetitionTakesNewParticipantsUnderLock,
   assertInstitutionNotSuspended,
   isCompetitionHost,
 } from "@/server/competitions/competition-access";
@@ -276,6 +277,11 @@ export const createTeam = async (
       // Rule 25: read again under the lock an unpublish takes, so a team cannot land on a
       // competition unpublished a moment before.
       await acquireCompetitionParticipationLock(tx, competitionId);
+      await assertCompetitionTakesNewParticipantsUnderLock(
+        tx,
+        competitionId,
+        (code, message) => new TeamError(code, message),
+      );
       const lockedCompetition = await loadCompetitionForTeams(
         competitionId,
         tx as unknown as Database,
@@ -400,7 +406,7 @@ const disbandTeams = async (tx: DbOrTx, teamIds: string[], now: Date): Promise<v
 };
 
 // Disbands every team of the competition that is not already cancelled, and returns their ids.
-// Called inside an unpublish's transaction, after its registrations are cancelled.
+// Called inside the transaction of a cancellation of the competition, after its registrations are cancelled.
 export const disbandEveryTeamOfCompetition = async (
   competitionId: string,
   now: Date,
@@ -684,6 +690,11 @@ const inviteToRegisteredTeam = async (
 
   const { invitation, rawToken } = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, team.competitionId);
+    await assertCompetitionTakesNewParticipantsUnderLock(
+      tx,
+      team.competitionId,
+      (code, message) => new TeamError(code, message),
+    );
     const limits = await assertRegisteredFreeTeamOpen(tx, team.id, now);
     await assertTeamHasRoomForInvite(tx, team.id, limits.maxTeamSize);
     await assertInviteeNotOnTeamOrInvited(tx, team.id, recipient.invitedEmail);
@@ -732,6 +743,11 @@ export const inviteTeamMember = async (
   // team also takes, so an invite cannot land on a team that registered a moment before.
   const { invitation, rawToken } = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, team.competitionId);
+    await assertCompetitionTakesNewParticipantsUnderLock(
+      tx,
+      team.competitionId,
+      (code, message) => new TeamError(code, message),
+    );
     await assertTeamStillForming(tx, team.id);
     // Read again under the lock that moving the close also takes, so the invite expires at the close
     // as it stands when the invite is written.
@@ -1177,6 +1193,11 @@ export const acceptTeamInvitationForUser = async (
     // Rule 25: taken before the team is read, so a team registering at this moment is seen either
     // before or after, never half way.
     await acquireCompetitionParticipationLock(tx, invitation.competitionId);
+    await assertCompetitionTakesNewParticipantsUnderLock(
+      tx,
+      invitation.competitionId,
+      (code, message) => new TeamError(code, message),
+    );
     // Read after the lock, so a wait on it cannot carry a moment before the close past it.
     const mutationAt = now ?? new Date();
     await assertInstitutionTakesNewTeamRegistrations(invitation.institutionId, tx);

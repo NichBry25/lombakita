@@ -17,13 +17,23 @@
  * operator running the Stage 9 checklist.
  *
  * WHAT TRAVELS A PRODUCTION PATH. The MFA factors (`startMfaEnrolment` → `confirmMfaEnrolment`,
- * which also mints recovery codes and writes `mfa.enrolled`), and the two host check decisions
+ * which also mints recovery codes and writes `mfa.enrolled`), the two host check decisions
  * (`decideHostCheck`, which on approval is what elevates a host's tier and writes
- * `host_check.approved`, one story in the audit log rather than two). The raw writes are the
- * account rows and the factor reset that makes re-enrolment possible.
+ * `host_check.approved`, one story in the audit log rather than two), and the freeze fixtures
+ * (`performOperatorFreezes`: the reports, the freezes, the lift, the fraud cancellation, and the
+ * suspension that a matrix re-run lifts and this seed puts back). The raw writes are the account
+ * rows and the factor reset that makes re-enrolment possible.
  */
 import type { Sql } from "postgres";
 import type { HostCheckDecisionInput } from "@/server/host-trust/host-check-decision-service";
+import type { createCompetitionReport } from "@/server/competitions/competition-report-service";
+import type {
+  cancelCompetitionForFraud,
+  freezeCompetition,
+  liftCompetitionFreeze,
+} from "@/server/competitions/competition-freeze-service";
+import type { Database } from "@/server/db/client";
+import type { suspendInstitution } from "@/server/moderation/moderation-service";
 
 export type OperatorAccount = {
   id: string;
@@ -239,4 +249,299 @@ const assertOperatorReviewsLanded = async (sql: Sql): Promise<void> => {
         "rejected.",
     );
   }
+};
+
+export type FreezeServices = {
+  db: Database;
+  createCompetitionReport: typeof createCompetitionReport;
+  freezeCompetition: typeof freezeCompetition;
+  liftCompetitionFreeze: typeof liftCompetitionFreeze;
+  cancelCompetitionForFraud: typeof cancelCompetitionForFraud;
+  suspendInstitution: typeof suspendInstitution;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+type FixtureReport = {
+  competitionId: string;
+  reporterUserId: string;
+  reason: "penipuan" | "informasi_palsu" | "lainnya";
+  note: string;
+  filedAgoMs: number;
+};
+
+const LIVE_REPORT: FixtureReport = {
+  competitionId: "seed-comp-upcoming",
+  reporterUserId: "seed-user-cand-b",
+  reason: "lainnya",
+  note: "Tanggal pengumuman di poster berbeda dengan tanggal di halaman ini.",
+  filedAgoMs: 0,
+};
+
+const FROZEN_REPORT: FixtureReport = {
+  competitionId: "seed-comp-frozen",
+  reporterUserId: "seed-user-cand-c",
+  reason: "penipuan",
+  note: "Panitia meminta transfer ke rekening pribadi lewat WhatsApp.",
+  filedAgoMs: 9 * DAY_MS,
+};
+
+const WAITING_REPORT: FixtureReport = {
+  competitionId: "seed-comp-waiting",
+  reporterUserId: "seed-user-cand-c",
+  reason: "informasi_palsu",
+  note: "Hadiah yang tertulis tidak sesuai dengan pengumuman panitia.",
+  filedAgoMs: 4 * DAY_MS,
+};
+
+const FRAUD_REPORT: FixtureReport = {
+  competitionId: "seed-comp-fraud",
+  reporterUserId: "seed-user-cand-c",
+  reason: "penipuan",
+  note: "Panitia meminta kode OTP untuk verifikasi pendaftaran.",
+  filedAgoMs: DAY_MS,
+};
+
+const CASCADE_COMPETITION_ID = "seed-comp-cascade";
+const FRAUD_WORKSPACE_ID = "seed-inst-f";
+
+const FREEZE_FIXTURE_COMPETITION_IDS = [
+  LIVE_REPORT.competitionId,
+  FROZEN_REPORT.competitionId,
+  WAITING_REPORT.competitionId,
+  FRAUD_REPORT.competitionId,
+  CASCADE_COMPETITION_ID,
+];
+
+type FixtureCompetition = {
+  id: string;
+  frozen_at: Date | null;
+  date_check_required_at: Date | null;
+  cancelled_at: Date | null;
+  cancellation_reason: string | null;
+};
+
+type FixtureCompetitions = Map<string, FixtureCompetition>;
+
+const readFixtureCompetitions = async (sql: Sql): Promise<FixtureCompetitions> => {
+  const rows = await sql<FixtureCompetition[]>`
+    SELECT id, frozen_at, date_check_required_at, cancelled_at, cancellation_reason
+    FROM competitions
+    WHERE id IN ${sql(FREEZE_FIXTURE_COMPETITION_IDS)}
+  `;
+
+  if (rows.length !== FREEZE_FIXTURE_COMPETITION_IDS.length) {
+    throw new Error(
+      `the testing matrix holds ${rows.length} of the ${FREEZE_FIXTURE_COMPETITION_IDS.length} ` +
+        "competitions the freeze fixtures act on. Run `npm run db:seed` (or `npm run db:reset`) first.",
+    );
+  }
+
+  return new Map(rows.map((row) => [row.id, row]));
+};
+
+const fixtureCompetitionOf = (
+  competitions: FixtureCompetitions,
+  competitionId: string,
+): FixtureCompetition => {
+  const competition = competitions.get(competitionId);
+  if (!competition) throw new Error(`the freeze fixtures read no row for ${competitionId}`);
+  return competition;
+};
+
+// An account reports a competition once, so a report an earlier run filed is read back.
+const ensureFixtureReport = async (
+  sql: Sql,
+  services: FreezeServices,
+  report: FixtureReport,
+  now: Date,
+): Promise<string> => {
+  const [filed] = await sql<{ id: string }[]>`
+    SELECT id FROM competition_reports
+    WHERE competition_id = ${report.competitionId} AND reporter_user_id = ${report.reporterUserId}
+  `;
+  if (filed) return filed.id;
+
+  const created = await services.createCompetitionReport(
+    report.reporterUserId,
+    report.competitionId,
+    { reason: report.reason, note: report.note },
+    services.db,
+    new Date(now.getTime() - report.filedAgoMs),
+  );
+  return created.id;
+};
+
+// Frozen eight days ago, so its decision shows as overdue.
+const seedFrozenFixture = async (
+  sql: Sql,
+  services: FreezeServices,
+  competitions: FixtureCompetitions,
+  now: Date,
+): Promise<void> => {
+  const competition = fixtureCompetitionOf(competitions, FROZEN_REPORT.competitionId);
+  if (competition.frozen_at !== null) return;
+
+  const reportId = await ensureFixtureReport(sql, services, FROZEN_REPORT, now);
+  await services.freezeCompetition(
+    OPERATOR_ACTOR_ID,
+    FROZEN_REPORT.competitionId,
+    {
+      reportIds: [reportId],
+      guidelineItem: "biaya-jelas",
+      note: "Kami memeriksa laporan tentang permintaan transfer di luar halaman pembayaran.",
+    },
+    services.db,
+    new Date(now.getTime() - 8 * DAY_MS),
+  );
+};
+
+// Frozen three days ago and lifted now, so its registration close, a day ago, fell inside the
+// freeze while its event start and participant confirmation are ahead, and the lift leaves it
+// waiting.
+const seedWaitingFixture = async (
+  sql: Sql,
+  services: FreezeServices,
+  competitions: FixtureCompetitions,
+  now: Date,
+): Promise<void> => {
+  const competition = fixtureCompetitionOf(competitions, WAITING_REPORT.competitionId);
+  if (competition.date_check_required_at !== null) return;
+
+  if (competition.frozen_at === null) {
+    const reportId = await ensureFixtureReport(sql, services, WAITING_REPORT, now);
+    await services.freezeCompetition(
+      OPERATOR_ACTOR_ID,
+      WAITING_REPORT.competitionId,
+      {
+        reportIds: [reportId],
+        guidelineItem: "hadiah-jujur",
+        note: "Kami memeriksa kesesuaian hadiah dengan pengumuman panitia.",
+      },
+      services.db,
+      new Date(now.getTime() - 3 * DAY_MS),
+    );
+  }
+
+  await services.liftCompetitionFreeze(
+    OPERATOR_ACTOR_ID,
+    WAITING_REPORT.competitionId,
+    { note: "Hadiah sudah sesuai dengan pengumuman panitia." },
+    services.db,
+    now,
+  );
+};
+
+const seedFraudFixture = async (
+  sql: Sql,
+  services: FreezeServices,
+  competitions: FixtureCompetitions,
+  now: Date,
+): Promise<void> => {
+  const competition = fixtureCompetitionOf(competitions, FRAUD_REPORT.competitionId);
+  if (competition.cancelled_at !== null) return;
+
+  if (competition.frozen_at === null) {
+    const reportId = await ensureFixtureReport(sql, services, FRAUD_REPORT, now);
+    await services.freezeCompetition(
+      OPERATOR_ACTOR_ID,
+      FRAUD_REPORT.competitionId,
+      {
+        reportIds: [reportId],
+        guidelineItem: "tanpa-kata-sandi",
+        note: "Kami memeriksa laporan tentang permintaan kode OTP peserta.",
+      },
+      services.db,
+      new Date(now.getTime() - 2 * HOUR_MS),
+    );
+  }
+
+  await services.cancelCompetitionForFraud(
+    OPERATOR_ACTOR_ID,
+    FRAUD_REPORT.competitionId,
+    {
+      reportIds: [],
+      guidelineItem: "tanpa-kata-sandi",
+      note: "Penipuan terkonfirmasi: panitia meminta kode OTP peserta.",
+    },
+    services.db,
+    now,
+  );
+};
+
+// The matrix seed writes the workspace unsuspended on every run, so a re-run puts the suspension
+// back through the moderation path once the fraud cancellation is in place.
+const resuspendFraudWorkspace = async (sql: Sql, services: FreezeServices): Promise<void> => {
+  const [workspace] = await sql<{ suspended_at: Date | null }[]>`
+    SELECT suspended_at FROM institutions WHERE id = ${FRAUD_WORKSPACE_ID}
+  `;
+  if (!workspace || workspace.suspended_at !== null) return;
+
+  await services.suspendInstitution(
+    OPERATOR_ACTOR_ID,
+    FRAUD_WORKSPACE_ID,
+    "Penipuan terkonfirmasi (data uji).",
+    services.db,
+  );
+};
+
+const assertOperatorFreezesLanded = async (sql: Sql): Promise<void> => {
+  const competitions = await readFixtureCompetitions(sql);
+  const [liveReport] = await sql<{ status: string }[]>`
+    SELECT status FROM competition_reports
+    WHERE competition_id = ${LIVE_REPORT.competitionId}
+      AND reporter_user_id = ${LIVE_REPORT.reporterUserId}
+  `;
+  const [workspace] = await sql<{ suspended_at: Date | null }[]>`
+    SELECT suspended_at FROM institutions WHERE id = ${FRAUD_WORKSPACE_ID}
+  `;
+
+  const live = fixtureCompetitionOf(competitions, LIVE_REPORT.competitionId);
+  const frozen = fixtureCompetitionOf(competitions, FROZEN_REPORT.competitionId);
+  const waiting = fixtureCompetitionOf(competitions, WAITING_REPORT.competitionId);
+  const fraud = fixtureCompetitionOf(competitions, FRAUD_REPORT.competitionId);
+  const cascade = fixtureCompetitionOf(competitions, CASCADE_COMPETITION_ID);
+
+  const liveHolds = liveReport?.status === "open" && live.frozen_at === null;
+  const waitingHolds = waiting.frozen_at === null && waiting.date_check_required_at !== null;
+  const fraudHolds =
+    fraud.cancelled_at !== null &&
+    fraud.cancellation_reason === "fraud" &&
+    fraud.frozen_at === null;
+
+  const misses = [
+    liveHolds ? null : `${live.id} holds no open report on a live competition`,
+    frozen.frozen_at !== null ? null : `${frozen.id} is not frozen`,
+    waitingHolds ? null : `${waiting.id} is not waiting for its date check`,
+    fraudHolds ? null : `${fraud.id} is not cancelled for fraud`,
+    cascade.frozen_at !== null ? null : `${cascade.id} is not frozen`,
+    workspace?.suspended_at ? null : `${FRAUD_WORKSPACE_ID} is not suspended`,
+  ].filter((miss): miss is string => miss !== null);
+
+  if (misses.length > 0) {
+    throw new Error(
+      `operator freezes did not land: ${misses.join("; ")}. A hand test that closed, froze, ` +
+        "lifted or cancelled one of them leaves it there. Run `npm run db:reset`, then this seed " +
+        "and `npm run db:seed:payments`.",
+    );
+  }
+};
+
+/**
+ * Acts as `seed-user-ops` through each production service so every state of a reported competition
+ * exists for the pages and the audits. A fixture already in its end state is left alone; the end
+ * state is asserted afterwards either way.
+ */
+export const performOperatorFreezes = async (sql: Sql, services: FreezeServices): Promise<void> => {
+  const now = new Date();
+  const competitions = await readFixtureCompetitions(sql);
+
+  await ensureFixtureReport(sql, services, LIVE_REPORT, now);
+  await seedFrozenFixture(sql, services, competitions, now);
+  await seedWaitingFixture(sql, services, competitions, now);
+  await seedFraudFixture(sql, services, competitions, now);
+  await resuspendFraudWorkspace(sql, services);
+
+  await assertOperatorFreezesLanded(sql);
 };

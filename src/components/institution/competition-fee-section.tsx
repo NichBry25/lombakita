@@ -16,6 +16,7 @@ import {
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { computePlatformFee, type FeeRuleTerms } from "@/lib/finance/fee";
 import { formatRupiah } from "@/lib/finance/payment-display";
@@ -43,6 +44,7 @@ type FeeState = {
 const CURRENCY = "IDR";
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
+  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_not_found: "Kompetisi tidak ditemukan.",
   forbidden: "Hanya pemilik institusi yang dapat mengatur biaya pendaftaran.",
   competition_invalid_value: "Periksa biaya, mata uang, dan batas waktu pembayaran lalu coba lagi.",

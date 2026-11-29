@@ -3,6 +3,8 @@ import {
   canCancelCompetitionForInsufficientParticipation,
   canConfirmCompetitionWillProceed,
   deriveCompetitionParticipationState,
+  FRAUD_CANCELLATION_MONEY_NOTICE,
+  fraudCancellationNoticeOpening,
   getCompetitionCancellationReasonLabel,
   isParticipantCancellationClosedByConfirmation,
   type CompetitionParticipationInput,
@@ -108,4 +110,16 @@ it("maps the stored cancellation reason to public copy", () => {
     "Minimum peserta tidak tercapai.",
   );
   expect(getCompetitionCancellationReasonLabel("anything_else")).toBeNull();
+});
+
+it("names Lombakita on a fraud cancellation", () => {
+  expect(getCompetitionCancellationReasonLabel("fraud")).toBe(
+    "Dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.",
+  );
+  expect(fraudCancellationNoticeOpening("Lomba Esai Nasional 2027")).toBe(
+    '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.',
+  );
+  expect(FRAUD_CANCELLATION_MONEY_NOTICE).toBe(
+    "Jika kamu sudah transfer, uangnya masuk ke rekening penyelenggara, bukan ke Lombakita. Simpan bukti transfermu dan laporkan transfer ini ke bankmu. Jika butuh bantuan, hubungi staf Lombakita lewat halaman kontak.",
+  );
 });

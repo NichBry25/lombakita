@@ -9,6 +9,9 @@ import { competitions, competitionRegistrations, institutions, users } from "@/s
 import { loadCompetitionPayerUserIds } from "@/server/finance/paid-registration";
 import { logger } from "@/lib/logger";
 import {
+  FRAUD_CANCELLATION_MONEY_NOTICE,
+  FRAUD_CANCELLATION_REASON,
+  fraudCancellationNoticeOpening,
   getCompetitionCancellationReasonLabel,
   INSUFFICIENT_PARTICIPANTS_REASON,
 } from "@/lib/competitions/competition-participation";
@@ -37,6 +40,22 @@ const TRANSFER_REFUND_NOTICE =
   "Hubungi penyelenggara secara langsung untuk pengembaliannya. Ketentuan lengkapnya ada di " +
   "Syarat & Ketentuan Lombakita. /syarat-ketentuan#pembatalan-kompetisi";
 
+const wordCancelledNoticeBody = (
+  competitionTitle: string,
+  cancellationReason: string | null,
+  isPayer: boolean,
+): string => {
+  const opening = cancellationReason
+    ? `"${competitionTitle}" dibatalkan oleh penyelenggara. Alasan: ${cancellationReason}`
+    : `"${competitionTitle}" yang kamu daftarkan telah dibatalkan oleh penyelenggara.`;
+  return isPayer ? `${opening} ${TRANSFER_REFUND_NOTICE}` : opening;
+};
+
+const wordFraudCancelledNoticeBody = (competitionTitle: string, isPayer: boolean): string => {
+  const opening = fraudCancellationNoticeOpening(competitionTitle);
+  return isPayer ? `${opening} ${FRAUD_CANCELLATION_MONEY_NOTICE}` : opening;
+};
+
 export const buildCompetitionCancellationRecipientsCondition = (
   competitionId: string,
   cancelledAt: Date,
@@ -48,7 +67,8 @@ export const buildCompetitionCancellationRecipientsCondition = (
     eq(competitionRegistrations.cancelledAt, cancelledAt),
   )!;
 
-// Fan-out worker for "competition cancelled" (institution unpublish-as-cancellation).
+// Fan-out worker for "competition cancelled" (institution unpublish-as-cancellation and the staff
+// fraud cancellation).
 // Recipients are re-derived AT JOB-RUN TIME from the exact cancellation batch: institution reason
 // plus cancelled_at equal to the persisted timestamp carried as `epoch`. The timestamp predicate is
 // essential after unpublish → republish: old cancelled registrations must not receive the later
@@ -88,6 +108,7 @@ export const processCompetitionCancelledJob = async (
     competition.cancellationReason === INSUFFICIENT_PARTICIPANTS_REASON
       ? getCompetitionCancellationReasonLabel(competition.cancellationReason)
       : null;
+  const cancelledForFraud = competition.cancellationReason === FRAUD_CANCELLATION_REASON;
   const publicCompetition =
     competition.cancelledAt && cancellationReason
       ? {
@@ -121,6 +142,11 @@ export const processCompetitionCancelledJob = async (
   const payerIds = await loadCompetitionPayerUserIds(competitionId, db);
 
   for (const recipient of recipients) {
+    const isPayer = payerIds.has(recipient.userId);
+    const body = cancelledForFraud
+      ? wordFraudCancelledNoticeBody(competition.title, isPayer)
+      : wordCancelledNoticeBody(competition.title, cancellationReason, isPayer);
+
     // In-app notification row written FIRST (isolated/swallowed), so it lands regardless of the
     // stub email outcome.
     await writeInboxNotificationSafely(
@@ -129,11 +155,7 @@ export const processCompetitionCancelledJob = async (
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.competitionCancelled,
         title: "Kompetisi dibatalkan",
-        body:
-          (cancellationReason
-            ? `"${competition.title}" dibatalkan oleh penyelenggara. Alasan: ${cancellationReason}`
-            : `"${competition.title}" yang kamu daftarkan telah dibatalkan oleh penyelenggara.`) +
-          (payerIds.has(recipient.userId) ? ` ${TRANSFER_REFUND_NOTICE}` : ""),
+        body,
       },
       { event: "competition.cancelled", jobId: job.id ?? undefined },
     );
@@ -145,8 +167,9 @@ export const processCompetitionCancelledJob = async (
         recipientId: recipient.userId,
         competitionTitle: competition.title,
         cancellationReason: cancellationReason ?? undefined,
-        transferRefundNotice: payerIds.has(recipient.userId),
+        transferRefundNotice: isPayer,
         publicCompetition,
+        cancelledForFraud,
       });
     } catch (error) {
       logger.warn("notification.failed", {

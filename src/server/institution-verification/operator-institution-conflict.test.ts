@@ -8,6 +8,7 @@ import {
   OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
   OPERATOR_ACTOR_CONFLICTED_MESSAGE,
   assertOperatorHasNoInstitutionRelationship,
+  hasOperatorInstitutionRelationship,
 } from "./operator-institution-conflict";
 import {
   OperatorActorError,
@@ -81,5 +82,24 @@ describe("assertOperatorHasNoInstitutionRelationship", () => {
     await expect(
       assertOperatorHasNoInstitutionRelationship(tx, actor, "i1"),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("hasOperatorInstitutionRelationship", () => {
+  it("hasOperatorInstitutionRelationship answers true for each arm and false with none", async () => {
+    for (const { rowsByRead } of arms) {
+      const tx = makeTransaction(rowsByRead);
+      await expect(hasOperatorInstitutionRelationship(tx, actor, "i1")).resolves.toBe(true);
+    }
+
+    const txWithNone = makeTransaction([[], [], [{ email: "ops@example.test" }], []]);
+    await expect(hasOperatorInstitutionRelationship(txWithNone, actor, "i1")).resolves.toBe(false);
+
+    const txWithoutAccount = makeTransaction([[], [], []]);
+    const refusal = await hasOperatorInstitutionRelationship(txWithoutAccount, actor, "i1").catch(
+      (error: unknown) => error,
+    );
+    expect(refusal).toBeInstanceOf(OperatorActorError);
+    expect(refusal).toMatchObject({ code: "operator_actor_not_found", status: 403 });
   });
 });

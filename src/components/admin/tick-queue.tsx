@@ -66,12 +66,14 @@ export type TickNameCheckItem = {
   institutionDisplayName: string;
   tickDomain: string | null;
   ownerEmailDomains: string[];
+  trigger: "paid_draft" | "report";
   paidDraft: {
     competitionId: string;
     title: string;
     feeAmount: number;
     feeCurrency: string | null;
-  };
+  } | null;
+  reportedCompetition: { competitionId: string; title: string } | null;
   since: string;
   siblingClosures: TickQueueClosureItem[];
 };
@@ -208,9 +210,15 @@ const siblingSentenceOf = (cause: TickQueueClosureItem["cause"]): string =>
 const approvalMessageOf = (trustedSubmitter: boolean | undefined): string =>
   trustedSubmitter === true ? APPROVED_TRUSTED_MESSAGE : APPROVED_MESSAGE;
 
-const paidDraftSentenceOf = (draft: TickNameCheckItem["paidDraft"]): string => {
+const paidDraftSentenceOf = (draft: NonNullable<TickNameCheckItem["paidDraft"]>): string => {
   const fee = formatRupiah(draft.feeAmount, draft.feeCurrency ?? "IDR");
   return `Kompetisi berbayar: ${draft.title}, ${fee}.`;
+};
+
+const nameCheckReasonLineOf = (item: TickNameCheckItem): string | null => {
+  if (item.paidDraft !== null) return paidDraftSentenceOf(item.paidDraft);
+  if (item.reportedCompetition !== null) return `Dilaporkan: ${item.reportedCompetition.title}`;
+  return null;
 };
 
 function ReviewPanelBody({
@@ -542,11 +550,12 @@ function TickNameCheckCard({
         ]),
     { label: "Menunggu sejak", value: <LocalDate value={item.since} format="longDate" /> },
   ];
+  const reasonLine = nameCheckReasonLineOf(item);
   return (
     <Card as="li" className="content-section stack-md">
       <WorkspaceHeading displayName={item.institutionDisplayName} slug={item.institutionSlug} />
       <DetailList rows={factRows} />
-      <p className="muted-copy">{paidDraftSentenceOf(item.paidDraft)}</p>
+      {reasonLine === null ? null : <p className="muted-copy">{reasonLine}</p>}
       <SiblingClosures closures={item.siblingClosures} />
       <div className="record-actions">
         <Button type="button" variant="outline" size="sm" onClick={onRevoke}>

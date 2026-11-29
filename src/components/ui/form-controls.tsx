@@ -321,7 +321,7 @@ export function CheckboxField({ className, children, id, ...inputProps }: Checkb
 
 type ChoiceCardProps = {
   title: string;
-  description: string;
+  description?: string;
   selected?: boolean;
   disabled?: boolean;
   onSelect: () => void;
@@ -348,7 +348,7 @@ export function ChoiceCard({
     >
       <span className="choice-card-text">
         <strong>{title}</strong>
-        <span>{description}</span>
+        {description ? <span>{description}</span> : null}
       </span>
       <span className="choice-card-indicator" aria-hidden="true">
         <Icon name="check" />

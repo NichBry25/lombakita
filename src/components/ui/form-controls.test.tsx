@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { FormTextareaWithLimit } from "./form-controls";
+import { ChoiceCard, FormTextareaWithLimit } from "./form-controls";
 
 const MAX = 100;
 
@@ -77,5 +77,15 @@ describe("FormTextareaWithLimit counter", () => {
       "Batas 100 karakter tercapai.",
     );
     expect(screen.getByText("100 / 100").getAttribute("data-at-limit")).toBe("true");
+  });
+});
+
+describe("ChoiceCard", () => {
+  it("draws a choice card with its title alone when no description is given", () => {
+    render(<ChoiceCard title="Penipuan" onSelect={vi.fn()} />);
+
+    const radio = screen.getByRole("radio", { name: "Penipuan" });
+    expect(radio.getAttribute("aria-checked")).toBe("false");
+    expect(radio.querySelector(".choice-card-text span")).toBeNull();
   });
 });

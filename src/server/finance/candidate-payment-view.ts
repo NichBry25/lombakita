@@ -7,6 +7,7 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   type CompetitionRegistrationStatus,
   competitionRegistrations,
+  competitions,
   financeManualPaymentProofs,
   financePaymentEvents,
   financePaymentInstructionSnapshots,
@@ -91,14 +92,22 @@ export type CandidatePaymentView = {
   registrationStatus: CompetitionRegistrationStatus;
   registrationCancellationReason: string | null;
   /**
+   * Whether staff have frozen the competition this payment belongs to.
+   *
+   * While it is true no upload control is offered and `instructions` is null, so the bank account
+   * never reaches a payer who was told not to transfer.
+   */
+  competitionUnderReview: boolean;
+  /**
    * Where to send the money, as it stood when the payment was created.
    *
    * From the SNAPSHOT, never from the institution's live row (DEC-0169's reasoning applied to the
    * account rather than the deadline). An organiser who changes bank accounts must not silently
    * repoint a payer who is mid-transfer at an account the payer never agreed to.
    *
-   * Null only for a payment created before the snapshot existed; every priced manual payment
-   * written from now on has one, because `createPayment` refuses without it.
+   * Null for a payment created before the snapshot existed (every priced manual payment written
+   * from now on has one, because `createPayment` refuses without it), and while the competition is
+   * under review.
    */
   instructions: CandidatePaymentInstructionsView | null;
   proof: CandidatePaymentProofView | null;
@@ -235,21 +244,25 @@ export const loadCandidatePaymentView = async (
     .select({
       competitionId: competitionRegistrations.competitionId,
       status: competitionRegistrations.status,
+      competitionFrozenAt: competitions.frozenAt,
     })
     .from(competitionRegistrations)
+    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
     .where(eq(competitionRegistrations.id, payment.competitionRegistrationId ?? ""))
     .limit(1);
 
   const status = foldPaymentEvents(events).status;
   const isPayer = payment.payerUserId === userId;
+  const competitionUnderReview = anchor !== undefined && anchor.competitionFrozenAt !== null;
 
-  // A settled payment, the person's cancelled registration and a cancelled registration of the
-  // payment itself each close the lane. The server refuses a proof on a payment whose own
-  // registration is cancelled, and a control that appears and then refuses is what DEC-0131 rules
-  // out, so the control is simply not offered.
+  // A settled payment, the person's cancelled registration, a cancelled registration of the payment
+  // itself and a frozen competition each close the lane. The server refuses a proof in each case,
+  // and a control that appears and then refuses is what DEC-0131 rules out, so the control is
+  // simply not offered.
   const laneOpen =
     membership.status !== "cancelled" &&
     anchor?.status !== "cancelled" &&
+    !competitionUnderReview &&
     status !== "succeeded" &&
     status !== "refunded" &&
     status !== "expired";
@@ -283,15 +296,17 @@ export const loadCandidatePaymentView = async (
     status,
     registrationStatus: membership.status,
     registrationCancellationReason: membership.cancellationReason,
-    instructions: snapshot
-      ? {
-          bankName: snapshot.bankName,
-          accountNumber: snapshot.accountNumber,
-          accountHolderName: snapshot.accountHolderName,
-          qris,
-          instructionsNote: snapshot.instructionsNote,
-        }
-      : null,
+    competitionUnderReview,
+    instructions:
+      snapshot && !competitionUnderReview
+        ? {
+            bankName: snapshot.bankName,
+            accountNumber: snapshot.accountNumber,
+            accountHolderName: snapshot.accountHolderName,
+            qris,
+            instructionsNote: snapshot.instructionsNote,
+          }
+        : null,
     proof: proof
       ? {
           id: proof.id,

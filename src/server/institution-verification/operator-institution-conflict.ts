@@ -44,20 +44,13 @@ export const OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE =
 const refusal = (message: string): OperatorActorError =>
   new OperatorActorError("operator_actor_conflicted", 403, message);
 
-/**
- * Refuse unless the actor has no relationship to this institution.
- *
- * Takes an institution ID rather than a slug: all three tables key on `institution_id`, and a slug is
- * a presentation value that a caller had to read a row to obtain. Every read runs against `tx`, so a
- * caller that resolved the actor in this transaction and calls this before its first write gets the
- * whole rule inside the same snapshot.
- */
-export const assertOperatorHasNoInstitutionRelationship = async (
+// The rule is read here as a boolean for a staff read that withholds personal data instead of
+// refusing; the assert below calls it, so the arms stay declared once.
+export const hasOperatorInstitutionRelationship = async (
   tx: OperatorActorTransaction,
   actor: ResolvedPlatformOpsActor,
   institutionId: string,
-  message: string = OPERATOR_ACTOR_CONFLICTED_MESSAGE,
-): Promise<void> => {
+): Promise<boolean> => {
   const [membership] = await tx
     .select({ id: institutionMemberships.id })
     .from(institutionMemberships)
@@ -69,7 +62,7 @@ export const assertOperatorHasNoInstitutionRelationship = async (
     )
     .limit(1);
 
-  if (membership) throw refusal(message);
+  if (membership) return true;
 
   const [filed] = await tx
     .select({ id: institutionVerificationSubmissions.id })
@@ -82,7 +75,7 @@ export const assertOperatorHasNoInstitutionRelationship = async (
     )
     .limit(1);
 
-  if (filed) throw refusal(message);
+  if (filed) return true;
 
   const [account] = await tx
     .select({ email: users.email })
@@ -116,5 +109,23 @@ export const assertOperatorHasNoInstitutionRelationship = async (
     )
     .limit(1);
 
-  if (invited) throw refusal(message);
+  return Boolean(invited);
+};
+
+/**
+ * Refuse unless the actor has no relationship to this institution.
+ *
+ * Takes an institution ID rather than a slug: all three tables key on `institution_id`, and a slug is
+ * a presentation value that a caller had to read a row to obtain. Every read runs against `tx`, so a
+ * caller that resolved the actor in this transaction and calls this before its first write gets the
+ * whole rule inside the same snapshot.
+ */
+export const assertOperatorHasNoInstitutionRelationship = async (
+  tx: OperatorActorTransaction,
+  actor: ResolvedPlatformOpsActor,
+  institutionId: string,
+  message: string = OPERATOR_ACTOR_CONFLICTED_MESSAGE,
+): Promise<void> => {
+  const hasRelationship = await hasOperatorInstitutionRelationship(tx, actor, institutionId);
+  if (hasRelationship) throw refusal(message);
 };

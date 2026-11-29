@@ -29,7 +29,7 @@ import {
   buildAudienceCondition,
   buildFeeCondition,
   buildLocationCondition,
-  buildPublicVisibilityCondition,
+  buildPublicListingCondition,
   buildTeamRangeCondition,
   listPublicCompetitions,
   listFeaturedCompetitions,
@@ -569,6 +569,11 @@ describe("deriveCTAState", () => {
 
   it("returns closed when endAt is null", () => {
     expect(deriveCTAState(past, null, now)).toBe("closed");
+  });
+
+  it("deriveCTAState closes registration under review", () => {
+    expect(deriveCTAState(past, future, now, null, true)).toBe("closed");
+    expect(deriveCTAState(past, future, now, null, false)).toBe("open");
   });
 });
 
@@ -1235,10 +1240,10 @@ describe("listPublicCompetitions — the filters reach the database query", () =
     expect(count.params).toEqual(expect.arrayContaining(range.params));
   });
 
-  it("combines the range with the public visibility condition by AND", async () => {
+  it("combines the range with the public listing condition by AND", async () => {
     const filters = { teamMin: "2", teamMax: "4" };
     const compiled = await compiledListingWhere(filters);
-    const visibility = new PgDialect().sqlToQuery(buildPublicVisibilityCondition());
+    const visibility = new PgDialect().sqlToQuery(buildPublicListingCondition());
     const range = new PgDialect().sqlToQuery(buildTeamRangeCondition(filters)!);
 
     const sql = withoutPlaceholderNumbers(compiled.sql);

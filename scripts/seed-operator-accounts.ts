@@ -15,6 +15,7 @@ import {
   OPERATOR_SECRETS_FILE,
   enrolOperatorFactors,
   performOperatorReviews,
+  performOperatorFreezes,
   seedOperatorAccountRows,
 } from "./seed/operator-accounts";
 import { SEED_PASSWORD, hashSeedPassword } from "./seed/seed-credentials";
@@ -28,11 +29,24 @@ const databaseUrl = resolveSeedDatabaseUrl(
 
 /** Loaded after the environment is read; see the note in `seed-test-matrix.ts`. */
 const loadApplicationServices = async () => {
-  const [factorService, totp, base32, hostCheckDecision, dbClient, queue] = await Promise.all([
+  const [
+    factorService,
+    totp,
+    base32,
+    hostCheckDecision,
+    reportService,
+    freezeService,
+    moderationService,
+    dbClient,
+    queue,
+  ] = await Promise.all([
     import("@/server/auth/mfa/factor-service"),
     import("@/server/auth/mfa/totp"),
     import("@/server/auth/mfa/base32"),
     import("@/server/host-trust/host-check-decision-service"),
+    import("@/server/competitions/competition-report-service"),
+    import("@/server/competitions/competition-freeze-service"),
+    import("@/server/moderation/moderation-service"),
     import("@/server/db/client"),
     import("@/server/async/queue"),
   ]);
@@ -43,6 +57,12 @@ const loadApplicationServices = async () => {
     generateTotpCode: totp.generateTotpCode,
     base32Decode: base32.base32Decode,
     decideHostCheck: hostCheckDecision.decideHostCheck,
+    db: dbClient.getDb(),
+    createCompetitionReport: reportService.createCompetitionReport,
+    freezeCompetition: freezeService.freezeCompetition,
+    liftCompetitionFreeze: freezeService.liftCompetitionFreeze,
+    cancelCompetitionForFraud: freezeService.cancelCompetitionForFraud,
+    suspendInstitution: moderationService.suspendInstitution,
     closeDbConnection: dbClient.closeDbConnection,
     closeAsyncQueueConnections: queue.closeAsyncQueueConnections,
   };
@@ -81,6 +101,12 @@ const main = async (): Promise<void> => {
 
     await performOperatorReviews(sql, services);
     console.log("  ✓ seed-rvs-elev approved (elevating seed-user-rec-elev), seed-rvs-rej rejected");
+
+    await performOperatorFreezes(sql, services);
+    console.log(
+      "  ✓ seed-comp-upcoming reported, seed-comp-frozen frozen, seed-comp-waiting waiting for its " +
+        "date check, seed-comp-fraud cancelled for fraud with seed-comp-cascade frozen",
+    );
 
     mkdirSync(dirname(OPERATOR_SECRETS_FILE), { recursive: true });
     writeFileSync(OPERATOR_SECRETS_FILE, `${JSON.stringify(secrets, null, 2)}\n`);

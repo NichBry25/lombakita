@@ -1,4 +1,5 @@
 import type { RegistrationDocumentErrorCode } from "@/server/registration-documents/registration-document-core";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 
 const DOCUMENT_REQUEST_ERROR_COPY: Partial<Record<RegistrationDocumentErrorCode, string>> = {
   document_request_invalid_value: "Periksa isian formulir lalu coba lagi.",
@@ -7,6 +8,7 @@ const DOCUMENT_REQUEST_ERROR_COPY: Partial<Record<RegistrationDocumentErrorCode,
   document_request_not_found: "Permintaan tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   document_request_wrong_status:
     "Status permintaan ini sudah berubah. Muat ulang halaman lalu coba lagi.",
+  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
 };
 
 export function resolveDocumentRequestErrorMessage(

@@ -7,6 +7,8 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitionPrizes, competitions } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
+  assertCompetitionNotFrozen,
+  competitionFrozenError,
   hasActiveRegistrationsForCompetition,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
@@ -110,6 +112,7 @@ export const setCompetitionPrizesForEditor = async (
 
   await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
+    await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
     await assertDraftAndHoldCompetitionRow(competition.id, tx);
     await assertNoActiveRegistrations(competition.id, tx);
     await tx.delete(competitionPrizes).where(eq(competitionPrizes.competitionId, competition.id));

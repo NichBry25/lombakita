@@ -1,10 +1,21 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { assertInstitutionNotSuspended } = vi.hoisted(() => ({
+  assertInstitutionNotSuspended: vi.fn(),
+}));
 
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
+vi.mock("@/server/competitions/competition-access", async () => {
+  const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
+    "@/server/competitions/competition-access",
+  );
+  return { ...actual, assertInstitutionNotSuspended };
+});
 
+import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   CSV_BOM,
   ExportOwnershipError,
@@ -36,6 +47,11 @@ function createDbMock(opts: { selects?: unknown[][] }) {
     select: () => selectChain(selects.shift() ?? []),
   } as never;
 }
+
+beforeEach(() => {
+  assertInstitutionNotSuspended.mockReset();
+  assertInstitutionNotSuspended.mockResolvedValue(undefined);
+});
 
 // ─── escapeCell ───────────────────────────────────────────────────────────────
 
@@ -222,5 +238,52 @@ describe("exportResultsAsCsv", () => {
     expect(lines).toHaveLength(2);
     const headerCols = lines[0]!.split(",");
     expect(headerCols).toHaveLength(7);
+  });
+});
+
+// ─── suspended workspace ──────────────────────────────────────────────────────
+
+const exportsUnderTest = [
+  { name: "registrants", run: exportRegistrantsAsCsv },
+  { name: "submissions", run: exportSubmissionsAsCsv },
+  { name: "results", run: exportResultsAsCsv },
+] as const;
+
+const suspendedWorkspaceRefusal = (): CompetitionError =>
+  new CompetitionError(
+    "institution_suspended",
+    403,
+    "This institution has been suspended by platform ops",
+  );
+
+describe("a suspended workspace's export", () => {
+  it("a suspended workspace's export reads no participant row", async () => {
+    for (const { run } of exportsUnderTest) {
+      const base = createDbMock({
+        selects: [[{ id: "comp_1" }], [{ registrationId: "reg_1" }]],
+      }) as unknown as { select: () => unknown };
+      const select = vi.fn(() => base.select());
+      const db = { select } as never;
+      assertInstitutionNotSuspended.mockRejectedValueOnce(suspendedWorkspaceRefusal());
+
+      const outcome = await Promise.allSettled([run("inst_1", "comp_1", db)]);
+
+      expect(select).toHaveBeenCalledTimes(1);
+      expect(outcome[0]?.status).toBe("rejected");
+      const reason = (outcome[0] as PromiseRejectedResult).reason;
+      expect(reason).toBeInstanceOf(CompetitionError);
+      expect((reason as CompetitionError).code).toBe("institution_suspended");
+    }
+  });
+
+  it("ownership answers before the suspension check", async () => {
+    for (const { run } of exportsUnderTest) {
+      assertInstitutionNotSuspended.mockClear();
+      const db = createDbMock({ selects: [[]] });
+
+      await expect(run("inst_1", "comp_other", db)).rejects.toBeInstanceOf(ExportOwnershipError);
+
+      expect(assertInstitutionNotSuspended).not.toHaveBeenCalled();
+    }
   });
 });

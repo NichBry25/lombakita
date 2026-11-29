@@ -10,7 +10,10 @@ import {
   recruiterVerificationSubmissions,
   users,
 } from "@/server/db/schema";
-import { assertCompetitionAccess } from "@/server/competitions/competition-access";
+import {
+  assertCompetitionAccess,
+  assertCompetitionNotFrozenForOrganizer,
+} from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   isValidEmailAddress,
@@ -182,6 +185,7 @@ export const setCompetitionOrganizerContactForEditor = async (
   db: Database = getDb(),
 ): Promise<OrganizerContact> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionNotFrozenForOrganizer(competition);
   const contact = parseOrganizerContactInput(payload);
   await db
     .update(competitions)

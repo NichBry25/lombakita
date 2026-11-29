@@ -73,11 +73,17 @@ const HARNESS_FILES = [
  *     the money lane was split out, which is the property the split exists to have: a finance
  *     write cannot change address without something saying so.
  *
+ *   src/server/finance/payment-deadline-extension.ts, finance_payments: the lift of a freeze moves
+ *     each running manual payment's deadline later by the length of the freeze, which the developer
+ *     ruled as an edit of the stored due_at. It is one file, one table and one column, and a test
+ *     below pins that its only finance statement is that one.
+ *
  * The attempts table stays OUT of `MUTABLE_FINANCE_TABLES`: it is append-only everywhere in the
  * application, and nothing under `src/` may delete from it.
  */
 const SCOPED_TABLE_EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
   "scripts/seed/manual-payment-lane.ts": ["finance_manual_payment_proof_attempts"],
+  "src/server/finance/payment-deadline-extension.ts": ["finance_payments"],
 };
 
 /**
@@ -262,6 +268,7 @@ describe("finance write surface", () => {
   it("pins the scoped exceptions, and proves each one is narrower than the file it names", () => {
     expect(SCOPED_TABLE_EXCEPTIONS).toEqual({
       "scripts/seed/manual-payment-lane.ts": ["finance_manual_payment_proof_attempts"],
+      "src/server/finance/payment-deadline-extension.ts": ["finance_payments"],
     });
 
     for (const path of Object.keys(SCOPED_TABLE_EXCEPTIONS)) {
@@ -360,6 +367,21 @@ describe("finance write surface", () => {
       "financeManualPaymentProofs",
       "finance_manual_payment_proofs",
     ]);
+  });
+
+  it("the deadline extension's only finance statement moves due_at of finance_payments", () => {
+    const source = readFileSync(
+      resolve(process.cwd(), "src/server/finance/payment-deadline-extension.ts"),
+      "utf8",
+    );
+    const flattened = source.replace(/\s*\n\s*/g, " ");
+    const dueAtOnlyStatement = /update finance_payments set due_at = due_at \+ [^,;]*? where /gi;
+
+    const hits = findForbiddenMutations(source);
+
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toContain("update finance_payments");
+    expect(flattened.match(dueAtOnlyStatement) ?? []).toHaveLength(1);
   });
 
   it("scans a realistic slice of the tree, so neither scan can silently match nothing", () => {

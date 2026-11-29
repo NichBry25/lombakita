@@ -29,6 +29,7 @@ import {
   type RegistrationDocumentRequestStatus,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import {
   enqueueRegistrationDocumentRequested,
   enqueueRegistrationDocumentReviewed,
@@ -437,6 +438,11 @@ export const createDocumentRequestsForRegistrations = async (
 ): Promise<BatchRequestOutcome> => {
   const context = await loadCompetitionContext(institutionId, competitionId, db);
   if (!context) return notFound();
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   const registrations = await db
     .select({
@@ -596,6 +602,11 @@ export const reviewDocumentRequest = async (
 ): Promise<DocumentRequestView> => {
   const found = await loadRequestForInstitution(institutionId, requestId, db);
   if (!found) return notFound();
+  await assertCompetitionNotFrozen(
+    db,
+    found.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   const allowedFrom = allowedSourceStatesForVerdict(review.verdict);
 
@@ -698,6 +709,11 @@ export const extendDocumentRequestDeadline = async (
 ): Promise<DocumentRequestView> => {
   const found = await loadRequestForInstitution(institutionId, requestId, db);
   if (!found) return notFound();
+  await assertCompetitionNotFrozen(
+    db,
+    found.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   const updated = await db.transaction(async (tx) => {
     const rows = await tx
@@ -750,6 +766,11 @@ export const cancelDocumentRequest = async (
 ): Promise<DocumentRequestView> => {
   const found = await loadRequestForInstitution(institutionId, requestId, db);
   if (!found) return notFound();
+  await assertCompetitionNotFrozen(
+    db,
+    found.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   const updated = await db.transaction(async (tx) => {
     const rows = await tx
@@ -953,6 +974,11 @@ export const prepareRequestDocumentUpload = async (
   }
 
   const request = await requireOpenRequestForCandidate(userId, requestId, db);
+  await assertCompetitionNotFrozen(
+    db,
+    request.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   await sweepOrphanedRequestObjects(
     request.competitionId,
@@ -989,6 +1015,11 @@ export const finalizeRequestDocumentUpload = async (
   assertStorageAvailable();
 
   const request = await requireOpenRequestForCandidate(userId, requestId, db);
+  await assertCompetitionNotFrozen(
+    db,
+    request.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   const expectedPrefix = buildRequestObjectPrefix(
     request.competitionId,
@@ -1095,6 +1126,7 @@ export const deleteRequestDocumentFile = async (
       r2Key: competitionDocumentRequestFiles.r2Key,
       requestId: competitionDocumentRequestFiles.requestId,
       status: competitionDocumentRequests.status,
+      competitionId: competitionRegistrations.competitionId,
     })
     .from(competitionDocumentRequestFiles)
     .innerJoin(
@@ -1128,6 +1160,12 @@ export const deleteRequestDocumentFile = async (
       "This document can no longer be removed",
     );
   }
+
+  await assertCompetitionNotFrozen(
+    db,
+    file.competitionId,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
 
   await db.transaction(async (tx) => {
     await tx

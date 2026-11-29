@@ -10,6 +10,7 @@ import {
   isInstitutionAdminBySlug,
   isInstitutionOwnerBySlug,
 } from "@/server/institution-members/member-service";
+import { getOrganizerFreezeNotice } from "@/server/competitions/competition-report-service";
 
 type Props = { params: Promise<{ institutionSlug: string; competitionSlug: string }> };
 
@@ -38,6 +39,11 @@ export default async function InstitutionCompetitionDetailPage({ params }: Props
   // has already lied to whoever pressed it.
   const publishReadiness = await resolveCompetitionPublishReadiness(session.user.id, competitionId);
 
+  const freezeNotice = await getOrganizerFreezeNotice(session.user.id, competitionId);
+  const freezeNoticeView = freezeNotice
+    ? { ...freezeNotice, decisionDueAt: freezeNotice.decisionDueAt.toISOString() }
+    : null;
+
   return (
     <InstitutionCompetitionDetailShell
       institutionSlug={institutionSlug}
@@ -45,6 +51,7 @@ export default async function InstitutionCompetitionDetailPage({ params }: Props
       expectedUserId={session.user.id}
       initialPublishReadiness={publishReadiness}
       canDecideParticipation={canDecideParticipation}
+      freezeNotice={freezeNoticeView}
     />
   );
 }

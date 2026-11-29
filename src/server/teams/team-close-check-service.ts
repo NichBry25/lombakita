@@ -2,18 +2,20 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/teams/team-close-check-service");
 
-import { and, eq, gt, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lte, not, or, sql, type SQL } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
   competitions,
+  platformOpsAuditLogs,
   teamInvitations,
   teamMemberships,
   teams,
   type CompetitionStatus,
 } from "@/server/db/schema";
+import { COMPETITION_FREEZE_LIFTED_EVENT } from "@/server/competitions/competition-freeze-core";
 import { enqueueTeamCancelledBelowMinimum, enqueueTeamJoinReminder } from "@/server/async/enqueue";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { isParticipantCancellationClosedByConfirmation } from "@/lib/competitions/competition-participation";
@@ -58,6 +60,15 @@ const teamHasOpenInvitation = (now: Date): SQL =>
 const teamRegisteredBeforeReminderWindow = (): SQL =>
   sql`(select min(${competitionRegistrations.registeredAt}) from ${competitionRegistrations} where ${competitionRegistrations.teamId} = ${teams.id} and ${competitionRegistrations.status} = 'confirmed') < ${competitions.registrationEndAt} - ${JOIN_REMINDER_LEAD_HOURS}::int * interval '1 hour'`;
 
+// A freeze lifted after the registration close that began before it. The lift writes frozenAt and
+// liftedAt into its audit metadata as ISO text, because created_at is the database clock and a
+// test injects its own. The queries it goes into have competitions in their FROM.
+const frozenAcrossRegistrationClose = (): SQL =>
+  sql`exists (select 1 from ${platformOpsAuditLogs} where ${and(
+    eq(platformOpsAuditLogs.eventType, COMPETITION_FREEZE_LIFTED_EVENT),
+    eq(platformOpsAuditLogs.targetInstitutionId, competitions.institutionId),
+  )} and ${platformOpsAuditLogs.metadata}->>'competitionId' = ${competitions.id} and (${platformOpsAuditLogs.metadata}->>'frozenAt')::timestamptz <= ${competitions.registrationEndAt} and (${platformOpsAuditLogs.metadata}->>'liftedAt')::timestamptz >= ${competitions.registrationEndAt})`;
+
 const selectCompetitionsWithCloseWorkDue = async (now: Date, db: Database): Promise<string[]> => {
   const rows = await db
     .selectDistinct({ competitionId: competitions.id, feeAmount: competitions.feeAmount })
@@ -77,6 +88,15 @@ const selectCompetitionsWithCloseWorkDue = async (now: Date, db: Database): Prom
             or(
               isNull(competitions.participantConfirmationAt),
               gt(competitions.participantConfirmationAt, now),
+            ),
+            isNull(competitions.frozenAt),
+            isNull(competitions.dateCheckRequiredAt),
+            not(
+              and(
+                isNotNull(competitions.eventStartAt),
+                lte(competitions.eventStartAt, now),
+                frozenAcrossRegistrationClose(),
+              )!,
             ),
             teamIsBelowMinimum(),
           ),
@@ -98,6 +118,10 @@ type CompetitionAtClose = {
   deletedAt: Date | null;
   participationConfirmedAt: Date | null;
   participantConfirmationAt: Date | null;
+  frozenAt: Date | null;
+  dateCheckRequiredAt: Date | null;
+  eventStartAt: Date | null;
+  frozenAcrossClose: boolean;
 };
 
 const loadCompetitionAtClose = async (
@@ -114,6 +138,10 @@ const loadCompetitionAtClose = async (
       deletedAt: competitions.deletedAt,
       participationConfirmedAt: competitions.participationConfirmedAt,
       participantConfirmationAt: competitions.participantConfirmationAt,
+      frozenAt: competitions.frozenAt,
+      dateCheckRequiredAt: competitions.dateCheckRequiredAt,
+      eventStartAt: competitions.eventStartAt,
+      frozenAcrossClose: sql<boolean>`${frozenAcrossRegistrationClose()}`,
     })
     .from(competitions)
     .where(eq(competitions.id, competitionId))
@@ -128,11 +156,23 @@ const registrationHasClosed = (competition: CompetitionAtClose, now: Date): bool
 
 // The organiser's confirmed entry count must not change once the organiser confirmed participation,
 // nor after the participant confirmation moment, which freezes the count as the captain's cancel does.
-// A competition that is cancelled, no longer published or deleted keeps its teams as they are.
+// A competition that is cancelled, no longer published or deleted keeps its teams as they are, and so
+// does one that is frozen or waiting for the date check. This decides only the team cancellation: the
+// unanswered invitations of a registered team are still closed after the registration close of a
+// frozen or waiting competition. The last condition only decides for a competition with no
+// participant confirmation moment, a shape from before migration 0055: a team that took part is not
+// cancelled after the event started on a competition whose freeze spanned its registration close.
 const acceptsTeamCancellationAtClose = (competition: CompetitionAtClose, now: Date): boolean =>
   isPublishedAndNotCancelledOrDeleted(competition) &&
   competition.participationConfirmedAt === null &&
-  !isParticipantCancellationClosedByConfirmation(competition.participantConfirmationAt, now);
+  !isParticipantCancellationClosedByConfirmation(competition.participantConfirmationAt, now) &&
+  competition.frozenAt === null &&
+  competition.dateCheckRequiredAt === null &&
+  !(
+    competition.frozenAcrossClose &&
+    competition.eventStartAt !== null &&
+    competition.eventStartAt.getTime() <= now.getTime()
+  );
 
 // Every unanswered invite, whatever its stored expiry: none of them can be accepted after the close.
 // The status condition makes this a compare-and-set, so a decline or a claim that commits first keeps its own result.
@@ -281,6 +321,8 @@ const selectTeamsDueForJoinReminder = async (
     .where(
       and(
         eq(teams.status, "submitted"),
+        isNull(competitions.frozenAt),
+        isNull(competitions.dateCheckRequiredAt),
         gt(competitions.registrationEndAt, now),
         lte(competitions.registrationEndAt, reminderWindowEnd),
         or(teamHasOpenInvitation(now), teamIsBelowMinimum()),
@@ -291,7 +333,8 @@ const selectTeamsDueForJoinReminder = async (
 // the column keeps microseconds and a Date keeps milliseconds, so a copied close might never match.
 // The compare-and-set also makes two runs at once remind once.
 // The team's registration, the competition's state and the close sit in this statement, so a competition
-// cancelled, a close moved or a team cancelled after the read above is judged as it stands at the write.
+// cancelled, frozen or waiting for the date check, a close moved or a team cancelled after the read
+// above is judged as it stands at the write.
 export const markJoinReminderForCurrentClose = async (
   teamIds: string[],
   now: Date,
@@ -310,6 +353,8 @@ export const markJoinReminderForCurrentClose = async (
         eq(competitions.status, "published"),
         isNull(competitions.cancelledAt),
         isNull(competitions.deletedAt),
+        isNull(competitions.frozenAt),
+        isNull(competitions.dateCheckRequiredAt),
         teamRegisteredBeforeReminderWindow(),
         sql`${teams.joinReminderCloseAt} is distinct from ${competitions.registrationEndAt}`,
         gt(competitions.registrationEndAt, now),

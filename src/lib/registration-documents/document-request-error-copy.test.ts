@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { resolveDocumentRequestErrorMessage } from "./document-request-error-copy";
 
 describe("resolveDocumentRequestErrorMessage", () => {
@@ -6,6 +7,12 @@ describe("resolveDocumentRequestErrorMessage", () => {
     const message = resolveDocumentRequestErrorMessage("document_request_not_found", "Fallback.");
 
     expect(message).toBe("Permintaan tidak ditemukan. Muat ulang halaman lalu coba lagi.");
+  });
+
+  it("returns the organizer's frozen sentence for competition_frozen", () => {
+    const message = resolveDocumentRequestErrorMessage("competition_frozen", "Fallback.");
+
+    expect(message).toBe(ORGANIZER_COMPETITION_FROZEN_MESSAGE);
   });
 
   it("returns the fallback for a code without copy", () => {

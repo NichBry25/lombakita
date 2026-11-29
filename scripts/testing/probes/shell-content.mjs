@@ -274,12 +274,7 @@ async function StreamedCompetitionDetail({
     mutate: () => {
       substituteOnce(
         DETAIL_PAGE,
-        'import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";',
-        'import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";',
-      );
-      substituteOnce(
-        DETAIL_PAGE,
-        "    robots: INDEXABLE_ROBOTS,",
+        "    robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,",
         '    robots: slug === "seed-open" ? INDEXABLE_ROBOTS : NON_INDEXABLE_ROBOTS,',
       );
     },

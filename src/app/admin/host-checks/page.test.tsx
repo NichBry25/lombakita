@@ -17,6 +17,9 @@ vi.mock("@/components/admin/host-check-queue", () => ({
 }));
 vi.mock("@/components/admin/host-trust-watch-list", () => ({ HostTrustWatchList: () => null }));
 vi.mock("@/components/admin/tick-queue", () => ({ TickQueue: () => <p>TickQueue stub</p> }));
+vi.mock("@/components/admin/report-queue", () => ({
+  ReportQueue: () => <p>ReportQueue stub</p>,
+}));
 
 type SearchParams = { tab?: string | string[] };
 
@@ -60,12 +63,13 @@ describe("the staff queue page", () => {
     }
   });
 
-  it("shows the Laporan empty state", async () => {
+  it("opens the Laporan tab with the report queue", async () => {
     await renderPage({ tab: "laporan" });
 
-    expect(screen.getByText("Belum ada laporan")).toBeTruthy();
-    expect(screen.getByText("Belum ada laporan kompetisi.")).toBeTruthy();
+    expect(isSelected("Laporan")).toBe("true");
+    expect(screen.getByText("ReportQueue stub")).toBeTruthy();
     expect(screen.queryByText("HostCheckQueue stub")).toBeNull();
     expect(screen.queryByText("TickQueue stub")).toBeNull();
+    expect(screen.queryByText("Belum ada laporan")).toBeNull();
   });
 });

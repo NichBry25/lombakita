@@ -66,6 +66,8 @@ const competition = (overrides: Partial<CompetitionRow> = {}): CompetitionRow =>
   cancellationCutoffDays: 1,
   publishedAt: new Date("2026-07-01T00:00:00.000Z"),
   deletedAt: null,
+  frozenAt: null,
+  dateCheckRequiredAt: null,
   createdAt: new Date("2026-06-01T00:00:00.000Z"),
   updatedAt: new Date("2026-07-01T00:00:00.000Z"),
   ...overrides,

@@ -14,6 +14,7 @@ vi.mock("@/components/ui/primitives", async (importActual) => {
   return { ...actual, useToast: () => ({ addToast: mockAddToast }) };
 });
 
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { ENTRANT_RESULT_MESSAGE, OWN_RESULT_MESSAGE } from "@/lib/errors/error-copy";
 import { ResultForm } from "./result-form";
 
@@ -57,6 +58,27 @@ describe("ResultForm refusal of the actor's own entry", () => {
     expect(mockAddToast).toHaveBeenCalledWith({ type: "error", message: OWN_RESULT_MESSAGE });
     expect(mockRefresh).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { action: "saving a draft", status: "draft" as const, button: "Simpan draf" },
+    { action: "publishing", status: "draft" as const, button: "Terbitkan" },
+    { action: "unpublishing", status: "published" as const, button: "Batalkan publikasi" },
+  ])(
+    "shows the frozen sentence when $action is refused with competition_frozen",
+    async (scenario) => {
+      vi.stubGlobal("fetch", refuseWith("competition_frozen"));
+      renderForm(scenario.status);
+
+      fireEvent.click(screen.getByRole("button", { name: scenario.button }));
+
+      await waitFor(() => expect(mockAddToast).toHaveBeenCalledTimes(1));
+      expect(mockAddToast).toHaveBeenCalledWith({
+        type: "error",
+        message: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+      });
+      expect(mockRefresh).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("ResultForm refusal of an actor who holds an entry in the competition", () => {

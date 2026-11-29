@@ -941,7 +941,8 @@ export const competitions = pgTable(
     // How many days a candidate has to send a bukti transfer before the payment lapses. The
     // resolved DEADLINE is snapshotted per payment (finance_payments.due_at) and is never
     // recomputed from this column, so shortening the window cannot move a deadline someone has
-    // already been given. See @/lib/finance/payment-window.
+    // already been given. The lift of a staff freeze moves a running payment's deadline later by
+    // the length of the freeze. See @/lib/finance/payment-window.
     paymentWindowDays: integer("payment_window_days")
       .notNull()
       .default(DEFAULT_PAYMENT_WINDOW_DAYS),
@@ -2109,8 +2110,9 @@ export const financePayments = pgTable(
     feeFlatAmount: bigint("fee_flat_amount", { mode: "number" }).notNull(),
     platformFeeAmount: bigint("platform_fee_amount", { mode: "number" }).notNull(),
     institutionNetAmount: bigint("institution_net_amount", { mode: "number" }).notNull(),
-    // THE DEADLINE THIS PAYMENT WAS GIVEN, snapshotted at creation from the competition's window
-    // and never recomputed. Editing the window does not reach back, which is the entire reason
+    // THE DEADLINE THIS PAYMENT WAS GIVEN, snapshotted at creation from the competition's window.
+    // Its one later write is the lift of a freeze, which moves a running deadline later by the
+    // freeze length. Editing the window does not reach back, which is the entire reason
     // this is a column rather than a join. Required on the manual lane (CHECK below) and null on
     // the gateway lane, where the provider owns expiry.
     dueAt: timestamp("due_at", { mode: "date", withTimezone: true }),

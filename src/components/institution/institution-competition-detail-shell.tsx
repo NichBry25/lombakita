@@ -6,6 +6,7 @@ import {
   Button,
   ButtonLink,
   EmptyState,
+  Feedback,
   Icon,
   IconButtonLink,
   PageHeader,
@@ -23,7 +24,7 @@ import {
 } from "@/lib/competitions/status-labels";
 import { resolveResultAnnouncement } from "@/lib/competitions/competition-phase";
 import { useWithdrawalAvailability } from "@/components/competitions/use-withdrawal-availability";
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 import { capitalizeFirst } from "@/lib/text/capitalize";
 import {
@@ -39,6 +40,13 @@ import {
   getCompetitionParticipationStateLabel,
   type CompetitionParticipationState,
 } from "@/lib/competitions/competition-participation";
+import {
+  DATE_CHECK_BANNER_BODY,
+  DATE_CHECK_BANNER_TITLE,
+  ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+  ORGANIZER_FREEZE_BANNER_BODY,
+  ORGANIZER_FREEZE_BANNER_TITLE,
+} from "@/lib/competitions/competition-freeze-copy";
 
 type CompetitionStatus = "draft" | "published";
 type CompetitionMode = "individual" | "team" | "both";
@@ -63,6 +71,8 @@ type Competition = {
   cancelledAt: string | null;
   cancellationReason: string | null;
   publishedAt: string | null;
+  frozenAt: string | null;
+  dateCheckRequiredAt: string | null;
 };
 
 type ParticipationSummary = {
@@ -73,6 +83,12 @@ type ParticipationSummary = {
   state: CompetitionParticipationState;
   canCancel: boolean;
   canConfirmProceed: boolean;
+};
+
+export type OrganizerFreezeNoticeView = {
+  decisionDueAt: string;
+  guidelineText: string | null;
+  staffNote: string | null;
 };
 
 type PublishValidationFailure = {
@@ -88,7 +104,7 @@ const formatFailures = (failures: PublishValidationFailure[] | undefined): strin
     .join("; ");
 };
 
-type RefusalAction = "load" | "unpublish" | "decision" | "delete";
+type RefusalAction = "load" | "unpublish" | "decision" | "delete" | "showAgain";
 
 const INVALID_PAYLOAD_MESSAGE =
   "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.";
@@ -104,6 +120,7 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
     competition_invalid_transition:
       "Status kompetisi sudah berubah. Muat ulang halaman lalu coba lagi.",
     competition_already_cancelled: "Kompetisi ini sudah dibatalkan.",
+    competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
     competition_unpublish_blocked_after_participation_confirmation:
       "Kompetisi tidak dapat ditarik setelah tanggal konfirmasi peserta.",
     competition_unpublish_blocked_payment_in_flight:
@@ -117,6 +134,7 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
     competition_not_found: "Kompetisi tidak ditemukan.",
     forbidden: "Hanya pemilik institusi yang dapat memutuskan kelanjutan kompetisi.",
     competition_already_cancelled: "Kompetisi ini sudah dibatalkan.",
+    competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
     competition_invalid_payload: INVALID_PAYLOAD_MESSAGE,
     competition_participation_decision_unavailable:
       "Keputusan kelanjutan belum tersedia atau sudah diambil. Muat ulang halaman lalu coba lagi.",
@@ -128,6 +146,12 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
     forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
     competition_delete_not_allowed: "Hanya kompetisi berstatus draf yang dapat dihapus.",
   },
+  showAgain: {
+    competition_dates_still_passed:
+      "Batas pendaftaran masih terlewat. Majukan dulu batas pendaftaran.",
+    competition_not_waiting_for_date_check:
+      "Kompetisi ini tidak sedang menunggu untuk ditampilkan lagi.",
+  },
 };
 
 const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
@@ -135,6 +159,7 @@ const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
   unpublish: "Kompetisi gagal ditarik. Coba lagi atau hubungi dukungan Lombakita.",
   decision: "Keputusan gagal disimpan. Coba lagi.",
   delete: "Draf gagal dihapus. Coba lagi.",
+  showAgain: "Kompetisi gagal ditampilkan lagi. Coba lagi.",
 };
 
 const extractError = async (
@@ -175,6 +200,7 @@ export const InstitutionCompetitionDetailShell = ({
   expectedUserId,
   initialPublishReadiness,
   canDecideParticipation,
+  freezeNotice,
 }: {
   institutionSlug: string;
   competitionId: string;
@@ -182,6 +208,8 @@ export const InstitutionCompetitionDetailShell = ({
   expectedUserId: string;
   initialPublishReadiness: CompetitionPublishReadiness;
   canDecideParticipation: boolean;
+  // Read on the server for the owner and staff only, so the staff note never rides the competition read.
+  freezeNotice: OrganizerFreezeNoticeView | null;
 }) => {
   const { openModal } = useModal();
   const { addToast } = useToast();
@@ -204,6 +232,7 @@ export const InstitutionCompetitionDetailShell = ({
   // that button spins while the rest stay locked.
   const [pendingAction, setPendingAction] = useState<ActionKind | null>(null);
   const isSubmitting = pendingAction !== null;
+  const [isShowingAgain, setIsShowingAgain] = useState(false);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -291,6 +320,28 @@ export const InstitutionCompetitionDetailShell = ({
     const outcome = await requestAction(action);
     setPendingAction(null);
     if (!outcome.ok) addToast({ type: "error", message: outcome.message });
+  };
+
+  const requestShowAgain = async () => {
+    setIsShowingAgain(true);
+    try {
+      const url = `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionId)}/show-again`;
+      const response = await sessionFetch(expectedUserId, url, { method: "POST" });
+      if (!response.ok) {
+        const { code } = await extractError(response);
+        addToast({
+          type: "error",
+          message: errorMessageFor(code, REFUSAL_COPY.showAgain, REFUSAL_FALLBACK.showAgain),
+        });
+        return;
+      }
+      addToast({ type: "success", message: "Kompetisi tampil lagi di daftar." });
+      void load();
+    } catch {
+      addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
+    } finally {
+      setIsShowingAgain(false);
+    }
   };
 
   const requestParticipationDecision = async (
@@ -426,6 +477,9 @@ export const InstitutionCompetitionDetailShell = ({
   const isDraft = competition.status === "draft";
   const isPublished = competition.status === "published";
   const isCancelled = competition.cancelledAt !== null;
+  const isFrozen = Boolean(competition.frozenAt);
+  const isWaitingForDateCheck =
+    isPublished && !isCancelled && !isFrozen && Boolean(competition.dateCheckRequiredAt);
   // Whether the server is known to refuse. An answer the shell could not REFRESH is not an answer,
   // so an unknown readiness neither disables the control nor prints a reason against it.
   const publishIsBlockedByServer = readinessIsKnown && !publishReadiness.canPublish;
@@ -470,6 +524,36 @@ export const InstitutionCompetitionDetailShell = ({
           </span>
         }
       />
+
+      {isFrozen ? (
+        <Feedback tone="warning" lead={ORGANIZER_FREEZE_BANNER_TITLE}>
+          <p>
+            {ORGANIZER_FREEZE_BANNER_BODY}
+            {freezeNotice ? (
+              <>
+                {" Staf memutuskan paling lambat "}
+                <LocalDate value={freezeNotice.decisionDueAt} format="longDate" />
+                {"."}
+              </>
+            ) : null}
+          </p>
+          {freezeNotice?.guidelineText ? <p>{`Pedoman: ${freezeNotice.guidelineText}`}</p> : null}
+          {freezeNotice?.staffNote ? <p>{`Catatan staf: ${freezeNotice.staffNote}`}</p> : null}
+        </Feedback>
+      ) : null}
+
+      {isWaitingForDateCheck ? (
+        <>
+          <Feedback tone="warning" lead={DATE_CHECK_BANNER_TITLE}>
+            <p>{DATE_CHECK_BANNER_BODY}</p>
+          </Feedback>
+          <div className="record-actions">
+            <Button type="button" loading={isShowingAgain} onClick={() => void requestShowAgain()}>
+              Tampilkan lagi
+            </Button>
+          </div>
+        </>
+      ) : null}
 
       {isPublished && !isCancelled ? (
         <section className="content-section">
@@ -638,18 +722,31 @@ export const InstitutionCompetitionDetailShell = ({
               {participation.canConfirmProceed ? (
                 <Button
                   variant="primary"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isFrozen}
+                  aria-describedby={isFrozen ? "participation-frozen-reason" : undefined}
                   onClick={confirmProceedDespiteMinimum}
                 >
                   Tetap jalankan
                 </Button>
               ) : null}
               {participation.canCancel ? (
-                <Button variant="outline" disabled={isSubmitting} onClick={confirmCancelForMinimum}>
+                <Button
+                  variant="outline"
+                  disabled={isSubmitting || isFrozen}
+                  aria-describedby={isFrozen ? "participation-frozen-reason" : undefined}
+                  onClick={confirmCancelForMinimum}
+                >
                   Batalkan
                 </Button>
               ) : null}
             </div>
+          ) : null}
+          {isFrozen &&
+          canDecideParticipation &&
+          (participation.canCancel || participation.canConfirmProceed) ? (
+            <p className="form-field-aside" id="participation-frozen-reason">
+              {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
+            </p>
           ) : null}
           {!canDecideParticipation && participation.state === "decision_due" ? (
             <p className="form-help">
@@ -725,15 +822,19 @@ export const InstitutionCompetitionDetailShell = ({
               <Button
                 variant="outline"
                 onClick={confirmWithdrawPublication}
-                disabled={isSubmitting || !canWithdraw}
-                aria-describedby={canWithdraw ? undefined : "unpublish-blocked-reason"}
+                disabled={isSubmitting || !canWithdraw || isFrozen}
+                aria-describedby={canWithdraw && !isFrozen ? undefined : "unpublish-blocked-reason"}
               >
                 Tarik
               </Button>
             </div>
             {/* A disabled action has to say why it is disabled, and what to do instead. The server
                 refuses this call on the same condition, so the two never disagree. */}
-            {canWithdraw ? null : (
+            {isFrozen ? (
+              <p className="form-field-aside" id="unpublish-blocked-reason">
+                {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
+              </p>
+            ) : canWithdraw ? null : (
               <p className="form-field-aside" id="unpublish-blocked-reason">
                 {participation?.participantConfirmationAt &&
                 new Date() >= new Date(participation.participantConfirmationAt)

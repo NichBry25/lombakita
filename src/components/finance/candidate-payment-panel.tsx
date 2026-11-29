@@ -6,6 +6,10 @@ import { Button, Feedback, FormLabel, Icon, Panel } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { AssentNotice } from "@/components/legal/assent-notice";
+import {
+  COMPETITION_FREEZE_REFUSAL_COPY,
+  PAYMENT_PAUSED_FOR_REVIEW_MESSAGE,
+} from "@/lib/competitions/competition-freeze-copy";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import {
@@ -48,6 +52,7 @@ const PAYMENT_PROOF_ERROR_COPY: SurfaceCopy = {
     "Pembayaran ini sudah memiliki bukti transfer. Muat ulang halaman untuk mengirim ulang.",
   manual_proof_not_found: "Belum ada bukti transfer untuk dikirim ulang.",
   manual_proof_upload_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
+  competition_frozen: COMPETITION_FREEZE_REFUSAL_COPY.competition_frozen,
 };
 
 const PAYMENT_PROOF_UPLOAD_URL_ERROR_COPY: SurfaceCopy = {
@@ -74,6 +79,7 @@ export type CandidatePaymentPanelProps = {
     grossAmount: number;
     dueAt: string | null;
     deadlineSuspended: boolean;
+    competitionUnderReview: boolean;
     status: PaymentDerivedStatus;
     registrationStatus: CompetitionRegistrationStatus;
     registrationCancellationReason: string | null;
@@ -251,10 +257,21 @@ export function CandidatePaymentPanel({
   //
   // `settled` comes from the LEDGER, not from the proof. The proof can read `verified` for a moment
   // before the event folds, and a deadline is about the money rather than about the evidence.
-  const deadline = describePaymentDeadline(payment.dueAt, {
-    suspended: payment.deadlineSuspended,
-    settled: payment.status === "succeeded" || payment.status === "refunded",
-  });
+  const settled = payment.status === "succeeded" || payment.status === "refunded";
+  // While staff review the competition the expiry is held and the lift moves the deadline, so the
+  // panel shows no date the payer could race.
+  const deadline: PaymentDeadlineState =
+    payment.competitionUnderReview && !settled
+      ? { kind: "none" }
+      : describePaymentDeadline(payment.dueAt, {
+          suspended: payment.deadlineSuspended,
+          settled,
+        });
+
+  // A payer whose money is settled or whose proof is with the organiser has nothing left to send,
+  // so the hold on transfers is not shown to them.
+  const proofPendingReview = payment.proof?.status === "pending_review";
+  const showsTransferHold = !settled && !proofPendingReview;
 
   return (
     <section className="content-section" aria-labelledby={headingId}>
@@ -293,11 +310,17 @@ export function CandidatePaymentPanel({
         <PaymentDeadline deadline={deadline} />
       </dl>
 
-      <PaymentInstructions
-        instructions={payment.instructions}
-        canResubmitProof={payment.canResubmitProof}
-        id={instructionsId}
-      />
+      {payment.competitionUnderReview ? (
+        showsTransferHold ? (
+          <Feedback tone="warning">{PAYMENT_PAUSED_FOR_REVIEW_MESSAGE}</Feedback>
+        ) : null
+      ) : (
+        <PaymentInstructions
+          instructions={payment.instructions}
+          canResubmitProof={payment.canResubmitProof}
+          id={instructionsId}
+        />
+      )}
 
       <PaymentStateNotice payment={payment} />
 
@@ -619,6 +642,10 @@ function PaymentStateNotice({ payment }: { payment: CandidatePaymentPanelProps["
   }
 
   if (payment.proof.status === "rejected") {
+    // While staff review the competition the panel's frozen sentence replaces the rejection
+    // guidance, which points at a deadline and an upload the panel no longer shows.
+    if (payment.competitionUnderReview) return null;
+
     // BOTH BRANCHES NAME THE DEADLINE, and the barred one needs it more.
     //
     // A rejection resumes the clock, because only `pending_review` suspends it. A candidate here is

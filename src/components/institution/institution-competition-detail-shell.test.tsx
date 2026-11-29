@@ -17,10 +17,22 @@
 // `readinessIsKnown` would leave the control disabled with the reason still on screen.
 
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
-import { InstitutionCompetitionDetailShell } from "./institution-competition-detail-shell";
+import {
+  DATE_CHECK_BANNER_BODY,
+  DATE_CHECK_BANNER_TITLE,
+  ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+  ORGANIZER_FREEZE_BANNER_BODY,
+  ORGANIZER_FREEZE_BANNER_TITLE,
+} from "@/lib/competitions/competition-freeze-copy";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { SESSION_MISMATCH_MESSAGE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+import {
+  InstitutionCompetitionDetailShell,
+  type OrganizerFreezeNoticeView,
+} from "./institution-competition-detail-shell";
 
 // PageTransitionProvider reads the pathname; the shell reads the router for its post-delete refresh.
 vi.mock("next/navigation", () => ({
@@ -53,6 +65,8 @@ const COMPETITION = {
   cancelledAt: null,
   cancellationReason: null,
   publishedAt: null,
+  frozenAt: null,
+  dateCheckRequiredAt: null,
 };
 
 const PARTICIPATION = {
@@ -114,7 +128,10 @@ const stubFetchSequence = (responses: Array<() => Response>) => {
   return calls;
 };
 
-const mount = (institutionSlug = "institusi-contoh") =>
+const mount = (
+  institutionSlug = "institusi-contoh",
+  freezeNotice: OrganizerFreezeNoticeView | null = null,
+) =>
   render(
     <UIPrimitivesProvider>
       <PageTransitionProvider>
@@ -124,6 +141,7 @@ const mount = (institutionSlug = "institusi-contoh") =>
           expectedUserId="org_1"
           initialPublishReadiness={BLOCKED}
           canDecideParticipation
+          freezeNotice={freezeNotice}
         />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
@@ -461,5 +479,260 @@ describe("InstitutionCompetitionDetailShell withdrawal", () => {
       "GET /api/v1/competitions/comp_1",
       "POST /api/v1/institutions/institusi-contoh/competitions/comp_1/unpublish",
     ]);
+  });
+});
+
+describe("InstitutionCompetitionDetailShell freeze", () => {
+  const GUIDELINE_TEXT =
+    "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman kompetisi.";
+  const STAFF_NOTE = "Diminta transfer di luar rekening yang tertulis.";
+  const DECISION_DUE_AT = "2027-01-12T03:00:00.000Z";
+  const NOTICE: OrganizerFreezeNoticeView = {
+    decisionDueAt: DECISION_DUE_AT,
+    guidelineText: GUIDELINE_TEXT,
+    staffNote: STAFF_NOTE,
+  };
+  const FROZEN_PUBLISHED = { ...PUBLISHED_COMPETITION, frozenAt: "2027-01-05T03:00:00.000Z" };
+  const WAITING = { ...PUBLISHED_COMPETITION, dateCheckRequiredAt: DECISION_DUE_AT };
+  const WITHDRAWABLE = {
+    ...PUBLISHED_COMPETITION,
+    participantConfirmationAt: new Date(now() + 5 * DAY).toISOString(),
+    eventStartAt: new Date(now() + 10 * DAY).toISOString(),
+    eventEndAt: new Date(now() + 11 * DAY).toISOString(),
+  };
+  const NOT_DECIDING = { ...PARTICIPATION, canCancel: false, canConfirmProceed: false };
+  const GET_COMPETITION = "/api/v1/competitions/comp_1";
+  const SHOW_AGAIN_URL = "/api/v1/institutions/institusi-contoh/competitions/comp_1/show-again";
+
+  const refusedWith = (status: number, code: string) =>
+    ({ ok: false, status, json: async () => ({ error: { code } }) }) as unknown as Response;
+
+  const loadWithParticipation = (competition: unknown, participation: unknown) =>
+    okJson({
+      competition,
+      hasActiveRegistrations: true,
+      participation,
+      publishReadiness: BLOCKED,
+    });
+
+  type RecordedCall = { method: string; url: string; expectedUserId: string | null };
+
+  const stubFetchRecording = (responses: Array<() => Response | Promise<Response>>) => {
+    const queue = [...responses];
+    const calls: RecordedCall[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({
+          method: init?.method ?? "GET",
+          url: String(input),
+          expectedUserId: new Headers(init?.headers).get(SESSION_USER_HEADER),
+        });
+        const next = queue.shift();
+        if (!next) throw new Error(`unexpected request: ${calls[calls.length - 1]?.url}`);
+        return next();
+      }),
+    );
+    return calls;
+  };
+
+  const banner = (title: string): HTMLElement => {
+    const element = screen.getByText(title).closest('[data-tone="warning"]');
+    if (!(element instanceof HTMLElement)) throw new Error(`no warning banner holds ${title}`);
+    return element;
+  };
+
+  const paragraphStartingWith = (container: HTMLElement, start: string): HTMLElement => {
+    const paragraph = Array.from(container.querySelectorAll("p")).find((candidate) =>
+      candidate.textContent?.startsWith(start),
+    );
+    if (!paragraph) throw new Error(`no paragraph starts with ${start}`);
+    return paragraph;
+  };
+
+  const toastTypeOf = (text: string): string | null | undefined =>
+    screen.getByText(text).closest("[data-toast-type]")?.getAttribute("data-toast-type");
+
+  it("shows the frozen banner with the decision date, the guideline and the staff note", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED, FROZEN_PUBLISHED)]);
+
+    mount("institusi-contoh", NOTICE);
+
+    await screen.findByText(ORGANIZER_FREEZE_BANNER_TITLE);
+    const frozenBanner = banner(ORGANIZER_FREEZE_BANNER_TITLE);
+    const dated = paragraphStartingWith(frozenBanner, ORGANIZER_FREEZE_BANNER_BODY);
+    expect(
+      dated.textContent?.startsWith(
+        `${ORGANIZER_FREEZE_BANNER_BODY} Staf memutuskan paling lambat `,
+      ),
+    ).toBe(true);
+    expect(dated.textContent?.endsWith(".")).toBe(true);
+    expect(dated.querySelector("time")?.getAttribute("datetime")).toBe(DECISION_DUE_AT);
+    expect(within(frozenBanner).getByText(`Pedoman: ${GUIDELINE_TEXT}`)).toBeTruthy();
+    expect(within(frozenBanner).getByText(`Catatan staf: ${STAFF_NOTE}`)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tampilkan lagi" })).toBeNull();
+  });
+
+  it("shows the frozen banner without a date when the page read no notice", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED, FROZEN_PUBLISHED)]);
+
+    mount("institusi-contoh", null);
+
+    await screen.findByText(ORGANIZER_FREEZE_BANNER_TITLE);
+    const frozenBanner = banner(ORGANIZER_FREEZE_BANNER_TITLE);
+    expect(paragraphStartingWith(frozenBanner, ORGANIZER_FREEZE_BANNER_BODY).textContent).toBe(
+      ORGANIZER_FREEZE_BANNER_BODY,
+    );
+    expect(frozenBanner.querySelector("time")).toBeNull();
+    expect(screen.queryByText(/^Pedoman: /)).toBeNull();
+    expect(screen.queryByText(/^Catatan staf: /)).toBeNull();
+  });
+
+  it("holds Tarik and the participation decision while frozen and says why", async () => {
+    const calls = stubFetchSequence([() => loadOk(BLOCKED, FROZEN_PUBLISHED)]);
+
+    mount("institusi-contoh", NOTICE);
+
+    const withdraw = (await screen.findByRole("button", { name: "Tarik" })) as HTMLButtonElement;
+    const decide = cancelButton() as HTMLButtonElement;
+    expect(withdraw.disabled).toBe(true);
+    expect(withdraw.getAttribute("aria-describedby")).toBe("unpublish-blocked-reason");
+    expect(document.getElementById("unpublish-blocked-reason")?.textContent).toBe(
+      ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+    );
+    expect(decide.disabled).toBe(true);
+    expect(decide.getAttribute("aria-describedby")).toBe("participation-frozen-reason");
+    expect(document.getElementById("participation-frozen-reason")?.textContent).toBe(
+      ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+    );
+
+    fireEvent.click(withdraw);
+    fireEvent.click(decide);
+
+    expect(calls).toEqual(["GET /api/v1/competitions/comp_1"]);
+  });
+
+  it("names a refusal of Tarik because the competition is frozen", async () => {
+    stubFetchSequence([
+      () => loadWithParticipation(WITHDRAWABLE, NOT_DECIDING),
+      () => refusedWith(409, "competition_frozen"),
+    ]);
+
+    mount("institusi-contoh", null);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Tarik" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tarik" }));
+
+    expect(await within(dialog).findByText(ORGANIZER_COMPETITION_FROZEN_MESSAGE)).toBeTruthy();
+    expect(
+      screen.queryByText("Kompetisi ditarik ke draft dan semua pendaftaran dibatalkan."),
+    ).toBeNull();
+  });
+
+  it("names a refusal of the participation decision because the competition is frozen", async () => {
+    stubFetchSequence([
+      () => loadOk(BLOCKED, PUBLISHED_COMPETITION),
+      () => refusedWith(409, "competition_frozen"),
+    ]);
+
+    mount("institusi-contoh", null);
+
+    await screen.findByRole("button", { name: "Batalkan" });
+    await decideToCancel();
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByText(ORGANIZER_COMPETITION_FROZEN_MESSAGE)).toBeTruthy();
+    expect(screen.queryByText("Kompetisi dibatalkan.")).toBeNull();
+  });
+
+  it("offers Tampilkan lagi on a competition waiting for the date check", async () => {
+    const calls = stubFetchRecording([
+      () => loadOk(BLOCKED, WAITING),
+      () => okJson({ competitionId: "comp_1" }),
+      () => loadOk(BLOCKED, WAITING),
+    ]);
+
+    mount("institusi-contoh", null);
+
+    await screen.findByText(DATE_CHECK_BANNER_TITLE);
+    const waitingBanner = banner(DATE_CHECK_BANNER_TITLE);
+    expect(within(waitingBanner).getByText(DATE_CHECK_BANNER_BODY)).toBeTruthy();
+    expect(screen.queryByText(ORGANIZER_FREEZE_BANNER_TITLE)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan lagi" }));
+
+    expect(await screen.findByText("Kompetisi tampil lagi di daftar.")).toBeTruthy();
+    await waitFor(() => expect(calls).toHaveLength(3));
+    expect(calls).toEqual([
+      { method: "GET", url: GET_COMPETITION, expectedUserId: null },
+      { method: "POST", url: SHOW_AGAIN_URL, expectedUserId: "org_1" },
+      { method: "GET", url: GET_COMPETITION, expectedUserId: null },
+    ]);
+  });
+
+  it("names each refusal of Tampilkan lagi", async () => {
+    const rows: Array<{ answer: () => Response; message: string }> = [
+      {
+        answer: () => refusedWith(422, "competition_dates_still_passed"),
+        message: "Batas pendaftaran masih terlewat. Majukan dulu batas pendaftaran.",
+      },
+      {
+        answer: () => refusedWith(409, "competition_not_waiting_for_date_check"),
+        message: "Kompetisi ini tidak sedang menunggu untuk ditampilkan lagi.",
+      },
+      {
+        answer: () => refusedWith(409, "session_user_mismatch"),
+        message: SESSION_MISMATCH_MESSAGE,
+      },
+      {
+        answer: () => refusedWith(500, "unexpected_code"),
+        message: "Kompetisi gagal ditampilkan lagi. Coba lagi.",
+      },
+      {
+        answer: () => {
+          throw new TypeError("network down");
+        },
+        message: NETWORK_ERROR_MESSAGE,
+      },
+    ];
+
+    for (const { answer, message } of rows) {
+      cleanup();
+      const calls = stubFetchRecording([() => loadOk(BLOCKED, WAITING), answer]);
+      mount("institusi-contoh", null);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Tampilkan lagi" }));
+
+      expect(await screen.findByText(message)).toBeTruthy();
+      expect(toastTypeOf(message)).toBe("error");
+      expect(calls.map((call) => call.method)).toEqual(["GET", "POST"]);
+      expect(screen.getByRole("button", { name: "Tampilkan lagi" })).toBeTruthy();
+    }
+  });
+
+  it("shows Tampilkan lagi as waiting until the server answers", async () => {
+    stubFetchRecording([() => loadOk(BLOCKED, WAITING), () => new Promise<Response>(() => {})]);
+
+    mount("institusi-contoh", null);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Tampilkan lagi" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Tampilkan lagi" }).getAttribute("aria-busy")).toBe(
+        "true",
+      );
+    });
+  });
+
+  it("shows neither banner on a live published competition", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED, PUBLISHED_COMPETITION)]);
+
+    mount("institusi-contoh", null);
+
+    await screen.findByText("Kompetisi sudah terbit");
+    expect(screen.queryByText(ORGANIZER_FREEZE_BANNER_TITLE)).toBeNull();
+    expect(screen.queryByText(DATE_CHECK_BANNER_TITLE)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tampilkan lagi" })).toBeNull();
   });
 });

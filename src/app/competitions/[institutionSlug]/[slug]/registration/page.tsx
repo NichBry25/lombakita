@@ -10,6 +10,11 @@ import { getTeamForCompetitionAndCandidate } from "@/server/teams/team-service";
 import { hasFormingTeamSentPaymentProof } from "@/server/teams/team-registration-service";
 import { resolveCancelAffordanceState } from "@/server/finance/cancel-affordance";
 import { resolveChargingReadinessBySlug } from "@/server/finance/charging-readiness";
+import {
+  COMPETITION_UNDER_REVIEW_BODY,
+  COMPETITION_UNDER_REVIEW_TITLE,
+  REGISTRATION_PAUSED_NOTE,
+} from "@/lib/competitions/competition-freeze-copy";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { IndividualRegistrationSection } from "./individual-section";
 import { CompetitionTeamSection } from "./team-section";
@@ -125,13 +130,19 @@ export default async function CompetitionRegistrationPage({
         backName={competition.title}
       />
 
-      {!registrationOpen && (
+      {competition.underReview ? (
+        <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
+          {COMPETITION_UNDER_REVIEW_BODY}
+        </Feedback>
+      ) : competition.registrationPaused ? (
+        <Feedback tone="info">{REGISTRATION_PAUSED_NOTE}</Feedback>
+      ) : !registrationOpen ? (
         <Feedback tone="info">
           {competition.ctaState === "not_yet_open"
             ? "Pendaftaran belum dibuka."
             : "Pendaftaran sudah ditutup."}
         </Feedback>
-      )}
+      ) : null}
 
       {paidRegistrationUnavailable && (
         <div role="alert" className="feedback" data-tone="warning">

@@ -1,7 +1,8 @@
 import { HostCheckQueue } from "@/components/admin/host-check-queue";
 import { HostTrustWatchList } from "@/components/admin/host-trust-watch-list";
+import { ReportQueue } from "@/components/admin/report-queue";
 import { TickQueue } from "@/components/admin/tick-queue";
-import { EmptyState, PageHeader, Tabs } from "@/components/ui";
+import { PageHeader, Tabs } from "@/components/ui";
 import { requireRolePage } from "@/server/auth/page-guard";
 
 const QUEUE_TITLE = "Antrean pemeriksaan";
@@ -41,14 +42,7 @@ export default async function AdminHostChecksPage(props: {
     {
       id: "laporan",
       label: "Laporan",
-      panel: (
-        <EmptyState
-          kind="nothing-yet"
-          title="Belum ada laporan"
-          description="Belum ada laporan kompetisi."
-          size="standard"
-        />
-      ),
+      panel: <ReportQueue />,
     },
   ];
 

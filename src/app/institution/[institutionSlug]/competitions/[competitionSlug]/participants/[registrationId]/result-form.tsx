@@ -7,6 +7,7 @@ import type { ResultErrorCode } from "@/server/participants/result-service";
 import { useToast } from "@/components/ui/primitives";
 import { Button, FormInput, FormLabelText, FormTextarea } from "@/components/ui";
 import { ENTRANT_RESULT_MESSAGE, OWN_RESULT_MESSAGE } from "@/lib/errors/error-copy";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 
 const RESULT_ERROR_MESSAGES: Partial<Record<ResultErrorCode, string>> = {
   result_registration_not_found: "Pendaftaran tidak ditemukan.",
@@ -16,6 +17,7 @@ const RESULT_ERROR_MESSAGES: Partial<Record<ResultErrorCode, string>> = {
   result_label_required: "Simpan label hasil sebagai draf sebelum menerbitkan.",
   result_own_place: OWN_RESULT_MESSAGE,
   result_actor_is_entrant: ENTRANT_RESULT_MESSAGE,
+  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
 };
 
 async function readResultErrorMessage(res: Response, fallback: string): Promise<string> {
