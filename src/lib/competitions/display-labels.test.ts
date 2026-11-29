@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getCompetitionCategoryLabel } from "./categories";
+import { getCompetitionTopicLabel } from "./topics";
 import { getCompetitionFieldLabel } from "./fields";
 import { getCompetitionModeLabel } from "./modes";
 import {
@@ -12,13 +12,13 @@ import {
 describe("competition display labels", () => {
   it("localizes the raw values shown in the competition summary", () => {
     expect(getCompetitionModeLabel("individual")).toBe("Individu");
-    expect(getCompetitionCategoryLabel("other")).toBe("Lainnya");
+    expect(getCompetitionTopicLabel("other")).toBe("Lainnya");
     expect(getCompetitionFieldLabel("registrationStartAt")).toBe("Pendaftaran mulai");
   });
 
   it("formats unknown legacy values without exposing raw tokens", () => {
     expect(getCompetitionModeLabel("hybrid_mode")).toBe("Hybrid mode");
-    expect(getCompetitionCategoryLabel("digitalProduct")).toBe("Digital product");
+    expect(getCompetitionTopicLabel("digitalProduct")).toBe("Digital product");
     expect(getCompetitionFieldLabel("review_notes")).toBe("Review notes");
   });
 
@@ -31,31 +31,31 @@ describe("competition display labels", () => {
   });
 });
 
-// MANUAL-D50: the eight category names that were still in English before this work. Five arrived in
+// MANUAL-D50: the eight topic names that were still in English before this work. Five arrived in
 // the fix pass; the three above them came with the first commit.
-describe("competition category labels supplied by MANUAL-D50", () => {
-  it("names every category that was still in English", () => {
-    expect(getCompetitionCategoryLabel("business")).toBe("Bisnis");
-    expect(getCompetitionCategoryLabel("engineering")).toBe("Teknik");
-    expect(getCompetitionCategoryLabel("finance")).toBe("Keuangan");
-    expect(getCompetitionCategoryLabel("law")).toBe("Hukum");
-    expect(getCompetitionCategoryLabel("marketing")).toBe("Pemasaran");
-    expect(getCompetitionCategoryLabel("digital_art")).toBe("Seni digital");
-    expect(getCompetitionCategoryLabel("infographics")).toBe("Infografis");
-    expect(getCompetitionCategoryLabel("performing_arts")).toBe("Seni pertunjukan");
+describe("competition topic labels supplied by MANUAL-D50", () => {
+  it("names every topic that was still in English", () => {
+    expect(getCompetitionTopicLabel("business")).toBe("Bisnis");
+    expect(getCompetitionTopicLabel("engineering")).toBe("Teknik");
+    expect(getCompetitionTopicLabel("finance")).toBe("Keuangan");
+    expect(getCompetitionTopicLabel("law")).toBe("Hukum");
+    expect(getCompetitionTopicLabel("marketing")).toBe("Pemasaran");
+    expect(getCompetitionTopicLabel("digital_art")).toBe("Seni digital");
+    expect(getCompetitionTopicLabel("infographics")).toBe("Infografis");
+    expect(getCompetitionTopicLabel("performing_arts")).toBe("Seni pertunjukan");
   });
 
   it("leaves a name that is already correct in both languages alone", () => {
-    expect(getCompetitionCategoryLabel("hackathon")).toBe("Hackathon");
+    expect(getCompetitionTopicLabel("hackathon")).toBe("Hackathon");
   });
 
   it("keeps the loan words an Indonesian reader already uses", () => {
     // Reported and deliberately unchanged: these read the same to an Indonesian organizer, and the
     // existing localizations beside them ("UI/UX & desain", "Olahraga & e-sports") show the map
     // mixes the two languages on purpose rather than by omission.
-    expect(getCompetitionCategoryLabel("design")).toBe("UI/UX & desain");
-    expect(getCompetitionCategoryLabel("data_science")).toBe("Data science & AI");
-    expect(getCompetitionCategoryLabel("esports")).toBe("Olahraga & e-sports");
+    expect(getCompetitionTopicLabel("design")).toBe("UI/UX & desain");
+    expect(getCompetitionTopicLabel("data_science")).toBe("Data science & AI");
+    expect(getCompetitionTopicLabel("esports")).toBe("Olahraga & e-sports");
   });
 });
 

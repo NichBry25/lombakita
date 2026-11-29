@@ -423,7 +423,7 @@ const createPublishableDraft = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
     },

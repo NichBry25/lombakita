@@ -170,7 +170,6 @@ const insertCompetition = async (
     slug: `fee-filter-comp-${uniqueSuffix()}`,
     title: seed.title,
     description: "Deskripsi kompetisi untuk pengujian.",
-    category: "hackathon",
     mode: "individual",
     status: seed.status,
     publishedAt: new Date(now),

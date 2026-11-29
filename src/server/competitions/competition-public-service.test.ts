@@ -76,7 +76,7 @@ const makeRow = (overrides: Partial<RawListingRow> = {}): RawListingRow => ({
   slug: "lomba-x",
   title: "Lomba X",
   description: "Deskripsi",
-  category: "hackathon",
+  primaryTopic: "hackathon",
   mode: "individual",
   location: null,
   minTeamSize: null,
@@ -338,7 +338,7 @@ describe("resolveUseSearch — Meili routing (spec §6)", () => {
   });
 
   it("does not use search when q is absent", () => {
-    expect(resolveUseSearch({ category: "hackathon" }, true)).toBe(false);
+    expect(resolveUseSearch({ topics: ["hackathon"] }, true)).toBe(false);
   });
 
   it("treats empty-string status/teamSize as absent", () => {
@@ -624,6 +624,34 @@ describe("F15 — deadline filter on Meilisearch path", () => {
     expect(searchOptions.filter).toContain("IS NULL");
     // Deadline stored as epoch seconds — comparison must be unquoted numeric, not ISO string.
     expect(searchOptions.filter).toMatch(/deadline >= \d+/);
+  });
+
+  describe("the topic filter", () => {
+    const searchWith = async (topics: string[]): Promise<string> => {
+      const { isMeilisearchAvailable } = await import("@/server/search/availability");
+      vi.mocked(isMeilisearchAvailable).mockReturnValue(true);
+      const searchFn = vi
+        .fn()
+        .mockResolvedValue({ hits: [{ id: "comp_1" }], estimatedTotalHits: 1 });
+      const { getMeilisearchClient } = await import("@/server/search/client");
+      vi.mocked(getMeilisearchClient).mockReturnValue({
+        index: () => ({ search: searchFn }),
+      } as unknown as ReturnType<typeof getMeilisearchClient>);
+
+      await listPublicCompetitions({ q: "lomba", topics }, makeHydrationDb([makeRow()]));
+
+      const [, searchOptions] = searchFn.mock.calls[0] as [unknown, { filter: string }];
+      return searchOptions.filter;
+    };
+
+    it("puts topics IN the picked tokens, in the order picked, in the filter", async () => {
+      expect(await searchWith(["essay", "debate"])).toContain('topics IN ["essay","debate"]');
+    });
+
+    it("drops a token that is not on the list and asks for no topic when none is left", async () => {
+      expect(await searchWith(["sports", "law"])).toContain('topics IN ["law"]');
+      expect(await searchWith(["sports"])).not.toContain("topics");
+    });
   });
 
   it("featured-but-past-deadline: hydration empties, then falls through to the DB path", async () => {

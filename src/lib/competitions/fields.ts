@@ -4,7 +4,7 @@ const COMPETITION_FIELD_LABELS: Record<string, string> = {
   title: "Judul",
   slug: "Slug",
   description: "Deskripsi",
-  category: "Kategori",
+  topics: "Topik",
   mode: "Format peserta (mode)",
   location: "Lokasi",
   minTeamSize: "Minimum anggota tim",

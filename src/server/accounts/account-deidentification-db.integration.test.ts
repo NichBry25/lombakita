@@ -1064,7 +1064,6 @@ const plantPublishedCompetition = async (
       slug,
       title: `Kompetisi ${suffix}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "both",
       location: "online",
       audience: ["umum"],

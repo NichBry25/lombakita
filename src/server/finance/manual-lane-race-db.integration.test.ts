@@ -1764,7 +1764,6 @@ describe.skipIf(skipWithoutDatabase)(
           slug: `${MARKER}-comp-${id}`,
           title: `Race close ${id}`,
           description: "Deskripsi kompetisi untuk pengujian.",
-          category: "hackathon",
           mode: "individual",
           location: "online",
           audience: ["umum"],
@@ -1784,6 +1783,9 @@ describe.skipIf(skipWithoutDatabase)(
           paymentWindowDays: 3,
         })
         .returning({ id: schema.competitions.id });
+      await control.db
+        .insert(schema.competitionTopics)
+        .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
 
       return { ownerUserId: owner!.id, competitionId: competition!.id, registrationEndAt };
     };

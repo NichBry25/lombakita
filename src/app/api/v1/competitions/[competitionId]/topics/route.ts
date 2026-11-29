@@ -9,13 +9,13 @@ import {
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
 import {
-  CompetitionTagsInputError,
-  toCompetitionTagsErrorResponse,
-} from "@/server/competitions/competition-tags-core";
+  CompetitionTopicsInputError,
+  toCompetitionTopicsErrorResponse,
+} from "@/server/competitions/competition-topics-core";
 import {
-  getCompetitionTagsForEditor,
-  setCompetitionTagsForEditor,
-} from "@/server/competitions/competition-tags-service";
+  getCompetitionTopicsForEditor,
+  setCompetitionTopicsForEditor,
+} from "@/server/competitions/competition-topics-service";
 
 export async function GET(
   _request: Request,
@@ -24,12 +24,12 @@ export async function GET(
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
-    const tags = await getCompetitionTagsForEditor(session.user.id, competitionId);
-    return NextResponse.json({ tags });
+    const topics = await getCompetitionTopicsForEditor(session.user.id, competitionId);
+    return NextResponse.json({ topics });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
-    if (error instanceof CompetitionTagsInputError) {
-      return toCompetitionTagsErrorResponse(error);
+    if (error instanceof CompetitionTopicsInputError) {
+      return toCompetitionTopicsErrorResponse(error);
     }
     return toAccessDeniedResponse(error);
   }
@@ -47,19 +47,19 @@ export async function PUT(
     try {
       body = await request.json();
     } catch {
-      return toCompetitionTagsErrorResponse(
-        new CompetitionTagsInputError(
-          "competition_tags_invalid_payload",
+      return toCompetitionTopicsErrorResponse(
+        new CompetitionTopicsInputError(
+          "competition_topics_invalid",
           "Request body must be valid JSON",
         ),
       );
     }
-    const tags = await setCompetitionTagsForEditor(session.user.id, competitionId, body);
-    return NextResponse.json({ tags });
+    const topics = await setCompetitionTopicsForEditor(session.user.id, competitionId, body);
+    return NextResponse.json({ topics });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
-    if (error instanceof CompetitionTagsInputError) {
-      return toCompetitionTagsErrorResponse(error);
+    if (error instanceof CompetitionTopicsInputError) {
+      return toCompetitionTopicsErrorResponse(error);
     }
     return toAccessDeniedResponse(error);
   }

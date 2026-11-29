@@ -27,13 +27,13 @@ import {
   competitionRegistrations,
   competitionResults,
   competitionRounds,
-  competitionTags,
+  competitionTopics,
   institutionSocialLinks,
   institutions,
   type CompetitionAudience,
-  type CompetitionCategory,
   type CompetitionLocation,
   type CompetitionMode,
+  type CompetitionTopic,
 } from "@/server/db/schema";
 import { isR2Available, generatePresignedGetUrl } from "@/server/storage/r2.client";
 import { logger } from "@/lib/logger";
@@ -43,7 +43,7 @@ import {
   COMPETITION_INDEX_NAME,
   type CompetitionIndexDocument,
 } from "@/server/search/competition-index";
-import { isCompetitionCategory } from "@/server/competitions/competition-core";
+import { isCompetitionTopic } from "@/lib/competitions/topics";
 import { parseAudienceFilterParam } from "@/lib/competitions/audiences";
 import { isCompetitionLocation } from "@/lib/competitions/locations";
 import {
@@ -81,6 +81,14 @@ const competitionHasPublishedResultSql = sql<boolean>`exists (
     and ${competitionResults.resultStatus} = 'published'
 )`;
 
+// The first topic of the competition, the one a card names it by. Same reason as above for the
+// literal `competitions.id`.
+const competitionPrimaryTopicSql = sql<CompetitionTopic | null>`(
+  select ${competitionTopics.topic} from ${competitionTopics}
+  where ${competitionTopics.competitionId} = competitions.id
+    and ${competitionTopics.position} = 0
+)`;
+
 // Public listing columns — includes institution display name joined from the institutions table.
 // The LISTING exposes neither fee_amount nor fee_currency (DEC-0022); the DETAIL projection below
 // exposes BOTH, together. isFeatured is exposed for placement UI.
@@ -89,7 +97,7 @@ const PUBLIC_LISTING_COLUMNS = {
   slug: competitions.slug,
   title: competitions.title,
   description: competitions.description,
-  category: competitions.category,
+  primaryTopic: competitionPrimaryTopicSql,
   mode: competitions.mode,
   location: competitions.location,
   minTeamSize: competitions.minTeamSize,
@@ -117,7 +125,7 @@ type PublicListingRow = {
   slug: string;
   title: string;
   description: string;
-  category: CompetitionCategory | null;
+  primaryTopic: CompetitionTopic | null;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
   minTeamSize: number | null;
@@ -196,7 +204,7 @@ export type PublicCompetitionItem = {
   slug: string;
   title: string;
   description: string;
-  category: CompetitionCategory | null;
+  primaryTopic: CompetitionTopic | null;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
   minTeamSize: number | null;
@@ -221,7 +229,9 @@ export type PublicListingSort = "deadline_asc" | "deadline_desc" | "created_desc
 
 export type PublicListingFilters = {
   q?: string;
-  category?: string;
+  // Topic tokens, in the order picked. A competition matches when it carries any of them. Anything
+  // unknown is dropped.
+  topics?: readonly string[];
   mode?: string;
   status?: string;
   teamSize?: string;
@@ -474,6 +484,21 @@ export const resolveUseSearch = (filters: PublicListingFilters, meiliAvailable: 
   parseAudienceFilterParam(filters.audience).length === 0 &&
   !isFeeRangeNarrowed(readFeeRange(filters));
 
+const readPickedTopics = (filters: PublicListingFilters): CompetitionTopic[] => {
+  const picked = (filters.topics ?? []).filter(isCompetitionTopic);
+  return [...new Set(picked)];
+};
+
+const buildTopicCondition = (filters: PublicListingFilters): SQL | undefined => {
+  const pickedTopics = readPickedTopics(filters);
+  if (pickedTopics.length === 0) return undefined;
+  return sql`exists (
+    select 1 from ${competitionTopics}
+    where ${competitionTopics.competitionId} = competitions.id
+      and ${inArray(competitionTopics.topic, pickedTopics)}
+  )`;
+};
+
 const buildDbWhere = (filters: PublicListingFilters) => {
   const conditions = [buildPublicListingCondition(), buildStatusCondition(filters.status)];
 
@@ -486,8 +511,9 @@ const buildDbWhere = (filters: PublicListingFilters) => {
       conditions.push(sql`false`);
     }
   }
-  if (filters.category && isCompetitionCategory(filters.category)) {
-    conditions.push(eq(competitions.category, filters.category));
+  const topicCondition = buildTopicCondition(filters);
+  if (topicCondition) {
+    conditions.push(topicCondition);
   }
   const teamRangeCondition = buildTeamRangeCondition(filters);
   if (teamRangeCondition) {
@@ -573,8 +599,10 @@ const listFromMeilisearch = async (
     // Hide competitions whose registration deadline has passed. Null deadline = no deadline.
     `(deadline >= ${epochNow} OR deadline IS NULL)`,
   ];
-  if (filters.category && isCompetitionCategory(filters.category)) {
-    filterParts.push(`category = "${filters.category}"`);
+  const pickedTopics = readPickedTopics(filters);
+  if (pickedTopics.length > 0) {
+    const quotedTopics = pickedTopics.map((topic) => `"${topic}"`).join(",");
+    filterParts.push(`topics IN [${quotedTopics}]`);
   }
   if (filters.institutionSlug) {
     filterParts.push(`institutionSlug = "${filters.institutionSlug.trim().toLowerCase()}"`);
@@ -725,7 +753,6 @@ const PUBLIC_DETAIL_COLUMNS = {
   slug: competitions.slug,
   title: competitions.title,
   description: competitions.description,
-  category: competitions.category,
   mode: competitions.mode,
   location: competitions.location,
   audience: competitions.audience,
@@ -780,7 +807,7 @@ export type PublicCompetitionDetail = {
   slug: string;
   title: string;
   description: string;
-  category: CompetitionCategory | null;
+  topics: CompetitionTopic[];
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
   // A label only: it never gates registration (DEC-0106). Null when the host has not filled it.
@@ -805,7 +832,6 @@ export type PublicCompetitionDetail = {
   eligibilityNote: string | null;
   // The contact the host chose at publish, or null for a competition published without one.
   organizerContact: OrganizerContact | null;
-  tags: string[];
   publishedAt: Date | null;
   registrantCount: number;
   prizes: Array<{
@@ -908,7 +934,7 @@ export const getPublicCompetitionDetail = async (
     socialLinks,
     prizes,
     rounds,
-    tagRows,
+    topicRows,
   ] = await Promise.all([
     countPublicRegistrants(row.id, db),
     countCompetitionParticipantEntries(row.id, db),
@@ -941,12 +967,12 @@ export const getPublicCompetitionDetail = async (
       .where(eq(competitionRounds.competitionId, row.id))
       .orderBy(asc(competitionRounds.sortOrder)),
     db
-      .select({ tag: competitionTags.tag })
-      .from(competitionTags)
-      .where(eq(competitionTags.competitionId, row.id))
-      .orderBy(asc(competitionTags.tag)),
+      .select({ topic: competitionTopics.topic })
+      .from(competitionTopics)
+      .where(eq(competitionTopics.competitionId, row.id))
+      .orderBy(asc(competitionTopics.position)),
   ]);
-  const tags = tagRows.map((r) => r.tag);
+  const topics = topicRows.map((r) => r.topic);
 
   const prizePoolSum = prizes.reduce(
     (sum, prize) => sum + (prize.cashAmount ? parseFloat(prize.cashAmount) : 0),
@@ -961,7 +987,7 @@ export const getPublicCompetitionDetail = async (
     slug: row.slug,
     title: row.title,
     description: row.description,
-    category: row.category,
+    topics,
     mode: row.mode,
     location: row.location,
     audience: row.audience,
@@ -981,7 +1007,6 @@ export const getPublicCompetitionDetail = async (
     feeCurrency: row.feeCurrency,
     eligibilityNote: row.eligibilityNote,
     organizerContact: toOrganizerContact(row.organizerContactKind, row.organizerContactValue),
-    tags,
     publishedAt: row.publishedAt,
     registrantCount,
     participantEntryCount,

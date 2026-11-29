@@ -183,7 +183,6 @@ const seedCompetition = async (tx: Tx): Promise<SeededCompetition> => {
       slug: `host-comp-${id}`,
       title: `Kompetisi penyelenggara ${id}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "both",
       minTeamSize: 1,
       maxTeamSize: 5,

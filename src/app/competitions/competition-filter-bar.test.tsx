@@ -77,30 +77,72 @@ const openSectionNames = (): string[] =>
     .filter((heading) => heading.querySelector("[aria-expanded='true']"))
     .map((heading) => heading.textContent ?? "");
 
-const SECTION_NAMES = ["Kategori", "Ukuran tim", "Lokasi", "Untuk", "Biaya", "Status", "Urutkan"];
+const SECTION_NAMES = ["Topik", "Ukuran tim", "Lokasi", "Untuk", "Biaya", "Status", "Urutkan"];
 
 describe("the desktop row", () => {
-  it("starts with the Filter pill, then Kategori, Status and Lokasi, and ends with Urutkan", () => {
+  it("starts with the Filter pill, then Topik, Status and Lokasi, and ends with Urutkan", () => {
     renderBar();
 
     const labels = pillRow().getAllByRole("button").map(nameOrText);
 
-    expect(labels).toEqual(["Filter", "Kategori", "Status", "Lokasi", "Urutkan: Terbaru"]);
+    expect(labels).toEqual(["Filter", "Topik", "Status", "Lokasi", "Urutkan: Terbaru"]);
   });
 
   it("puts the trash icon after Lokasi and before Urutkan while a filter is set", () => {
-    renderBar({ category: "debate" });
+    renderBar({ topic: ["debate"] });
 
     const labels = pillRow().getAllByRole("button").map(nameOrText);
 
     expect(labels).toEqual([
       "Filter (1)",
-      "Kategori: Debat",
+      "Topik (1)",
       "Status",
       "Lokasi",
       "Hapus semua filter",
       "Urutkan: Terbaru",
     ]);
+  });
+
+  it("shows one chip per picked topic in the order picked, under the row", () => {
+    renderBar({ topic: ["law", "debate"] });
+
+    const chips = within(document.querySelector<HTMLElement>(".filter-active-chips")!);
+
+    expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual([
+      "Hukum",
+      "Debat",
+    ]);
+    expect(chips.getByRole("button", { name: "Hapus topik Hukum" })).toBeTruthy();
+  });
+
+  it("shows no chip row while no topic is picked", () => {
+    renderBar();
+
+    expect(document.querySelector(".filter-active-chips")).toBeNull();
+  });
+
+  it("takes one topic out of the address with its chip and keeps the others", () => {
+    renderBar({ topic: ["law", "debate"] });
+
+    fireEvent.click(
+      within(document.querySelector<HTMLElement>(".filter-active-chips")!).getByRole("button", {
+        name: "Hapus topik Hukum",
+      }),
+    );
+
+    expect(mockPush).toHaveBeenLastCalledWith("/competitions?topic=debate");
+  });
+
+  it("takes the last topic out of the address, leaving the bare path", () => {
+    renderBar({ topic: ["law"] });
+
+    fireEvent.click(
+      within(document.querySelector<HTMLElement>(".filter-active-chips")!).getByRole("button", {
+        name: "Hapus topik Hukum",
+      }),
+    );
+
+    expect(mockPush).toHaveBeenLastCalledWith("/competitions");
   });
 
   it("keeps Urutkan on its own at the right end of the row", () => {
@@ -151,40 +193,43 @@ describe("the desktop row", () => {
   });
 
   it("applies a sort from its pill and keeps the filters", () => {
-    renderBar({ category: "debate" });
+    renderBar({ topic: ["debate"] });
     fireEvent.click(pillRow().getByRole("button", { name: "Urutkan: Terbaru" }));
     fireEvent.click(screen.getByRole("option", { name: "Deadline terdekat" }));
 
-    expect(mockPush).toHaveBeenLastCalledWith("/competitions?category=debate&sort=deadline_asc");
+    expect(mockPush).toHaveBeenLastCalledWith("/competitions?topic=debate&sort=deadline_asc");
   });
 
-  it("finds a category by typing and applies it", () => {
+  it("opens the panel on Topik from its pill, finds a topic by typing and applies it", () => {
     renderBar();
-    fireEvent.click(pillRow().getByRole("button", { name: "Kategori" }));
+    fireEvent.click(pillRow().getByRole("button", { name: "Topik" }));
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Cari kategori" }), {
+    expect(openSectionNames()).toEqual(["Topik"]);
+    fireEvent.change(sheet().getByRole("textbox", { name: "Cari topik" }), {
       target: { value: "deb" },
     });
-    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Debat"]);
-    fireEvent.click(screen.getByRole("option", { name: "Debat" }));
+    expect(
+      sheet()
+        .getAllByRole("checkbox")
+        .map((option) => option.textContent),
+    ).toEqual(["Debat"]);
+    fireEvent.click(sheet().getByRole("checkbox", { name: "Debat" }));
+    fireEvent.click(sheetButton());
 
-    expect(mockPush).toHaveBeenCalledWith("/competitions?category=debate");
+    expect(mockPush).toHaveBeenCalledWith("/competitions?topic=debate");
   });
 
   it("opens the front menus from their left edge and Urutkan's from its right edge", () => {
     renderBar();
 
     const expectedAlign: Array<[string, string | undefined]> = [
-      ["Kategori", undefined],
       ["Status", undefined],
       ["Lokasi", undefined],
       ["Urutkan: Terbaru", "end"],
     ];
     for (const [name, align] of expectedAlign) {
       fireEvent.click(pillRow().getByRole("button", { name }));
-      const popup = screen
-        .getByRole(name === "Kategori" ? "combobox" : "listbox", {})
-        .closest("[data-align], .filter-dropdown-menu");
+      const popup = screen.getByRole("listbox", {}).closest("[data-align], .filter-dropdown-menu");
       expect(popup?.getAttribute("data-align") ?? undefined).toBe(align);
       fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     }
@@ -192,8 +237,8 @@ describe("the desktop row", () => {
 });
 
 describe("the Filter pill", () => {
-  const WITH_THREE_FILTERS = {
-    category: "debate",
+  const WITH_THREE_FILTERS: CompetitionSearchParams = {
+    topic: ["debate"],
     status: "open",
     teamMin: "2",
     sort: "deadline_asc",
@@ -223,26 +268,26 @@ describe("the Filter pill", () => {
     expect(pillRow().getByRole("button", { name: "Filter (3)" })).toBeTruthy();
   });
 
-  it("opens the panel on Kategori when no filter is set", () => {
+  it("opens the panel on Topik when no filter is set", () => {
     renderBar();
     fireEvent.click(pillRow().getByRole("button", { name: "Filter" }));
 
-    expect(openSectionNames()).toEqual(["Kategori"]);
+    expect(openSectionNames()).toEqual(["Topik"]);
   });
 
-  it("opens the panel on Kategori when only the sort is set", () => {
+  it("opens the panel on Topik when only the sort is set", () => {
     renderBar({ sort: "deadline_desc" });
     fireEvent.click(pillRow().getByRole("button", { name: "Filter" }));
 
-    expect(openSectionNames()).toEqual(["Kategori"]);
+    expect(openSectionNames()).toEqual(["Topik"]);
   });
 
-  it.each([
+  it.each<[CompetitionSearchParams, string]>([
     [{ status: "open", location: "online" }, "Lokasi"],
     [{ feeMax: "0", status: "open" }, "Biaya"],
     [{ audience: "smp", status: "closed" }, "Untuk"],
     [{ teamMax: "4", feeMax: "0" }, "Ukuran tim"],
-    [{ category: "debate", teamMax: "4" }, "Kategori"],
+    [{ topic: ["debate"], teamMax: "4" }, "Topik"],
     [{ status: "closing", sort: "deadline_asc" }, "Status"],
   ])(
     "opens the panel for %j on %s, the first section in panel order with a filter set",
@@ -255,20 +300,18 @@ describe("the Filter pill", () => {
     },
   );
 
-  it("does not pull focus into the Kategori search field when it opens the panel", () => {
+  it("does not pull focus into the Topik search field when it opens the panel", () => {
     renderBar();
     fireEvent.click(pillRow().getByRole("button", { name: "Filter" }));
 
-    expect(document.activeElement).not.toBe(
-      sheet().getByRole("textbox", { name: "Cari kategori" }),
-    );
+    expect(document.activeElement).not.toBe(sheet().getByRole("textbox", { name: "Cari topik" }));
   });
 });
 
 describe("the trash button", () => {
-  const EVERYTHING_SET = {
+  const EVERYTHING_SET: CompetitionSearchParams = {
     q: "lomba",
-    category: "debate",
+    topic: ["debate"],
     location: "online",
     teamMin: "2",
     feeMin: "25000",
@@ -286,7 +329,7 @@ describe("the trash button", () => {
   });
 
   it("appears after Lokasi once a filter is set, as an icon with its name as the tooltip", () => {
-    renderBar({ category: "debate" });
+    renderBar({ topic: ["debate"] });
 
     const trash = pillRow().getByRole("button", { name: "Hapus semua filter" });
     const lokasi = pillRow().getByRole("button", { name: "Lokasi" });
@@ -308,7 +351,7 @@ describe("the trash button", () => {
   });
 
   it("clears an old mode and teamSize link too", () => {
-    renderBar({ mode: "team", teamSize: "small", category: "debate" });
+    renderBar({ mode: "team", teamSize: "small", topic: ["debate"] });
 
     fireEvent.click(pillRow().getByRole("button", { name: "Hapus semua filter" }));
 
@@ -316,19 +359,38 @@ describe("the trash button", () => {
   });
 
   it("is not on the phone bar, which has the Filter count and the panel", () => {
-    renderBar({ category: "debate" });
+    renderBar({ topic: ["debate"] });
 
     expect(phoneBar().queryByRole("button", { name: "Hapus semua filter" })).toBeNull();
   });
 });
 
 describe("the phone bar", () => {
-  it("starts with Filter, then Urutkan, Kategori, Dibuka and Online, and has no Gratis chip", () => {
+  it("starts with Filter, then Urutkan, Topik, Dibuka and Online, and has no Gratis chip", () => {
     renderBar();
 
     const labels = phoneBar().getAllByRole("button").map(nameOrText);
 
-    expect(labels).toEqual(["Filter", "Urutkan: Terbaru", "Kategori", "Dibuka", "Online"]);
+    expect(labels).toEqual(["Filter", "Urutkan: Terbaru", "Topik", "Dibuka", "Online"]);
+  });
+
+  it("shows one removable chip per picked topic after Topik, in the sideways row", () => {
+    renderBar({ topic: ["law", "debate"] });
+
+    const row = document.querySelector<HTMLElement>(".filter-phone-row")!;
+    const labels = within(row).getAllByRole("button").map(nameOrText);
+
+    expect(labels).toEqual([
+      "Urutkan: Terbaru",
+      "Topik",
+      "Hapus topik Hukum",
+      "Hapus topik Debat",
+      "Dibuka",
+      "Online",
+    ]);
+
+    fireEvent.click(within(row).getByRole("button", { name: "Hapus topik Debat" }));
+    expect(mockPush).toHaveBeenLastCalledWith("/competitions?topic=law");
   });
 
   it("fixes the Filter pill outside the sideways row and fills it, unlike the other chips", () => {
@@ -383,9 +445,9 @@ describe("the phone bar", () => {
 
   it("opens the panel on the section of the chip pressed, with focus in it", () => {
     const first = renderBar();
-    fireEvent.click(phoneBar().getByRole("button", { name: "Kategori" }));
-    expect(openSectionNames()).toEqual(["Kategori"]);
-    expect(document.activeElement).toBe(sheet().getByRole("textbox", { name: "Cari kategori" }));
+    fireEvent.click(phoneBar().getByRole("button", { name: "Topik" }));
+    expect(openSectionNames()).toEqual(["Topik"]);
+    expect(document.activeElement).toBe(sheet().getByRole("textbox", { name: "Cari topik" }));
     fireEvent.click(sheet().getByRole("button", { name: "Tutup" }));
     first.unmount();
 
@@ -398,7 +460,7 @@ describe("the phone bar", () => {
 
 describe("the applied-filter chips", () => {
   it("are gone from the phone bar and from the desktop row, with their Hapus semua", () => {
-    renderBar({ category: "debate", status: "open", teamMin: "2", teamMax: "4", q: "x" });
+    renderBar({ topic: ["debate"], status: "open", teamMin: "2", teamMax: "4", q: "x" });
 
     expect(screen.queryByRole("list", { name: "Filter yang dipakai" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Hapus filter / })).toBeNull();
@@ -433,13 +495,14 @@ describe("an old mode or teamSize link", () => {
 
   it.each([
     {
-      change: "picking a category in the pill row",
+      change: "picking a topic in the panel the Topik pill opens",
       params: { mode: "team" },
       act: () => {
-        fireEvent.click(pillRow().getByRole("button", { name: "Kategori" }));
-        fireEvent.click(screen.getByRole("option", { name: "Debat" }));
+        fireEvent.click(pillRow().getByRole("button", { name: "Topik" }));
+        fireEvent.click(sheet().getByRole("checkbox", { name: "Debat" }));
+        fireEvent.click(sheetButton());
       },
-      expected: "/competitions?teamMin=2&category=debate",
+      expected: "/competitions?teamMin=2&topic=debate",
     },
     {
       change: "pressing Dibuka",
@@ -518,7 +581,7 @@ describe("the filter panel", () => {
     for (const section of SECTION_NAMES) {
       expect(sheet().getByRole("heading", { name: section })).toBeTruthy();
     }
-    expect(sheet().getByRole("textbox", { name: "Cari kategori" })).toBeTruthy();
+    expect(sheet().getByRole("textbox", { name: "Cari topik" })).toBeTruthy();
   });
 
   it("puts the Biaya section after Untuk and before Status", () => {
@@ -536,7 +599,7 @@ describe("the filter panel", () => {
     renderBar();
     openSheet();
 
-    expect(openSectionNames()).toEqual(["Kategori"]);
+    expect(openSectionNames()).toEqual(["Topik"]);
     for (const section of SECTION_NAMES.slice(1)) {
       expect(isSectionOpen(section)).toBe(false);
     }
@@ -551,7 +614,7 @@ describe("the filter panel", () => {
     fireEvent.click(sectionHeader("Ukuran tim"));
     expect(openSectionNames()).toEqual(["Ukuran tim"]);
     expect(sheet().getByRole("slider", { name: "Ukuran tim minimum" })).toBeTruthy();
-    expect(sheet().queryByRole("textbox", { name: "Cari kategori" })).toBeNull();
+    expect(sheet().queryByRole("textbox", { name: "Cari topik" })).toBeNull();
 
     fireEvent.click(sectionHeader("Status"));
     expect(openSectionNames()).toEqual(["Status"]);
@@ -562,7 +625,7 @@ describe("the filter panel", () => {
     renderBar();
     openSheet();
 
-    fireEvent.click(sectionHeader("Kategori"));
+    fireEvent.click(sectionHeader("Topik"));
 
     expect(openSectionNames()).toEqual([]);
   });
@@ -585,7 +648,7 @@ describe("the filter panel", () => {
 
   it("shows the current value after the name of a section, and only the name when nothing is set", () => {
     renderBar({
-      category: "debate",
+      topic: ["debate", "law"],
       teamMin: "2",
       teamMax: "5",
       location: "hybrid",
@@ -601,7 +664,7 @@ describe("the filter panel", () => {
       .map((heading) => heading.textContent);
 
     expect(headings).toEqual([
-      "Kategori · Debat",
+      "Topik · Debat, Hukum",
       "Ukuran tim · 2 sampai 5",
       "Lokasi · Hybrid",
       "Untuk · Mahasiswa, SMP",
@@ -801,14 +864,14 @@ describe("the filter panel", () => {
     pressKey(sheet().getByRole("slider", { name: "Ukuran tim minimum" }), "ArrowRight");
     expandSection("Status");
     fireEvent.click(sheet().getByRole("radio", { name: "Dibuka" }));
-    expandSection("Kategori");
-    fireEvent.click(sheet().getByRole("radio", { name: "Debat" }));
+    expandSection("Topik");
+    fireEvent.click(sheet().getByRole("checkbox", { name: "Debat" }));
     expect(mockPush).not.toHaveBeenCalled();
 
     fireEvent.click(sheetButton());
 
     expect(mockPush).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenCalledWith("/competitions?teamMin=2&category=debate&status=open");
+    expect(mockPush).toHaveBeenCalledWith("/competitions?teamMin=2&topic=debate&status=open");
     expect(screen.queryByRole("dialog", { name: "Filter" })).toBeNull();
   });
 
@@ -840,10 +903,12 @@ describe("the filter panel", () => {
   });
 
   it("starts from the filters already in the address", () => {
-    renderBar({ category: "debate", status: "closing", teamMin: "3", teamMax: "6" });
+    renderBar({ topic: ["debate"], status: "closing", teamMin: "3", teamMax: "6" });
     openSheet();
 
-    expect(sheet().getByRole("radio", { name: "Debat" }).getAttribute("aria-checked")).toBe("true");
+    expect(sheet().getByRole("checkbox", { name: "Debat" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
     expandSection("Ukuran tim");
     expect(
       sheet().getByRole("slider", { name: "Ukuran tim minimum" }).getAttribute("aria-valuenow"),
@@ -858,51 +923,70 @@ describe("the filter panel", () => {
   });
 
   it("clears every filter with the trash button, keeps the sort, and still waits for Terapkan", () => {
-    renderBar({ category: "debate", status: "open", teamMin: "3", sort: "deadline_asc" });
+    renderBar({ topic: ["debate"], status: "open", teamMin: "3", sort: "deadline_asc" });
     openSheet();
 
     fireEvent.click(sheet().getByRole("button", { name: "Hapus semua filter" }));
     expect(mockPush).not.toHaveBeenCalled();
-    expect(sectionHeader("Kategori").textContent).toBe("Kategori");
+    expect(sectionHeader("Topik").textContent).toBe("Topik");
     expect(sectionHeader("Urutkan").textContent).toBe("Urutkan · Deadline terdekat");
     fireEvent.click(sheetButton());
 
     expect(mockPush).toHaveBeenCalledWith("/competitions?sort=deadline_asc");
   });
 
-  it("finds a category by typing in the panel", () => {
+  it("finds a topic by typing in the panel", () => {
     renderBar();
     openSheet();
 
-    fireEvent.change(sheet().getByRole("textbox", { name: "Cari kategori" }), {
+    fireEvent.change(sheet().getByRole("textbox", { name: "Cari topik" }), {
       target: { value: "deb" },
     });
     expect(
       sheet()
-        .getAllByRole("radio")
-        .filter((radio) => radio.closest("[aria-label='Kategori']"))
-        .map((radio) => radio.textContent),
+        .getAllByRole("checkbox")
+        .filter((checkbox) => checkbox.closest("[aria-label='Topik']"))
+        .map((checkbox) => checkbox.textContent),
     ).toEqual(["Debat"]);
 
-    fireEvent.change(sheet().getByRole("textbox", { name: "Cari kategori" }), {
+    fireEvent.change(sheet().getByRole("textbox", { name: "Cari topik" }), {
       target: { value: "zzz" },
     });
-    expect(sheet().getByText("Kategori tidak ditemukan")).toBeTruthy();
+    expect(sheet().getByText("Topik tidak ditemukan")).toBeTruthy();
+  });
+
+  it("lets several topics be ticked, in the order ticked, and writes them in that order", () => {
+    renderBar();
+    openSheet();
+
+    fireEvent.click(sheet().getByRole("checkbox", { name: "Hukum" }));
+    fireEvent.click(sheet().getByRole("checkbox", { name: "Debat" }));
+    expect(sheet().getByRole("checkbox", { name: "Hukum" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(sectionHeader("Topik").textContent).toBe("Topik · Hukum, Debat");
+
+    fireEvent.click(sheet().getByRole("checkbox", { name: "Hukum" }));
+    expect(sectionHeader("Topik").textContent).toBe("Topik · Debat");
+    fireEvent.click(sheet().getByRole("checkbox", { name: "Hukum" }));
+    fireEvent.click(sheetButton());
+
+    expect(mockPush).toHaveBeenCalledWith("/competitions?topic=debate&topic=law");
   });
 
   it("keeps what was typed in a section that is collapsed and opened again", () => {
     renderBar();
     openSheet();
 
-    fireEvent.change(sheet().getByRole("textbox", { name: "Cari kategori" }), {
+    fireEvent.change(sheet().getByRole("textbox", { name: "Cari topik" }), {
       target: { value: "deb" },
     });
     fireEvent.click(sectionHeader("Status"));
-    fireEvent.click(sectionHeader("Kategori"));
+    fireEvent.click(sectionHeader("Topik"));
 
-    expect(
-      (sheet().getByRole("textbox", { name: "Cari kategori" }) as HTMLInputElement).value,
-    ).toBe("deb");
+    expect((sheet().getByRole("textbox", { name: "Cari topik" }) as HTMLInputElement).value).toBe(
+      "deb",
+    );
   });
 });
 
@@ -918,16 +1002,16 @@ describe("applying the panel", () => {
 
   it("closes the panel and writes the address in one press", () => {
     renderBar({ q: "lomba" });
-    openSheet("Kategori");
+    openSheet("Topik");
 
-    fireEvent.click(sheet().getByRole("radio", { name: "Debat" }));
+    fireEvent.click(sheet().getByRole("checkbox", { name: "Debat" }));
     expandSection("Lokasi");
     fireEvent.click(sheet().getByRole("radio", { name: "Online" }));
     expect(mockPush).not.toHaveBeenCalled();
     fireEvent.click(sheetButton());
 
     expect(mockPush).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenCalledWith("/competitions?q=lomba&category=debate&location=online");
+    expect(mockPush).toHaveBeenCalledWith("/competitions?q=lomba&topic=debate&location=online");
     expect(screen.queryByRole("dialog", { name: "Filter" })).toBeNull();
   });
 
@@ -962,12 +1046,12 @@ describe("applying the panel", () => {
   });
 
   it("writes the address it was opened from when nothing was changed", () => {
-    renderBar({ q: "lomba", category: "debate" });
+    renderBar({ q: "lomba", topic: ["debate"] });
     openSheet();
 
     fireEvent.click(sheetButton());
 
-    expect(mockPush).toHaveBeenCalledWith("/competitions?q=lomba&category=debate");
+    expect(mockPush).toHaveBeenCalledWith("/competitions?q=lomba&topic=debate");
   });
 
   it("shows the loading on the page behind the closed panel while the navigation runs", () => {
@@ -992,7 +1076,7 @@ describe("applying the panel", () => {
   });
 
   it("keeps the trash button in the panel clearing the copy without applying", () => {
-    renderBar({ category: "debate" });
+    renderBar({ topic: ["debate"] });
     openSheet();
 
     fireEvent.click(sheet().getByRole("button", { name: "Hapus semua filter" }));

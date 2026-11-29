@@ -125,7 +125,6 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   title: "Lomba",
   description: "Deskripsi",
   status: "published",
-  category: "hackathon",
   mode: "both",
   location: null,
   minTeamSize: 1,
@@ -462,21 +461,6 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
       code: "competition_publish_validation_failed",
       httpStatus: 422,
       details: { fields: expect.arrayContaining(["eventEndAt"]) },
-    });
-  });
-
-  it("refuses to clear category on a published competition", async () => {
-    assertCompetitionAccess.mockResolvedValue({
-      competition: baseCompetition({ status: "published" }),
-      membershipRole: "institution_owner",
-    });
-    const db = { select: publishedEditSelect([]) } as unknown as Database;
-
-    await expect(
-      updateCompetitionDraft("u_1", "comp_1", { category: null }, db),
-    ).rejects.toMatchObject({
-      code: "competition_publish_validation_failed",
-      httpStatus: 422,
     });
   });
 

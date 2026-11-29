@@ -3,7 +3,7 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { InstitutionCompetitionEditShell } from "@/components/institution/institution-competition-edit-shell";
 import { CompetitionPrizesEditor } from "@/components/institution/competition-prizes-editor";
 import { CompetitionRoundsEditor } from "@/components/institution/competition-rounds-editor";
-import { CompetitionTagsEditor } from "@/components/institution/competition-tags-editor";
+import { CompetitionTopicsEditor } from "@/components/institution/competition-topics-editor";
 import { CompetitionEligibilityEditor } from "@/components/institution/competition-eligibility-editor";
 import { CompetitionFeeSection } from "@/components/institution/competition-fee-section";
 import { CompetitionContactEditor } from "@/components/institution/competition-contact-editor";
@@ -64,7 +64,9 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
       initialPublishReadiness={publishReadiness}
       step={step}
       stepChildren={{
-        1: <CompetitionTagsEditor competitionId={competitionId} expectedUserId={session.user.id} />,
+        1: (
+          <CompetitionTopicsEditor competitionId={competitionId} expectedUserId={session.user.id} />
+        ),
         2: (
           <CompetitionEligibilityEditor
             competitionId={competitionId}
@@ -94,7 +96,7 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
     >
       <CompetitionRoundsEditor competitionId={competitionId} expectedUserId={session.user.id} />
       <CompetitionPrizesEditor competitionId={competitionId} expectedUserId={session.user.id} />
-      <CompetitionTagsEditor competitionId={competitionId} expectedUserId={session.user.id} />
+      <CompetitionTopicsEditor competitionId={competitionId} expectedUserId={session.user.id} />
       <CompetitionEligibilityEditor
         competitionId={competitionId}
         expectedUserId={session.user.id}

@@ -316,7 +316,6 @@ const seedCompetition = async (registrationEndAt: Date): Promise<{ competitionId
       slug: `${MARKER}-comp-${id}`,
       title: `Close Race ${id}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       minTeamSize: 3,
       maxTeamSize: 3,

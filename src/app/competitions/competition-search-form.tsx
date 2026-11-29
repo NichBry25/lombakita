@@ -55,11 +55,13 @@ export function CompetitionSearchForm({
     />
   );
 
-  const carriedFilterInputs = CARRIED_FILTERS.map((filter) =>
-    params[filter] ? (
-      <input key={filter} type="hidden" name={filter} value={params[filter]} />
-    ) : null,
-  );
+  const carriedFilterInputs = CARRIED_FILTERS.flatMap((filter) => {
+    const value = params[filter];
+    const values = Array.isArray(value) ? value : value ? [value] : [];
+    return values.map((item) => (
+      <input key={`${filter}-${item}`} type="hidden" name={filter} value={item} />
+    ));
+  });
 
   if (isHome) {
     return (

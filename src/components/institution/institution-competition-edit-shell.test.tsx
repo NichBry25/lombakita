@@ -26,14 +26,13 @@ import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
-import { ALLOWED_COMPETITION_TAGS } from "@/lib/competitions/tags";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { InstitutionCompetitionEditShell } from "./institution-competition-edit-shell";
 import { CompetitionEligibilityEditor } from "./competition-eligibility-editor";
 import { CompetitionFeeSection } from "./competition-fee-section";
 import { CompetitionPrizesEditor } from "./competition-prizes-editor";
 import { CompetitionRoundsEditor } from "./competition-rounds-editor";
-import { CompetitionTagsEditor } from "./competition-tags-editor";
+import { CompetitionTopicsEditor } from "./competition-topics-editor";
 
 const { mockPush, mockReplace } = vi.hoisted(() => ({
   mockPush: vi.fn(),
@@ -82,7 +81,6 @@ const COMPETITION = {
   slug: "lomba-contoh-2026",
   title: "Lomba Contoh 2026",
   description: "Deskripsi kompetisi untuk pengujian.",
-  category: "hackathon",
   mode: "individual",
   location: "online",
   minTeamSize: null,
@@ -131,8 +129,19 @@ const closedRegistrationWindow = () => {
   };
 };
 
+const STORED_TOPICS = ["hackathon"];
+
+// A competition read carries the stored topics beside it, like the route does. A body that names no
+// topics gets one, so a fixture that is not about topics is a complete draft; a test about topics
+// names them itself.
+const withStoredTopics = (body: unknown): unknown => {
+  if (typeof body !== "object" || body === null) return body;
+  if (!("competition" in body) || "topics" in body) return body;
+  return { ...body, topics: STORED_TOPICS };
+};
+
 const okJson = (body: unknown): Response =>
-  ({ ok: true, json: async () => body }) as unknown as Response;
+  ({ ok: true, json: async () => withStoredTopics(body) }) as unknown as Response;
 
 const failedJson = (body: unknown): Response =>
   ({ ok: false, json: async () => body }) as unknown as Response;
@@ -260,7 +269,6 @@ describe("InstitutionCompetitionEditShell save body", () => {
         title: competition.title,
         slug: competition.slug,
         description: "Deskripsi baru",
-        category: competition.category,
         mode: competition.mode,
         location: competition.location,
         minTeamSize: null,
@@ -1188,7 +1196,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     "Kebijakan pembatalan peserta",
   ];
   const STEP_FIELD_LABELS = {
-    1: ["Judul", "Kategori", "Deskripsi", "Slug"],
+    1: ["Judul", "Deskripsi", "Slug"],
     2: ["Mode", "Lokasi", "Min. anggota tim", "Maks. anggota tim", "Minimum pendaftaran"],
     3: [
       "Pendaftaran mulai",
@@ -1409,25 +1417,27 @@ describe("InstitutionCompetitionEditShell steps", () => {
       const competition = {
         ...COMPETITION,
         title: "Lomba Contoh 2026",
-        category: null,
         mode: null,
       };
-      stubFetchSequence([() => okJson({ competition, publishReadiness: BLOCKED_BY_CHECKLIST })]);
+      stubFetchSequence([
+        () => okJson({ competition, topics: [], publishReadiness: BLOCKED_BY_CHECKLIST }),
+      ]);
 
       render(shellAt(5));
 
       await screen.findByText("Draf belum bisa diterbitkan.");
       expect(barNote()).toBe("2 isian belum lengkap");
       expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
-      expect(reasonLines()).toEqual(["Lengkapi bidang wajib sebelum menerbitkan: Kategori, Mode."]);
+      expect(reasonLines()).toEqual(["Lengkapi bidang wajib sebelum menerbitkan: Topik, Mode."]);
     });
 
     it("lists each reason on its own line and says only that it cannot be published when more than fields block it", async () => {
-      const competition = { ...COMPETITION, category: null };
+      const competition = { ...COMPETITION };
       stubFetchSequence([
         () =>
           okJson({
             competition,
+            topics: [],
             publishReadiness: {
               canPublish: false,
               blockers: [
@@ -1445,7 +1455,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
       expect(reasonLines()).toEqual([
         `${UNVERIFIED_REASON} Ajukan verifikasi`,
-        "Lengkapi bidang wajib sebelum menerbitkan: Kategori.",
+        "Lengkapi bidang wajib sebelum menerbitkan: Topik.",
       ]);
       expect(screen.getByRole("link", { name: "Ajukan verifikasi" }).getAttribute("href")).toBe(
         "/institution/institusi-contoh/verification",
@@ -1696,7 +1706,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(link.getAttribute("data-size")).toBe("md");
     });
     expect(summaryValue("Judul")).toBe(COMPETITION.title);
-    expect(summaryValue("Kategori")).toBe("Hackathon");
+    expect(summaryValue("Topik")).toBe("Hackathon");
     expect(summaryValue("Deskripsi")).toBe("a".repeat(250));
     expect(summaryValue("Slug")).toBe(COMPETITION.slug);
     expect(summaryValue("Mode")).toBe("Tim");
@@ -1709,7 +1719,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(summaryValue("Batas pembatalan")).toBe("3 hari sebelum acara mulai");
     expect(summaryTerms()).toEqual([
       "Judul",
-      "Kategori",
+      "Topik",
       "Deskripsi",
       "Slug",
       "Mode",
@@ -1980,7 +1990,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     const COMPETITION_URL = "/api/v1/competitions/comp_1";
     const PUBLISHED = { ...COMPETITION, status: "published" };
     const ARCHIVED = { ...COMPETITION, status: "archived" };
-    const [FIRST_TAG] = ALLOWED_COMPETITION_TAGS;
+    const FIRST_TOPIC = "Hackathon";
     const FEE_RULE = {
       basisPoints: 250,
       flatAmount: 0,
@@ -1999,7 +2009,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       "Periksa data tahapan lalu coba lagi. Setiap tahapan wajib memiliki judul.";
     const OWNER_ONLY_FEE_MESSAGE = "Hanya pemilik institusi yang dapat mengatur biaya pendaftaran.";
     const REMOVED_PART_SUCCESS_MESSAGES = [
-      "Tag berhasil disimpan.",
+      "Topik berhasil disimpan.",
       "Informasi kelayakan berhasil disimpan.",
       "Tahapan berhasil disimpan.",
       "Hadiah berhasil disimpan.",
@@ -2034,7 +2044,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     const partRoutes = (competition: unknown = COMPETITION): RouteResponses => ({
       [`GET ${COMPETITION_URL}`]: [() => okJson({ competition, publishReadiness: READY })],
       [`PATCH ${COMPETITION_URL}`]: [() => okJson({ competition })],
-      [`GET ${COMPETITION_URL}/tags`]: [() => okJson({ tags: [] })],
+      [`GET ${COMPETITION_URL}/topics`]: [() => okJson({ topics: [] })],
       [`GET ${COMPETITION_URL}/eligibility`]: [() => okJson({ eligibilityNote: null })],
       [`GET ${COMPETITION_URL}/rounds`]: [() => okJson({ rounds: [] })],
       [`GET ${COMPETITION_URL}/prizes`]: [
@@ -2042,7 +2052,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           okJson({ prizes: [], locked: (competition as { status: string }).status !== "draft" }),
       ],
       [`GET ${COMPETITION_URL}/fee`]: [() => okJson(PAID_FEE)],
-      [`PUT ${COMPETITION_URL}/tags`]: [() => okJson({})],
+      [`PUT ${COMPETITION_URL}/topics`]: [() => okJson({})],
       [`PUT ${COMPETITION_URL}/eligibility`]: [() => okJson({})],
       [`PUT ${COMPETITION_URL}/rounds`]: [() => okJson({})],
       [`PUT ${COMPETITION_URL}/prizes`]: [() => okJson({})],
@@ -2056,7 +2066,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       calls.filter(({ key }) => !key.startsWith("GET ")).map(({ key }) => key);
 
     const realParts = (viewerIsOwner: boolean) => ({
-      1: <CompetitionTagsEditor competitionId="comp_1" expectedUserId="org_1" />,
+      1: <CompetitionTopicsEditor competitionId="comp_1" expectedUserId="org_1" />,
       2: <CompetitionEligibilityEditor competitionId="comp_1" expectedUserId="org_1" />,
       3: <CompetitionRoundsEditor competitionId="comp_1" expectedUserId="org_1" />,
       4: (
@@ -2346,7 +2356,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(1));
 
-      fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TAG }));
+      fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TOPIC }));
       const notPrevented = fireEvent.click(
         within(sectionNav()).getByRole("link", { name: "Jadwal" }),
       );
@@ -2362,7 +2372,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(1));
 
-      const tag = await screen.findByRole("checkbox", { name: FIRST_TAG });
+      const tag = await screen.findByRole("checkbox", { name: FIRST_TOPIC });
       expect(unloadIsPrevented()).toBe(false);
       fireEvent.click(tag);
 
@@ -2374,7 +2384,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(1));
 
-      fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TAG }));
+      fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TOPIC }));
 
       expect(readinessNote()).toBeNull();
       expect(screen.queryByText(/Simpan perubahan sebelum menerbitkan/)).toBeNull();
@@ -2558,13 +2568,13 @@ describe("InstitutionCompetitionEditShell steps", () => {
               step={1}
               stepChildren={realParts(true)}
             >
-              <CompetitionTagsEditor competitionId="comp_1" expectedUserId="org_1" />
+              <CompetitionTopicsEditor competitionId="comp_1" expectedUserId="org_1" />
             </InstitutionCompetitionEditShell>
           </PageTransitionProvider>
         </UIPrimitivesProvider>,
       );
 
-      await screen.findByRole("checkbox", { name: FIRST_TAG });
+      await screen.findByRole("checkbox", { name: FIRST_TOPIC });
       const controls = [
         ...document.querySelectorAll(
           ".competition-editor-parts input, .competition-editor-parts button",
@@ -2820,8 +2830,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
               publishReadiness: READY,
             }),
         ],
-        [`PUT ${COMPETITION_URL}/tags`]: [
-          () => refusedWith("competition_tags_invalid_value"),
+        [`PUT ${COMPETITION_URL}/topics`]: [
+          () => refusedWith("competition_topics_invalid_value"),
           () => okJson({}),
         ],
       });
@@ -2830,11 +2840,11 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       await screen.findByRole("button", { name: "Simpan" });
       fireEvent.change(screen.getByLabelText(/^Judul/), { target: { value: "Lomba Contoh Baru" } });
-      fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TAG }));
+      fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TOPIC }));
       fireEvent.click(saveButton());
 
       expect(
-        await screen.findByText("Tag belum tersimpan. Pilih tag dari daftar yang tersedia."),
+        await screen.findByText("Topik belum tersimpan. Pilih topik dari daftar yang tersedia."),
       ).toBeTruthy();
       await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
       fireEvent.click(saveButton());
@@ -2854,18 +2864,18 @@ describe("InstitutionCompetitionEditShell steps", () => {
     it("asks before leaving when a part fails after the main fields saved", async () => {
       stubFetchRoutes({
         ...partRoutes(PUBLISHED),
-        [`PUT ${COMPETITION_URL}/tags`]: [() => refusedWith("competition_tags_invalid_value")],
+        [`PUT ${COMPETITION_URL}/topics`]: [() => refusedWith("competition_topics_invalid_value")],
       });
 
       render(shellWithPartsAt(1));
 
       await screen.findByRole("button", { name: "Simpan" });
       fireEvent.change(screen.getByLabelText(/^Judul/), { target: { value: "Lomba Contoh Baru" } });
-      fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TAG }));
+      fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TOPIC }));
       fireEvent.click(saveButton());
 
       expect(
-        await screen.findByText("Tag belum tersimpan. Pilih tag dari daftar yang tersedia."),
+        await screen.findByText("Topik belum tersimpan. Pilih topik dari daftar yang tersedia."),
       ).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: /^Kembali ke Lomba Contoh/ }));
       const dialog = await screen.findByRole("alertdialog");
@@ -3083,7 +3093,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     });
 
     it.each([
-      ["tags", 1, "Tag"],
+      ["topics", 1, "Topik"],
       ["eligibility", 2, "Kelayakan"],
       ["rounds", 3, "Tahapan & linimasa"],
       ["prizes", 4, "Hadiah"],
@@ -3102,7 +3112,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           await screen.findByText(`${label} gagal dimuat. Muat ulang halaman lalu coba lagi.`),
         ).toBeTruthy();
         if (step === 1) {
-          expect(screen.queryByRole("checkbox", { name: FIRST_TAG })).toBeNull();
+          expect(screen.queryByRole("checkbox", { name: FIRST_TOPIC })).toBeNull();
           fireEvent.change(screen.getByLabelText(/^Judul/), {
             target: { value: "Lomba Contoh Baru" },
           });
@@ -3145,8 +3155,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
     );
 
     it.each([
-      ["tags", "throws", 1, "Tag"],
-      ["tags", "answers an unreadable body", 1, "Tag"],
+      ["topics", "throws", 1, "Topik"],
+      ["topics", "answers an unreadable body", 1, "Topik"],
       ["eligibility", "throws", 2, "Kelayakan"],
       ["eligibility", "answers an unreadable body", 2, "Kelayakan"],
       ["rounds", "throws", 3, "Tahapan & linimasa"],
@@ -3170,7 +3180,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           await screen.findByText(`${label} gagal dimuat. Muat ulang halaman lalu coba lagi.`),
         ).toBeTruthy();
         if (step === 1) {
-          expect(screen.queryByRole("checkbox", { name: FIRST_TAG })).toBeNull();
+          expect(screen.queryByRole("checkbox", { name: FIRST_TOPIC })).toBeNull();
         }
         if (step === 2) {
           expect(
@@ -3348,12 +3358,12 @@ describe("InstitutionCompetitionEditShell steps", () => {
         routes?: RouteResponses;
       }> = [
         {
-          label: "Tag",
+          label: "Topik",
           step: 1,
-          fallback: "Gagal menyimpan tag. Coba lagi.",
-          refusedKey: `PUT ${COMPETITION_URL}/tags`,
+          fallback: "Gagal menyimpan topik. Coba lagi.",
+          refusedKey: `PUT ${COMPETITION_URL}/topics`,
           change: async () => {
-            fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TAG }));
+            fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TOPIC }));
           },
         },
         {

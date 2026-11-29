@@ -64,14 +64,14 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
 import * as eligibilityRoute from "@/app/api/v1/competitions/[competitionId]/eligibility/route";
 import * as prizesRoute from "@/app/api/v1/competitions/[competitionId]/prizes/route";
 import * as roundsRoute from "@/app/api/v1/competitions/[competitionId]/rounds/route";
-import * as tagsRoute from "@/app/api/v1/competitions/[competitionId]/tags/route";
+import * as topicsRoute from "@/app/api/v1/competitions/[competitionId]/topics/route";
 
 beforeAll(() => {
   routeState.testRunStarted = true;
 });
 
 const EDITOR_ROUTES = [
-  { name: "tags", route: tagsRoute },
+  { name: "topics", route: topicsRoute },
   { name: "prizes", route: prizesRoute },
   { name: "eligibility", route: eligibilityRoute },
   { name: "rounds", route: roundsRoute },

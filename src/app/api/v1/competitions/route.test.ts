@@ -71,12 +71,36 @@ describe("POST /api/v1/competitions", () => {
       title: "Lomba Coding 2026",
       status: "draft",
     });
-    const response = await POST(makePost({ institutionSlug: "lk", title: "Lomba Coding 2026" }));
+    const response = await POST(
+      makePost({ institutionSlug: "lk", title: "Lomba Coding 2026", topics: ["law", "essay"] }),
+    );
     expect(response.status).toBe(201);
     expect(createCompetitionDraft).toHaveBeenCalledWith(
       "admin_1",
-      expect.objectContaining({ institutionSlug: "lk", title: "Lomba Coding 2026" }),
+      expect.objectContaining({
+        institutionSlug: "lk",
+        title: "Lomba Coding 2026",
+        topics: ["law", "essay"],
+      }),
     );
+  });
+
+  it.each([
+    ["no topics", undefined, "competition_topics_invalid"],
+    ["an empty list", [], "competition_topics_invalid"],
+    [
+      "6 topics",
+      ["law", "essay", "debate", "film", "quiz", "other"],
+      "competition_topics_too_many",
+    ],
+  ])("returns 400 with the topic code for %s and creates nothing", async (_name, topics, code) => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    const response = await POST(
+      makePost({ institutionSlug: "lk", title: "Lomba Coding 2026", topics }),
+    );
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ error: { code } });
+    expect(createCompetitionDraft).not.toHaveBeenCalled();
   });
 
   it("silently strips status and institutionId from body on create", async () => {
@@ -92,6 +116,7 @@ describe("POST /api/v1/competitions", () => {
       makePost({
         institutionSlug: "lk",
         title: "Lomba Coding 2026",
+        topics: ["hackathon"],
         status: "published",
         institutionId: "evil-inst",
         feeAmount: 100,
@@ -121,7 +146,9 @@ describe("POST /api/v1/competitions", () => {
     createCompetitionDraft.mockRejectedValue(
       new AccessError("forbidden", 403, "Institution owner/staff access required"),
     );
-    const response = await POST(makePost({ institutionSlug: "lk", title: "Lomba Coding 2026" }));
+    const response = await POST(
+      makePost({ institutionSlug: "lk", title: "Lomba Coding 2026", topics: ["hackathon"] }),
+    );
     expect(response.status).toBe(403);
   });
 
@@ -150,7 +177,12 @@ describe("POST /api/v1/competitions", () => {
       new CompetitionError("competition_slug_taken", 409, "slug taken"),
     );
     const response = await POST(
-      makePost({ institutionSlug: "lk", title: "Lomba Coding 2026", slug: "lomba-x" }),
+      makePost({
+        institutionSlug: "lk",
+        title: "Lomba Coding 2026",
+        slug: "lomba-x",
+        topics: ["hackathon"],
+      }),
     );
     expect(response.status).toBe(409);
   });
@@ -229,16 +261,16 @@ describe("GET /api/v1/competitions — public listing", () => {
     expect(body).toHaveProperty("meta");
   });
 
-  it("passes q, category, sort, page to listPublicCompetitions", async () => {
+  it("passes q, every topic, sort, page to listPublicCompetitions", async () => {
     listPublicCompetitions.mockResolvedValue({
       data: [],
       meta: { total: 0, page: 2, limit: 20, totalPages: 0, searchEngine: "meilisearch" },
     });
-    await GET(makeGet("?q=lomba&category=hackathon&sort=deadline_asc&page=2"));
+    await GET(makeGet("?q=lomba&topic=hackathon&topic=essay&sort=deadline_asc&page=2"));
     expect(listPublicCompetitions).toHaveBeenCalledWith(
       expect.objectContaining({
         q: "lomba",
-        category: "hackathon",
+        topics: ["hackathon", "essay"],
         sort: "deadline_asc",
         page: 2,
       }),

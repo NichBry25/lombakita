@@ -41,8 +41,8 @@ vi.mock("@/components/institution/competition-prizes-editor", () => ({
 vi.mock("@/components/institution/competition-rounds-editor", () => ({
   CompetitionRoundsEditor: () => null,
 }));
-vi.mock("@/components/institution/competition-tags-editor", () => ({
-  CompetitionTagsEditor: () => null,
+vi.mock("@/components/institution/competition-topics-editor", () => ({
+  CompetitionTopicsEditor: () => null,
 }));
 vi.mock("@/components/institution/competition-eligibility-editor", () => ({
   CompetitionEligibilityEditor: () => null,

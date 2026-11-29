@@ -17,7 +17,7 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { getCompetitionCategoryLabel } from "@/lib/competitions/categories";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import {
   COMPETITION_GUIDELINES,
   competitionGuidelineTextOf,
@@ -50,7 +50,7 @@ export type HostCheckQueueItem = {
     competitionId: string;
     title: string;
     description: string;
-    category: string | null;
+    topics: string[];
     mode: string | null;
     location: string | null;
     registrationStartAt: string | null;
@@ -189,7 +189,7 @@ const factRowsOf = (item: HostCheckQueueItem) => {
     { label: "Nomor ponsel", value: host.mobileNumber },
     { label: "Email akun", value: host.email },
     { label: "Dikirim", value: <LocalDate value={item.submittedAt} format="longDateTime" /> },
-    { label: "Kategori", value: getCompetitionCategoryLabel(draft.category) || NOT_FILLED },
+    { label: "Topik", value: draft.topics.map(getCompetitionTopicLabel).join(", ") || NOT_FILLED },
     { label: "Mode", value: getCompetitionModeLabel(draft.mode) || NOT_FILLED },
     { label: "Lokasi", value: getCompetitionLocationLabel(draft.location) || NOT_FILLED },
     { label: "Pendaftaran dibuka", value: <DraftDate value={draft.registrationStartAt} /> },

@@ -10,8 +10,8 @@ export const PAGES = [
   {
     id: "03-competitions-filtered",
     as: null,
-    path: "/competitions?category=hackathon&sort=deadline_asc",
-    label: "Listing with category filter + sort",
+    path: "/competitions?topic=hackathon&sort=deadline_asc",
+    label: "Listing with topic filter + sort",
   },
   {
     id: "04-competitions-all-status",
@@ -29,7 +29,7 @@ export const PAGES = [
     id: "06-detail-open",
     as: null,
     path: "/competitions/seed-academy/seed-open",
-    label: "Detail — registration open (prizes, rounds, tags)",
+    label: "Detail — registration open (prizes, rounds, topics)",
   },
   {
     id: "07-detail-upcoming",

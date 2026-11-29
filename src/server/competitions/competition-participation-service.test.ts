@@ -47,7 +47,6 @@ const competition = (overrides: Partial<CompetitionRow> = {}): CompetitionRow =>
   title: "Lomba",
   description: "Deskripsi",
   status: "published",
-  category: "hackathon",
   mode: "both",
   location: null,
   minTeamSize: 1,

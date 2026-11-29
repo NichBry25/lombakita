@@ -206,8 +206,6 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // competition_submissions
   "competition_submissions.file_name",
   "competition_submissions.file_key",
-  // competition_tags
-  "competition_tags.tag",
   // competitions
   "competitions.slug",
   "competitions.title",
@@ -501,9 +499,9 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competition_submissions.file_mime_type",
     reason: "a MIME type the upload declared; it names a format, not a person",
   },
-  // competition_tags
+  // competition_topics
   {
-    column: "competition_tags.competition_id",
+    column: "competition_topics.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // competitions
@@ -1785,9 +1783,11 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "with it",
   },
   {
-    store: "competition_tags",
+    store: "competition_topics",
     survival: "detached",
-    reason: "child of `competitions`, which survives; `tag` is the organiser's own word",
+    reason:
+      "child of `competitions`, which survives; `topic` and `position` are the organiser's own " +
+      "picks, a token from a fixed list and its place in the order",
   },
   {
     store: "competitions",

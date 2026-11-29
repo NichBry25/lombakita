@@ -17,6 +17,8 @@ const {
   enqueueCompetitionSearchSync,
   enqueueCompetitionEdited,
   enqueueCompetitionCancelled,
+  countCompetitionTopics,
+  insertCompetitionTopics,
 } = vi.hoisted(() => ({
   assertCompetitionAccess: vi.fn(),
   assertPublishTrustSatisfied: vi.fn(),
@@ -26,6 +28,13 @@ const {
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),
   enqueueCompetitionEdited: vi.fn(async () => ({})),
   enqueueCompetitionCancelled: vi.fn(async () => ({})),
+  countCompetitionTopics: vi.fn(async () => 1),
+  insertCompetitionTopics: vi.fn(async () => undefined),
+}));
+
+vi.mock("@/server/competitions/competition-topics-service", () => ({
+  countCompetitionTopics,
+  insertCompetitionTopics,
 }));
 
 vi.mock("@/server/async/enqueue", () => ({
@@ -69,7 +78,6 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   title: "Lomba X",
   description: "Deskripsi",
   status: "draft",
-  category: null,
   mode: null,
   location: null,
   minTeamSize: null,
@@ -280,7 +288,6 @@ describe("F5-5 — publish rejects team competition with minTeamSize < 2 (Step 6
         maxTeamSize: 4,
         title: "Lomba Tim",
         description: "Deskripsi lengkap",
-        category: "hackathon",
         registrationStartAt: future(2),
         registrationEndAt: future(10),
         eventStartAt: future(20),
@@ -310,7 +317,6 @@ describe("F5-5 — publish rejects team competition with minTeamSize < 2 (Step 6
         mode: "individual",
         title: "Lomba Individu",
         description: "Deskripsi lengkap",
-        category: "hackathon",
         registrationStartAt: future(2),
         registrationEndAt: future(10),
         eventStartAt: future(20),
@@ -338,13 +344,13 @@ describe("F5-5 — publish rejects team competition with minTeamSize < 2 (Step 6
 
   it("validatePublishChecklist passes for an otherwise-identical team competition with minTeamSize=2", async () => {
     // Proves the rejection above is attributable to the floor, not another field — same valid
-    // dates/title/category, only minTeamSize differs. Checked at the pure-validation layer so the
+    // dates/title/topics, only minTeamSize differs. Checked at the pure-validation layer so the
     // test takes no dependency on the DB-update / search-sync tail of the publish path.
     const { validatePublishChecklist } = await import("@/server/competitions/competition-core");
     const result = validatePublishChecklist({
       title: "Lomba Tim",
       description: "Deskripsi lengkap",
-      category: "hackathon",
+      topicCount: 1,
       mode: "team",
       location: "online",
       minTeamSize: 2,
@@ -434,9 +440,10 @@ describe("F14 — createCompetitionDraft defaults mode to individual", () => {
       }),
     };
 
-    const db = {
+    const db: Database = {
       select: vi.fn().mockReturnValue(selectChain),
       insert: vi.fn().mockReturnValue(insertChain),
+      transaction: vi.fn(async (run: (tx: unknown) => unknown) => run(db)),
     } as unknown as Database;
 
     return { db, getInsertedValues: () => capturedValues };
@@ -447,11 +454,36 @@ describe("F14 — createCompetitionDraft defaults mode to individual", () => {
 
     await createCompetitionDraft(
       "user_1",
-      { institutionSlug: "test-inst", title: "Lomba Test", description: "Deskripsi", slug: null },
+      {
+        institutionSlug: "test-inst",
+        title: "Lomba Test",
+        description: "Deskripsi",
+        slug: null,
+        topics: ["hackathon"],
+      },
       db,
     );
 
     expect(getInsertedValues().mode).toBe("individual");
+  });
+
+  it("writes the topics in the transaction of the competition, at the id of the new row", async () => {
+    const { db } = makeCreateDb();
+
+    await createCompetitionDraft(
+      "user_1",
+      {
+        institutionSlug: "test-inst",
+        title: "Lomba Test",
+        description: "Deskripsi",
+        slug: null,
+        topics: ["law", "essay"],
+      },
+      db,
+    );
+
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+    expect(insertCompetitionTopics).toHaveBeenCalledWith(db, "comp_1", ["law", "essay"]);
   });
 
   it("respects an explicit mode override when provided", async () => {
@@ -464,6 +496,7 @@ describe("F14 — createCompetitionDraft defaults mode to individual", () => {
         title: "Lomba Tim",
         description: "Deskripsi",
         slug: null,
+        topics: ["hackathon"],
         mode: "team",
       },
       db,
@@ -543,7 +576,6 @@ describe("personal institution publish — capability is independent of institut
       location: "online",
       title: "Lomba Individu",
       description: "Deskripsi lengkap",
-      category: "hackathon",
       registrationStartAt: future(2),
       registrationEndAt: future(10),
       eventStartAt: future(20),

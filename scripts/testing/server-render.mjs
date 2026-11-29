@@ -31,18 +31,18 @@
 import { BASE } from "./seeds.mjs";
 import { renderedMarkupOf } from "./lib-shell.mjs";
 
-// A published, registration-open competition in the seeded matrix. It carries a category and a
+// A published, registration-open competition in the seeded matrix. It carries a topic and a
 // searchable title, so one fixture serves the plain, filtered and searched cases.
 const SEEDED = {
   title: "Seed Hackathon Nusantara",
   href: "/competitions/seed-academy/seed-open",
-  category: "hackathon",
+  topic: "hackathon",
   searchTerm: "hackathon",
 };
 
-// A different competition_category enum member, used to prove the filter excludes as well as it
-// includes. Must stay a real category — see check 4.
-const EXCLUDING_CATEGORY = "business";
+// A different competition_topic enum member, used to prove the filter excludes as well as it
+// includes. Must stay a real topic, see check 4.
+const EXCLUDING_TOPIC = "business";
 
 const fetchRendered = async (path) => {
   const response = await fetch(`${BASE}${path}`, {
@@ -102,11 +102,11 @@ const check = (condition, message) => {
 
 // 2. A filter applied straight from the address bar is answered by the server.
 {
-  const { markup } = await fetchRendered(`/competitions?category=${SEEDED.category}`);
+  const { markup } = await fetchRendered(`/competitions?topic=${SEEDED.topic}`);
 
   check(
     markup.includes(SEEDED.href),
-    `/competitions?category=${SEEDED.category} does not carry "${SEEDED.href}". A filtered URL ` +
+    `/competitions?topic=${SEEDED.topic} does not carry "${SEEDED.href}". A filtered URL ` +
       `must be answered by the server, so it can be shared, reloaded and crawled.`,
   );
 }
@@ -125,17 +125,17 @@ const check = (condition, message) => {
 // 4. A filter that excludes the fixture must actually exclude it. Without this the three checks
 //    above would pass against a page that ignores its query string and always renders everything.
 //
-//    The excluding value has to be a real member of the competition_category enum. The listing
-//    service applies a category filter only when the token is a recognised category and ignores
+//    The excluding value has to be a real member of the competition_topic enum. The listing
+//    service applies a topic filter only when the token is a recognised topic and ignores
 //    anything else, so an invented token would return the full listing and fail this check while
 //    the filtering it is supposed to measure works perfectly.
 {
-  const { markup } = await fetchRendered(`/competitions?category=${EXCLUDING_CATEGORY}`);
+  const { markup } = await fetchRendered(`/competitions?topic=${EXCLUDING_TOPIC}`);
 
   check(
     !markup.includes(SEEDED.href),
-    `/competitions?category=${EXCLUDING_CATEGORY} still carries "${SEEDED.href}", which is a ` +
-      `${SEEDED.category}. The page is rendering on the server but ignoring its filters.`,
+    `/competitions?topic=${EXCLUDING_TOPIC} still carries "${SEEDED.href}", which is a ` +
+      `${SEEDED.topic}. The page is rendering on the server but ignoring its filters.`,
   );
 }
 

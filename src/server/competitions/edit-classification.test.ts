@@ -14,7 +14,6 @@ const base = (overrides: Partial<ClassifiableCompetition> = {}): ClassifiableCom
   title: "Lomba",
   slug: "lomba",
   description: "Deskripsi",
-  category: "hackathon",
   mode: "both",
   location: "hybrid",
   minTeamSize: 1,
@@ -288,7 +287,6 @@ describe("classifyCompetitionEdit — buckets in isolation", () => {
       base(),
       base({
         title: "Judul Baru",
-        category: "business",
         allowCancellation: true,
         cancellationCutoffDays: 3,
       }),
@@ -297,7 +295,7 @@ describe("classifyCompetitionEdit — buckets in isolation", () => {
     );
     expect(result.blocked).toEqual([]);
     expect(result.notify).toEqual(
-      expect.arrayContaining(["title", "category", "allowCancellation", "cancellationCutoffDays"]),
+      expect.arrayContaining(["title", "allowCancellation", "cancellationCutoffDays"]),
     );
   });
 

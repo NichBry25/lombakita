@@ -17,6 +17,8 @@ import {
 import { hasActiveRegistrationsForCompetition } from "@/server/competitions/competition-access";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { getCompetitionParticipationSummary } from "@/server/competitions/competition-participation-service";
+import { selectTopicsByCompetition } from "@/server/competitions/competition-topics-service";
+import { getDb } from "@/server/db/client";
 
 export async function GET(
   _request: Request,
@@ -39,13 +41,15 @@ export async function GET(
     // after a save changes the answer, such as setting a fee or fixing a date, and the shells
     // already re-run this request after every successful mutation. A second endpoint for one
     // boolean would be a second thing to keep in step with the first.
-    const [hasActiveRegistrations, participation, publishReadiness] = await Promise.all([
+    const [hasActiveRegistrations, participation, publishReadiness, topics] = await Promise.all([
       hasActiveRegistrationsForCompetition(competitionId),
       getCompetitionParticipationSummary(competition),
       resolveCompetitionPublishReadiness(session.user.id, competitionId),
+      selectTopicsByCompetition(competitionId, getDb()),
     ]);
     return NextResponse.json({
       competition,
+      topics,
       hasActiveRegistrations,
       participation,
       publishReadiness,

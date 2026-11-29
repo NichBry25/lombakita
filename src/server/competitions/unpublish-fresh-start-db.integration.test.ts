@@ -225,7 +225,6 @@ const seedCompetition = async (tx: Tx, paid: boolean): Promise<Seed> => {
       slug: `fresh-comp-${suffix}`,
       title: `Kompetisi ${suffix}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "both",
       location: "online",
       audience: ["umum"],
@@ -246,6 +245,9 @@ const seedCompetition = async (tx: Tx, paid: boolean): Promise<Seed> => {
       ...(paid ? { feeAmount: 150_000, feeCurrency: "IDR", paymentWindowDays: 3 } : {}),
     })
     .returning({ id: competitions.id });
+  await tx
+    .insert(schema.competitionTopics)
+    .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
 
   return { ownerId, institutionId: institution!.id, competitionId: competition!.id };
 };

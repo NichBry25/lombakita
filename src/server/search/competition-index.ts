@@ -14,7 +14,7 @@ export const COMPETITION_INDEX_NAME = "competitions" as const;
 //   competitions.id                → id
 //   competitions.title             → title
 //   competitions.slug              → slug
-//   competitions.category          → category
+//   competition_topics.topic       → topics (the tokens in position order)
 //   competitions.mode              → mode
 //   competitions.registration_end_at → deadline (UNIX epoch seconds; numeric for range filter support)
 //   competitions.created_at        → createdAt
@@ -26,7 +26,7 @@ export type CompetitionIndexDocument = {
   id: string;
   title: string;
   slug: string;
-  category: string | null;
+  topics: string[];
   mode: string | null;
   deadline: number | null; // registrationEndAt as UNIX epoch seconds; null = no deadline (never closes)
   createdAt: string; // ISO-8601 string
@@ -38,7 +38,7 @@ export type CompetitionIndexDocument = {
 };
 
 export const COMPETITION_INDEX_FILTERABLE_ATTRIBUTES = [
-  "category",
+  "topics",
   "mode",
   "status",
   "institutionSlug",

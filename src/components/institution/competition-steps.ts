@@ -19,7 +19,7 @@ export const COMPETITION_STEP_TITLES: Record<CompetitionStep, string> = {
 const STEP_BY_MISSING_FIELD_LABEL: Record<string, CompetitionStep> = {
   Judul: 1,
   Deskripsi: 1,
-  Kategori: 1,
+  Topik: 1,
   Mode: 2,
   Lokasi: 2,
   "Pendaftaran mulai": 3,

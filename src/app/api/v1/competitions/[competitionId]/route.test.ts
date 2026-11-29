@@ -13,6 +13,7 @@ const {
   hasActiveRegistrationsForCompetition,
   getCompetitionParticipationSummary,
   resolveCompetitionPublishReadiness,
+  selectTopicsByCompetition,
 } = vi.hoisted(() => ({
   requireAuthenticatedSession: vi.fn(),
   getCompetitionForReader: vi.fn(),
@@ -21,6 +22,7 @@ const {
   hasActiveRegistrationsForCompetition: vi.fn(),
   getCompetitionParticipationSummary: vi.fn(),
   resolveCompetitionPublishReadiness: vi.fn(),
+  selectTopicsByCompetition: vi.fn(async () => []),
 }));
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
@@ -40,6 +42,9 @@ vi.mock("@/server/competitions/competition-participation-service", () => ({
 vi.mock("@/server/competitions/competition-publish-readiness", () => ({
   resolveCompetitionPublishReadiness,
 }));
+// The GET carries the stored topics too, read from the database the route opens.
+vi.mock("@/server/competitions/competition-topics-service", () => ({ selectTopicsByCompetition }));
+vi.mock("@/server/db/client", () => ({ getDb: () => ({}) }));
 
 import { DELETE, GET, PATCH } from "@/app/api/v1/competitions/[competitionId]/route";
 
@@ -101,6 +106,20 @@ describe("GET /api/v1/competitions/[competitionId]", () => {
     expect(getCompetitionParticipationSummary).toHaveBeenCalledWith(
       expect.objectContaining({ id: "comp_1" }),
     );
+  });
+
+  it("carries the stored topics in position order beside the competition", async () => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    getCompetitionForReader.mockResolvedValue({ id: "comp_1", status: "draft" });
+    hasActiveRegistrationsForCompetition.mockResolvedValue(false);
+    getCompetitionParticipationSummary.mockResolvedValue({ state: "not_configured" });
+    resolveCompetitionPublishReadiness.mockResolvedValue({ canPublish: false, blockers: [] });
+    selectTopicsByCompetition.mockResolvedValueOnce(["law", "essay"] as never[]);
+
+    const response = await GET(makeRequest("GET"), makeParams("comp_1"));
+
+    await expect(response.json()).resolves.toMatchObject({ topics: ["law", "essay"] });
+    expect(selectTopicsByCompetition).toHaveBeenCalledWith("comp_1", expect.anything());
   });
 
   it("returns 404 when competition is missing or soft-deleted", async () => {

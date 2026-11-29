@@ -13,6 +13,7 @@ import {
   pgTable,
   primaryKey,
   serial,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -143,10 +144,10 @@ export const competitionStatusEnum = pgEnum("competition_status", [
 
 export const competitionModeEnum = pgEnum("competition_mode", ["individual", "team", "both"]);
 
-// competition_category enum: competition-type taxonomy (Brand Book §8 + Indonesia student
-// competition types). "other" is the safety-valve value. Display labels live in the single
-// source of truth at @/lib/competitions/categories.
-export const competitionCategoryEnum = pgEnum("competition_category", [
+// competition_topic enum: the one topic list a competition draws 1 to 5 entries from. "other" is
+// the safety-valve value. Display labels and the picker order live in the single source of truth
+// at @/lib/competitions/topics.
+export const competitionTopicEnum = pgEnum("competition_topic", [
   "hackathon",
   "scientific_writing",
   "essay",
@@ -165,6 +166,12 @@ export const competitionCategoryEnum = pgEnum("competition_category", [
   "performing_arts",
   "esports",
   "quiz",
+  "product_management",
+  "entrepreneurship",
+  "research",
+  "photography",
+  "film",
+  "presentation",
   "other",
 ]);
 
@@ -190,7 +197,7 @@ export type CompetitionLocation = (typeof competitionLocationEnum.enumValues)[nu
 export type CompetitionAudience = (typeof competitionAudienceEnum.enumValues)[number];
 export type CompetitionMode = (typeof competitionModeEnum.enumValues)[number];
 export type CompetitionStatus = (typeof competitionStatusEnum.enumValues)[number];
-export type CompetitionCategory = (typeof competitionCategoryEnum.enumValues)[number];
+export type CompetitionTopic = (typeof competitionTopicEnum.enumValues)[number];
 
 // Candidate self-declared current occupation, captured at candidate onboarding. Purely
 // descriptive — it does not gate access. Anyone of any age and any occupation may register as a
@@ -887,7 +894,6 @@ export const competitions = pgTable(
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
     status: competitionStatusEnum("status").notNull().default("draft"),
-    category: competitionCategoryEnum("category"),
     mode: competitionModeEnum("mode"),
     location: competitionLocationEnum("location"),
     minTeamSize: integer("min_team_size"),
@@ -1135,20 +1141,26 @@ export const competitionRounds = pgTable(
   (table) => [index("competition_rounds_competition_id_idx").on(table.competitionId)],
 );
 
-// Additional free-labels on a competition beyond its single primary category. Values are drawn
-// from a controlled vocabulary (ALLOWED_COMPETITION_TAGS in competition-tags-core). Composite PK
-// enforces one row per (competition, tag).
-export const competitionTags = pgTable(
-  "competition_tags",
+// The 1 to 5 topics of a competition, in the order the host picked them. Position 0 is the main
+// label. The composite PK allows a topic once per competition and the unique index allows a
+// position once per competition.
+export const competitionTopics = pgTable(
+  "competition_topics",
   {
     competitionId: text("competition_id")
       .notNull()
       .references(() => competitions.id, { onDelete: "cascade" }),
-    tag: text("tag").notNull(),
+    topic: competitionTopicEnum("topic").notNull(),
+    position: smallint("position").notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.competitionId, table.tag] }),
-    index("competition_tags_competition_id_idx").on(table.competitionId),
+    primaryKey({ columns: [table.competitionId, table.topic] }),
+    uniqueIndex("competition_topics_competition_id_position_idx").on(
+      table.competitionId,
+      table.position,
+    ),
+    index("competition_topics_topic_idx").on(table.topic),
+    check("competition_topics_position_chk", sql`${table.position} BETWEEN 0 AND 4`),
   ],
 );
 

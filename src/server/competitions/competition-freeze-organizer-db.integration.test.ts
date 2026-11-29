@@ -195,9 +195,9 @@ import {
   setCompetitionRoundsForEditor,
 } from "@/server/competitions/competition-rounds-service";
 import {
-  getCompetitionTagsForEditor,
-  setCompetitionTagsForEditor,
-} from "@/server/competitions/competition-tags-service";
+  getCompetitionTopicsForEditor,
+  setCompetitionTopicsForEditor,
+} from "@/server/competitions/competition-topics-service";
 import {
   getCompetitionPrizesForEditor,
   setCompetitionPrizesForEditor,
@@ -489,7 +489,7 @@ const createPublishableDraft = async (
       title,
       description: ORIGINAL_DESCRIPTION,
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
       ...extraDraftInput,
@@ -745,11 +745,11 @@ const roundRowsOf = async (tx: Database, competitionId: string) =>
     .from(schema.competitionRounds)
     .where(eq(schema.competitionRounds.competitionId, competitionId));
 
-const tagRowsOf = async (tx: Database, competitionId: string) =>
+const topicRowsOf = async (tx: Database, competitionId: string) =>
   tx
     .select()
-    .from(schema.competitionTags)
-    .where(eq(schema.competitionTags.competitionId, competitionId));
+    .from(schema.competitionTopics)
+    .where(eq(schema.competitionTopics.competitionId, competitionId));
 
 const prizeRowsOf = async (tx: Database, competitionId: string) =>
   tx
@@ -865,11 +865,13 @@ describe.skipIf(skipWithoutDatabase)(
         expect(await roundRowsOf(tx, competitionId)).toHaveLength(0);
         expectRefused(roundsEdit, CompetitionError, "competition_frozen", 409);
 
-        const tagsEdit = await settle(
-          setCompetitionTagsForEditor(owner.ownerId, competitionId, { tags: ["Esai"] }, tx),
+        const topicsEdit = await settle(
+          setCompetitionTopicsForEditor(owner.ownerId, competitionId, { topics: ["essay"] }, tx),
         );
-        expect(await tagRowsOf(tx, competitionId)).toHaveLength(0);
-        expectRefused(tagsEdit, CompetitionError, "competition_frozen", 409);
+        expect((await topicRowsOf(tx, competitionId)).map((row) => row.topic)).toEqual([
+          "hackathon",
+        ]);
+        expectRefused(topicsEdit, CompetitionError, "competition_frozen", 409);
 
         const prizesEdit = await settle(
           setCompetitionPrizesForEditor(
@@ -923,7 +925,7 @@ describe.skipIf(skipWithoutDatabase)(
           getCompetitionRoundsForEditor(owner.ownerId, competitionId, tx),
         ).resolves.toBeDefined();
         await expect(
-          getCompetitionTagsForEditor(owner.ownerId, competitionId, tx),
+          getCompetitionTopicsForEditor(owner.ownerId, competitionId, tx),
         ).resolves.toBeDefined();
         await expect(
           getCompetitionPrizesForEditor(owner.ownerId, competitionId, tx),

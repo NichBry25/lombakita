@@ -21,7 +21,7 @@
 // mode is also in IMMUTABLE_AFTER_PUBLISH, which refuses it before this classifier runs on the edit
 // path. It is blocked here as well, so this function names every field publishing locks.
 
-import type { CompetitionCategory, CompetitionLocation, CompetitionMode } from "@/server/db/schema";
+import type { CompetitionLocation, CompetitionMode } from "@/server/db/schema";
 
 // The subset of competition fields this classifier reasons about.
 //
@@ -33,7 +33,6 @@ export type ClassifiableCompetition = {
   title: string;
   slug: string;
   description: string;
-  category: CompetitionCategory | null;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
   minTeamSize: number | null;
@@ -218,7 +217,6 @@ export const classifyCompetitionEdit = (
   if (oldRow.title !== newRow.title) notify.push("title");
   // The slug is the competition's address, and every link already shared points at it.
   if (oldRow.slug !== newRow.slug) blocked.push("slug");
-  if (oldRow.category !== newRow.category) notify.push("category");
   if (oldRow.description !== newRow.description) notify.push("description");
 
   // Granting the right to withdraw only helps. Taking it away strands everyone who registered

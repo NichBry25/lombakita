@@ -223,6 +223,10 @@ import {
 } from "@/server/competitions/competition-service";
 import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import {
+  selectTopicsByCompetition,
+  setCompetitionTopicsForEditor,
+} from "@/server/competitions/competition-topics-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import {
   confirmOrganizationEmailCode,
@@ -294,6 +298,8 @@ type SeedOptions = {
   withoutContact?: boolean;
   /** Whether the competition has no audience (Untuk). Publishing needs one. */
   withoutAudience?: boolean;
+  /** Whether the competition has no topic. Publishing needs one. */
+  withoutTopic?: boolean;
 };
 
 type Fixture = {
@@ -331,6 +337,7 @@ const seedCompetition = async (
     status?: "draft" | "published";
     withContact: boolean;
     withAudience: boolean;
+    withTopic: boolean;
   },
 ): Promise<string> => {
   const id = uniqueSuffix();
@@ -345,7 +352,6 @@ const seedCompetition = async (
       // string rather than a null — and `findMissingPublishFields` reads `''` as missing, which is
       // the state a half-filled draft is actually in.
       description: input.validChecklist ? "Deskripsi kompetisi untuk pengujian." : "",
-      category: input.validChecklist ? "hackathon" : null,
       mode: input.mode,
       // Every fixture names a location, so a gate case fails the one gate it is about. The
       // location itself is part of the checklist, which its own suite covers.
@@ -364,6 +370,11 @@ const seedCompetition = async (
         : {}),
     })
     .returning({ id: competitions.id });
+  if (input.validChecklist && input.withTopic) {
+    await tx
+      .insert(schema.competitionTopics)
+      .values({ competitionId: row!.id, topic: "hackathon", position: 0 });
+  }
   return row!.id;
 };
 
@@ -409,6 +420,7 @@ const seedFixture = async (tx: Tx, options: SeedOptions = {}): Promise<Fixture> 
     status: options.status,
     withContact: !options.withoutContact,
     withAudience: !options.withoutAudience,
+    withTopic: !options.withoutTopic,
   });
 
   for (let i = 0; i < (options.otherPublished ?? 0); i += 1) {
@@ -422,6 +434,7 @@ const seedFixture = async (tx: Tx, options: SeedOptions = {}): Promise<Fixture> 
       status: "published",
       withContact: false,
       withAudience: false,
+      withTopic: false,
     });
   }
 
@@ -437,7 +450,7 @@ const readinessFor = (actorUserId: string, competitionId: string, tx: Tx) =>
   resolveCompetitionPublishReadiness(actorUserId, competitionId, tx as unknown as Database);
 
 type PublishResponseBody = {
-  error?: { code?: string };
+  error?: { code?: string; details?: { failures?: { field: string; message: string }[] } };
   competition?: { status?: string };
 };
 
@@ -608,6 +621,59 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
         .where(eq(competitions.id, fixture.competitionId))
         .limit(1);
       expect(row?.status).toBe("published");
+    });
+  });
+
+  it("refuses to publish without a topic and publishes with one", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx, { withoutTopic: true });
+
+      const refused = await publishViaRoute(fixture, fixture.actorUserId, tx);
+      expect(refused.status).toBe(422);
+      expect(refused.code).toBe("competition_publish_validation_failed");
+      expect(refused.body.error?.details?.failures?.map((failure) => failure.message)).toContain(
+        "at least one topic is required to publish",
+      );
+      expect(await storedStatusOf(tx, fixture.competitionId)).toBe("draft");
+
+      await setCompetitionTopicsForEditor(
+        fixture.actorUserId,
+        fixture.competitionId,
+        { topics: ["hackathon"] },
+        asDatabase(tx),
+      );
+
+      const published = await publishViaRoute(fixture, fixture.actorUserId, tx);
+      expect(published.status).toBe(200);
+      expect(await storedStatusOf(tx, fixture.competitionId)).toBe("published");
+    });
+  });
+
+  it("refuses an empty topic list on a published competition and accepts it on a draft", async () => {
+    await inRollback(async (tx) => {
+      const published = await seedFixture(tx, { status: "published" });
+      const storedBefore = await selectTopicsByCompetition(published.competitionId, asDatabase(tx));
+      expect(storedBefore).toEqual(["hackathon"]);
+
+      await expect(
+        setCompetitionTopicsForEditor(
+          published.actorUserId,
+          published.competitionId,
+          { topics: [] },
+          asDatabase(tx),
+        ),
+      ).rejects.toMatchObject({ code: "competition_topics_required", httpStatus: 400 });
+      const storedAfter = await selectTopicsByCompetition(published.competitionId, asDatabase(tx));
+      expect(storedAfter).toEqual(storedBefore);
+
+      const draft = await seedFixture(tx);
+      const cleared = await setCompetitionTopicsForEditor(
+        draft.actorUserId,
+        draft.competitionId,
+        { topics: [] },
+        asDatabase(tx),
+      );
+      expect(cleared).toEqual([]);
     });
   });
 
@@ -863,7 +929,7 @@ const createPublishableDraft = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
     },

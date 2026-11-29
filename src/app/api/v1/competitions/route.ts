@@ -11,12 +11,16 @@ import {
   parseCompetitionCreateInput,
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
+import {
+  CompetitionTopicsInputError,
+  toCompetitionTopicsErrorResponse,
+} from "@/server/competitions/competition-topics-core";
 import { createCompetitionDraft } from "@/server/competitions/competition-service";
 import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
 
 // GET — public listing, no auth required.
-// Returns only published competitions. Supports filters: q, category, mode, status, teamSize,
-// teamMin, teamMax, feeMin, feeMax, location, audience, institutionSlug.
+// Returns only published competitions. Supports filters: q, topic (repeatable, any match), mode,
+// status, teamSize, teamMin, teamMax, feeMin, feeMax, location, audience, institutionSlug.
 // Sorts: deadline_asc | deadline_desc | created_desc (default).
 // Pagination: page (1-indexed, default 1), limit (default 20, max 50).
 export async function GET(request: Request): Promise<Response> {
@@ -24,7 +28,7 @@ export async function GET(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const filters = {
       q: url.searchParams.get("q") ?? undefined,
-      category: url.searchParams.get("category") ?? undefined,
+      topics: url.searchParams.getAll("topic"),
       mode: url.searchParams.get("mode") ?? undefined,
       status: url.searchParams.get("status") ?? undefined,
       teamSize: url.searchParams.get("teamSize") ?? undefined,
@@ -81,6 +85,9 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
+    if (error instanceof CompetitionTopicsInputError) {
+      return toCompetitionTopicsErrorResponse(error);
+    }
     return toAccessDeniedResponse(error);
   }
 }

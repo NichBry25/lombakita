@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import type {
-  CompetitionCategory,
   CompetitionLocation,
   CompetitionMode,
   CompetitionStatus,
+  CompetitionTopic,
 } from "@/server/db/schema";
-import { COMPETITION_CATEGORY_VALUES } from "@/lib/competitions/categories";
+import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
+import {
+  CompetitionTopicsInputError,
+  parseCompetitionTopicsInput,
+} from "@/server/competitions/competition-topics-core";
 import { COMPETITION_LOCATION_VALUES, isCompetitionLocation } from "@/lib/competitions/locations";
 import {
   validateCompetitionTimeline,
@@ -27,16 +31,11 @@ export const COMPETITION_STATUS_VALUES: readonly CompetitionStatus[] = [
 
 export const COMPETITION_MODE_VALUES: readonly CompetitionMode[] = ["individual", "team", "both"];
 
-export { COMPETITION_CATEGORY_VALUES };
-
 export const isCompetitionStatus = (value: string): value is CompetitionStatus =>
   (COMPETITION_STATUS_VALUES as readonly string[]).includes(value);
 
 export const isCompetitionMode = (value: string): value is CompetitionMode =>
   (COMPETITION_MODE_VALUES as readonly string[]).includes(value);
-
-export const isCompetitionCategory = (value: string): value is CompetitionCategory =>
-  (COMPETITION_CATEGORY_VALUES as readonly string[]).includes(value);
 
 // Status state machine for competitions.
 // draft → published   (owner or staff, publish-validation must pass)
@@ -188,7 +187,6 @@ export type CompetitionDraftFields = {
   title?: string;
   description?: string;
   slug?: string;
-  category?: CompetitionCategory | null;
   mode?: CompetitionMode | null;
   location?: CompetitionLocation | null;
   minTeamSize?: number | null;
@@ -209,7 +207,7 @@ export type CompetitionCreateInput = {
   title: string;
   description: string;
   slug: string | null;
-  category?: CompetitionCategory | null;
+  topics: CompetitionTopic[];
   mode?: CompetitionMode | null;
   minTeamSize?: number | null;
   maxTeamSize?: number | null;
@@ -304,17 +302,17 @@ const parseOptionalDate = (value: unknown, field: string): Date | null => {
   return date;
 };
 
-const parseOptionalCategory = (value: unknown): CompetitionCategory | null => {
-  if (value === null) return null;
-  if (typeof value !== "string" || !isCompetitionCategory(value)) {
-    throw new CompetitionError(
-      "competition_invalid_value",
+const parseRequiredTopicsForCreate = (value: unknown): CompetitionTopic[] => {
+  const topics = parseCompetitionTopicsInput(value);
+  if (topics.length === 0) {
+    throw new CompetitionTopicsInputError(
+      "competition_topics_invalid",
+      `A new competition needs 1 to ${MAX_COMPETITION_TOPICS} topics`,
       400,
-      `category must be one of: ${COMPETITION_CATEGORY_VALUES.join(", ")}`,
-      { fields: ["category"] },
+      { fields: ["topics"] },
     );
   }
-  return value;
+  return topics;
 };
 
 const parseOptionalDescription = (value: unknown): string => {
@@ -549,7 +547,6 @@ const CREATE_FIELDS: readonly string[] = [
   "title",
   "description",
   "slug",
-  "category",
   "mode",
   "minTeamSize",
   "maxTeamSize",
@@ -567,7 +564,6 @@ export const PATCH_FIELDS: readonly string[] = [
   "title",
   "description",
   "slug",
-  "category",
   "mode",
   "location",
   "minTeamSize",
@@ -641,9 +637,6 @@ const parseDraftFields = (
   }
   if ("slug" in filtered) {
     fields.slug = parseSlug(filtered.slug, "slug");
-  }
-  if ("category" in filtered) {
-    fields.category = parseOptionalCategory(filtered.category);
   }
   if ("mode" in filtered) {
     fields.mode = parseOptionalMode(filtered.mode);
@@ -748,6 +741,7 @@ export const parseCompetitionCreateInput = (payload: unknown): CompetitionCreate
     registrationEndAt: fields.registrationEndAt ?? null,
     eventStartAt: fields.eventStartAt ?? null,
   });
+  const topics = parseRequiredTopicsForCreate(sanitized.topics);
   const { title, description, slug, ...rest } = fields;
 
   return {
@@ -756,6 +750,7 @@ export const parseCompetitionCreateInput = (payload: unknown): CompetitionCreate
     title: title ?? "",
     description: description ?? "",
     slug: slug ?? null,
+    topics,
   };
 };
 
@@ -799,12 +794,11 @@ export const IMMUTABLE_AFTER_PUBLISH: readonly string[] = [
 
 // The public fields of a published competition that a person whose host trust staff removed may not
 // change through the competition edit. The prizes and the price are fixed for every editor once the
-// competition is published, the eligibility note, the audience, the tags and the rounds are held by
+// competition is published, the eligibility note, the audience, the topics and the rounds are held by
 // their own writes, and the payment window and the contact stay editable to run the event.
 export const PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL: readonly string[] = [
   "title",
   "description",
-  "category",
   "location",
   "registrationStartAt",
   "registrationEndAt",
@@ -833,7 +827,7 @@ export const PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL: readonly string[] = [
 export type PublishValidationCandidate = {
   title: string;
   description: string;
-  category: CompetitionCategory | null;
+  topicCount: number;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
   minTeamSize?: number | null;
@@ -849,7 +843,8 @@ export type PublishValidationCandidate = {
 
 // What the published-edit path can check. It has no location: a legacy published competition has
 // none, and an edit of it must not be refused for that. Location is judged at publish time only.
-export type PublishedEditCandidate = Omit<PublishValidationCandidate, "location">;
+// It has no topic count either: topics are written through their own endpoint, not the edit.
+export type PublishedEditCandidate = Omit<PublishValidationCandidate, "location" | "topicCount">;
 
 export type PublishValidationResult = {
   passed: boolean;
@@ -890,13 +885,6 @@ export const findMissingPublishFields = (
   if (!candidate.mode) {
     failures.push({ field: "mode", code: "missing", message: "mode is required to publish" });
   }
-  if (!candidate.category) {
-    failures.push({
-      field: "category",
-      code: "missing",
-      message: "category is required to publish",
-    });
-  }
   for (const field of PUBLISH_REQUIRED_DATE_FIELDS) {
     if (!candidate[field]) {
       failures.push({ field, code: "missing", message: `${field} is required to publish` });
@@ -918,6 +906,13 @@ export const validatePublishChecklist = (
 ): PublishValidationResult => {
   const failures: PublishValidationFailure[] = findMissingPublishFields(candidate);
 
+  if (candidate.topicCount < 1) {
+    failures.push({
+      field: "topics",
+      code: "missing",
+      message: "at least one topic is required to publish",
+    });
+  }
   if (!candidate.location) {
     failures.push({
       field: "location",

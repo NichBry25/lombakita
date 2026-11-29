@@ -158,7 +158,6 @@ const seedCompetition = async (
       slug: `publock-comp-${id}`,
       title: `Kompetisi kunci ${id}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       minTeamSize: 3,
       maxTeamSize: 4,

@@ -12,8 +12,8 @@ import {
   type FilterOption,
 } from "@/components/ui";
 import { COMPETITION_AUDIENCE_OPTIONS, formatAudienceLabels } from "@/lib/competitions/audiences";
-import { COMPETITION_CATEGORY_OPTIONS } from "@/lib/competitions/categories";
 import { COMPETITION_LOCATION_OPTIONS } from "@/lib/competitions/locations";
+import { COMPETITION_TOPIC_OPTIONS, getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import type { CompetitionAudience } from "@/server/db/schema";
 import type { FilterSheetSection } from "./competition-filter-sheet";
 import {
@@ -32,10 +32,10 @@ import {
   type FilterSelection,
 } from "./search-params";
 
-export const CATEGORY_OPTIONS: FilterOption[] = [
-  { value: "", label: "Semua kategori" },
-  ...COMPETITION_CATEGORY_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
-];
+export const TOPIC_OPTIONS: FilterOption[] = COMPETITION_TOPIC_OPTIONS.map((option) => ({
+  value: option.value,
+  label: option.label,
+}));
 
 export const LOCATION_OPTIONS: FilterOption[] = [
   { value: "", label: "Semua lokasi" },
@@ -125,17 +125,42 @@ export type SetFilter = {
 const labelOfOption = (options: FilterOption[], value: string): string =>
   options.find((option) => option.value === value)?.label ?? value;
 
+const describePickedTopics = (topics: readonly string[]): string =>
+  topics.map(getCompetitionTopicLabel).join(", ");
+
+type TopicChipsProps = {
+  topics: readonly string[];
+  onRemove: (topic: string) => void;
+};
+
+/** One chip per picked topic, in the order picked. Pressing a chip takes its topic out of the filter. */
+export function TopicChips({ topics, onRemove }: TopicChipsProps) {
+  return topics.map((topic) => {
+    const label = getCompetitionTopicLabel(topic);
+    return (
+      <button
+        key={topic}
+        type="button"
+        className="action-chip"
+        data-selected="true"
+        aria-label={`Hapus topik ${label}`}
+        onClick={() => onRemove(topic)}
+      >
+        {label}
+        <Icon name="close" />
+      </button>
+    );
+  });
+}
+
 /**
  * One entry per filter that is set, in the order of the panel's sections. Sort is a way of
  * ordering and not a filter, so it has no entry.
  */
 export const listSetFilters = (selection: FilterSelection): SetFilter[] => {
   const filters: SetFilter[] = [];
-  if (selection.category !== "") {
-    filters.push({
-      section: "category",
-      value: labelOfOption(CATEGORY_OPTIONS, selection.category),
-    });
+  if (selection.topic.length > 0) {
+    filters.push({ section: "topic", value: describePickedTopics(selection.topic) });
   }
   if (isTeamRangeNarrowed(selection.teamRange)) {
     filters.push({ section: "team", value: describeTeamRange(selection.teamRange) });
@@ -172,9 +197,9 @@ export const describeNonDefaultSort = (sort: string): string | undefined => {
 const describeSortButton = (sort: string): string =>
   `Urutkan: ${labelOfOption(SORT_OPTIONS, knownSort(sort))}`;
 
-/** The section the Filter pill opens the panel on: the first with a filter set, else Kategori. */
+/** The section the Filter pill opens the panel on: the first with a filter set, else Topik. */
 export const sectionToOpenForFilterPill = (selection: FilterSelection): FilterSheetSection =>
-  listSetFilters(selection)[0]?.section ?? "category";
+  listSetFilters(selection)[0]?.section ?? "topic";
 
 type FilterPillProps = {
   count: number;
@@ -211,7 +236,7 @@ type CompetitionFiltersProps = {
   // A filter change navigates, and this row is the control that owns that navigation, so it
   // carries the busy state while the next result set is being fetched.
   isPending?: boolean;
-  onCategory: (value: string) => void;
+  onOpenSection: (section: FilterSheetSection) => void;
   onStatus: (value: string) => void;
   onLocation: (value: string) => void;
   onSort: (value: string) => void;
@@ -221,14 +246,15 @@ type CompetitionFiltersProps = {
 
 /**
  * The desktop row: the filled Filter pill that opens the panel with every filter comes first, then
- * Kategori, Status and Lokasi, a trash button that shows while a filter is set, and the Urutkan
- * icon button at the right end. It never wraps. Where the screen is too narrow for it, it is hidden
- * and the bar at the bottom of the screen takes its place.
+ * Topik, Status and Lokasi, a trash button that shows while a filter is set, and the Urutkan
+ * icon button at the right end. Topik opens the panel on its section, because a topic list is a
+ * multi-select that a single-choice menu cannot hold. It never wraps. Where the screen is too
+ * narrow for it, it is hidden and the bar at the bottom of the screen takes its place.
  */
 export function CompetitionFilters({
   selection,
   isPending = false,
-  onCategory,
+  onOpenSection,
   onStatus,
   onLocation,
   onSort,
@@ -244,13 +270,18 @@ export function CompetitionFilters({
         className="filter-dropdown-trigger filter-toolbar-pill"
         onClick={onOpenPanel}
       />
-      <FilterDropdown
-        label="Kategori"
-        options={CATEGORY_OPTIONS}
-        value={selection.category}
-        onChange={onCategory}
-        searchable
-      />
+      <button
+        type="button"
+        className="filter-dropdown-trigger"
+        data-active={selection.topic.length > 0 ? "true" : undefined}
+        aria-haspopup="dialog"
+        onClick={() => onOpenSection("topic")}
+      >
+        <span className="filter-dropdown-trigger-label">
+          {selection.topic.length > 0 ? `Topik (${selection.topic.length})` : "Topik"}
+        </span>
+        <Icon name="chevron-down" className="filter-dropdown-chevron" />
+      </button>
       <FilterDropdown
         label="Status"
         options={STATUS_OPTIONS}
@@ -290,6 +321,7 @@ type CompetitionPhoneFiltersProps = {
   isPending?: boolean;
   onOpenPanel: () => void;
   onOpenSection: (section: FilterSheetSection) => void;
+  onRemoveTopic: (topic: string) => void;
   onToggleOpenStatus: () => void;
   onToggleOnlineLocation: () => void;
 };
@@ -304,6 +336,7 @@ export function CompetitionPhoneFilters({
   isPending = false,
   onOpenPanel,
   onOpenSection,
+  onRemoveTopic,
   onToggleOpenStatus,
   onToggleOnlineLocation,
 }: CompetitionPhoneFiltersProps) {
@@ -329,9 +362,10 @@ export function CompetitionPhoneFilters({
           aria-haspopup="dialog"
           onClick={() => onOpenSection("sort")}
         />
-        <button type="button" className="action-chip" onClick={() => onOpenSection("category")}>
-          Kategori
+        <button type="button" className="action-chip" onClick={() => onOpenSection("topic")}>
+          Topik
         </button>
+        <TopicChips topics={selection.topic} onRemove={onRemoveTopic} />
         <button
           type="button"
           className="action-chip"

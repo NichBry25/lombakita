@@ -737,7 +737,8 @@ const main = async (): Promise<void> => {
       title: string;
       description: string;
       status: "draft" | "published";
-      category: string | null;
+      // The topic at position 0, the one the card is named by. More topics come from EXTRA_TOPICS.
+      firstTopic: string | null;
       mode: string | null;
       minTeam: number | null;
       maxTeam: number | null;
@@ -776,7 +777,7 @@ const main = async (): Promise<void> => {
         title: "Seed Draft Competition",
         description: "Draf kompetisi data uji — belum lengkap, target halaman edit.",
         status: "draft",
-        category: "other",
+        firstTopic: "other",
         mode: null,
         minTeam: null,
         maxTeam: null,
@@ -801,7 +802,7 @@ const main = async (): Promise<void> => {
         description:
           "Draf kompetisi berbayar data uji, target rincian biaya layanan sebelum terbit.",
         status: "draft",
-        category: "other",
+        firstTopic: "other",
         mode: null,
         minTeam: null,
         maxTeam: null,
@@ -826,7 +827,7 @@ const main = async (): Promise<void> => {
         title: "Olimpiade Seed Nasional",
         description: "Pendaftaran belum dibuka — fase 'upcoming'. Uji CTA 'belum dibuka'.",
         status: "published",
-        category: "olympiad",
+        firstTopic: "olympiad",
         mode: "both",
         minTeam: 2,
         maxTeam: 3,
@@ -851,7 +852,7 @@ const main = async (): Promise<void> => {
         description:
           "Kompetisi unggulan data uji: pendaftaran dibuka, mode individu & tim, hadiah, babak, dan tag lengkap.",
         status: "published",
-        category: "hackathon",
+        firstTopic: "hackathon",
         mode: "both",
         minTeam: 2,
         maxTeam: 4,
@@ -876,7 +877,7 @@ const main = async (): Promise<void> => {
         title: "Seed Business Case Challenge",
         description: "Kompetisi unggulan (featured #1). Pembatalan mandiri TIDAK diizinkan.",
         status: "published",
-        category: "business",
+        firstTopic: "business",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -900,7 +901,7 @@ const main = async (): Promise<void> => {
         title: "Seed Design Sprint",
         description: "Pendaftaran segera ditutup (badge 'segera ditutup'). Mode tim.",
         status: "published",
-        category: "design",
+        firstTopic: "design",
         mode: "team",
         minTeam: 2,
         maxTeam: 4,
@@ -929,7 +930,7 @@ const main = async (): Promise<void> => {
         description:
           "Kompetisi berbayar data uji: transfer manual ke rekening penyelenggara, lalu unggah bukti transfer.",
         status: "published",
-        category: "olympiad",
+        firstTopic: "olympiad",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -958,7 +959,7 @@ const main = async (): Promise<void> => {
         description:
           "Kompetisi berbayar milik tenant kedua, dipakai untuk menguji batas antar-institusi.",
         status: "published",
-        category: "design",
+        firstTopic: "design",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -985,7 +986,7 @@ const main = async (): Promise<void> => {
         title: "Lomba Desain Poster Berbayar",
         description: "Kompetisi berbayar untuk menguji pemeriksaan nama sebelum tayang.",
         status: "draft",
-        category: "other",
+        firstTopic: "other",
         mode: null,
         minTeam: null,
         maxTeam: null,
@@ -1015,7 +1016,7 @@ const main = async (): Promise<void> => {
         title: "Seed Team Relay",
         description: "Kompetisi mode tim dengan pendaftaran terbuka — panggung uji siklus tim.",
         status: "published",
-        category: "programming",
+        firstTopic: "programming",
         mode: "team",
         minTeam: 2,
         maxTeam: 4,
@@ -1040,7 +1041,7 @@ const main = async (): Promise<void> => {
         description:
           "Pendaftaran sudah ditutup, acara belum mulai. Uji CTA 'ditutup' dan penolakan daftar.",
         status: "published",
-        category: "essay",
+        firstTopic: "essay",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1068,7 +1069,7 @@ const main = async (): Promise<void> => {
         title: "Seed Coding League",
         description: "Acara sedang berlangsung (fase 'in progress').",
         status: "published",
-        category: "programming",
+        firstTopic: "programming",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1092,7 +1093,7 @@ const main = async (): Promise<void> => {
         title: "Seed Data Science Cup",
         description: "Acara selesai, menunggu pengumuman hasil (batas +4 hari).",
         status: "published",
-        category: "data_science",
+        firstTopic: "data_science",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1116,7 +1117,7 @@ const main = async (): Promise<void> => {
         title: "Seed Debate Open",
         description: "Hasil melewati tanggal pengumuman + masa tenggang (fase 'terlambat').",
         status: "published",
-        category: "debate",
+        firstTopic: "debate",
         mode: "team",
         minTeam: 2,
         maxTeam: 3,
@@ -1140,7 +1141,7 @@ const main = async (): Promise<void> => {
         title: "Seed Scientific Writing Festival",
         description: "Kompetisi selesai dengan hasil terpublikasi — arsip publik tetap terbuka.",
         status: "published",
-        category: "scientific_writing",
+        firstTopic: "scientific_writing",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1164,7 +1165,7 @@ const main = async (): Promise<void> => {
         title: "Kuis Mingguan Rina",
         description: "Kuis mingguan gratis dari ruang kerja pribadi Rina (data uji).",
         status: "published",
-        category: "quiz",
+        firstTopic: "quiz",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1189,7 +1190,7 @@ const main = async (): Promise<void> => {
         description:
           "Draf lengkap siap terbit (data uji): pemeriksaan penyelenggaranya menunggu staf.",
         status: "draft",
-        category: "quiz",
+        firstTopic: "quiz",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1214,7 +1215,7 @@ const main = async (): Promise<void> => {
         description:
           "Kompetisi milik organisasi yang ditangguhkan — uji perilaku keterjangkauan publik.",
         status: "published",
-        category: "marketing",
+        firstTopic: "marketing",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1245,7 +1246,7 @@ const main = async (): Promise<void> => {
         // `both` so BOTH registration paths are exercised against the withholding, and so the
         // individual CTA carries a label distinguishable from the page heading.
         status: "published",
-        category: "marketing",
+        firstTopic: "marketing",
         mode: "both",
         minTeam: 2,
         maxTeam: 4,
@@ -1271,7 +1272,7 @@ const main = async (): Promise<void> => {
         description:
           "Draf lengkap di bawah Seed Ventures — target IDOR lintas-tenant dan alur publish.",
         status: "draft",
-        category: "finance",
+        firstTopic: "finance",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1297,7 +1298,7 @@ const main = async (): Promise<void> => {
         description:
           "Draf yang diperiksa staf (data uji): belum lengkap, jadi tetap draf setelah disetujui.",
         status: "draft",
-        category: "other",
+        firstTopic: "other",
         mode: null,
         minTeam: null,
         maxTeam: null,
@@ -1321,7 +1322,7 @@ const main = async (): Promise<void> => {
         title: "Kuis Raka (Draf)",
         description: "Draf yang ditolak staf (data uji).",
         status: "draft",
-        category: "other",
+        firstTopic: "other",
         mode: null,
         minTeam: null,
         maxTeam: null,
@@ -1350,7 +1351,7 @@ const main = async (): Promise<void> => {
         description:
           "Kompetisi berbayar data uji yang dibekukan staf selama laporan penipuan diperiksa.",
         status: "published",
-        category: "essay",
+        firstTopic: "essay",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1376,7 +1377,7 @@ const main = async (): Promise<void> => {
         description:
           "Kompetisi data uji yang batas pendaftarannya terlewat selama pemeriksaan staf dan menunggu penyelenggara memperbarui jadwal.",
         status: "published",
-        category: "design",
+        firstTopic: "design",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1400,7 +1401,7 @@ const main = async (): Promise<void> => {
         title: "Seed Lomba Esai Komunitas Pena",
         description: "Kompetisi data uji yang dibatalkan staf karena penipuan terkonfirmasi.",
         status: "published",
-        category: "essay",
+        firstTopic: "essay",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1425,7 +1426,7 @@ const main = async (): Promise<void> => {
         description:
           "Kompetisi data uji yang ikut dibekukan saat kompetisi lain di ruang kerjanya dibatalkan karena penipuan.",
         status: "published",
-        category: "other",
+        firstTopic: "other",
         mode: "individual",
         minTeam: null,
         maxTeam: null,
@@ -1459,7 +1460,7 @@ const main = async (): Promise<void> => {
       const contactValue = c.contact?.value ?? null;
       await sql`
         INSERT INTO competitions (id, institution_id, created_by_user_id, slug, title, description,
-          status, category, mode, min_team_size, max_team_size,
+          status, mode, min_team_size, max_team_size,
           registration_start_at, registration_end_at, event_start_at, event_end_at,
           result_announcement_at, minimum_participant_entries, participant_confirmation_at,
           allow_cancellation, cancellation_cutoff_days,
@@ -1467,7 +1468,7 @@ const main = async (): Promise<void> => {
           organizer_contact_kind, organizer_contact_value,
           is_featured, featured_order, published_at)
         VALUES (${c.id}, ${c.inst}, ${c.createdBy}, ${c.slug}, ${c.title}, ${c.description},
-          ${c.status}, ${c.category}, ${c.mode}, ${c.minTeam}, ${c.maxTeam},
+          ${c.status}, ${c.mode}, ${c.minTeam}, ${c.maxTeam},
           ${c.rs}, ${c.re}, ${c.es}, ${c.ee},
           ${c.ra}, ${minEntries}, ${pca}, ${c.allowCancel}, ${c.cutoffDays},
           ${c.eligibilityNote}, ${feeAmount}, ${feeCurrency}, ${DEFAULT_PAYMENT_WINDOW_DAYS},
@@ -1475,7 +1476,7 @@ const main = async (): Promise<void> => {
           ${c.featured}, ${c.featuredOrder}, ${c.publishedAt})
         ON CONFLICT (id) DO UPDATE SET
           slug = EXCLUDED.slug, title = EXCLUDED.title, description = EXCLUDED.description,
-          status = EXCLUDED.status, category = EXCLUDED.category, mode = EXCLUDED.mode,
+          status = EXCLUDED.status, mode = EXCLUDED.mode,
           min_team_size = EXCLUDED.min_team_size, max_team_size = EXCLUDED.max_team_size,
           registration_start_at = EXCLUDED.registration_start_at,
           registration_end_at = EXCLUDED.registration_end_at,
@@ -1495,7 +1496,23 @@ const main = async (): Promise<void> => {
       `;
     }
 
-    // Flagship extras: prizes, rounds, tags.
+    // The topics of every competition, in position order: its first topic, then its extras.
+    const EXTRA_TOPICS: Record<string, string[]> = {
+      "seed-comp-open": ["programming", "data_science"],
+      "seed-comp-done": ["research", "essay"],
+    };
+    for (const c of comps) {
+      const topics = [...(c.firstTopic ? [c.firstTopic] : []), ...(EXTRA_TOPICS[c.id] ?? [])];
+      for (const [position, topic] of topics.entries()) {
+        await sql`
+          INSERT INTO competition_topics (competition_id, topic, position)
+          VALUES (${c.id}, ${topic}, ${position})
+          ON CONFLICT (competition_id, topic) DO UPDATE SET position = EXCLUDED.position
+        `;
+      }
+    }
+
+    // Flagship extras: prizes and rounds.
     const prizes = [
       {
         id: "seed-prize-1",
@@ -1570,20 +1587,6 @@ const main = async (): Promise<void> => {
           platform_label = EXCLUDED.platform_label, updated_at = now()
       `;
     }
-    const tags: Array<[string, string]> = [
-      ["seed-comp-open", "Hackathon"],
-      ["seed-comp-open", "Pemrograman"],
-      ["seed-comp-open", "Data & AI"],
-      ["seed-comp-done", "Riset"],
-      ["seed-comp-done", "Esai"],
-    ];
-    for (const [comp, tag] of tags) {
-      await sql`
-        INSERT INTO competition_tags (competition_id, tag) VALUES (${comp}, ${tag})
-        ON CONFLICT (competition_id, tag) DO NOTHING
-      `;
-    }
-
     // Saves for the /saved page.
     for (const compId of ["seed-comp-open", "seed-comp-upcoming", "seed-comp-done"]) {
       await sql`

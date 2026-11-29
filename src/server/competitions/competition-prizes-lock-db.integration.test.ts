@@ -200,7 +200,6 @@ const seedDraftCompetition = async (tx: Tx): Promise<Seed> => {
       slug: `prizelock-comp-${uniqueSuffix()}`,
       title: "Kompetisi hadiah terkunci",
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "individual",
       minTeamSize: 1,
       maxTeamSize: 1,
@@ -217,6 +216,9 @@ const seedDraftCompetition = async (tx: Tx): Promise<Seed> => {
       organizerContactValue: "6281234567890",
     })
     .returning({ id: competitions.id });
+  await tx
+    .insert(schema.competitionTopics)
+    .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
   return { ownerId: owner.id, institutionSlug: owner.slug, competitionId: competition!.id };
 };
 

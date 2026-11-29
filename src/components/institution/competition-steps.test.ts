@@ -4,7 +4,7 @@ import { getCompetitionResumeStep, type CompetitionResumeValues } from "./compet
 const completeForm = (): CompetitionResumeValues => ({
   title: "Lomba Inovasi",
   description: "Deskripsi kompetisi",
-  category: "hackathon",
+  topics: "hackathon",
   mode: "individual",
   location: "online",
   minTeamSize: "1",
@@ -25,7 +25,7 @@ describe("getCompetitionResumeStep", () => {
   it.each([
     ["title", 1],
     ["description", 1],
-    ["category", 1],
+    ["topics", 1],
     ["mode", 2],
     ["location", 2],
     ["registrationStartAt", 3],

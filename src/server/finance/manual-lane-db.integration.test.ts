@@ -33,6 +33,7 @@ import {
   candidateProfiles,
   competitionRegistrations,
   competitions,
+  competitionTopics,
   financeFeeAccruals,
   financeFeeDisclosureAcknowledgements,
   financeFeeRules,
@@ -3208,7 +3209,6 @@ describe.skipIf(skipWithoutDatabase)("the charging gate at PUBLISH (real databas
       .set({
         status: "draft",
         description: "Deskripsi kompetisi yang cukup panjang untuk lolos validasi publikasi.",
-        category: "hackathon",
         mode: "individual",
         // Publishing needs a location and an audience.
         location: "online",
@@ -3229,6 +3229,10 @@ describe.skipIf(skipWithoutDatabase)("the charging gate at PUBLISH (real databas
         organizerContactValue: "6281234567890",
       })
       .where(eq(competitions.id, tenant.competitionId));
+    // Publishing needs a topic.
+    await tx
+      .insert(competitionTopics)
+      .values({ competitionId: tenant.competitionId, topic: "hackathon", position: 0 });
   };
 
   const readStatus = async (tx: Tx, competitionId: string): Promise<string> => {

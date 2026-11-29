@@ -7,7 +7,7 @@ import { ButtonLink, Fact, Feedback, Icon, IconButtonLink, LinkPendingSlot } fro
 import { LocalDate } from "@/components/ui/local-date";
 import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { sessionHasRole } from "@/lib/access/roles";
-import { getCompetitionCategoryLabel, tagsOtherThanCategory } from "@/lib/competitions/categories";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
@@ -332,11 +332,10 @@ export default async function CompetitionDetailPage({
   const locationText = getCompetitionLocationLabel(competition.location) || NOT_FILLED_IN_TEXT;
   const audienceText = formatAudienceLabels(competition.audience) || NOT_FILLED_IN_TEXT;
 
+  const firstTopic = competition.topics[0];
   const [organizerRailResult, relatedRailResult, reviewSummary, reviews] = await Promise.all([
     listPublicCompetitions({ institutionSlug, limit: 4 }),
-    listPublicCompetitions(
-      competition.category ? { category: competition.category, limit: 8 } : { limit: 8 },
-    ),
+    listPublicCompetitions(firstTopic ? { topics: [firstTopic], limit: 8 } : { limit: 8 }),
     getReviewSummary(competition.id),
     listPublicReviews(competition.id),
   ]);
@@ -356,10 +355,7 @@ export default async function CompetitionDetailPage({
 
   return (
     <main>
-      <section
-        className="brand-band competition-detail-hero"
-        data-category={competition.category ?? "other"}
-      >
+      <section className="brand-band competition-detail-hero" data-topic={firstTopic ?? "other"}>
         <div className="content-shell competition-detail-hero-inner">
           <IconButtonLink
             href="/competitions"
@@ -373,22 +369,14 @@ export default async function CompetitionDetailPage({
             <h1>{competition.title}</h1>
 
             <div className="cluster">
-              {competition.category ? (
-                <span className="status-badge">
-                  {getCompetitionCategoryLabel(competition.category)}
+              {competition.topics.map((topic) => (
+                <span className="status-badge" key={topic}>
+                  {getCompetitionTopicLabel(topic)}
                 </span>
-              ) : null}
+              ))}
               {competition.mode ? (
                 <span className="status-badge">{getCompetitionModeLabel(competition.mode)}</span>
               ) : null}
-              {tagsOtherThanCategory(
-                competition.tags,
-                competition.category ? getCompetitionCategoryLabel(competition.category) : null,
-              ).map((tag) => (
-                <span className="status-badge" key={tag}>
-                  {tag}
-                </span>
-              ))}
             </div>
 
             <div className="detail-organizer-line">

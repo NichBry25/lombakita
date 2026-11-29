@@ -8,13 +8,15 @@
 // come back. Every test runs inside a transaction that is always rolled back.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError } from "drizzle-orm";
+import { TransactionRollbackError, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
 import {
   competitions,
+  institutionMemberships,
   institutions,
+  users,
   type CompetitionAudience,
   type CompetitionLocation,
 } from "@/server/db/schema";
@@ -65,6 +67,8 @@ vi.mock("@/server/db/client", async (importOriginal) => {
 
 import { GET as listCompetitionsRoute } from "@/app/api/v1/competitions/route";
 import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
+import { parseCompetitionCreateInput } from "@/server/competitions/competition-core";
+import { createCompetitionDraft } from "@/server/competitions/competition-service";
 
 beforeAll(() => {
   routeState.testRunStarted = true;
@@ -133,7 +137,6 @@ const seedRows = async (tx: Tx, institutionId: string): Promise<void> => {
       slug: `listing-filter-comp-${uniqueSuffix()}`,
       title: row.title,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "individual",
       location: row.location,
       audience: row.audience,
@@ -295,6 +298,170 @@ describe.skipIf(skipWithoutDatabase)("the list API route", () => {
       const answer = await askRoute(tx, seed, "location=hybrid&location=online");
 
       expect(answer).toEqual({ status: 200, titles: ["C hybrid umum"] });
+    });
+  });
+
+  it("reads every repeated topic parameter from the address", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedTopicListing(tx);
+
+      const answer = await askRoute(tx, seed, "topic=essay&topic=law");
+
+      expect(answer).toEqual({ status: 200, titles: [TITLE_X, TITLE_Z].sort() });
+    });
+  });
+});
+
+const TITLE_X = "X essay and debate";
+const TITLE_Y = "Y debate";
+const TITLE_Z = "Z law";
+
+const TOPIC_ROWS: Array<{ title: string; topics: schema.CompetitionTopic[] }> = [
+  { title: TITLE_X, topics: ["essay", "debate"] },
+  { title: TITLE_Y, topics: ["debate"] },
+  { title: TITLE_Z, topics: ["law"] },
+];
+
+const seedOwnerOf = async (tx: Tx, institutionId: string): Promise<string> => {
+  const suffix = uniqueSuffix();
+  const [owner] = await tx
+    .insert(users)
+    .values({
+      email: `listing_topic_${suffix}@example.test`,
+      username: `listing_topic_${suffix}`,
+      role: "recruiter",
+      candidateVerifiedAt: new Date(),
+      recruiterVerifiedAt: new Date(),
+      recruiterVerificationTier: "elevated",
+    })
+    .returning({ id: users.id });
+  await tx.insert(institutionMemberships).values({
+    institutionId,
+    userId: owner!.id,
+    membershipRole: "institution_owner",
+    status: "active",
+  });
+  return owner!.id;
+};
+
+// Written through the create path, so the topic rows are the ones a host's create request writes.
+const seedTopicListing = async (tx: Tx): Promise<Seed> => {
+  const institution = await seedInstitution(tx, false);
+  const ownerId = await seedOwnerOf(tx, institution.id);
+  const now = Date.now();
+  for (const row of TOPIC_ROWS) {
+    const draft = await createCompetitionDraft(
+      ownerId,
+      {
+        institutionSlug: institution.slug,
+        title: row.title,
+        description: "Deskripsi kompetisi untuk pengujian.",
+        slug: null,
+        topics: row.topics,
+      },
+      tx as unknown as Database,
+    );
+    await tx
+      .update(competitions)
+      .set({
+        status: "published",
+        publishedAt: new Date(now),
+        registrationStartAt: new Date(now - 7 * DAY_MS),
+        registrationEndAt: new Date(now + 14 * DAY_MS),
+        eventStartAt: new Date(now + 30 * DAY_MS),
+        eventEndAt: new Date(now + 31 * DAY_MS),
+      })
+      .where(eq(competitions.id, draft.id));
+  }
+  return { institutionSlug: institution.slug };
+};
+
+const TOPIC_CASES: Array<[string, string[], string[]]> = [
+  ["a single picked topic gives the competitions that carry it", ["essay"], [TITLE_X]],
+  [
+    "two picked topics give a competition that carries either",
+    ["debate", "law"],
+    [TITLE_X, TITLE_Y, TITLE_Z],
+  ],
+  ["a topic nobody carries gives none", ["film"], []],
+  ["no topic filter gives every live competition", [], [TITLE_X, TITLE_Y, TITLE_Z]],
+  ["an unknown token beside a known one is dropped", ["sports", "law"], [TITLE_Z]],
+];
+
+describe.skipIf(skipWithoutDatabase)("the topic filter of the list", () => {
+  it.each(TOPIC_CASES)("matches any picked topic: %s", async (_name, topics, expected) => {
+    await inRollback(async (tx) => {
+      const seed = await seedTopicListing(tx);
+
+      expect(await titlesFor(tx, seed, { topics })).toEqual([...expected].sort());
+    });
+  });
+});
+
+const createInputOf = (institutionSlug: string, title: string, topics: unknown) =>
+  parseCompetitionCreateInput({
+    institutionSlug,
+    title,
+    description: "Deskripsi kompetisi untuk pengujian.",
+    topics,
+  });
+
+const topicRowsOf = async (tx: Tx, competitionId: string) =>
+  tx
+    .select({ topic: schema.competitionTopics.topic, position: schema.competitionTopics.position })
+    .from(schema.competitionTopics)
+    .where(eq(schema.competitionTopics.competitionId, competitionId))
+    .orderBy(schema.competitionTopics.position);
+
+const competitionsOf = async (tx: Tx, institutionId: string) =>
+  tx
+    .select({ id: competitions.id })
+    .from(competitions)
+    .where(eq(competitions.institutionId, institutionId));
+
+describe.skipIf(skipWithoutDatabase)("creating a competition with topics", () => {
+  it("stores the topics at positions 0 and 1 in the order given", async () => {
+    await inRollback(async (tx) => {
+      const institution = await seedInstitution(tx, false);
+      const ownerId = await seedOwnerOf(tx, institution.id);
+      const input = createInputOf(institution.slug, "Lomba dua topik", ["law", "essay"]);
+
+      const created = await createCompetitionDraft(ownerId, input, tx as unknown as Database);
+
+      expect(await topicRowsOf(tx, created.id)).toEqual([
+        { topic: "law", position: 0 },
+        { topic: "essay", position: 1 },
+      ]);
+    });
+  });
+
+  it("refuses 6 topics with competition_topics_too_many and creates no competition row", async () => {
+    await inRollback(async (tx) => {
+      const institution = await seedInstitution(tx, false);
+      await seedOwnerOf(tx, institution.id);
+      const six = ["law", "essay", "debate", "film", "quiz", "other"];
+
+      expect(() => createInputOf(institution.slug, "Lomba enam topik", six)).toThrow(
+        expect.objectContaining({ code: "competition_topics_too_many" }),
+      );
+      expect(await competitionsOf(tx, institution.id)).toEqual([]);
+    });
+  });
+
+  it("rolls the competition back when the topic rows are refused by the database", async () => {
+    await inRollback(async (tx) => {
+      const institution = await seedInstitution(tx, false);
+      const ownerId = await seedOwnerOf(tx, institution.id);
+      const input = createInputOf(institution.slug, "Lomba topik ditolak", ["law"]);
+      const sixTopicsPastTheParser = {
+        ...input,
+        topics: ["law", "essay", "debate", "film", "quiz", "other"] as schema.CompetitionTopic[],
+      };
+
+      await expect(
+        createCompetitionDraft(ownerId, sixTopicsPastTheParser, tx as unknown as Database),
+      ).rejects.toThrow();
+      expect(await competitionsOf(tx, institution.id)).toEqual([]);
     });
   });
 });

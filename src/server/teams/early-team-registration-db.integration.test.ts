@@ -198,7 +198,6 @@ const seedCompetition = async (
       slug: `early-comp-${id}`,
       title: `Kompetisi tim ${id}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       location: "online",
       audience: ["umum"],
@@ -216,6 +215,9 @@ const seedCompetition = async (
       feeCurrency: input.paid ? "IDR" : null,
     })
     .returning({ id: competitions.id, registrationEndAt: competitions.registrationEndAt });
+  await tx
+    .insert(schema.competitionTopics)
+    .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
 
   return {
     institutionId: institution!.id,

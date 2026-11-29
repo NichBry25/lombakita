@@ -161,7 +161,7 @@ import { acceptInstitutionInvitationForUser } from "@/server/institution-invitat
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
 import { PUT as eligibilityRoute } from "@/app/api/v1/competitions/[competitionId]/eligibility/route";
-import { PUT as tagsRoute } from "@/app/api/v1/competitions/[competitionId]/tags/route";
+import { PUT as topicsRoute } from "@/app/api/v1/competitions/[competitionId]/topics/route";
 import { PUT as roundsRoute } from "@/app/api/v1/competitions/[competitionId]/rounds/route";
 import { POST as unpublishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/unpublish/route";
 import { PUT as paymentInstructionsRoute } from "@/app/api/v1/institutions/[institutionSlug]/payment-instructions/route";
@@ -306,7 +306,7 @@ const createPublishableDraft = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
     },
@@ -485,7 +485,7 @@ type EditBody = {
   competition?: { title: string };
   eligibilityNote?: string | null;
   audience?: string[] | null;
-  tags?: string[];
+  topics?: string[];
   rounds?: Array<{ title: string }>;
   error?: { code: string; details?: { fields?: string[] } };
 };
@@ -541,15 +541,15 @@ const eligibilityThroughRoute = (
     body,
   });
 
-const tagsThroughRoute = (
+const topicsThroughRoute = (
   tx: Database,
   actorUserId: string,
   competitionId: string,
   body: unknown,
 ) =>
-  sendEditThroughRoute(tagsRoute, tx, actorUserId, competitionId, {
+  sendEditThroughRoute(topicsRoute, tx, actorUserId, competitionId, {
     method: "PUT",
-    path: "/tags",
+    path: "/topics",
     body,
   });
 
@@ -558,7 +558,6 @@ const publicFieldsOf = async (tx: Database, competitionId: string) => {
     .select({
       title: schema.competitions.title,
       description: schema.competitions.description,
-      category: schema.competitions.category,
       location: schema.competitions.location,
       registrationStartAt: schema.competitions.registrationStartAt,
       registrationEndAt: schema.competitions.registrationEndAt,
@@ -580,12 +579,13 @@ const publicFieldsOf = async (tx: Database, competitionId: string) => {
   return row;
 };
 
-const tagsOf = async (tx: Database, competitionId: string): Promise<string[]> => {
+const topicsOf = async (tx: Database, competitionId: string): Promise<string[]> => {
   const rows = await tx
-    .select({ tag: schema.competitionTags.tag })
-    .from(schema.competitionTags)
-    .where(eq(schema.competitionTags.competitionId, competitionId));
-  return rows.map((row) => row.tag).sort();
+    .select({ topic: schema.competitionTopics.topic })
+    .from(schema.competitionTopics)
+    .where(eq(schema.competitionTopics.competitionId, competitionId))
+    .orderBy(schema.competitionTopics.position);
+  return rows.map((row) => row.topic);
 };
 
 const roundsThroughRoute = (
@@ -1365,7 +1365,7 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("lets a host whose trust staff removed edit the title, the audience and the tags of a draft", async () => {
+    it("lets a host whose trust staff removed edit the title, the audience and the topics of a draft", async () => {
       await inRollback(async (tx) => {
         const host = await signUpHost(tx, HOST_ADDRESS);
         const workspace = await ownWorkspace(tx, host);
@@ -1386,27 +1386,36 @@ describe.skipIf(skipWithoutDatabase)(
         expect(after.title).toBe(NEW_TITLE);
         expect(after.audience).toEqual(["umum", "mahasiswa"]);
 
-        const tagged = await tagsThroughRoute(tx, host, draft, { tags: ["Esai"] });
-        expect(tagged.status).toBe(200);
-        expect(await tagsOf(tx, draft)).toEqual(["Esai"]);
+        const retopiced = await topicsThroughRoute(tx, host, draft, { topics: ["essay", "law"] });
+        expect(retopiced.status).toBe(200);
+        expect(await topicsOf(tx, draft)).toEqual(["essay", "law"]);
       });
     });
 
-    it("refuses a host whose trust staff removed new tags on a live competition, and saves the stored set", async () => {
+    it("refuses a host whose trust staff removed new topics on a live competition, and saves the stored list", async () => {
       await inRollback(async (tx) => {
         const { host, draft } = await hostWithLiveCompetitionAfterTrustRemoval(tx);
+        const stored = await topicsOf(tx, draft);
+        expect(stored).toEqual(["hackathon"]);
 
-        const added = await tagsThroughRoute(tx, host, draft, { tags: ["Esai", "Debat"] });
+        const added = await topicsThroughRoute(tx, host, draft, { topics: ["essay", "debate"] });
 
         expect(added.status).toBe(403);
         expect(added.body.error?.code).toBe(HELD_REFUSAL_CODE);
-        expect(added.body.error?.details?.fields).toEqual(["tags"]);
-        expect(await tagsOf(tx, draft)).toEqual([]);
+        expect(added.body.error?.details?.fields).toEqual(["topics"]);
+        expect(await topicsOf(tx, draft)).toEqual(stored);
 
-        const resent = await tagsThroughRoute(tx, host, draft, { tags: [] });
+        const reordered = await topicsThroughRoute(tx, host, draft, {
+          topics: ["hackathon", "essay"],
+        });
+
+        expect(reordered.status).toBe(403);
+        expect(await topicsOf(tx, draft)).toEqual(stored);
+
+        const resent = await topicsThroughRoute(tx, host, draft, { topics: stored });
 
         expect(resent.status).toBe(200);
-        expect(resent.body.tags).toEqual([]);
+        expect(resent.body.topics).toEqual(stored);
       });
     });
 
@@ -1438,7 +1447,6 @@ describe.skipIf(skipWithoutDatabase)(
     const HELD_FIELD_ROWS: HeldFieldRow[] = [
       { field: "title", value: () => NEW_TITLE },
       { field: "description", value: () => "Deskripsi kompetisi yang diubah." },
-      { field: "category", value: () => "essay" },
       { field: "location", value: () => "offline" },
       { field: "registrationStartAt", value: (before) => dayAfter(before.registrationStartAt) },
       { field: "registrationEndAt", value: (before) => dayAfter(before.registrationEndAt) },

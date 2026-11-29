@@ -30,7 +30,7 @@ type Seed = {
   slug: string;
   title: string;
   description: string;
-  category: string;
+  topic: string;
   mode: "individual" | "team" | "both";
   location: "online" | "offline" | "hybrid";
   audience: string[];
@@ -48,7 +48,7 @@ const COMPETITIONS: Seed[] = [
     title: "Garuda Hack 2026",
     description:
       "Hackathon nasional 48 jam untuk membangun solusi digital yang berdampak bagi masyarakat Indonesia. Terbuka untuk tim lintas kampus.",
-    category: "hackathon",
+    topic: "hackathon",
     mode: "team",
     location: "hybrid",
     audience: ["mahasiswa"],
@@ -64,7 +64,7 @@ const COMPETITIONS: Seed[] = [
     title: "Olimpiade Sains Nasional 2026",
     description:
       "Ajang bergengsi bagi mahasiswa untuk menguji kemampuan di bidang matematika, fisika, dan kimia dengan soal-soal tingkat lanjut.",
-    category: "scientific_writing",
+    topic: "scientific_writing",
     mode: "individual",
     location: "online",
     audience: ["sma_smk", "smp"],
@@ -80,7 +80,7 @@ const COMPETITIONS: Seed[] = [
     title: "Festival Desain Nusantara",
     description:
       "Kompetisi desain visual dan UI/UX yang mengangkat kekayaan budaya Nusantara. Tunjukkan karya terbaikmu dan menangkan hadiah jutaan rupiah.",
-    category: "design",
+    topic: "design",
     mode: "both",
     location: "offline",
     audience: ["umum"],
@@ -130,13 +130,13 @@ const main = async (): Promise<void> => {
 
       await client`
         INSERT INTO competitions (
-          id, institution_id, slug, title, description, status, category, mode,
+          id, institution_id, slug, title, description, status, mode,
           location, audience, min_team_size, max_team_size,
           registration_start_at, registration_end_at, event_start_at, event_end_at,
           is_featured, featured_order, published_at
         ) VALUES (
           ${c.id}, ${INSTITUTION_ID}, ${c.slug}, ${c.title}, ${c.description}, 'published',
-          ${c.category}, ${c.mode}, ${c.location}, ${audienceLiteral}::competition_audience[],
+          ${c.mode}, ${c.location}, ${audienceLiteral}::competition_audience[],
           ${c.minTeamSize}, ${c.maxTeamSize},
           now(), ${registrationEndAt}, ${eventStartAt}, ${eventEndAt},
           true, ${c.featuredOrder}, now()
@@ -145,7 +145,6 @@ const main = async (): Promise<void> => {
           title = EXCLUDED.title,
           description = EXCLUDED.description,
           status = 'published',
-          category = EXCLUDED.category,
           mode = EXCLUDED.mode,
           location = EXCLUDED.location,
           audience = EXCLUDED.audience,
@@ -158,6 +157,12 @@ const main = async (): Promise<void> => {
           featured_order = EXCLUDED.featured_order,
           published_at = now(),
           updated_at = now()
+      `;
+
+      await client`DELETE FROM competition_topics WHERE competition_id = ${c.id}`;
+      await client`
+        INSERT INTO competition_topics (competition_id, topic, position)
+        VALUES (${c.id}, ${c.topic}, 0)
       `;
     }
 

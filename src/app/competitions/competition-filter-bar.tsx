@@ -6,12 +6,13 @@ import { Spinner } from "@/components/ui";
 import { useModal } from "@/components/ui/primitives";
 import { CompetitionFilterSheet, type FilterSheetSection } from "./competition-filter-sheet";
 import {
-  CATEGORY_OPTIONS,
   CompetitionFilters,
   CompetitionPhoneFilters,
   LOCATION_OPTIONS,
   SORT_OPTIONS,
   STATUS_OPTIONS,
+  TOPIC_OPTIONS,
+  TopicChips,
   sectionToOpenForFilterPill,
 } from "./competition-filters";
 import type { CompetitionSearchParams, FilterSelection } from "./search-params";
@@ -27,7 +28,7 @@ import {
 } from "./search-params";
 
 const CLEAR_EVERY_FILTER: Partial<CompetitionSearchParams> = {
-  category: undefined,
+  topic: undefined,
   status: undefined,
   location: undefined,
   audience: undefined,
@@ -109,6 +110,11 @@ export function CompetitionFilterBar({
     navigate(selectionToParams(picked));
   };
 
+  const removeTopic = (removed: string) => {
+    const remaining = selection.topic.filter((topic) => topic !== removed);
+    navigate({ topic: remaining.length > 0 ? remaining : undefined });
+  };
+
   const toggleOpenStatus = () => {
     navigate({ status: selection.status === "open" ? undefined : "open" });
   };
@@ -122,7 +128,7 @@ export function CompetitionFilterBar({
       body: (
         <CompetitionFilterSheet
           initial={selection}
-          categoryOptions={CATEGORY_OPTIONS}
+          topicOptions={TOPIC_OPTIONS}
           locationOptions={LOCATION_OPTIONS}
           statusOptions={STATUS_OPTIONS}
           sortOptions={SORT_OPTIONS}
@@ -152,19 +158,25 @@ export function CompetitionFilterBar({
         <CompetitionFilters
           isPending={isPending}
           selection={selection}
-          onCategory={(category) => navigate({ category: category || undefined })}
+          onOpenSection={openPanelFromSectionChip}
           onStatus={(status) => navigate({ status: status || undefined })}
           onLocation={(location) => navigate({ location: location || undefined })}
           onSort={(sort) => navigate({ sort: sort || undefined })}
           onOpenPanel={openPanelFromFilterPill}
           onClearAll={clearEveryFilter}
         />
+        {selection.topic.length > 0 ? (
+          <div role="group" aria-label="Topik dipilih" className="filter-active-chips">
+            <TopicChips topics={selection.topic} onRemove={removeTopic} />
+          </div>
+        ) : null}
       </div>
       <CompetitionPhoneFilters
         isPending={isPending}
         selection={selection}
         onOpenPanel={openPanelFromFilterPill}
         onOpenSection={openPanelFromSectionChip}
+        onRemoveTopic={removeTopic}
         onToggleOpenStatus={toggleOpenStatus}
         onToggleOnlineLocation={toggleOnlineLocation}
       />

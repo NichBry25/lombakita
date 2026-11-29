@@ -51,10 +51,7 @@ import {
   getCompetitionStepHref,
   type CompetitionStep,
 } from "@/components/institution/competition-steps";
-import {
-  COMPETITION_CATEGORY_OPTIONS,
-  getCompetitionCategoryLabel,
-} from "@/lib/competitions/categories";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
 import { COMPETITION_MODE_OPTIONS, getCompetitionModeLabel } from "@/lib/competitions/modes";
 import {
@@ -99,9 +96,7 @@ import {
   type PublishLockedField,
 } from "@/lib/competitions/publish-locks";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
-import type { CompetitionCategory, CompetitionLocation } from "@/server/db/schema";
-
-type Category = CompetitionCategory;
+import type { CompetitionLocation } from "@/server/db/schema";
 
 type CompetitionStatus = "draft" | "published";
 type CompetitionMode = "individual" | "team" | "both";
@@ -113,7 +108,6 @@ type Competition = {
   title: string;
   description: string;
   status: CompetitionStatus;
-  category: Category | null;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
   minTeamSize: number | null;
@@ -141,7 +135,6 @@ type FormSnapshot = {
   title: string;
   slug: string;
   description: string;
-  category: string;
   mode: string;
   location: string;
   minTeamSize: string;
@@ -282,7 +275,6 @@ const snapshotEquals = (a: FormSnapshot, b: FormSnapshot): boolean =>
   a.title === b.title &&
   a.slug === b.slug &&
   a.description === b.description &&
-  a.category === b.category &&
   a.mode === b.mode &&
   a.location === b.location &&
   a.minTeamSize === b.minTeamSize &&
@@ -319,7 +311,6 @@ const toClassifiableForm = (values: FormSnapshot): ClassifiableCompetition => ({
   title: values.title,
   slug: values.slug,
   description: values.description,
-  category: values.category === "" ? null : (values.category as Category),
   mode: values.mode === "" ? null : (values.mode as CompetitionMode),
   location: values.location === "" ? null : (values.location as CompetitionLocation),
   minTeamSize: intOrNull(values.minTeamSize),
@@ -398,9 +389,9 @@ const formatDateTimeInputValue = (value: string): string => orEmptyMark(value.re
 const formatMinimumEntries = (value: string): string =>
   value.trim() === "" ? "—" : Number(value).toLocaleString("id-ID");
 
-const getBasicInfoRows = (values: FormSnapshot): SummaryRow[] => [
+const getBasicInfoRows = (values: FormSnapshot, topics: readonly string[]): SummaryRow[] => [
   { term: "Judul", value: orEmptyMark(values.title) },
-  { term: "Kategori", value: orEmptyMark(getCompetitionCategoryLabel(values.category)) },
+  { term: "Topik", value: orEmptyMark(topics.map(getCompetitionTopicLabel).join(", ")) },
   { term: "Deskripsi", value: orEmptyMark(values.description.trim()), isLongText: true },
   { term: "Slug", value: orEmptyMark(values.slug) },
 ];
@@ -442,7 +433,10 @@ const getCancellationRows = (values: FormSnapshot): SummaryRow[] => {
   ];
 };
 
-const SUMMARY_ROWS_BY_STEP: Record<SectionStep, (values: FormSnapshot) => SummaryRow[]> = {
+const SUMMARY_ROWS_BY_STEP: Record<
+  SectionStep,
+  (values: FormSnapshot, topics: readonly string[]) => SummaryRow[]
+> = {
   1: getBasicInfoRows,
   2: getParticipantRows,
   3: getScheduleRows,
@@ -582,7 +576,9 @@ export const InstitutionCompetitionEditShell = ({
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<string>("");
+  // The stored topics, read with the competition. They are written by the topics part, so they are
+  // not a field of the form snapshot.
+  const [topics, setTopics] = useState<string[]>([]);
   const [mode, setMode] = useState<string>("");
   const [competitionLocation, setCompetitionLocation] = useState<string>("");
   const [minTeamSize, setMinTeamSize] = useState("");
@@ -604,7 +600,6 @@ export const InstitutionCompetitionEditShell = ({
     title,
     slug,
     description,
-    category,
     mode,
     location: competitionLocation,
     minTeamSize,
@@ -624,7 +619,6 @@ export const InstitutionCompetitionEditShell = ({
     setTitle(snapshot.title);
     setSlug(snapshot.slug);
     setDescription(snapshot.description);
-    setCategory(snapshot.category);
     setMode(snapshot.mode);
     setCompetitionLocation(snapshot.location);
     setMinTeamSize(snapshot.minTeamSize);
@@ -692,7 +686,7 @@ export const InstitutionCompetitionEditShell = ({
   const missingPublishFields = getMissingCompetitionPublishFields({
     title,
     description,
-    category,
+    topics: topics.join(","),
     mode,
     location: competitionLocation,
     registrationStartAt: regStart,
@@ -845,9 +839,11 @@ export const InstitutionCompetitionEditShell = ({
     }
     const data = (await response.json()) as {
       competition: Competition;
+      topics?: string[];
       publishReadiness?: CompetitionPublishReadiness;
     };
     setCompetition(data.competition);
+    setTopics(data.topics ?? []);
     if (data.publishReadiness) {
       setPublishReadiness(data.publishReadiness);
     }
@@ -859,7 +855,6 @@ export const InstitutionCompetitionEditShell = ({
     const loadedTitle = data.competition.title;
     const loadedSlug = data.competition.slug;
     const loadedDescription = data.competition.description ?? "";
-    const loadedCategory = data.competition.category ?? "";
     const loadedMode = data.competition.mode ?? "";
     const loadedLocation = data.competition.location ?? "";
     const loadedMinTeamSize = data.competition.minTeamSize?.toString() ?? "";
@@ -879,7 +874,6 @@ export const InstitutionCompetitionEditShell = ({
     setTitle(loadedTitle);
     setSlug(loadedSlug);
     setDescription(loadedDescription);
-    setCategory(loadedCategory);
     setMode(loadedMode);
     setCompetitionLocation(loadedLocation);
     setMinTeamSize(loadedMinTeamSize);
@@ -898,7 +892,6 @@ export const InstitutionCompetitionEditShell = ({
       title: loadedTitle,
       slug: loadedSlug,
       description: loadedDescription,
-      category: loadedCategory,
       mode: loadedMode,
       location: loadedLocation,
       minTeamSize: loadedMinTeamSize,
@@ -972,7 +965,7 @@ export const InstitutionCompetitionEditShell = ({
     const resumeStep = getCompetitionResumeStep({
       title: savedSnapshot.title,
       description: savedSnapshot.description,
-      category: savedSnapshot.category,
+      topics: topics.join(","),
       mode: savedSnapshot.mode,
       location: savedSnapshot.location,
       minTeamSize: savedSnapshot.minTeamSize,
@@ -985,7 +978,7 @@ export const InstitutionCompetitionEditShell = ({
       participantConfirmationAt: savedSnapshot.participantConfirmation,
     });
     router.replace(getCompetitionStepHref(institutionSlug, savedSnapshot.slug, resumeStep));
-  }, [step, competition?.status, savedSnapshot, institutionSlug, router]);
+  }, [step, competition?.status, savedSnapshot, topics, institutionSlug, router]);
 
   // A published competition has no step 5, so a missing or review step opens its first section.
   useEffect(() => {
@@ -1025,7 +1018,6 @@ export const InstitutionCompetitionEditShell = ({
       title,
       slug,
       description,
-      category: category === "" ? null : category,
       location: competitionLocation === "" ? null : competitionLocation,
       ...(!isPublished && {
         mode: mode === "" ? null : mode,
@@ -1048,7 +1040,6 @@ export const InstitutionCompetitionEditShell = ({
         title: title === savedSnapshot.title,
         slug: slug === savedSnapshot.slug,
         description: description === savedSnapshot.description,
-        category: category === savedSnapshot.category,
         location: competitionLocation === savedSnapshot.location,
         minTeamSize: minTeamSize === savedSnapshot.minTeamSize,
         maxTeamSize: maxTeamSize === savedSnapshot.maxTeamSize,
@@ -1457,22 +1448,6 @@ export const InstitutionCompetitionEditShell = ({
       />
     </label>
   );
-  const categoryField = (
-    <div className="form-field">
-      <FormLabelText id="competition-category-label" required>
-        Kategori
-      </FormLabelText>
-      <SelectField
-        label="Kategori"
-        id="competition-category-label"
-        value={category}
-        placeholder="Pilih"
-        required
-        options={[...COMPETITION_CATEGORY_OPTIONS]}
-        onChange={setCategory}
-      />
-    </div>
-  );
 
   // Today's single page shows both fields under one help line; the steps split them, so the
   // confirmation field gets its own help id there.
@@ -1612,7 +1587,7 @@ export const InstitutionCompetitionEditShell = ({
     <StepSummarySection
       key={summaryStep}
       step={summaryStep}
-      rows={SUMMARY_ROWS_BY_STEP[summaryStep](formValues)}
+      rows={SUMMARY_ROWS_BY_STEP[summaryStep](formValues, topics)}
       editHref={getCompetitionStepHref(institutionSlug, savedCompetitionSlug, summaryStep)}
     />
   ));
@@ -1864,12 +1839,10 @@ export const InstitutionCompetitionEditShell = ({
                     {titleField}
                     {slugField}
                     {descriptionField}
-                    {categoryField}
                   </>
                 ) : (
                   <>
                     {titleField}
-                    {categoryField}
                     {descriptionField}
                     {slugField}
                   </>

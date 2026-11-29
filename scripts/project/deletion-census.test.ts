@@ -242,7 +242,6 @@ describe("the rulings cover the derived population", () => {
       "competition_prizes: description, rank_label, title",
       "competition_reports: guideline_item, handling_note, note",
       "competition_rounds: description, platform_label, title",
-      "competition_tags: tag",
       "competitions: description, eligibility_note, frozen_reason, organizer_contact_value, slug, title",
       "finance_fee_accruals: reason",
       "finance_manual_payment_proof_attempts: original_file_name, r2_key, verdict_reason",
@@ -273,6 +272,8 @@ describe("the rulings cover the derived population", () => {
         (ruling) => ruling.survival !== "removed" && carriesOf(ruling.store).length === 0,
       ).map((ruling) => ruling.store),
     ).toEqual([
+      // A child of `competitions`, which survives, holding an enum and a position and no text.
+      "competition_topics",
       "finance_fee_rules",
       "infrastructure_probe",
       "institution_memberships",
@@ -397,6 +398,7 @@ describe("the rendered enumeration", () => {
 
       expect(clean.sort()).toEqual([
         "competition_saves",
+        "competition_topics",
         "finance_fee_disclosure_acknowledgements",
         "finance_fee_rules",
         "finance_payments",

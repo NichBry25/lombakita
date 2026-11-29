@@ -15,7 +15,7 @@ import {
 } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { getCompetitionCategoryLabel } from "@/lib/competitions/categories";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import {
@@ -58,7 +58,6 @@ type Competition = {
   title: string;
   description: string;
   status: CompetitionStatus;
-  category: string | null;
   mode: CompetitionMode | null;
   registrationStartAt: string | null;
   registrationEndAt: string | null;
@@ -215,6 +214,7 @@ export const InstitutionCompetitionDetailShell = ({
   const { addToast } = useToast();
   const { begin: beginPageTransition } = usePageTransition();
   const [competition, setCompetition] = useState<Competition | null>(null);
+  const [topics, setTopics] = useState<string[]>([]);
   const [hasActiveRegistrations, setHasActiveRegistrations] = useState(false);
   const [participation, setParticipation] = useState<ParticipationSummary | null>(null);
   // Seeded from the page's server answer, then refreshed by every `load()` — the same request that
@@ -253,11 +253,13 @@ export const InstitutionCompetitionDetailShell = ({
     }
     const data = (await response.json()) as {
       competition: Competition;
+      topics?: string[];
       hasActiveRegistrations: boolean;
       participation: ParticipationSummary;
       publishReadiness?: CompetitionPublishReadiness;
     };
     setCompetition(data.competition);
+    setTopics(data.topics ?? []);
     setHasActiveRegistrations(data.hasActiveRegistrations);
     setParticipation(data.participation);
     if (data.publishReadiness) setPublishReadiness(data.publishReadiness);
@@ -609,9 +611,9 @@ export const InstitutionCompetitionDetailShell = ({
             </dd>
           </div>
           <div>
-            <dt>Kategori</dt>
+            <dt>Topik</dt>
             <dd className="data-text">
-              {competition.category ? getCompetitionCategoryLabel(competition.category) : "—"}
+              {topics.length > 0 ? topics.map(getCompetitionTopicLabel).join(", ") : "—"}
             </dd>
           </div>
           <div>

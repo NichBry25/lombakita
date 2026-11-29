@@ -120,7 +120,7 @@ const plantDocument = async () => {
         id: PLANTED_ID,
         title: "Planted by the reindex guard probe",
         slug: "reindex-guard-probe",
-        category: null,
+        topics: [],
         mode: null,
         deadline: null,
         createdAt: new Date().toISOString(),

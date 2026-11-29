@@ -2,8 +2,8 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/search/competition-index-documents");
 
-import { and, eq, isNull } from "drizzle-orm";
-import { competitions, institutions } from "@/server/db/schema";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { competitions, competitionTopics, institutions } from "@/server/db/schema";
 import type { CompetitionIndexDocument } from "@/server/search/competition-index";
 
 /**
@@ -16,6 +16,14 @@ import type { CompetitionIndexDocument } from "@/server/search/competition-index
  * on which path last touched a row — invisible in both, because each is individually correct.
  */
 
+// The topic tokens of the competition in position order, empty when it has none. The outer
+// reference must be the literal `competitions.id`, as in competition-public-service.ts.
+const competitionTopicTokensSql = sql<string[]>`coalesce((
+  select array_agg(${competitionTopics.topic}::text order by ${competitionTopics.position})
+  from ${competitionTopics}
+  where ${competitionTopics.competitionId} = competitions.id
+), '{}'::text[])`;
+
 /**
  * The columns every index document is built from.
  */
@@ -23,7 +31,7 @@ export const COMPETITION_INDEX_COLUMNS = {
   id: competitions.id,
   title: competitions.title,
   slug: competitions.slug,
-  category: competitions.category,
+  topics: competitionTopicTokensSql,
   mode: competitions.mode,
   registrationEndAt: competitions.registrationEndAt,
   createdAt: competitions.createdAt,
@@ -37,7 +45,7 @@ export type CompetitionIndexRow = {
   id: string;
   title: string;
   slug: string;
-  category: string | null;
+  topics: string[];
   mode: string | null;
   registrationEndAt: Date | null;
   createdAt: Date;
@@ -71,7 +79,7 @@ export const toCompetitionIndexDocument = (row: CompetitionIndexRow): Competitio
   id: row.id,
   title: row.title,
   slug: row.slug,
-  category: row.category ?? null,
+  topics: row.topics,
   mode: row.mode ?? null,
   deadline: row.registrationEndAt ? Math.floor(row.registrationEndAt.getTime() / 1000) : null,
   createdAt: row.createdAt.toISOString(),

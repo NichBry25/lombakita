@@ -35,6 +35,10 @@ import {
   type CompetitionPatchInput,
 } from "@/server/competitions/competition-core";
 import {
+  countCompetitionTopics,
+  insertCompetitionTopics,
+} from "@/server/competitions/competition-topics-service";
+import {
   classifyCompetitionEdit,
   type ClassifiableCompetition,
   type EditClassificationSnapshot,
@@ -269,34 +273,36 @@ export const createCompetitionDraft = async (
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
     const candidate = buildSlugCandidate(baseSlug, attempt);
     try {
-      const [row] = await db
-        .insert(competitions)
-        .values({
-          institutionId,
-          createdByUserId: actorUserId,
-          slug: candidate,
-          title: input.title,
-          description: input.description,
-          status: "draft",
-          category: input.category ?? null,
-          mode: effectiveMode,
-          minTeamSize,
-          maxTeamSize,
-          registrationStartAt: input.registrationStartAt ?? null,
-          registrationEndAt: input.registrationEndAt ?? null,
-          eventStartAt: input.eventStartAt ?? null,
-          eventEndAt: input.eventEndAt ?? null,
-          resultAnnouncementAt: input.resultAnnouncementAt ?? null,
-          minimumParticipantEntries: input.minimumParticipantEntries ?? null,
-          participantConfirmationAt: input.participantConfirmationAt ?? null,
-          allowCancellation,
-          cancellationCutoffDays,
-        })
-        .returning(PUBLIC_COMPETITION_COLUMNS);
-      if (!row) {
-        throw new Error("Failed to create competition draft");
-      }
-      return row;
+      return await db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(competitions)
+          .values({
+            institutionId,
+            createdByUserId: actorUserId,
+            slug: candidate,
+            title: input.title,
+            description: input.description,
+            status: "draft",
+            mode: effectiveMode,
+            minTeamSize,
+            maxTeamSize,
+            registrationStartAt: input.registrationStartAt ?? null,
+            registrationEndAt: input.registrationEndAt ?? null,
+            eventStartAt: input.eventStartAt ?? null,
+            eventEndAt: input.eventEndAt ?? null,
+            resultAnnouncementAt: input.resultAnnouncementAt ?? null,
+            minimumParticipantEntries: input.minimumParticipantEntries ?? null,
+            participantConfirmationAt: input.participantConfirmationAt ?? null,
+            allowCancellation,
+            cancellationCutoffDays,
+          })
+          .returning(PUBLIC_COMPETITION_COLUMNS);
+        if (!row) {
+          throw new Error("Failed to create competition draft");
+        }
+        await insertCompetitionTopics(tx, row.id, input.topics);
+        return row;
+      });
     } catch (error) {
       if (isCompetitionSlugUniqueViolation(error)) {
         // If the user supplied an explicit slug, surface the conflict instead of auto-suffixing.
@@ -385,7 +391,6 @@ const applySimplePatchColumns = (
   if (patch.title !== undefined) updates.title = patch.title;
   if (patch.description !== undefined) updates.description = patch.description;
   if (patch.slug !== undefined) updates.slug = patch.slug;
-  if (patch.category !== undefined) updates.category = patch.category;
   if (patch.mode !== undefined) updates.mode = patch.mode;
   if (patch.location !== undefined) updates.location = patch.location;
   if (patch.minTeamSize !== undefined) updates.minTeamSize = patch.minTeamSize;
@@ -447,7 +452,6 @@ export const toClassifiable = (
   title: row.title,
   slug: row.slug,
   description: row.description,
-  category: row.category,
   mode: row.mode,
   location: row.location,
   minTeamSize: row.minTeamSize,
@@ -473,7 +477,6 @@ const mergeForClassification = (
   if (patch.title !== undefined) merged.title = patch.title;
   if (patch.slug !== undefined) merged.slug = patch.slug;
   if (patch.description !== undefined) merged.description = patch.description;
-  if (patch.category !== undefined) merged.category = patch.category;
   if (patch.mode !== undefined) merged.mode = patch.mode;
   if (patch.location !== undefined) merged.location = patch.location;
   if (patch.minTeamSize !== undefined) merged.minTeamSize = patch.minTeamSize;
@@ -1038,10 +1041,11 @@ export const transitionCompetitionStatus = async (
   // here. This is the second gate referenced in DEC-0028.
   if (competition.status === "draft" && targetStatus === "published") {
     await assertInstitutionNotSuspended(competition.institutionId, db);
+    const topicCount = await countCompetitionTopics(competition.id, db);
     const result = validatePublishChecklist({
       title: competition.title,
       description: competition.description,
-      category: competition.category,
+      topicCount,
       mode: competition.mode,
       location: competition.location,
       minTeamSize: competition.minTeamSize,

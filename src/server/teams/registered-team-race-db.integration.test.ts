@@ -369,7 +369,6 @@ const seedCompetition = async (
       slug: `${MARKER}-comp-${id}`,
       title: `Team Race ${id}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       minTeamSize: 3,
       maxTeamSize: seed.maxTeamSize,

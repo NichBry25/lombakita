@@ -13,7 +13,7 @@ import {
 
 const TITLE = "Kompetisi · Lombakita";
 const DESCRIPTION =
-  "Jelajahi kompetisi yang sedang dibuka di Indonesia. Saring berdasarkan kategori, status, dan ukuran tim.";
+  "Jelajahi kompetisi yang sedang dibuka di Indonesia. Saring berdasarkan topik, status, dan ukuran tim.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -55,7 +55,7 @@ export default async function PublicCompetitionsPage({
 
   const result = await listPublicCompetitions({
     q: params.q,
-    category: params.category,
+    topics: params.topic,
     mode: params.mode,
     status: params.status,
     teamSize: params.teamSize,

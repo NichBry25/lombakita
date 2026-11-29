@@ -253,7 +253,6 @@ const seedCompetition = async (tx: Tx, input: CompetitionSeed): Promise<SeededCo
       slug: competitionSlug,
       title: competitionTitle,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       minTeamSize: input.minTeamSize,
       maxTeamSize: input.maxTeamSize,

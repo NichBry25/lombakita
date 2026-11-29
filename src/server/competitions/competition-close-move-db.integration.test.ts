@@ -141,7 +141,6 @@ const seedCompetition = async (
       slug: `closemove-comp-${id}`,
       title: `Kompetisi tim ${id}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       minTeamSize: 2,
       maxTeamSize: 4,

@@ -1276,7 +1276,7 @@ const publishPaidCompetition = async (tx: Database, owner: TickOwner): Promise<s
       title: `Kompetisi ${freshPart()}`,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       registrationStartAt: new Date(now + 7 * DAY_MS),
       registrationEndAt: new Date(now + 14 * DAY_MS),

@@ -106,7 +106,7 @@ describe("the competition list", () => {
     id: "comp_1",
     slug: "lomba-x",
     title: "Lomba X",
-    category: "hackathon",
+    primaryTopic: "hackathon",
     mode: "individual",
     location: null,
     registrationStartAt: null,

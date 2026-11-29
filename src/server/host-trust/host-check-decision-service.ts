@@ -26,10 +26,12 @@ import { transitionCompetitionStatus } from "@/server/competitions/competition-s
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
+  competitionTopics,
   institutions,
   platformOpsAuditLogs,
   recruiterVerificationSubmissions,
   users,
+  type CompetitionTopic,
 } from "@/server/db/schema";
 import {
   GONE_DRAFT_CLOSE_REASON,
@@ -69,7 +71,6 @@ type HostCheckDraftFields = Pick<
   typeof competitions.$inferSelect,
   | "title"
   | "description"
-  | "category"
   | "mode"
   | "location"
   | "registrationStartAt"
@@ -81,7 +82,15 @@ type HostCheckDraftFields = Pick<
   | "feeCurrency"
   | "organizerContactKind"
   | "organizerContactValue"
->;
+> & { topics: CompetitionTopic[] };
+
+// The topics of the draft in position order, empty when it has none. The outer reference must be
+// the literal `competitions.id`, as in competition-public-service.ts.
+const draftTopicsInOrderSql = sql<CompetitionTopic[]>`coalesce((
+  select array_agg(${competitionTopics.topic}::text order by ${competitionTopics.position})
+  from ${competitionTopics}
+  where ${competitionTopics.competitionId} = competitions.id
+), '{}'::text[])`;
 
 // One open host check as the staff queue shows it: the person, the draft and the earlier turn-downs.
 export type HostCheckQueueEntry = {
@@ -119,7 +128,7 @@ const readOpenHostChecksOnLiveDrafts = (db: Database) =>
       competitionId: competitions.id,
       title: competitions.title,
       description: competitions.description,
-      category: competitions.category,
+      topics: draftTopicsInOrderSql,
       mode: competitions.mode,
       location: competitions.location,
       registrationStartAt: competitions.registrationStartAt,
@@ -259,7 +268,7 @@ const toHostCheckQueueEntry = (
     competitionId: row.competitionId,
     title: row.title,
     description: row.description,
-    category: row.category,
+    topics: row.topics,
     mode: row.mode,
     location: row.location,
     registrationStartAt: row.registrationStartAt,
