@@ -266,8 +266,9 @@ describe("PrivacyPage", () => {
         "Jika Anda mengonfirmasi Email organisasi, kami menyimpan alamat itu, domainnya, dan " +
           "waktu konfirmasinya. Setiap kode yang kami kirim dicatat dalam bentuk teracak " +
           "bersama alamat tujuan, waktu pengiriman, dan jumlah percobaan yang salah, dan catatan " +
-          "ini disimpan sampai akun Anda dihapus. Email organisasi hanya dipakai untuk " +
-          "menentukan status tepercaya dan centang ruang kerja, dan hanya dilihat staf Lombakita.",
+          "ini dihapus setelah lewat 24 jam, atau saat akun Anda dihapus. Email organisasi hanya " +
+          "dipakai untuk menentukan status tepercaya dan centang ruang kerja, dan hanya dilihat " +
+          "staf Lombakita.",
       );
     });
 
