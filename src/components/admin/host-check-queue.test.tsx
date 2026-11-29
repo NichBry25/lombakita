@@ -552,7 +552,7 @@ describe("the turn-down pop-up", () => {
     },
     {
       code: "host_check_note_required",
-      copy: "Isi catatan untuk penyelenggara, paling banyak 1000 karakter.",
+      copy: "Isi catatan untuk penyelenggara, maksimal 1000 karakter.",
     },
   ];
 

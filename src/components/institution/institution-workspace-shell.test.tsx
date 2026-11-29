@@ -96,6 +96,13 @@ describe("the workspace create form", () => {
     expect(fetchStub).not.toHaveBeenCalled();
   });
 
+  it("links the workspace section of the guide under the kind help", () => {
+    renderForm();
+
+    const link = screen.getByRole("link", { name: "Tentang ruang kerja" });
+    expect(link.getAttribute("href")).toBe("/panduan#ruang-kerja");
+  });
+
   it("posts through the session guard with the expected user and opens the new workspace", async () => {
     fetchStub.mockResolvedValue(
       jsonResponse(201, {
@@ -151,7 +158,7 @@ describe("the workspace create form", () => {
 
     expect(
       await screen.findByText(
-        "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat membuat institusi baru. Institusi yang sudah Anda kelola tetap ada. Hubungi staf Lombakita jika ada pertanyaan.",
+        "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat membuat institusi baru. Institusi yang sudah Anda kelola tetap ada. Hubungi staf Lombakita lewat halaman Kontak jika ada pertanyaan.",
       ),
     ).toBeTruthy();
     expect(routerReplace).not.toHaveBeenCalled();

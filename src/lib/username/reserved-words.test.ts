@@ -37,6 +37,10 @@ describe("RESERVED_WORDS", () => {
     }
   });
 
+  it("reserves the guide route segment", () => {
+    expect(RESERVED_WORDS).toContain("panduan");
+  });
+
   it("is entirely lowercase", () => {
     for (const word of RESERVED_WORDS) {
       expect(word).toBe(word.toLowerCase());

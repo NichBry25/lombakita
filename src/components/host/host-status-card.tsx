@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Feedback } from "@/components/ui";
 import { OrganizationEmailField } from "@/components/host/organization-email-field";
 import type { HostStatus } from "@/server/host-trust/host-check-service";
@@ -95,6 +96,9 @@ export function HostStatusCard({ expectedUserId, status }: HostStatusCardProps) 
           <OrganizationEmailField expectedUserId={expectedUserId} onConfirmed={onConfirmed} />
         </div>
       ) : null}
+      <p className="muted-copy">
+        <Link href="/panduan#tepercaya">Pelajari status tepercaya</Link>
+      </p>
     </section>
   );
 }

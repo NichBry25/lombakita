@@ -157,6 +157,16 @@ describe("sending a report", () => {
 });
 
 describe("the dialog", () => {
+  it("links the guidelines section of the guide in a new tab", () => {
+    renderButton();
+    const dialog = openDialog();
+
+    const link = within(dialog).getByRole("link", { name: "Baca pedoman kompetisi" });
+    expect(link.getAttribute("href")).toBe("/panduan#pedoman");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
   it("shows the dialog's lead and the four reasons as one radio group", () => {
     renderButton();
     const dialog = openDialog();

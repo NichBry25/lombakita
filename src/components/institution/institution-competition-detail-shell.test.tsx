@@ -27,6 +27,7 @@ import {
   ORGANIZER_FREEZE_BANNER_BODY,
   ORGANIZER_FREEZE_BANNER_TITLE,
 } from "@/lib/competitions/competition-freeze-copy";
+import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { SESSION_MISMATCH_MESSAGE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 import {
@@ -238,6 +239,36 @@ describe("InstitutionCompetitionDetailShell topics", () => {
 
     const term = await screen.findByText("Topik");
     expect(term.nextElementSibling?.textContent).toBe("—");
+  });
+});
+
+describe("InstitutionCompetitionDetailShell guidelines panel", () => {
+  it("shows the Pedoman kompetisi panel in the status actions of a draft", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED)]);
+
+    mount();
+
+    const heading = await screen.findByRole("heading", { level: 3, name: "Pedoman kompetisi" });
+    const statusActions = screen.getByRole("heading", { level: 2, name: "Aksi status" });
+    const statusSection = statusActions.closest("section");
+    expect(statusSection?.contains(heading)).toBe(true);
+    const panel = heading.closest("section") as HTMLElement;
+    const items = within(panel)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(items).toEqual(COMPETITION_GUIDELINES.map((guideline) => guideline.text));
+    expect(
+      within(panel).getByRole("link", { name: "Baca panduan lengkap" }).getAttribute("href"),
+    ).toBe("/panduan#pedoman");
+  });
+
+  it("shows no Pedoman kompetisi panel on a published competition", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED, PUBLISHED_COMPETITION)]);
+
+    mount("acme");
+
+    expect(await screen.findByText("Kompetisi sudah terbit")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Pedoman kompetisi" })).toBeNull();
   });
 });
 
@@ -496,7 +527,7 @@ describe("InstitutionCompetitionDetailShell withdrawal", () => {
 
     expect(
       await within(dialog).findByText(
-        "Status tepercaya akun Anda dicabut staf, jadi kompetisi yang sudah terbit tidak dapat Anda tarik. Minta pemilik atau staf lain di ruang kerja ini menariknya, atau hubungi staf Lombakita.",
+        "Status tepercaya akun Anda dicabut staf, jadi kompetisi yang sudah terbit tidak dapat Anda tarik. Minta pemilik atau staf lain di ruang kerja ini menariknya, atau hubungi staf Lombakita lewat halaman Kontak.",
       ),
     ).toBeTruthy();
     expect(calls).toEqual([
@@ -595,6 +626,20 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
     expect(within(frozenBanner).getByText(`Pedoman: ${GUIDELINE_TEXT}`)).toBeTruthy();
     expect(within(frozenBanner).getByText(`Catatan staf: ${STAFF_NOTE}`)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Tampilkan lagi" })).toBeNull();
+  });
+
+  it("links the guide's review section from the frozen banner", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED, FROZEN_PUBLISHED)]);
+
+    mount("institusi-contoh", null);
+
+    await screen.findByText(ORGANIZER_FREEZE_BANNER_TITLE);
+    const frozenBanner = banner(ORGANIZER_FREEZE_BANNER_TITLE);
+    expect(
+      within(frozenBanner)
+        .getByRole("link", { name: "Apa yang terjadi selama pemeriksaan" })
+        .getAttribute("href"),
+    ).toBe("/panduan#pemeriksaan");
   });
 
   it("shows the frozen banner without a date when the page read no notice", async () => {

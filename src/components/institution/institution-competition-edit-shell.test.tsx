@@ -26,6 +26,7 @@ import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
+import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { InstitutionCompetitionEditShell } from "./institution-competition-edit-shell";
 import { CompetitionEligibilityEditor } from "./competition-eligibility-editor";
@@ -1404,6 +1405,32 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(screen.queryByRole("button", { name: "Simpan dan keluar" })).toBeNull();
     expect(readinessNote()).toBeNull();
     expect(screen.queryByText("Draf belum bisa diterbitkan.")).toBeNull();
+  });
+
+  it("shows the Pedoman kompetisi panel on step 5 of a draft", async () => {
+    stubFetchSequence([() => loadOk(READY)]);
+
+    render(shellAt(5));
+
+    const heading = await screen.findByRole("heading", { level: 3, name: "Pedoman kompetisi" });
+    const panel = heading.closest("section") as HTMLElement;
+    const items = within(panel)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(items).toEqual(COMPETITION_GUIDELINES.map((guideline) => guideline.text));
+    expect(
+      within(panel).getByRole("link", { name: "Baca panduan lengkap" }).getAttribute("href"),
+    ).toBe("/panduan#pedoman");
+  });
+
+  it("shows the Pedoman kompetisi panel on step 5 of a draft that cannot be published yet", async () => {
+    const competition = { ...COMPETITION, category: null, mode: null };
+    stubFetchSequence([() => okJson({ competition, publishReadiness: BLOCKED_BY_CHECKLIST })]);
+
+    render(shellAt(5));
+
+    expect(await screen.findByText("Draf belum bisa diterbitkan.")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 3, name: "Pedoman kompetisi" })).toBeTruthy();
   });
 
   describe("the step 5 notice and review bar", () => {
@@ -3567,5 +3594,29 @@ describe("InstitutionCompetitionEditShell host check on the whole-page editor", 
       ),
     ).toBeTruthy();
     expect(calls).toEqual([GET_COMPETITION, POST_PUBLISH]);
+  });
+});
+
+describe("the Pedoman kompetisi panel", () => {
+  it("shows the Pedoman kompetisi panel on the whole-page editor of a draft", async () => {
+    stubFetchSequence([() => loadOk(READY)]);
+
+    mount();
+
+    const heading = await screen.findByRole("heading", { level: 3, name: "Pedoman kompetisi" });
+    const panel = heading.closest("section") as HTMLElement;
+    expect(
+      within(panel).getByRole("link", { name: "Baca panduan lengkap" }).getAttribute("href"),
+    ).toBe("/panduan#pedoman");
+  });
+
+  it("shows no Pedoman kompetisi panel on a published competition", async () => {
+    const competition = { ...COMPETITION, status: "published" };
+    stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
+
+    mount();
+
+    await screen.findByRole("button", { name: "Simpan" });
+    expect(screen.queryByRole("heading", { name: "Pedoman kompetisi" })).toBeNull();
   });
 });

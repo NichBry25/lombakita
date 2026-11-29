@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   Button,
   ChoiceCard,
@@ -74,6 +75,11 @@ function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<Mo
   return (
     <form id={REPORT_FORM_ID} ref={formRef} noValidate onSubmit={submit} className="stack-md">
       <p>Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor.</p>
+      <p>
+        <Link href="/panduan#pedoman" target="_blank" rel="noopener noreferrer">
+          Baca pedoman kompetisi
+        </Link>
+      </p>
       <FormField>
         <FormLabelText as="p" id="report-reason-label" required>
           {REASON_GROUP_LABEL}

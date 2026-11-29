@@ -146,6 +146,9 @@ describe("the competition page while the competition is under staff review", () 
     expect(html).toContain(COMPETITION_UNDER_REVIEW_BODY);
     expect(html).toContain(REGISTRATION_CLOSED_FOR_REVIEW_NOTE);
     expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
+    expect(html).toMatch(
+      /<a [^>]*href="\/panduan#pemeriksaan"[^>]*>Apa yang terjadi selama pemeriksaan<\/a>/,
+    );
   });
 
   it("says registration has not opened again while the competition waits for the date check", async () => {
@@ -169,6 +172,7 @@ describe("the competition page while the competition is under staff review", () 
     expect(html).not.toContain(COMPETITION_UNDER_REVIEW_BODY);
     expect(html).not.toContain(REGISTRATION_CLOSED_FOR_REVIEW_NOTE);
     expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
+    expect(html).not.toContain("Apa yang terjadi selama pemeriksaan");
   });
 });
 

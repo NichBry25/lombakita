@@ -230,6 +230,14 @@ describe("the owner tick page", () => {
     expect(screen.getByText(INSTAGRAM_HINT)).toBeTruthy();
   });
 
+  it("links the tick section of the guide under the page lead", async () => {
+    mount();
+
+    const link = screen.getByRole("link", { name: "Cara mendapatkan centang" });
+    expect(link.getAttribute("href")).toBe("/panduan#centang");
+    await waitForPathCards();
+  });
+
   it("the Email organisasi card shows what blocks it, in the order the domain route refuses", async () => {
     const blockedCases: Array<{ tickState: TickPageState; shows: string[]; hides?: string[] }> = [
       { tickState: tickStateWith({ workspaceClosure: "staff" }), shows: [CLOSURE_LINES[0]] },

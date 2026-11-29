@@ -2889,7 +2889,7 @@ button.header-sheet-row {
 .footer-link-grid {
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(2, var(--touch-target));
+  grid-template-rows: repeat(3, var(--touch-target));
   column-gap: var(--footer-column-gap);
   margin: var(--space-0);
   padding: var(--space-0);
@@ -5624,6 +5624,20 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
    restores them. Kept apart from `.document-list`, which the bulleted lists share. */
 .prose-list {
   list-style: decimal;
+}
+
+/* Restores the bullets the global reset strips, for a bulleted document list. */
+.bullet-list {
+  list-style: disc;
+}
+
+.document-page-divided > .document-clause + .document-clause {
+  padding-top: var(--grid-gap);
+  border-top: var(--border-thin) solid var(--color-line);
+}
+
+.document-page-divided .document-clause :is(p, li) a {
+  text-decoration: underline;
 }
 
 /* Shared modal and toast skins */
