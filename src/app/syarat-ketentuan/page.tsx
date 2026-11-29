@@ -30,8 +30,8 @@ export default function TermsPage() {
         <div className="content-shell document-hero-inner">
           <h1>Syarat & Ketentuan</h1>
           <p>
-            Ketentuan ini mengatur penggunaan Lombakita oleh kandidat dan oleh institusi
-            penyelenggara kompetisi.
+            Ketentuan ini mengatur penggunaan Lombakita oleh kandidat dan oleh penyelenggara
+            kompetisi.
           </p>
           <p className="document-meta">
             <span>Versi {LEGAL_DOCUMENT.version}</span>
@@ -50,8 +50,7 @@ export default function TermsPage() {
           </p>
           <p>
             Lombakita menyediakan tempat kompetisi diumumkan, didaftari, dan dikelola. Kompetisi itu
-            sendiri dijalankan oleh institusi penyelenggara, termasuk penilaian dan penentuan
-            pemenang.
+            sendiri dijalankan oleh penyelenggaranya, termasuk penilaian dan penentuan pemenang.
           </p>
         </section>
 
@@ -90,9 +89,14 @@ export default function TermsPage() {
         <section className="stack-md document-clause">
           <h2 className="section-title">4. Peran penyelenggara kompetisi</h2>
           <p>
-            Institusi penyelenggara yang menentukan isi kompetisi: jadwal, tahapan, hadiah,
-            persyaratan, biaya pendaftaran, dan siapa yang menang. Lombakita tidak menilai peserta
-            dan tidak ikut menentukan hasil.
+            Setiap akun dapat menjadi penyelenggara lewat langkah Mulai menyelenggarakan kompetisi,
+            tanpa membuat akun baru. Penyelenggara menerbitkan kompetisi lewat ruang kerja, atas
+            nama sendiri dengan ruang kerja Pribadi atau atas nama organisasi.
+          </p>
+          <p>
+            Penyelenggara yang menentukan isi kompetisi: jadwal, tahapan, hadiah, persyaratan, biaya
+            pendaftaran, dan siapa yang menang. Lombakita tidak menilai peserta dan tidak ikut
+            menentukan hasil.
           </p>
           <p>
             Pertanyaan dan keberatan tentang jalannya sebuah kompetisi ditujukan kepada
@@ -155,7 +159,7 @@ export default function TermsPage() {
           <p>
             Uangnya ada pada penyelenggara, bukan pada Lombakita. Jika Anda merasa ada kekeliruan,
             hubungi penyelenggara kompetisi. Bila penyelenggara tidak dapat dihubungi, hubungi kami
-            melalui jalur pada bagian 12.
+            melalui jalur pada bagian 15.
           </p>
         </section>
 
@@ -181,7 +185,7 @@ export default function TermsPage() {
             Uang pendaftaran ada pada penyelenggara, bukan pada Lombakita, sehingga penyelesaiannya
             ditangani bersama penyelenggara melalui tim operasional kami. Kami menyampaikan apa
             adanya: saat ini belum ada proses pengembalian dana otomatis di dalam aplikasi, jadi
-            penyelesaian dilakukan per kasus. Hubungi kami melalui jalur pada bagian 12.
+            penyelesaian dilakukan per kasus. Hubungi kami melalui jalur pada bagian 15.
           </p>
         </section>
 
@@ -210,6 +214,12 @@ export default function TermsPage() {
             Akun yang ditangguhkan tidak dapat masuk ke Lombakita. Anda akan diarahkan ke halaman
             pemberitahuan yang memuat alamat untuk mengajukan banding. Alasan penangguhan dicatat
             pada sistem kami.
+          </p>
+          <p>
+            Tim Lombakita juga dapat menangguhkan sebuah ruang kerja, dengan alasan yang dicatat.
+            Halaman ruang kerja yang ditangguhkan dan kompetisinya tidak tampil untuk umum,
+            kompetisinya tidak dapat diterbitkan, dan data pesertanya tidak dapat diekspor.
+            Penyelenggara tetap dapat melihat nama dan status peserta.
           </p>
         </section>
 
@@ -241,7 +251,129 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">12. Perubahan ketentuan dan cara menghubungi kami</h2>
+          <h2 className="section-title">12. Status tepercaya dan pedoman kompetisi</h2>
+          <p>
+            Kompetisi dari penyelenggara tepercaya langsung tayang saat diterbitkan. Penyelenggara
+            menjadi tepercaya jika mengonfirmasi Email organisasi pada domain organisasi dengan kode
+            yang kami kirim ke alamat itu, jika email akunnya sudah terkonfirmasi dan berada pada
+            domain organisasi, jika staf Lombakita menyetujui kompetisi pertamanya, atau jika ruang
+            kerjanya mendapat centang lewat Instagram atau dokumen. Email dari layanan email gratis
+            atau sekali pakai tidak membuat penyelenggara tepercaya. Satu Email organisasi hanya
+            dapat dipakai untuk satu akun.
+          </p>
+          <p>
+            Anggota ruang kerja yang pemiliknya tepercaya dapat langsung menerbitkan kompetisi di
+            ruang kerja itu.
+          </p>
+          <p>
+            Kompetisi pertama dari penyelenggara yang belum tepercaya diperiksa staf sebelum tayang.
+            Jika staf menolaknya, staf menyebut pedoman kompetisi yang belum dipenuhi beserta
+            catatan. Penyelenggara dapat memperbaiki draf lalu mengirimnya lagi tanpa batas.
+          </p>
+          <p>
+            Setiap kompetisi yang tayang di Lombakita wajib memenuhi{" "}
+            <Link href="/panduan#pedoman">Pedoman kompetisi</Link> yang tercantum di halaman
+            Panduan. Staf memakai pedoman itu saat memeriksa kompetisi pertama penyelenggara, saat
+            menindaklanjuti laporan, dan saat membekukan atau membatalkan kompetisi.
+          </p>
+          <p>
+            Staf Lombakita dapat mencabut status tepercaya penyelenggara dengan alasan yang dicatat.
+            Kompetisi yang sudah tayang tetap tayang dan tetap dapat dijalankan, termasuk memeriksa
+            bukti transfer, mengirim pengumuman, dan mengisi hasil, tetapi judul, deskripsi, hadiah,
+            biaya, dan jadwalnya tidak dapat diubah oleh penyelenggara itu. Kompetisi berikutnya
+            diperiksa staf sebelum tayang.
+          </p>
+          <p>
+            Jika status tepercaya Anda dicabut, jangan membuat akun baru untuk menghindari
+            pemeriksaan staf. Akun baru dengan email atau nomor ponsel yang sama tetap diperiksa
+            staf sebelum kompetisinya tayang. Keberatan atas pencabutan dapat dikirim ke{" "}
+            <a href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a>.
+          </p>
+        </section>
+
+        <section className="stack-md document-clause">
+          <h2 className="section-title">13. Ruang kerja dan centang</h2>
+          <p>
+            Semua ruang kerja memiliki aturan yang sama. Jenis yang dipilih saat membuat ruang
+            kerja, seperti Pribadi atau Perusahaan, hanya label, kecuali ruang kerja Pribadi tidak
+            dapat meminta centang lewat dokumen. Satu akun dapat memiliki paling banyak 3 ruang
+            kerja. Setiap ruang kerja yang tidak ditangguhkan memiliki halaman publik yang dapat
+            muncul di mesin pencari.
+          </p>
+          <p>
+            Centang menunjukkan bahwa ruang kerja itu benar milik organisasi yang namanya dipakai.
+            Kompetisi gratis dapat tayang tanpa centang. Kompetisi berbayar hanya dapat diterbitkan
+            oleh ruang kerja yang bercentang.
+          </p>
+          <p>
+            Centang didapat lewat salah satu jalur berikut: domain Email organisasi pemilik sama
+            dengan domain situs web resmi ruang kerja, tautan ke halaman ruang kerja di Lombakita
+            dipasang di bio Instagram resmi organisasi atau di halaman tautan yang ditautkan dari
+            bio itu lalu diperiksa staf, atau dokumen yang diperiksa staf.
+          </p>
+          <p>
+            Mengubah situs web atau nama ruang kerja yang bercentang menghapus centangnya sampai
+            ruang kerja itu lolos lagi. Staf dapat memeriksa nama ruang kerja yang bercentang lewat
+            domain, yaitu sebelum kompetisi berbayar pertamanya tayang, saat ada laporan, atau saat
+            ada keluhan dari organisasi yang namanya dipakai, lalu dapat meminta bukti nama. Jika
+            bukti tidak dikirim dalam 28 hari, centang hilang dengan sendirinya. Keluhan dari
+            pemilik sah nama itu memungkinkan staf bertindak sebelum 28 hari berakhir. Staf juga
+            dapat mencabut centang, serta mengubah nama atau alamat ruang kerja, dengan alasan yang
+            dicatat.
+          </p>
+        </section>
+
+        <section className="stack-md document-clause">
+          <h2 className="section-title">
+            14. Laporan, pemeriksaan, dan pembatalan karena penipuan
+          </h2>
+          <p>
+            Akun yang sudah masuk dapat melaporkan sebuah kompetisi satu kali, dengan memilih alasan
+            Penipuan, Informasi palsu, Konten tidak pantas, atau Lainnya dengan catatan.
+            Penyelenggara tidak dapat melaporkan kompetisinya sendiri. Laporan dibaca staf
+            Lombakita, dan penyelenggara tidak diberi tahu siapa yang melapor.
+          </p>
+          <p>
+            Jika staf menduga sebuah kompetisi melanggar pedoman kompetisi, staf dapat membekukannya
+            dengan menyebut pedoman yang dilanggar dan catatan untuk penyelenggara. Selama
+            dibekukan, halaman kompetisi tetap dapat dibuka dengan pemberitahuan bahwa kompetisi
+            sedang diperiksa, kompetisi tidak tampil di daftar dan pencarian, pendaftaran baru,
+            pembentukan tim, bergabung ke tim, dan pengiriman bukti transfer ditutup, serta unggahan
+            dokumen dan karya dijeda. Pendaftaran yang sudah ada dan berkas yang sudah dikirim tetap
+            tersimpan. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti
+            transfer yang sudah dikirim, dan tidak dapat menarik kompetisi itu.
+          </p>
+          <p>
+            Selama dibekukan, batas hari pembatalan sebelum acara tidak berlaku, sehingga
+            pendaftaran dapat dibatalkan sampai acara dimulai. Aturan pembatalan lain tetap berlaku,
+            termasuk bagian 6.
+          </p>
+          <p>
+            Staf menargetkan keputusan paling lambat 7 hari setelah pembekuan: mencabut pembekuan,
+            atau membatalkan kompetisi karena penipuan. Jika pembekuan dicabut, kompetisi kembali
+            seperti semula. Jika ada tanggal yang terlewat selama pembekuan, kompetisi tetap terbit
+            tetapi tidak tampil di daftar dan tidak menerima pendaftaran baru sampai penyelenggara
+            memperbarui jadwal lalu menekan Tampilkan lagi. Batas waktu pembayaran yang sedang
+            berjalan diperpanjang sebanyak hari pembekuan.
+          </p>
+          <p>
+            Jika penipuan terbukti, staf dapat membatalkan kompetisi itu, juga jika sudah ada bukti
+            transfer yang menunggu pemeriksaan atau sudah diverifikasi. Semua pendaftaran
+            dibatalkan, tim dibubarkan, ruang kerja penyelenggaranya ditangguhkan, dan kompetisi
+            lain dari ruang kerja itu yang masih berjalan ikut dibekukan sampai staf memutuskan.
+            Halaman kompetisi menyebut bahwa kompetisi dibatalkan oleh Lombakita karena melanggar
+            pedoman kompetisi.
+          </p>
+          <p>
+            Uang pendaftaran yang sudah ditransfer ada pada penyelenggara, bukan pada Lombakita.
+            Peserta yang sudah membayar kami minta menyimpan bukti transfer, melaporkan transfer itu
+            ke banknya, dan menghubungi kami melalui jalur pada bagian 15 jika butuh bantuan. Bagian
+            6 tidak berlaku pada pembatalan ini, karena bukan peserta yang membatalkan.
+          </p>
+        </section>
+
+        <section className="stack-md document-clause">
+          <h2 className="section-title">15. Perubahan ketentuan dan cara menghubungi kami</h2>
           <p>
             Ketentuan ini dapat berubah seiring perubahan produk. Versi dan tanggal berlaku
             tercantum di bagian atas halaman ini.

@@ -65,9 +65,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 1.3</span>");
-    expect(html).toContain("<span>Berlaku sejak 23 November 2026</span>");
-    expect(html).toContain("<span>Diperbarui 23 November 2026</span>");
+    expect(html).toContain("<span>Versi 1.4</span>");
+    expect(html).toContain("<span>Berlaku sejak 29 November 2026</span>");
+    expect(html).toContain("<span>Diperbarui 29 November 2026</span>");
   });
 
   it("never renders an NPWP, by name or by shape", () => {
@@ -107,14 +107,15 @@ describe("PrivacyPage", () => {
       );
     });
 
-    it("says institution files belong to the institution and are erased with a personal one", () => {
+    it("says workspace files belong to the workspace and are erased with a workspace only one account runs", () => {
       const html = renderPage();
 
       expect(html).toContain(
-        "<strong>Berkas institusi.</strong> Logo, sampul, gambar QRIS, dan dokumen verifikasi " +
-          "sebuah institusi adalah milik institusi itu, bukan milik satu akun. Berkas ini " +
-          "tersimpan selama institusinya ada. Untuk institusi pribadi, berkas ini dihapus bersama " +
-          "data akun pemiliknya, kecuali gambar QRIS yang masih dirujuk catatan pembayaran.",
+        "<strong>Berkas ruang kerja.</strong> Logo, sampul, gambar QRIS, dan dokumen verifikasi " +
+          "sebuah ruang kerja adalah milik ruang kerja itu, bukan milik satu akun. Berkas ini " +
+          "tersimpan selama ruang kerjanya ada. Jika ruang kerja hanya dikelola satu akun dan " +
+          "akun itu dihapus, berkas ini dihapus bersama data akun tersebut, kecuali gambar QRIS " +
+          "yang masih dirujuk catatan pembayaran.",
       );
     });
 
@@ -131,15 +132,28 @@ describe("PrivacyPage", () => {
   });
 
   describe("§9, what asking us to delete your account does", () => {
-    it("names the three states that must be resolved before an account can be erased", () => {
+    it("names what must be resolved or waited for before an account can be erased", () => {
       const html = renderPage();
 
       expect(html).toContain(
-        "Jika Anda pemilik terakhir sebuah institusi, kepemilikannya perlu dipindahkan terlebih " +
-          "dahulu. Jika Anda kapten sebuah tim yang masih dibentuk, tim itu perlu didaftarkan " +
-          "atau dibubarkan terlebih dahulu. Jika institusi pribadi Anda masih memiliki kompetisi " +
-          "yang sedang terbit, kompetisi itu kami tutup dengan semestinya lebih dulu agar peserta " +
-          "tidak dirugikan, sehingga permintaan Anda dapat memerlukan waktu.",
+        "Jika Anda pemilik terakhir sebuah ruang kerja yang masih memiliki anggota lain, " +
+          "kepemilikannya perlu dipindahkan terlebih dahulu. Ruang kerja yang hanya Anda kelola " +
+          "dianonimkan dan ditangguhkan: namanya diganti, halamannya tidak tampil lagi, dan " +
+          "kompetisinya tetap disimpan sebagai catatan tetapi tidak tampil untuk umum. " +
+          "Permintaan Anda perlu menunggu jika ruang kerja itu masih memiliki bukti transfer " +
+          "yang menunggu pemeriksaan, pembayaran yang masih berjalan, atau undangan yang masih " +
+          "terbuka, atau jika ada ruang kerja yang nama atau alamatnya memakai nama pengguna " +
+          "Anda. Jika Anda kapten sebuah tim yang masih dibentuk, tim itu perlu didaftarkan atau " +
+          "dibubarkan terlebih dahulu.",
+      );
+    });
+
+    it("frees the Email organisasi of a deleted account", () => {
+      const html = renderPage();
+
+      expect(html).toContain(
+        "Email organisasi Anda dilepas, sehingga dapat dipakai akun lain. Catatan pencabutan " +
+          "status tepercaya pada bagian 11 tetap disimpan sampai masa simpannya berakhir.",
       );
     });
 
@@ -151,7 +165,7 @@ describe("PrivacyPage", () => {
           "akun tidak dapat digunakan untuk masuk lagi. Catatan yang juga menyangkut orang lain " +
           "tetap disimpan, tetapi tanpa data yang mengidentifikasi Anda: pendaftaran dan hasil " +
           "lomba, keanggotaan tim, karya yang diunggah anggota tim lain, catatan keuangan " +
-          "termasuk bukti transfer, dan catatan audit keamanan.",
+          "termasuk bukti transfer, laporan yang Anda kirim, dan catatan audit keamanan.",
       );
     });
 
@@ -195,9 +209,10 @@ describe("PrivacyPage", () => {
 
     it("says the publish form fills it from the host's own sign-up number or account email", () => {
       expect(renderPage()).toContain(
-        "Formulir terbit mengisi kontak itu lebih dulu dengan nomor ponsel dari pendaftaran " +
-          "penyelenggara Anda yang sudah disetujui. Jika Anda memilih Email, formulir mengisinya " +
-          "dengan email akun Anda. Anda dapat mengubah kontak itu sebelum menerbitkan.",
+        "Formulir terbit mengisi kontak itu lebih dulu dengan nomor ponsel dari data pendaftaran " +
+          "akun Anda, atau, jika tidak ada, dengan nomor ponsel dari pendaftaran penyelenggara " +
+          "Anda yang sudah disetujui. Jika Anda memilih Email, formulir mengisinya dengan email " +
+          "akun Anda. Anda dapat mengubah kontak itu sebelum menerbitkan.",
       );
     });
 
@@ -214,11 +229,53 @@ describe("PrivacyPage", () => {
       expect(html).not.toContain("pemilik atau staf");
     });
 
-    it("numbers the policy change clause 11", () => {
+    it("numbers the policy change clause 13", () => {
       const html = renderPage();
 
-      expect(html).toContain(">11. Perubahan kebijakan<");
-      expect(html).not.toContain(">10. Perubahan kebijakan<");
+      expect(html).toContain(">13. Perubahan kebijakan<");
+      expect(html).not.toContain(">11. Perubahan kebijakan<");
+    });
+  });
+
+  describe("§11 and §12, what is kept of a host and of a report", () => {
+    it("keeps a keyed record of a removed host for 2 years and shows staff the domain watch for 90 days", () => {
+      const html = renderPage();
+
+      expect(html).toContain(
+        "Jika staf mencabut status tepercaya seorang penyelenggara, kami menyimpan sidik " +
+          "berkunci dari email dan nomor ponsel akun itu, serta domain organisasinya, selama 2 " +
+          "tahun sejak pencabutan, juga setelah akun itu dihapus. Email dan nomor aslinya tidak " +
+          "ditulis di catatan ini, tetapi siapa pun yang memegang kuncinya dapat mencocokkan atau " +
+          "menebaknya kembali. Catatan ini dipakai agar akun baru dengan email atau nomor yang " +
+          "sama diperiksa staf sebelum kompetisinya tayang, dan dihapus lebih awal jika staf " +
+          "memulihkan status tepercaya akun itu.",
+      );
+      expect(html).toContain(
+        "Selama 90 hari setelah pencabutan itu, penyelenggara baru yang menjadi tepercaya lewat " +
+          "email di domain organisasi yang sama ditampilkan kepada staf untuk diperiksa, dengan " +
+          "nama, email akun dan email organisasinya. Kompetisi mereka tetap langsung tayang.",
+      );
+    });
+
+    it("says what is kept of a confirmed Email organisasi and who sees it", () => {
+      const html = renderPage();
+
+      expect(html).toContain(
+        "Jika Anda mengonfirmasi Email organisasi, kami menyimpan alamat itu, domainnya, dan " +
+          "waktu konfirmasinya. Setiap kode yang kami kirim dicatat dalam bentuk teracak " +
+          "bersama alamat tujuan, waktu pengiriman, dan jumlah percobaan yang salah, dan catatan " +
+          "ini disimpan sampai akun Anda dihapus. Email organisasi hanya dipakai untuk " +
+          "menentukan status tepercaya dan centang ruang kerja, dan hanya dilihat staf Lombakita.",
+      );
+    });
+
+    it("replaces a deleted reporter's note and keeps the report without identifying data", () => {
+      const html = renderPage();
+
+      expect(html).toContain(
+        "Jika akun pelapor dihapus, catatan yang ditulisnya diganti dengan [dihapus], dan " +
+          "laporannya tetap disimpan tanpa data yang mengidentifikasi pelapor.",
+      );
     });
   });
 });

@@ -92,10 +92,59 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 1.3 and the effective date as published", () => {
+  it("states version 1.4 and the effective date as published", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain("<span>Versi 1.3</span>");
-    expect(html).toContain("<span>Berlaku sejak 23 November 2026</span>");
+    expect(html).toContain("<span>Versi 1.4</span>");
+    expect(html).toContain("<span>Berlaku sejak 29 November 2026</span>");
+  });
+
+  it("opens the host role to every account through the host step", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(
+      "Setiap akun dapat menjadi penyelenggara lewat langkah Mulai menyelenggarakan kompetisi, " +
+        "tanpa membuat akun baru. Penyelenggara menerbitkan kompetisi lewat ruang kerja, atas " +
+        "nama sendiri dengan ruang kerja Pribadi atau atas nama organisasi.",
+    );
+  });
+
+  it("forbids a new account to dodge the staff check and gives the appeal address", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(
+      "Jika status tepercaya Anda dicabut, jangan membuat akun baru untuk menghindari " +
+        "pemeriksaan staf. Akun baru dengan email atau nomor ponsel yang sama tetap diperiksa " +
+        "staf sebelum kompetisinya tayang. Keberatan atas pencabutan dapat dikirim ke " +
+        `<a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a>.`,
+    );
+  });
+
+  it("requires the guideline list of the guide page and links to it", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(
+      'wajib memenuhi <a href="/panduan#pedoman">Pedoman kompetisi</a> yang tercantum di ' +
+        "halaman Panduan.",
+    );
+  });
+
+  it("says where a payer's money is after a fraud cancellation and that section 6 does not apply", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(
+      "Uang pendaftaran yang sudah ditransfer ada pada penyelenggara, bukan pada Lombakita. " +
+        "Peserta yang sudah membayar kami minta menyimpan bukti transfer, melaporkan transfer " +
+        "itu ke banknya, dan menghubungi kami melalui jalur pada bagian 15 jika butuh bantuan. " +
+        "Bagian 6 tidak berlaku pada pembatalan ini, karena bukan peserta yang membatalkan.",
+    );
+  });
+
+  it("numbers the closing clause 15 and points to it", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(">15. Perubahan ketentuan");
+    expect(html).not.toContain(">12. Perubahan ketentuan");
+    expect(html).not.toContain("bagian 12");
   });
 });

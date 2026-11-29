@@ -101,4 +101,4 @@ export const fraudCancellationNoticeOpening = (competitionTitle: string): string
   `"${competitionTitle}" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.`;
 
 export const FRAUD_CANCELLATION_MONEY_NOTICE =
-  "Jika kamu sudah transfer, uangnya masuk ke rekening penyelenggara, bukan ke Lombakita. Simpan bukti transfermu dan laporkan transfer ini ke bankmu. Jika butuh bantuan, hubungi staf Lombakita lewat halaman kontak.";
+  "Uang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.";

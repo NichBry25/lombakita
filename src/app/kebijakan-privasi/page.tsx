@@ -60,7 +60,10 @@ export default function PrivacyPage() {
             <li>
               peran akun, status akun, serta waktu verifikasi peran kandidat dan penyelenggara;
             </li>
-            <li>tingkat verifikasi akun penyelenggara;</li>
+            <li>
+              tingkat verifikasi dan status tepercaya akun penyelenggara, serta waktu pencabutannya
+              jika status itu pernah dicabut staf;
+            </li>
             <li>
               status penangguhan dan alasannya, jika akun Anda pernah ditangguhkan oleh tim kami;
             </li>
@@ -75,8 +78,9 @@ export default function PrivacyPage() {
         <section className="stack-md document-clause">
           <h2 className="section-title">3. Data profil</h2>
           <p>
-            Saat mendaftar sebagai kandidat, Anda mengisi nama lengkap, nomor telepon, status saat
-            ini, dan tanggal lahir.
+            Saat mendaftar, setiap akun mengisi nama lengkap, nomor telepon, status saat ini, dan
+            tanggal lahir. Saat Anda mulai menyelenggarakan kompetisi, nama dan nomor ponsel itu
+            juga dipakai sebagai data penyelenggara Anda.
           </p>
           <p>
             Profil publik Anda dapat memuat nama tampilan, nomor telepon, foto profil, sampul,
@@ -138,10 +142,11 @@ export default function PrivacyPage() {
             <li>dokumen verifikasi penyelenggara.</li>
           </ul>
           <p>
-            <strong>Berkas institusi.</strong> Logo, sampul, gambar QRIS, dan dokumen verifikasi
-            sebuah institusi adalah milik institusi itu, bukan milik satu akun. Berkas ini tersimpan
-            selama institusinya ada. Untuk institusi pribadi, berkas ini dihapus bersama data akun
-            pemiliknya, kecuali gambar QRIS yang masih dirujuk catatan pembayaran.
+            <strong>Berkas ruang kerja.</strong> Logo, sampul, gambar QRIS, dan dokumen verifikasi
+            sebuah ruang kerja adalah milik ruang kerja itu, bukan milik satu akun. Berkas ini
+            tersimpan selama ruang kerjanya ada. Jika ruang kerja hanya dikelola satu akun dan akun
+            itu dihapus, berkas ini dihapus bersama data akun tersebut, kecuali gambar QRIS yang
+            masih dirujuk catatan pembayaran.
           </p>
           <p>
             Bukti transfer disimpan sebagai catatan keuangan selama masih diperlukan untuk keperluan
@@ -228,14 +233,22 @@ export default function PrivacyPage() {
             akun tidak dapat digunakan untuk masuk lagi. Catatan yang juga menyangkut orang lain
             tetap disimpan, tetapi tanpa data yang mengidentifikasi Anda: pendaftaran dan hasil
             lomba, keanggotaan tim, karya yang diunggah anggota tim lain, catatan keuangan termasuk
-            bukti transfer, dan catatan audit keamanan.
+            bukti transfer, laporan yang Anda kirim, dan catatan audit keamanan.
           </p>
           <p>
-            Jika Anda pemilik terakhir sebuah institusi, kepemilikannya perlu dipindahkan terlebih
-            dahulu. Jika Anda kapten sebuah tim yang masih dibentuk, tim itu perlu didaftarkan atau
-            dibubarkan terlebih dahulu. Jika institusi pribadi Anda masih memiliki kompetisi yang
-            sedang terbit, kompetisi itu kami tutup dengan semestinya lebih dulu agar peserta tidak
-            dirugikan, sehingga permintaan Anda dapat memerlukan waktu.
+            Jika Anda pemilik terakhir sebuah ruang kerja yang masih memiliki anggota lain,
+            kepemilikannya perlu dipindahkan terlebih dahulu. Ruang kerja yang hanya Anda kelola
+            dianonimkan dan ditangguhkan: namanya diganti, halamannya tidak tampil lagi, dan
+            kompetisinya tetap disimpan sebagai catatan tetapi tidak tampil untuk umum. Permintaan
+            Anda perlu menunggu jika ruang kerja itu masih memiliki bukti transfer yang menunggu
+            pemeriksaan, pembayaran yang masih berjalan, atau undangan yang masih terbuka, atau jika
+            ada ruang kerja yang nama atau alamatnya memakai nama pengguna Anda. Jika Anda kapten
+            sebuah tim yang masih dibentuk, tim itu perlu didaftarkan atau dibubarkan terlebih
+            dahulu.
+          </p>
+          <p>
+            Email organisasi Anda dilepas, sehingga dapat dipakai akun lain. Catatan pencabutan
+            status tepercaya pada bagian 11 tetap disimpan sampai masa simpannya berakhir.
           </p>
           <p>
             Kami menyampaikan apa adanya: belum ada tombol di halaman akun untuk menghapus akun
@@ -253,9 +266,10 @@ export default function PrivacyPage() {
             mesin pencari.
           </p>
           <p>
-            Formulir terbit mengisi kontak itu lebih dulu dengan nomor ponsel dari pendaftaran
-            penyelenggara Anda yang sudah disetujui. Jika Anda memilih Email, formulir mengisinya
-            dengan email akun Anda. Anda dapat mengubah kontak itu sebelum menerbitkan.
+            Formulir terbit mengisi kontak itu lebih dulu dengan nomor ponsel dari data pendaftaran
+            akun Anda, atau, jika tidak ada, dengan nomor ponsel dari pendaftaran penyelenggara Anda
+            yang sudah disetujui. Jika Anda memilih Email, formulir mengisinya dengan email akun
+            Anda. Anda dapat mengubah kontak itu sebelum menerbitkan.
           </p>
           <p>
             Jika sebuah akun dihapus, kontak yang sama dengan email akun itu, dengan nomor ponsel
@@ -267,7 +281,67 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">11. Perubahan kebijakan</h2>
+          <h2 className="section-title">11. Data penyelenggara, pemeriksaan, dan centang</h2>
+          <p>
+            Jika Anda mengonfirmasi Email organisasi, kami menyimpan alamat itu, domainnya, dan
+            waktu konfirmasinya. Setiap kode yang kami kirim dicatat dalam bentuk teracak bersama
+            alamat tujuan, waktu pengiriman, dan jumlah percobaan yang salah, dan catatan ini
+            disimpan sampai akun Anda dihapus. Email organisasi hanya dipakai untuk menentukan
+            status tepercaya dan centang ruang kerja, dan hanya dilihat staf Lombakita.
+          </p>
+          <p>
+            Saat kompetisi pertama Anda diperiksa, staf melihat nama, nomor ponsel, dan email akun
+            Anda bersama isi draf kompetisi itu. Keputusan staf, termasuk pedoman yang belum
+            dipenuhi dan catatan staf, disimpan dan dikirim kepada Anda lewat kotak masuk dan email.
+          </p>
+          <p>
+            Untuk centang lewat Instagram, kami menyimpan tautan Instagram yang Anda kirim agar
+            dapat diperiksa staf. Domain email yang dipakai untuk centang hanya dilihat staf dan
+            tidak pernah ditampilkan untuk umum.
+          </p>
+          <p>
+            Jika staf mencabut status tepercaya seorang penyelenggara, kami menyimpan sidik berkunci
+            dari email dan nomor ponsel akun itu, serta domain organisasinya, selama 2 tahun sejak
+            pencabutan, juga setelah akun itu dihapus. Email dan nomor aslinya tidak ditulis di
+            catatan ini, tetapi siapa pun yang memegang kuncinya dapat mencocokkan atau menebaknya
+            kembali. Catatan ini dipakai agar akun baru dengan email atau nomor yang sama diperiksa
+            staf sebelum kompetisinya tayang, dan dihapus lebih awal jika staf memulihkan status
+            tepercaya akun itu.
+          </p>
+          <p>
+            Selama 90 hari setelah pencabutan itu, penyelenggara baru yang menjadi tepercaya lewat
+            email di domain organisasi yang sama ditampilkan kepada staf untuk diperiksa, dengan
+            nama, email akun dan email organisasinya. Kompetisi mereka tetap langsung tayang.
+          </p>
+          <p>
+            Setiap ruang kerja yang tidak ditangguhkan memiliki halaman publik berisi informasi yang
+            diisi pengelolanya dan kompetisinya, dan halaman itu dapat muncul di mesin pencari. Nama
+            ruang kerja terpisah dari nama pengguna Anda.
+          </p>
+        </section>
+
+        <section className="stack-md document-clause">
+          <h2 className="section-title">12. Laporan dan pemeriksaan kompetisi</h2>
+          <p>
+            Saat Anda melaporkan sebuah kompetisi, kami menyimpan akun Anda, alasan, catatan yang
+            Anda tulis, dan waktunya. Staf Lombakita melihat email Anda bersama laporan itu.
+            Penyelenggara kompetisi tidak melihat siapa yang melapor. Keputusan staf atas laporan,
+            termasuk catatannya, juga disimpan. Laporan dan catatan staf tidak dihapus otomatis.
+          </p>
+          <p>
+            Jika akun pelapor dihapus, catatan yang ditulisnya diganti dengan [dihapus], dan
+            laporannya tetap disimpan tanpa data yang mengidentifikasi pelapor.
+          </p>
+          <p>
+            Jika staf membekukan sebuah kompetisi, pedoman yang dilanggar dan catatan staf dikirim
+            kepada penyelenggara dan disimpan bersama kompetisi itu. Pengunjung halaman kompetisi
+            hanya melihat pemberitahuan bahwa kompetisi sedang diperiksa, tanpa alasannya. Peserta
+            diberi tahu lewat kotak masuk dan email.
+          </p>
+        </section>
+
+        <section className="stack-md document-clause">
+          <h2 className="section-title">13. Perubahan kebijakan</h2>
           <p>
             Kebijakan ini dapat berubah seiring perubahan produk. Versi dan tanggal berlaku
             tercantum di bagian atas halaman ini. Ketentuan penggunaan layanan ada pada halaman{" "}

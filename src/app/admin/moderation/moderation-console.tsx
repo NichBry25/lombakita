@@ -70,7 +70,7 @@ const OPERATOR_ACTION_ERROR_COPY: Partial<Record<string, string>> = {
   tier_account_not_found: "Akun tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   tier_target_not_recruiter_verified:
     "Akun ini belum terverifikasi sebagai rekruter, jadi tingkatnya tidak dapat dinaikkan.",
-  host_trust_reason_required: "Alasan wajib diisi, paling banyak 1000 karakter.",
+  host_trust_reason_required: "Alasan wajib diisi, maksimal 1000 karakter.",
   host_trust_account_not_found: "Akun tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   host_trust_not_trusted:
     "Akun ini sudah tidak tepercaya. Muat ulang halaman untuk melihat status terbaru.",

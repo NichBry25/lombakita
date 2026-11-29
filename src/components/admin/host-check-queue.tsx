@@ -127,7 +127,7 @@ const HOST_CHECK_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   host_check_guideline_required: "Pilih pedoman yang tidak dipenuhi.",
   host_check_guideline_unknown:
     "Pedoman itu tidak ada dalam daftar. Muat ulang halaman lalu pilih lagi.",
-  host_check_note_required: "Isi catatan untuk penyelenggara, paling banyak 1000 karakter.",
+  host_check_note_required: "Isi catatan untuk penyelenggara, maksimal 1000 karakter.",
   host_check_target_not_host:
     "Akun ini tidak memegang peran penyelenggara, jadi tidak dapat disetujui. Tolak pemeriksaan ini untuk menutupnya.",
   account_deactivated: "Data akun ini sudah dihapus. Tindakan ini tidak tersedia.",

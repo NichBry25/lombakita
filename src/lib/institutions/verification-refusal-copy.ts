@@ -49,7 +49,7 @@ export const VERIFICATION_REFUSAL_COPY: Record<string, string> = {
     "Ruang kerja ini tidak lagi perlu diperiksa namanya. Muat ulang halaman untuk melihat antrean terbaru.",
   institution_name_proof_running:
     "Bukti nama ruang kerja ini sudah berjalan. Muat ulang halaman untuk melihat antrean terbaru.",
-  institution_name_check_reason_invalid: "Isi alasan, paling banyak 1000 karakter.",
+  institution_name_check_reason_invalid: "Isi alasan, maksimal 1000 karakter.",
 };
 
 // A refusal that carries a cause is looked up as <code>:<cause> first, then as <code>.

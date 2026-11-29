@@ -660,7 +660,7 @@ describe("every refusal of the decision routes", () => {
       ],
       [
         refusal("institution_name_check_reason_invalid", 400),
-        "Isi alasan, paling banyak 1000 karakter.",
+        "Isi alasan, maksimal 1000 karakter.",
       ],
       [refusal("operator_actor_conflicted", 403), copy("operator_actor_conflicted")],
       [refusal("verification_transition_conflict", 409), copy("verification_transition_conflict")],
