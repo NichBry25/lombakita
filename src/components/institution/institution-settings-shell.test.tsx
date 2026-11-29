@@ -172,7 +172,7 @@ describe("InstitutionSettingsShell payment instructions refusals", () => {
 
     expect(
       await screen.findByText(
-        "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di ruang kerja ini mengubahnya, atau hubungi staf Lombakita.",
+        "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di ruang kerja ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText("Informasi pembayaran gagal disimpan. Coba lagi.")).toBeNull();

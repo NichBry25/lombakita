@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { HostStatus } from "@/server/host-trust/host-check-service";
 import { HostStatusCard } from "./host-status-card";
@@ -79,6 +79,18 @@ describe("the host status card", () => {
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
     expect(screen.getByText(TRUSTED_SENTENCE)).toBeTruthy();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
+  });
+
+  it("links the trusted status section of the guide in every state", () => {
+    const states: HostStatus["state"][] = ["trusted", "pending", "trust_removed", "not_trusted"];
+
+    for (const state of states) {
+      renderCard({ state });
+
+      const link = screen.getByRole("link", { name: "Pelajari status tepercaya" });
+      expect(link.getAttribute("href")).toBe("/panduan#tepercaya");
+      cleanup();
+    }
   });
 
   it("names the draft a waiting host sent", () => {

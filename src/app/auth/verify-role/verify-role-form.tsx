@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
   Button,
@@ -188,6 +189,10 @@ export function VerifyRoleForm({
             jam pada hari kerja.
           </p>
         )}
+
+        <p className="form-help">
+          <Link href="/panduan#tepercaya">Cara kerja status tepercaya</Link>
+        </p>
 
         <Button
           type="button"

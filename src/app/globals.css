@@ -2889,7 +2889,7 @@ button.header-sheet-row {
 .footer-link-grid {
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(2, var(--touch-target));
+  grid-template-rows: repeat(3, var(--touch-target));
   column-gap: var(--footer-column-gap);
   margin: var(--space-0);
   padding: var(--space-0);

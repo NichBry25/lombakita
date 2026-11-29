@@ -13,6 +13,7 @@ import {
   Skeleton,
   usePageTransition,
 } from "@/components/ui";
+import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { getCompetitionCategoryLabel } from "@/lib/competitions/categories";
@@ -128,7 +129,7 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
     competition_unpublish_blocked_after_start:
       "Kompetisi yang sudah dimulai dan masih memiliki peserta tidak dapat ditarik. Ubah data kompetisi sebagai gantinya.",
     competition_unpublish_blocked_trust_removed:
-      "Status tepercaya akun Anda dicabut staf, jadi kompetisi yang sudah terbit tidak dapat Anda tarik. Minta pemilik atau staf lain di ruang kerja ini menariknya, atau hubungi staf Lombakita.",
+      "Status tepercaya akun Anda dicabut staf, jadi kompetisi yang sudah terbit tidak dapat Anda tarik. Minta pemilik atau staf lain di ruang kerja ini menariknya, atau hubungi staf Lombakita lewat halaman Kontak.",
   },
   decision: {
     competition_not_found: "Kompetisi tidak ditemukan.",
@@ -539,6 +540,9 @@ export const InstitutionCompetitionDetailShell = ({
           </p>
           {freezeNotice?.guidelineText ? <p>{`Pedoman: ${freezeNotice.guidelineText}`}</p> : null}
           {freezeNotice?.staffNote ? <p>{`Catatan staf: ${freezeNotice.staffNote}`}</p> : null}
+          <p>
+            <Link href="/panduan#pemeriksaan">Apa yang terjadi selama pemeriksaan</Link>
+          </p>
         </Feedback>
       ) : null}
 
@@ -814,6 +818,7 @@ export const InstitutionCompetitionDetailShell = ({
                 </ul>
               </div>
             ) : null}
+            <CompetitionGuidelinesPanel />
           </div>
         ) : null}
         {isPublished && !isCancelled ? (

@@ -26,16 +26,17 @@ const EXPECTED_PAGE_BLOCKS = [
   "Lombakita adalah platform untuk menemukan dan mendaftar kompetisi di Indonesia. Penyelenggara menerbitkan kompetisinya di sini, dan kandidat mendaftar tanpa pindah situs.",
   "Layanan kami",
   "Untuk kandidat: jelajahi kompetisi menurut kategori, penyelenggara, dan tenggat, simpan yang menarik, lalu daftar langsung dari halaman kompetisi, sebagai individu atau tim.",
-  "Untuk penyelenggara: institusi membuat ruang kerja, menerbitkan kompetisi, dan mengelola pendaftar serta hasilnya. Lombakita tidak menilai peserta dan tidak ikut menentukan pemenang.",
+  "Untuk penyelenggara: buat ruang kerja, terbitkan kompetisi, dan kelola pendaftar serta hasilnya. Lombakita tidak menilai peserta dan tidak ikut menentukan pemenang.",
   "Cara mendaftar kompetisi",
   "Buka halaman kompetisi dan baca persyaratannya.",
-  "Masuk, atau buat akun sebagai kandidat.",
+  "Masuk, atau buat akun.",
   'Tekan "Daftar kompetisi", lalu daftar sebagai individu atau buat tim.',
   "Konfirmasi pendaftaran dikirim ke emailmu.",
   "Cara menerbitkan kompetisi",
-  "Buat akun sebagai penyelenggara, lalu buat ruang kerja institusi.",
-  "Selesaikan verifikasi penyelenggara.",
-  "Buat draf kompetisi, lengkapi detailnya, lalu terbitkan.",
+  "Dengan akun yang sama, tekan Buka ruang kerja atau buka Dasbor penyelenggara, lalu buat ruang kerja.",
+  "Buat draf kompetisi, lengkapi detailnya, lalu tekan Terbitkan.",
+  "Kompetisi pertama dari akun yang belum tepercaya diperiksa staf sebelum tayang. Konfirmasi email organisasi agar langsung tayang.",
+  "Panduan lengkap ada di halaman Panduan.",
   "Biaya dan pembayaran",
   "Kompetisi bisa gratis atau memungut biaya pendaftaran. Bila memungut biaya, biaya itu ditetapkan oleh penyelenggara dan tertera di halaman kompetisi sebelum kamu mendaftar.",
   "Kamu membayar langsung kepada penyelenggara, bukan kepada Lombakita. Saat ini pembayaran lewat transfer manual atau QRIS, dengan bukti pembayaran yang diperiksa penyelenggara. Lombakita tidak menampung, menyimpan, atau meneruskan uang pendaftaran, dan tidak memungut biaya dari peserta. Pembayaran online melalui penyedia pembayaran berlisensi sedang direncanakan.",
@@ -129,16 +130,19 @@ describe("AboutPage", () => {
   });
 
   it("fails when a block is missing", () => {
-    const withoutBlock = html.replace("<li>Selesaikan verifikasi penyelenggara.</li>", "");
+    const withoutBlock = html.replace(
+      "<li>Buat draf kompetisi, lengkapi detailnya, lalu tekan Terbitkan.</li>",
+      "",
+    );
 
     expect(withoutBlock).not.toBe(html);
     expect(() => assertPageBlocksMatchExpected(withoutBlock)).toThrow(
-      'Missing block: "Selesaikan verifikasi penyelenggara."',
+      'Missing block: "Buat draf kompetisi, lengkapi detailnya, lalu tekan Terbitkan."',
     );
   });
 
   it("fails when two blocks swap places", () => {
-    const first = "<li>Masuk, atau buat akun sebagai kandidat.</li>";
+    const first = "<li>Masuk, atau buat akun.</li>";
     const second = "<li>Konfirmasi pendaftaran dikirim ke emailmu.</li>";
     const swapped = html.replace(first, "@@").replace(second, first).replace("@@", second);
 
@@ -166,6 +170,10 @@ describe("AboutPage", () => {
 
   it("links the terms from the refund paragraph", () => {
     expect(html).toContain('<a href="/syarat-ketentuan">Syarat &amp; Ketentuan</a>');
+  });
+
+  it("links the guide from the publishing steps", () => {
+    expect(html).toContain('<a href="/panduan">Panduan</a>');
   });
 
   it("links the support email once as a mailto link and once as its text", () => {

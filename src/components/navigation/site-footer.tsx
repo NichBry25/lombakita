@@ -36,6 +36,7 @@ const VERIFIED_BROWSERS = [
  */
 const LEGAL_LINKS = [
   { href: "/tentang", label: "Tentang" },
+  { href: "/panduan", label: "Panduan" },
   { href: "/kontak", label: "Kontak" },
   { href: "/syarat-ketentuan", label: "Syarat & Ketentuan" },
   { href: "/kebijakan-privasi", label: "Kebijakan Privasi" },

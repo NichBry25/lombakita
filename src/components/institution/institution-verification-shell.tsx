@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useModal, useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
@@ -700,6 +701,9 @@ export const InstitutionVerificationShell = ({
   return (
     <main className="page-shell app-page institution-verification-page">
       <PageHeader title="Centang terverifikasi" description={PAGE_LEAD} />
+      <p className="muted-copy">
+        <Link href="/panduan#centang">Cara mendapatkan centang</Link>
+      </p>
 
       {isVerified && (
         <section className="content-section verification-status-card">

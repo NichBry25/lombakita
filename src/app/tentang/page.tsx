@@ -42,9 +42,8 @@ export default function AboutPage() {
             yang menarik, lalu daftar langsung dari halaman kompetisi, sebagai individu atau tim.
           </p>
           <p>
-            Untuk penyelenggara: institusi membuat ruang kerja, menerbitkan kompetisi, dan mengelola
-            pendaftar serta hasilnya. Lombakita tidak menilai peserta dan tidak ikut menentukan
-            pemenang.
+            Untuk penyelenggara: buat ruang kerja, terbitkan kompetisi, dan kelola pendaftar serta
+            hasilnya. Lombakita tidak menilai peserta dan tidak ikut menentukan pemenang.
           </p>
         </section>
 
@@ -52,7 +51,7 @@ export default function AboutPage() {
           <h2 className="section-title">Cara mendaftar kompetisi</h2>
           <ol className="document-list prose-list">
             <li>Buka halaman kompetisi dan baca persyaratannya.</li>
-            <li>Masuk, atau buat akun sebagai kandidat.</li>
+            <li>Masuk, atau buat akun.</li>
             <li>Tekan &quot;Daftar kompetisi&quot;, lalu daftar sebagai individu atau buat tim.</li>
             <li>Konfirmasi pendaftaran dikirim ke emailmu.</li>
           </ol>
@@ -61,10 +60,19 @@ export default function AboutPage() {
         <section className="stack-md document-clause">
           <h2 className="section-title">Cara menerbitkan kompetisi</h2>
           <ol className="document-list prose-list">
-            <li>Buat akun sebagai penyelenggara, lalu buat ruang kerja institusi.</li>
-            <li>Selesaikan verifikasi penyelenggara.</li>
-            <li>Buat draf kompetisi, lengkapi detailnya, lalu terbitkan.</li>
+            <li>
+              Dengan akun yang sama, tekan Buka ruang kerja atau buka Dasbor penyelenggara, lalu
+              buat ruang kerja.
+            </li>
+            <li>Buat draf kompetisi, lengkapi detailnya, lalu tekan Terbitkan.</li>
+            <li>
+              Kompetisi pertama dari akun yang belum tepercaya diperiksa staf sebelum tayang.
+              Konfirmasi email organisasi agar langsung tayang.
+            </li>
           </ol>
+          <p>
+            Panduan lengkap ada di halaman <Link href="/panduan">Panduan</Link>.
+          </p>
         </section>
 
         <section className="stack-md document-clause">

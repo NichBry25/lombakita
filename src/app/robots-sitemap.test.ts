@@ -75,6 +75,7 @@ describe("sitemap.xml", () => {
         "/syarat-ketentuan",
         "/kebijakan-privasi",
         "/tentang",
+        "/panduan",
       ]),
     );
   });
@@ -176,6 +177,7 @@ describe("robots.txt and the sitemap agree", () => {
       "/syarat-ketentuan",
       "/kebijakan-privasi",
       "/tentang",
+      "/panduan",
     ];
 
     for (const path of paths) {

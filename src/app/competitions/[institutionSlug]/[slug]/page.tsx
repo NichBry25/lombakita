@@ -444,7 +444,10 @@ export default async function CompetitionDetailPage({
 
           {competition.underReview ? (
             <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
-              {COMPETITION_UNDER_REVIEW_BODY}
+              <p>{COMPETITION_UNDER_REVIEW_BODY}</p>
+              <p>
+                <Link href="/panduan#pemeriksaan">Apa yang terjadi selama pemeriksaan</Link>
+              </p>
             </Feedback>
           ) : null}
 

@@ -34,6 +34,7 @@ import {
   focusFirstInvalidField,
   usePageTransition,
 } from "@/components/ui";
+import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
 import { useModal, useToast } from "@/components/ui/primitives";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import {
@@ -2226,6 +2227,10 @@ export const InstitutionCompetitionEditShell = ({
           </fieldset>
         )}
       </CompetitionEditorPartsContext.Provider>
+
+      {isDraft && (activeStep === null || activeStep === COMPETITION_STEP_COUNT) ? (
+        <CompetitionGuidelinesPanel />
+      ) : null}
 
       {isDraftStep ? draftStepBar : isDraft ? wholePageDraftBar : savedEditorBar}
     </main>

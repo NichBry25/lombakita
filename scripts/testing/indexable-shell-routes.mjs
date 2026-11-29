@@ -67,6 +67,11 @@ export const INDEXABLE_SHELL_ROUTES = [
     needle: "Cara mendaftar kompetisi",
     label: "the how-to-register heading",
   },
+  {
+    path: "/panduan",
+    needle: "Pedoman kompetisi",
+    label: "the guidelines heading",
+  },
 ];
 
 /**

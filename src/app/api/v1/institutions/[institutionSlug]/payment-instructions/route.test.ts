@@ -144,7 +144,7 @@ describe("PUT …/payment-instructions", () => {
     savePaymentInstructions.mockRejectedValue(
       new PaymentInstructionsError(
         "payment_instructions_blocked_trust_removed",
-        "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di ruang kerja ini mengubahnya, atau hubungi staf Lombakita.",
+        "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di ruang kerja ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
         403,
       ),
     );

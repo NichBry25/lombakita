@@ -28,6 +28,7 @@ export const STATIC_INDEXABLE_PATHS = [
   "/syarat-ketentuan",
   "/kebijakan-privasi",
   "/tentang",
+  "/panduan",
 ] as const;
 
 /**
