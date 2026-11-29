@@ -17,6 +17,10 @@ import {
   MODERATION_EVENT,
   ModerationError,
 } from "@/server/moderation/moderation-core";
+import {
+  assertOperatorHasNoInstitutionRelationship,
+  OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+} from "@/server/institution-verification/operator-institution-conflict";
 
 assertServerOnly("server/moderation/moderation-service");
 
@@ -164,6 +168,13 @@ export const suspendInstitution = async (
   await db.transaction(async (tx) => {
     const actor = await resolveOperatorActor(tx, actorUserId, ["platform_ops"]);
 
+    await assertOperatorHasNoInstitutionRelationship(
+      tx,
+      actor,
+      targetInstitutionId,
+      OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+    );
+
     const [target] = await tx
       .select({ id: institutions.id, suspendedAt: institutions.suspendedAt })
       .from(institutions)
@@ -227,6 +238,13 @@ export const reinstateInstitution = async (
   const now = new Date();
   await db.transaction(async (tx) => {
     const actor = await resolveOperatorActor(tx, actorUserId, ["platform_ops"]);
+
+    await assertOperatorHasNoInstitutionRelationship(
+      tx,
+      actor,
+      targetInstitutionId,
+      OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+    );
 
     const [target] = await tx
       .select({ id: institutions.id, suspendedAt: institutions.suspendedAt })

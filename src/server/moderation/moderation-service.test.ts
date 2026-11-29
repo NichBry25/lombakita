@@ -4,6 +4,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+// The database double answers every id select with the target row, which the real guard would
+// read as a relationship between the operator and the workspace. The guard is a spy here.
+vi.mock(
+  "@/server/institution-verification/operator-institution-conflict",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@/server/institution-verification/operator-institution-conflict")
+    >()),
+    assertOperatorHasNoInstitutionRelationship: vi.fn().mockResolvedValue(undefined),
+  }),
+);
 
 import {
   reinstateInstitution,
@@ -14,6 +25,10 @@ import {
 import { ModerationError } from "./moderation-core";
 import type { Database } from "@/server/db/client";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
+import {
+  assertOperatorHasNoInstitutionRelationship,
+  OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+} from "@/server/institution-verification/operator-institution-conflict";
 
 // Minimal db mock: a single SELECT (chain ending in .limit) plus a transaction whose tx exposes
 // select()/update()/insert(). The audit insert and the update are recorded for assertions.
@@ -197,6 +212,24 @@ describe("suspendInstitution", () => {
       eventType: "institution.suspended",
     });
   });
+
+  it("reads the operator conflict before the write", async () => {
+    const { db, tx } = makeDb({ id: "i1", suspendedAt: null });
+
+    await suspendInstitution("ops1", "i1", "policy", db);
+
+    const conflictGuard = vi.mocked(assertOperatorHasNoInstitutionRelationship);
+    expect(conflictGuard).toHaveBeenCalledTimes(1);
+    expect(conflictGuard).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ userId: "ops1" }),
+      "i1",
+      OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+    );
+    expect(conflictGuard.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.update.mock.invocationCallOrder[0]!,
+    );
+  });
 });
 
 describe("reinstateInstitution", () => {
@@ -213,6 +246,24 @@ describe("reinstateInstitution", () => {
     const { db, inserted } = makeDb({ id: "i1", suspendedAt: new Date() }, [{ total: 1 }]);
     await reinstateInstitution("ops1", "i1", "resolved", db);
     expect(inserted[0]).toMatchObject({ eventType: "institution.reinstated" });
+  });
+
+  it("reads the operator conflict before the write", async () => {
+    const { db, tx } = makeDb({ id: "i1", suspendedAt: new Date() }, [{ total: 1 }]);
+
+    await reinstateInstitution("ops1", "i1", "resolved", db);
+
+    const conflictGuard = vi.mocked(assertOperatorHasNoInstitutionRelationship);
+    expect(conflictGuard).toHaveBeenCalledTimes(1);
+    expect(conflictGuard).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ userId: "ops1" }),
+      "i1",
+      OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+    );
+    expect(conflictGuard.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.update.mock.invocationCallOrder[0]!,
+    );
   });
 
   it("takes the institution's owner-membership lock before it counts owners", async () => {

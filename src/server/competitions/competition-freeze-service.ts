@@ -332,7 +332,7 @@ export const liftCompetitionFreeze = async (
 
     if (!liftedRow) throw notFrozenError();
 
-    const paymentsExtended = await extendRunningManualPaymentDeadlines(
+    const extendedPaymentIds = await extendRunningManualPaymentDeadlines(
       tx,
       competitionId,
       frozenAt,
@@ -348,7 +348,8 @@ export const liftCompetitionFreeze = async (
         frozenAt: frozenAt.toISOString(),
         liftedAt: now.toISOString(),
         dateCheckRequired: needsDateCheck,
-        paymentsExtended,
+        paymentsExtended: extendedPaymentIds.length,
+        paymentIdsExtended: extendedPaymentIds,
       },
     });
 

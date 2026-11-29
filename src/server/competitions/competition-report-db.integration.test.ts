@@ -593,7 +593,7 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
     });
   });
 
-  it("Lainnya needs a note and a long note is refused", async () => {
+  it("Lainnya needs a note", async () => {
     await inRollback(async (tx) => {
       const { competitionId } = await buildPublishedCompetition(tx, "Lomba Esai");
       const candidateId = await signUpCandidate(tx);
@@ -601,16 +601,26 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
       const withoutNote = await reportThroughRoute(tx, candidateId, competitionId, {
         reason: "lainnya",
       });
+
+      expect(withoutNote.status).toBe(400);
+      expect(withoutNote.body.error?.code).toBe("report_note_required");
+      expect(await reportRowsOfReporter(tx, candidateId)).toHaveLength(0);
+    });
+  });
+
+  it("a report note over 1000 characters is refused", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await buildPublishedCompetition(tx, "Lomba Esai");
+      const candidateId = await signUpCandidate(tx);
+
       const withLongNote = await reportThroughRoute(tx, candidateId, competitionId, {
         reason: "penipuan",
         note: "a".repeat(1001),
       });
 
-      expect(withoutNote.status).toBe(400);
-      expect(withoutNote.body.error?.code).toBe("report_note_required");
+      expect(await reportRowsOfReporter(tx, candidateId)).toHaveLength(0);
       expect(withLongNote.status).toBe(400);
       expect(withLongNote.body.error?.code).toBe("report_note_too_long");
-      expect(await reportRowsOfReporter(tx, candidateId)).toHaveLength(0);
     });
   });
 

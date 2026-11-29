@@ -268,6 +268,11 @@ export function CandidatePaymentPanel({
           settled,
         });
 
+  // A payer whose money is settled or whose proof is with the organiser has nothing left to send,
+  // so the hold on transfers is not shown to them.
+  const proofPendingReview = payment.proof?.status === "pending_review";
+  const showsTransferHold = !settled && !proofPendingReview;
+
   return (
     <section className="content-section" aria-labelledby={headingId}>
       <div className="section-heading">
@@ -306,7 +311,9 @@ export function CandidatePaymentPanel({
       </dl>
 
       {payment.competitionUnderReview ? (
-        <Feedback tone="warning">{PAYMENT_PAUSED_FOR_REVIEW_MESSAGE}</Feedback>
+        showsTransferHold ? (
+          <Feedback tone="warning">{PAYMENT_PAUSED_FOR_REVIEW_MESSAGE}</Feedback>
+        ) : null
       ) : (
         <PaymentInstructions
           instructions={payment.instructions}

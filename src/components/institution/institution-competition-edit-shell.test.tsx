@@ -3342,6 +3342,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       const rows: Array<{
         label: string;
         step: 1 | 2 | 3 | 4;
+        fallback: string;
         refusedKey: string;
         change: () => Promise<void>;
         routes?: RouteResponses;
@@ -3349,6 +3350,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         {
           label: "Tag",
           step: 1,
+          fallback: "Gagal menyimpan tag. Coba lagi.",
           refusedKey: `PUT ${COMPETITION_URL}/tags`,
           change: async () => {
             fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_TAG }));
@@ -3357,6 +3359,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         {
           label: "Kelayakan",
           step: 2,
+          fallback: "Gagal menyimpan informasi. Coba lagi.",
           refusedKey: `PUT ${COMPETITION_URL}/eligibility`,
           change: async () => {
             fireEvent.change(
@@ -3368,6 +3371,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         {
           label: "Tahapan & linimasa",
           step: 3,
+          fallback: "Gagal menyimpan tahapan. Coba lagi.",
           refusedKey: `PUT ${COMPETITION_URL}/rounds`,
           routes: { [`GET ${COMPETITION_URL}/rounds`]: [() => okJson({ rounds: [storedRound] })] },
           change: async () => {
@@ -3380,12 +3384,13 @@ describe("InstitutionCompetitionEditShell steps", () => {
         {
           label: "Biaya pendaftaran",
           step: 4,
+          fallback: "Biaya pendaftaran gagal disimpan. Coba lagi.",
           refusedKey: `PUT ${COMPETITION_URL}/fee`,
           change: changeFeeWindowWithAcknowledgement,
         },
       ];
 
-      for (const { label, step, refusedKey, change, routes } of rows) {
+      for (const { label, step, refusedKey, change, routes, fallback } of rows) {
         cleanup();
         stubFetchRoutes({
           ...partRoutes(PUBLISHED),
@@ -3404,6 +3409,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
             `${label} belum tersimpan. ${ORGANIZER_COMPETITION_FROZEN_MESSAGE}`,
           ),
         ).toBeTruthy();
+        expect(screen.queryByText(fallback, { exact: false })).toBeNull();
       }
     });
 

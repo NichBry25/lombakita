@@ -74,6 +74,24 @@ describe("parseFreezeInput", () => {
       400,
     );
   });
+
+  it("refuses report ids that are present and are not a list of ids", () => {
+    for (const reportIds of ["r1", 5, null, ["r1", 5]]) {
+      expectFreezeRefusal(
+        () => parseFreezeInput({ reportIds, guidelineItem: "tanpa-kata-sandi", note: NOTE }),
+        "report_ids_invalid",
+        400,
+      );
+    }
+  });
+
+  it("reads a missing list as no report and keeps an empty list", () => {
+    for (const reportIds of [undefined, []]) {
+      expect(
+        parseFreezeInput({ reportIds, guidelineItem: "tanpa-kata-sandi", note: NOTE }),
+      ).toMatchObject({ reportIds: [] });
+    }
+  });
 });
 
 describe("parseLiftInput", () => {

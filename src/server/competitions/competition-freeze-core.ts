@@ -16,7 +16,8 @@ export type CompetitionFreezeErrorCode =
   | "competition_already_cancelled"
   | "fraud_cancel_retry"
   | "report_guideline_required"
-  | "report_guideline_unknown";
+  | "report_guideline_unknown"
+  | "report_ids_invalid";
 
 export class CompetitionFreezeError extends Error {
   constructor(
@@ -56,16 +57,30 @@ const readGuidelineItem = (value: unknown): CompetitionGuidelineCode => {
   return value;
 };
 
+const isListOfReportIds = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((entry) => typeof entry === "string");
+
+// A missing list still means no report. A value that is present and is not a list of ids is
+// refused, so a malformed body is never read as an empty selection.
+const readFreezeReportIds = (value: unknown): string[] => {
+  if (value === undefined) return [];
+  if (isListOfReportIds(value)) return value;
+
+  throw new CompetitionFreezeError(
+    "report_ids_invalid",
+    400,
+    "The report ids must be a list of report ids",
+  );
+};
+
 export const parseFreezeInput = (input: {
   reportIds: unknown;
   guidelineItem: unknown;
   note: unknown;
 }): { reportIds: string[]; guidelineItem: CompetitionGuidelineCode; note: string } => {
+  const reportIds = readFreezeReportIds(input.reportIds);
   const guidelineItem = readGuidelineItem(input.guidelineItem);
-  const { reportIds, note } = parseReportDecisionInput({
-    reportIds: input.reportIds,
-    note: input.note,
-  });
+  const { note } = parseReportDecisionInput({ reportIds, note: input.note });
 
   return { reportIds, guidelineItem, note };
 };

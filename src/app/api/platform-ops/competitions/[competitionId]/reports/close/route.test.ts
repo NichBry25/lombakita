@@ -5,17 +5,21 @@ import { AccessError } from "@/server/auth/access-core";
 import { CompetitionReportError } from "@/server/competitions/competition-report-core";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 
-const { requireSessionRole, closeCompetitionReports } = vi.hoisted(() => ({
-  requireSessionRole: vi.fn(),
-  closeCompetitionReports: vi.fn(),
-}));
+const { requireAuthenticatedSession, requireSessionRole, closeCompetitionReports } = vi.hoisted(
+  () => ({
+    requireAuthenticatedSession: vi.fn(),
+    requireSessionRole: vi.fn(),
+    closeCompetitionReports: vi.fn(),
+  }),
+);
 
-vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
+vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession, requireSessionRole }));
 vi.mock("@/server/competitions/competition-report-service", () => ({ closeCompetitionReports }));
 
 import { POST } from "./route";
 
 const opsSession = { user: { id: "ops1", role: "platform_ops" }, expires: "x" };
+const candidateSession = { user: { id: "cand1", role: "candidate" }, expires: "x" };
 const context = { params: Promise.resolve({ competitionId: "comp_1" }) };
 
 const closeRequest = (): Request =>
@@ -27,6 +31,7 @@ const closeRequest = (): Request =>
 
 beforeEach(() => {
   requireSessionRole.mockResolvedValue(opsSession);
+  requireAuthenticatedSession.mockResolvedValue(opsSession);
   closeCompetitionReports.mockResolvedValue({ closedReportIds: ["r1"] });
 });
 afterEach(() => vi.clearAllMocks());
@@ -46,6 +51,7 @@ describe("POST platform-ops reports close", () => {
 
   it("a candidate gets 403 and nothing is closed", async () => {
     requireSessionRole.mockRejectedValueOnce(new AccessError("forbidden", 403, "no"));
+    requireAuthenticatedSession.mockResolvedValueOnce(candidateSession);
 
     const response = await POST(closeRequest(), context);
 
@@ -54,9 +60,9 @@ describe("POST platform-ops reports close", () => {
   });
 
   it("a signed-out caller gets 401", async () => {
-    requireSessionRole.mockRejectedValueOnce(
-      new AccessError("unauthenticated", 401, "Authentication required"),
-    );
+    const unauthenticated = new AccessError("unauthenticated", 401, "Authentication required");
+    requireSessionRole.mockRejectedValueOnce(unauthenticated);
+    requireAuthenticatedSession.mockRejectedValueOnce(unauthenticated);
 
     const response = await POST(closeRequest(), context);
 

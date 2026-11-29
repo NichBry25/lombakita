@@ -263,6 +263,7 @@ const FROZEN_EVENT = "platform_ops_competition_frozen";
 const LIFTED_EVENT = "platform_ops_competition_freeze_lifted";
 const FRAUD_EVENT = "platform_ops_competition_cancelled_for_fraud";
 const SUSPENDED_EVENT = "institution.suspended";
+const REINSTATED_EVENT = "institution.reinstated";
 
 // The refund sentence the cancelled notice gives a payer of an organizer cancellation, copied byte
 // for byte because the job does not export it.
@@ -1870,6 +1871,93 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
       expect(after.dateCheckRequiredAt).toBeNull();
       expect(after.frozenAt).toBeNull();
       expect(after.cancelledAt).not.toBeNull();
+    });
+  }, 300000);
+
+  it("staff tied to the workspace cannot suspend it", async () => {
+    await inRollback(async (tx) => {
+      const { owner } = await buildFreeWorkspace(tx, "Lomba Terjaga");
+      const tiedStaffId = await seedTiedStaff(tx, owner.institutionId);
+      const staffId = await seedStaff(tx);
+
+      const outcome = await settle(
+        suspendInstitution(tiedStaffId, owner.institutionId, "Uji penangguhan.", tx),
+      );
+
+      const refused = await institutionRowOf(tx, owner.institutionId);
+      expect(refused.suspendedAt).toBeNull();
+      expect(refused.suspensionReason).toBeNull();
+      expect(await auditRowsOf(tx, owner.institutionId, SUSPENDED_EVENT)).toHaveLength(0);
+      expectRefusal(outcome, OperatorActorError, {
+        code: "operator_actor_conflicted",
+        status: 403,
+      });
+
+      await suspendInstitution(staffId, owner.institutionId, "Uji penangguhan.", tx);
+      expect((await institutionRowOf(tx, owner.institutionId)).suspendedAt).not.toBeNull();
+      expect(await auditRowsOf(tx, owner.institutionId, SUSPENDED_EVENT)).toHaveLength(1);
+    });
+  }, 300000);
+
+  it("staff tied to the workspace cannot reinstate a workspace a fraud cancellation suspended", async () => {
+    await inRollback(async (tx) => {
+      const { owner, competitionId } = await buildFreeWorkspace(tx, "Lomba Terjaga");
+      const staffId = await seedStaff(tx);
+      await freezeCompetitionOnReport(tx, staffId, competitionId);
+      await fraud(tx, staffId, competitionId, []);
+      const before = await institutionRowOf(tx, owner.institutionId);
+      const tiedStaffId = await seedTiedStaff(tx, owner.institutionId);
+
+      const outcome = await settle(
+        reinstateInstitution(
+          tiedStaffId,
+          owner.institutionId,
+          "Dipulihkan setelah pemeriksaan.",
+          tx,
+        ),
+      );
+
+      expect(await institutionRowOf(tx, owner.institutionId)).toEqual(before);
+      expect(await auditRowsOf(tx, owner.institutionId, REINSTATED_EVENT)).toHaveLength(0);
+      expectRefusal(outcome, OperatorActorError, {
+        code: "operator_actor_conflicted",
+        status: 403,
+      });
+
+      await reinstateInstitution(
+        staffId,
+        owner.institutionId,
+        "Dipulihkan setelah pemeriksaan.",
+        tx,
+      );
+      expect((await institutionRowOf(tx, owner.institutionId)).suspendedAt).toBeNull();
+      expect(await auditRowsOf(tx, owner.institutionId, REINSTATED_EVENT)).toHaveLength(1);
+    });
+  }, 300000);
+
+  it("a fraud cancellation with report ids that are not a list is refused before anything is written", async () => {
+    await inRollback(async (tx) => {
+      const { owner, competitionId } = await buildFreeWorkspace(tx, "Lomba Terjaga");
+      const staffId = await seedStaff(tx);
+      const reportId = await freezeCompetitionOnReport(tx, staffId, competitionId);
+
+      const outcomes = [];
+      for (const reportIds of [reportId, 5, [reportId, 5]]) {
+        const input = { reportIds, guidelineItem: GUIDELINE_ITEM, note: FRAUD_NOTE };
+        outcomes.push(await settle(cancelCompetitionForFraud(staffId, competitionId, input, tx)));
+      }
+
+      const competition = await competitionRowOf(tx, competitionId);
+      expect(competition.cancelledAt).toBeNull();
+      expect(competition.frozenAt).not.toBeNull();
+      expect((await institutionRowOf(tx, owner.institutionId)).suspendedAt).toBeNull();
+      expect(await auditRowsOf(tx, owner.institutionId, FRAUD_EVENT)).toHaveLength(0);
+      for (const outcome of outcomes) {
+        expectRefusal(outcome, CompetitionFreezeError, { code: "report_ids_invalid", status: 400 });
+      }
+
+      await fraud(tx, staffId, competitionId, []);
+      expect((await competitionRowOf(tx, competitionId)).cancelledAt).not.toBeNull();
     });
   }, 300000);
 });

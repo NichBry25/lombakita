@@ -533,7 +533,7 @@ describe("a payment of a competition under staff review", () => {
     expect(screen.getByText("Batas waktu", { selector: "dt" })).toBeTruthy();
   });
 
-  it("keeps the settled note of a paid payment while the competition is under review", () => {
+  it("shows a paid payer the settled note and no transfer hold while the competition is under review", () => {
     renderPanel({ status: "verified" }, false, {
       competitionUnderReview: true,
       withoutInstructions: true,
@@ -541,7 +541,26 @@ describe("a payment of a competition under staff review", () => {
     });
 
     expect(screen.getByText("Tidak berlaku lagi, pembayaran ini sudah selesai.")).toBeTruthy();
-    expect(screen.getByText(PAYMENT_PAUSED_FOR_REVIEW_MESSAGE)).toBeTruthy();
+    expect(screen.queryByText(PAYMENT_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
+    expect(screen.queryByText("Informasi rekening belum tersedia", { exact: false })).toBeNull();
+    expect(screen.getByText("Pembayaran Anda sudah diverifikasi penyelenggara.")).toBeTruthy();
+  });
+
+  it("shows a payer whose proof is under review no transfer hold while the competition is under review", () => {
+    renderPanel({ status: "pending_review" }, true, {
+      competitionUnderReview: true,
+      withoutInstructions: true,
+      status: "pending",
+    });
+
+    expect(screen.queryByText(PAYMENT_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
+    expect(screen.queryByText("Informasi rekening belum tersedia", { exact: false })).toBeNull();
+    expect(
+      screen.getByText(
+        "Bukti transfer Anda sedang ditinjau penyelenggara. Anda tidak perlu melakukan apa pun.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Kirim bukti transfer" })).toBeNull();
   });
 
   it("names a proof refused because the competition is under review", async () => {

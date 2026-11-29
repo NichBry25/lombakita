@@ -971,7 +971,10 @@ describe.skipIf(skipWithoutDatabase)("the money lane under a freeze (real databa
       expect(await dueAtOfPayment(tx, h3.paymentId)).toEqual(h3Due);
       const auditRows = await auditRowsForCompetition(tx, owner.institutionId, pc);
       expect(auditRows).toHaveLength(1);
-      expect(auditRows[0]?.metadata).toMatchObject({ paymentsExtended: 1 });
+      expect(auditRows[0]?.metadata).toMatchObject({
+        paymentsExtended: 1,
+        paymentIdsExtended: [h1.paymentId],
+      });
 
       const notices = await tx
         .select({ userId: schema.notifications.userId, body: schema.notifications.body })
@@ -1002,7 +1005,10 @@ describe.skipIf(skipWithoutDatabase)("the money lane under a freeze (real databa
 
       const auditRows = await auditRowsForCompetition(tx, owner.institutionId, competitionId);
       expect(auditRows).toHaveLength(1);
-      expect(auditRows[0]?.metadata).toMatchObject({ paymentsExtended: 0 });
+      expect(auditRows[0]?.metadata).toMatchObject({
+        paymentsExtended: 0,
+        paymentIdsExtended: [],
+      });
     });
   }, 300_000);
 });

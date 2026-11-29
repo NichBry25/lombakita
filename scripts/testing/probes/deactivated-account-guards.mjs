@@ -58,6 +58,22 @@ const RACE_TEST = "src/server/accounts/account-deidentification-race-db.integrat
 const actorResolution =
   '    const actor = await resolveOperatorActor(tx, actorUserId, ["platform_ops"]);';
 const unresolvedActor = "    const actor = { userId: actorUserId } as never;";
+
+// The institution services check the operator conflict with the resolved actor, so a move of the
+// resolution takes that check with it as one block and the moved tree still runs.
+const conflictGuard = [
+  "    await assertOperatorHasNoInstitutionRelationship(",
+  "      tx,",
+  "      actor,",
+  "      targetInstitutionId,",
+  "      OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,",
+  "    );",
+].join("\n");
+const institutionServices = ["suspendInstitution", "reinstateInstitution"];
+const resolutionBlockOf = (service) =>
+  institutionServices.includes(service)
+    ? `${actorResolution}\n\n${conflictGuard}`
+    : actorResolution;
 const actorServices = [
   "suspendUser",
   "unsuspendUser",
@@ -77,24 +93,24 @@ const operatorResolutionProbes = actorServices.flatMap((service) =>
     appliedMarkers:
       mutation === "remove"
         ? [unresolvedActor]
-        : [actorResolution + "\n\n    await recordOperatorAuditEntry(tx, actor, {"],
+        : [resolutionBlockOf(service) + "\n\n    await recordOperatorAuditEntry(tx, actor, {"],
     mutate: () => {
       const source = readFile(MODERATION_SERVICE);
       const start = source.indexOf(`export const ${service} =`);
       const end = source.indexOf("\n};", start) + "\n};".length;
       if (start === -1 || end < start) throw new Error(`missing service: ${service}`);
       const original = source.slice(start, end);
-      if (!original.includes(actorResolution))
+      if (!original.includes(resolutionBlockOf(service)))
         throw new Error(`missing actor resolution: ${service}`);
       const mutated =
         mutation === "remove"
           ? // Keep the audit call type-correct while removing the database resolution entirely.
             original.replace(actorResolution, unresolvedActor)
           : original
-              .replace(actorResolution + "\n\n", "")
+              .replace(resolutionBlockOf(service) + "\n\n", "")
               .replace(
                 "    await recordOperatorAuditEntry(tx, actor, {",
-                actorResolution + "\n\n    await recordOperatorAuditEntry(tx, actor, {",
+                resolutionBlockOf(service) + "\n\n    await recordOperatorAuditEntry(tx, actor, {",
               );
       substituteOnce(MODERATION_SERVICE, original, mutated);
     },

@@ -941,7 +941,8 @@ export const competitions = pgTable(
     // How many days a candidate has to send a bukti transfer before the payment lapses. The
     // resolved DEADLINE is snapshotted per payment (finance_payments.due_at) and is never
     // recomputed from this column, so shortening the window cannot move a deadline someone has
-    // already been given. See @/lib/finance/payment-window.
+    // already been given. The lift of a staff freeze moves a running payment's deadline later by
+    // the length of the freeze. See @/lib/finance/payment-window.
     paymentWindowDays: integer("payment_window_days")
       .notNull()
       .default(DEFAULT_PAYMENT_WINDOW_DAYS),

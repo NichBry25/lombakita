@@ -66,15 +66,17 @@ const FREEZE_NOTE = "Diminta transfer di luar rekening yang tertulis.";
 const LIFT_NOTE = "Tidak terbukti.";
 const REPORT_INPUT = { reason: "penipuan", note: "Panitia minta transfer ke rekening pribadi" };
 
-// The deadline sits in 2020 so this harness's payment is the only one the sweep can select. The
-// sweep is global by construction, and `assertOnlyOverduePayment` verifies the clock keeps it to this
-// file's own payment every time rather than trusting the reasoning.
+// The deadlines sit in 2020 so this harness's payments are the only ones the sweep can select. The
+// sweep is global by construction, and `assertOnlyOverduePayments` verifies the clock keeps it to
+// this file's own payments every time rather than trusting the reasoning.
 const FEE_RULE_FROM = new Date("2019-01-01T00:00:00.000Z");
 const DEADLINE = new Date("2020-01-01T00:00:00.000Z");
 const FROZEN_AT = new Date("2019-12-30T00:00:00.000Z");
 const SWEEP_AT = new Date("2020-01-02T00:00:00.000Z");
 const LIFTED_AT = new Date("2020-01-03T00:00:00.000Z");
 const MOVED_DEADLINE = new Date("2020-01-05T00:00:00.000Z");
+// A deadline after the sweep clock, so the sweep must not expire its payment.
+const NOT_DUE_DEADLINE = new Date("2020-01-04T00:00:00.000Z");
 
 const BARRIER_TIMEOUT_MS = 5_000;
 const BARRIER_POLL_MS = 5;
@@ -343,7 +345,10 @@ const seedCommittedCompetition = async (options: { priced: boolean }): Promise<F
 // The rows of a payable registration, planted against the seeded competition and its institution:
 // the payer account, its owner membership, the registration, the fee rule and the payment whose
 // deadline sits in 2020.
-const seedPayableRegistration = async (fixture: Fixture): Promise<PayableFixture> => {
+const seedPayableRegistration = async (
+  fixture: Fixture,
+  dueAt: Date = DEADLINE,
+): Promise<PayableFixture> => {
   const id = `${Date.now()}_${seedCounter++}`;
 
   const [payer] = await control.sql<{ id: string }[]>`
@@ -373,7 +378,7 @@ const seedPayableRegistration = async (fixture: Fixture): Promise<PayableFixture
     ) values (
       ${payer!.id}, ${fixture.institutionId}, 'manual_transfer', 'competition_registration',
       ${registration!.id}, 'IDR', 1000000, ${feeRule!.id},
-      250, 0, 0, 1000000, ${DEADLINE.toISOString()}
+      250, 0, 0, 1000000, ${dueAt.toISOString()}
     ) returning id`;
 
   return {
@@ -448,16 +453,16 @@ const dueAtOf = async (paymentId: string): Promise<Date> => {
   return new Date(rows[0]!.due_at);
 };
 
-// Confirms this fixture's payment is the ONLY thing the sweep can reach at the harness clock.
-const assertOnlyOverduePayment = async (paymentId: string): Promise<void> => {
+// Confirms these payments are the ONLY ones the sweep can reach at the harness clock.
+const assertOnlyOverduePayments = async (paymentIds: string[]): Promise<void> => {
   const rows = await control.sql<{ id: string }[]>`
     select id from finance_payments
     where origin = 'manual_transfer' and gross_amount > 0 and due_at < ${SWEEP_AT.toISOString()}`;
 
   expect(
-    rows.map((row) => row.id),
+    rows.map((row) => row.id).sort(),
     "the sweep in this test would have reached a payment this test did not create",
-  ).toEqual([paymentId]);
+  ).toEqual([...paymentIds].sort());
 };
 
 // Deletes every row any run of this file has ever created, matched by marker rather than by id, so
@@ -732,11 +737,14 @@ describe.skipIf(skipWithoutDatabase)(
 
     it("a sweep that selected a payment before the lift reads the moved deadline", async () => {
       await withCommittedRowsDeleted(async () => {
+        const competing = await seedPayableRegistration(
+          await seedCommittedCompetition({ priced: true }),
+        );
         const fixture = await seedPayableRegistration(
           await seedCommittedCompetition({ priced: true }),
         );
         await freezeOn(control, fixture, FROZEN_AT);
-        await assertOnlyOverduePayment(fixture.paymentId);
+        await assertOnlyOverduePayments([competing.paymentId, fixture.paymentId]);
 
         const run = await withRowHeld(
           "competition_registrations",
@@ -763,6 +771,36 @@ describe.skipIf(skipWithoutDatabase)(
         expect(swept.value.expired.map((outcome) => outcome.paymentId)).not.toContain(
           fixture.paymentId,
         );
+
+        expect(await registrationStatusOf(competing.registrationId)).toBe("cancelled");
+        expect(await expiredEventCount(competing.paymentId)).toBe(1);
+        expect(await dueAtOf(competing.paymentId)).toEqual(DEADLINE);
+      });
+    }, 60_000);
+
+    it("a sweep expires an overdue payment whose deadline it reads again under the lock", async () => {
+      await withCommittedRowsDeleted(async () => {
+        const competing = await seedPayableRegistration(
+          await seedCommittedCompetition({ priced: true }),
+          NOT_DUE_DEADLINE,
+        );
+        const fixture = await seedPayableRegistration(
+          await seedCommittedCompetition({ priced: true }),
+        );
+        await assertOnlyOverduePayments([fixture.paymentId]);
+
+        const swept = await sweepExpiredPayments(SWEEP_AT, racerOne.db as never);
+
+        expect(await registrationStatusOf(fixture.registrationId)).toBe("cancelled");
+        expect(await expiredEventCount(fixture.paymentId)).toBe(1);
+
+        const expiredPaymentIds = swept.expired.map((outcome) => outcome.paymentId);
+        expect(expiredPaymentIds).toContain(fixture.paymentId);
+        expect(expiredPaymentIds).not.toContain(competing.paymentId);
+
+        expect(await registrationStatusOf(competing.registrationId)).toBe("confirmed");
+        expect(await expiredEventCount(competing.paymentId)).toBe(0);
+        expect(await dueAtOf(competing.paymentId)).toEqual(NOT_DUE_DEADLINE);
       });
     }, 60_000);
   },

@@ -157,10 +157,11 @@ const registrationHasClosed = (competition: CompetitionAtClose, now: Date): bool
 // The organiser's confirmed entry count must not change once the organiser confirmed participation,
 // nor after the participant confirmation moment, which freezes the count as the captain's cancel does.
 // A competition that is cancelled, no longer published or deleted keeps its teams as they are, and so
-// does one that is frozen or waiting for the date check. The last condition only decides for a
-// competition with no participant confirmation moment, a shape from before migration 0055: a team
-// that took part is not cancelled after the event started on a competition whose freeze spanned its
-// registration close.
+// does one that is frozen or waiting for the date check. This decides only the team cancellation: the
+// unanswered invitations of a registered team are still closed after the registration close of a
+// frozen or waiting competition. The last condition only decides for a competition with no
+// participant confirmation moment, a shape from before migration 0055: a team that took part is not
+// cancelled after the event started on a competition whose freeze spanned its registration close.
 const acceptsTeamCancellationAtClose = (competition: CompetitionAtClose, now: Date): boolean =>
   isPublishedAndNotCancelledOrDeleted(competition) &&
   competition.participationConfirmedAt === null &&

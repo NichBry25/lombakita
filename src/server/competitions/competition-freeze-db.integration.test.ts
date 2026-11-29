@@ -1157,6 +1157,7 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
           liftedAt: liftedAt.toISOString(),
           dateCheckRequired: false,
           paymentsExtended: 0,
+          paymentIdsExtended: [],
         },
       });
 
@@ -1683,6 +1684,44 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
 
       expect(competition.frozenAt).toEqual(frozenAt);
       expect(competition.dateCheckRequiredAt).toBeNull();
+    });
+  }, 60_000);
+
+  it("a freeze with report ids that are not a list is refused before anything is written", async () => {
+    await inRollback(async (tx) => {
+      const { owner, competitionId } = await buildPublishedCompetition(tx, "Lomba Esai");
+      const staffId = await seedStaff(tx);
+      const reportId = await fileReport(tx, competitionId);
+
+      const refusals: unknown[] = [];
+      for (const reportIds of [reportId, 5, [reportId, 5]]) {
+        const input = { reportIds, guidelineItem: GUIDELINE_ITEM, note: FREEZE_NOTE };
+        refusals.push(await refusalOf(freezeCompetition(staffId, competitionId, input, tx)));
+      }
+      const routeAnswer = await callRoute(freezeRoute, tx, staffId, competitionId, "freeze", {
+        reportIds: reportId,
+        guidelineItem: GUIDELINE_ITEM,
+        note: FREEZE_NOTE,
+      });
+
+      expect((await competitionRowOf(tx, competitionId)).frozenAt).toBeNull();
+      expect((await reportRowOf(tx, reportId)).status).toBe("open");
+      const auditRows = await auditRowsForCompetition(
+        tx,
+        owner.institutionId,
+        FROZEN_EVENT,
+        competitionId,
+      );
+      expect(auditRows).toHaveLength(0);
+
+      for (const refusal of refusals) {
+        expectFreezeRefusal(refusal, "report_ids_invalid", 400);
+      }
+      expect(routeAnswer.status).toBe(400);
+      expect(routeAnswer.body.error?.code).toBe("report_ids_invalid");
+
+      await freeze(tx, staffId, competitionId, [reportId]);
+      expect((await competitionRowOf(tx, competitionId)).frozenAt).not.toBeNull();
     });
   }, 60_000);
 });

@@ -220,6 +220,7 @@ import {
   createCompetitionReport,
   getOrganizerFreezeNotice,
 } from "@/server/competitions/competition-report-service";
+import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
 import { cancelCompetitionAsOps } from "@/server/finance/ops-payment-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import { RegistrationDocumentError } from "@/server/registration-documents/registration-document-core";
@@ -1538,8 +1539,7 @@ describe.skipIf(skipWithoutDatabase)(
 
         const expectedNotice = {
           decisionDueAt: new Date(frozenAt.getTime() + 7 * DAY_MS),
-          guidelineText:
-            "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman kompetisi.",
+          guidelineText: competitionGuidelineTextOf(GUIDELINE_ITEM),
           staffNote: FREEZE_NOTE,
         };
 
