@@ -14,6 +14,7 @@ import {
   financePayments,
 } from "@/server/db/schema";
 import { foldPaymentEvents, type PaymentDerivedStatus } from "@/lib/finance/payment-state";
+import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { isExpirySuspendedByPendingProof } from "@/server/finance/payment-expiry-service";
 import { signQrisImageLink } from "@/server/finance/candidate-payment-qris";
@@ -222,6 +223,15 @@ export const loadCandidatePaymentView = async (
     .limit(1);
 
   if (!membership) return null;
+
+  // A person the host removed has no payment to describe: the amount, the proof and who sent it
+  // are the team's or the organizer's to settle, and the removal notice already told them so.
+  if (
+    membership.status === "cancelled" &&
+    membership.cancellationReason === REMOVED_BY_HOST_CANCELLATION_REASON
+  ) {
+    return null;
+  }
 
   const [snapshot] = await db
     .select()

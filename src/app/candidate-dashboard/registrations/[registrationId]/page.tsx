@@ -11,6 +11,9 @@ import { requireRolePage } from "@/server/auth/page-guard";
 import { getSubmissionViewForRegistration } from "@/server/submissions/submission-service";
 import { listDocumentRequestsForRegistration } from "@/server/registration-documents/registration-document-service";
 import { loadCandidatePaymentView } from "@/server/finance/candidate-payment-view";
+import { getDb } from "@/server/db/client";
+import { findOpenRemovalReason } from "@/server/participants/participant-removal-service";
+import { removedByHostNotice } from "@/server/participants/participant-removal-core";
 
 export default async function SubmissionPage({
   params,
@@ -38,6 +41,11 @@ export default async function SubmissionPage({
   // Null for a free competition, which is most of them. The panel is simply absent then, because
   // there is no payment to describe and an empty "Pembayaran" section would invent an obligation.
   const payment = await loadCandidatePaymentView(registrationId, session.user.id);
+  const removedByHostReason = await findOpenRemovalReason(
+    getDb(),
+    session.user.id,
+    view.competitionId,
+  );
 
   return (
     <main className="page-shell app-page submission-page">
@@ -47,6 +55,10 @@ export default async function SubmissionPage({
         backHref="/candidate-dashboard"
         backName="Dasbor kandidat"
       />
+
+      {removedByHostReason === null ? null : (
+        <Feedback tone="warning">{removedByHostNotice(removedByHostReason)}</Feedback>
+      )}
 
       {view.competitionUnderReview ? (
         <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>

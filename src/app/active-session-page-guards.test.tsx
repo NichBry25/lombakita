@@ -66,6 +66,10 @@ vi.mock("@/server/registrations/registration-service", () => ({
   getStudentRegistration: mocks.registration,
   hasPaymentProofOnCancelledIndividualRegistrations: mocks.registerAgainProof,
 }));
+vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
+vi.mock("@/server/participants/participant-removal-service", () => ({
+  findOpenRemovalReason: async () => null,
+}));
 vi.mock("@/server/teams/team-service", () => ({ getTeamForCompetitionAndCandidate: mocks.team }));
 vi.mock("@/server/teams/team-registration-service", () => ({
   hasFormingTeamSentPaymentProof: mocks.teamRegisterAgainProof,

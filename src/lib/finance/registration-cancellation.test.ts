@@ -26,6 +26,12 @@ describe("wasWithdrawnByCandidate", () => {
     ).toBe(false);
   });
 
+  it("is false for the reason written when the host removes the person", () => {
+    expect(
+      wasWithdrawnByCandidate({ status: "cancelled", cancellationReason: "removed_by_host" }),
+    ).toBe(false);
+  });
+
   it("is false for a cancelled registration with no reason", () => {
     expect(wasWithdrawnByCandidate({ status: "cancelled", cancellationReason: null })).toBe(false);
   });

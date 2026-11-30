@@ -8,6 +8,7 @@ import {
   competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionRegistrations,
+  competitionParticipantRemovals,
   competitionReports,
   competitionResults,
   competitionReviews,
@@ -1437,6 +1438,16 @@ const runDeidentificationWrites = async (
         and(eq(competitionReports.reporterUserId, accountId), isNotNull(competitionReports.note)),
       )
       .returning({ id: competitionReports.id }),
+  );
+
+  // The log of a host's removal outlives the account (B36). Only the name copied from the account is
+  // the person's own; the host, the reason and the times stay.
+  await scrubIn("competition_participant_removals", () =>
+    tx
+      .update(competitionParticipantRemovals)
+      .set({ removedUserName: DEIDENTIFIED_DISPLAY_NAME })
+      .where(eq(competitionParticipantRemovals.removedUserId, accountId))
+      .returning({ id: competitionParticipantRemovals.id }),
   );
 
   // The public contact of every competition that shows this person's own address or one of the

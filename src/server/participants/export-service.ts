@@ -21,6 +21,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import { assertInstitutionNotSuspended } from "@/server/competitions/competition-access";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -62,6 +63,18 @@ const ownsCompetition = async (
   return Boolean(row);
 };
 
+// A row the host removed reads "Dihapus", apart from a row that was cancelled.
+const REMOVED_STATUS_CELL = "Dihapus";
+
+const registrationStatusColumn = (row: {
+  registrationStatus: string;
+  cancellationReason: string | null;
+}): string =>
+  row.registrationStatus === "cancelled" &&
+  row.cancellationReason === REMOVED_BY_HOST_CANCELLATION_REASON
+    ? REMOVED_STATUS_CELL
+    : row.registrationStatus;
+
 // ─── Registrants export ──────────────────────────────────────────────────────
 //
 // Columns: registration_id, registration_type, team_name, is_captain,
@@ -91,6 +104,7 @@ export const exportRegistrantsAsCsv = async (
       teamId: competitionRegistrations.teamId,
       studentId: competitionRegistrations.studentId,
       registrationStatus: competitionRegistrations.status,
+      cancellationReason: competitionRegistrations.cancellationReason,
       internalReviewStatus: competitionRegistrations.internalReviewStatus,
       registeredAt: competitionRegistrations.registeredAt,
       teamName: teams.name,
@@ -137,7 +151,7 @@ export const exportRegistrantsAsCsv = async (
       isCaptain == null ? "" : isCaptain ? "true" : "false",
       name,
       r.participantEmail,
-      r.registrationStatus,
+      registrationStatusColumn(r),
       r.internalReviewStatus,
       hasSubmission ? "true" : "false",
       r.registeredAt,

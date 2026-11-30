@@ -1229,8 +1229,9 @@ export const competitionRegistrationTypeEnum = pgEnum("competition_registration_
 
 // `competition_registration_status` is the state machine for a registration row.
 // `confirmed` is the only initial state, for a paid registration too (DEC-0175). `cancelled` is
-// terminal for the row: nothing moves a cancelled row back to confirmed. Registering again inserts
-// a new row and keeps the cancelled one as history.
+// terminal for the row: nothing moves a cancelled row back to confirmed, except the host's undo of
+// a removal within its window (participant-removal-service.ts). Registering again inserts a new row
+// and keeps the cancelled one as history.
 // `pending_payment` is an enum member that no code path writes. Dropping it would take a
 // destructive enum migration.
 export const competitionRegistrationStatusEnum = pgEnum("competition_registration_status", [
@@ -1521,7 +1522,8 @@ export const teamMembershipRoleEnum = pgEnum("team_membership_role", ["captain",
 
 // `team_membership_status` is the per-member lifecycle. `removed` is terminal — a removed row
 // is retained as a historical artefact and does not block re-invitation (the partial unique
-// index filters it out).
+// index filters it out). The one way back is the host's undo of a removal within its window
+// (participant-removal-service.ts).
 export const teamMembershipStatusEnum = pgEnum("team_membership_status", ["active", "removed"]);
 
 // `team_invitation_status` mirrors the institution_invitation_status shape but excludes
@@ -1643,6 +1645,88 @@ export const teamInvitations = pgTable(
     index("team_invitations_team_id_idx").on(table.teamId),
     index("team_invitations_status_idx").on(table.status),
     index("team_invitations_target_user_id_idx").on(table.targetUserId),
+  ],
+);
+
+// `participant_removal_scope` is how much of a team one host removal took.
+export const participantRemovalScopeEnum = pgEnum("participant_removal_scope", [
+  "participant",
+  "team_member",
+  "team",
+]);
+
+export type ParticipantRemovalScope = (typeof participantRemovalScopeEnum.enumValues)[number];
+
+// The log of a host's removal of a participant: one row per removed person, and the rows of one
+// removal action share removal_group_id. Rows are never deleted. Every key is nullable and set null
+// on delete so the log outlives an account or a row (B36). The undo fills undone_at and
+// undone_by_user_id on every row of its group.
+export const competitionParticipantRemovals = pgTable(
+  "competition_participant_removals",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    removalGroupId: text("removal_group_id").notNull(),
+    competitionId: text("competition_id").notNull(),
+    teamId: text("team_id"),
+    registrationId: text("registration_id"),
+    removedUserId: text("removed_user_id"),
+    removedUserName: text("removed_user_name").notNull(),
+    previousStatus: competitionRegistrationStatusEnum("previous_status").notNull(),
+    previousMembershipRole: teamMembershipRoleEnum("previous_membership_role"),
+    removedByUserId: text("removed_by_user_id"),
+    reason: text("reason").notNull(),
+    scope: participantRemovalScopeEnum("scope").notNull(),
+    newCaptainUserId: text("new_captain_user_id"),
+    removedAt: timestamp("removed_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    undoneAt: timestamp("undone_at", { mode: "date", withTimezone: true }),
+    undoneByUserId: text("undone_by_user_id"),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.competitionId],
+      foreignColumns: [competitions.id],
+      name: "competition_participant_removals_competition_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.teamId],
+      foreignColumns: [teams.id],
+      name: "competition_participant_removals_team_fk",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.registrationId],
+      foreignColumns: [competitionRegistrations.id],
+      name: "competition_participant_removals_registration_fk",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.removedUserId],
+      foreignColumns: [users.id],
+      name: "competition_participant_removals_removed_user_fk",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.removedByUserId],
+      foreignColumns: [users.id],
+      name: "competition_participant_removals_removed_by_fk",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.newCaptainUserId],
+      foreignColumns: [users.id],
+      name: "competition_participant_removals_new_captain_fk",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.undoneByUserId],
+      foreignColumns: [users.id],
+      name: "competition_participant_removals_undone_by_fk",
+    }).onDelete("set null"),
+    check(
+      "competition_participant_removals_reason_length_chk",
+      sql`char_length(${table.reason}) between 1 and 1000`,
+    ),
+    index("competition_participant_removals_competition_user_idx").on(
+      table.competitionId,
+      table.removedUserId,
+    ),
   ],
 );
 

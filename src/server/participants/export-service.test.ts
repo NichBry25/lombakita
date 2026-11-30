@@ -162,6 +162,45 @@ describe("exportRegistrantsAsCsv", () => {
   });
 });
 
+describe("exportRegistrantsAsCsv removed rows", () => {
+  const rowOf = (registrationId: string, overrides: Record<string, unknown>) => ({
+    registrationId,
+    registrationType: "individual",
+    teamId: null,
+    studentId: `user_${registrationId}`,
+    registrationStatus: "cancelled",
+    cancellationReason: null,
+    internalReviewStatus: "pending_review",
+    registeredAt: new Date("2025-01-01"),
+    teamName: null,
+    captainId: null,
+    participantName: "Budi",
+    participantUsername: "budi123",
+    participantEmail: "budi@example.com",
+    submissionRegistrationId: null,
+    ...overrides,
+  });
+
+  it("shows a row the host removed as Dihapus, apart from a cancelled and a confirmed one", async () => {
+    const db = createDbMock({
+      selects: [
+        [{ id: "comp_1" }],
+        [
+          rowOf("reg_removed", { cancellationReason: "removed_by_host" }),
+          rowOf("reg_cancelled", { cancellationReason: "Saya berhalangan" }),
+          rowOf("reg_confirmed", { registrationStatus: "confirmed" }),
+        ],
+      ],
+    });
+
+    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+
+    const statusOf = (line: string): string => line.split(",")[6] ?? "";
+    const lines = csv.slice(CSV_BOM.length).split("\n").slice(1);
+    expect(lines.map(statusOf)).toEqual(["Dihapus", "cancelled", "confirmed"]);
+  });
+});
+
 // ─── exportSubmissionsAsCsv ───────────────────────────────────────────────────
 
 describe("exportSubmissionsAsCsv", () => {

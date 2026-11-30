@@ -187,6 +187,8 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // competition_required_documents
   "competition_required_documents.title",
   "competition_required_documents.note",
+  // competition_participant_removals
+  "competition_participant_removals.removed_user_name",
   // competition_prizes
   "competition_prizes.rank_label",
   "competition_prizes.title",
@@ -402,6 +404,47 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   {
     column: "competition_required_documents.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_participant_removals
+  {
+    column: "competition_participant_removals.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.removal_group_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.team_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.registration_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.removed_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.removed_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.new_captain_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.undone_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.reason",
+    reason: "the host's statement of why, kept as the log of the host's act (B36)",
   },
   // competition_prizes
   {
@@ -1774,6 +1817,15 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "meant the document is destroyed with the account's own registration; what survives is " +
       "somebody else's registration carrying the requester's `title`, `instructions` and " +
       "`review_note`",
+  },
+  {
+    store: "competition_participant_removals",
+    survival: "detached",
+    reason:
+      "the log of a host's removal outlives every account on it on purpose (B36): " +
+      "`removed_user_id`, `removed_by_user_id`, `new_captain_user_id` and `undone_by_user_id` are " +
+      "SET NULL, and the de-identification action replaces `removed_user_name` with the " +
+      "de-identified display name. The host's `reason` and the times stay",
   },
   {
     store: "competition_prizes",

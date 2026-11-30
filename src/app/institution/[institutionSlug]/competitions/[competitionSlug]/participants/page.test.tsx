@@ -15,6 +15,7 @@ const {
   mockListCompetitionParticipants,
   mockAssertInstitutionNotSuspended,
   mockListUnmetDocumentRegistrations,
+  mockGetParticipantRemovalPanelData,
 } = vi.hoisted(() => ({
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
@@ -23,6 +24,7 @@ const {
   mockListCompetitionParticipants: vi.fn(),
   mockAssertInstitutionNotSuspended: vi.fn(),
   mockListUnmetDocumentRegistrations: vi.fn(),
+  mockGetParticipantRemovalPanelData: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
@@ -45,6 +47,14 @@ vi.mock("@/server/registration-documents/registration-document-service", () => (
 }));
 vi.mock("@/server/competitions/competition-access", () => ({
   assertInstitutionNotSuspended: mockAssertInstitutionNotSuspended,
+}));
+vi.mock("@/server/participants/participant-removal-service", () => ({
+  getParticipantRemovalPanelData: mockGetParticipantRemovalPanelData,
+}));
+vi.mock("@/components/participants/participant-removal-panel", () => ({
+  RemoveParticipantButton: ({ registrationId }: { registrationId: string }) => (
+    <button type="button">{`HAPUS:${registrationId}`}</button>
+  ),
 }));
 vi.mock("./filter-form", () => ({ ParticipantsFilterForm: () => null }));
 vi.mock("./batch-document-request-form", () => ({ BatchDocumentRequestForm: () => null }));
@@ -91,6 +101,7 @@ beforeEach(() => {
     eventStartAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
   });
   mockListUnmetDocumentRegistrations.mockResolvedValue([]);
+  mockGetParticipantRemovalPanelData.mockResolvedValue({ kind: "hidden" });
   mockLoadCompetitionPricing.mockResolvedValue({
     feeAmount: null,
     feeCurrency: null,
@@ -102,9 +113,65 @@ beforeEach(() => {
       total: 0,
       confirmed: 0,
       cancelled: 0,
+      removed: 0,
       withSubmissions: 0,
     },
     pagination: { page: 1, totalPages: 1, totalCount: 0 },
+  });
+});
+
+const participantOf = (overrides: Record<string, unknown>) => ({
+  registrationId: "reg-1",
+  registrationType: "individual",
+  status: "cancelled",
+  removedByHost: false,
+  registeredAt: "2027-01-04T03:00:00.000Z",
+  candidate: { userId: "user-1", displayName: "Rina", username: "rina" },
+  team: null,
+  submission: null,
+  internalReviewStatus: "pending_review",
+  internalNotes: null,
+  ...overrides,
+});
+
+describe("the organizer participants page removed rows", () => {
+  beforeEach(() => {
+    mockAssertInstitutionNotSuspended.mockResolvedValue(undefined);
+  });
+
+  it("shows a removed row as Dihapus, apart from a cancelled one", async () => {
+    mockListCompetitionParticipants.mockResolvedValue({
+      participants: [
+        participantOf({ registrationId: "reg-1", removedByHost: true }),
+        participantOf({
+          registrationId: "reg-2",
+          candidate: { userId: "user-2", displayName: "Andi", username: "andi" },
+        }),
+      ],
+      counts: { total: 2, confirmed: 0, cancelled: 1, removed: 1, withSubmissions: 0 },
+      pagination: { page: 1, totalPages: 1, totalCount: 2 },
+    });
+
+    const html = await renderPage();
+
+    expect(html).toContain('data-status="closed">Dihapus</span>');
+    expect(html).toContain('data-status="closed">Dibatalkan</span>');
+    expect(html.match(/data-status="closed">Dihapus<\/span>/g)).toHaveLength(1);
+    expect(html.match(/data-status="closed">Dibatalkan<\/span>/g)).toHaveLength(1);
+  });
+
+  it("counts removed rows apart from cancelled ones in the summary", async () => {
+    mockListCompetitionParticipants.mockResolvedValue({
+      participants: [],
+      counts: { total: 3, confirmed: 1, cancelled: 1, removed: 1, withSubmissions: 0 },
+      pagination: { page: 1, totalPages: 1, totalCount: 0 },
+    });
+
+    const html = await renderPage();
+
+    expect(html).toContain("<span>Dibatalkan</span><strong");
+    expect(html).toMatch(/<span>Dihapus<\/span><strong[^>]*>1<\/strong>/);
+    expect(html).toMatch(/<span>Dibatalkan<\/span><strong[^>]*>1<\/strong>/);
   });
 });
 
@@ -190,6 +257,38 @@ describe("the organizer participants page unmet documents", () => {
 
     expect(html).toContain("Acara sudah dimulai. Peserta tidak dapat dihapus lagi.");
     expect(html).not.toContain("sebelum acara dimulai.");
+  });
+
+  it("offers Hapus peserta only to a member the host may still remove", async () => {
+    mockListUnmetDocumentRegistrations.mockResolvedValue(unmetEntries);
+    mockGetParticipantRemovalPanelData.mockResolvedValue({
+      kind: "removable",
+      participantName: "Rina",
+      teamName: null,
+      isTeamMember: false,
+      isCaptain: false,
+      otherMembers: [],
+    });
+
+    const html = await renderPage();
+
+    expect(html).toContain("HAPUS:reg-1");
+    expect(mockGetParticipantRemovalPanelData).toHaveBeenCalledWith(
+      expect.objectContaining({
+        institutionId: "inst-1",
+        competitionId: "comp-1",
+        registrationId: "reg-1",
+      }),
+      DB,
+    );
+  });
+
+  it("offers no removal where the service hides it", async () => {
+    mockListUnmetDocumentRegistrations.mockResolvedValue(unmetEntries);
+
+    const html = await renderPage();
+
+    expect(html).not.toContain("HAPUS:");
   });
 
   it("shows no section when nobody owes a document", async () => {

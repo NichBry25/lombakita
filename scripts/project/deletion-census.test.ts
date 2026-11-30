@@ -119,6 +119,12 @@ describe("the derived Postgres population", () => {
     ).toEqual([
       "competition_document_requests.requested_by_user_id",
       "competition_document_requests.reviewed_by_user_id",
+      "competition_participant_removals.team_id",
+      "competition_participant_removals.registration_id",
+      "competition_participant_removals.removed_user_id",
+      "competition_participant_removals.removed_by_user_id",
+      "competition_participant_removals.new_captain_user_id",
+      "competition_participant_removals.undone_by_user_id",
       "competition_reports.reporter_user_id",
       "competition_reports.handled_by_user_id",
       "competitions.created_by_user_id",
@@ -239,6 +245,7 @@ describe("the rulings cover the derived population", () => {
       survivingPersonalColumns().map((entry) => `${entry.table}: ${entry.columns.join(", ")}`),
     ).toEqual([
       "competition_document_requests: instructions, review_note, title",
+      "competition_participant_removals: removed_user_name",
       "competition_prizes: description, rank_label, title",
       "competition_reports: guideline_item, handling_note, note",
       "competition_required_documents: note, title",

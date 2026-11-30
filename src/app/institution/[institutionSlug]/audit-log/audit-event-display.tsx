@@ -9,6 +9,8 @@ type AuditMetadata = Record<string, unknown>;
 const EVENT_NAMES: Record<string, string> = {
   "member.role_changed": "Peran anggota diubah",
   "member.removed": "Anggota dihapus",
+  "participant.removed": "Peserta dihapus",
+  "participant.removal_undone": "Penghapusan peserta dibatalkan",
   result_published: "Hasil dipublikasikan",
   result_unpublished: "Publikasi hasil dibatalkan",
   review_status_changed: "Tinjauan diperbarui",

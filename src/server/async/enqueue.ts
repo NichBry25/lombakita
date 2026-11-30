@@ -10,8 +10,11 @@ import {
   type CompetitionFreezeNoticePayload,
   type InstitutionTickNoticePayload,
   type PaymentOutcomePayload,
+  type ParticipantRemovalUndonePayload,
+  type ParticipantRemovedPayload,
   type PaymentProofSubmittedPayload,
   type TeamCancelledBelowMinimumPayload,
+  type TeamCaptainChangedPayload,
 } from "@/server/async/contracts";
 import { buildAsyncJobId, sanitizeIdempotencyKey } from "@/server/async/idempotency";
 import { logEnqueueAccepted, logEnqueueRequested } from "@/server/async/observability";
@@ -513,6 +516,42 @@ export const enqueueTeamCancelledBelowMinimum = async (
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.teamCancelledBelowMinimum,
     idempotencyKey: input.registrationId,
+    payload: { ...input },
+  });
+};
+
+// Idempotency key: the removal row, one notice per removed person.
+// Fire-and-forget, callers must catch errors.
+export const enqueueParticipantRemoved = async (
+  input: ParticipantRemovedPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.participantRemoved>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.participantRemoved,
+    idempotencyKey: input.removalId,
+    payload: { ...input },
+  });
+};
+
+// Idempotency key: the removal row, one notice per restored person. A removal row is undone once.
+// Fire-and-forget, callers must catch errors.
+export const enqueueParticipantRemovalUndone = async (
+  input: ParticipantRemovalUndonePayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.participantRemovalUndone>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.participantRemovalUndone,
+    idempotencyKey: input.removalId,
+    payload: { ...input },
+  });
+};
+
+// Idempotency key: the removal group and the recipient, one notice per member of the team.
+// Fire-and-forget, callers must catch errors.
+export const enqueueTeamCaptainChanged = async (
+  input: TeamCaptainChangedPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.teamCaptainChanged>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.teamCaptainChanged,
+    idempotencyKey: `${input.removalGroupId}__${input.recipientUserId}`,
     payload: { ...input },
   });
 };

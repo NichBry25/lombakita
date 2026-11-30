@@ -1,5 +1,9 @@
 import type { UnmetDocumentEntry } from "@/server/registration-documents/registration-document-service";
 import {
+  RemoveParticipantButton,
+  type RemovableState,
+} from "@/components/participants/participant-removal-panel";
+import {
   DOCUMENT_REQUEST_STATUS_LABELS,
   DOCUMENT_REQUEST_STATUS_TONES,
 } from "@/lib/registration-documents/request-status";
@@ -12,9 +16,16 @@ const AFTER_START_SENTENCE = "Acara sudah dimulai. Peserta tidak dapat dihapus l
 export function UnmetDocumentsSection({
   entries,
   eventHasStarted,
+  removal,
 }: {
   entries: UnmetDocumentEntry[];
   eventHasStarted: boolean;
+  // The removal action of each member the host may still remove, by registration id.
+  removal: {
+    institutionSlug: string;
+    competitionId: string;
+    statesByRegistrationId: Record<string, RemovableState>;
+  };
 }) {
   if (entries.length === 0) return null;
 
@@ -35,6 +46,14 @@ export function UnmetDocumentsSection({
                   <li className="record-row" key={member.registrationId}>
                     <div className="record-row-main">
                       <p className="record-row-title">{member.name}</p>
+                      {removal.statesByRegistrationId[member.registrationId] ? (
+                        <RemoveParticipantButton
+                          institutionSlug={removal.institutionSlug}
+                          competitionId={removal.competitionId}
+                          registrationId={member.registrationId}
+                          state={removal.statesByRegistrationId[member.registrationId]!}
+                        />
+                      ) : null}
                       <ul className="record-list">
                         {member.documents.map((document, index) => (
                           <li className="record-row" key={`${document.title}-${index}`}>

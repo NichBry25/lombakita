@@ -24,6 +24,15 @@ vi.mock("@/server/finance/paid-registration", () => ({
   hasSubmittedPaymentProof,
   lockPaymentGroupAnchorRow,
 }));
+// The re-register bar reads the removal log, which this fake database has no table for. Its reading
+// of a real log row, and the refusal it drives through the real service path, are proven against a
+// live Postgres in participant-removal-db.integration.test.ts.
+const { isRemovedFromCompetition } = vi.hoisted(() => ({
+  isRemovedFromCompetition: vi.fn().mockResolvedValue(false),
+}));
+vi.mock("@/server/participants/participant-removal-service", () => ({
+  isRemovedFromCompetition,
+}));
 vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",
@@ -246,6 +255,16 @@ describe("createIndividualRegistration enforcement chain", () => {
     // registration owes a payment, and the event start read that dates the documents the host's
     // list asks for.
     expect(spies.selectCallTraces).toHaveLength(6);
+  });
+
+  it("refuses a person the host removed from the competition", async () => {
+    isRemovedFromCompetition.mockResolvedValueOnce(true);
+    const { db, spies } = makeQueuedDb([[baseCompetition()], [], [baseCompetition()]]);
+
+    await expect(
+      createIndividualRegistration("stud_1", "comp_1", db as never, NOW),
+    ).rejects.toMatchObject({ code: "registration_removed_by_host", status: 403 });
+    expect(spies.insertValues).not.toHaveBeenCalled();
   });
 
   it("rejects with competition_not_found when competition does not exist", async () => {

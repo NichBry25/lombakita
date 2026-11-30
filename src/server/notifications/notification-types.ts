@@ -28,6 +28,9 @@ export const NOTIFICATION_TYPES = {
   hostTrustRemoved: "host_trust_removed",
   institutionTickNotice: "institution_tick_notice",
   competitionFreezeNotice: "competition_freeze_notice",
+  participantRemoved: "participant_removed",
+  participantRemovalUndone: "participant_removal_undone",
+  teamCaptainChanged: "team_captain_changed",
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];

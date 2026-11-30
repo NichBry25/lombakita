@@ -30,6 +30,8 @@ import {
 } from "@/lib/registration-documents/request-status";
 import { BatchDocumentRequestForm, type BatchTarget } from "./batch-document-request-form";
 import { UnmetDocumentsSection } from "./unmet-documents-section";
+import { getParticipantRemovalPanelData } from "@/server/participants/participant-removal-service";
+import type { RemovableState } from "@/components/participants/participant-removal-panel";
 import { REVIEW_STATUS_LABELS } from "./review-status-labels";
 import { ParticipantTeamMembers } from "./participant-team-members";
 import {
@@ -59,6 +61,8 @@ const REGISTRATION_STATUS_LABELS: Record<string, string> = {
   cancelled: "Dibatalkan",
 };
 
+const REMOVED_STATUS_LABEL = "Dihapus";
+
 const getRegistrationStatusLabel = (status: string): string =>
   REGISTRATION_STATUS_LABELS[status] ?? formatDisplayToken(status);
 
@@ -83,6 +87,21 @@ const PARTICIPANT_COLUMNS: readonly TableColumn[] = [
   { key: "documents", header: "Dokumen", kind: "pill" },
   { key: "registeredAt", header: "Terdaftar", kind: "date" },
 ];
+
+// The members of the unmet list the host may still remove, by registration id. The removal route
+// refuses what this does not offer, so a row missing here is only a missing button.
+const loadRemovableStates = async (
+  scope: { institutionId: string; competitionId: string; now: Date },
+  registrationIds: string[],
+  db: Database,
+): Promise<Record<string, RemovableState>> => {
+  const states: Record<string, RemovableState> = {};
+  for (const registrationId of registrationIds) {
+    const data = await getParticipantRemovalPanelData({ ...scope, registrationId }, db);
+    if (data.kind === "removable") states[registrationId] = data;
+  }
+  return states;
+};
 
 // Display only: each export route refuses a suspended workspace itself, and the page asks the
 // routes' own gate so the two cannot disagree.
@@ -170,6 +189,11 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     listUnmetDocumentRegistrations(institutionId, competitionId, db),
   ]);
   const eventHasStarted = hasCompetitionStarted(eventStartAt);
+  const removableStates = await loadRemovableStates(
+    { institutionId, competitionId, now: new Date() },
+    unmetDocumentEntries.flatMap((entry) => entry.members.map((member) => member.registrationId)),
+    db,
+  );
   const latestRequestByRegistration = new Map<string, (typeof documentRequests)[number]>();
   for (const request of documentRequests) {
     if (!latestRequestByRegistration.has(request.registrationId)) {
@@ -211,7 +235,9 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         type: participant.registrationType === "team" ? "Tim" : "Individu",
         status: (
           <span className="status-badge" data-status={registrationStatusTone(participant.status)}>
-            {getRegistrationStatusLabel(participant.status)}
+            {participant.removedByHost
+              ? REMOVED_STATUS_LABEL
+              : getRegistrationStatusLabel(participant.status)}
           </span>
         ),
         members: team ? (
@@ -329,6 +355,10 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           <strong className="data-text">{result.counts.cancelled}</strong>
         </div>
         <div className="summary-stat">
+          <span>{REMOVED_STATUS_LABEL}</span>
+          <strong className="data-text">{result.counts.removed}</strong>
+        </div>
+        <div className="summary-stat">
           <span>Ada submission</span>
           <strong className="data-text">{result.counts.withSubmissions}</strong>
         </div>
@@ -336,7 +366,11 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
 
       <ParticipantsFilterForm path={path} status={status} type={type} />
 
-      <UnmetDocumentsSection entries={unmetDocumentEntries} eventHasStarted={eventHasStarted} />
+      <UnmetDocumentsSection
+        entries={unmetDocumentEntries}
+        eventHasStarted={eventHasStarted}
+        removal={{ institutionSlug, competitionId, statesByRegistrationId: removableStates }}
+      />
 
       <BatchDocumentRequestForm
         institutionSlug={institutionSlug}

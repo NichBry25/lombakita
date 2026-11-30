@@ -37,6 +37,9 @@ import { processHostTrustRemovedJob } from "@/server/async/jobs/host-trust-remov
 import { processNameProofSweepJob } from "@/server/async/jobs/name-proof-sweep";
 import { processInstitutionTickNoticeJob } from "@/server/async/jobs/institution-tick-notice";
 import { processCompetitionFreezeNoticeJob } from "@/server/async/jobs/competition-freeze-notice";
+import { processParticipantRemovedJob } from "@/server/async/jobs/participant-removed";
+import { processParticipantRemovalUndoneJob } from "@/server/async/jobs/participant-removal-undone";
+import { processTeamCaptainChangedJob } from "@/server/async/jobs/team-captain-changed";
 
 export type AsyncJobProcessor<Name extends AsyncJobName = AsyncJobName> = (
   job: Job<AsyncJobPayloadByName[Name], void, Name>,
@@ -105,6 +108,9 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(ASYNC_JOB_NAMES.nameProofSweep, processNameProofSweepJob),
   defineAsyncJob(ASYNC_JOB_NAMES.institutionTickNotice, processInstitutionTickNoticeJob),
   defineAsyncJob(ASYNC_JOB_NAMES.competitionFreezeNotice, processCompetitionFreezeNoticeJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.participantRemoved, processParticipantRemovedJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.participantRemovalUndone, processParticipantRemovalUndoneJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.teamCaptainChanged, processTeamCaptainChangedJob),
 ] as const;
 
 const getUniqueQueueNames = (): AsyncQueueName[] => {

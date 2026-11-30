@@ -50,6 +50,11 @@ import {
 } from "@/server/registration-documents/registration-document-service";
 import { isRegistrationEndPast } from "@/lib/competitions/competition-timeline";
 import { assertRegisteredFreeTeamOpen } from "@/server/teams/registered-team";
+import { isRemovedFromCompetition } from "@/server/participants/participant-removal-service";
+import {
+  REMOVED_BY_HOST_REGISTRATION_MESSAGE,
+  REMOVED_INVITEE_MESSAGE,
+} from "@/server/participants/participant-removal-core";
 
 // Postgres error code extraction. drizzle-orm wraps the underlying postgres error in a
 // DrizzleQueryError whose `.cause` carries the pg error fields, so reading `.code` directly off
@@ -191,6 +196,28 @@ const assertNotCompetitionHost = async (
   }
 };
 
+const assertNotRemovedByHost = async (
+  tx: DbOrTx,
+  userId: string,
+  competitionId: string,
+): Promise<void> => {
+  if (await isRemovedFromCompetition(tx, userId, competitionId)) {
+    throw new TeamError("registration_removed_by_host", REMOVED_BY_HOST_REGISTRATION_MESSAGE);
+  }
+};
+
+// A person with no account yet cannot have been removed, so there is nothing to look up.
+const assertInviteeNotRemovedByHost = async (
+  tx: DbOrTx,
+  recipient: { targetUserId: string | null },
+  competitionId: string,
+): Promise<void> => {
+  if (recipient.targetUserId === null) return;
+  if (await isRemovedFromCompetition(tx, recipient.targetUserId, competitionId)) {
+    throw new TeamError("team_invitee_removed_by_host", REMOVED_INVITEE_MESSAGE);
+  }
+};
+
 const loadTeamById = async (teamId: string, db: Database): Promise<TeamRecord | null> => {
   const [row] = await db.select(TEAM_COLUMNS).from(teams).where(eq(teams.id, teamId)).limit(1);
   return row ?? null;
@@ -294,6 +321,7 @@ export const createTeam = async (
       const lockedOpenCompetition = assertCompetitionTeamPlayable(lockedCompetition, now);
       await assertInstitutionTakesNewTeamRegistrations(lockedOpenCompetition.institutionId, tx);
       await assertNotCompetitionHost(tx, userId, competition.id);
+      await assertNotRemovedByHost(tx, userId, competition.id);
 
       const [team] = await tx
         .insert(teams)
@@ -703,6 +731,7 @@ const inviteToRegisteredTeam = async (
     const limits = await assertRegisteredFreeTeamOpen(tx, team.id, now);
     await assertTeamHasRoomForInvite(tx, team.id, limits.maxTeamSize);
     await assertInviteeNotOnTeamOrInvited(tx, team.id, recipient.invitedEmail);
+    await assertInviteeNotRemovedByHost(tx, recipient, team.competitionId);
     return insertTeamInvitation(tx, {
       teamId: team.id,
       invitedByUserId: userId,
@@ -763,6 +792,7 @@ export const inviteTeamMember = async (
     const competition = assertCompetitionTeamPlayable(lockedCompetition, now);
     await assertTeamHasRoomForInvite(tx, team.id, competition.maxTeamSize);
     await assertInviteeNotOnTeamOrInvited(tx, team.id, recipient.invitedEmail);
+    await assertInviteeNotRemovedByHost(tx, recipient, team.competitionId);
     return insertTeamInvitation(tx, {
       teamId: team.id,
       invitedByUserId: userId,
@@ -965,6 +995,7 @@ const assertAccountCanJoinTeam = async (
   }
 
   await assertNotCompetitionHost(tx, userId, competitionId);
+  await assertNotRemovedByHost(tx, userId, competitionId);
 };
 
 const insertActiveMembership = async (

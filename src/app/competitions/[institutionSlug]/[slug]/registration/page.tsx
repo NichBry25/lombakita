@@ -16,6 +16,9 @@ import {
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
+import { getDb } from "@/server/db/client";
+import { findOpenRemovalReason } from "@/server/participants/participant-removal-service";
+import { removedByHostNotice } from "@/server/participants/participant-removal-core";
 import { IndividualRegistrationSection } from "./individual-section";
 import { CompetitionTeamSection } from "./team-section";
 
@@ -116,6 +119,7 @@ export default async function CompetitionRegistrationPage({
     isPaidCompetition(competition.feeAmount) &&
     !(await resolveChargingReadinessBySlug(institutionSlug)).ready;
 
+  const removedByHostReason = await findOpenRemovalReason(getDb(), session.user.id, competition.id);
   const registrationOpen = competition.ctaState === "open";
   const hasMinimum = (competition.minimumParticipantEntries ?? 0) >= 1;
 
@@ -159,7 +163,12 @@ export default async function CompetitionRegistrationPage({
         <Feedback tone="info">{MINIMUM_PARTICIPANTS_WARNING}</Feedback>
       ) : null}
 
-      {supportsIndividual && (
+      {/* A removed person is barred from both paths, so neither is offered. */}
+      {removedByHostReason !== null && (
+        <Feedback tone="warning">{removedByHostNotice(removedByHostReason)}</Feedback>
+      )}
+
+      {supportsIndividual && removedByHostReason === null && (
         <IndividualRegistrationSection
           competitionId={competition.id}
           competitionTitle={competition.title}
@@ -178,7 +187,7 @@ export default async function CompetitionRegistrationPage({
         />
       )}
 
-      {supportsTeams && (
+      {supportsTeams && removedByHostReason === null && (
         <CompetitionTeamSection
           competitionId={competition.id}
           competitionMode={competition.mode}

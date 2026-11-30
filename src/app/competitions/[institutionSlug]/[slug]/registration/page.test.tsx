@@ -15,6 +15,7 @@ import type { PublicCompetitionDetail } from "@/server/competitions/competition-
 const mocks = vi.hoisted(() => ({
   requireActiveSessionPage: vi.fn(),
   competition: vi.fn(),
+  findOpenRemovalReason: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
@@ -48,8 +49,14 @@ vi.mock("@/server/finance/cancel-affordance", () => ({
 vi.mock("@/server/finance/charging-readiness", () => ({
   resolveChargingReadinessBySlug: async () => ({ ready: true }),
 }));
-vi.mock("./individual-section", () => ({ IndividualRegistrationSection: () => null }));
-vi.mock("./team-section", () => ({ CompetitionTeamSection: () => null }));
+vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
+vi.mock("@/server/participants/participant-removal-service", () => ({
+  findOpenRemovalReason: mocks.findOpenRemovalReason,
+}));
+vi.mock("./individual-section", () => ({
+  IndividualRegistrationSection: () => <div>INDIVIDUAL SECTION</div>,
+}));
+vi.mock("./team-section", () => ({ CompetitionTeamSection: () => <div>TEAM SECTION</div> }));
 
 import CompetitionRegistrationPage from "./page";
 
@@ -120,6 +127,31 @@ const noticesOfTone = (html: string, tone: string): string[] =>
 beforeEach(() => {
   mocks.requireActiveSessionPage.mockResolvedValue({
     user: { id: "user-42", role: "candidate", verifiedRoles: ["candidate"] },
+  });
+  mocks.findOpenRemovalReason.mockResolvedValue(null);
+});
+
+describe("the registration page of a person the host removed", () => {
+  it("shows the reason and offers neither the individual nor the team registration", async () => {
+    mocks.findOpenRemovalReason.mockResolvedValue("Karya bukan buatan sendiri");
+
+    const html = await renderPage({ ...COMPETITION, mode: "both" });
+
+    expect(noticesOfTone(html, "warning").join(" ")).toContain(
+      "Anda dihapus dari kompetisi ini oleh penyelenggara. Alasan: Karya bukan buatan sendiri",
+    );
+    expect(html).not.toContain("INDIVIDUAL SECTION");
+    expect(html).not.toContain("TEAM SECTION");
+    expect(html).not.toContain("mendaftar lagi");
+    expect(mocks.findOpenRemovalReason).toHaveBeenCalledWith({}, "user-42", "competition-1");
+  });
+
+  it("offers both registrations to a person nobody removed", async () => {
+    const html = await renderPage({ ...COMPETITION, mode: "both" });
+
+    expect(html).toContain("INDIVIDUAL SECTION");
+    expect(html).toContain("TEAM SECTION");
+    expect(html).not.toContain("Anda dihapus dari kompetisi ini");
   });
 });
 

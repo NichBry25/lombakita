@@ -18,6 +18,12 @@ vi.mock("@/server/async/enqueue", () => ({
 vi.mock("@/server/competitions/competition-participation-lock", () => ({
   acquireCompetitionParticipationLock: vi.fn(),
 }));
+// The re-register bar reads the removal log, which this fake database has no table for. Its reading
+// of a real log row, and the refusals it drives through the real service paths, are proven against
+// a live Postgres in participant-removal-db.integration.test.ts.
+vi.mock("@/server/participants/participant-removal-service", () => ({
+  isRemovedFromCompetition: vi.fn().mockResolvedValue(false),
+}));
 vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",

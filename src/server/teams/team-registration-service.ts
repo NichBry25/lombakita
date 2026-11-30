@@ -16,6 +16,8 @@ import {
   type CompetitionRegistrationStatus,
 } from "@/server/db/schema";
 import { TeamError } from "@/server/teams/team-core";
+import { isRemovedFromCompetition } from "@/server/participants/participant-removal-service";
+import { REMOVED_MEMBER_SUBMIT_MESSAGE } from "@/server/participants/participant-removal-core";
 import {
   cancelExpiredTeamInvitations,
   setOpenTeamInvitationsExpiryToClose,
@@ -317,6 +319,22 @@ const assertNoCompetitionHostOnTeam = async (
   }
 };
 
+// Refuses the registration while any member it would register was removed from the competition by
+// its host. The captain who submits is not the one refused, so the message names the cause.
+const assertNoMemberRemovedByHost = async (
+  tx: DbOrTx,
+  userIds: readonly string[],
+  competitionId: string,
+): Promise<void> => {
+  for (const userId of userIds) {
+    if (await isRemovedFromCompetition(tx, userId, competitionId)) {
+      throw new TeamError("team_member_removed_by_host", REMOVED_MEMBER_SUBMIT_MESSAGE, {
+        removedMembers: [userId],
+      });
+    }
+  }
+};
+
 // Captain submits the team for the given competition. Pre-transaction guards run in
 // the order documented in the implementation prompt. The actual writes happen inside a single
 // transaction with a TOCTOU backstop on the team status update.
@@ -450,6 +468,7 @@ export const submitTeamRegistration = async (
 
       await assertFormingTeamSentNoPaymentProof(teamId, competitionId, tx);
       await assertNoCompetitionHostOnTeam(tx, registrationUserIds, competitionId);
+      await assertNoMemberRemovedByHost(tx, registrationUserIds, competitionId);
 
       const insertedRows = await tx
         .insert(competitionRegistrations)

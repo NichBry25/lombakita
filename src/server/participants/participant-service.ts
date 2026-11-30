@@ -22,6 +22,7 @@ import {
   type CompetitionRegistrationReviewStatus,
 } from "@/server/db/schema";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
+import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import {
   isPublishedAndNotCancelledOrDeleted,
   registeredTeamCondition,
@@ -52,6 +53,8 @@ export type ParticipantRecord = {
   registrationId: string;
   registrationType: "individual" | "team";
   status: "confirmed" | "cancelled" | "pending_payment";
+  // A cancelled row the host removed, shown apart from one that was cancelled.
+  removedByHost: boolean;
   registeredAt: string;
   candidate: { userId: string; displayName: string | null; username: string } | null;
   team: {
@@ -85,7 +88,9 @@ export type ParticipantListFilters = {
 export type ParticipantCounts = {
   total: number;
   confirmed: number;
+  // Cancelled rows the host did not remove. Removed rows are counted apart.
   cancelled: number;
+  removed: number;
   withSubmissions: number;
 };
 
@@ -94,6 +99,9 @@ export type ParticipantListResult = {
   pagination: { page: number; limit: number; totalPages: number; totalCount: number };
   counts: ParticipantCounts;
 };
+
+const wasRemovedByHost = (row: { status: string; cancellationReason: string | null }): boolean =>
+  row.status === "cancelled" && row.cancellationReason === REMOVED_BY_HOST_CANCELLATION_REASON;
 
 const toISOOrNull = (val: Date | string | null | undefined): string | null => {
   if (val == null) return null;
@@ -107,6 +115,7 @@ const EMPTY_COUNTS: ParticipantCounts = {
   total: 0,
   confirmed: 0,
   cancelled: 0,
+  removed: 0,
   withSubmissions: 0,
 };
 
@@ -212,6 +221,7 @@ export const listCompetitionParticipants = async (
             registrationId: competitionRegistrations.id,
             registrationType: competitionRegistrations.registrationType,
             status: competitionRegistrations.status,
+            cancellationReason: competitionRegistrations.cancellationReason,
             registeredAt: competitionRegistrations.registeredAt,
             internalReviewStatus: competitionRegistrations.internalReviewStatus,
             internalNotes: competitionRegistrations.internalNotes,
@@ -253,7 +263,8 @@ export const listCompetitionParticipants = async (
       .select({
         total: sql<number>`COUNT(*)::int`,
         confirmed: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'confirmed')::int`,
-        cancelled: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'cancelled')::int`,
+        cancelled: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'cancelled' AND ${competitionRegistrations.cancellationReason} IS DISTINCT FROM ${REMOVED_BY_HOST_CANCELLATION_REASON})::int`,
+        removed: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'cancelled' AND ${competitionRegistrations.cancellationReason} = ${REMOVED_BY_HOST_CANCELLATION_REASON})::int`,
         withSubmissions: sql<number>`COUNT(DISTINCT ${competitionSubmissions.registrationId})::int`,
       })
       .from(competitionRegistrations)
@@ -328,6 +339,7 @@ export const listCompetitionParticipants = async (
         registrationId: row.registrationId,
         registrationType: "team",
         status: row.status,
+        removedByHost: wasRemovedByHost(row),
         registeredAt: toISO(row.registeredAt),
         candidate: null,
         team: {
@@ -348,6 +360,7 @@ export const listCompetitionParticipants = async (
       registrationId: row.registrationId,
       registrationType: "individual",
       status: row.status,
+      removedByHost: wasRemovedByHost(row),
       registeredAt: toISO(row.registeredAt),
       candidate: {
         userId: row.candidateUserId ?? "",
@@ -375,6 +388,7 @@ export const listCompetitionParticipants = async (
       total: countsRow?.total ?? 0,
       confirmed: countsRow?.confirmed ?? 0,
       cancelled: countsRow?.cancelled ?? 0,
+      removed: countsRow?.removed ?? 0,
       withSubmissions: countsRow?.withSubmissions ?? 0,
     },
   };

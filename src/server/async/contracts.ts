@@ -39,6 +39,9 @@ export const ASYNC_JOB_NAMES = {
   nameProofSweep: "name.proof.sweep",
   institutionTickNotice: "institution.tick.notice",
   competitionFreezeNotice: "competition.freeze.notice",
+  participantRemoved: "participant.removed",
+  participantRemovalUndone: "participant.removal_undone",
+  teamCaptainChanged: "team.captain_changed",
 } as const;
 
 export type AsyncJobName = (typeof ASYNC_JOB_NAMES)[keyof typeof ASYNC_JOB_NAMES];
@@ -316,6 +319,26 @@ export type TeamCancelledBelowMinimumPayload = {
   minTeamSize: number;
 };
 
+// The removal's words are read at delivery from the removal row, so the host's reason reaches the
+// participant exactly as it was logged. The payment sentence is decided inside the removal's
+// transaction, where the rows of the payment are read as the removal left them.
+export type ParticipantRemovedPayload = {
+  removalId: string;
+  includePaymentSentence: boolean;
+};
+
+export type ParticipantRemovalUndonePayload = {
+  removalId: string;
+};
+
+// One job per recipient of a captain hand-over: the new captain and every other active member.
+export type TeamCaptainChangedPayload = {
+  removalGroupId: string;
+  teamId: string;
+  recipientUserId: string;
+  newCaptainUserId: string;
+};
+
 // No request triggers this one either. It fires on a timer (see `name-proof-scheduler.ts`), and the
 // payload carries the fire time only for log correlation. The sweep reads the due proofs itself.
 export type NameProofSweepPayload = {
@@ -374,6 +397,9 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.nameProofSweep]: NameProofSweepPayload;
   [ASYNC_JOB_NAMES.institutionTickNotice]: InstitutionTickNoticePayload;
   [ASYNC_JOB_NAMES.competitionFreezeNotice]: CompetitionFreezeNoticePayload;
+  [ASYNC_JOB_NAMES.participantRemoved]: ParticipantRemovedPayload;
+  [ASYNC_JOB_NAMES.participantRemovalUndone]: ParticipantRemovalUndonePayload;
+  [ASYNC_JOB_NAMES.teamCaptainChanged]: TeamCaptainChangedPayload;
 };
 
 export const ASYNC_JOB_QUEUE_BY_NAME = {
@@ -417,4 +443,7 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.nameProofSweep]: ASYNC_QUEUE_NAMES.infrastructure,
   [ASYNC_JOB_NAMES.institutionTickNotice]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionFreezeNotice]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.participantRemoved]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.participantRemovalUndone]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.teamCaptainChanged]: ASYNC_QUEUE_NAMES.notifications,
 } as const satisfies Record<AsyncJobName, AsyncQueueName>;

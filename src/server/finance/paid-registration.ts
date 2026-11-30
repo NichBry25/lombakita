@@ -408,6 +408,47 @@ export const hasSubmittedPaymentProof = async (
 };
 
 /**
+ * AWAITING REVIEW, asked of one place: a bukti transfer of this registration's payment group is
+ * sent and the organiser has not decided it yet. The per-place form of
+ * `hasCompetitionTransferAwaitingReview`, for a write that ends one place and must not strand a
+ * transfer on it.
+ */
+export const hasTransferAwaitingReviewOnPlace = async (
+  registrationId: string,
+  db: Database = getDb(),
+): Promise<boolean> => {
+  const paymentIds = await loadChargeablePaymentIds(registrationId, db);
+  if (paymentIds.length === 0) return false;
+
+  const [row] = await db
+    .select({ id: financeManualPaymentProofs.id })
+    .from(financeManualPaymentProofs)
+    .where(
+      and(
+        inArray(financeManualPaymentProofs.paymentId, paymentIds),
+        eq(financeManualPaymentProofs.status, "pending_review"),
+      ),
+    )
+    .limit(1);
+
+  return row !== undefined;
+};
+
+/**
+ * Whether this registration's payment group carries a priced payment that has not folded to
+ * `succeeded`. A group with no priced payment, a free place, has nothing unverified.
+ */
+export const hasUnverifiedChargeablePayment = async (
+  registrationId: string,
+  db: Database = getDb(),
+): Promise<boolean> => {
+  const paymentIds = await loadChargeablePaymentIds(registrationId, db);
+  if (paymentIds.length === 0) return false;
+
+  return !(await isRegistrationConfirmedPaid(registrationId, db));
+};
+
+/**
  * Whether ANY payment is in flight anywhere on this competition: the DEC-0132 unpublish question.
  *
  * Scoped by `competition_id` on the proof row rather than by walking registrations, so it is one

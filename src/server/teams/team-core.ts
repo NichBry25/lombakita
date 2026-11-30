@@ -43,6 +43,10 @@ export type TeamErrorCode =
   // The owner and staff of the competition's institution run it, so they cannot take part in it.
   | "team_host_of_competition"
   | "team_member_host_of_competition"
+  // A host removed this person from the competition, so they cannot join, be invited or be registered.
+  | "registration_removed_by_host"
+  | "team_member_removed_by_host"
+  | "team_invitee_removed_by_host"
   | "institution_suspended"
   | "team_membership_not_found"
   | "team_captain_cannot_leave"
@@ -96,6 +100,9 @@ const STATUS_BY_CODE: Record<TeamErrorCode, number> = {
   team_invite_candidate_required: 403,
   team_host_of_competition: 403,
   team_member_host_of_competition: 422,
+  registration_removed_by_host: 403,
+  team_member_removed_by_host: 403,
+  team_invitee_removed_by_host: 409,
   institution_suspended: 403,
   team_membership_not_found: 404,
   team_captain_cannot_leave: 422,

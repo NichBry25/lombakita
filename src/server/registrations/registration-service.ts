@@ -30,6 +30,8 @@ import {
   loadRegistrationPricing,
 } from "@/server/registrations/registration-payment";
 import { RegistrationPaymentError } from "@/server/registrations/registration-payment-core";
+import { isRemovedFromCompetition } from "@/server/participants/participant-removal-service";
+import { REMOVED_BY_HOST_REGISTRATION_MESSAGE } from "@/server/participants/participant-removal-core";
 import {
   askRequiredDocumentsForRegistrations,
   notifyRegistrantsOfRequiredDocuments,
@@ -338,6 +340,12 @@ export const createIndividualRegistration = async (
       }
       assertCompetitionAcceptsIndividualRegistration(lockedCompetition, mutationAt);
       await assertInstitutionTakesNewRegistrations(lockedCompetition.institutionId, tx);
+      if (await isRemovedFromCompetition(tx, studentId, competitionId)) {
+        throw new RegistrationError(
+          "registration_removed_by_host",
+          REMOVED_BY_HOST_REGISTRATION_MESSAGE,
+        );
+      }
       await assertNoPaymentProofOnCancelledIndividualRegistrations(studentId, competitionId, tx);
       if (await isCompetitionHost(studentId, competitionId, tx)) {
         throw new RegistrationError(

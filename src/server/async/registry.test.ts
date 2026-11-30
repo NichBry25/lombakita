@@ -17,8 +17,9 @@ describe("async queue registration baseline", () => {
     // added registration.document.requested + registration.document.reviewed — all on the
     // notifications queue. The scheduled jobs are on infrastructure: retention.purge,
     // payment.expiry.sweep, email.egress.probe, team.close.check and name.proof.sweep.
-    // institution.tick.notice and competition.freeze.notice are on notifications.
-    expect(ASYNC_JOB_REGISTRATIONS).toHaveLength(27);
+    // institution.tick.notice and competition.freeze.notice are on notifications, and so are
+    // participant.removed, participant.removal_undone and team.captain_changed.
+    expect(ASYNC_JOB_REGISTRATIONS).toHaveLength(30);
 
     const probe = getRegistrationByJobName(ASYNC_JOB_NAMES.probePing);
     expect(probe).toBeDefined();
@@ -137,6 +138,16 @@ describe("async queue registration baseline", () => {
     );
     expect(competitionFreezeNoticeJob).toBeDefined();
     expect(competitionFreezeNoticeJob?.queueName).toBe(ASYNC_QUEUE_NAMES.notifications);
+
+    for (const jobName of [
+      ASYNC_JOB_NAMES.participantRemoved,
+      ASYNC_JOB_NAMES.participantRemovalUndone,
+      ASYNC_JOB_NAMES.teamCaptainChanged,
+    ]) {
+      const removalJob = getRegistrationByJobName(jobName);
+      expect(removalJob, jobName).toBeDefined();
+      expect(removalJob?.queueName, jobName).toBe(ASYNC_QUEUE_NAMES.notifications);
+    }
   });
 
   it("exposes queue-level processor registrations", () => {
@@ -153,6 +164,6 @@ describe("async queue registration baseline", () => {
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.infrastructure)).toHaveLength(6);
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.competition)).toHaveLength(1);
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.results)).toHaveLength(1);
-    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.notifications)).toHaveLength(19);
+    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.notifications)).toHaveLength(22);
   });
 });
