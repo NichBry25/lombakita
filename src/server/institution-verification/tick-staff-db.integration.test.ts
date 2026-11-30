@@ -519,7 +519,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(result.trustedSubmitter).toBe(true);
         const [request] = await submissionRowsOf(tx, owner.institutionId);
         expect(request).toMatchObject({
-          instagramUrl: "https://www.instagram.com/acme.org/",
+          instagramUrl: "https://instagram.com/Acme.Org",
           requestedPath: "instagram",
           targetInstitutionType: "company",
           emailDomainFlag: null,
@@ -1055,7 +1055,7 @@ describe.skipIf(skipWithoutDatabase)(
         for (const instagramUrl of [
           "https://example.com/acme",
           "https://instagram.com/",
-          "https://www.instagram.com/a-b",
+          "https://evil.com/instagram.com/org",
         ]) {
           const answer = await submit(tx, owner, { path: "instagram", instagramUrl });
 

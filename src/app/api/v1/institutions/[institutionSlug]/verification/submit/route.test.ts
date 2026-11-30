@@ -83,11 +83,28 @@ describe("POST /api/v1/institutions/[institutionSlug]/verification/submit", () =
     expect(body).toEqual({ submissionId: "sub_1", documents: [] });
     expect(createInstagramTickRequest).toHaveBeenCalledWith(
       "pt-contoh",
-      "https://www.instagram.com/acme.org/",
+      "https://instagram.com/acme.org",
       "user_1",
     );
     expect(assertUploadUrlAllowed).not.toHaveBeenCalled();
     expect(createVerificationSubmission).not.toHaveBeenCalled();
+  });
+
+  it("creates the request of a TikTok link with the normalized URL stored", async () => {
+    requireSessionRole.mockResolvedValue(recruiterSession);
+    createInstagramTickRequest.mockResolvedValue({ submissionId: "sub_3", documents: [] });
+
+    const response = await send({
+      path: "instagram",
+      instagramUrl: "https://www.tiktok.com/@acme.org?lang=id",
+    });
+
+    expect(response.status).toBe(201);
+    expect(createInstagramTickRequest).toHaveBeenCalledWith(
+      "pt-contoh",
+      "https://tiktok.com/@acme.org",
+      "user_1",
+    );
   });
 
   it("draws the upload budget before a documents request", async () => {

@@ -1931,6 +1931,8 @@ export const institutionVerificationSubmissions = pgTable(
       .notNull(),
     reviewedAt: timestamp("reviewed_at", { mode: "date", withTimezone: true }),
     requestedPath: institutionTickPathEnum("requested_path").notNull().default("documents"),
+    // The official social media profile link of any listed network. The column and the
+    // requested_path value keep the name instagram.
     instagramUrl: text("instagram_url"),
   },
   (table) => [

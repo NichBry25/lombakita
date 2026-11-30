@@ -57,7 +57,7 @@ const RENAME_REFUSAL_COPY: Partial<Record<string, string>> = {
 
 const TICK_PATH_LABELS: Record<TickPath, string> = {
   domain: "Email organisasi",
-  instagram: "Instagram",
+  instagram: "Media sosial",
   documents: "Dokumen",
   staff: "Keputusan staf",
 };

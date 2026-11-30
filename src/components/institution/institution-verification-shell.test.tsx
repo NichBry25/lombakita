@@ -134,7 +134,7 @@ const MATCHING_STATE_LINE =
 const NO_ORGANIZATION_EMAIL_LINE = "Konfirmasi email organisasi Anda dulu di Dasbor penyelenggara.";
 const NO_WEBSITE_LINE = "Isi situs web resmi di pengaturan profil ruang kerja.";
 const INSTAGRAM_HINT =
-  "Pasang tautan http://localhost:3000/institution/institusi-contoh di bio Instagram resmi Anda, atau di halaman tautan seperti Linktree atau lynk.id yang ada di bio. Tautan ke beranda Lombakita tidak dihitung.";
+  "Pasang tautan http://localhost:3000/institution/institusi-contoh di bio akun media sosial resmi organisasi Anda (Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads), atau di halaman tautan seperti Linktree atau lynk.id yang ada di bio itu. Tautan ke beranda Lombakita tidak dihitung.";
 const PENDING_REQUEST_LINE =
   "Permintaan Anda sedang diperiksa staf. Perkiraan 1x24 jam pada hari kerja.";
 const NAME_CHECK_PENDING_LINE =
@@ -157,9 +157,9 @@ const REFUSAL_LIVE_PAID =
 const REFUSAL_NAME_PROOF_NEEDS_DOCUMENTS =
   "Selama bukti nama berjalan, nama ruang kerja hanya dapat dibuktikan lewat dokumen. Kirim dokumen sebelum batas waktunya.";
 const REFUSAL_INSTAGRAM_INVALID =
-  "Tautan belum benar. Contoh: https://www.instagram.com/namaorganisasi";
+  "Tautan belum benar. Gunakan tautan profil Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads.";
 const REFUSAL_NOT_APPLICABLE =
-  "Ruang kerja pribadi mendapat centang lewat email organisasi atau Instagram.";
+  "Ruang kerja pribadi mendapat centang lewat email organisasi atau media sosial.";
 
 const CLOSURE_LINES = [
   "Centang ruang kerja ini dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.",
@@ -172,7 +172,7 @@ const CLOSURE_LINES = [
   "Centang ruang kerja lain milik Anda hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu. Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.",
 ] as const;
 
-const INSTAGRAM_LABEL = /^Tautan profil Instagram(?: \* \(wajib\)| \(opsional\))?$/;
+const INSTAGRAM_LABEL = /^Tautan profil media sosial(?: \* \(wajib\)| \(opsional\))?$/;
 const SUBMIT_PATH = "/api/v1/institutions/institusi-contoh/verification/submit";
 const DOMAIN_PATH = "/api/v1/institutions/institusi-contoh/tick/domain";
 const HISTORY_PATH = "/api/v1/institutions/institusi-contoh/verification/submissions";
@@ -220,7 +220,7 @@ describe("the owner tick page", () => {
     expect(screen.getByText(PAGE_LEAD)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Email organisasi" })).toBeTruthy();
     expect(await waitForPathCards()).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Instagram resmi" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();
     expect(screen.getByText(EMAIL_ORGANISATION_TEXT)).toBeTruthy();
     expect(screen.getByText(MATCHING_STATE_LINE)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cocokkan domain" })).toBeTruthy();
@@ -478,7 +478,7 @@ describe("the owner tick page", () => {
   it("a ticked workspace says how it won the tick", async () => {
     const tickedLines = {
       domain: "Ruang kerja ini terverifikasi lewat email organisasi.",
-      instagram: "Ruang kerja ini terverifikasi lewat Instagram.",
+      instagram: "Ruang kerja ini terverifikasi lewat media sosial.",
       documents: "Ruang kerja ini terverifikasi lewat dokumen.",
       staff: "Ruang kerja ini terverifikasi lewat keputusan staf.",
     } as const;
@@ -489,10 +489,10 @@ describe("the owner tick page", () => {
       expect(screen.getByText(tickedLines[tickPath])).toBeTruthy();
       if (tickPath === "domain") {
         await waitForPathCards();
-        expect(screen.getByRole("heading", { name: "Instagram resmi" })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();
       } else {
         await screen.findByText("Belum ada pengajuan");
-        expect(screen.queryByRole("heading", { name: "Instagram resmi" })).toBeNull();
+        expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
         expect(screen.queryByRole("heading", { name: "Dokumen" })).toBeNull();
       }
       expect(screen.queryByRole("heading", { name: "Email organisasi" })).toBeNull();

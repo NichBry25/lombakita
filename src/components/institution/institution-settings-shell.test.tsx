@@ -285,7 +285,7 @@ const NAME_WARNING_BODY =
 const WEBSITE_WARNING_BODY =
   "Mengganti situs web ruang kerja yang terverifikasi mencabut centangnya sampai lolos pemeriksaan lagi. Selama itu, kompetisi berbayar baru tidak dapat diterbitkan dan peserta kompetisi berbayar yang sedang berjalan tidak dapat membayar.";
 const REMOVAL_UNCONFIRMED_SENTENCE = "Perubahan ini mencabut centang. Setujui peringatannya dulu.";
-const INSTAGRAM_BIO_NOTE = "Perbarui juga tautan di bio Instagram Anda ke alamat baru.";
+const INSTAGRAM_BIO_NOTE = "Perbarui juga tautan di bio media sosial Anda ke alamat baru.";
 
 const removalUnconfirmed = () =>
   jsonResponse(409, { error: { code: "institution_tick_removal_unconfirmed", message: "x" } });

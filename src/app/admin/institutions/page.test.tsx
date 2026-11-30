@@ -120,7 +120,7 @@ describe("the tick path column", () => {
     expect(cells).toHaveLength(5);
     expect(cells.slice(0, 4).map((cell) => cell.textContent)).toEqual([
       "Email organisasi",
-      "Instagram",
+      "Media sosial",
       "Dokumen",
       "Keputusan staf",
     ]);

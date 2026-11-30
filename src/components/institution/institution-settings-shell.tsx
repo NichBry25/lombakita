@@ -123,7 +123,7 @@ const TICK_REMOVAL_WARNING_CONSEQUENCE =
   "Selama itu, kompetisi berbayar baru tidak dapat diterbitkan dan peserta kompetisi berbayar yang sedang berjalan tidak dapat membayar.";
 const WEBSITE_TICK_REMOVAL_BODY = `Mengganti situs web ruang kerja yang terverifikasi mencabut centangnya sampai lolos pemeriksaan lagi. ${TICK_REMOVAL_WARNING_CONSEQUENCE}`;
 const NAME_TICK_REMOVAL_BODY = `Nama baru berbeda dari nama yang sudah diperiksa, jadi ruang kerja ini kehilangan centangnya. ${TICK_REMOVAL_WARNING_CONSEQUENCE}`;
-const INSTAGRAM_BIO_NOTE = "Perbarui juga tautan di bio Instagram Anda ke alamat baru.";
+const INSTAGRAM_BIO_NOTE = "Perbarui juga tautan di bio media sosial Anda ke alamat baru.";
 
 const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
   load: "Pengaturan institusi gagal dimuat. Muat ulang halaman lalu coba lagi.",
