@@ -102,6 +102,7 @@ export default async function SubmissionPage({
           displayStatus: request.display.status,
           isOverdue: request.display.isOverdue,
           isLate: request.display.isLate,
+          uploadsClosedAtStart: request.uploadsClosedAtStart,
           reviewNote: request.reviewNote,
           files: request.files.map((file) => ({
             id: file.id,

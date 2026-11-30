@@ -184,6 +184,9 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competition_document_requests.title",
   "competition_document_requests.instructions",
   "competition_document_requests.review_note",
+  // competition_required_documents
+  "competition_required_documents.title",
+  "competition_required_documents.note",
   // competition_prizes
   "competition_prizes.rank_label",
   "competition_prizes.title",
@@ -385,6 +388,19 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "competition_document_requests.reviewed_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_document_requests.required_document_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_required_documents
+  {
+    column: "competition_required_documents.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_required_documents.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // competition_prizes
@@ -1774,6 +1790,13 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "`reporter_user_id` and `handled_by_user_id` are SET NULL. The de-identification action " +
       "replaces the reporter's `note` with `[dihapus]` and keeps the reason and the status. " +
       "`handling_note` and `guideline_item` are staff words and survive",
+  },
+  {
+    store: "competition_required_documents",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; `title` and `note` stay with it as the " +
+      "organiser's own words",
   },
   {
     store: "competition_rounds",

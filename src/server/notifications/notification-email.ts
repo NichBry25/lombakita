@@ -541,6 +541,45 @@ export const sendRegistrationDocumentRequestedEmail = async (options: {
   }
 };
 
+// A new registration is asked for every document of the host's list in one message.
+export const sendRegistrationDocumentsRequestedEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  competitionTitle: string;
+  institutionName: string;
+  titles: string[];
+  dueAtIso: string;
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("registration_documents_requested", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: `Dokumen diminta untuk ${options.competitionTitle}`,
+    text: [
+      `${options.institutionName} meminta dokumen untuk pendaftaran Anda di ${options.competitionTitle}.`,
+      "",
+      "Dokumen yang diminta:",
+      ...options.titles.map((title) => `- ${title}`),
+      "",
+      `Batas unggah: ${formatEmailDate(options.dueAtIso)}`,
+      "",
+      `Unggah dokumen Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
+    ].join("\n"),
+  });
+
+  if (error) {
+    throwEmailSendFailure("registration_documents_requested", error);
+  }
+};
+
 // The verdict on a requested document. A rejection that reopens the request says so and carries the
 // new deadline, so the recipient never has to guess whether they may try again.
 export const sendRegistrationDocumentReviewedEmail = async (options: {

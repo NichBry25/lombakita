@@ -30,6 +30,10 @@ import {
   loadRegistrationPricing,
 } from "@/server/registrations/registration-payment";
 import { RegistrationPaymentError } from "@/server/registrations/registration-payment-core";
+import {
+  askRequiredDocumentsForRegistrations,
+  notifyRegistrantsOfRequiredDocuments,
+} from "@/server/registration-documents/registration-document-service";
 
 const REGISTRATION_COLUMNS = {
   id: competitionRegistrations.id,
@@ -319,7 +323,7 @@ export const createIndividualRegistration = async (
   // It also keeps the right to cancel intact: a candidate who has registered and transferred
   // nothing may still withdraw, and `cancelRegistration` admits only `confirmed` rows.
   try {
-    const inserted = await db.transaction(async (tx) => {
+    const created = await db.transaction(async (tx) => {
       await acquireCompetitionParticipationLock(tx, competitionId);
       await assertCompetitionTakesNewParticipantsUnderLock(
         tx,
@@ -353,7 +357,7 @@ export const createIndividualRegistration = async (
         })
         .returning(REGISTRATION_COLUMNS);
 
-      if (!row) return row;
+      if (!row) return null;
 
       // IN THE SAME TRANSACTION as the registration it prices, so a paid registration without its
       // payment cannot exist. A refusal here (unverified institution, no published account, no fee
@@ -364,15 +368,25 @@ export const createIndividualRegistration = async (
         await createRegistrationPayment(pricing, row.id, studentId, mutationAt, tx);
       }
 
-      return row;
+      const askedDocuments = await askRequiredDocumentsForRegistrations(
+        tx,
+        competitionId,
+        [{ id: row.id, studentId, teamId: null }],
+        mutationAt,
+      );
+
+      return { row, askedDocuments };
     });
 
-    if (!inserted) {
+    if (!created) {
       throw new RegistrationError(
         "registration_already_exists",
         "Registration could not be created",
       );
     }
+    const inserted = created.row;
+
+    await notifyRegistrantsOfRequiredDocuments(competitionId, created.askedDocuments, db);
 
     enqueueRegistrationConfirmed({
       registrationId: inserted.id,

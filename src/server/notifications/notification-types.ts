@@ -19,6 +19,7 @@ export const NOTIFICATION_TYPES = {
   recruiterVerificationRejected: "recruiter_verification_rejected",
   recruiterVerificationApproved: "recruiter_verification_approved",
   registrationDocumentRequested: "registration_document_requested",
+  registrationDocumentsRequested: "registration_documents_requested",
   registrationDocumentReviewed: "registration_document_reviewed",
   paymentProofSubmitted: "payment_proof_submitted",
   paymentOutcome: "payment_outcome",

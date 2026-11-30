@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect } from "react";
 export const COMPETITION_EDITOR_PART_ORDER = [
   "topics",
   "eligibility",
+  "documents",
   "rounds",
   "prizes",
   "fee",
@@ -15,6 +16,7 @@ export type CompetitionEditorPartKey = (typeof COMPETITION_EDITOR_PART_ORDER)[nu
 export const COMPETITION_EDITOR_PART_LABELS: Record<CompetitionEditorPartKey, string> = {
   topics: "Topik",
   eligibility: "Kelayakan",
+  documents: "Dokumen",
   rounds: "Tahapan & linimasa",
   prizes: "Hadiah",
   fee: "Biaya pendaftaran",

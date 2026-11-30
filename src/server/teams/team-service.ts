@@ -43,6 +43,11 @@ import {
   isCompetitionHost,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  askRequiredDocumentsForRegistrations,
+  notifyRegistrantsOfRequiredDocuments,
+  type AskRequiredDocumentsResult,
+} from "@/server/registration-documents/registration-document-service";
 import { isRegistrationEndPast } from "@/lib/competitions/competition-timeline";
 import { assertRegisteredFreeTeamOpen } from "@/server/teams/registered-team";
 
@@ -984,7 +989,13 @@ const insertActiveMembership = async (
   }
 };
 
-type AcceptedInvitation = { teamId: string; competitionId: string; registrationId: string | null };
+type AcceptedInvitation = {
+  teamId: string;
+  competitionId: string;
+  registrationId: string | null;
+  // Set when the join created a registration row, so the documents it was asked for are announced.
+  askedDocuments: AskRequiredDocumentsResult | null;
+};
 
 // The invite's status was read before the lock, so an invite cancelled since then refuses the accept.
 const markInvitationAcceptedIfPending = async (
@@ -1031,7 +1042,12 @@ const joinFormingTeam = async (
 
   logger.info("team_invitation.accepted", { teamId: team.id });
 
-  return { teamId: team.id, competitionId: team.competitionId, registrationId: null };
+  return {
+    teamId: team.id,
+    competitionId: team.competitionId,
+    registrationId: null,
+    askedDocuments: null,
+  };
 };
 
 // Counted under the participation lock, so two accepts at once cannot both take the last seat.
@@ -1149,9 +1165,16 @@ const joinRegisteredTeam = async (
   await markInvitationAcceptedIfPending(tx, invitationId, now);
   await touchSubmittedTeam(tx, team.id, now);
 
+  const askedDocuments = await askRequiredDocumentsForRegistrations(
+    tx,
+    team.competitionId,
+    [{ id: registrationId, studentId: userId, teamId: team.id }],
+    now,
+  );
+
   logger.info("team_invitation.accepted_into_registered_team", { teamId: team.id });
 
-  return { teamId: team.id, competitionId: team.competitionId, registrationId };
+  return { teamId: team.id, competitionId: team.competitionId, registrationId, askedDocuments };
 };
 
 // In-app, session-id-matched acceptance. The invitation is addressed by id (from the
@@ -1228,6 +1251,9 @@ export const acceptTeamInvitationForUser = async (
   });
 
   const { registrationId } = accepted;
+  if (accepted.askedDocuments !== null) {
+    await notifyRegistrantsOfRequiredDocuments(accepted.competitionId, accepted.askedDocuments, db);
+  }
   if (registrationId !== null) {
     enqueueRegistrationConfirmed({
       registrationId,

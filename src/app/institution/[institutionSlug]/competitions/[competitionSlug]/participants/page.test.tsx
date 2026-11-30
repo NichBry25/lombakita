@@ -14,6 +14,7 @@ const {
   mockLoadCompetitionPricing,
   mockListCompetitionParticipants,
   mockAssertInstitutionNotSuspended,
+  mockListUnmetDocumentRegistrations,
 } = vi.hoisted(() => ({
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
@@ -21,6 +22,7 @@ const {
   mockLoadCompetitionPricing: vi.fn(),
   mockListCompetitionParticipants: vi.fn(),
   mockAssertInstitutionNotSuspended: vi.fn(),
+  mockListUnmetDocumentRegistrations: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
@@ -39,6 +41,7 @@ vi.mock("@/server/participants/participant-service", () => ({
 vi.mock("@/server/registration-documents/registration-document-service", () => ({
   listDocumentRequestsForCompetition: vi.fn().mockResolvedValue([]),
   listRegistrationIdsEligibleForDocumentRequest: vi.fn().mockResolvedValue([]),
+  listUnmetDocumentRegistrations: mockListUnmetDocumentRegistrations,
 }));
 vi.mock("@/server/competitions/competition-access", () => ({
   assertInstitutionNotSuspended: mockAssertInstitutionNotSuspended,
@@ -82,7 +85,12 @@ beforeEach(() => {
     institutionId: "inst-1",
     actorMembershipId: "m-1",
   });
-  mockGetCompetitionIdentity.mockResolvedValue({ id: "comp-1", title: "Lomba Puisi 2027" });
+  mockGetCompetitionIdentity.mockResolvedValue({
+    id: "comp-1",
+    title: "Lomba Puisi 2027",
+    eventStartAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+  });
+  mockListUnmetDocumentRegistrations.mockResolvedValue([]);
   mockLoadCompetitionPricing.mockResolvedValue({
     feeAmount: null,
     feeCurrency: null,
@@ -132,5 +140,61 @@ describe("the organizer participants page exports", () => {
     mockAssertInstitutionNotSuspended.mockRejectedValue(failure);
 
     await expect(renderPage()).rejects.toBe(failure);
+  });
+});
+
+describe("the organizer participants page unmet documents", () => {
+  const unmetEntries = [
+    {
+      teamName: null,
+      members: [
+        {
+          registrationId: "reg-1",
+          name: "Rina",
+          documents: [{ title: "Kartu pelajar", status: "rejected" }],
+        },
+      ],
+    },
+  ];
+
+  beforeEach(() => {
+    mockAssertInstitutionNotSuspended.mockResolvedValue(undefined);
+  });
+
+  it("lists who has not met a document, with the before-start sentence", async () => {
+    mockListUnmetDocumentRegistrations.mockResolvedValue(unmetEntries);
+
+    const html = await renderPage();
+
+    expect(html).toContain("Dokumen belum terpenuhi");
+    expect(html).toContain("Rina");
+    expect(html).toContain("Kartu pelajar");
+    expect(html).toContain("Hapus peserta yang belum memenuhi dokumen sebelum acara dimulai.");
+    expect(html).not.toContain("Peserta tidak dapat dihapus lagi.");
+    expect(mockListUnmetDocumentRegistrations).toHaveBeenCalledExactlyOnceWith(
+      "inst-1",
+      "comp-1",
+      DB,
+    );
+  });
+
+  it("says the event started once it has", async () => {
+    mockListUnmetDocumentRegistrations.mockResolvedValue(unmetEntries);
+    mockGetCompetitionIdentity.mockResolvedValue({
+      id: "comp-1",
+      title: "Lomba Puisi 2027",
+      eventStartAt: new Date(Date.now() - 60 * 1000),
+    });
+
+    const html = await renderPage();
+
+    expect(html).toContain("Acara sudah dimulai. Peserta tidak dapat dihapus lagi.");
+    expect(html).not.toContain("sebelum acara dimulai.");
+  });
+
+  it("shows no section when nobody owes a document", async () => {
+    const html = await renderPage();
+
+    expect(html).not.toContain("Dokumen belum terpenuhi");
   });
 });

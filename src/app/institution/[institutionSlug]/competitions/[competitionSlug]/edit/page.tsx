@@ -3,6 +3,7 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { InstitutionCompetitionEditShell } from "@/components/institution/institution-competition-edit-shell";
 import { CompetitionPrizesEditor } from "@/components/institution/competition-prizes-editor";
 import { CompetitionRoundsEditor } from "@/components/institution/competition-rounds-editor";
+import { CompetitionRequiredDocumentsEditor } from "@/components/institution/competition-required-documents-editor";
 import { CompetitionTopicsEditor } from "@/components/institution/competition-topics-editor";
 import { CompetitionEligibilityEditor } from "@/components/institution/competition-eligibility-editor";
 import { CompetitionFeeSection } from "@/components/institution/competition-fee-section";
@@ -68,10 +69,16 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
           <CompetitionTopicsEditor competitionId={competitionId} expectedUserId={session.user.id} />
         ),
         2: (
-          <CompetitionEligibilityEditor
-            competitionId={competitionId}
-            expectedUserId={session.user.id}
-          />
+          <>
+            <CompetitionEligibilityEditor
+              competitionId={competitionId}
+              expectedUserId={session.user.id}
+            />
+            <CompetitionRequiredDocumentsEditor
+              competitionId={competitionId}
+              expectedUserId={session.user.id}
+            />
+          </>
         ),
         3: (
           <CompetitionRoundsEditor competitionId={competitionId} expectedUserId={session.user.id} />
@@ -98,6 +105,10 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
       <CompetitionPrizesEditor competitionId={competitionId} expectedUserId={session.user.id} />
       <CompetitionTopicsEditor competitionId={competitionId} expectedUserId={session.user.id} />
       <CompetitionEligibilityEditor
+        competitionId={competitionId}
+        expectedUserId={session.user.id}
+      />
+      <CompetitionRequiredDocumentsEditor
         competitionId={competitionId}
         expectedUserId={session.user.id}
       />

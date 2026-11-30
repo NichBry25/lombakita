@@ -394,6 +394,31 @@ export const enqueueRegistrationDocumentRequested = async (input: {
   });
 };
 
+// A registration row was asked for the documents of the host's list when it was created. Keyed by
+// the registration row: a row is created once, so a true double-enqueue dedups. Fire-and-forget
+// from the registration paths: an enqueue failure must never fail a registration that committed.
+export const enqueueRegistrationDocumentsRequested = async (input: {
+  registrationId: string;
+  userId: string;
+  competitionTitle: string;
+  institutionName: string;
+  titles: string[];
+  dueAtIso: string;
+}): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.registrationDocumentsRequested>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.registrationDocumentsRequested,
+    idempotencyKey: input.registrationId,
+    payload: {
+      registrationId: input.registrationId,
+      userId: input.userId,
+      competitionTitle: input.competitionTitle,
+      institutionName: input.institutionName,
+      titles: input.titles,
+      dueAtIso: input.dueAtIso,
+    },
+  });
+};
+
 // The verdict on a document request. `epoch` is the review timestamp, so a rejection that reopens
 // the request and the later verdict on the replacement each notify.
 export const enqueueRegistrationDocumentReviewed = async (input: {

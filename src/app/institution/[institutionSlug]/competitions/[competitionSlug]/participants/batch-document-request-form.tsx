@@ -9,6 +9,7 @@ import {
   FormLabel,
   FormLabelText,
   FormTextarea,
+  SelectField,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents/document-request-error-copy";
@@ -16,8 +17,15 @@ import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents
 export type BatchTarget = {
   registrationId: string;
   label: string;
-  hasOpenRequest: boolean;
+  isTeam: boolean;
 };
+
+type TeamScope = "each_member" | "once_per_team";
+
+const TEAM_SCOPE_OPTIONS: Array<{ value: TeamScope; label: string }> = [
+  { value: "each_member", label: "Setiap anggota tim" },
+  { value: "once_per_team", label: "Satu kali per tim" },
+];
 
 const defaultDeadlineValue = (): string => {
   const date = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -37,8 +45,8 @@ const defaultDeadlineValue = (): string => {
  * Two selection scopes, because the table paginates and the ask usually does not: the checkboxes
  * cover the participants on screen, while "select all" reaches the whole competition —
  * `allEligibleIds` is computed server-side with the same predicate the batch enforces, so
- * selecting everyone can never produce requests that are silently skipped. Participants already
- * holding an open request are listed but not selectable, and are absent from that set.
+ * selecting everyone can never produce requests that are silently skipped. A participant who
+ * already holds an open request with the same title is skipped and counted in the result.
  */
 export function BatchDocumentRequestForm({
   institutionSlug,
@@ -62,8 +70,10 @@ export function BatchDocumentRequestForm({
   const [instructions, setInstructions] = useState("");
   const [dueAt, setDueAt] = useState(defaultDeadlineValue);
   const [busy, setBusy] = useState(false);
+  const [teamScope, setTeamScope] = useState<TeamScope>("each_member");
 
-  const selectable = targets.filter((target) => !target.hasOpenRequest);
+  const selectable = targets;
+  const hasTeamTargets = targets.some((target) => target.isTeam);
 
   const toggle = (registrationId: string) => {
     setSelected((current) => {
@@ -126,6 +136,7 @@ export function BatchDocumentRequestForm({
             title: title.trim(),
             instructions: instructions.trim() || null,
             dueAt: new Date(dueAt).toISOString(),
+            ...(hasTeamTargets ? { teamScope } : {}),
           }),
         },
       );
@@ -231,13 +242,9 @@ export function BatchDocumentRequestForm({
                   <CheckboxField
                     id={`batch-${target.registrationId}`}
                     checked={selected.has(target.registrationId)}
-                    disabled={target.hasOpenRequest}
                     onChange={() => toggle(target.registrationId)}
                   >
                     {target.label}
-                    {target.hasOpenRequest ? (
-                      <span className="record-meta"> (sudah ada permintaan berjalan)</span>
-                    ) : null}
                   </CheckboxField>
                 </li>
               ))}
@@ -288,6 +295,18 @@ export function BatchDocumentRequestForm({
               otomatis.
             </p>
           </div>
+
+          {hasTeamTargets ? (
+            <div className="form-field">
+              <SelectField
+                id="batch-team-scope"
+                label="Untuk peserta tim, diminta dari"
+                value={teamScope}
+                options={TEAM_SCOPE_OPTIONS}
+                onChange={(value) => setTeamScope(value as TeamScope)}
+              />
+            </div>
+          ) : null}
 
           <Button type="submit" loading={busy}>
             Minta dokumen

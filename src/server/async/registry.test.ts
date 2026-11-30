@@ -18,7 +18,7 @@ describe("async queue registration baseline", () => {
     // notifications queue. The scheduled jobs are on infrastructure: retention.purge,
     // payment.expiry.sweep, email.egress.probe, team.close.check and name.proof.sweep.
     // institution.tick.notice and competition.freeze.notice are on notifications.
-    expect(ASYNC_JOB_REGISTRATIONS).toHaveLength(26);
+    expect(ASYNC_JOB_REGISTRATIONS).toHaveLength(27);
 
     const probe = getRegistrationByJobName(ASYNC_JOB_NAMES.probePing);
     expect(probe).toBeDefined();
@@ -85,6 +85,12 @@ describe("async queue registration baseline", () => {
     expect(documentReviewedJob).toBeDefined();
     expect(documentReviewedJob?.queueName).toBe(ASYNC_QUEUE_NAMES.notifications);
 
+    const documentsRequestedJob = getRegistrationByJobName(
+      ASYNC_JOB_NAMES.registrationDocumentsRequested,
+    );
+    expect(documentsRequestedJob).toBeDefined();
+    expect(documentsRequestedJob?.queueName).toBe(ASYNC_QUEUE_NAMES.notifications);
+
     // Both manual-lane notices are participant-facing transactional events, so both belong on the
     // notifications queue rather than beside the expiry sweep on infrastructure.
     const proofSubmittedJob = getRegistrationByJobName(ASYNC_JOB_NAMES.paymentProofSubmitted);
@@ -147,6 +153,6 @@ describe("async queue registration baseline", () => {
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.infrastructure)).toHaveLength(6);
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.competition)).toHaveLength(1);
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.results)).toHaveLength(1);
-    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.notifications)).toHaveLength(18);
+    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.notifications)).toHaveLength(19);
   });
 });

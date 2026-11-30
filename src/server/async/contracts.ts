@@ -26,6 +26,7 @@ export const ASYNC_JOB_NAMES = {
   recruiterVerificationApproved: "recruiter.verification.approved",
   registrationDocumentRequested: "registration.document.requested",
   registrationDocumentReviewed: "registration.document.reviewed",
+  registrationDocumentsRequested: "registration.documents_requested",
   retentionPurge: "retention.purge",
   paymentExpirySweep: "payment.expiry.sweep",
   emailEgressProbe: "email.egress.probe",
@@ -181,6 +182,17 @@ export type RegistrationDocumentRequestedPayload = {
   instructions: string | null;
   dueAtIso: string;
   epoch: number;
+};
+
+// One notice for every document a registration row was asked for when it was created, so a
+// participant gets a single message however long the host's list is.
+export type RegistrationDocumentsRequestedPayload = {
+  registrationId: string;
+  userId: string;
+  competitionTitle: string;
+  institutionName: string;
+  titles: string[];
+  dueAtIso: string;
 };
 
 // A bukti transfer has arrived and needs a human to look at it. ORGANISER-ONLY (R13): the payer
@@ -349,6 +361,7 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.recruiterVerificationApproved]: RecruiterVerificationApprovedPayload;
   [ASYNC_JOB_NAMES.registrationDocumentRequested]: RegistrationDocumentRequestedPayload;
   [ASYNC_JOB_NAMES.registrationDocumentReviewed]: RegistrationDocumentReviewedPayload;
+  [ASYNC_JOB_NAMES.registrationDocumentsRequested]: RegistrationDocumentsRequestedPayload;
   [ASYNC_JOB_NAMES.retentionPurge]: RetentionPurgePayload;
   [ASYNC_JOB_NAMES.paymentExpirySweep]: PaymentExpirySweepPayload;
   [ASYNC_JOB_NAMES.emailEgressProbe]: EmailEgressProbePayload;
@@ -378,6 +391,7 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.recruiterVerificationApproved]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.registrationDocumentRequested]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.registrationDocumentReviewed]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.registrationDocumentsRequested]: ASYNC_QUEUE_NAMES.notifications,
   // Platform maintenance, not a participant-facing event — so it sits on `infrastructure`, away
   // from the notification queue whose backlog matters to users.
   [ASYNC_JOB_NAMES.retentionPurge]: ASYNC_QUEUE_NAMES.infrastructure,

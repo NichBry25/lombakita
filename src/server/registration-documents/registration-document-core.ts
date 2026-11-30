@@ -28,6 +28,9 @@ export type RegistrationDocumentErrorCode =
   | "document_request_file_too_large"
   | "document_request_file_type_not_allowed"
   | "document_request_storage_unavailable"
+  | "document_uploads_closed"
+  | "document_registration_cancelled"
+  | "document_due_after_event_start"
   | "competition_frozen";
 
 export class RegistrationDocumentError extends Error {
@@ -113,10 +116,34 @@ const parseFutureDate = (field: string, value: unknown, now: Date): Date => {
   return parsed;
 };
 
+// A request created before the event start takes no upload from the start on. One created at or
+// after the start keeps its own due date.
+export const isRequestClosedByEventStart = (
+  requestCreatedAt: Date,
+  eventStartAt: Date | null,
+  now: Date,
+): boolean => {
+  if (eventStartAt === null) return false;
+  const startedAlready = now.getTime() >= eventStartAt.getTime();
+  const askedBeforeStart = requestCreatedAt.getTime() < eventStartAt.getTime();
+  return startedAlready && askedBeforeStart;
+};
+
+// How a request to a team member's registration spreads over the team: one request per member, or
+// one request on the captain's registration for the whole team.
+export type DocumentRequestTeamScope = "each_member" | "once_per_team";
+
 export type DocumentRequestInput = {
   title: string;
   instructions: string | null;
   dueAt: Date;
+  teamScope?: DocumentRequestTeamScope;
+};
+
+const parseOptionalTeamScope = (value: unknown): DocumentRequestTeamScope | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (value === "each_member" || value === "once_per_team") return value;
+  return invalidValue("teamScope must be each_member or once_per_team", "teamScope");
 };
 
 export const parseDocumentRequestInput = (
@@ -124,6 +151,7 @@ export const parseDocumentRequestInput = (
   now: Date = new Date(),
 ): DocumentRequestInput => {
   const body = requireObject(payload);
+  const teamScope = parseOptionalTeamScope(body.teamScope);
   return {
     title: parseRequiredText("title", body.title, MAX_REQUEST_TITLE_LENGTH),
     instructions: parseOptionalText(
@@ -132,6 +160,7 @@ export const parseDocumentRequestInput = (
       MAX_REQUEST_INSTRUCTIONS_LENGTH,
     ),
     dueAt: parseFutureDate("dueAt", body.dueAt, now),
+    ...(teamScope ? { teamScope } : {}),
   };
 };
 

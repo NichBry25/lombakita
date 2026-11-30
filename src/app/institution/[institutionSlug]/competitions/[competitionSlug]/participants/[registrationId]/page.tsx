@@ -105,6 +105,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
         institutionSlug={institutionSlug}
         competitionId={competitionId}
         registrationId={registrationId}
+        isTeam={review.registrationType === "team"}
         requests={documentRequests.map((request) => ({
           id: request.id,
           title: request.title,

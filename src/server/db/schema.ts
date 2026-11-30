@@ -1357,6 +1357,48 @@ export const registrationDocumentRequestStatusEnum = pgEnum(
 export type RegistrationDocumentRequestStatus =
   (typeof registrationDocumentRequestStatusEnum.enumValues)[number];
 
+export const competitionDocumentScopeEnum = pgEnum("competition_document_scope", [
+  "each_member",
+  "once_per_team",
+]);
+
+export type CompetitionDocumentScope = (typeof competitionDocumentScopeEnum.enumValues)[number];
+
+// The optional list of documents a host needs from every participant, at most 10 per competition.
+// Positions 100 to 109 exist only inside the list PUT, which parks rows there before it rewrites
+// positions 0 to 9 in one transaction.
+export const competitionRequiredDocuments = pgTable(
+  "competition_required_documents",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id").notNull(),
+    position: smallint("position").notNull(),
+    title: text("title").notNull(),
+    note: text("note"),
+    scope: competitionDocumentScopeEnum("scope").notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.competitionId],
+      foreignColumns: [competitions.id],
+      name: "competition_required_documents_competition_id_fk",
+    }).onDelete("cascade"),
+    uniqueIndex("competition_required_documents_competition_position_unique_idx").on(
+      table.competitionId,
+      table.position,
+    ),
+    check(
+      "competition_required_documents_position_chk",
+      sql`(${table.position} between 0 and 9) or (${table.position} between 100 and 109)`,
+    ),
+  ],
+);
+
+export type CompetitionRequiredDocumentRecord = typeof competitionRequiredDocuments.$inferSelect;
+
 export const competitionDocumentRequests = pgTable(
   "competition_document_requests",
   {
@@ -1364,6 +1406,7 @@ export const competitionDocumentRequests = pgTable(
       .primaryKey()
       .default(sql`gen_random_uuid()::text`),
     registrationId: text("registration_id").notNull(),
+    requiredDocumentId: text("required_document_id"),
     title: text("title").notNull(),
     instructions: text("instructions"),
     dueAt: timestamp("due_at", { mode: "date", withTimezone: true }).notNull(),
@@ -1401,12 +1444,18 @@ export const competitionDocumentRequests = pgTable(
       foreignColumns: [users.id],
       name: "competition_document_requests_reviewed_by_fk",
     }).onDelete("set null"),
+    foreignKey({
+      columns: [table.requiredDocumentId],
+      foreignColumns: [competitionRequiredDocuments.id],
+      name: "competition_document_requests_required_document_id_fk",
+    }),
     index("competition_document_requests_registration_id_idx").on(table.registrationId),
-    // At most one OPEN request per participant, where open means awaiting an upload or awaiting a
-    // verdict. Closed rows are unaffected, which is what lets an organizer raise a fresh request
-    // months later — after results, for instance.
-    uniqueIndex("competition_document_requests_open_unique_idx")
-      .on(table.registrationId)
+    index("competition_document_requests_required_document_id_idx").on(table.requiredDocumentId),
+    // At most one OPEN request per participant and title, where open means awaiting an upload or
+    // awaiting a verdict. Closed rows are unaffected, which is what lets an organizer raise a fresh
+    // request months later — after results, for instance.
+    uniqueIndex("competition_document_requests_open_title_unique_idx")
+      .on(table.registrationId, table.title)
       .where(sql`${table.status} in ('requested', 'submitted')`),
   ],
 );

@@ -24,6 +24,7 @@ import { processRecruiterVerificationRejectedJob } from "@/server/async/jobs/rec
 import { processRecruiterVerificationApprovedJob } from "@/server/async/jobs/recruiter-verification-approved";
 import { processRegistrationDocumentRequestedJob } from "@/server/async/jobs/registration-document-requested";
 import { processRegistrationDocumentReviewedJob } from "@/server/async/jobs/registration-document-reviewed";
+import { processRegistrationDocumentsRequestedJob } from "@/server/async/jobs/registration-documents-requested";
 import { processPaymentProofSubmittedJob } from "@/server/async/jobs/payment-proof-submitted";
 import { processPaymentOutcomeJob } from "@/server/async/jobs/payment-outcome";
 import { processRetentionPurgeJob } from "@/server/async/jobs/retention-purge";
@@ -87,6 +88,10 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(
     ASYNC_JOB_NAMES.registrationDocumentReviewed,
     processRegistrationDocumentReviewedJob,
+  ),
+  defineAsyncJob(
+    ASYNC_JOB_NAMES.registrationDocumentsRequested,
+    processRegistrationDocumentsRequestedJob,
   ),
   defineAsyncJob(ASYNC_JOB_NAMES.retentionPurge, processRetentionPurgeJob),
   defineAsyncJob(ASYNC_JOB_NAMES.paymentExpirySweep, processPaymentExpirySweepJob),

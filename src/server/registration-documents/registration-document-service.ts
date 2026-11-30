@@ -15,15 +15,19 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/registration-documents/registration-document-service");
 
-import { and, desc, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionRegistrations,
+  competitionRequiredDocuments,
   competitions,
   institutionAuditLogs,
   institutions,
+  teams,
+  userProfiles,
+  users,
   type CompetitionDocumentRequestFileRecord,
   type CompetitionDocumentRequestRecord,
   type RegistrationDocumentRequestStatus,
@@ -33,6 +37,7 @@ import { assertCompetitionNotFrozen } from "@/server/competitions/competition-ac
 import {
   enqueueRegistrationDocumentRequested,
   enqueueRegistrationDocumentReviewed,
+  enqueueRegistrationDocumentsRequested,
 } from "@/server/async/enqueue";
 import {
   allowedSourceStatesForVerdict,
@@ -46,6 +51,7 @@ import {
   RegistrationDocumentError,
   buildCompetitionObjectPrefix,
   buildRequestObjectPrefix,
+  isRequestClosedByEventStart,
   type DocumentFileDeclaration,
   type DocumentFileFinalizeInput,
   type DocumentRequestInput,
@@ -143,6 +149,8 @@ const REQUEST_COLUMNS = {
   createdAt: competitionDocumentRequests.createdAt,
 } as const;
 
+type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
 type RequestRow = {
   id: string;
   registrationId: string;
@@ -232,6 +240,12 @@ const loadRequestForInstitution = async (
   return { row, competitionId, candidateUserId };
 };
 
+type CandidateRequestRow = RequestRow & {
+  competitionId: string;
+  registrationStatus: "confirmed" | "cancelled" | "pending_payment";
+  eventStartAt: Date | null;
+};
+
 // Walks session user -> registration -> request. Returns null on any break, so another candidate's
 // request is indistinguishable from one that does not exist.
 // Carries competitionId because the storage key is competition-scoped for retention.
@@ -239,14 +253,20 @@ const loadRequestForCandidate = async (
   userId: string,
   requestId: string,
   db: Database,
-): Promise<(RequestRow & { competitionId: string }) | null> => {
+): Promise<CandidateRequestRow | null> => {
   const [found] = await db
-    .select({ ...REQUEST_COLUMNS, competitionId: competitionRegistrations.competitionId })
+    .select({
+      ...REQUEST_COLUMNS,
+      competitionId: competitionRegistrations.competitionId,
+      registrationStatus: competitionRegistrations.status,
+      eventStartAt: competitions.eventStartAt,
+    })
     .from(competitionDocumentRequests)
     .innerJoin(
       competitionRegistrations,
       eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
     )
+    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
     .where(
       and(
         eq(competitionDocumentRequests.id, requestId),
@@ -300,8 +320,9 @@ export const listDocumentRequestsForCompetition = async (
  * Backs the organizer's select-all: the participant table paginates, but the realistic ask is
  * "everyone who advanced", so the selectable set has to be the filtered set rather than whatever
  * happens to be on screen. Returns exactly what a batch would accept, so select-all can never
- * produce a request that is then skipped — cancelled registrations and anyone already holding an
- * open request are excluded here, in the same predicate the batch enforces.
+ * produce a request that is then skipped — cancelled registrations are excluded here. Holding an
+ * open request does not exclude anyone: the batch skips only a registration that already holds an
+ * open request with the same title.
  */
 export const listRegistrationIdsEligibleForDocumentRequest = async (
   institutionId: string,
@@ -317,11 +338,6 @@ export const listRegistrationIdsEligibleForDocumentRequest = async (
         eq(competitionRegistrations.competitionId, competitionId),
         eq(competitions.institutionId, institutionId),
         ne(competitionRegistrations.status, "cancelled"),
-        sql`NOT EXISTS (
-          SELECT 1 FROM ${competitionDocumentRequests}
-          WHERE ${competitionDocumentRequests.registrationId} = ${competitionRegistrations.id}
-            AND ${competitionDocumentRequests.status} IN ('requested', 'submitted')
-        )`,
       ),
     )
     .orderBy(competitionRegistrations.registeredAt);
@@ -329,18 +345,41 @@ export const listRegistrationIdsEligibleForDocumentRequest = async (
   return rows.map((row) => row.id);
 };
 
+// What a candidate sees of a request, plus whether the event start has closed its uploads.
+export type CandidateDocumentRequestView = DocumentRequestView & {
+  uploadsClosedAtStart: boolean;
+};
+
+const CANDIDATE_REQUEST_COLUMNS = {
+  ...REQUEST_COLUMNS,
+  eventStartAt: competitions.eventStartAt,
+} as const;
+
+const toCandidateRequestView = (
+  row: RequestRow & { eventStartAt: Date | null },
+  files: DocumentRequestFileView[],
+  now: Date,
+): CandidateDocumentRequestView => {
+  const { eventStartAt, ...request } = row;
+  return {
+    ...toRequestView(request, files, now),
+    uploadsClosedAtStart: isRequestClosedByEventStart(request.createdAt, eventStartAt, now),
+  };
+};
+
 export const listDocumentRequestsForCandidate = async (
   userId: string,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<DocumentRequestView[]> => {
+): Promise<CandidateDocumentRequestView[]> => {
   const rows = await db
-    .select(REQUEST_COLUMNS)
+    .select(CANDIDATE_REQUEST_COLUMNS)
     .from(competitionDocumentRequests)
     .innerJoin(
       competitionRegistrations,
       eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
     )
+    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
     .where(eq(competitionRegistrations.studentId, userId))
     .orderBy(desc(competitionDocumentRequests.createdAt));
 
@@ -348,7 +387,7 @@ export const listDocumentRequestsForCandidate = async (
     rows.map((row) => row.id),
     db,
   );
-  return rows.map((row) => toRequestView(row, files.get(row.id) ?? [], now));
+  return rows.map((row) => toCandidateRequestView(row, files.get(row.id) ?? [], now));
 };
 
 // Requests attached to one registration, for the candidate's own registration page.
@@ -357,14 +396,15 @@ export const listDocumentRequestsForRegistration = async (
   registrationId: string,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<DocumentRequestView[]> => {
+): Promise<CandidateDocumentRequestView[]> => {
   const rows = await db
-    .select(REQUEST_COLUMNS)
+    .select(CANDIDATE_REQUEST_COLUMNS)
     .from(competitionDocumentRequests)
     .innerJoin(
       competitionRegistrations,
       eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
     )
+    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
     .where(
       and(
         eq(competitionDocumentRequests.registrationId, registrationId),
@@ -377,7 +417,7 @@ export const listDocumentRequestsForRegistration = async (
     rows.map((row) => row.id),
     db,
   );
-  return rows.map((row) => toRequestView(row, files.get(row.id) ?? [], now));
+  return rows.map((row) => toCandidateRequestView(row, files.get(row.id) ?? [], now));
 };
 
 // ---------------------------------------------------------------------------
@@ -392,7 +432,7 @@ export type BatchRequestOutcome = {
   skipped: Array<{ registrationId: string; reason: "already_open" | "not_in_competition" }>;
 };
 
-type CompetitionContext = { title: string; institutionName: string };
+type CompetitionContext = { title: string; institutionName: string; eventStartAt: Date | null };
 
 const loadCompetitionContext = async (
   institutionId: string,
@@ -403,6 +443,7 @@ const loadCompetitionContext = async (
     .select({
       title: competitions.title,
       displayName: institutions.displayName,
+      eventStartAt: competitions.eventStartAt,
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
@@ -413,7 +454,67 @@ const loadCompetitionContext = async (
   return {
     title: row.title,
     institutionName: row.displayName,
+    eventStartAt: row.eventStartAt,
   };
+};
+
+const dueAfterEventStartError = (): RegistrationDocumentError =>
+  new RegistrationDocumentError(
+    "document_due_after_event_start",
+    422,
+    "Batas unggah tidak boleh setelah acara dimulai.",
+  );
+
+const uploadsClosedError = (): RegistrationDocumentError =>
+  new RegistrationDocumentError(
+    "document_uploads_closed",
+    409,
+    "Unggahan dokumen ditutup saat acara dimulai.",
+  );
+
+// A request asked before the event start may not carry a due date after it.
+const assertDueDateNotAfterEventStart = (
+  dueAt: Date,
+  requestCreatedAt: Date,
+  eventStartAt: Date | null,
+): void => {
+  if (eventStartAt === null) return;
+  const askedBeforeStart = requestCreatedAt.getTime() < eventStartAt.getTime();
+  if (askedBeforeStart && dueAt.getTime() > eventStartAt.getTime()) {
+    throw dueAfterEventStartError();
+  }
+};
+
+// Spreads the named team registrations over their team by the chosen scope: every non-cancelled
+// member row, or the captain's row alone. Individuals, and every row when no scope is chosen, stay
+// as named.
+const applyTeamScopeToTargets = async (
+  db: Database,
+  competitionId: string,
+  named: Array<{ id: string; studentId: string; teamId: string | null }>,
+  teamScope: DocumentRequestInput["teamScope"],
+): Promise<Array<{ id: string; studentId: string }>> => {
+  const teamIds = [...new Set(named.flatMap((row) => (row.teamId ? [row.teamId] : [])))];
+  if (teamScope === undefined || teamIds.length === 0) return named;
+
+  const teamRows = await db
+    .select({ id: competitionRegistrations.id, studentId: competitionRegistrations.studentId })
+    .from(competitionRegistrations)
+    .innerJoin(teams, eq(teams.id, competitionRegistrations.teamId))
+    .where(
+      and(
+        eq(competitionRegistrations.competitionId, competitionId),
+        inArray(competitionRegistrations.teamId, teamIds),
+        ne(competitionRegistrations.status, "cancelled"),
+        ...(teamScope === "once_per_team"
+          ? [eq(competitionRegistrations.studentId, teams.captainId)]
+          : []),
+      ),
+    );
+
+  const individuals = named.filter((row) => row.teamId === null);
+  const byId = new Map([...individuals, ...teamRows].map((row) => [row.id, row]));
+  return [...byId.values()];
 };
 
 /**
@@ -421,8 +522,8 @@ const loadCompetitionContext = async (
  *
  * Registration ids are locked in sorted order so two overlapping batches can never deadlock, and
  * the whole batch shares a transaction: every audit row lands with its request or none does. A
- * participant who already holds an open request, or who is not registered for this competition, is
- * reported in `skipped` rather than failing the batch.
+ * participant who already holds an open request with the same title, or who is not registered for
+ * this competition, is reported in `skipped` rather than failing the batch.
  *
  * Notifications are enqueued after commit and are fire-and-forget — an enqueue failure must never
  * fail the organizer's request or roll back a committed row.
@@ -443,11 +544,13 @@ export const createDocumentRequestsForRegistrations = async (
     competitionId,
     (code, message) => new RegistrationDocumentError(code, 409, message),
   );
+  assertDueDateNotAfterEventStart(input.dueAt, now, context.eventStartAt);
 
   const registrations = await db
     .select({
       id: competitionRegistrations.id,
       studentId: competitionRegistrations.studentId,
+      teamId: competitionRegistrations.teamId,
     })
     .from(competitionRegistrations)
     .where(
@@ -457,16 +560,23 @@ export const createDocumentRequestsForRegistrations = async (
       ),
     );
 
-  const candidateByRegistration = new Map(registrations.map((row) => [row.id, row.studentId]));
+  const namedIds = new Set(registrations.map((row) => row.id));
   const outcome: BatchRequestOutcome = { created: [], skipped: [] };
 
   for (const registrationId of registrationIds) {
-    if (!candidateByRegistration.has(registrationId)) {
+    if (!namedIds.has(registrationId)) {
       outcome.skipped.push({ registrationId, reason: "not_in_competition" });
     }
   }
 
-  const targets = registrationIds.filter((id) => candidateByRegistration.has(id)).sort();
+  const askedRegistrations = await applyTeamScopeToTargets(
+    db,
+    competitionId,
+    registrations,
+    input.teamScope,
+  );
+  const candidateByRegistration = new Map(askedRegistrations.map((row) => [row.id, row.studentId]));
+  const targets = [...candidateByRegistration.keys()].sort();
   if (targets.length === 0) return outcome;
 
   await db.transaction(async (tx) => {
@@ -479,6 +589,7 @@ export const createDocumentRequestsForRegistrations = async (
         .where(
           and(
             eq(competitionDocumentRequests.registrationId, registrationId),
+            eq(competitionDocumentRequests.title, input.title),
             inArray(competitionDocumentRequests.status, ["requested", "submitted"]),
           ),
         )
@@ -573,7 +684,7 @@ export const createDocumentRequest = async (
     throw new RegistrationDocumentError(
       "document_request_already_open",
       409,
-      "This participant already has an open document request",
+      "This participant already has an open document request with this title",
     );
   }
   return notFound();
@@ -618,6 +729,13 @@ export const reviewDocumentRequest = async (
       : "rejected";
 
   const context = await loadCompetitionContext(institutionId, found.competitionId, db);
+  if (reopening) {
+    const eventStartAt = context?.eventStartAt ?? null;
+    if (isRequestClosedByEventStart(found.row.createdAt, eventStartAt, now)) {
+      throw uploadsClosedError();
+    }
+    assertDueDateNotAfterEventStart(review.dueAt, found.row.createdAt, eventStartAt);
+  }
 
   const updated = await db.transaction(async (tx) => {
     const rows = await tx
@@ -714,6 +832,8 @@ export const extendDocumentRequestDeadline = async (
     found.competitionId,
     (code, message) => new RegistrationDocumentError(code, 409, message),
   );
+  const context = await loadCompetitionContext(institutionId, found.competitionId, db);
+  assertDueDateNotAfterEventStart(dueAt, found.row.createdAt, context?.eventStartAt ?? null);
 
   const updated = await db.transaction(async (tx) => {
     const rows = await tx
@@ -923,7 +1043,7 @@ const requireOpenRequestForCandidate = async (
   userId: string,
   requestId: string,
   db: Database,
-): Promise<RequestRow & { competitionId: string }> => {
+): Promise<CandidateRequestRow> => {
   const row = await loadRequestForCandidate(userId, requestId, db);
   if (!row) return notFound();
   if (!isOpenRequestStatus(row.status)) {
@@ -936,6 +1056,74 @@ const requireOpenRequestForCandidate = async (
   return row;
 };
 
+// Why a request that is still open takes no upload: its place was cancelled, or the event started
+// after the request was asked.
+const findUploadRefusal = (
+  request: {
+    registrationStatus: CandidateRequestRow["registrationStatus"];
+    createdAt: Date;
+    eventStartAt: Date | null;
+  },
+  now: Date,
+): RegistrationDocumentError | null => {
+  if (request.registrationStatus === "cancelled") {
+    return new RegistrationDocumentError(
+      "document_registration_cancelled",
+      409,
+      "Pendaftaran ini sudah dibatalkan.",
+    );
+  }
+  if (isRequestClosedByEventStart(request.createdAt, request.eventStartAt, now)) {
+    return uploadsClosedError();
+  }
+  return null;
+};
+
+const assertRequestTakesUploads = (
+  request: Parameters<typeof findUploadRefusal>[0],
+  now: Date,
+): void => {
+  const refusal = findUploadRefusal(request, now);
+  if (refusal) throw refusal;
+};
+
+// Serializes finalize and delete on one request, so a file added and the last file removed cannot
+// interleave and leave a submitted request without a file or a requested one with one.
+const lockRequestRow = async (
+  tx: TransactionClient,
+  requestId: string,
+): Promise<RegistrationDocumentRequestStatus | null> => {
+  const [locked] = await tx
+    .select({ status: competitionDocumentRequests.status })
+    .from(competitionDocumentRequests)
+    .where(eq(competitionDocumentRequests.id, requestId))
+    .for("update");
+  return locked?.status ?? null;
+};
+
+// A refused finalize leaves the object it was about to attach in storage, so the object at the
+// declared key goes, but only when that key lies under this request's own prefix.
+const discardDeclaredObject = async (
+  request: { competitionId: string; registrationId: string },
+  requestId: string,
+  declaredKey: string,
+): Promise<void> => {
+  const ownPrefix = buildRequestObjectPrefix(
+    request.competitionId,
+    request.registrationId,
+    requestId,
+  );
+  if (!declaredKey.startsWith(ownPrefix)) return;
+  try {
+    await deleteObject(declaredKey);
+  } catch (error) {
+    logger.warn("registration_document.object_delete_failed", {
+      requestId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
 // Presign step. Validates the declared file against the allowlist and returns a presigned PUT plus
 // the server-chosen key. Writes no row — the row is created only once finalize has inspected the
 // bytes that actually landed, so an abandoned or forged upload never becomes a visible document.
@@ -944,6 +1132,7 @@ export const prepareRequestDocumentUpload = async (
   requestId: string,
   file: DocumentFileDeclaration,
   db: Database = getDb(),
+  now: Date = new Date(),
 ): Promise<{ uploadUrl: string; r2Key: string }> => {
   assertStorageAvailable();
 
@@ -974,6 +1163,7 @@ export const prepareRequestDocumentUpload = async (
   }
 
   const request = await requireOpenRequestForCandidate(userId, requestId, db);
+  assertRequestTakesUploads(request, now);
   await assertCompetitionNotFrozen(
     db,
     request.competitionId,
@@ -1015,6 +1205,11 @@ export const finalizeRequestDocumentUpload = async (
   assertStorageAvailable();
 
   const request = await requireOpenRequestForCandidate(userId, requestId, db);
+  const uploadRefusal = findUploadRefusal(request, now);
+  if (uploadRefusal) {
+    await discardDeclaredObject(request, requestId, input.r2Key);
+    throw uploadRefusal;
+  }
   await assertCompetitionNotFrozen(
     db,
     request.competitionId,
@@ -1063,6 +1258,15 @@ export const finalizeRequestDocumentUpload = async (
   }
 
   const row = await db.transaction(async (tx) => {
+    const lockedStatus = await lockRequestRow(tx, requestId);
+    if (lockedStatus === null || !isOpenRequestStatus(lockedStatus)) {
+      throw new RegistrationDocumentError(
+        "document_request_wrong_status",
+        409,
+        "This request is closed and no longer accepts uploads",
+      );
+    }
+
     const [file] = await tx
       .insert(competitionDocumentRequestFiles)
       .values({
@@ -1126,7 +1330,10 @@ export const deleteRequestDocumentFile = async (
       r2Key: competitionDocumentRequestFiles.r2Key,
       requestId: competitionDocumentRequestFiles.requestId,
       status: competitionDocumentRequests.status,
+      createdAt: competitionDocumentRequests.createdAt,
       competitionId: competitionRegistrations.competitionId,
+      registrationStatus: competitionRegistrations.status,
+      eventStartAt: competitions.eventStartAt,
     })
     .from(competitionDocumentRequestFiles)
     .innerJoin(
@@ -1137,6 +1344,7 @@ export const deleteRequestDocumentFile = async (
       competitionRegistrations,
       eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
     )
+    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
     .where(
       and(
         eq(competitionDocumentRequestFiles.id, fileId),
@@ -1161,6 +1369,7 @@ export const deleteRequestDocumentFile = async (
     );
   }
 
+  assertRequestTakesUploads(file, now);
   await assertCompetitionNotFrozen(
     db,
     file.competitionId,
@@ -1168,6 +1377,15 @@ export const deleteRequestDocumentFile = async (
   );
 
   await db.transaction(async (tx) => {
+    const lockedStatus = await lockRequestRow(tx, file.requestId);
+    if (lockedStatus === null || !candidateMayModifyFiles(lockedStatus)) {
+      throw new RegistrationDocumentError(
+        "document_request_wrong_status",
+        409,
+        "This document can no longer be removed",
+      );
+    }
+
     await tx
       .delete(competitionDocumentRequestFiles)
       .where(eq(competitionDocumentRequestFiles.id, fileId));
@@ -1201,6 +1419,435 @@ export const deleteRequestDocumentFile = async (
       error: error instanceof Error ? error.message : String(error),
     });
   }
+};
+
+// ---------------------------------------------------------------------------
+// The host's list of required documents: asking, moving and reading who has not met one
+// ---------------------------------------------------------------------------
+
+export type RegistrationRowToAsk = {
+  id: string;
+  studentId: string;
+  teamId: string | null;
+};
+
+export type AskedRegistration = {
+  registrationId: string;
+  userId: string;
+  requests: Array<{ requestId: string; title: string; instructions: string | null }>;
+};
+
+export type AskRequiredDocumentsResult = {
+  asked: AskedRegistration[];
+  // Registrations that already held an open request with the title of a document they were to be asked for.
+  skippedRegistrations: number;
+  dueAt: Date | null;
+};
+
+const NOTHING_ASKED: AskRequiredDocumentsResult = {
+  asked: [],
+  skippedRegistrations: 0,
+  dueAt: null,
+};
+
+type RequiredDocumentToAsk = {
+  id: string;
+  title: string;
+  note: string | null;
+  scope: "each_member" | "once_per_team";
+};
+
+type DatabaseOrTransaction = Database | TransactionClient;
+
+const selectCaptainIdByTeamId = async (
+  tx: DatabaseOrTransaction,
+  teamIds: string[],
+): Promise<Map<string, string>> => {
+  if (teamIds.length === 0) return new Map();
+  const rows = await tx
+    .select({ id: teams.id, captainId: teams.captainId })
+    .from(teams)
+    .where(inArray(teams.id, teamIds));
+  return new Map(rows.map((row) => [row.id, row.captainId]));
+};
+
+// An individual is asked for every document as their own. A team member is asked for the
+// each_member documents, and the captain's row also takes the once_per_team ones.
+const selectDocumentsForRegistration = (
+  row: RegistrationRowToAsk,
+  documents: RequiredDocumentToAsk[],
+  captainIdByTeamId: Map<string, string>,
+): RequiredDocumentToAsk[] => {
+  if (row.teamId === null) return documents;
+  const isCaptainRow = captainIdByTeamId.get(row.teamId) === row.studentId;
+  return documents.filter((document) => document.scope === "each_member" || isCaptainRow);
+};
+
+/**
+ * Creates the requests the host's list asks of the given registration rows, due at the event
+ * start. The caller holds the competition participation lock, so the list read here cannot change
+ * under it. A row that already holds an open request with a document's title is skipped.
+ */
+export const askRequiredDocumentsForRegistrations = async (
+  tx: DatabaseOrTransaction,
+  competitionId: string,
+  registrationRows: RegistrationRowToAsk[],
+  now: Date,
+  options: { onlyDocumentIds?: string[]; requestedByUserId?: string } = {},
+): Promise<AskRequiredDocumentsResult> => {
+  if (registrationRows.length === 0) return NOTHING_ASKED;
+
+  const [competition] = await tx
+    .select({ eventStartAt: competitions.eventStartAt })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  const dueAt = competition?.eventStartAt ?? null;
+  if (dueAt === null) return NOTHING_ASKED;
+
+  const documents: RequiredDocumentToAsk[] = await tx
+    .select({
+      id: competitionRequiredDocuments.id,
+      title: competitionRequiredDocuments.title,
+      note: competitionRequiredDocuments.note,
+      scope: competitionRequiredDocuments.scope,
+    })
+    .from(competitionRequiredDocuments)
+    .where(
+      and(
+        eq(competitionRequiredDocuments.competitionId, competitionId),
+        ...(options.onlyDocumentIds
+          ? [inArray(competitionRequiredDocuments.id, options.onlyDocumentIds)]
+          : []),
+      ),
+    )
+    .orderBy(asc(competitionRequiredDocuments.position));
+  if (documents.length === 0) return NOTHING_ASKED;
+
+  const teamIds = [...new Set(registrationRows.flatMap((row) => (row.teamId ? [row.teamId] : [])))];
+  const captainIdByTeamId = await selectCaptainIdByTeamId(tx, teamIds);
+
+  const attempts = registrationRows.flatMap((row) =>
+    selectDocumentsForRegistration(row, documents, captainIdByTeamId).map((document) => ({
+      row,
+      document,
+    })),
+  );
+  if (attempts.length === 0) return NOTHING_ASKED;
+
+  const inserted = await tx
+    .insert(competitionDocumentRequests)
+    .values(
+      attempts.map(({ row, document }) => ({
+        registrationId: row.id,
+        requiredDocumentId: document.id,
+        title: document.title,
+        instructions: document.note,
+        dueAt,
+        status: "requested" as const,
+        requestedByUserId: options.requestedByUserId ?? null,
+      })),
+    )
+    .onConflictDoNothing()
+    .returning({
+      id: competitionDocumentRequests.id,
+      registrationId: competitionDocumentRequests.registrationId,
+      title: competitionDocumentRequests.title,
+    });
+
+  const insertedKeys = new Set(
+    inserted.map((request) => `${request.registrationId}\n${request.title}`),
+  );
+  const skippedRegistrationIds = new Set(
+    attempts
+      .filter(({ row, document }) => !insertedKeys.has(`${row.id}\n${document.title}`))
+      .map(({ row }) => row.id),
+  );
+
+  const asked: AskedRegistration[] = [];
+  for (const row of registrationRows) {
+    const requests = inserted
+      .filter((request) => request.registrationId === row.id)
+      .map((request) => ({
+        requestId: request.id,
+        title: request.title,
+        instructions: documents.find((document) => document.title === request.title)?.note ?? null,
+      }));
+    if (requests.length > 0)
+      asked.push({ registrationId: row.id, userId: row.studentId, requests });
+  }
+  return { asked, skippedRegistrations: skippedRegistrationIds.size, dueAt };
+};
+
+const loadCompetitionNoticeContext = async (
+  competitionId: string,
+  db: Database,
+): Promise<{ title: string; institutionName: string } | null> => {
+  const [row] = await db
+    .select({ title: competitions.title, institutionName: institutions.displayName })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  return row ?? null;
+};
+
+const logNoticeEnqueueFailure = (event: string, key: string, error: unknown): void => {
+  logger.warn(event, {
+    key,
+    error: error instanceof Error ? error.message : String(error),
+  });
+};
+
+/**
+ * Sends each newly registered person one notice listing every document they were asked for. Call
+ * it after the registration transaction commits. A failure is logged and never reaches the caller.
+ */
+export const notifyRegistrantsOfRequiredDocuments = async (
+  competitionId: string,
+  result: AskRequiredDocumentsResult,
+  db: Database = getDb(),
+): Promise<void> => {
+  if (result.asked.length === 0 || result.dueAt === null) return;
+  const dueAtIso = result.dueAt.toISOString();
+  try {
+    const context = await loadCompetitionNoticeContext(competitionId, db);
+    if (!context) return;
+    for (const asked of result.asked) {
+      enqueueRegistrationDocumentsRequested({
+        registrationId: asked.registrationId,
+        userId: asked.userId,
+        competitionTitle: context.title,
+        institutionName: context.institutionName,
+        titles: asked.requests.map((request) => request.title),
+        dueAtIso,
+      }).catch((error: unknown) => {
+        logNoticeEnqueueFailure(
+          "registration.documents.requested.enqueue_failed",
+          asked.registrationId,
+          error,
+        );
+      });
+    }
+  } catch (error) {
+    logNoticeEnqueueFailure(
+      "registration.documents.requested.enqueue_failed",
+      competitionId,
+      error,
+    );
+  }
+};
+
+/**
+ * Sends each participant a notice per document the host added to the list after they registered.
+ * Call it after the list transaction commits. A failure is logged and never reaches the caller.
+ */
+export const notifyParticipantsOfAddedDocuments = async (
+  competitionId: string,
+  result: AskRequiredDocumentsResult,
+  now: Date,
+  db: Database = getDb(),
+): Promise<void> => {
+  if (result.asked.length === 0 || result.dueAt === null) return;
+  const dueAtIso = result.dueAt.toISOString();
+  try {
+    const context = await loadCompetitionNoticeContext(competitionId, db);
+    if (!context) return;
+    for (const asked of result.asked) {
+      for (const request of asked.requests) {
+        enqueueRegistrationDocumentRequested({
+          requestId: request.requestId,
+          userId: asked.userId,
+          competitionTitle: context.title,
+          institutionName: context.institutionName,
+          title: request.title,
+          instructions: request.instructions,
+          dueAtIso,
+          epoch: now.getTime(),
+        }).catch((error: unknown) => {
+          logNoticeEnqueueFailure(
+            "registration.document.requested.enqueue_failed",
+            request.requestId,
+            error,
+          );
+        });
+      }
+    }
+  } catch (error) {
+    logNoticeEnqueueFailure("registration.document.requested.enqueue_failed", competitionId, error);
+  }
+};
+
+/**
+ * Moves the open once_per_team requests of a team to the new captain's registration row, so the
+ * captain role and the documents the captain uploads for the team stay together. A request the
+ * host already decided and every each_member request stay where they are. A request whose title the
+ * new captain's row already holds open stays where it is, so the one-open-request-per-title index
+ * is never hit.
+ */
+export const moveTeamDocumentRequestsToCaptain = async (
+  tx: TransactionClient,
+  teamId: string,
+  newCaptainRegistrationId: string,
+): Promise<{ moved: number; skipped: number }> => {
+  const openStatuses: RegistrationDocumentRequestStatus[] = ["requested", "submitted"];
+
+  const movable = await tx
+    .select({ id: competitionDocumentRequests.id, title: competitionDocumentRequests.title })
+    .from(competitionDocumentRequests)
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
+    )
+    .innerJoin(
+      competitionRequiredDocuments,
+      eq(competitionRequiredDocuments.id, competitionDocumentRequests.requiredDocumentId),
+    )
+    .where(
+      and(
+        eq(competitionRegistrations.teamId, teamId),
+        ne(competitionDocumentRequests.registrationId, newCaptainRegistrationId),
+        eq(competitionRequiredDocuments.scope, "once_per_team"),
+        inArray(competitionDocumentRequests.status, openStatuses),
+      ),
+    )
+    .orderBy(asc(competitionDocumentRequests.createdAt));
+  if (movable.length === 0) return { moved: 0, skipped: 0 };
+
+  const heldByNewCaptain = await tx
+    .select({ title: competitionDocumentRequests.title })
+    .from(competitionDocumentRequests)
+    .where(
+      and(
+        eq(competitionDocumentRequests.registrationId, newCaptainRegistrationId),
+        inArray(competitionDocumentRequests.status, openStatuses),
+      ),
+    );
+  const takenTitles = new Set(heldByNewCaptain.map((request) => request.title));
+
+  const idsToMove: string[] = [];
+  for (const request of movable) {
+    if (takenTitles.has(request.title)) continue;
+    takenTitles.add(request.title);
+    idsToMove.push(request.id);
+  }
+
+  if (idsToMove.length > 0) {
+    await tx
+      .update(competitionDocumentRequests)
+      .set({ registrationId: newCaptainRegistrationId, updatedAt: new Date() })
+      .where(inArray(competitionDocumentRequests.id, idsToMove));
+  }
+  return { moved: idsToMove.length, skipped: movable.length - idsToMove.length };
+};
+
+/**
+ * A moved event start moves the due date of every open request that was due at the old start and
+ * came from the host's list. A request the host raised on its own keeps its own due date.
+ */
+export const moveListDocumentDueDatesToNewEventStart = async (
+  tx: TransactionClient,
+  competitionId: string,
+  previousEventStartAt: Date,
+  newEventStartAt: Date,
+): Promise<number> => {
+  const moved = await tx
+    .update(competitionDocumentRequests)
+    .set({ dueAt: newEventStartAt, updatedAt: new Date() })
+    .where(
+      and(
+        isNotNull(competitionDocumentRequests.requiredDocumentId),
+        eq(competitionDocumentRequests.dueAt, previousEventStartAt),
+        inArray(competitionDocumentRequests.status, ["requested", "submitted"]),
+        inArray(
+          competitionDocumentRequests.registrationId,
+          tx
+            .select({ id: competitionRegistrations.id })
+            .from(competitionRegistrations)
+            .where(eq(competitionRegistrations.competitionId, competitionId)),
+        ),
+      ),
+    )
+    .returning({ id: competitionDocumentRequests.id });
+  return moved.length;
+};
+
+export type UnmetDocumentMember = {
+  registrationId: string;
+  name: string;
+  documents: Array<{ title: string; status: RegistrationDocumentRequestStatus }>;
+};
+
+export type UnmetDocumentEntry = {
+  // A team is one entry holding its members. An individual is an entry of one member.
+  teamName: string | null;
+  members: UnmetDocumentMember[];
+};
+
+const UNMET_STATUSES: RegistrationDocumentRequestStatus[] = ["requested", "submitted", "rejected"];
+
+/**
+ * Every non-cancelled registration of the competition that holds a request the host has not
+ * accepted and not withdrawn, with each document title. Scoped to the institution's own
+ * competition, so another institution's competition id reads as an empty list.
+ */
+export const listUnmetDocumentRegistrations = async (
+  institutionId: string,
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<UnmetDocumentEntry[]> => {
+  const rows = await db
+    .select({
+      registrationId: competitionRegistrations.id,
+      teamId: competitionRegistrations.teamId,
+      teamName: teams.name,
+      displayName: userProfiles.displayName,
+      username: users.username,
+      title: competitionDocumentRequests.title,
+      status: competitionDocumentRequests.status,
+    })
+    .from(competitionDocumentRequests)
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
+    )
+    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
+    .innerJoin(users, eq(users.id, competitionRegistrations.studentId))
+    .leftJoin(userProfiles, eq(userProfiles.userId, competitionRegistrations.studentId))
+    .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
+    .where(
+      and(
+        eq(competitions.id, competitionId),
+        eq(competitions.institutionId, institutionId),
+        ne(competitionRegistrations.status, "cancelled"),
+        inArray(competitionDocumentRequests.status, UNMET_STATUSES),
+      ),
+    )
+    .orderBy(
+      asc(competitionRegistrations.registeredAt),
+      asc(competitionDocumentRequests.createdAt),
+    );
+
+  const entryByKey = new Map<string, UnmetDocumentEntry>();
+  const memberByRegistrationId = new Map<string, UnmetDocumentMember>();
+  for (const row of rows) {
+    const entryKey = row.teamId ?? row.registrationId;
+    const entry = entryByKey.get(entryKey) ?? { teamName: row.teamName, members: [] };
+    entryByKey.set(entryKey, entry);
+
+    let member = memberByRegistrationId.get(row.registrationId);
+    if (!member) {
+      member = {
+        registrationId: row.registrationId,
+        name: row.displayName ?? row.username,
+        documents: [],
+      };
+      memberByRegistrationId.set(row.registrationId, member);
+      entry.members.push(member);
+    }
+    member.documents.push({ title: row.title, status: row.status });
+  }
+  return [...entryByKey.values()];
 };
 
 // ---------------------------------------------------------------------------

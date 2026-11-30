@@ -241,6 +241,7 @@ describe("the rulings cover the derived population", () => {
       "competition_document_requests: instructions, review_note, title",
       "competition_prizes: description, rank_label, title",
       "competition_reports: guideline_item, handling_note, note",
+      "competition_required_documents: note, title",
       "competition_rounds: description, platform_label, title",
       "competitions: description, eligibility_note, frozen_reason, organizer_contact_value, slug, title",
       "finance_fee_accruals: reason",

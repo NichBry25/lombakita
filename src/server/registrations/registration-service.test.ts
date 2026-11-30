@@ -241,10 +241,11 @@ describe("createIndividualRegistration enforcement chain", () => {
     );
 
     expect(result).toEqual(inserted);
-    // No profile/age/eligibility SELECT was issued. Five reads: the three enforcement-chain ones,
-    // the cancelled-registration read under the lock, and the pricing read that decides whether
-    // this registration owes a payment.
-    expect(spies.selectCallTraces).toHaveLength(5);
+    // No profile/age/eligibility SELECT was issued. Six reads: the three enforcement-chain ones,
+    // the cancelled-registration read under the lock, the pricing read that decides whether this
+    // registration owes a payment, and the event start read that dates the documents the host's
+    // list asks for.
+    expect(spies.selectCallTraces).toHaveLength(6);
   });
 
   it("rejects with competition_not_found when competition does not exist", async () => {

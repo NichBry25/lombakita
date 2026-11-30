@@ -29,6 +29,8 @@ export type CandidateDocumentRequest = {
   displayStatus: RegistrationDocumentDisplayStatus;
   isOverdue: boolean;
   isLate: boolean;
+  // True once the event started after this request was asked: it takes no upload any more.
+  uploadsClosedAtStart: boolean;
   reviewNote: string | null;
   files: Array<{
     id: string;
@@ -40,7 +42,11 @@ export type CandidateDocumentRequest = {
 
 type SurfaceCopy = Partial<Record<string, string>>;
 
+const UPLOADS_CLOSED_AT_START_MESSAGE = "Unggahan dokumen ditutup saat acara dimulai.";
+
 const DOCUMENT_FILE_ERROR_COPY: SurfaceCopy = {
+  document_uploads_closed: UPLOADS_CLOSED_AT_START_MESSAGE,
+  document_registration_cancelled: "Pendaftaran ini sudah dibatalkan.",
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
   document_request_invalid_value: "Data berkas tidak lengkap. Pilih berkas lagi lalu unggah ulang.",
   document_request_file_type_not_allowed: "Format tidak didukung. Unggah PDF, JPG, PNG, atau WebP.",
@@ -152,8 +158,9 @@ function DocumentRequestCard({
   // Keyed by file id so the spinner stays on the control that was pressed rather than every row.
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
 
-  const uploadable = canUpload(request.status) && !uploadsPaused;
-  const removable = canRemoveFiles(request.status) && !uploadsPaused;
+  const closedAtStart = request.uploadsClosedAtStart && canUpload(request.status);
+  const uploadable = canUpload(request.status) && !uploadsPaused && !closedAtStart;
+  const removable = canRemoveFiles(request.status) && !uploadsPaused && !closedAtStart;
 
   const inputId = `document-request-${request.id}-file`;
   const headingId = `document-request-${request.id}-title`;
@@ -333,7 +340,9 @@ function DocumentRequestCard({
         </Feedback>
       ) : null}
 
-      {request.isOverdue && !uploadsPaused ? (
+      {closedAtStart ? <Feedback tone="info">{UPLOADS_CLOSED_AT_START_MESSAGE}</Feedback> : null}
+
+      {request.isOverdue && !uploadsPaused && !closedAtStart ? (
         <Feedback tone="warning">
           Batas waktu sudah lewat. Anda masih dapat mengunggah, tetapi penyelenggara sudah dapat
           mengambil keputusan.

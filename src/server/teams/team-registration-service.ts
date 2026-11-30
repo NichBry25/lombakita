@@ -39,6 +39,11 @@ import {
   createRegistrationPayment,
   loadRegistrationPricing,
 } from "@/server/registrations/registration-payment";
+import {
+  askRequiredDocumentsForRegistrations,
+  notifyRegistrantsOfRequiredDocuments,
+  type AskRequiredDocumentsResult,
+} from "@/server/registration-documents/registration-document-service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -405,9 +410,9 @@ export const submitTeamRegistration = async (
   // Atomic write: insert one registration per active member with type='team', flip the team
   // status to submitted. The team UPDATE WHERE clause re-checks status='forming' (TOCTOU
   // backstop) — zero rows changed means a concurrent disband/submit landed first.
-  let submitResult: TeamRegistrationResult;
+  let submitted: { result: TeamRegistrationResult; askedDocuments: AskRequiredDocumentsResult };
   try {
-    submitResult = await db.transaction(async (tx) => {
+    submitted = await db.transaction(async (tx) => {
       await acquireCompetitionParticipationLock(tx, competitionId);
       await assertCompetitionTakesNewParticipantsUnderLock(
         tx,
@@ -516,6 +521,13 @@ export const submitTeamRegistration = async (
         );
       }
 
+      const askedDocuments = await askRequiredDocumentsForRegistrations(
+        tx,
+        competitionId,
+        insertedRows.map((row) => ({ id: row.id, studentId: row.studentId, teamId })),
+        mutationAt,
+      );
+
       logger.info("team_registration.submitted", {
         teamId,
         competitionId,
@@ -523,9 +535,12 @@ export const submitTeamRegistration = async (
       });
 
       return {
-        teamId,
-        status: "submitted" as const,
-        registrations: insertedRows,
+        result: {
+          teamId,
+          status: "submitted" as const,
+          registrations: insertedRows,
+        },
+        askedDocuments,
       };
     });
   } catch (error) {
@@ -552,6 +567,9 @@ export const submitTeamRegistration = async (
     }
     throw error;
   }
+
+  const submitResult = submitted.result;
+  await notifyRegistrantsOfRequiredDocuments(competitionId, submitted.askedDocuments, db);
 
   for (const reg of submitResult.registrations) {
     enqueueRegistrationConfirmed({

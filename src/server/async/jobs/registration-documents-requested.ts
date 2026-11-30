@@ -1,0 +1,84 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/async/jobs/registration-documents-requested");
+
+import { eq } from "drizzle-orm";
+import type { Job } from "bullmq";
+import { getDb } from "@/server/db/client";
+import { users } from "@/server/db/schema";
+import { formatWib } from "@/lib/dates/date-format";
+import { logger } from "@/lib/logger";
+import {
+  ASYNC_JOB_NAMES,
+  type RegistrationDocumentsRequestedPayload,
+} from "@/server/async/contracts";
+import { sendRegistrationDocumentsRequestedEmail } from "@/server/notifications/notification-email";
+import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
+import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
+
+export type RegistrationDocumentsRequestedJob = Job<
+  RegistrationDocumentsRequestedPayload,
+  void,
+  typeof ASYNC_JOB_NAMES.registrationDocumentsRequested
+>;
+
+// Tells a new participant which documents the host's list asks of them. Like the single-request
+// worker it does not re-read any row: the payload carries what was asked, and only the recipient's
+// address is looked up.
+export const processRegistrationDocumentsRequestedJob = async (
+  job: RegistrationDocumentsRequestedJob,
+): Promise<void> => {
+  const { registrationId, userId, competitionTitle, institutionName, titles, dueAtIso } = job.data;
+
+  const db = getDb();
+
+  const [user] = await db
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!user) {
+    logger.warn("notification.failed", {
+      event: "registration.documents_requested",
+      reason: "user_not_found",
+      jobId: job.id,
+      userId,
+      registrationId,
+    });
+    return;
+  }
+
+  const dueLabel = formatWib(dueAtIso, "longDateTime");
+  const titleList = titles.map((title) => `"${title}"`).join(", ");
+
+  await writeInboxNotificationSafely(
+    db,
+    {
+      userId,
+      type: NOTIFICATION_TYPES.registrationDocumentsRequested,
+      title: `Dokumen diminta untuk ${competitionTitle}`,
+      body: `${institutionName} meminta dokumen berikut: ${titleList}. Batas unggah: ${dueLabel}.`,
+    },
+    { event: "registration.documents_requested", jobId: job.id ?? undefined },
+  );
+
+  try {
+    await sendRegistrationDocumentsRequestedEmail({
+      toEmail: user.email,
+      recipientId: userId,
+      competitionTitle,
+      institutionName,
+      titles,
+      dueAtIso,
+    });
+  } catch (error) {
+    logger.error("notification.failed", {
+      event: "registration.documents_requested",
+      jobId: job.id,
+      recipientId: userId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+};

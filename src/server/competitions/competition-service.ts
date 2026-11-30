@@ -49,6 +49,7 @@ import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/compet
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
+import { moveListDocumentDueDatesToNewEventStart } from "@/server/registration-documents/registration-document-service";
 import { markCompetitionRegistrationsPublicationClosed } from "@/server/registrations/registration-service";
 import {
   assertPublishTrustSatisfied,
@@ -165,9 +166,13 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
   institutionSlug: string,
   competitionSlug: string,
   db: Database = getDb(),
-): Promise<{ id: string; title: string }> => {
+): Promise<{ id: string; title: string; eventStartAt: Date | null }> => {
   const [row] = await db
-    .select({ id: competitions.id, title: competitions.title })
+    .select({
+      id: competitions.id,
+      title: competitions.title,
+      eventStartAt: competitions.eventStartAt,
+    })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(
@@ -579,6 +584,15 @@ const closeMovedByPatch = (
   return patch.registrationEndAt;
 };
 
+const eventStartMovedByPatch = (
+  patch: CompetitionPatchInput,
+  competition: CompetitionRow,
+): Date | null => {
+  if (!(patch.eventStartAt instanceof Date)) return null;
+  if (immutableCompetitionValuesEqual(patch.eventStartAt, competition.eventStartAt)) return null;
+  return patch.eventStartAt;
+};
+
 // The fields of the list whose patched value differs from the stored one. A field sent with its
 // stored value changes nothing, so a form that resends it is not refused.
 const fieldsChangedByPatch = (
@@ -678,6 +692,7 @@ const updatePublishedCompetition = async (
   validateChangedRegistrationEnd(patch.registrationEndAt, competition.registrationEndAt);
   const pricing = await loadCompetitionPricing(competition.id, db);
   const movedClose = closeMovedByPatch(patch, competition);
+  const movedEventStart = eventStartMovedByPatch(patch, competition);
   const merged = mergeForClassification(competition, patch, pricing);
   const teamSizes = resolvePatchedTeamSizes(patch, competition);
   if (teamSizes !== null) {
@@ -778,13 +793,15 @@ const updatePublishedCompetition = async (
   try {
     // The lock orders the move with an invite, an accept and a team registering, which read the
     // close under the same lock, so no open invite keeps the old close. A write that matched no row
-    // moved no close, so it moves no invite.
+    // moved no close, so it moves no invite. The lock also orders a moved event start with the
+    // registrations that ask for the list documents due at that start.
     const [persisted] =
-      movedClose === null
+      movedClose === null && movedEventStart === null
         ? await writePublishedCompetitionUpdates(db, competition.id, competition.updatedAt, updates)
         : await db.transaction(async (tx) => {
             await acquireCompetitionParticipationLock(tx, competition.id);
-            await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);
+            if (movedClose !== null)
+              await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);
             const rows = await writePublishedCompetitionUpdates(
               tx,
               competition.id,
@@ -792,7 +809,17 @@ const updatePublishedCompetition = async (
               updates,
             );
             if (rows.length === 0) return rows;
-            await moveOpenTeamInvitationsToClose(tx, competition.id, movedClose, now);
+            if (movedClose !== null) {
+              await moveOpenTeamInvitationsToClose(tx, competition.id, movedClose, now);
+            }
+            if (movedEventStart !== null && competition.eventStartAt !== null) {
+              await moveListDocumentDueDatesToNewEventStart(
+                tx,
+                competition.id,
+                competition.eventStartAt,
+                movedEventStart,
+              );
+            }
             return rows;
           });
     if (!persisted) {
