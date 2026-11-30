@@ -81,7 +81,6 @@ export type InstitutionSubmissionView = {
   fileSizeBytes: number | null;
   fileMimeType: string | null;
   version: number;
-  finalized: boolean;
   submittedAt: string;
   // False when the file must be downloaded rather than opened in a tab, so the UI can offer only
   // the control that will actually work.
@@ -94,7 +93,6 @@ type SubmissionRow = {
   fileSizeBytes: number | null;
   fileMimeType: string | null;
   version: number;
-  finalizedAt: Date | null;
   submittedAt: Date;
   participantDisplayName: string | null;
   participantUsername: string | null;
@@ -117,7 +115,6 @@ const loadOwnedSubmission = async (
       fileSizeBytes: competitionSubmissions.fileSizeBytes,
       fileMimeType: competitionSubmissions.fileMimeType,
       version: competitionSubmissions.version,
-      finalizedAt: competitionSubmissions.finalizedAt,
       submittedAt: competitionSubmissions.submittedAt,
       participantDisplayName: userProfiles.displayName,
       participantUsername: users.username,
@@ -173,7 +170,6 @@ export const getSubmissionForInstitution = async (
     fileSizeBytes: row.fileSizeBytes,
     fileMimeType: row.fileMimeType,
     version: row.version,
-    finalized: row.finalizedAt != null,
     submittedAt: row.submittedAt.toISOString(),
     canRenderInline: inlineContentType(row.fileMimeType) !== null,
   };

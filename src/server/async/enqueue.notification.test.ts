@@ -12,7 +12,7 @@ vi.mock("@/server/async/queue", () => ({ getAsyncQueue }));
 import {
   enqueueRegistrationConfirmed,
   enqueueRegistrationCancelled,
-  enqueueSubmissionFinalized,
+  enqueueSubmissionReceived,
   enqueueResultPublished,
   enqueuePaymentProofSubmitted,
   enqueuePaymentOutcome,
@@ -160,26 +160,36 @@ describe("enqueueResultPublished", () => {
   });
 });
 
-describe("enqueueSubmissionFinalized", () => {
+describe("enqueueSubmissionReceived", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("uses notifications queue and registrationId as idempotency key", async () => {
+  it("uses the notifications queue and a submission, version and recipient scoped job id", async () => {
     const queue = makeQueue();
     getAsyncQueue.mockReturnValue(queue);
 
-    const result = await enqueueSubmissionFinalized({
+    const result = await enqueueSubmissionReceived({
       submissionId: "sub_1",
       registrationId: "reg_1",
-      studentId: "user_3",
       competitionId: "comp_3",
+      uploaderUserId: "user_3",
+      recipientUserId: "user_4",
+      version: 2,
+      fileName: "karya.pdf",
     });
 
     expect(getAsyncQueue).toHaveBeenCalledWith(ASYNC_QUEUE_NAMES.notifications);
-    expect(queue.getJob).toHaveBeenCalledWith("submission.finalized__reg_1");
+    expect(queue.getJob).toHaveBeenCalledWith("submission.received__sub_1__2__user_4");
     expect(queue.add).toHaveBeenCalledWith(
-      ASYNC_JOB_NAMES.submissionFinalized,
-      expect.objectContaining({ submissionId: "sub_1", registrationId: "reg_1" }),
-      { jobId: "submission.finalized__reg_1" },
+      ASYNC_JOB_NAMES.submissionReceived,
+      expect.objectContaining({
+        submissionId: "sub_1",
+        registrationId: "reg_1",
+        uploaderUserId: "user_3",
+        recipientUserId: "user_4",
+        version: 2,
+        fileName: "karya.pdf",
+      }),
+      { jobId: "submission.received__sub_1__2__user_4" },
     );
     expect(result.queueName).toBe(ASYNC_QUEUE_NAMES.notifications);
   });
@@ -329,7 +339,7 @@ describe("the manual lane's idempotency identities", () => {
     institutionSlug: "seed-academy",
     competitionSlug: "seed-coding-league",
     institutionId: "inst_1",
-    payerDisplayName: "Sari Melati",
+    senderDisplayName: "Sari Melati",
     grossAmount: 150_000,
     currency: "IDR",
   });

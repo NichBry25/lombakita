@@ -141,10 +141,14 @@ describe("POST /api/v1/institutions/[institutionSlug]/competitions/[competitionI
         422,
         "Cannot publish: 2 validation issue(s) — see details.failures",
         {
-          fields: ["mode", "category"],
+          fields: ["mode", "topics"],
           failures: [
             { field: "mode", code: "missing", message: "mode is required to publish" },
-            { field: "category", code: "missing", message: "category is required to publish" },
+            {
+              field: "topics",
+              code: "missing",
+              message: "at least one topic is required to publish",
+            },
           ],
         },
       ),
@@ -155,7 +159,7 @@ describe("POST /api/v1/institutions/[institutionSlug]/competitions/[competitionI
     };
     expect(response.status).toBe(422);
     expect(body.error.code).toBe("competition_publish_validation_failed");
-    expect(body.error.details?.failures?.map((f) => f.field)).toEqual(["mode", "category"]);
+    expect(body.error.details?.failures?.map((f) => f.field)).toEqual(["mode", "topics"]);
   });
 
   it("returns 422 when institution is not verified", async () => {

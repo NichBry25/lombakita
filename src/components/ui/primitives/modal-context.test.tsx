@@ -1,6 +1,7 @@
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, act, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ModalProvider, useModal, useModalState } from "./modal-context";
+import { ModalProvider, useModal, useModalMainActionLabel, useModalState } from "./modal-context";
+import { UIPrimitivesProvider } from "./index";
 import type { ReactNode } from "react";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -170,5 +171,48 @@ describe("useModalState — runTask", () => {
 
     expect(task).toHaveBeenCalledOnce();
     expect(result.current.state.isPending).toBe(true);
+  });
+});
+
+describe("useModalMainActionLabel", () => {
+  it("setMainActionLabel renames the main action of the open pop-up and keeps its failure line", async () => {
+    const { result } = renderHook(
+      () => ({
+        modal: useModal(),
+        state: useModalState(),
+        setMainActionLabel: useModalMainActionLabel(),
+      }),
+      { wrapper: UIPrimitivesProvider },
+    );
+
+    act(() => {
+      result.current.modal.openModal({
+        title: "Hapus",
+        body: "Isi",
+        actions: [{ label: "Batal" }, { label: "Hapus peserta", variant: "primary" }],
+      });
+    });
+    await act(async () => {
+      await result.current.state.runTask(async () => ({ ok: false, message: "Gagal menghapus." }));
+    });
+    act(() => {
+      result.current.setMainActionLabel("Hapus seluruh tim");
+    });
+
+    expect(screen.getByRole("button", { name: "Hapus seluruh tim" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Hapus peserta" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Batal" })).toBeTruthy();
+    expect(result.current.state.failureMessage).toBe("Gagal menghapus.");
+  });
+
+  it("does nothing with no pop-up open", () => {
+    const { result } = renderHook(
+      () => ({ setLabel: useModalMainActionLabel(), state: useModalState() }),
+      { wrapper },
+    );
+
+    act(() => result.current.setLabel("Hapus seluruh tim"));
+
+    expect(result.current.state.mainActionLabel).toBeNull();
   });
 });

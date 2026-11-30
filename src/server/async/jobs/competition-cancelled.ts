@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { competitions, competitionRegistrations, institutions, users } from "@/server/db/schema";
-import { loadCompetitionPayerUserIds } from "@/server/finance/paid-registration";
+import { loadCompetitionPaymentGroupUserIds } from "@/server/finance/paid-registration";
 import { logger } from "@/lib/logger";
 import {
   FRAUD_CANCELLATION_MONEY_NOTICE,
@@ -133,13 +133,12 @@ export const processCompetitionCancelledJob = async (
     return;
   }
 
-  // WHO ACTUALLY SENT MONEY, so the refund sentence reaches them and nobody else.
+  // WHOSE MONEY MAY BE WITH THE ORGANISER, so the refund sentence reaches them and nobody else.
   //
-  // Scoped to the PAYER rather than to everyone on a paid competition: a team pays once through its
-  // captain, and telling three teammates to chase a refund for a transfer they never made sends
-  // them after money that was never theirs. Free registrants get no refund sentence at all, because
-  // for them it would be an invented debt.
-  const payerIds = await loadCompetitionPayerUserIds(competitionId, db);
+  // A team's one payment belongs to the whole team and any member may have sent the transfer, so the
+  // sentence goes to the payment's whole group. Free registrants get no refund sentence at all,
+  // because for them it would be an invented debt.
+  const payerIds = await loadCompetitionPaymentGroupUserIds(competitionId, db);
 
   for (const recipient of recipients) {
     const isPayer = payerIds.has(recipient.userId);

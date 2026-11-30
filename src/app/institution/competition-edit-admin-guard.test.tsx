@@ -41,8 +41,8 @@ vi.mock("@/components/institution/competition-prizes-editor", () => ({
 vi.mock("@/components/institution/competition-rounds-editor", () => ({
   CompetitionRoundsEditor: () => null,
 }));
-vi.mock("@/components/institution/competition-tags-editor", () => ({
-  CompetitionTagsEditor: () => null,
+vi.mock("@/components/institution/competition-topics-editor", () => ({
+  CompetitionTopicsEditor: () => null,
 }));
 vi.mock("@/components/institution/competition-eligibility-editor", () => ({
   CompetitionEligibilityEditor: () => null,
@@ -117,7 +117,7 @@ describe("competition edit page institution-admin guard", () => {
 
     const page = await renderEditPage();
 
-    expect(page.props.children[4].props).toMatchObject({ viewerIsOwner: false });
+    expect(page.props.children[5].props).toMatchObject({ viewerIsOwner: false });
     expect(page.props.stepChildren[4].props.children[1].props).toMatchObject({
       viewerIsOwner: false,
     });
@@ -129,7 +129,7 @@ describe("competition edit page institution-admin guard", () => {
 
     const page = await renderEditPage();
 
-    expect(page.props.children[4].props).toMatchObject({ viewerIsOwner: true });
+    expect(page.props.children[5].props).toMatchObject({ viewerIsOwner: true });
     expect(page.props.stepChildren[4].props.children[1].props).toMatchObject({
       viewerIsOwner: true,
     });

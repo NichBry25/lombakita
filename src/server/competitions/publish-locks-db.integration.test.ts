@@ -43,6 +43,7 @@ const inRollback = async (body: (tx: Tx) => Promise<void>): Promise<void> => {
 
 const enqueueSpies = vi.hoisted(() => ({
   enqueueCompetitionEdited: vi.fn(),
+  enqueueCompetitionEventStartMoved: vi.fn(),
   enqueueCompetitionCancelled: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(),
   enqueueRegistrationConfirmed: vi.fn(),
@@ -158,7 +159,6 @@ const seedCompetition = async (
       slug: `publock-comp-${id}`,
       title: `Kompetisi kunci ${id}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       minTeamSize: 3,
       maxTeamSize: 4,
@@ -166,7 +166,6 @@ const seedCompetition = async (
       ...(input.status === "published" ? { publishedAt: new Date(now) } : {}),
       registrationStartAt: new Date(now - 7 * DAY_MS),
       registrationEndAt: new Date(now + 14 * DAY_MS),
-      participantConfirmationAt: new Date(now + 20 * DAY_MS),
       eventStartAt: new Date(now + 30 * DAY_MS),
       eventEndAt: new Date(now + 31 * DAY_MS),
       resultAnnouncementAt: new Date(now + 40 * DAY_MS),
@@ -222,6 +221,15 @@ const readStored = async (tx: Tx, competitionId: string) => {
   };
 };
 
+// Planted directly: the staff freeze lift is what sets it in production, and it is the only state in
+// which a published competition may move its registration close.
+const markWaitingForDateCheck = async (tx: Tx, competitionId: string): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({ dateCheckRequiredAt: new Date() })
+    .where(eq(competitions.id, competitionId));
+};
+
 const startEventYesterday = async (tx: Tx, competitionId: string): Promise<number> => {
   const now = Date.now();
   await tx
@@ -229,7 +237,6 @@ const startEventYesterday = async (tx: Tx, competitionId: string): Promise<numbe
     .set({
       registrationStartAt: new Date(now - 40 * DAY_MS),
       registrationEndAt: new Date(now - 30 * DAY_MS),
-      participantConfirmationAt: new Date(now - 25 * DAY_MS),
       eventStartAt: new Date(now - DAY_MS),
       eventEndAt: new Date(now + 2 * DAY_MS),
       resultAnnouncementAt: new Date(now + 10 * DAY_MS),
@@ -274,6 +281,28 @@ const seedTransferAwaitingReview = async (
     tx as never,
   );
   return { proofId: proof.id, registrationId: registration.id };
+};
+
+const seedIndividualRegistration = async (tx: Tx, seed: Seed): Promise<string> => {
+  await tx
+    .update(competitions)
+    .set({ mode: "both", minTeamSize: 1 })
+    .where(eq(competitions.id, seed.competitionId));
+  const id = uniqueSuffix();
+  const [candidate] = await tx
+    .insert(users)
+    .values({
+      email: `publock_registrant_${id}@example.test`,
+      username: `publock_registrant_${id}`,
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: users.id });
+  const registration = await createIndividualRegistration(
+    candidate!.id,
+    seed.competitionId,
+    tx as never,
+  );
+  return registration.id;
 };
 
 type StoredCompetition = Awaited<ReturnType<typeof readStored>>;
@@ -347,6 +376,12 @@ const REFUSED_EDITS: Array<{
     fields: ["registrationEndAt"],
   },
   {
+    name: "a later registration close",
+    payload: (seed) => ({ registrationEndAt: isoShiftedBy(seed.registrationEndAt, 4 * DAY_MS) }),
+    code: "competition_post_publish_blocked",
+    fields: ["registrationEndAt"],
+  },
+  {
     name: "an earlier event start",
     payload: (seed) => ({ eventStartAt: isoShiftedBy(seed.eventStartAt, -5 * DAY_MS) }),
     code: "competition_post_publish_blocked",
@@ -395,18 +430,6 @@ const ANNOUNCED_EDITS: Array<{
     payload: () => ({ maxTeamSize: 6 }),
     field: "maxTeamSize",
     stored: () => ({ maxTeamSize: 6 }),
-  },
-  {
-    name: "a later registration close",
-    payload: (seed) => ({ registrationEndAt: isoShiftedBy(seed.registrationEndAt, 4 * DAY_MS) }),
-    field: "registrationEndAt",
-    stored: (seed) => ({ registrationEndAt: seed.registrationEndAt.getTime() + 4 * DAY_MS }),
-  },
-  {
-    name: "a later event start",
-    payload: (seed) => ({ eventStartAt: isoShiftedBy(seed.eventStartAt, 12 * HOUR_MS) }),
-    field: "eventStartAt",
-    stored: (seed) => ({ eventStartAt: seed.eventStartAt.getTime() + 12 * HOUR_MS }),
   },
   {
     name: "an earlier event end before the event starts",
@@ -462,6 +485,51 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
         stored: { ...before, ...stored(seed) },
         announced: [[field]],
       });
+    });
+  });
+
+  it("a later event start tells every registrant the new date once", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedCompetition(tx, { status: "published", paid: false });
+      await seedIndividualRegistration(tx, seed);
+      await tx
+        .update(competitions)
+        .set({ eventEndAt: new Date(seed.eventStartAt.getTime() + 3 * DAY_MS) })
+        .where(eq(competitions.id, seed.competitionId));
+      const before = await readStored(tx, seed.competitionId);
+      const newStart = new Date(seed.eventStartAt.getTime() + DAY_MS);
+
+      await editVia(tx, seed, { eventStartAt: newStart.toISOString() });
+
+      expect({
+        stored: await readStored(tx, seed.competitionId),
+        startMovedCalls: enqueueSpies.enqueueCompetitionEventStartMoved.mock.calls,
+        announced: announcedFields(),
+      }).toEqual({
+        stored: { ...before, eventStartAt: newStart.getTime() },
+        startMovedCalls: [
+          [{ competitionId: seed.competitionId, newEventStartAtIso: newStart.toISOString() }],
+        ],
+        announced: [],
+      });
+    });
+  });
+
+  it("a later event start with a new description announces the description in the edit notice", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedCompetition(tx, { status: "published", paid: false });
+      await seedIndividualRegistration(tx, seed);
+      const newStart = new Date(seed.eventStartAt.getTime() + 12 * HOUR_MS);
+
+      await editVia(tx, seed, {
+        eventStartAt: newStart.toISOString(),
+        description: "Deskripsi baru untuk peserta.",
+      });
+
+      expect({
+        startMovedCalls: enqueueSpies.enqueueCompetitionEventStartMoved.mock.calls.length,
+        announced: announcedFields(),
+      }).toEqual({ startMovedCalls: 1, announced: [["description"]] });
     });
   });
 
@@ -570,6 +638,7 @@ describe.skipIf(skipWithoutDatabase)(
       await inRollback(async (tx) => {
         const seed = await seedCompetition(tx, { status: "published", paid: true });
         await seedTransferAwaitingReview(tx, seed);
+        await markWaitingForDateCheck(tx, seed.competitionId);
         const before = await readStored(tx, seed.competitionId);
 
         const refusal = await refusalOf(
@@ -601,6 +670,7 @@ describe.skipIf(skipWithoutDatabase)(
         const seed = await seedCompetition(tx, { status: "published", paid: true });
         const { proofId } = await seedTransferAwaitingReview(tx, seed);
         await verifyManualPaymentProof(seed.institutionId, seed.ownerId, proofId, tx as never);
+        await markWaitingForDateCheck(tx, seed.competitionId);
         const before = await readStored(tx, seed.competitionId);
 
         await editVia(tx, seed, {
@@ -621,6 +691,7 @@ describe.skipIf(skipWithoutDatabase)(
       await inRollback(async (tx) => {
         const seed = await seedCompetition(tx, { status: "published", paid: true });
         const { registrationId } = await seedTransferAwaitingReview(tx, seed);
+        await markWaitingForDateCheck(tx, seed.competitionId);
         await tx
           .update(financePayments)
           .set({ grossAmount: 0, institutionNetAmount: 0 })
@@ -648,6 +719,7 @@ describe.skipIf(skipWithoutDatabase)(
     it("extends the close when a transfer awaits review on another competition, and announces it", async () => {
       await inRollback(async (tx) => {
         const seed = await seedCompetition(tx, { status: "published", paid: true });
+        await markWaitingForDateCheck(tx, seed.competitionId);
         const other = await seedCompetition(tx, { status: "published", paid: true });
         await seedTransferAwaitingReview(tx, other);
         const before = await readStored(tx, seed.competitionId);

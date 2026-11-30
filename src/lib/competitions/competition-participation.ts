@@ -14,7 +14,7 @@ export type CompetitionParticipationState =
 
 export type CompetitionParticipationInput = {
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: Date | string | null;
+  registrationEndAt: Date | string | null;
   participationConfirmedAt: Date | string | null;
   eventStartAt: Date | string | null;
   cancelledAt: Date | string | null;
@@ -28,14 +28,11 @@ const toTime = (value: Date | string | null): number | null => {
 };
 
 export const hasMinimumParticipationRule = (
-  input: Pick<
-    CompetitionParticipationInput,
-    "minimumParticipantEntries" | "participantConfirmationAt"
-  >,
+  input: Pick<CompetitionParticipationInput, "minimumParticipantEntries" | "registrationEndAt">,
 ): boolean =>
   input.minimumParticipantEntries !== null &&
   input.minimumParticipantEntries >= 1 &&
-  toTime(input.participantConfirmationAt) !== null;
+  toTime(input.registrationEndAt) !== null;
 
 export const deriveCompetitionParticipationState = (
   input: CompetitionParticipationInput,
@@ -45,9 +42,9 @@ export const deriveCompetitionParticipationState = (
   if (!hasMinimumParticipationRule(input)) return "not_configured";
   if (toTime(input.participationConfirmedAt) !== null) return "confirmed";
 
-  const confirmationTime = toTime(input.participantConfirmationAt)!;
+  const registrationEndTime = toTime(input.registrationEndAt)!;
   const currentTime = now.getTime();
-  if (currentTime < confirmationTime) return "collecting_entries";
+  if (currentTime < registrationEndTime) return "collecting_entries";
 
   if (input.participantEntryCount >= input.minimumParticipantEntries!) return "confirmed";
 
@@ -67,12 +64,12 @@ export const canConfirmCompetitionWillProceed = (
   now: Date = new Date(),
 ): boolean => deriveCompetitionParticipationState(input, now) === "decision_due";
 
-export const isParticipantCancellationClosedByConfirmation = (
-  participantConfirmationAt: Date | string | null,
+export const isParticipantCancellationClosedByRegistrationClose = (
+  registrationEndAt: Date | string | null,
   now: Date = new Date(),
 ): boolean => {
-  const confirmationTime = toTime(participantConfirmationAt);
-  return confirmationTime !== null && now.getTime() >= confirmationTime;
+  const registrationEndTime = toTime(registrationEndAt);
+  return registrationEndTime !== null && now.getTime() >= registrationEndTime;
 };
 
 const PARTICIPATION_STATE_LABELS: Record<CompetitionParticipationState, string> = {

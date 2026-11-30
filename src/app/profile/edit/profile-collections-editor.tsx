@@ -18,7 +18,7 @@ import {
   type SocialPlatform,
 } from "@/server/user-profile/profile-collections-core";
 
-const PLATFORM_LABELS: Record<SocialPlatform, string> = {
+export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
   linkedin: "LinkedIn",
   github: "GitHub",
   instagram: "Instagram",

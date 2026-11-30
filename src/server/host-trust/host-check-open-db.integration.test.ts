@@ -225,7 +225,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY),
     registrationEndAt: new Date(now + 14 * DAY),
-    participantConfirmationAt: new Date(now + 20 * DAY),
     eventStartAt: new Date(now + 30 * DAY),
     eventEndAt: new Date(now + 31 * DAY),
     resultAnnouncementAt: new Date(now + 40 * DAY),
@@ -245,7 +244,7 @@ const createPublishableDraft = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
     },
@@ -275,6 +274,7 @@ const createIncompleteDraft = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
+      topics: ["hackathon"],
     },
     tx,
   );
@@ -459,7 +459,7 @@ const createDraftMissing = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
     },
@@ -1352,7 +1352,7 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
           title: FIRST_TITLE,
           description: "Deskripsi kompetisi untuk pengujian.",
           slug: null,
-          category: "hackathon",
+          topics: ["hackathon"],
           mode: "team",
           minTeamSize: 2,
           maxTeamSize: 4,
@@ -1556,7 +1556,6 @@ const seedRaceDraft = async (): Promise<{ hostId: string; competitionId: string 
       slug: "race-draft",
       title: "Lomba Esai Nasional",
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "individual",
       location: "online",
       audience: ["umum"],
@@ -1566,6 +1565,9 @@ const seedRaceDraft = async (): Promise<{ hostId: string; competitionId: string 
       ...validTimeline(),
     })
     .returning({ id: schema.competitions.id });
+  await raceDb
+    .insert(schema.competitionTopics)
+    .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
   return { hostId: host!.id, competitionId: competition!.id };
 };
 

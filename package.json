@@ -76,6 +76,7 @@
     "@sentry/node": "^10.56.0",
     "bullmq": "^5.73.5",
     "drizzle-orm": "^0.44.6",
+    "fflate": "0.8.3",
     "ioredis": "^5.8.1",
     "meilisearch": "^0.54.0",
     "next": "16.2.2",
@@ -85,7 +86,8 @@
     "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "resend": "^6.12.2"
+    "resend": "^6.12.2",
+    "unpdf": "1.8.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

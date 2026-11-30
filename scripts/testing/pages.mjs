@@ -10,8 +10,8 @@ export const PAGES = [
   {
     id: "03-competitions-filtered",
     as: null,
-    path: "/competitions?category=hackathon&sort=deadline_asc",
-    label: "Listing with category filter + sort",
+    path: "/competitions?topic=hackathon&sort=deadline_asc",
+    label: "Listing with topic filter + sort",
   },
   {
     id: "04-competitions-all-status",
@@ -29,7 +29,7 @@ export const PAGES = [
     id: "06-detail-open",
     as: null,
     path: "/competitions/seed-academy/seed-open",
-    label: "Detail — registration open (prizes, rounds, tags)",
+    label: "Detail — registration open (prizes, rounds, topics)",
   },
   {
     id: "07-detail-upcoming",
@@ -195,10 +195,10 @@ export const PAGES = [
     label: "Registration detail — open document request",
   },
   {
-    id: "33-registration-detail-finalized",
+    id: "33-registration-detail-entry",
     as: "candA",
     path: "/candidate-dashboard/registrations/seed-reg-a-done",
-    label: "Registration detail — finalized submission",
+    label: "Registration detail — uploaded entry",
   },
   // The manual payment lane in each of the three states a candidate can be in. Three pages rather
   // than one because the panel renders differently in each and a single sample would audit only the
@@ -448,7 +448,7 @@ export const PAGES = [
     id: "57i-competition-edit-published-schedule",
     as: "recElev",
     path: "/institution/seed-academy/competitions/seed-open/edit?langkah=3",
-    label: "Competition editor (published, section Jadwal, confirmation locked)",
+    label: "Competition editor (published, section Jadwal, registration close locked)",
   },
   {
     id: "58-participants",
@@ -671,6 +671,12 @@ export const PAGES = [
     as: "ops",
     path: "/admin/host-checks?tab=laporan",
     label: "Staff queue, Laporan tab: an open report, an overdue freeze and a fraud cascade",
+  },
+  {
+    id: "86c-admin-host-checks-penghapusan",
+    as: "ops",
+    path: "/admin/host-checks?tab=penghapusan",
+    label: "Staff queue, Penghapusan tab: the log of host removals of participants",
   },
   {
     id: "86b-admin-fee-rules",

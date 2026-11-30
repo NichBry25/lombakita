@@ -12,13 +12,15 @@
 export const NOTIFICATION_TYPES = {
   registrationConfirmed: "registration_confirmed",
   registrationCancelled: "registration_cancelled",
-  submissionFinalized: "submission_finalized",
+  submissionReceived: "submission_received",
   resultPublished: "result_published",
   competitionEdited: "competition_edited",
+  competitionEventStartMoved: "competition_event_start_moved",
   competitionCancelled: "competition_cancelled",
   recruiterVerificationRejected: "recruiter_verification_rejected",
   recruiterVerificationApproved: "recruiter_verification_approved",
   registrationDocumentRequested: "registration_document_requested",
+  registrationDocumentsRequested: "registration_documents_requested",
   registrationDocumentReviewed: "registration_document_reviewed",
   paymentProofSubmitted: "payment_proof_submitted",
   paymentOutcome: "payment_outcome",
@@ -27,6 +29,11 @@ export const NOTIFICATION_TYPES = {
   hostTrustRemoved: "host_trust_removed",
   institutionTickNotice: "institution_tick_notice",
   competitionFreezeNotice: "competition_freeze_notice",
+  participantRemoved: "participant_removed",
+  participantRemovalUndone: "participant_removal_undone",
+  teamCaptainChanged: "team_captain_changed",
+  teamCaptainOfferReceived: "team_captain_offer_received",
+  teamCaptainOfferAnswered: "team_captain_offer_answered",
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];

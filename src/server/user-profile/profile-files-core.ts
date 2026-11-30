@@ -7,6 +7,11 @@ import { IMAGE_UPLOAD_MIME_TYPES } from "@/lib/media/image-frames";
 
 export type ProfileFileKind = "avatar" | "banner" | "resume" | "certification";
 
+export const RESUME_PDF_MIME_TYPE = "application/pdf";
+export const RESUME_DOCX_MIME_TYPE =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const LEGACY_WORD_MIME_TYPE = "application/msword";
+
 // Per-kind rules. `prefix` is the R2 key namespace; the full key is server-chosen so a client can
 // never forge a key scoped to another user (or another certification).
 export const PROFILE_FILE_RULES: Record<
@@ -26,7 +31,7 @@ export const PROFILE_FILE_RULES: Record<
   resume: {
     prefix: "resumes",
     maxBytes: 10 * 1024 * 1024,
-    mimeTypes: ["application/pdf"],
+    mimeTypes: [RESUME_PDF_MIME_TYPE, RESUME_DOCX_MIME_TYPE],
   },
   certification: {
     prefix: "profile-certifications",
@@ -59,7 +64,13 @@ export type ProfileFileErrorCode =
   | "profile_file_too_large"
   | "profile_file_invalid_key"
   | "profile_file_not_found"
-  | "profile_file_unavailable";
+  | "profile_file_unavailable"
+  | "profile_resume_doc_unsupported"
+  | "profile_resume_signature_mismatch"
+  | "profile_resume_not_found";
+
+export const RESUME_DOC_UNSUPPORTED_MESSAGE = "Simpan ulang sebagai .docx atau PDF.";
+export const RESUME_SIGNATURE_MISMATCH_MESSAGE = "Berkas CV tidak sesuai dengan jenisnya.";
 
 export class ProfileFileError extends Error {
   constructor(
@@ -71,9 +82,16 @@ export class ProfileFileError extends Error {
 }
 
 export const profileFileErrorStatus = (code: ProfileFileErrorCode): number => {
-  if (code === "profile_file_not_found") return 404;
+  if (code === "profile_file_not_found" || code === "profile_resume_not_found") return 404;
   if (code === "profile_file_unavailable") return 503;
-  if (code === "profile_file_type_not_allowed" || code === "profile_file_too_large") return 422;
+  if (
+    code === "profile_file_type_not_allowed" ||
+    code === "profile_file_too_large" ||
+    code === "profile_resume_doc_unsupported" ||
+    code === "profile_resume_signature_mismatch"
+  ) {
+    return 422;
+  }
   return 400;
 };
 
@@ -93,6 +111,20 @@ const parseFileName = (value: unknown): string => {
     throw new ProfileFileError("profile_file_invalid_payload", "fileName is too long");
   }
   return trimmed;
+};
+
+// A legacy Word file is named .doc or typed application/msword; a .docx is neither.
+export const isLegacyWordDocument = (fileName: string, mimeType: string): boolean =>
+  mimeType === LEGACY_WORD_MIME_TYPE || fileName.trim().toLowerCase().endsWith(".doc");
+
+const assertNotLegacyWordResume = (
+  kind: ProfileFileKind,
+  fileName: string,
+  mimeType: string,
+): void => {
+  if (kind === "resume" && isLegacyWordDocument(fileName, mimeType)) {
+    throw new ProfileFileError("profile_resume_doc_unsupported", RESUME_DOC_UNSUPPORTED_MESSAGE);
+  }
 };
 
 const assertMimeAllowed = (kind: ProfileFileKind, mimeType: string): void => {
@@ -117,6 +149,7 @@ export const parseUploadRequest = (
   if (typeof payload.mimeType !== "string") {
     throw new ProfileFileError("profile_file_invalid_payload", "mimeType is required");
   }
+  assertNotLegacyWordResume(kind, fileName, payload.mimeType);
   assertMimeAllowed(kind, payload.mimeType);
   return { fileName, mimeType: payload.mimeType };
 };
@@ -135,6 +168,7 @@ export const parseFileMetadata = (kind: ProfileFileKind, payload: unknown): Prof
   if (typeof payload.mimeType !== "string") {
     throw new ProfileFileError("profile_file_invalid_payload", "mimeType is required");
   }
+  assertNotLegacyWordResume(kind, fileName, payload.mimeType);
   assertMimeAllowed(kind, payload.mimeType);
   if (
     typeof payload.sizeBytes !== "number" ||

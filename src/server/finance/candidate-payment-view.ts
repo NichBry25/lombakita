@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/finance/candidate-payment-view");
 
-import { and, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   type CompetitionRegistrationStatus,
@@ -12,8 +12,11 @@ import {
   financePaymentEvents,
   financePaymentInstructionSnapshots,
   financePayments,
+  userProfiles,
+  users,
 } from "@/server/db/schema";
 import { foldPaymentEvents, type PaymentDerivedStatus } from "@/lib/finance/payment-state";
+import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { isExpirySuspendedByPendingProof } from "@/server/finance/payment-expiry-service";
 import { signQrisImageLink } from "@/server/finance/candidate-payment-qris";
@@ -25,21 +28,22 @@ import { signQrisImageLink } from "@/server/finance/candidate-payment-qris";
 // page would let three of them succeed and one fail, and a payment page missing its account number
 // is worse than a payment page that failed.
 //
-// EVERY MEMBER OF A TEAM SEES THIS. A team pays once, anchored on the captain's row (DEC-0168), so
-// a member who asks about their own registration and is told "no payment" would conclude their team
-// owes nothing. The group is resolved first and the view is returned to anyone in it.
+// EVERY MEMBER OF A TEAM SEES THIS. A team pays once, anchored on one member's row, so a member who
+// asks about their own registration and is told "no payment" would conclude their team owes
+// nothing. The group is resolved first and the view is returned to anyone in it.
 //
-// ONLY THE PAYER CAN ACT ON IT. `canSubmitProof` is computed here rather than at the page so the
-// affordance can be WITHHELD rather than rendered and refused, the same posture DEC-0131 sets for
-// the cancel control. A non-captain teammate sees what is owed and sees no upload control, which is
-// the truth: `submitManualPaymentProof` filters on the payer and would refuse them.
+// EVERY ACTIVE MEMBER CAN ACT ON IT. A team's payment belongs to the whole team: any member may send
+// the proof or resend a rejected one, and the proof records who did. `canSubmitProof` is computed
+// here rather than at the page so the affordance can be WITHHELD rather than rendered and refused,
+// the same posture DEC-0131 sets for the cancel control. Once a proof exists the others are told who
+// sent it and are shown no account to transfer to, because a second transfer has no row and no record.
 
 /**
  * What the payer is shown of the organiser's QRIS. The bare storage key never appears here.
  *
  * - none: the snapshot holds no QRIS.
- * - hidden: it holds one, and this viewer must not scan it (not the payer, a proof already sent
- *   or barred from resending, or a closed lane).
+ * - hidden: it holds one, and this viewer must not scan it (a proof already sent by a teammate or
+ *   barred from resending, or a closed lane).
  * - unavailable: this viewer may scan it, and no link could be made.
  * - shown: the link.
  */
@@ -110,7 +114,13 @@ export type CandidatePaymentView = {
    * under review.
    */
   instructions: CandidatePaymentInstructionsView | null;
+  /** True while a proof stands that this viewer neither sent nor may replace. */
+  instructionsHiddenFromViewer: boolean;
   proof: CandidatePaymentProofView | null;
+  /** The member who sent the standing proof, when one exists. */
+  proofSender: { name: string; isViewer: boolean } | null;
+  /** True for a team's payment: one transfer for the whole team. */
+  isTeamPayment: boolean;
   isPayer: boolean;
   canSubmitProof: boolean;
   canResubmitProof: boolean;
@@ -158,17 +168,19 @@ const loadGroupPayment = async (registrationId: string, db: Database) => {
     .orderBy(desc(competitionRegistrations.registeredAt), desc(financePayments.createdAt))
     .limit(1);
 
-  return newest ? { payment: newest.finance_payments, groupIds } : null;
+  return newest
+    ? { payment: newest.finance_payments, groupIds, isTeamPayment: self.teamId !== null }
+    : null;
 };
 
 /**
  * The QRIS this viewer is shown, from the payment's snapshot and never the institution's current
  * one.
  *
- * A signed link is made only for a viewer who can still send a proof. A teammate who is not the
- * payer, a payer whose proof is already with the organiser and a payer barred from resending must
- * not be handed a scannable code, because a second transfer has no row, no proof control and no
- * record on the platform.
+ * A signed link is made only for a viewer who can still send a proof. A member whose teammate's
+ * proof is already with the organiser, and a sender barred from resending, must not be handed a
+ * scannable code, because a second transfer has no row, no proof control and no record on the
+ * platform.
  */
 const resolveQrisView = async (
   snapshotQrisR2Key: string | null,
@@ -223,6 +235,15 @@ export const loadCandidatePaymentView = async (
 
   if (!membership) return null;
 
+  // A person the host removed has no payment to describe: the amount, the proof and who sent it
+  // are the team's or the organizer's to settle, and the removal notice already told them so.
+  if (
+    membership.status === "cancelled" &&
+    membership.cancellationReason === REMOVED_BY_HOST_CANCELLATION_REASON
+  ) {
+    return null;
+  }
+
   const [snapshot] = await db
     .select()
     .from(financePaymentInstructionSnapshots)
@@ -267,18 +288,20 @@ export const loadCandidatePaymentView = async (
     status !== "refunded" &&
     status !== "expired";
 
-  const canSubmitProof = isPayer && laneOpen && proof === undefined;
+  const canSubmitProof = laneOpen && proof === undefined;
 
   // The two reopenable arms, restated from the CAS they must agree with: a rejection the organiser
   // left open, or a void. A void ignores the organiser's bar deliberately. It is platform_ops
   // correcting something the organiser's rejection was not about.
   const canResubmitProof =
-    isPayer &&
     laneOpen &&
     proof !== undefined &&
     ((proof.status === "rejected" && proof.resubmissionAllowed) || proof.status === "voided");
 
   const viewerCanSendProof = canSubmitProof || canResubmitProof;
+  const proofSender = proof ? await loadProofSender(proof.submittedByUserId, userId, db) : null;
+  const instructionsAreForViewer =
+    proof === undefined || viewerCanSendProof || proofSender?.isViewer === true;
   const qris = await resolveQrisView(
     snapshot?.qrisR2Key ?? null,
     payment.receivingInstitutionId,
@@ -298,7 +321,7 @@ export const loadCandidatePaymentView = async (
     registrationCancellationReason: membership.cancellationReason,
     competitionUnderReview,
     instructions:
-      snapshot && !competitionUnderReview
+      snapshot && !competitionUnderReview && instructionsAreForViewer
         ? {
             bankName: snapshot.bankName,
             accountNumber: snapshot.accountNumber,
@@ -307,6 +330,7 @@ export const loadCandidatePaymentView = async (
             instructionsNote: snapshot.instructionsNote,
           }
         : null,
+    instructionsHiddenFromViewer: !instructionsAreForViewer,
     proof: proof
       ? {
           id: proof.id,
@@ -318,8 +342,25 @@ export const loadCandidatePaymentView = async (
           resubmissionCount: proof.resubmissionCount,
         }
       : null,
+    proofSender,
+    isTeamPayment: group.isTeamPayment,
     isPayer,
     canSubmitProof,
     canResubmitProof,
   };
+};
+
+const loadProofSender = async (
+  senderUserId: string,
+  viewerUserId: string,
+  db: Database,
+): Promise<{ name: string; isViewer: boolean }> => {
+  const [sender] = await db
+    .select({ name: sql<string>`coalesce(${userProfiles.displayName}, ${users.username})` })
+    .from(users)
+    .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+    .where(eq(users.id, senderUserId))
+    .limit(1);
+
+  return { name: sender?.name ?? senderUserId, isViewer: senderUserId === viewerUserId };
 };

@@ -184,6 +184,11 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competition_document_requests.title",
   "competition_document_requests.instructions",
   "competition_document_requests.review_note",
+  // competition_required_documents
+  "competition_required_documents.title",
+  "competition_required_documents.note",
+  // competition_participant_removals
+  "competition_participant_removals.removed_user_name",
   // competition_prizes
   "competition_prizes.rank_label",
   "competition_prizes.title",
@@ -206,8 +211,6 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // competition_submissions
   "competition_submissions.file_name",
   "competition_submissions.file_key",
-  // competition_tags
-  "competition_tags.tag",
   // competitions
   "competitions.slug",
   "competitions.title",
@@ -389,6 +392,60 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competition_document_requests.reviewed_by_user_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  {
+    column: "competition_document_requests.required_document_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_required_documents
+  {
+    column: "competition_required_documents.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_required_documents.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_participant_removals
+  {
+    column: "competition_participant_removals.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.removal_group_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.team_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.registration_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.removed_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.removed_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.new_captain_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.undone_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_participant_removals.reason",
+    reason: "the host's statement of why, kept as the log of the host's act (B36)",
+  },
   // competition_prizes
   {
     column: "competition_prizes.id",
@@ -501,9 +558,9 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competition_submissions.file_mime_type",
     reason: "a MIME type the upload declared; it names a format, not a person",
   },
-  // competition_tags
+  // competition_topics
   {
-    column: "competition_tags.competition_id",
+    column: "competition_topics.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // competitions
@@ -968,6 +1025,23 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   // sessions
   { column: "sessions.user_id", reason: "an app-minted id; nothing a person typed reaches it" },
+  // team_captain_offers
+  {
+    column: "team_captain_offers.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "team_captain_offers.team_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "team_captain_offers.from_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "team_captain_offers.to_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // team_invitations
   { column: "team_invitations.id", reason: "an app-minted id; nothing a person typed reaches it" },
   {
@@ -1679,7 +1753,7 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
     reason:
       "five payload types carry a user id — registration confirmed/cancelled (`studentId`), " +
       "recruiter-verification rejected, registration document requested/reviewed (`userId`) — and " +
-      "`payment-proof-submitted` carries `payerDisplayName`. Completed jobs are removed by the " +
+      "`payment-proof-submitted` carries `senderDisplayName`. Completed jobs are removed by the " +
       "queue's own retention; nothing in this repository enumerates them",
   },
   {
@@ -1762,6 +1836,15 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "`review_note`",
   },
   {
+    store: "competition_participant_removals",
+    survival: "detached",
+    reason:
+      "the log of a host's removal outlives every account on it on purpose (B36): " +
+      "`removed_user_id`, `removed_by_user_id`, `new_captain_user_id` and `undone_by_user_id` are " +
+      "SET NULL, and the de-identification action replaces `removed_user_name` with the " +
+      "de-identified display name. The host's `reason` and the times stay",
+  },
+  {
     store: "competition_prizes",
     survival: "detached",
     reason:
@@ -1778,6 +1861,13 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "`handling_note` and `guideline_item` are staff words and survive",
   },
   {
+    store: "competition_required_documents",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; `title` and `note` stay with it as the " +
+      "organiser's own words",
+  },
+  {
     store: "competition_rounds",
     survival: "detached",
     reason:
@@ -1785,9 +1875,11 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "with it",
   },
   {
-    store: "competition_tags",
+    store: "competition_topics",
     survival: "detached",
-    reason: "child of `competitions`, which survives; `tag` is the organiser's own word",
+    reason:
+      "child of `competitions`, which survives; `topic` and `position` are the organiser's own " +
+      "picks, a token from a fixed list and its place in the order",
   },
   {
     store: "competitions",
@@ -1928,6 +2020,14 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "cascades away; a submission another recruiter made that this person reviewed keeps its row, " +
       "because `reviewer_user_id` is SET NULL. What survives there is the other recruiter's " +
       "identity documents and this person's `rejection_reason`",
+  },
+  {
+    store: "team_captain_offers",
+    survival: "detached",
+    reason:
+      "`from_user_id` and `to_user_id` are SET NULL, so the offer outlives either account. The row " +
+      "holds an enum status and two timestamps and no personal column, and an open offer to or from " +
+      "the account is closed by the de-identification action",
   },
   {
     store: "team_invitations",

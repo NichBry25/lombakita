@@ -13,6 +13,7 @@ import {
   FormTextareaWithLimit,
   Icon,
   IconButton,
+  SelectField,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
@@ -47,8 +48,18 @@ type PanelProps = {
   institutionSlug: string;
   competitionId: string;
   registrationId: string;
+  // A team registration can be asked once for the whole team or once for each member.
+  isTeam?: boolean;
   requests: OrganiserDocumentRequest[];
 };
+
+type TeamScope = "this_member" | "each_member" | "once_per_team";
+
+const TEAM_SCOPE_OPTIONS: Array<{ value: TeamScope; label: string }> = [
+  { value: "this_member", label: "Peserta ini" },
+  { value: "each_member", label: "Setiap anggota tim" },
+  { value: "once_per_team", label: "Satu kali per tim" },
+];
 
 // Default deadline offered on the create form and on a reopening rejection: seven days out, as a
 // datetime-local value.
@@ -74,6 +85,7 @@ export function OrganiserDocumentRequestPanel({
   institutionSlug,
   competitionId,
   registrationId,
+  isTeam = false,
   requests,
 }: PanelProps) {
   const router = useRouter();
@@ -84,10 +96,9 @@ export function OrganiserDocumentRequestPanel({
   const [instructions, setInstructions] = useState("");
   const [dueAt, setDueAt] = useState(defaultDeadlineValue);
   const [creating, setCreating] = useState(false);
+  const [teamScope, setTeamScope] = useState<TeamScope>("this_member");
   // Keyed by request id so only the control that was pressed spins.
   const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
-
-  const hasOpenRequest = requests.some((request) => isOpen(request.status));
 
   const requestBase = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}`;
 
@@ -112,6 +123,7 @@ export function OrganiserDocumentRequestPanel({
             title: title.trim(),
             instructions: instructions.trim() || null,
             dueAt: new Date(dueAt).toISOString(),
+            ...(isTeam && teamScope !== "this_member" ? { teamScope } : {}),
           }),
         },
       );
@@ -379,66 +391,71 @@ export function OrganiserDocumentRequestPanel({
         </ul>
       ) : null}
 
-      {hasOpenRequest ? (
-        <p className="muted-copy">
-          Peserta ini sudah memiliki permintaan yang berjalan. Selesaikan permintaan tersebut
-          sebelum membuat yang baru.
-        </p>
-      ) : (
-        <form className="auth-form" onSubmit={createRequest}>
+      <form className="auth-form" onSubmit={createRequest}>
+        <div className="form-field">
+          <FormLabel htmlFor="document-request-title" required>
+            Dokumen yang diminta
+          </FormLabel>
+          <FormInput
+            id="document-request-title"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            maxLength={160}
+            required
+            placeholder="Kartu pelajar"
+          />
+        </div>
+
+        <div className="form-field">
+          <FormLabel htmlFor="document-request-instructions" optional>
+            Petunjuk
+          </FormLabel>
+          <FormTextarea
+            id="document-request-instructions"
+            rows={3}
+            value={instructions}
+            onChange={(event) => setInstructions(event.target.value)}
+            maxLength={2000}
+            placeholder="Pastikan nama dan nama sekolah terbaca jelas."
+          />
+          <p className="form-help">
+            Jelaskan apa yang dianggap sah. Peserta melihat teks ini apa adanya.
+          </p>
+        </div>
+
+        <div className="form-field">
+          <FormLabel htmlFor="document-request-due" required>
+            Tenggat
+          </FormLabel>
+          <FormInput
+            id="document-request-due"
+            type="datetime-local"
+            value={dueAt}
+            onChange={(event) => setDueAt(event.target.value)}
+            required
+          />
+          <p className="form-help">
+            Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada tindakan
+            otomatis.
+          </p>
+        </div>
+
+        {isTeam ? (
           <div className="form-field">
-            <FormLabel htmlFor="document-request-title" required>
-              Dokumen yang diminta
-            </FormLabel>
-            <FormInput
-              id="document-request-title"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              maxLength={160}
-              required
-              placeholder="Kartu pelajar"
+            <SelectField
+              id="document-request-team-scope"
+              label="Diminta dari"
+              value={teamScope}
+              options={TEAM_SCOPE_OPTIONS}
+              onChange={(value) => setTeamScope(value as TeamScope)}
             />
           </div>
+        ) : null}
 
-          <div className="form-field">
-            <FormLabel htmlFor="document-request-instructions" optional>
-              Petunjuk
-            </FormLabel>
-            <FormTextarea
-              id="document-request-instructions"
-              rows={3}
-              value={instructions}
-              onChange={(event) => setInstructions(event.target.value)}
-              maxLength={2000}
-              placeholder="Pastikan nama dan nama sekolah terbaca jelas."
-            />
-            <p className="form-help">
-              Jelaskan apa yang dianggap sah. Peserta melihat teks ini apa adanya.
-            </p>
-          </div>
-
-          <div className="form-field">
-            <FormLabel htmlFor="document-request-due" required>
-              Tenggat
-            </FormLabel>
-            <FormInput
-              id="document-request-due"
-              type="datetime-local"
-              value={dueAt}
-              onChange={(event) => setDueAt(event.target.value)}
-              required
-            />
-            <p className="form-help">
-              Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada tindakan
-              otomatis.
-            </p>
-          </div>
-
-          <Button type="submit" loading={creating}>
-            Minta dokumen
-          </Button>
-        </form>
-      )}
+        <Button type="submit" loading={creating}>
+          Minta dokumen
+        </Button>
+      </form>
     </section>
   );
 }

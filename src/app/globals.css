@@ -3412,6 +3412,15 @@ button.header-sheet-row {
   margin-inline-start: auto;
 }
 
+/* One chip per picked topic, under the desktop row. The phone bar shows the same chips in its own
+   row, so this line is hidden where the desktop row is. */
+.filter-active-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* The Filter pill is the main control of the row, so it is filled where the other pills are not,
    the same fill the phone bar's Filter pill has. Its hover and pressed states follow the primary
    button's. */
@@ -3737,7 +3746,8 @@ button.header-sheet-row {
    way to the bar, and the page keeps the bar's height free at its end so the last card and the
    footer are never under it. */
 @media (max-width: 831.98px) {
-  .filter-toolbar-filters {
+  .filter-toolbar-filters,
+  .filter-active-chips {
     display: none;
   }
 
@@ -4419,75 +4429,75 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   );
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="hackathon"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="hackathon"] {
   --category-hue: var(--category-hue-hackathon);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="scientific_writing"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="scientific_writing"] {
   --category-hue: var(--category-hue-kti);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="essay"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="essay"] {
   --category-hue: var(--category-hue-essay);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="debate"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="debate"] {
   --category-hue: var(--category-hue-debate);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="olympiad"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="olympiad"] {
   --category-hue: var(--category-hue-olympiad);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="business"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="business"] {
   --category-hue: var(--category-hue-business);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="engineering"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="engineering"] {
   --category-hue: var(--category-hue-engineering);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="finance"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="finance"] {
   --category-hue: var(--category-hue-finance);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="law"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="law"] {
   --category-hue: var(--category-hue-law);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="design"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="design"] {
   --category-hue: var(--category-hue-uiux);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="data_science"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="data_science"] {
   --category-hue: var(--category-hue-data-science);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="programming"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="programming"] {
   --category-hue: var(--category-hue-programming);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="marketing"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="marketing"] {
   --category-hue: var(--category-hue-marketing);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="digital_art"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="digital_art"] {
   --category-hue: var(--category-hue-film);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="infographics"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="infographics"] {
   --category-hue: var(--category-hue-photography);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="performing_arts"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="performing_arts"] {
   --category-hue: var(--category-hue-pitch);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="esports"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="esports"] {
   --category-hue: var(--category-hue-esports);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-category="quiz"] {
+:where(.competition-cover, .competition-detail-hero)[data-topic="quiz"] {
   --category-hue: var(--category-hue-quiz);
 }
 
@@ -6126,17 +6136,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-4);
 }
 
-.submission-step-number {
-  display: inline-grid;
-  width: var(--touch-target);
-  height: var(--touch-target);
-  flex: none;
-  place-items: center;
-  border-radius: var(--radius-circle);
-  background: var(--color-brand-surface);
-  color: var(--brand-lime);
-}
-
 .submission-url {
   overflow-wrap: anywhere;
   padding: var(--space-3);
@@ -6144,10 +6143,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--color-inset);
   color: var(--color-ink-soft);
   font-size: var(--text-meta);
-}
-
-.submission-finalize {
-  border-color: var(--color-warning-border);
 }
 
 .eligibility-status-card {
@@ -7008,6 +7003,35 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--color-surface);
 }
 
+/* CV reading: the pending line and the panel of sections found in an uploaded CV. */
+.cv-reading-pending {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.cv-reading {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.cv-reading-section {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.cv-reading-list {
+  margin: var(--space-0);
+  padding-inline-start: var(--space-8);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  overflow-wrap: anywhere;
+}
+
 .pf-editor-remove {
   flex: none;
   min-height: var(--touch-target);
@@ -7461,6 +7485,33 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .tag-choice-chip:has(input:focus-visible) {
   outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--border-strong);
+}
+
+/* The place of a picked topic in the host's order */
+.tag-choice-chip-order {
+  display: inline-grid;
+  min-width: var(--space-5);
+  height: var(--space-5);
+  padding-inline: var(--space-1);
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-action);
+  color: var(--color-action-ink);
+  font-size: var(--text-meta);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-choice-chip:has(input:disabled) {
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--border-thin) var(--color-line);
+  color: var(--color-ink-soft);
+  cursor: not-allowed;
+}
+
+.tag-choice-chip input:disabled {
+  cursor: not-allowed;
 }
 
 .tag-choice-chip-check {

@@ -51,7 +51,6 @@ const COMPETITION = {
   title: "Lomba Contoh 2026",
   description: "Deskripsi kompetisi untuk pengujian.",
   status: "draft",
-  category: "hackathon",
   mode: "individual",
   registrationStartAt: new Date(now() - 30 * DAY).toISOString(),
   registrationEndAt: new Date(now() - 20 * DAY).toISOString(),
@@ -61,7 +60,6 @@ const COMPETITION = {
   // The participation section is what carries the only control that can drive a refetch from a
   // blocked draft, so the fixture has a minimum-participant rule.
   minimumParticipantEntries: 1,
-  participantConfirmationAt: new Date(now() - DAY).toISOString(),
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,
@@ -72,7 +70,6 @@ const COMPETITION = {
 
 const PARTICIPATION = {
   minimumParticipantEntries: 1,
-  participantConfirmationAt: new Date(now() - DAY).toISOString(),
   participationConfirmedAt: null,
   participantEntryCount: 0,
   state: "decision_due" as const,
@@ -97,9 +94,14 @@ const okJson = (body: unknown): Response =>
 
 const PUBLISHED_COMPETITION = { ...COMPETITION, status: "published", slug: "lomba-1" };
 
-const loadOk = (publishReadiness: unknown, competition: unknown = COMPETITION) =>
+const loadOk = (
+  publishReadiness: unknown,
+  competition: unknown = COMPETITION,
+  topics: string[] = [],
+) =>
   okJson({
     competition,
+    topics,
     hasActiveRegistrations: true,
     participation: PARTICIPATION,
     publishReadiness,
@@ -215,6 +217,26 @@ describe("InstitutionCompetitionDetailShell publish readiness", () => {
 
     expect(await screen.findByText(UNVERIFIED_REASON)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
+  });
+});
+
+describe("InstitutionCompetitionDetailShell topics", () => {
+  it("shows the labels of the topics joined by commas, in position order", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED, COMPETITION, ["law", "essay", "debate"])]);
+
+    mount();
+
+    const term = await screen.findByText("Topik");
+    expect(term.nextElementSibling?.textContent).toBe("Hukum, Esai, Debat");
+  });
+
+  it("shows the empty mark when the competition has no topic", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED)]);
+
+    mount();
+
+    const term = await screen.findByText("Topik");
+    expect(term.nextElementSibling?.textContent).toBe("—");
   });
 });
 
@@ -451,7 +473,7 @@ describe("InstitutionCompetitionDetailShell withdrawal", () => {
   it("says that owners and staff may withdraw when the server refuses the withdrawal as forbidden", async () => {
     const withdrawableCompetition = {
       ...PUBLISHED_COMPETITION,
-      participantConfirmationAt: new Date(now() + 5 * DAY).toISOString(),
+      registrationEndAt: new Date(now() + 5 * DAY).toISOString(),
     };
     const refusedAsForbidden = {
       ok: false,
@@ -483,7 +505,7 @@ describe("InstitutionCompetitionDetailShell withdrawal", () => {
   it("tells a host whose trust staff removed that the live competition cannot be withdrawn", async () => {
     const withdrawableCompetition = {
       ...PUBLISHED_COMPETITION,
-      participantConfirmationAt: new Date(now() + 5 * DAY).toISOString(),
+      registrationEndAt: new Date(now() + 5 * DAY).toISOString(),
     };
     const refusedAsTrustRemoved = {
       ok: false,
@@ -527,7 +549,7 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
   const WAITING = { ...PUBLISHED_COMPETITION, dateCheckRequiredAt: DECISION_DUE_AT };
   const WITHDRAWABLE = {
     ...PUBLISHED_COMPETITION,
-    participantConfirmationAt: new Date(now() + 5 * DAY).toISOString(),
+    registrationEndAt: new Date(now() + 5 * DAY).toISOString(),
     eventStartAt: new Date(now() + 10 * DAY).toISOString(),
     eventEndAt: new Date(now() + 11 * DAY).toISOString(),
   };

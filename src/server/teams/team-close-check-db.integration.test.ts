@@ -198,8 +198,8 @@ type CompetitionSeed = {
   status?: "published" | "archived";
   deletedAt?: Date;
   allowCancellation?: boolean;
+  eventStartAt?: Date;
   participation?: {
-    participantConfirmationAt: Date;
     participationConfirmedAt?: Date;
     cancelledAt?: Date;
   };
@@ -233,7 +233,6 @@ const seedCompetition = async (tx: Tx, input: CompetitionSeed): Promise<SeededCo
   const participationColumns = participation
     ? {
         minimumParticipantEntries: 1,
-        participantConfirmationAt: participation.participantConfirmationAt,
         ...(participation.participationConfirmedAt
           ? { participationConfirmedAt: participation.participationConfirmedAt }
           : {}),
@@ -253,7 +252,6 @@ const seedCompetition = async (tx: Tx, input: CompetitionSeed): Promise<SeededCo
       slug: competitionSlug,
       title: competitionTitle,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       minTeamSize: input.minTeamSize,
       maxTeamSize: input.maxTeamSize,
@@ -263,8 +261,7 @@ const seedCompetition = async (tx: Tx, input: CompetitionSeed): Promise<SeededCo
       publishedAt: new Date(),
       registrationStartAt: new Date(Date.now() - 7 * DAY_MS),
       registrationEndAt: input.registrationEndAt,
-      participantConfirmationAt: new Date(Date.now() + 20 * DAY_MS),
-      eventStartAt: new Date(Date.now() + 30 * DAY_MS),
+      eventStartAt: input.eventStartAt ?? new Date(Date.now() + 30 * DAY_MS),
       eventEndAt: new Date(Date.now() + 31 * DAY_MS),
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
       feeAmount: input.paid ? 150_000 : null,
@@ -905,7 +902,6 @@ describe.skipIf(skipWithoutDatabase)("the reminder marker decides in its own sta
     await inRollback(async (tx) => {
       const { teamId } = await seedRegisteredTeamBeforeClose(tx, {
         participation: {
-          participantConfirmationAt: new Date(Date.now() + 21 * HOUR_MS),
           cancelledAt: new Date(Date.now() + 22 * HOUR_MS),
         },
       });
@@ -1223,7 +1219,6 @@ describe.skipIf(skipWithoutDatabase)("what happens at the registration close", (
         maxTeamSize: 3,
         registrationEndAt: new Date(Date.now() - 2 * HOUR_MS),
         participation: {
-          participantConfirmationAt: new Date(Date.now() - 30 * 60_000),
           participationConfirmedAt: new Date(Date.now() - 60_000),
         },
       });
@@ -1244,8 +1239,7 @@ describe.skipIf(skipWithoutDatabase)("what happens at the registration close", (
         competition.registrationEndAt,
       );
 
-      // A now after the close and before the participant confirmation moment, so the freeze is
-      // open and only the organiser's confirmation declines.
+      // A now after the close, so only the organiser's confirmation declines.
       const settled = await settleTeamsAtRegistrationClose(
         competition.competitionId,
         new Date(Date.now() - HOUR_MS),
@@ -1271,44 +1265,87 @@ describe.skipIf(skipWithoutDatabase)("what happens at the registration close", (
     });
   });
 
-  it("cancels no team once the participant confirmation moment has passed, and still closes its open invite", async () => {
-    await inRollback(async (tx) => {
+  describe("a registered team short of its minimum size, an hour after the close", () => {
+    const seedShortRegisteredTeam = async (
+      tx: Tx,
+      overrides: Pick<CompetitionSeed, "participation" | "eventStartAt">,
+    ) => {
       const competition = await seedCompetition(tx, {
         minTeamSize: 3,
         maxTeamSize: 3,
         registrationEndAt: new Date(Date.now() - HOUR_MS),
-        participation: { participantConfirmationAt: new Date(Date.now() - 30 * 60_000) },
+        ...overrides,
       });
       const captain = await seedCandidate(tx, "captain");
       const budi = await seedCandidate(tx, "budi");
-      const sari = await seedCandidate(tx, "sari");
       const teamId = await seedTeam(tx, {
         competitionId: competition.competitionId,
         captainId: captain.id,
         memberIds: [budi.id],
         status: "submitted",
       });
-      const sariInvite = await openInviteToUser(
-        tx,
-        teamId,
-        captain.id,
-        sari,
-        competition.registrationEndAt,
-      );
+      return { competition, captain, budi, teamId };
+    };
 
-      await runTeamCloseCheckJob();
+    it("is cancelled while participation is unconfirmed and the event is ahead", async () => {
+      await inRollback(async (tx) => {
+        const { competition, captain, budi, teamId } = await seedShortRegisteredTeam(tx, {});
 
-      expect(await teamStatusOf(tx, teamId)).toBe("submitted");
-      const registrations = await registrationsOf(tx, competition.competitionId, [
-        captain.id,
-        budi.id,
-      ]);
-      expect(registrations.map((registration) => registration.status)).toEqual([
-        "confirmed",
-        "confirmed",
-      ]);
-      expect((await invitationOf(tx, sariInvite.id)).status).toBe("cancelled");
-      expect(callsForTeam(enqueueSpies.enqueueTeamCancelledBelowMinimum, teamId)).toEqual([]);
+        await runTeamCloseCheckJob();
+
+        expect(await teamStatusOf(tx, teamId)).toBe("forming");
+        const registrations = await registrationsOf(tx, competition.competitionId, [
+          captain.id,
+          budi.id,
+        ]);
+        expect(registrations.map((registration) => registration.status)).toEqual([
+          "cancelled",
+          "cancelled",
+        ]);
+        expect(callsForTeam(enqueueSpies.enqueueTeamCancelledBelowMinimum, teamId)).toHaveLength(2);
+      });
+    });
+
+    it("is left alone once the organiser confirmed participation", async () => {
+      await inRollback(async (tx) => {
+        const { competition, captain, budi, teamId } = await seedShortRegisteredTeam(tx, {
+          participation: { participationConfirmedAt: new Date(Date.now() - 60_000) },
+        });
+
+        await runTeamCloseCheckJob();
+
+        expect(await teamStatusOf(tx, teamId)).toBe("submitted");
+        const registrations = await registrationsOf(tx, competition.competitionId, [
+          captain.id,
+          budi.id,
+        ]);
+        expect(registrations.map((registration) => registration.status)).toEqual([
+          "confirmed",
+          "confirmed",
+        ]);
+        expect(callsForTeam(enqueueSpies.enqueueTeamCancelledBelowMinimum, teamId)).toEqual([]);
+      });
+    });
+
+    it("is left alone once the event has started", async () => {
+      await inRollback(async (tx) => {
+        const { competition, captain, budi, teamId } = await seedShortRegisteredTeam(tx, {
+          eventStartAt: new Date(Date.now() - 30 * 60_000),
+        });
+
+        await runTeamCloseCheckJob();
+
+        expect(await teamStatusOf(tx, teamId)).toBe("submitted");
+        const registrations = await registrationsOf(tx, competition.competitionId, [
+          captain.id,
+          budi.id,
+        ]);
+        expect(registrations.map((registration) => registration.status)).toEqual([
+          "confirmed",
+          "confirmed",
+        ]);
+        expect(callsForTeam(enqueueSpies.enqueueTeamCancelledBelowMinimum, teamId)).toEqual([]);
+      });
     });
   });
 
@@ -1319,7 +1356,6 @@ describe.skipIf(skipWithoutDatabase)("what happens at the registration close", (
         maxTeamSize: 3,
         registrationEndAt: new Date(Date.now() - 2 * HOUR_MS),
         participation: {
-          participantConfirmationAt: new Date(Date.now() - 30 * 60_000),
           cancelledAt: new Date(Date.now() - 60_000),
         },
       });
@@ -1342,8 +1378,7 @@ describe.skipIf(skipWithoutDatabase)("what happens at the registration close", (
         competition.registrationEndAt,
       );
 
-      // A now after the close and before the participant confirmation moment, so the freeze is
-      // open and only the competition's cancellation declines.
+      // A now after the close, so only the competition's cancellation declines.
       const settled = await settleTeamsAtRegistrationClose(
         competition.competitionId,
         new Date(Date.now() - HOUR_MS),

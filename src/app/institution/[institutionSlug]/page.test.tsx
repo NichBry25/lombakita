@@ -223,7 +223,7 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
       },
     });
 
-    expect(html).toContain("Dapatkan centang lewat email organisasi, Instagram, atau dokumen.");
+    expect(html).toContain("Dapatkan centang lewat email organisasi, media sosial, atau dokumen.");
     expect(html).not.toContain(
       "Ruang kerja ini sudah terverifikasi. Lihat jalur centang dan riwayatnya.",
     );

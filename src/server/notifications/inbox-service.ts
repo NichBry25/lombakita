@@ -2,15 +2,19 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/notifications/inbox-service");
 
-import { and, count, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
   institutions,
   institutionInvitations,
   notifications,
+  teamCaptainOffers,
   teamInvitations,
+  teamMemberships,
   teams,
+  userProfiles,
+  users,
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
 
@@ -51,7 +55,32 @@ export type InboxTeamInviteItem = {
   createdAt: Date;
 };
 
-export type InboxItem = InboxNotificationItem | InboxInstitutionInviteItem | InboxTeamInviteItem;
+export type InboxCaptainOfferItem = {
+  kind: "captain_offer";
+  id: string;
+  captainName: string;
+  teamName: string;
+  competitionTitle: string;
+  createdAt: Date;
+};
+
+export type InboxItem =
+  | InboxNotificationItem
+  | InboxInstitutionInviteItem
+  | InboxTeamInviteItem
+  | InboxCaptainOfferItem;
+
+// An offer is shown only while it can still be accepted: open, the team alive, the offered member
+// still on it, the maker still its captain and the registration close not passed. A read writes
+// nothing, so an offer past the close reads as gone and the write paths record it as expired.
+const openCaptainOfferCondition = (userId: string, now: Date) =>
+  and(
+    eq(teamCaptainOffers.toUserId, userId),
+    eq(teamCaptainOffers.status, "open"),
+    ne(teams.status, "cancelled"),
+    eq(teams.captainId, teamCaptainOffers.fromUserId),
+    or(isNull(competitions.registrationEndAt), gt(competitions.registrationEndAt, now)),
+  );
 
 export const listUserInbox = async (
   userId: string,
@@ -59,55 +88,78 @@ export const listUserInbox = async (
 ): Promise<InboxItem[]> => {
   const now = new Date();
 
-  const [notificationRows, institutionInviteRows, teamInviteRows] = await Promise.all([
-    db
-      .select({
-        id: notifications.id,
-        type: notifications.type,
-        title: notifications.title,
-        body: notifications.body,
-        readAt: notifications.readAt,
-        createdAt: notifications.createdAt,
-      })
-      .from(notifications)
-      .where(eq(notifications.userId, userId))
-      .orderBy(desc(notifications.createdAt)),
-    db
-      .select({
-        id: institutionInvitations.id,
-        institutionDisplayName: institutions.displayName,
-        invitedRole: institutionInvitations.invitedRole,
-        expiresAt: institutionInvitations.expiresAt,
-        createdAt: institutionInvitations.createdAt,
-      })
-      .from(institutionInvitations)
-      .innerJoin(institutions, eq(institutions.id, institutionInvitations.institutionId))
-      .where(
-        and(
-          eq(institutionInvitations.targetUserId, userId),
-          eq(institutionInvitations.status, "pending"),
-          gt(institutionInvitations.expiresAt, now),
+  const [notificationRows, institutionInviteRows, teamInviteRows, captainOfferRows] =
+    await Promise.all([
+      db
+        .select({
+          id: notifications.id,
+          type: notifications.type,
+          title: notifications.title,
+          body: notifications.body,
+          readAt: notifications.readAt,
+          createdAt: notifications.createdAt,
+        })
+        .from(notifications)
+        .where(eq(notifications.userId, userId))
+        .orderBy(desc(notifications.createdAt)),
+      db
+        .select({
+          id: institutionInvitations.id,
+          institutionDisplayName: institutions.displayName,
+          invitedRole: institutionInvitations.invitedRole,
+          expiresAt: institutionInvitations.expiresAt,
+          createdAt: institutionInvitations.createdAt,
+        })
+        .from(institutionInvitations)
+        .innerJoin(institutions, eq(institutions.id, institutionInvitations.institutionId))
+        .where(
+          and(
+            eq(institutionInvitations.targetUserId, userId),
+            eq(institutionInvitations.status, "pending"),
+            gt(institutionInvitations.expiresAt, now),
+          ),
         ),
-      ),
-    db
-      .select({
-        id: teamInvitations.id,
-        teamName: teams.name,
-        competitionTitle: competitions.title,
-        expiresAt: teamInvitations.expiresAt,
-        createdAt: teamInvitations.createdAt,
-      })
-      .from(teamInvitations)
-      .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
-      .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-      .where(
-        and(
-          eq(teamInvitations.targetUserId, userId),
-          eq(teamInvitations.status, "pending"),
-          gt(teamInvitations.expiresAt, now),
+      db
+        .select({
+          id: teamInvitations.id,
+          teamName: teams.name,
+          competitionTitle: competitions.title,
+          expiresAt: teamInvitations.expiresAt,
+          createdAt: teamInvitations.createdAt,
+        })
+        .from(teamInvitations)
+        .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
+        .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+        .where(
+          and(
+            eq(teamInvitations.targetUserId, userId),
+            eq(teamInvitations.status, "pending"),
+            gt(teamInvitations.expiresAt, now),
+          ),
         ),
-      ),
-  ]);
+      db
+        .select({
+          id: teamCaptainOffers.id,
+          captainName: sql<string>`coalesce(${userProfiles.displayName}, ${users.username})`,
+          teamName: teams.name,
+          competitionTitle: competitions.title,
+          createdAt: teamCaptainOffers.createdAt,
+        })
+        .from(teamCaptainOffers)
+        .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
+        .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+        .innerJoin(
+          teamMemberships,
+          and(
+            eq(teamMemberships.teamId, teamCaptainOffers.teamId),
+            eq(teamMemberships.userId, userId),
+            eq(teamMemberships.status, "active"),
+          ),
+        )
+        .innerJoin(users, eq(users.id, teamCaptainOffers.fromUserId))
+        .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+        .where(openCaptainOfferCondition(userId, now)),
+    ]);
 
   const items: InboxItem[] = [
     ...notificationRows.map(
@@ -141,6 +193,16 @@ export const listUserInbox = async (
         createdAt: row.createdAt,
       }),
     ),
+    ...captainOfferRows.map(
+      (row): InboxCaptainOfferItem => ({
+        kind: "captain_offer",
+        id: row.id,
+        captainName: row.captainName,
+        teamName: row.teamName,
+        competitionTitle: row.competitionTitle,
+        createdAt: row.createdAt,
+      }),
+    ),
   ];
 
   items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
@@ -149,43 +211,60 @@ export const listUserInbox = async (
 };
 
 // Unread count = unread notification rows + every pending non-expired invitation addressed to the
-// user (invitations are inherently "unread/actionable" until accepted, declined, or expired).
+// user + every open captain offer made to them (invitations and offers are inherently
+// "unread/actionable" until accepted, declined, or expired).
 export const countUnreadInboxItems = async (
   userId: string,
   db: Database = getDb(),
 ): Promise<number> => {
   const now = new Date();
 
-  const [unreadNotificationRows, institutionInviteRows, teamInviteRows] = await Promise.all([
-    db
-      .select({ value: count() })
-      .from(notifications)
-      .where(and(eq(notifications.userId, userId), isNull(notifications.readAt))),
-    db
-      .select({ value: count() })
-      .from(institutionInvitations)
-      .where(
-        and(
-          eq(institutionInvitations.targetUserId, userId),
-          eq(institutionInvitations.status, "pending"),
-          gt(institutionInvitations.expiresAt, now),
+  const [unreadNotificationRows, institutionInviteRows, teamInviteRows, captainOfferRows] =
+    await Promise.all([
+      db
+        .select({ value: count() })
+        .from(notifications)
+        .where(and(eq(notifications.userId, userId), isNull(notifications.readAt))),
+      db
+        .select({ value: count() })
+        .from(institutionInvitations)
+        .where(
+          and(
+            eq(institutionInvitations.targetUserId, userId),
+            eq(institutionInvitations.status, "pending"),
+            gt(institutionInvitations.expiresAt, now),
+          ),
         ),
-      ),
-    db
-      .select({ value: count() })
-      .from(teamInvitations)
-      .where(
-        and(
-          eq(teamInvitations.targetUserId, userId),
-          eq(teamInvitations.status, "pending"),
-          gt(teamInvitations.expiresAt, now),
+      db
+        .select({ value: count() })
+        .from(teamInvitations)
+        .where(
+          and(
+            eq(teamInvitations.targetUserId, userId),
+            eq(teamInvitations.status, "pending"),
+            gt(teamInvitations.expiresAt, now),
+          ),
         ),
-      ),
-  ]);
+      db
+        .select({ value: count() })
+        .from(teamCaptainOffers)
+        .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
+        .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+        .innerJoin(
+          teamMemberships,
+          and(
+            eq(teamMemberships.teamId, teamCaptainOffers.teamId),
+            eq(teamMemberships.userId, userId),
+            eq(teamMemberships.status, "active"),
+          ),
+        )
+        .where(openCaptainOfferCondition(userId, now)),
+    ]);
 
   return (
     Number(unreadNotificationRows[0]?.value ?? 0) +
     Number(institutionInviteRows[0]?.value ?? 0) +
-    Number(teamInviteRows[0]?.value ?? 0)
+    Number(teamInviteRows[0]?.value ?? 0) +
+    Number(captainOfferRows[0]?.value ?? 0)
   );
 };

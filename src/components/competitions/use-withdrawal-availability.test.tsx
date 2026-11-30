@@ -6,16 +6,16 @@ const NOW = new Date("2026-07-30T12:00:00.000Z");
 
 const Probe = ({
   eventStartAt,
-  participantConfirmationAt = null,
+  registrationEndAt = null,
   hasActiveRegistrations,
 }: {
   eventStartAt: string | null;
-  participantConfirmationAt?: string | null;
+  registrationEndAt?: string | null;
   hasActiveRegistrations: boolean;
 }) => {
   const canWithdraw = useWithdrawalAvailability({
     eventStartAt,
-    participantConfirmationAt,
+    registrationEndAt,
     hasActiveRegistrations,
   });
   return <span data-testid="state">{canWithdraw ? "allowed" : "blocked"}</span>;
@@ -72,13 +72,13 @@ describe("useWithdrawalAvailability", () => {
     expect(state()).toBe("blocked");
   });
 
-  it("becomes unavailable at participantConfirmationAt even before the event starts", () => {
-    const confirmation = new Date(NOW.getTime() + 60_000).toISOString();
+  it("becomes unavailable at the registration close even before the event starts", () => {
+    const registrationEnd = new Date(NOW.getTime() + 60_000).toISOString();
     const start = new Date(NOW.getTime() + 24 * 60 * 60_000).toISOString();
     render(
       <Probe
         eventStartAt={start}
-        participantConfirmationAt={confirmation}
+        registrationEndAt={registrationEnd}
         hasActiveRegistrations={false}
       />,
     );

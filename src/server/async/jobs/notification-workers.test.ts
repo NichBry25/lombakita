@@ -12,14 +12,16 @@ const {
   mockGetDb,
   mockSendRegistrationConfirmedEmail,
   mockSendRegistrationCancelledEmail,
-  mockSendSubmissionFinalizedEmail,
+  mockSendSubmissionReceivedEmail,
   mockSendResultPublishedEmail,
+  mockWriteInboxNotificationSafely,
 } = vi.hoisted(() => ({
   mockGetDb: vi.fn(),
   mockSendRegistrationConfirmedEmail: vi.fn(),
   mockSendRegistrationCancelledEmail: vi.fn(),
-  mockSendSubmissionFinalizedEmail: vi.fn(),
+  mockSendSubmissionReceivedEmail: vi.fn(),
   mockSendResultPublishedEmail: vi.fn(),
+  mockWriteInboxNotificationSafely: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
@@ -27,8 +29,11 @@ vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn(
 vi.mock("@/server/notifications/notification-email", () => ({
   sendRegistrationConfirmedEmail: mockSendRegistrationConfirmedEmail,
   sendRegistrationCancelledEmail: mockSendRegistrationCancelledEmail,
-  sendSubmissionFinalizedEmail: mockSendSubmissionFinalizedEmail,
+  sendSubmissionReceivedEmail: mockSendSubmissionReceivedEmail,
   sendResultPublishedEmail: mockSendResultPublishedEmail,
+}));
+vi.mock("@/server/notifications/inbox-write", () => ({
+  writeInboxNotificationSafely: mockWriteInboxNotificationSafely,
 }));
 
 import {
@@ -39,7 +44,7 @@ import {
   processRegistrationCancelledJob,
   type RegistrationCancelledJob,
 } from "./registration-cancelled";
-import { processSubmissionFinalizedJob, type SubmissionFinalizedJob } from "./submission-finalized";
+import { processSubmissionReceivedJob, type SubmissionReceivedJob } from "./submission-received";
 import { processResultPublishedJob, type ResultPublishedJob } from "./result-published";
 
 // ── DB mock helper ────────────────────────────────────────────────────────────
@@ -89,19 +94,22 @@ const makeCancelledJob = (
     },
   }) as unknown as RegistrationCancelledJob;
 
-const makeFinalizedJob = (
-  overrides: Partial<SubmissionFinalizedJob["data"]> = {},
-): SubmissionFinalizedJob =>
+const makeReceivedJob = (
+  overrides: Partial<SubmissionReceivedJob["data"]> = {},
+): SubmissionReceivedJob =>
   ({
     id: "job_3",
     data: {
       submissionId: "sub_1",
       registrationId: "reg_1",
-      studentId: "stud_1",
       competitionId: "comp_1",
+      uploaderUserId: "stud_1",
+      recipientUserId: "stud_2",
+      version: 1,
+      fileName: "karya.pdf",
       ...overrides,
     },
-  }) as unknown as SubmissionFinalizedJob;
+  }) as unknown as SubmissionReceivedJob;
 
 const makeResultJob = (overrides: Partial<ResultPublishedJob["data"]> = {}): ResultPublishedJob =>
   ({
@@ -116,7 +124,10 @@ const makeResultJob = (overrides: Partial<ResultPublishedJob["data"]> = {}): Res
 const USER_ROW = { email: "user@test.com", displayName: "Andi" };
 const COMP_ROW = { title: "Hackathon 2026" };
 const REG_ROW = { registeredAt: new Date("2026-01-01T00:00:00.000Z") };
-const SUB_ROW = { finalizedAt: new Date("2026-02-01T00:00:00.000Z") };
+const INDIVIDUAL_ENTRY_REG_ROW = { registrationType: "individual", teamId: null };
+const TEAM_ENTRY_REG_ROW = { registrationType: "team", teamId: "team_1" };
+const TEAM_ROW = { name: "Tim Alpha" };
+const UPLOADER_ROW = { displayName: "Andi", username: "andi" };
 const RESULT_ROW = { id: "res_1" };
 const RECIPIENT_ROW = {
   userId: "stud_1",
@@ -195,30 +206,89 @@ describe("processRegistrationCancelledJob", () => {
   });
 });
 
-// ── processSubmissionFinalizedJob ─────────────────────────────────────────────
+// ── processSubmissionReceivedJob ──────────────────────────────────────────────
 
-describe("processSubmissionFinalizedJob", () => {
+describe("processSubmissionReceivedJob", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("dispatches email on the happy path", async () => {
-    mockGetDb.mockReturnValue(makeSelectMock([[USER_ROW], [COMP_ROW], [SUB_ROW]]));
-    mockSendSubmissionFinalizedEmail.mockResolvedValue(undefined);
+  it("writes the individual inbox row and sends the email on the happy path", async () => {
+    mockGetDb.mockReturnValue(makeSelectMock([[USER_ROW], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW]]));
+    mockSendSubmissionReceivedEmail.mockResolvedValue(undefined);
+    const individualBody = 'Karyamu diterima: karya.pdf untuk kompetisi "Hackathon 2026".';
 
-    const job = makeFinalizedJob();
-    await processSubmissionFinalizedJob(job);
+    await processSubmissionReceivedJob(makeReceivedJob());
 
-    expect(mockSendSubmissionFinalizedEmail).toHaveBeenCalledOnce();
-    expect(mockSendSubmissionFinalizedEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ toEmail: "user@test.com", competitionTitle: "Hackathon 2026" }),
-    );
+    expect(mockWriteInboxNotificationSafely).toHaveBeenCalledOnce();
+    expect(mockWriteInboxNotificationSafely.mock.calls[0]![1]).toEqual({
+      userId: "stud_2",
+      type: "submission_received",
+      title: "Karya diterima",
+      body: individualBody,
+    });
+    expect(mockSendSubmissionReceivedEmail).toHaveBeenCalledExactlyOnceWith({
+      toEmail: "user@test.com",
+      recipientId: "stud_2",
+      competitionTitle: "Hackathon 2026",
+      body: individualBody,
+    });
   });
 
-  it("exits cleanly (no throw) when the user row does not exist", async () => {
-    mockGetDb.mockReturnValue(makeSelectMock([[], [COMP_ROW], []]));
+  it("names the team, the file and the uploader in the team inbox row, then sends the email", async () => {
+    mockGetDb.mockReturnValue(
+      makeSelectMock([[USER_ROW], [COMP_ROW], [TEAM_ENTRY_REG_ROW], [TEAM_ROW], [UPLOADER_ROW]]),
+    );
+    mockSendSubmissionReceivedEmail.mockResolvedValue(undefined);
+    const teamBody =
+      'Karya Tim Alpha diterima: karya.pdf (diunggah Andi) untuk kompetisi "Hackathon 2026".';
 
-    const job = makeFinalizedJob();
-    await expect(processSubmissionFinalizedJob(job)).resolves.toBeUndefined();
-    expect(mockSendSubmissionFinalizedEmail).not.toHaveBeenCalled();
+    await processSubmissionReceivedJob(makeReceivedJob());
+
+    expect(mockWriteInboxNotificationSafely).toHaveBeenCalledOnce();
+    expect(mockWriteInboxNotificationSafely.mock.calls[0]![1]).toEqual({
+      userId: "stud_2",
+      type: "submission_received",
+      title: "Karya diterima",
+      body: teamBody,
+    });
+    expect(mockSendSubmissionReceivedEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ body: teamBody }),
+    );
+    const inboxOrder = mockWriteInboxNotificationSafely.mock.invocationCallOrder[0] ?? Infinity;
+    const emailOrder = mockSendSubmissionReceivedEmail.mock.invocationCallOrder[0] ?? 0;
+    expect(inboxOrder).toBeLessThan(emailOrder);
+  });
+
+  it("rethrows an email failure after the inbox row was written", async () => {
+    mockGetDb.mockReturnValue(makeSelectMock([[USER_ROW], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW]]));
+    mockSendSubmissionReceivedEmail.mockRejectedValue(new Error("resend_down"));
+
+    await expect(processSubmissionReceivedJob(makeReceivedJob())).rejects.toThrow("resend_down");
+
+    expect(mockWriteInboxNotificationSafely).toHaveBeenCalledOnce();
+  });
+
+  it("exits cleanly (no throw) when the recipient row does not exist", async () => {
+    mockGetDb.mockReturnValue(makeSelectMock([[], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW]]));
+
+    await expect(processSubmissionReceivedJob(makeReceivedJob())).resolves.toBeUndefined();
+    expect(mockWriteInboxNotificationSafely).not.toHaveBeenCalled();
+    expect(mockSendSubmissionReceivedEmail).not.toHaveBeenCalled();
+  });
+
+  it("a late notice names the file of its own upload", async () => {
+    const db = makeSelectMock([[USER_ROW], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW]]);
+    mockGetDb.mockReturnValue(db);
+    mockSendSubmissionReceivedEmail.mockResolvedValue(undefined);
+
+    await processSubmissionReceivedJob(makeReceivedJob({ fileName: "karya-versi-1.pdf" }));
+
+    expect(mockWriteInboxNotificationSafely.mock.calls[0]![1]).toEqual(
+      expect.objectContaining({
+        body: 'Karyamu diterima: karya-versi-1.pdf untuk kompetisi "Hackathon 2026".',
+      }),
+    );
+    // The recipient, the competition and the registration are the only rows it reads.
+    expect(db.select).toHaveBeenCalledTimes(3);
   });
 });
 

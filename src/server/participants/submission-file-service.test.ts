@@ -24,7 +24,6 @@ const submissionRow = (overrides: Record<string, unknown> = {}) => ({
   fileSizeBytes: 2_097_152,
   fileMimeType: "application/pdf",
   version: 2,
-  finalizedAt: NOW,
   submittedAt: NOW,
   participantDisplayName: "Sari Dewi",
   participantUsername: "saridewi",
@@ -95,7 +94,6 @@ describe("getSubmissionForInstitution", () => {
       fileSizeBytes: 2_097_152,
       fileMimeType: "application/pdf",
       version: 2,
-      finalized: true,
       submittedAt: NOW.toISOString(),
       canRenderInline: true,
     });
@@ -107,14 +105,11 @@ describe("getSubmissionForInstitution", () => {
   });
 
   it("reports a non-renderable type so the UI offers download only", async () => {
-    const { db } = createDbMock([
-      [submissionRow({ fileMimeType: "application/zip", finalizedAt: null })],
-    ]);
+    const { db } = createDbMock([[submissionRow({ fileMimeType: "application/zip" })]]);
 
     const result = await getSubmissionForInstitution("inst_1", "comp_1", "reg_a", db);
 
     expect(result?.canRenderInline).toBe(false);
-    expect(result?.finalized).toBe(false);
   });
 });
 

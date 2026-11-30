@@ -4,7 +4,6 @@ import { isRegistrationEndPast, validateCompetitionTimeline } from "./competitio
 const chronologicalTimeline = () => ({
   registrationStartAt: "2026-08-01T09:00",
   registrationEndAt: "2026-08-10T09:00",
-  participantConfirmationAt: "2026-08-10T09:00",
   eventStartAt: "2026-08-15T09:00",
   eventEndAt: "2026-08-16T17:00",
   resultAnnouncementAt: "2026-08-16T17:00",
@@ -19,7 +18,6 @@ describe("validateCompetitionTimeline", () => {
     const errors = validateCompetitionTimeline({
       registrationStartAt: "2026-08-10T09:00",
       registrationEndAt: "2026-08-09T09:00",
-      participantConfirmationAt: "2026-08-08T09:00",
       eventStartAt: "2026-08-07T09:00",
       eventEndAt: "2026-08-06T09:00",
       resultAnnouncementAt: "2026-08-05T09:00",
@@ -28,12 +26,30 @@ describe("validateCompetitionTimeline", () => {
     expect(errors.map(({ field }) => field)).toEqual(
       expect.arrayContaining([
         "registrationEndAt",
-        "participantConfirmationAt",
         "eventStartAt",
         "eventEndAt",
         "resultAnnouncementAt",
       ]),
     );
+  });
+
+  it("rejects an event start at or before the registration end, on eventStartAt", () => {
+    const registrationEndAt = "2026-08-10T09:00";
+    const eventStartAtOrBefore = ["2026-08-10T09:00", "2026-08-09T09:00"];
+
+    for (const eventStartAt of eventStartAtOrBefore) {
+      const errors = validateCompetitionTimeline({
+        ...chronologicalTimeline(),
+        registrationEndAt,
+        eventStartAt,
+      });
+
+      expect(errors).toContainEqual({
+        field: "eventStartAt",
+        relatedField: "registrationEndAt",
+        message: "Acara harus dimulai setelah pendaftaran berakhir.",
+      });
+    }
   });
 
   it("requires strictly later start/end boundaries", () => {

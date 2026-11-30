@@ -18,7 +18,6 @@ const CHANGE_CATEGORY_BY_FIELD: Record<string, string> = {
   maxTeamSize: "format peserta",
   title: "judul",
   slug: "tautan",
-  category: "kategori",
   allowCancellation: "kebijakan pembatalan",
   cancellationCutoffDays: "kebijakan pembatalan",
   description: "deskripsi",

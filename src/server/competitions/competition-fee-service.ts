@@ -267,7 +267,11 @@ export const setCompetitionPaymentWindow = async (
     }
     const nextPricing: CompetitionPricing = { ...pricing, paymentWindowDays };
 
-    const snapshot = await loadEditClassificationSnapshot(competitionId, tx);
+    const snapshot = await loadEditClassificationSnapshot(
+      competitionId,
+      competition.dateCheckRequiredAt,
+      tx,
+    );
     const classification = classifyCompetitionEdit(
       toClassifiable(competition, pricing),
       toClassifiable(competition, nextPricing),
@@ -313,7 +317,11 @@ const classifyPricingChange = async (
   nextPricing: CompetitionPricing,
   db: Database,
 ): Promise<EditClassification> => {
-  const snapshot = await loadEditClassificationSnapshot(competition.id, db);
+  const snapshot = await loadEditClassificationSnapshot(
+    competition.id,
+    competition.dateCheckRequiredAt,
+    db,
+  );
   return classifyCompetitionEdit(
     toClassifiable(competition, pricing),
     toClassifiable(competition, nextPricing),

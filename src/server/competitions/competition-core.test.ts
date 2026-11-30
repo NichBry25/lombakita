@@ -17,6 +17,7 @@ import {
   PATCH_FIELDS,
   PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL,
 } from "@/server/competitions/competition-core";
+import { CompetitionTopicsInputError } from "@/server/competitions/competition-topics-core";
 
 describe("isAllowedStatusTransition", () => {
   const valid: [CompetitionStatus, CompetitionStatus][] = [
@@ -79,10 +80,53 @@ describe("parseCompetitionCreateInput", () => {
     const parsed = parseCompetitionCreateInput({
       institutionSlug: "lk",
       title: "Lomba Coding 2026",
+      topics: ["hackathon"],
       minimumParticipantEntries: 0,
     });
 
     expect(parsed.minimumParticipantEntries).toBe(0);
+  });
+
+  it("carries the topics in the order given", () => {
+    const parsed = parseCompetitionCreateInput({
+      institutionSlug: "lk",
+      title: "Lomba Coding 2026",
+      topics: ["law", "essay"],
+    });
+
+    expect(parsed.topics).toEqual(["law", "essay"]);
+  });
+
+  it("needs 1 to 5 topics: none, a missing list and 6 are refused with the topic codes", () => {
+    const base = { institutionSlug: "lk", title: "Lomba Coding 2026" };
+    const codeOf = (topics: unknown): string | null => {
+      try {
+        parseCompetitionCreateInput({ ...base, topics });
+        return null;
+      } catch (error) {
+        return error instanceof CompetitionTopicsInputError ? error.code : "other";
+      }
+    };
+
+    expect(codeOf([])).toBe("competition_topics_invalid");
+    expect(codeOf(undefined)).toBe("competition_topics_invalid");
+    expect(codeOf(["law", "essay", "debate", "film", "quiz", "other"])).toBe(
+      "competition_topics_too_many",
+    );
+    expect(codeOf(["law", "law"])).toBe("competition_topics_duplicate");
+    expect(codeOf(["sports"])).toBe("competition_topics_invalid_value");
+    expect(codeOf(["law", "essay", "debate", "film", "quiz"])).toBeNull();
+  });
+
+  it("does not take a category any more", () => {
+    const parsed = parseCompetitionCreateInput({
+      institutionSlug: "lk",
+      title: "Lomba Coding 2026",
+      topics: ["law"],
+      category: "hackathon",
+    });
+
+    expect(parsed).not.toHaveProperty("category");
   });
 
   it("rejects a negative minimum participation value", () => {
@@ -95,26 +139,25 @@ describe("parseCompetitionCreateInput", () => {
     ).toThrow(/non-negative integer/);
   });
 
-  it("accepts a confirmation timestamp between registration close and event start", () => {
+  it("accepts a minimum with the registration close before the event start", () => {
     const registrationEndAt = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
-    const participantConfirmationAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
     const eventStartAt = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
     const parsed = parseCompetitionCreateInput({
       institutionSlug: "lk",
       title: "Lomba Coding 2026",
+      topics: ["hackathon"],
       registrationEndAt: registrationEndAt.toISOString(),
-      participantConfirmationAt: participantConfirmationAt.toISOString(),
       eventStartAt: eventStartAt.toISOString(),
       minimumParticipantEntries: 10,
     });
 
     expect(parsed.minimumParticipantEntries).toBe(10);
-    expect(parsed.participantConfirmationAt).toEqual(participantConfirmationAt);
   });
   it("silently strips status, institutionId, and feeAmount", () => {
     const result = parseCompetitionCreateInput({
       institutionSlug: "lk",
       title: "Lomba Coding 2026",
+      topics: ["hackathon"],
       status: "published",
       institutionId: "evil-institution",
       feeAmount: 99,
@@ -128,6 +171,7 @@ describe("parseCompetitionCreateInput", () => {
       parseCompetitionCreateInput({
         institutionSlug: "lk",
         title: "Lomba Coding 2026",
+        topics: ["hackathon"],
         banana: 1,
       }),
     ).not.toThrow();
@@ -136,6 +180,7 @@ describe("parseCompetitionCreateInput", () => {
     const result = parseCompetitionCreateInput({
       institutionSlug: "  LK-Univ  ",
       title: "Lomba Coding 2026",
+      topics: ["hackathon"],
     });
     expect(result.institutionSlug).toBe("lk-univ");
     expect(result.title).toBe("Lomba Coding 2026");
@@ -155,6 +200,7 @@ describe("parseCompetitionCreateInput", () => {
       institutionSlug: "lk",
       title: "Hackathon Tahun Ini 2026",
       slug: "hackathon-2026",
+      topics: ["hackathon"],
     });
     expect(result.slug).toBe("hackathon-2026");
   });
@@ -218,33 +264,11 @@ describe("parseCompetitionPatchInput", () => {
     const patch = parseCompetitionPatchInput({ mode: null });
     expect(patch.mode).toBeNull();
   });
-  it("accepts each valid category enum value", () => {
-    for (const cat of [
-      "hackathon",
-      "scientific_writing",
-      "essay",
-      "debate",
-      "olympiad",
-      "business",
-      "engineering",
-      "finance",
-      "law",
-      "design",
-      "data_science",
-      "programming",
-      "marketing",
-      "digital_art",
-      "infographics",
-      "performing_arts",
-      "esports",
-      "quiz",
-      "other",
-    ] as const) {
-      expect(parseCompetitionPatchInput({ category: cat }).category).toBe(cat);
-    }
-  });
-  it("rejects unknown category strings", () => {
-    expect(() => parseCompetitionPatchInput({ category: "robotics" })).toThrow(CompetitionError);
+  it("does not know topics: they are written through their own endpoint", () => {
+    expect(() => parseCompetitionPatchInput({ topics: ["law"] })).toThrow(
+      /At least one editable competition field is required/,
+    );
+    expect(PATCH_FIELDS).not.toContain("topics");
   });
   it("rejects eventEndAt before eventStartAt", () => {
     expect(() =>
@@ -296,7 +320,7 @@ describe("validatePublishChecklist", () => {
   const passing = () => ({
     title: "Lomba",
     description: "Deskripsi yang panjang",
-    category: "hackathon" as const,
+    topicCount: 1,
     mode: "individual" as const,
     location: "online" as const,
     registrationStartAt: inFuture(7),
@@ -305,7 +329,6 @@ describe("validatePublishChecklist", () => {
     eventEndAt: inFuture(45),
     resultAnnouncementAt: inFuture(50),
     minimumParticipantEntries: 0,
-    participantConfirmationAt: inFuture(35),
   });
 
   const fields = (failures: { field: string }[]) => failures.map((f) => f.field);
@@ -320,19 +343,18 @@ describe("validatePublishChecklist", () => {
     const result = validatePublishChecklist({
       ...passing(),
       minimumParticipantEntries: 10,
-      participantConfirmationAt: inFuture(35),
     });
     expect(result.passed).toBe(true);
   });
 
-  it("rejects a confirmation timestamp before registration closes", () => {
+  it("rejects an event start at or before the registration close", () => {
     const result = validatePublishChecklist({
       ...passing(),
       minimumParticipantEntries: 10,
-      participantConfirmationAt: inFuture(20),
+      eventStartAt: inFuture(30),
     });
     expect(result.failures).toContainEqual(
-      expect.objectContaining({ field: "participantConfirmationAt", code: "out_of_order" }),
+      expect.objectContaining({ field: "eventStartAt", code: "out_of_order" }),
     );
   });
 
@@ -364,9 +386,21 @@ describe("validatePublishChecklist", () => {
     expect(findMissingPublishFields(emptyLocation)).toEqual([]);
   });
 
-  it("flags missing mode and category", () => {
-    const result = validatePublishChecklist({ ...passing(), mode: null, category: null });
-    expect(fields(result.failures)).toEqual(expect.arrayContaining(["mode", "category"]));
+  it("flags missing mode and topics", () => {
+    const result = validatePublishChecklist({ ...passing(), mode: null, topicCount: 0 });
+    expect(fields(result.failures)).toEqual(expect.arrayContaining(["mode", "topics"]));
+  });
+
+  it("refuses a competition with no topic with the words of the checklist", () => {
+    const result = validatePublishChecklist({ ...passing(), topicCount: 0 });
+    expect(result.passed).toBe(false);
+    expect(result.failures).toEqual([
+      {
+        field: "topics",
+        code: "missing",
+        message: "at least one topic is required to publish",
+      },
+    ]);
   });
 
   it("flags every individually-missing date field separately (not collapsed to 'dates')", () => {
@@ -377,7 +411,6 @@ describe("validatePublishChecklist", () => {
       eventStartAt: null,
       eventEndAt: null,
       resultAnnouncementAt: null,
-      participantConfirmationAt: null,
     });
     expect(fields(result.failures)).toEqual(
       expect.arrayContaining([
@@ -386,22 +419,18 @@ describe("validatePublishChecklist", () => {
         "eventStartAt",
         "eventEndAt",
         "resultAnnouncementAt",
-        "participantConfirmationAt",
       ]),
     );
   });
 
-  it("requires result announcement and participant confirmation even when minimum is zero", () => {
+  it("requires result announcement even when minimum is zero", () => {
     const result = validatePublishChecklist({
       ...passing(),
       resultAnnouncementAt: null,
-      participantConfirmationAt: null,
       minimumParticipantEntries: 0,
     });
 
-    expect(fields(result.failures)).toEqual(
-      expect.arrayContaining(["resultAnnouncementAt", "participantConfirmationAt"]),
-    );
+    expect(fields(result.failures)).toEqual(expect.arrayContaining(["resultAnnouncementAt"]));
   });
 
   it("flags out_of_order when registrationEndAt is before registrationStartAt", () => {
@@ -489,7 +518,7 @@ describe("validatePublishChecklist", () => {
     const result = validatePublishChecklist({
       title: "",
       description: "",
-      category: null,
+      topicCount: 0,
       mode: null,
       location: null,
       registrationStartAt: null,
@@ -563,7 +592,7 @@ describe("F5 — mode floor at publish time (validatePublishChecklist)", () => {
   const base = () => ({
     title: "Lomba",
     description: "Desc",
-    category: "hackathon" as const,
+    topicCount: 1,
     location: "online" as const,
     registrationStartAt: inFuture(7),
     registrationEndAt: inFuture(30),
@@ -571,7 +600,6 @@ describe("F5 — mode floor at publish time (validatePublishChecklist)", () => {
     eventEndAt: inFuture(45),
     resultAnnouncementAt: inFuture(50),
     minimumParticipantEntries: 0,
-    participantConfirmationAt: inFuture(35),
   });
 
   it("passes team mode with minTeamSize=2", () => {

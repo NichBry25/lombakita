@@ -1764,7 +1764,6 @@ describe.skipIf(skipWithoutDatabase)(
           slug: `${MARKER}-comp-${id}`,
           title: `Race close ${id}`,
           description: "Deskripsi kompetisi untuk pengujian.",
-          category: "hackathon",
           mode: "individual",
           location: "online",
           audience: ["umum"],
@@ -1773,7 +1772,6 @@ describe.skipIf(skipWithoutDatabase)(
           status,
           registrationStartAt: new Date(now - DAY_MS),
           registrationEndAt,
-          participantConfirmationAt: new Date(now + 20 * DAY_MS),
           eventStartAt: new Date(now + 30 * DAY_MS),
           eventEndAt: new Date(now + 31 * DAY_MS),
           resultAnnouncementAt: new Date(now + 40 * DAY_MS),
@@ -1784,6 +1782,9 @@ describe.skipIf(skipWithoutDatabase)(
           paymentWindowDays: 3,
         })
         .returning({ id: schema.competitions.id });
+      await control.db
+        .insert(schema.competitionTopics)
+        .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
 
       return { ownerUserId: owner!.id, competitionId: competition!.id, registrationEndAt };
     };
@@ -1830,6 +1831,12 @@ describe.skipIf(skipWithoutDatabase)(
         )`;
     };
 
+    // Planted directly: the staff freeze lift sets it, and only then may a published close move.
+    const markWaitingForDateCheck = async (competitionId: string): Promise<void> => {
+      await control.sql`
+        update competitions set date_check_required_at = now() where id = ${competitionId}`;
+    };
+
     const storedCloseOf = async (competitionId: string): Promise<number> => {
       const rows = await control.sql<{ close_ms: string }[]>`
         select floor(extract(epoch from registration_end_at) * 1000)::bigint as close_ms
@@ -1874,6 +1881,7 @@ describe.skipIf(skipWithoutDatabase)(
       const { candidateUserId, paymentId } = await registerCommittedCandidate(
         fixture.competitionId,
       );
+      await markWaitingForDateCheck(fixture.competitionId);
       const originalClose = await storedCloseOf(fixture.competitionId);
       const extendedClose = new Date(originalClose + DAY_MS);
       const [barrierPid, racerPid] = await Promise.all([
@@ -1907,6 +1915,7 @@ describe.skipIf(skipWithoutDatabase)(
     it("without a proof the same extension waits for the lock and then moves the close", async () => {
       const fixture = await seedCommittedPublishablePricedCompetition("published");
       await registerCommittedCandidate(fixture.competitionId);
+      await markWaitingForDateCheck(fixture.competitionId);
       const originalClose = await storedCloseOf(fixture.competitionId);
       const extendedClose = new Date(originalClose + DAY_MS);
       const [barrierPid, racerPid] = await Promise.all([

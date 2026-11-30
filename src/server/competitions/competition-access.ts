@@ -6,7 +6,6 @@ import {
   competitions,
   institutionMemberships,
   institutions,
-  type CompetitionCategory,
   type CompetitionLocation,
   type CompetitionMode,
   type CompetitionStatus,
@@ -41,7 +40,6 @@ export const PUBLIC_COMPETITION_COLUMNS = {
   title: competitions.title,
   description: competitions.description,
   status: competitions.status,
-  category: competitions.category,
   mode: competitions.mode,
   location: competitions.location,
   minTeamSize: competitions.minTeamSize,
@@ -52,7 +50,6 @@ export const PUBLIC_COMPETITION_COLUMNS = {
   eventEndAt: competitions.eventEndAt,
   resultAnnouncementAt: competitions.resultAnnouncementAt,
   minimumParticipantEntries: competitions.minimumParticipantEntries,
-  participantConfirmationAt: competitions.participantConfirmationAt,
   participationConfirmedAt: competitions.participationConfirmedAt,
   cancelledAt: competitions.cancelledAt,
   cancellationReason: competitions.cancellationReason,
@@ -76,7 +73,6 @@ export type CompetitionRow = {
   title: string;
   description: string;
   status: CompetitionStatus;
-  category: CompetitionCategory | null;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
   minTeamSize: number | null;
@@ -87,7 +83,6 @@ export type CompetitionRow = {
   eventEndAt: Date | null;
   resultAnnouncementAt: Date | null;
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: Date | null;
   participationConfirmedAt: Date | null;
   cancelledAt: Date | null;
   cancellationReason: string | null;

@@ -15,8 +15,9 @@ import { processCompetitionSearchSyncJob } from "@/server/async/jobs/competition
 import { processResultPublishedJob } from "@/server/async/jobs/result-published";
 import { processRegistrationConfirmedJob } from "@/server/async/jobs/registration-confirmed";
 import { processRegistrationCancelledJob } from "@/server/async/jobs/registration-cancelled";
-import { processSubmissionFinalizedJob } from "@/server/async/jobs/submission-finalized";
+import { processSubmissionReceivedJob } from "@/server/async/jobs/submission-received";
 import { processCompetitionEditedJob } from "@/server/async/jobs/competition-edited";
+import { processCompetitionEventStartMovedJob } from "@/server/async/jobs/competition-event-start-moved";
 import { processCompetitionCancelledJob } from "@/server/async/jobs/competition-cancelled";
 import { processInstitutionInvitationDispatchJob } from "@/server/async/jobs/institution-invitation-dispatch";
 import { processTeamInvitationDispatchJob } from "@/server/async/jobs/team-invitation-dispatch";
@@ -24,6 +25,7 @@ import { processRecruiterVerificationRejectedJob } from "@/server/async/jobs/rec
 import { processRecruiterVerificationApprovedJob } from "@/server/async/jobs/recruiter-verification-approved";
 import { processRegistrationDocumentRequestedJob } from "@/server/async/jobs/registration-document-requested";
 import { processRegistrationDocumentReviewedJob } from "@/server/async/jobs/registration-document-reviewed";
+import { processRegistrationDocumentsRequestedJob } from "@/server/async/jobs/registration-documents-requested";
 import { processPaymentProofSubmittedJob } from "@/server/async/jobs/payment-proof-submitted";
 import { processPaymentOutcomeJob } from "@/server/async/jobs/payment-outcome";
 import { processRetentionPurgeJob } from "@/server/async/jobs/retention-purge";
@@ -36,6 +38,11 @@ import { processHostTrustRemovedJob } from "@/server/async/jobs/host-trust-remov
 import { processNameProofSweepJob } from "@/server/async/jobs/name-proof-sweep";
 import { processInstitutionTickNoticeJob } from "@/server/async/jobs/institution-tick-notice";
 import { processCompetitionFreezeNoticeJob } from "@/server/async/jobs/competition-freeze-notice";
+import { processParticipantRemovedJob } from "@/server/async/jobs/participant-removed";
+import { processParticipantRemovalUndoneJob } from "@/server/async/jobs/participant-removal-undone";
+import { processTeamCaptainChangedJob } from "@/server/async/jobs/team-captain-changed";
+import { processTeamCaptainOfferAnsweredJob } from "@/server/async/jobs/team-captain-offer-answered";
+import { processTeamCaptainOfferReceivedJob } from "@/server/async/jobs/team-captain-offer-received";
 
 export type AsyncJobProcessor<Name extends AsyncJobName = AsyncJobName> = (
   job: Job<AsyncJobPayloadByName[Name], void, Name>,
@@ -64,8 +71,9 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(ASYNC_JOB_NAMES.resultPublished, processResultPublishedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.registrationConfirmed, processRegistrationConfirmedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.registrationCancelled, processRegistrationCancelledJob),
-  defineAsyncJob(ASYNC_JOB_NAMES.submissionFinalized, processSubmissionFinalizedJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.submissionReceived, processSubmissionReceivedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.competitionEdited, processCompetitionEditedJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.competitionEventStartMoved, processCompetitionEventStartMovedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.competitionCancelled, processCompetitionCancelledJob),
   defineAsyncJob(
     ASYNC_JOB_NAMES.institutionInvitationDispatch,
@@ -88,6 +96,10 @@ export const ASYNC_JOB_REGISTRATIONS = [
     ASYNC_JOB_NAMES.registrationDocumentReviewed,
     processRegistrationDocumentReviewedJob,
   ),
+  defineAsyncJob(
+    ASYNC_JOB_NAMES.registrationDocumentsRequested,
+    processRegistrationDocumentsRequestedJob,
+  ),
   defineAsyncJob(ASYNC_JOB_NAMES.retentionPurge, processRetentionPurgeJob),
   defineAsyncJob(ASYNC_JOB_NAMES.paymentExpirySweep, processPaymentExpirySweepJob),
   defineAsyncJob(ASYNC_JOB_NAMES.emailEgressProbe, processEmailEgressProbeJob),
@@ -100,6 +112,11 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(ASYNC_JOB_NAMES.nameProofSweep, processNameProofSweepJob),
   defineAsyncJob(ASYNC_JOB_NAMES.institutionTickNotice, processInstitutionTickNoticeJob),
   defineAsyncJob(ASYNC_JOB_NAMES.competitionFreezeNotice, processCompetitionFreezeNoticeJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.participantRemoved, processParticipantRemovedJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.participantRemovalUndone, processParticipantRemovalUndoneJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.teamCaptainChanged, processTeamCaptainChangedJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.teamCaptainOfferReceived, processTeamCaptainOfferReceivedJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.teamCaptainOfferAnswered, processTeamCaptainOfferAnsweredJob),
 ] as const;
 
 const getUniqueQueueNames = (): AsyncQueueName[] => {

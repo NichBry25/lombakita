@@ -54,7 +54,6 @@ const individualRow = {
   internalReviewStatus: "pending_review",
   internalNotes: null,
   submissionRegistrationId: null,
-  submissionFinalizedAt: null,
   submissionSubmittedAt: null,
 };
 
@@ -72,7 +71,6 @@ const teamRow = {
   internalReviewStatus: "pending_review",
   internalNotes: null,
   submissionRegistrationId: null,
-  submissionFinalizedAt: null,
   submissionSubmittedAt: null,
 };
 
@@ -97,7 +95,6 @@ const oneConfirmedAgg = {
   confirmed: 1,
   cancelled: 0,
   withSubmissions: 0,
-  withFinalizedSubmissions: 0,
 };
 
 const fiveItemsAgg = {
@@ -105,7 +102,6 @@ const fiveItemsAgg = {
   confirmed: 3,
   cancelled: 1,
   withSubmissions: 2,
-  withFinalizedSubmissions: 1,
 };
 
 const defaultFilters = { status: "all" as const, type: "all" as const, page: 1, limit: 20 };
@@ -240,11 +236,10 @@ describe("listCompetitionParticipants", () => {
     expect(result.counts.withSubmissions).toBe(2);
   });
 
-  it("(h) submission present and finalized is reflected correctly", async () => {
+  it("(h) a submission present is reflected correctly", async () => {
     const submittedRow = {
       ...individualRow,
       submissionRegistrationId: "reg_1",
-      submissionFinalizedAt: new Date("2026-06-01T00:00:00.000Z"),
       submissionSubmittedAt: new Date("2026-05-30T00:00:00.000Z"),
     };
     const { db } = createDbMock([
@@ -257,8 +252,6 @@ describe("listCompetitionParticipants", () => {
     const sub = result.participants[0]!.submission;
     expect(sub).not.toBeNull();
     expect(sub?.exists).toBe(true);
-    expect(sub?.finalized).toBe(true);
-    expect(sub?.finalizedAt).toBeTruthy();
     expect(sub?.submittedAt).toBeTruthy();
   });
 

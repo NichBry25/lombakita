@@ -127,25 +127,31 @@ describe("parseVerifyInput", () => {
 
 describe("normalizeInstagramProfileUrl", () => {
   it.each([
-    ["https://instagram.com/Acme.Org", "https://www.instagram.com/acme.org/"],
-    ["https://www.instagram.com/acme_org/", "https://www.instagram.com/acme_org/"],
-    ["  https://instagram.com/acme?utm=1#bio  ", "https://www.instagram.com/acme/"],
-  ])("stores %s as %s", (input, stored) => {
+    ["https://www.instagram.com/OrgName/", "https://instagram.com/OrgName"],
+    ["https://m.tiktok.com/@org.name?lang=id", "https://tiktok.com/@org.name"],
+    ["https://x.com/org", "https://x.com/org"],
+    [
+      "https://www.facebook.com/profile.php?id=123&ref=a",
+      "https://facebook.com/profile.php?id=123",
+    ],
+    ["https://www.linkedin.com/company/org-name/", "https://linkedin.com/company/org-name"],
+    ["https://www.youtube.com/@org", "https://youtube.com/@org"],
+    ["https://www.threads.net/@org", "https://threads.net/@org"],
+  ])("accepts a profile link of each listed network: %s gives %s", (input, stored) => {
     expect(normalizeInstagramProfileUrl(input)).toBe(stored);
   });
 
   it.each([
-    "https://example.com/acme",
+    "http://instagram.com/org",
     "https://instagram.com/",
-    "https://www.instagram.com/a-b",
-    "http://instagram.com/acme",
-    "https://instagram.com/acme/reels",
-    `https://instagram.com/${"a".repeat(31)}`,
-    "https://user@instagram.com/acme",
+    "https://evil.com/instagram.com/org",
+    "https://user@instagram.com/org",
+    "https://instagram.com:8443/org",
+    "https://lombakita.com/x",
     "not a url",
     42,
     undefined,
-  ])("refuses %j", (input) => {
+  ])("refuses links that are not a listed profile: %j", (input) => {
     expect(() => normalizeInstagramProfileUrl(input)).toThrow(
       expect.objectContaining({ code: "institution_tick_instagram_invalid", status: 400 }),
     );
@@ -170,7 +176,7 @@ describe("parseVerificationSubmitBody", () => {
         path: "instagram",
         instagramUrl: "https://instagram.com/Acme",
       }),
-    ).toEqual({ path: "instagram", instagramUrl: "https://www.instagram.com/acme/" });
+    ).toEqual({ path: "instagram", instagramUrl: "https://instagram.com/Acme" });
   });
 
   it.each([

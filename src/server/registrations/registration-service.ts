@@ -13,7 +13,7 @@ import {
 import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
-import { isParticipantCancellationClosedByConfirmation } from "@/lib/competitions/competition-participation";
+import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   assertCompetitionTakesNewParticipantsUnderLock,
@@ -30,6 +30,12 @@ import {
   loadRegistrationPricing,
 } from "@/server/registrations/registration-payment";
 import { RegistrationPaymentError } from "@/server/registrations/registration-payment-core";
+import { isRemovedFromCompetition } from "@/server/participants/participant-removal-service";
+import { REMOVED_BY_HOST_REGISTRATION_MESSAGE } from "@/server/participants/participant-removal-core";
+import {
+  askRequiredDocumentsForRegistrations,
+  notifyRegistrantsOfRequiredDocuments,
+} from "@/server/registration-documents/registration-document-service";
 
 const REGISTRATION_COLUMNS = {
   id: competitionRegistrations.id,
@@ -76,7 +82,6 @@ type CompetitionGuardSnapshot = {
   mode: "individual" | "team" | "both" | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
-  participantConfirmationAt: Date | null;
   cancelledAt: Date | null;
   frozenAt: Date | null;
   allowCancellation: boolean;
@@ -98,7 +103,6 @@ const loadCompetitionForRegistration = async (
       mode: competitions.mode,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
-      participantConfirmationAt: competitions.participantConfirmationAt,
       cancelledAt: competitions.cancelledAt,
       frozenAt: competitions.frozenAt,
       allowCancellation: competitions.allowCancellation,
@@ -240,10 +244,10 @@ const assertParticipantCancellationWindowOpen = (
   competition: CompetitionGuardSnapshot,
   now: Date,
 ): void => {
-  if (isParticipantCancellationClosedByConfirmation(competition.participantConfirmationAt, now)) {
+  if (isParticipantCancellationClosedByRegistrationClose(competition.registrationEndAt, now)) {
     throw new RegistrationError(
       "cancellation_window_closed",
-      "The cancellation window closed when participation was confirmed",
+      "The cancellation window closed when registration closed",
     );
   }
 
@@ -321,7 +325,7 @@ export const createIndividualRegistration = async (
   // It also keeps the right to cancel intact: a candidate who has registered and transferred
   // nothing may still withdraw, and `cancelRegistration` admits only `confirmed` rows.
   try {
-    const inserted = await db.transaction(async (tx) => {
+    const created = await db.transaction(async (tx) => {
       await acquireCompetitionParticipationLock(tx, competitionId);
       await assertCompetitionTakesNewParticipantsUnderLock(
         tx,
@@ -336,6 +340,12 @@ export const createIndividualRegistration = async (
       }
       assertCompetitionAcceptsIndividualRegistration(lockedCompetition, mutationAt);
       await assertInstitutionTakesNewRegistrations(lockedCompetition.institutionId, tx);
+      if (await isRemovedFromCompetition(tx, studentId, competitionId)) {
+        throw new RegistrationError(
+          "registration_removed_by_host",
+          REMOVED_BY_HOST_REGISTRATION_MESSAGE,
+        );
+      }
       await assertNoPaymentProofOnCancelledIndividualRegistrations(studentId, competitionId, tx);
       if (await isCompetitionHost(studentId, competitionId, tx)) {
         throw new RegistrationError(
@@ -355,7 +365,7 @@ export const createIndividualRegistration = async (
         })
         .returning(REGISTRATION_COLUMNS);
 
-      if (!row) return row;
+      if (!row) return null;
 
       // IN THE SAME TRANSACTION as the registration it prices, so a paid registration without its
       // payment cannot exist. A refusal here (unverified institution, no published account, no fee
@@ -366,15 +376,25 @@ export const createIndividualRegistration = async (
         await createRegistrationPayment(pricing, row.id, studentId, mutationAt, tx);
       }
 
-      return row;
+      const askedDocuments = await askRequiredDocumentsForRegistrations(
+        tx,
+        competitionId,
+        [{ id: row.id, studentId, teamId: null }],
+        mutationAt,
+      );
+
+      return { row, askedDocuments };
     });
 
-    if (!inserted) {
+    if (!created) {
       throw new RegistrationError(
         "registration_already_exists",
         "Registration could not be created",
       );
     }
+    const inserted = created.row;
+
+    await notifyRegistrantsOfRequiredDocuments(competitionId, created.askedDocuments, db);
 
     enqueueRegistrationConfirmed({
       registrationId: inserted.id,

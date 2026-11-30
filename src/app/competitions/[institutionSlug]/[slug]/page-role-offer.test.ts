@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   reviews: vi.fn(),
   verificationSummary: vi.fn(),
   isHost: vi.fn(),
+  reviewEligibility: vi.fn(),
 }));
 
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: mocks.session }));
@@ -25,7 +26,7 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
 vi.mock("@/server/competitions/competition-reviews-service", () => ({
   getMyReview: vi.fn(),
   getReviewSummary: mocks.reviewSummary,
-  hasConfirmedRegistration: vi.fn(),
+  resolveReviewEligibility: mocks.reviewEligibility,
   listPublicReviews: mocks.reviews,
 }));
 vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
@@ -47,6 +48,10 @@ vi.mock("@/components/competitions/report-competition-dialog", () => ({
 // DetailActions reads the toast context, which this server render has no provider for.
 vi.mock("./detail-actions", () => ({ DetailActions: () => null }));
 vi.mock("./save-button", () => ({ SaveButton: () => null }));
+// The review form reads the toast context too. It renders as a marker so a test can tell a form from none.
+vi.mock("./competition-review-form", () => ({
+  CompetitionReviewForm: () => "review-form-rendered",
+}));
 
 import CompetitionDetailPage from "./page";
 
@@ -55,7 +60,7 @@ const COMPETITION: PublicCompetitionDetail = {
   slug: "lomba-1",
   title: "Lomba Desain Poster",
   description: "Lomba desain poster untuk pelajar dan mahasiswa.",
-  category: null,
+  topics: [],
   mode: null,
   location: null,
   audience: null,
@@ -67,7 +72,6 @@ const COMPETITION: PublicCompetitionDetail = {
   eventEndAt: null,
   resultAnnouncementAt: null,
   minimumParticipantEntries: null,
-  participantConfirmationAt: null,
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,
@@ -77,7 +81,6 @@ const COMPETITION: PublicCompetitionDetail = {
   feeCurrency: null,
   eligibilityNote: null,
   organizerContact: null,
-  tags: [],
   publishedAt: null,
   registrantCount: 0,
   prizes: [],
@@ -127,6 +130,8 @@ beforeEach(() => {
   mocks.verificationSummary.mockResolvedValue(null);
   mocks.isHost.mockReset();
   mocks.isHost.mockResolvedValue(false);
+  mocks.reviewEligibility.mockReset();
+  mocks.reviewEligibility.mockResolvedValue("not_participant");
 });
 
 describe("the competition page's offer of the participant role", () => {
@@ -165,7 +170,7 @@ const RAIL_ITEM: PublicCompetitionItem = {
   slug: "lomba-2",
   title: "Lomba Fotografi",
   description: "Lomba fotografi.",
-  category: "hackathon",
+  primaryTopic: "hackathon",
   mode: "individual",
   location: null,
   minTeamSize: null,
@@ -263,6 +268,50 @@ describe("the competition page for the owner and staff of its institution", () =
         ["user-42", "competition-1"],
       ],
     });
+  });
+});
+
+const REVIEW_FORM_MARKER = "review-form-rendered";
+const NOT_OPEN_NOTE = "Ulasan dibuka setelah hasil diumumkan.";
+const CANCELLED_NOTE = "Kompetisi ini dibatalkan, jadi tidak menerima ulasan.";
+
+describe("the review section of the competition page for a candidate", () => {
+  it("says reviews open after the results and shows no form when it is not open yet", async () => {
+    mocks.reviewEligibility.mockResolvedValue("not_open_yet");
+
+    const html = await renderPageFor("candidate", ["candidate"]);
+
+    expect({
+      notOpenNote: html.includes(NOT_OPEN_NOTE),
+      cancelledNote: html.includes(CANCELLED_NOTE),
+      invitation: html.includes("Daftar dan ikuti kompetisi ini untuk memberi ulasan."),
+      form: html.includes(REVIEW_FORM_MARKER),
+    }).toEqual({ notOpenNote: true, cancelledNote: false, invitation: false, form: false });
+  });
+
+  it("shows the form and neither note when the candidate is eligible", async () => {
+    mocks.reviewEligibility.mockResolvedValue("eligible");
+
+    const html = await renderPageFor("candidate", ["candidate"]);
+
+    expect({
+      notOpenNote: html.includes(NOT_OPEN_NOTE),
+      cancelledNote: html.includes(CANCELLED_NOTE),
+      form: html.includes(REVIEW_FORM_MARKER),
+    }).toEqual({ notOpenNote: false, cancelledNote: false, form: true });
+  });
+
+  it("says a cancelled competition takes no reviews and shows no form", async () => {
+    mocks.reviewEligibility.mockResolvedValue("competition_cancelled");
+
+    const html = await renderPageFor("candidate", ["candidate"]);
+
+    expect({
+      notOpenNote: html.includes(NOT_OPEN_NOTE),
+      cancelledNote: html.includes(CANCELLED_NOTE),
+      invitation: html.includes("Daftar dan ikuti kompetisi ini untuk memberi ulasan."),
+      form: html.includes(REVIEW_FORM_MARKER),
+    }).toEqual({ notOpenNote: false, cancelledNote: true, invitation: false, form: false });
   });
 });
 

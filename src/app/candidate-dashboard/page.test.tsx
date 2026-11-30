@@ -120,7 +120,7 @@ const savedItem = (n: number, savedStatus: "available" | "unavailable" = "availa
   title: `Saved Competition ${n}`,
   institutionSlug: "ugm",
   institutionName: "Universitas Gadjah Mada",
-  category: null,
+  topics: [],
   mode: null,
   registrationEndAt: null,
   savedAt: NOW_TS,

@@ -110,6 +110,24 @@ describe("POST .../participation-decision", () => {
     expect(response.status).toBe(409);
   });
 
+  it("returns 409 competition_participation_decision_unavailable before the registration close", async () => {
+    requireAuthenticatedSession.mockResolvedValue(session);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    cancelCompetitionForInsufficientParticipation.mockRejectedValue(
+      new CompetitionError(
+        "competition_participation_decision_unavailable",
+        409,
+        "The participation decision is not available before registrationEndAt",
+      ),
+    );
+
+    const response = await POST(request("cancel"), context());
+    const body = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(409);
+    expect(body.error.code).toBe("competition_participation_decision_unavailable");
+  });
+
   it("returns 403 when the caller is not the institution owner", async () => {
     requireAuthenticatedSession.mockResolvedValue(session);
     assertCompetitionInInstitution.mockResolvedValue(undefined);

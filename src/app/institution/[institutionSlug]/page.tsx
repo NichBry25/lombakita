@@ -160,7 +160,7 @@ export default async function InstitutionHubPage({
       label: "Verifikasi ruang kerja",
       description: isVerified
         ? "Ruang kerja ini sudah terverifikasi. Lihat jalur centang dan riwayatnya."
-        : "Dapatkan centang lewat email organisasi, Instagram, atau dokumen.",
+        : "Dapatkan centang lewat email organisasi, media sosial, atau dokumen.",
       icon: "check" as const,
     },
     {

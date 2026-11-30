@@ -2,11 +2,12 @@
  * DOCVERIF-T3 — live proof of the two concurrency claims the participant-document-request batch
  * makes.
  *
- * Claim 1 (the per-registration lock): a participant holds at most one OPEN document request. The
- * predicate counts rows that do not exist yet, so under READ COMMITTED two concurrent creates each
- * take a snapshot blind to the other's insert; only the per-registration advisory lock serializes
- * them. The batch path must report a target that already has an open request as SKIPPED rather than
- * failing the call — one participant must not cost the rest of the batch theirs.
+ * Claim 1 (the per-registration lock): a participant holds at most one OPEN document request per
+ * title. The predicate counts rows that do not exist yet, so under READ COMMITTED two concurrent
+ * creates of the same title each take a snapshot blind to the other's insert; only the
+ * per-registration advisory lock serializes them. Two creates of DIFFERENT titles are both kept.
+ * The batch path must report a target that already has an open request of that title as SKIPPED
+ * rather than failing the call — one participant must not cost the rest of the batch theirs.
  *
  * Claim 2 (the sorted lock order): a batch locks its registration ids in SORTED order specifically
  * so two overlapping batches cannot deadlock. Nothing proved that ordering mattered. This drives two
@@ -181,6 +182,35 @@ const main = async (): Promise<void> => {
     }
   };
 
+  // The open-request rule is per title: two concurrent creates of different titles on one
+  // participant both land.
+  const runDifferentTitleRace = async (): Promise<void> => {
+    console.log(
+      `\n[titles] ${ITERATIONS} iterations, two concurrent requests with different titles`,
+    );
+    for (let i = 0; i < ITERATIONS; i += 1) {
+      const seeded = await seedCompetitionWithRegistrations(1);
+      const registrationId = oneRow(seeded.registrationIds, "seeded registration");
+
+      const createTitled = (title: string) => () =>
+        createDocumentRequest(
+          seeded.institutionId,
+          seeded.competitionId,
+          seeded.organizerId,
+          registrationId,
+          { ...requestInput(), title },
+          db,
+        );
+      const outcome = await race(createTitled("Kartu pelajar"), createTitled("Surat tugas"));
+
+      const open = await countOpenRequests(registrationId);
+      check(
+        outcome.ok === 2 && outcome.other.length === 0 && open === 2,
+        `iter ${i}: ${describeOutcome(outcome)} open=${open} [want: ok=2 open=2]`,
+      );
+    }
+  };
+
   // The batch path reports an already-open target as skipped and still completes, so the rest of the
   // batch lands. A throwing batch would be the failure this arm exists to catch.
   const runBatchOverlapRace = async (): Promise<void> => {
@@ -286,6 +316,7 @@ const main = async (): Promise<void> => {
   try {
     await assertReadCommitted(client);
     await runSingleTargetRace();
+    await runDifferentTitleRace();
     await runBatchOverlapRace();
     await runDeadlockProbe();
   } finally {

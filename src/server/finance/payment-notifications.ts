@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/finance/payment-notifications");
 
 import { eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
   candidateProfiles,
@@ -34,7 +35,8 @@ type PaymentFacts = {
   competitionSlug: string;
   institutionId: string;
   institutionSlug: string;
-  payerDisplayName: string;
+  // The member who sent the live proof; the payer when no proof was ever filed.
+  senderDisplayName: string;
   grossAmount: number;
   currency: string;
   /**
@@ -49,6 +51,9 @@ type PaymentFacts = {
 
 /** One read for every fact a manual-lane notification needs, or null if the payment is unusable. */
 const loadPaymentFacts = async (paymentId: string, db: Database): Promise<PaymentFacts | null> => {
+  const senderUser = alias(users, "proof_sender_user");
+  const senderProfile = alias(candidateProfiles, "proof_sender_profile");
+
   const [row] = await db
     .select({
       registrationId: financePayments.competitionRegistrationId,
@@ -60,6 +65,8 @@ const loadPaymentFacts = async (paymentId: string, db: Database): Promise<Paymen
       institutionSlug: institutions.slug,
       username: users.username,
       fullName: candidateProfiles.fullName,
+      senderUsername: senderUser.username,
+      senderFullName: senderProfile.fullName,
       attempt: financeManualPaymentProofs.resubmissionCount,
     })
     .from(financePayments)
@@ -76,6 +83,8 @@ const loadPaymentFacts = async (paymentId: string, db: Database): Promise<Paymen
       financeManualPaymentProofs,
       eq(financeManualPaymentProofs.paymentId, financePayments.id),
     )
+    .leftJoin(senderUser, eq(senderUser.id, financeManualPaymentProofs.submittedByUserId))
+    .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
     .where(eq(financePayments.id, paymentId))
     .limit(1);
 
@@ -89,7 +98,7 @@ const loadPaymentFacts = async (paymentId: string, db: Database): Promise<Paymen
     institutionSlug: row.institutionSlug,
     // Their profile name where they have one, falling back to the handle. Never the email, since an
     // organiser reviewing a transfer needs to know whose it is, not how to reach them off-platform.
-    payerDisplayName: row.fullName ?? row.username,
+    senderDisplayName: row.senderFullName ?? row.senderUsername ?? row.fullName ?? row.username,
     grossAmount: row.grossAmount,
     currency: row.currency,
     attempt: row.attempt ?? 0,
@@ -125,7 +134,7 @@ export const notifyPaymentProofSubmitted = async (
       institutionSlug: facts.institutionSlug,
       competitionSlug: facts.competitionSlug,
       institutionId: facts.institutionId,
-      payerDisplayName: facts.payerDisplayName,
+      senderDisplayName: facts.senderDisplayName,
       grossAmount: facts.grossAmount,
       currency: facts.currency,
     });

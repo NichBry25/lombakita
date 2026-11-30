@@ -36,10 +36,13 @@ import {
   type PaymentOutcomeJob,
 } from "@/server/async/jobs/payment-outcome";
 import {
+  ManualProofError,
   rejectManualPaymentProof,
+  reopenManualPaymentProof,
   submitManualPaymentProof,
   verifyManualPaymentProof,
 } from "@/server/finance/manual-payment-proof-service";
+import { headObject } from "@/server/storage/r2.client";
 import { sweepExpiredPayments } from "@/server/finance/payment-expiry-service";
 import { loadCandidatePaymentView } from "@/server/finance/candidate-payment-view";
 import {
@@ -1017,7 +1020,7 @@ describe.skipIf(skipWithoutDatabase)("the payment panel after a team registered 
         expected.push(
           { paymentId: secondPaymentId, isPayer: true, canSubmitProof: true },
           { paymentId: secondPaymentId, isPayer: true, canSubmitProof: true },
-          { paymentId: secondPaymentId, isPayer: false, canSubmitProof: false },
+          { paymentId: secondPaymentId, isPayer: false, canSubmitProof: true },
         );
       }
 
@@ -1099,3 +1102,127 @@ describe.skipIf(skipWithoutDatabase)("the payment panel after a team registered 
     });
   });
 });
+
+const manualRefusalOf = async (
+  work: Promise<unknown>,
+): Promise<{ code: string; status: number } | null> => {
+  try {
+    await work;
+  } catch (error) {
+    if (!(error instanceof ManualProofError)) throw error;
+    return { code: error.code, status: error.status };
+  }
+  return null;
+};
+
+// A paid team of three whose proof one member sent, registered through the production submit path.
+const seedPaidTeamOfThreeWithAProof = async (tx: Tx) => {
+  const seed = await seedPricedTeam(tx, "team");
+  const citraUserId = await seedUser(tx, "citra", uniqueSuffix());
+  await tx
+    .insert(teamMemberships)
+    .values({ teamId: seed.teamId, userId: citraUserId, role: "member", status: "active" });
+  const registered = await submitTeamRegistration(
+    seed.captainUserId,
+    seed.competitionId,
+    seed.teamId,
+    tx as never,
+    T0,
+  );
+  const rowOf = (userId: string) =>
+    registered.registrations.find((row) => row.studentId === userId)!.id;
+  const paymentId = await paymentIdAnchoredOn(tx, rowOf(seed.captainUserId));
+  const andiUserId = seed.memberUserId;
+  const proofId = await sendProof(tx, paymentId, andiUserId, seed.competitionId);
+  return { seed, citraUserId, andiUserId, rowOf, paymentId, proofId };
+};
+
+describe.skipIf(skipWithoutDatabase)(
+  "who sees the transfer details and who may send a proof",
+  () => {
+    it("the view hides the transfer details from a member who did not send", async () => {
+      await inRollback(async (tx) => {
+        const { citraUserId, andiUserId, rowOf } = await seedPaidTeamOfThreeWithAProof(tx);
+
+        const citraView = await loadCandidatePaymentView(
+          rowOf(citraUserId),
+          citraUserId,
+          tx as never,
+        );
+        const andiView = await loadCandidatePaymentView(rowOf(andiUserId), andiUserId, tx as never);
+
+        expect({
+          citraInstructions: citraView?.instructions,
+          citraHidden: citraView?.instructionsHiddenFromViewer,
+          andiHidden: andiView?.instructionsHiddenFromViewer,
+        }).toEqual({ citraInstructions: null, citraHidden: true, andiHidden: false });
+      });
+    });
+
+    it("a non-member's proof submit stops before storage", async () => {
+      await inRollback(async (tx) => {
+        const seed = await seedPricedTeam(tx, "team");
+        const registered = await submitTeamRegistration(
+          seed.captainUserId,
+          seed.competitionId,
+          seed.teamId,
+          tx as never,
+          T0,
+        );
+        const paymentId = await paymentIdAnchoredOn(
+          tx,
+          registered.registrations.find((row) => row.studentId === seed.captainUserId)!.id,
+        );
+        const outsiderUserId = await seedUser(tx, "outsider", uniqueSuffix());
+        vi.mocked(headObject).mockClear();
+
+        const refusal = await manualRefusalOf(
+          submitManualPaymentProof(
+            {
+              paymentId,
+              submittedByUserId: outsiderUserId,
+              r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti.jpg`,
+              originalFileName: "bukti.jpg",
+            },
+            tx as never,
+          ),
+        );
+
+        expect(refusal).toEqual({ code: "manual_proof_payment_not_found", status: 404 });
+        expect(headObject).not.toHaveBeenCalled();
+      });
+    });
+
+    it("a non-member's resubmit stops before storage", async () => {
+      await inRollback(async (tx) => {
+        const { seed, paymentId, proofId } = await seedPaidTeamOfThreeWithAProof(tx);
+        await rejectManualPaymentProof(
+          seed.institutionId,
+          seed.organiserUserId,
+          proofId,
+          "nominal tidak sesuai",
+          true,
+          tx as never,
+          WITHDRAWN_AT,
+        );
+        const outsiderUserId = await seedUser(tx, "outsider", uniqueSuffix());
+        vi.mocked(headObject).mockClear();
+
+        const refusal = await manualRefusalOf(
+          reopenManualPaymentProof(
+            {
+              proofId,
+              submittedByUserId: outsiderUserId,
+              r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti-baru.jpg`,
+              originalFileName: "bukti-baru.jpg",
+            },
+            tx as never,
+          ),
+        );
+
+        expect(refusal).toEqual({ code: "manual_proof_resubmission_barred", status: 409 });
+        expect(headObject).not.toHaveBeenCalled();
+      });
+    });
+  },
+);

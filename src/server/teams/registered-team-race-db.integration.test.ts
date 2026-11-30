@@ -369,7 +369,6 @@ const seedCompetition = async (
       slug: `${MARKER}-comp-${id}`,
       title: `Team Race ${id}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       minTeamSize: 3,
       maxTeamSize: seed.maxTeamSize,
@@ -377,7 +376,6 @@ const seedCompetition = async (
       publishedAt: new Date(),
       registrationStartAt: new Date(Date.now() - 7 * DAY_MS),
       registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
-      participantConfirmationAt: new Date(Date.now() + 20 * DAY_MS),
       eventStartAt: new Date(Date.now() + 30 * DAY_MS),
       eventEndAt: new Date(Date.now() + 31 * DAY_MS),
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
@@ -1097,6 +1095,11 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
     const sari = await seedUser("sari");
     await seedOpenInvitation(teamId, captain.id, sari);
     const owner = await seedOwner(institutionId);
+    // Planted directly: the staff freeze lift sets it, and only then may a published close move.
+    await control.db
+      .update(competitions)
+      .set({ dateCheckRequiredAt: new Date() })
+      .where(eq(competitions.id, competitionId));
     const before = await competitionRowOf(competitionId);
     const invitesBefore = await openInvitationsOf(teamId);
     const [barrierPid, racerPid] = await Promise.all([
@@ -1180,113 +1183,6 @@ describe.skipIf(skipWithoutDatabase)("a team created while the host unpublishes"
     });
   });
 });
-
-describe.skipIf(skipWithoutDatabase)(
-  "a forming team's invite and a moved close under real contention",
-  () => {
-    it("EDIT FIRST: an invite to a forming team queued behind a close edit expires at the new close", async () => {
-      readyEnqueueSpies();
-      const { competitionId, institutionId, teamId, captain } = await seedTeam("forming");
-      const owner = await seedOwner(institutionId);
-      const dewi = await seedUser("dewi");
-      const newClose = new Date(Date.now() + 18 * DAY_MS);
-      const [barrierPid, editPid, invitePid] = await Promise.all([
-        backendPidOf(barrier),
-        backendPidOf(racerOne),
-        backendPidOf(racerTwo),
-      ]);
-
-      const [edit, invite] = await withParticipationLockHeld(competitionId, async (track) => {
-        const editRun = track(
-          updateCompetitionDraft(
-            owner.id,
-            competitionId,
-            parseCompetitionPatchInput({ registrationEndAt: newClose.toISOString() }),
-            racerOne.db as never,
-          ),
-        );
-        await awaitBlockedBy(editPid, barrierPid, "the close edit");
-
-        const inviteRun = track(
-          inviteTeamMember(
-            captain.id,
-            teamId,
-            { invitedIdentifier: dewi.username },
-            racerTwo.db as never,
-          ),
-        );
-        await awaitBlockedBy(invitePid, barrierPid, "the invite");
-
-        return [editRun, inviteRun] as const;
-      }).then(async ([editRun, inviteRun]) => [await editRun, await inviteRun] as const);
-
-      const open = await openInvitationsOf(teamId);
-      expect({
-        inviteOk: invite.ok,
-        editOk: edit.ok,
-        open: open.map((invitation) => ({
-          invitedEmail: invitation.invitedEmail,
-          expiresAt: invitation.expiresAt.getTime(),
-        })),
-      }).toEqual({
-        inviteOk: true,
-        editOk: true,
-        open: [{ invitedEmail: dewi.email, expiresAt: newClose.getTime() }],
-      });
-    });
-
-    it("INVITE FIRST: a close edit queued behind an invite to a forming team moves that invite too", async () => {
-      readyEnqueueSpies();
-      const { competitionId, institutionId, teamId, captain } = await seedTeam("forming");
-      const owner = await seedOwner(institutionId);
-      const dewi = await seedUser("dewi");
-      const newClose = new Date(Date.now() + 18 * DAY_MS);
-      const [barrierPid, invitePid, editPid] = await Promise.all([
-        backendPidOf(barrier),
-        backendPidOf(racerOne),
-        backendPidOf(racerTwo),
-      ]);
-
-      const [invite, edit] = await withParticipationLockHeld(competitionId, async (track) => {
-        const inviteRun = track(
-          inviteTeamMember(
-            captain.id,
-            teamId,
-            { invitedIdentifier: dewi.username },
-            racerOne.db as never,
-          ),
-        );
-        await awaitBlockedBy(invitePid, barrierPid, "the invite");
-
-        const editRun = track(
-          updateCompetitionDraft(
-            owner.id,
-            competitionId,
-            parseCompetitionPatchInput({ registrationEndAt: newClose.toISOString() }),
-            racerTwo.db as never,
-          ),
-        );
-        await awaitBlockedBy(editPid, barrierPid, "the close edit");
-
-        return [inviteRun, editRun] as const;
-      }).then(async ([inviteRun, editRun]) => [await inviteRun, await editRun] as const);
-
-      const open = await openInvitationsOf(teamId);
-      expect({
-        inviteOk: invite.ok,
-        editOk: edit.ok,
-        open: open.map((invitation) => ({
-          invitedEmail: invitation.invitedEmail,
-          expiresAt: invitation.expiresAt.getTime(),
-        })),
-      }).toEqual({
-        inviteOk: true,
-        editOk: true,
-        open: [{ invitedEmail: dewi.email, expiresAt: newClose.getTime() }],
-      });
-    });
-  },
-);
 
 describe.skipIf(skipWithoutDatabase)("an accept queued on the lock while the close passes", () => {
   it("FORMING: an accept queued on the lock while the close passes is refused", async () => {

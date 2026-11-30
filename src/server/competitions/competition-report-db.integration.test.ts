@@ -331,7 +331,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY_MS),
     registrationEndAt: new Date(now + 14 * DAY_MS),
-    participantConfirmationAt: new Date(now + 20 * DAY_MS),
     eventStartAt: new Date(now + 30 * DAY_MS),
     eventEndAt: new Date(now + 31 * DAY_MS),
     resultAnnouncementAt: new Date(now + 40 * DAY_MS),
@@ -351,7 +350,7 @@ const createPublishableDraft = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
       ...extraDraftInput,
@@ -411,20 +410,20 @@ const buildPublishedCompetition = async (
 };
 
 // A competition its owner cancelled for too few participants, through the owner's own decision with
-// `now` one hour after the participant confirmation moment. The draft input names
-// minimumParticipantEntries: 5, and its participantConfirmationAt is the timeline's.
+// `now` one hour after the registration close. The draft input names
+// minimumParticipantEntries: 5.
 const buildCancelledCompetition = async (
   tx: Database,
   title: string,
 ): Promise<{ owner: Owner; competitionId: string }> => {
   const built = await buildPublishedCompetition(tx, title, { minimumParticipantEntries: 5 });
   const [row] = await tx
-    .select({ participantConfirmationAt: schema.competitions.participantConfirmationAt })
+    .select({ registrationEndAt: schema.competitions.registrationEndAt })
     .from(schema.competitions)
     .where(eq(schema.competitions.id, built.competitionId));
-  if (!row?.participantConfirmationAt) throw new Error("No participant confirmation moment");
+  if (!row?.registrationEndAt) throw new Error("No registration close");
 
-  const decisionAt = new Date(row.participantConfirmationAt.getTime() + HOUR_MS);
+  const decisionAt = new Date(row.registrationEndAt.getTime() + HOUR_MS);
   await cancelCompetitionForInsufficientParticipation(
     built.owner.ownerId,
     built.competitionId,

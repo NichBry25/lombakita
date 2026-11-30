@@ -10,8 +10,13 @@ import {
   type CompetitionFreezeNoticePayload,
   type InstitutionTickNoticePayload,
   type PaymentOutcomePayload,
+  type ParticipantRemovalUndonePayload,
+  type ParticipantRemovedPayload,
   type PaymentProofSubmittedPayload,
   type TeamCancelledBelowMinimumPayload,
+  type TeamCaptainChangedPayload,
+  type TeamCaptainOfferAnsweredPayload,
+  type TeamCaptainOfferReceivedPayload,
 } from "@/server/async/contracts";
 import { buildAsyncJobId, sanitizeIdempotencyKey } from "@/server/async/idempotency";
 import { logEnqueueAccepted, logEnqueueRequested } from "@/server/async/observability";
@@ -149,22 +154,28 @@ export const enqueueRegistrationCancelled = async (input: {
   });
 };
 
-// Idempotency key: registrationId — one finalization email per submission (UNIQUE on registrationId).
-// Fire-and-forget — callers must catch errors.
-export const enqueueSubmissionFinalized = async (input: {
+// Idempotency key: submissionId + version + recipient — every upload or replace (a new version)
+// notifies each recipient once. Fire-and-forget — callers must catch errors.
+export const enqueueSubmissionReceived = async (input: {
   submissionId: string;
   registrationId: string;
-  studentId: string;
   competitionId: string;
-}): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.submissionFinalized>> => {
+  uploaderUserId: string;
+  recipientUserId: string;
+  version: number;
+  fileName: string;
+}): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.submissionReceived>> => {
   return enqueueAsyncJob({
-    jobName: ASYNC_JOB_NAMES.submissionFinalized,
-    idempotencyKey: input.registrationId,
+    jobName: ASYNC_JOB_NAMES.submissionReceived,
+    idempotencyKey: `${input.submissionId}__${input.version}__${input.recipientUserId}`,
     payload: {
       submissionId: input.submissionId,
       registrationId: input.registrationId,
-      studentId: input.studentId,
       competitionId: input.competitionId,
+      uploaderUserId: input.uploaderUserId,
+      recipientUserId: input.recipientUserId,
+      version: input.version,
+      fileName: input.fileName,
     },
   });
 };
@@ -185,6 +196,24 @@ export const enqueueCompetitionEdited = async (input: {
       competitionId: input.competitionId,
       changedFields: input.changedFields,
       epoch: input.epoch,
+    },
+  });
+};
+
+// Event start moved later. The key carries the new start as epoch milliseconds because an ISO
+// string holds ':' and a job id cannot. Fire-and-forget — callers must catch errors.
+export const enqueueCompetitionEventStartMoved = async (input: {
+  competitionId: string;
+  newEventStartAtIso: string;
+}): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.competitionEventStartMoved>> => {
+  const newEventStartEpochMs = new Date(input.newEventStartAtIso).getTime();
+
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.competitionEventStartMoved,
+    idempotencyKey: `${input.competitionId}__${newEventStartEpochMs}`,
+    payload: {
+      competitionId: input.competitionId,
+      newEventStartAtIso: input.newEventStartAtIso,
     },
   });
 };
@@ -390,6 +419,31 @@ export const enqueueRegistrationDocumentRequested = async (input: {
   });
 };
 
+// A registration row was asked for the documents of the host's list when it was created. Keyed by
+// the registration row: a row is created once, so a true double-enqueue dedups. Fire-and-forget
+// from the registration paths: an enqueue failure must never fail a registration that committed.
+export const enqueueRegistrationDocumentsRequested = async (input: {
+  registrationId: string;
+  userId: string;
+  competitionTitle: string;
+  institutionName: string;
+  titles: string[];
+  dueAtIso: string;
+}): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.registrationDocumentsRequested>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.registrationDocumentsRequested,
+    idempotencyKey: input.registrationId,
+    payload: {
+      registrationId: input.registrationId,
+      userId: input.userId,
+      competitionTitle: input.competitionTitle,
+      institutionName: input.institutionName,
+      titles: input.titles,
+      dueAtIso: input.dueAtIso,
+    },
+  });
+};
+
 // The verdict on a document request. `epoch` is the review timestamp, so a rejection that reopens
 // the request and the later verdict on the replacement each notify.
 export const enqueueRegistrationDocumentReviewed = async (input: {
@@ -484,6 +538,66 @@ export const enqueueTeamCancelledBelowMinimum = async (
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.teamCancelledBelowMinimum,
     idempotencyKey: input.registrationId,
+    payload: { ...input },
+  });
+};
+
+// Idempotency key: the removal row, one notice per removed person.
+// Fire-and-forget, callers must catch errors.
+export const enqueueParticipantRemoved = async (
+  input: ParticipantRemovedPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.participantRemoved>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.participantRemoved,
+    idempotencyKey: input.removalId,
+    payload: { ...input },
+  });
+};
+
+// Idempotency key: the removal row, one notice per restored person. A removal row is undone once.
+// Fire-and-forget, callers must catch errors.
+export const enqueueParticipantRemovalUndone = async (
+  input: ParticipantRemovalUndonePayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.participantRemovalUndone>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.participantRemovalUndone,
+    idempotencyKey: input.removalId,
+    payload: { ...input },
+  });
+};
+
+// Idempotency key: the change (a removal group or an offer) and the recipient, one notice per member
+// of the team. Fire-and-forget, callers must catch errors.
+export const enqueueTeamCaptainChanged = async (
+  input: TeamCaptainChangedPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.teamCaptainChanged>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.teamCaptainChanged,
+    idempotencyKey: `${input.changeId}__${input.recipientUserId}`,
+    payload: { ...input },
+  });
+};
+
+// Idempotency key: the offer, one notice to the member it was made to.
+// Fire-and-forget, callers must catch errors.
+export const enqueueTeamCaptainOfferReceived = async (
+  input: TeamCaptainOfferReceivedPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.teamCaptainOfferReceived>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.teamCaptainOfferReceived,
+    idempotencyKey: input.offerId,
+    payload: { ...input },
+  });
+};
+
+// Idempotency key: the offer, one notice to the captain when it is answered or lapses.
+// Fire-and-forget, callers must catch errors.
+export const enqueueTeamCaptainOfferAnswered = async (
+  input: TeamCaptainOfferAnsweredPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.teamCaptainOfferAnswered>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.teamCaptainOfferAnswered,
+    idempotencyKey: input.offerId,
     payload: { ...input },
   });
 };

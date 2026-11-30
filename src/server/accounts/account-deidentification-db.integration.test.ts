@@ -36,6 +36,7 @@ import {
   competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionRegistrations,
+  competitionParticipantRemovals,
   competitionReports,
   competitionResults,
   competitionReviews,
@@ -121,6 +122,7 @@ const enqueueSpies = vi.hoisted(() => ({
   enqueuePaymentOutcome: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(),
   enqueueInstitutionInvitationDispatch: vi.fn(),
+  enqueueParticipantRemoved: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
@@ -138,6 +140,7 @@ import {
   closeCompetitionReports,
   createCompetitionReport,
 } from "@/server/competitions/competition-report-service";
+import { removeParticipant } from "@/server/participants/participant-removal-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { changeMemberRole, removeMember } from "@/server/institution-members/member-service";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
@@ -432,7 +435,6 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
     fileKey: `submissions/${f.competition}/${f.registration}/entry.pdf`,
     fileName: "entry-rina.pdf",
     fileMimeType: "application/pdf",
-    finalizedAt: new Date(),
   });
 
   await tx.insert(competitionDocumentRequests).values({
@@ -814,7 +816,6 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
       fileKey: teammateSubmissionKey,
       fileName: "mate.pdf",
       fileMimeType: "application/pdf",
-      finalizedAt: new Date(),
     },
     {
       id: randomUUID(),
@@ -823,7 +824,6 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
       fileKey: captainSubmissionKey,
       fileName: "captain.pdf",
       fileMimeType: "application/pdf",
-      finalizedAt: new Date(),
     },
   ]);
 
@@ -1064,7 +1064,6 @@ const plantPublishedCompetition = async (
       slug,
       title: `Kompetisi ${suffix}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "both",
       location: "online",
       audience: ["umum"],
@@ -1074,7 +1073,6 @@ const plantPublishedCompetition = async (
       publishedAt: new Date(),
       registrationStartAt: new Date(Date.now() - 7 * DAY_MS),
       registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
-      participantConfirmationAt: new Date(Date.now() + 20 * DAY_MS),
       eventStartAt: new Date(Date.now() + 30 * DAY_MS),
       eventEndAt: new Date(Date.now() + 31 * DAY_MS),
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
@@ -3042,7 +3040,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
                   fileKey: lateSubmission,
                   fileName: "entry.pdf",
                   fileMimeType: "application/pdf",
-                  finalizedAt: new Date(),
                 });
               },
             },
@@ -3768,6 +3765,68 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           status: 502,
           contact: { kind: "whatsapp", value: "628123456789" },
           accountStatus: "active",
+        });
+      });
+    });
+  });
+
+  describe("a participant removal log row", () => {
+    it("account deletion replaces the removed person's name and keeps the host's words", async () => {
+      await inRollback(async (tx) => {
+        const operator = await plantPerson(tx, "operator", "operator");
+        const host = await plantPerson(tx, "host", "host");
+        const workspace = await createWorkspace(tx, host, "Ruang Penghapusan", "company");
+        const target = await plantPerson(tx, "target", "candidate");
+        const competition = await plantPublishedCompetition(tx, workspace, false);
+        const registrationId = await registerThroughService(tx, target, competition.id);
+        await removeParticipant(
+          {
+            actorUserId: host.id,
+            institutionId: workspace.id,
+            competitionId: competition.id,
+            registrationId,
+            reason: "Karya bukan buatan sendiri",
+            confirmWholeTeam: false,
+            newCaptainUserId: null,
+            now: new Date(),
+          },
+          tx as never,
+        );
+        const [before] = await tx
+          .select()
+          .from(competitionParticipantRemovals)
+          .where(eq(competitionParticipantRemovals.competitionId, competition.id));
+
+        await deleteAccountOf(tx, operator, target);
+
+        const [after] = await tx
+          .select()
+          .from(competitionParticipantRemovals)
+          .where(eq(competitionParticipantRemovals.competitionId, competition.id));
+        const [audit] = await tx
+          .select()
+          .from(platformOpsAuditLogs)
+          .where(
+            and(
+              eq(platformOpsAuditLogs.targetUserId, target.id),
+              eq(platformOpsAuditLogs.eventType, "account_deidentified"),
+            ),
+          );
+        const metadata = audit!.metadata as { rowsScrubbed: Record<string, number> };
+        expect({
+          nameBefore: before!.removedUserName,
+          nameAfter: after!.removedUserName,
+          reason: after!.reason,
+          removedByUserId: after!.removedByUserId,
+          removedAt: after!.removedAt,
+          scrubbed: metadata.rowsScrubbed.competition_participant_removals,
+        }).toEqual({
+          nameBefore: target.username,
+          nameAfter: "Akun dihapus",
+          reason: "Karya bukan buatan sendiri",
+          removedByUserId: host.id,
+          removedAt: before!.removedAt,
+          scrubbed: 1,
         });
       });
     });

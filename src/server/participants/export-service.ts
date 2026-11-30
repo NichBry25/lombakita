@@ -21,6 +21,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import { assertInstitutionNotSuspended } from "@/server/competitions/competition-access";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -62,11 +63,23 @@ const ownsCompetition = async (
   return Boolean(row);
 };
 
+// A row the host removed reads "Dihapus", apart from a row that was cancelled.
+const REMOVED_STATUS_CELL = "Dihapus";
+
+const registrationStatusColumn = (row: {
+  registrationStatus: string;
+  cancellationReason: string | null;
+}): string =>
+  row.registrationStatus === "cancelled" &&
+  row.cancellationReason === REMOVED_BY_HOST_CANCELLATION_REASON
+    ? REMOVED_STATUS_CELL
+    : row.registrationStatus;
+
 // ─── Registrants export ──────────────────────────────────────────────────────
 //
 // Columns: registration_id, registration_type, team_name, is_captain,
 //          participant_name, participant_email, registration_status,
-//          internal_review_status, has_submission, submission_finalized, registered_at
+//          internal_review_status, has_submission, registered_at
 //
 // Includes all statuses (confirmed + cancelled). Each team member gets their own row.
 // internal_notes is intentionally excluded.
@@ -91,6 +104,7 @@ export const exportRegistrantsAsCsv = async (
       teamId: competitionRegistrations.teamId,
       studentId: competitionRegistrations.studentId,
       registrationStatus: competitionRegistrations.status,
+      cancellationReason: competitionRegistrations.cancellationReason,
       internalReviewStatus: competitionRegistrations.internalReviewStatus,
       registeredAt: competitionRegistrations.registeredAt,
       teamName: teams.name,
@@ -99,7 +113,6 @@ export const exportRegistrantsAsCsv = async (
       participantUsername: participantUser.username,
       participantEmail: participantUser.email,
       submissionRegistrationId: competitionSubmissions.registrationId,
-      submissionFinalizedAt: competitionSubmissions.finalizedAt,
     })
     .from(competitionRegistrations)
     .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
@@ -122,7 +135,6 @@ export const exportRegistrantsAsCsv = async (
     "registration_status",
     "internal_review_status",
     "has_submission",
-    "submission_finalized",
     "registered_at",
   ]);
 
@@ -131,7 +143,6 @@ export const exportRegistrantsAsCsv = async (
     const isCaptain =
       r.registrationType === "team" && r.teamId != null ? r.studentId === r.captainId : null;
     const hasSubmission = r.submissionRegistrationId != null;
-    const finalized = hasSubmission ? r.submissionFinalizedAt != null : null;
 
     return buildRow([
       r.registrationId,
@@ -140,10 +151,9 @@ export const exportRegistrantsAsCsv = async (
       isCaptain == null ? "" : isCaptain ? "true" : "false",
       name,
       r.participantEmail,
-      r.registrationStatus,
+      registrationStatusColumn(r),
       r.internalReviewStatus,
       hasSubmission ? "true" : "false",
-      finalized == null ? "" : finalized ? "true" : "false",
       r.registeredAt,
     ]);
   });
@@ -156,9 +166,7 @@ export const exportRegistrantsAsCsv = async (
 // ─── Submissions export ───────────────────────────────────────────────────────
 //
 // Columns: registration_id, participant_name, file_name, file_size_bytes,
-//          version, finalized, submitted_at
-//
-// Includes all submissions regardless of finalization status.
+//          version, submitted_at
 
 export const exportSubmissionsAsCsv = async (
   institutionId: string,
@@ -181,7 +189,6 @@ export const exportSubmissionsAsCsv = async (
       fileName: competitionSubmissions.fileName,
       fileSizeBytes: competitionSubmissions.fileSizeBytes,
       version: competitionSubmissions.version,
-      finalizedAt: competitionSubmissions.finalizedAt,
       submittedAt: competitionSubmissions.submittedAt,
     })
     .from(competitionSubmissions)
@@ -200,7 +207,6 @@ export const exportSubmissionsAsCsv = async (
     "file_name",
     "file_size_bytes",
     "version",
-    "finalized",
     "submitted_at",
   ]);
 
@@ -211,7 +217,6 @@ export const exportSubmissionsAsCsv = async (
       r.fileName,
       r.fileSizeBytes ?? "",
       r.version,
-      r.finalizedAt != null ? "true" : "false",
       r.submittedAt,
     ]),
   );

@@ -12,6 +12,7 @@ import {
 import { useModal } from "@/components/ui/primitives";
 import { audienceFilterLevels } from "@/lib/competitions/audiences";
 import { TEAM_SIZE_HIGHEST, TEAM_SIZE_LOWEST } from "@/lib/competitions/team-range";
+import { isCompetitionTopic } from "@/lib/competitions/topics";
 import type { CompetitionAudience } from "@/server/db/schema";
 import {
   AudienceChecklist,
@@ -27,7 +28,7 @@ import {
 } from "./search-params";
 
 export type FilterSheetSection =
-  | "category"
+  | "topic"
   | "team"
   | "location"
   | "audience"
@@ -77,14 +78,47 @@ function OptionChoiceList({
   );
 }
 
-type CategoryChoiceProps = {
+type OptionMultiChoiceListProps = {
+  label: string;
   options: FilterOption[];
-  value: string;
-  onChange: (value: string) => void;
+  values: readonly string[];
+  onToggle: (value: string) => void;
+};
+
+function OptionMultiChoiceList({ label, options, values, onToggle }: OptionMultiChoiceListProps) {
+  return (
+    <div role="group" aria-label={label} className="filter-sheet-options">
+      {options.map((option) => {
+        const isSelected = values.includes(option.value);
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="checkbox"
+            aria-checked={isSelected}
+            className="filter-dropdown-option filter-sheet-option"
+            data-selected={isSelected ? "true" : undefined}
+            onClick={() => onToggle(option.value)}
+          >
+            <span>{option.label}</span>
+            <span className="filter-dropdown-option-check" aria-hidden="true">
+              {isSelected ? <Icon name="check" /> : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+type TopicChoiceProps = {
+  options: FilterOption[];
+  values: readonly string[];
+  onToggle: (value: string) => void;
   takesOpeningFocus: boolean;
 };
 
-function CategoryChoice({ options, value, onChange, takesOpeningFocus }: CategoryChoiceProps) {
+function TopicChoice({ options, values, onToggle, takesOpeningFocus }: TopicChoiceProps) {
   const [query, setQuery] = useState("");
   const shownOptions = options.filter((option) => optionMatchesQuery(option, query));
 
@@ -93,23 +127,23 @@ function CategoryChoice({ options, value, onChange, takesOpeningFocus }: Categor
       <input
         type="text"
         className="form-input"
-        placeholder="Cari kategori…"
-        aria-label="Cari kategori"
+        placeholder="Cari topik…"
+        aria-label="Cari topik"
         autoComplete="off"
         data-modal-focus={takesOpeningFocus ? "main" : undefined}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
       {shownOptions.length > 0 ? (
-        <OptionChoiceList
-          label="Kategori"
+        <OptionMultiChoiceList
+          label="Topik"
           options={shownOptions}
-          value={value}
-          onChange={onChange}
+          values={values}
+          onToggle={onToggle}
         />
       ) : (
         <p className="filter-dropdown-empty" role="status">
-          Kategori tidak ditemukan
+          Topik tidak ditemukan
         </p>
       )}
     </div>
@@ -118,7 +152,7 @@ function CategoryChoice({ options, value, onChange, takesOpeningFocus }: Categor
 
 type CompetitionFilterSheetProps = {
   initial: FilterSelection;
-  categoryOptions: FilterOption[];
+  topicOptions: FilterOption[];
   locationOptions: FilterOption[];
   statusOptions: FilterOption[];
   sortOptions: FilterOption[];
@@ -186,7 +220,7 @@ function CollapsibleSection({
  */
 export function CompetitionFilterSheet({
   initial,
-  categoryOptions,
+  topicOptions,
   locationOptions,
   statusOptions,
   sortOptions,
@@ -202,6 +236,13 @@ export function CompetitionFilterSheet({
   const toggleAudienceLevel = (level: CompetitionAudience, isTicked: boolean) => {
     const next = isTicked ? [...draft.audience, level] : draft.audience.filter((i) => i !== level);
     setDraft({ ...draft, audience: audienceFilterLevels(next) });
+  };
+
+  const toggleTopic = (topic: string) => {
+    if (!isCompetitionTopic(topic)) return;
+    const isPicked = draft.topic.includes(topic);
+    const next = isPicked ? draft.topic.filter((item) => item !== topic) : [...draft.topic, topic];
+    setDraft({ ...draft, topic: next });
   };
 
   const clearEveryFilter = () => {
@@ -239,12 +280,12 @@ export function CompetitionFilterSheet({
       </header>
 
       <div className="filter-sheet-body">
-        <CollapsibleSection {...sectionProps("category", "Kategori")}>
-          <CategoryChoice
-            options={categoryOptions}
-            value={draft.category}
-            onChange={(category) => setDraft({ ...draft, category })}
-            takesOpeningFocus={focusSection === "category"}
+        <CollapsibleSection {...sectionProps("topic", "Topik")}>
+          <TopicChoice
+            options={topicOptions}
+            values={draft.topic}
+            onToggle={toggleTopic}
+            takesOpeningFocus={focusSection === "topic"}
           />
         </CollapsibleSection>
 

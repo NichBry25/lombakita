@@ -31,7 +31,7 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
     competitionId: "comp_1",
     title: "Lomba Esai Nasional",
     description: "Deskripsi kompetisi untuk pengujian.",
-    category: "essay",
+    topics: ["essay", "law"],
     mode: "individual",
     location: "online",
     registrationStartAt: "2026-12-01T03:00:00.000Z",
@@ -151,7 +151,7 @@ describe("what the queue shows", () => {
     expect(factOf("Nama")).toBe("Rina Pratama");
     expect(factOf("Nomor ponsel")).toBe("0812345678");
     expect(factOf("Email akun")).toBe("rina@acme.example");
-    expect(factOf("Kategori")).toBe("Esai");
+    expect(factOf("Topik")).toBe("Esai, Hukum");
     expect(factOf("Mode")).toBe("Individu");
     expect(factOf("Lokasi")).toBe("Online");
     expect(factOf("Biaya")).toBe("Gratis");
@@ -172,7 +172,7 @@ describe("what the queue shows", () => {
       itemFixture({
         draft: {
           ...itemFixture().draft,
-          category: null,
+          topics: [],
           resultAnnouncementAt: null,
           organizerContactKind: null,
           organizerContactValue: null,
@@ -182,7 +182,7 @@ describe("what the queue shows", () => {
       }),
     ]);
 
-    expect(factOf("Kategori")).toBe("Belum diisi");
+    expect(factOf("Topik")).toBe("Belum diisi");
     expect(factOf("Pengumuman hasil")).toBe("Belum diisi");
     expect(factOf("Kontak penyelenggara")).toBe("Belum diisi");
     expect(factOf("Biaya")).toBe(formatRupiah(50000, "IDR"));

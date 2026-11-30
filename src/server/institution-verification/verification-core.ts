@@ -161,15 +161,29 @@ export const parseAcknowledgeTickRemoval = (value: unknown): boolean => {
   return true;
 };
 
-const INSTAGRAM_HOSTS: ReadonlySet<string> = new Set(["instagram.com", "www.instagram.com"]);
-const INSTAGRAM_HANDLE_PATTERN = /^[A-Za-z0-9._]{1,30}$/;
+const SOCIAL_PROFILE_HOSTS: ReadonlySet<string> = new Set([
+  "instagram.com",
+  "tiktok.com",
+  "x.com",
+  "twitter.com",
+  "facebook.com",
+  "linkedin.com",
+  "youtube.com",
+  "threads.net",
+  "threads.com",
+]);
+const SOCIAL_HOST_PREFIX_PATTERN = /^(www\.|m\.)/;
+const FACEBOOK_PROFILE_ID_PATH = "/profile.php";
 
 const instagramInvalid = (): VerificationError =>
   new VerificationError(
     "institution_tick_instagram_invalid",
     400,
-    "instagramUrl must be the link of an Instagram profile",
+    "instagramUrl must be the link of a social media profile",
   );
+
+const keepsFacebookProfileId = (host: string, path: string): boolean =>
+  host === "facebook.com" && path === FACEBOOK_PROFILE_ID_PATH;
 
 export const normalizeInstagramProfileUrl = (value: unknown): string => {
   if (typeof value !== "string") throw instagramInvalid();
@@ -181,15 +195,22 @@ export const normalizeInstagramProfileUrl = (value: unknown): string => {
     throw instagramInvalid();
   }
 
+  const host = url.hostname.replace(SOCIAL_HOST_PREFIX_PATTERN, "");
   const hasCredentialsOrPort = url.username !== "" || url.password !== "" || url.port !== "";
-  if (url.protocol !== "https:" || hasCredentialsOrPort || !INSTAGRAM_HOSTS.has(url.hostname)) {
+  if (url.protocol !== "https:" || hasCredentialsOrPort || !SOCIAL_PROFILE_HOSTS.has(host)) {
     throw instagramInvalid();
   }
 
-  const handle = url.pathname.replace(/^\//, "").replace(/\/$/, "");
-  if (!INSTAGRAM_HANDLE_PATTERN.test(handle)) throw instagramInvalid();
+  const path = url.pathname.replace(/\/+$/, "");
+  if (path === "") throw instagramInvalid();
 
-  return `https://www.instagram.com/${handle.toLowerCase()}/`;
+  const profileId = url.searchParams.get("id");
+  const query =
+    keepsFacebookProfileId(host, path) && profileId !== null
+      ? `?id=${encodeURIComponent(profileId)}`
+      : "";
+
+  return `https://${host}${path}${query}`;
 };
 
 export type VerificationSubmitBody =

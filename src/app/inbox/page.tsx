@@ -12,11 +12,13 @@ import { InboxInviteActions } from "./invite-actions";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
 import { LocalDate } from "@/components/ui/local-date";
+import { buildCaptainOfferInboxBody } from "@/server/teams/team-captain-offer-core";
 
 const KIND_LABEL: Record<InboxItem["kind"], string> = {
   notification: "Notifikasi",
   institution_invite: "Undangan institusi",
   team_invite: "Undangan tim",
+  captain_offer: "Tawaran kapten",
 };
 
 export default async function InboxPage() {
@@ -87,6 +89,25 @@ export default async function InboxPage() {
                     </div>
                     <InboxInviteActions
                       kind="institution"
+                      invitationId={item.id}
+                      expectedUserId={session.user.id}
+                    />
+                  </div>
+                ) : item.kind === "captain_offer" ? (
+                  <div className="inbox-card-content">
+                    <h2>{item.teamName}</h2>
+                    <p>
+                      {buildCaptainOfferInboxBody({
+                        captainName: item.captainName,
+                        teamName: item.teamName,
+                        competitionTitle: item.competitionTitle,
+                      })}
+                    </p>
+                    <div className="inbox-date data-text">
+                      <LocalDate value={item.createdAt} format="longDateTime" />
+                    </div>
+                    <InboxInviteActions
+                      kind="captain_offer"
                       invitationId={item.id}
                       expectedUserId={session.user.id}
                     />

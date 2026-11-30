@@ -16,7 +16,7 @@ import {
 import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { getCompetitionCategoryLabel } from "@/lib/competitions/categories";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import {
@@ -59,7 +59,6 @@ type Competition = {
   title: string;
   description: string;
   status: CompetitionStatus;
-  category: string | null;
   mode: CompetitionMode | null;
   registrationStartAt: string | null;
   registrationEndAt: string | null;
@@ -67,7 +66,6 @@ type Competition = {
   eventEndAt: string | null;
   resultAnnouncementAt: string | null;
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: string | null;
   participationConfirmedAt: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;
@@ -78,7 +76,6 @@ type Competition = {
 
 type ParticipationSummary = {
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: string | null;
   participationConfirmedAt: string | null;
   participantEntryCount: number;
   state: CompetitionParticipationState;
@@ -122,8 +119,8 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
       "Status kompetisi sudah berubah. Muat ulang halaman lalu coba lagi.",
     competition_already_cancelled: "Kompetisi ini sudah dibatalkan.",
     competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-    competition_unpublish_blocked_after_participation_confirmation:
-      "Kompetisi tidak dapat ditarik setelah tanggal konfirmasi peserta.",
+    competition_unpublish_blocked_after_registration_close:
+      "Kompetisi tidak dapat ditarik setelah pendaftaran ditutup.",
     competition_unpublish_blocked_payment_in_flight:
       "Kompetisi tidak dapat ditarik selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Verifikasi atau tolak dulu setiap bukti yang menunggu. Kompetisi dengan transfer yang sudah diverifikasi tidak dapat ditarik.",
     competition_unpublish_blocked_after_start:
@@ -216,6 +213,7 @@ export const InstitutionCompetitionDetailShell = ({
   const { addToast } = useToast();
   const { begin: beginPageTransition } = usePageTransition();
   const [competition, setCompetition] = useState<Competition | null>(null);
+  const [topics, setTopics] = useState<string[]>([]);
   const [hasActiveRegistrations, setHasActiveRegistrations] = useState(false);
   const [participation, setParticipation] = useState<ParticipationSummary | null>(null);
   // Seeded from the page's server answer, then refreshed by every `load()` — the same request that
@@ -254,11 +252,13 @@ export const InstitutionCompetitionDetailShell = ({
     }
     const data = (await response.json()) as {
       competition: Competition;
+      topics?: string[];
       hasActiveRegistrations: boolean;
       participation: ParticipationSummary;
       publishReadiness?: CompetitionPublishReadiness;
     };
     setCompetition(data.competition);
+    setTopics(data.topics ?? []);
     setHasActiveRegistrations(data.hasActiveRegistrations);
     setParticipation(data.participation);
     if (data.publishReadiness) setPublishReadiness(data.publishReadiness);
@@ -280,7 +280,7 @@ export const InstitutionCompetitionDetailShell = ({
   // competition is absent on the first pass, which reads as "not started" and is never shown.
   const canWithdraw = useWithdrawalAvailability({
     eventStartAt: competition?.eventStartAt ?? null,
-    participantConfirmationAt: competition?.participantConfirmationAt ?? null,
+    registrationEndAt: competition?.registrationEndAt ?? null,
     hasActiveRegistrations,
   });
 
@@ -613,9 +613,9 @@ export const InstitutionCompetitionDetailShell = ({
             </dd>
           </div>
           <div>
-            <dt>Kategori</dt>
+            <dt>Topik</dt>
             <dd className="data-text">
-              {competition.category ? getCompetitionCategoryLabel(competition.category) : "—"}
+              {topics.length > 0 ? topics.map(getCompetitionTopicLabel).join(", ") : "—"}
             </dd>
           </div>
           <div>
@@ -683,16 +683,6 @@ export const InstitutionCompetitionDetailShell = ({
             <dt>Minimum peserta</dt>
             <dd className="data-text">
               {competition.minimumParticipantEntries?.toLocaleString("id-ID") ?? "—"}
-            </dd>
-          </div>
-          <div>
-            <dt>Konfirmasi peserta</dt>
-            <dd className="data-text">
-              {competition.participantConfirmationAt ? (
-                <LocalDate value={competition.participantConfirmationAt} format="longDateTime" />
-              ) : (
-                "—"
-              )}
             </dd>
           </div>
         </dl>
@@ -841,9 +831,9 @@ export const InstitutionCompetitionDetailShell = ({
               </p>
             ) : canWithdraw ? null : (
               <p className="form-field-aside" id="unpublish-blocked-reason">
-                {participation?.participantConfirmationAt &&
-                new Date() >= new Date(participation.participantConfirmationAt)
-                  ? "Waktu konfirmasi peserta telah tiba. Kompetisi tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia."
+                {competition.registrationEndAt &&
+                new Date() >= new Date(competition.registrationEndAt)
+                  ? "Pendaftaran sudah ditutup. Kompetisi tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia."
                   : "Kompetisi sudah dimulai dan pesertanya sudah terdaftar. Menarik publikasi akan membatalkan pendaftaran mereka semua, jadi tombol ini terkunci. Untuk memperbaiki informasi yang keliru, ubah lewat halaman edit. Semua peserta akan diberi tahu."}
               </p>
             )}

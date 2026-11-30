@@ -94,15 +94,13 @@ export const parseLiftInput = (input: { note: unknown }): { note: string } => {
 const isAfter = (moment: Date | null, now: Date): boolean => moment === null || moment > now;
 
 // A lift needs the date check when the registration close fell inside the freeze, and the event
-// start and the participant confirmation moment are still ahead, so the organizer can still move
-// the close. Once either has passed, the close can no longer move and the competition returns at
-// once.
+// start is still ahead, so the organizer can still move the close. Once the event has started, the
+// close can no longer move and the competition returns at once.
 export const liftNeedsDateCheck = (
   competition: {
     frozenAt: Date;
     registrationEndAt: Date | null;
     eventStartAt: Date | null;
-    participantConfirmationAt: Date | null;
   },
   now: Date,
 ): boolean => {
@@ -113,7 +111,5 @@ export const liftNeedsDateCheck = (
     competition.frozenAt <= registrationEndAt && registrationEndAt <= now;
   if (!closeFellInsideFreeze) return false;
 
-  return (
-    isAfter(competition.eventStartAt, now) && isAfter(competition.participantConfirmationAt, now)
-  );
+  return isAfter(competition.eventStartAt, now);
 };

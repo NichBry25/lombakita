@@ -15,6 +15,7 @@ import type { PublicCompetitionDetail } from "@/server/competitions/competition-
 const mocks = vi.hoisted(() => ({
   requireActiveSessionPage: vi.fn(),
   competition: vi.fn(),
+  findOpenRemovalReason: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
@@ -48,8 +49,14 @@ vi.mock("@/server/finance/cancel-affordance", () => ({
 vi.mock("@/server/finance/charging-readiness", () => ({
   resolveChargingReadinessBySlug: async () => ({ ready: true }),
 }));
-vi.mock("./individual-section", () => ({ IndividualRegistrationSection: () => null }));
-vi.mock("./team-section", () => ({ CompetitionTeamSection: () => null }));
+vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
+vi.mock("@/server/participants/participant-removal-service", () => ({
+  findOpenRemovalReason: mocks.findOpenRemovalReason,
+}));
+vi.mock("./individual-section", () => ({
+  IndividualRegistrationSection: () => <div>INDIVIDUAL SECTION</div>,
+}));
+vi.mock("./team-section", () => ({ CompetitionTeamSection: () => <div>TEAM SECTION</div> }));
 
 import CompetitionRegistrationPage from "./page";
 
@@ -58,7 +65,7 @@ const COMPETITION: PublicCompetitionDetail = {
   slug: "lomba-1",
   title: "Lomba Desain Poster",
   description: "Lomba desain poster untuk pelajar dan mahasiswa.",
-  category: null,
+  topics: [],
   mode: "individual",
   location: null,
   audience: null,
@@ -70,7 +77,6 @@ const COMPETITION: PublicCompetitionDetail = {
   eventEndAt: null,
   resultAnnouncementAt: null,
   minimumParticipantEntries: null,
-  participantConfirmationAt: null,
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,
@@ -80,7 +86,6 @@ const COMPETITION: PublicCompetitionDetail = {
   feeCurrency: null,
   eligibilityNote: null,
   organizerContact: null,
-  tags: [],
   publishedAt: null,
   registrantCount: 0,
   prizes: [],
@@ -101,6 +106,8 @@ const COMPETITION: PublicCompetitionDetail = {
 };
 
 const CLOSED_BY_DATES_SENTENCE = "Pendaftaran sudah ditutup.";
+const MINIMUM_WARNING =
+  "Kompetisi ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
 
 const renderPage = async (competition: PublicCompetitionDetail): Promise<string> => {
   mocks.competition.mockResolvedValue(competition);
@@ -120,6 +127,31 @@ const noticesOfTone = (html: string, tone: string): string[] =>
 beforeEach(() => {
   mocks.requireActiveSessionPage.mockResolvedValue({
     user: { id: "user-42", role: "candidate", verifiedRoles: ["candidate"] },
+  });
+  mocks.findOpenRemovalReason.mockResolvedValue(null);
+});
+
+describe("the registration page of a person the host removed", () => {
+  it("shows the reason and offers neither the individual nor the team registration", async () => {
+    mocks.findOpenRemovalReason.mockResolvedValue("Karya bukan buatan sendiri");
+
+    const html = await renderPage({ ...COMPETITION, mode: "both" });
+
+    expect(noticesOfTone(html, "warning").join(" ")).toContain(
+      "Anda dihapus dari kompetisi ini oleh penyelenggara. Alasan: Karya bukan buatan sendiri",
+    );
+    expect(html).not.toContain("INDIVIDUAL SECTION");
+    expect(html).not.toContain("TEAM SECTION");
+    expect(html).not.toContain("mendaftar lagi");
+    expect(mocks.findOpenRemovalReason).toHaveBeenCalledWith({}, "user-42", "competition-1");
+  });
+
+  it("offers both registrations to a person nobody removed", async () => {
+    const html = await renderPage({ ...COMPETITION, mode: "both" });
+
+    expect(html).toContain("INDIVIDUAL SECTION");
+    expect(html).toContain("TEAM SECTION");
+    expect(html).not.toContain("Anda dihapus dari kompetisi ini");
   });
 });
 
@@ -148,5 +180,19 @@ describe("the registration page's notice about why registration is closed", () =
     expect(html).toContain(CLOSED_BY_DATES_SENTENCE);
     expect(html).not.toContain(COMPETITION_UNDER_REVIEW_TITLE);
     expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
+  });
+});
+
+describe("the registration page's warning about the minimum", () => {
+  it("shows the minimum warning when the competition has a minimum of 3", async () => {
+    const html = await renderPage({ ...COMPETITION, minimumParticipantEntries: 3 });
+
+    expect(noticesOfTone(html, "info").join(" ")).toContain(MINIMUM_WARNING);
+  });
+
+  it("shows no minimum warning when the competition has no minimum", async () => {
+    const html = await renderPage({ ...COMPETITION, minimumParticipantEntries: null });
+
+    expect(html).not.toContain(MINIMUM_WARNING);
   });
 });

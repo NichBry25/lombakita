@@ -2,8 +2,9 @@
 import { createContext, useContext, useEffect } from "react";
 
 export const COMPETITION_EDITOR_PART_ORDER = [
-  "tags",
+  "topics",
   "eligibility",
+  "documents",
   "rounds",
   "prizes",
   "fee",
@@ -13,8 +14,9 @@ export type CompetitionEditorPartKey = (typeof COMPETITION_EDITOR_PART_ORDER)[nu
 
 // The words a failure message names a part with, the same as the part's heading.
 export const COMPETITION_EDITOR_PART_LABELS: Record<CompetitionEditorPartKey, string> = {
-  tags: "Tag",
+  topics: "Topik",
   eligibility: "Kelayakan",
+  documents: "Dokumen",
   rounds: "Tahapan & linimasa",
   prizes: "Hadiah",
   fee: "Biaya pendaftaran",

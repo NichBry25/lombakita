@@ -90,6 +90,9 @@ vi.mock("@/server/competitions/competition-participation-service", () => ({
 vi.mock("@/server/competitions/competition-publish-readiness", () => ({
   resolveCompetitionPublishReadiness: state.readiness,
 }));
+vi.mock("@/server/competitions/competition-topics-service", () => ({
+  selectTopicsByCompetition: vi.fn(async () => []),
+}));
 
 import {
   getCurrentSession,

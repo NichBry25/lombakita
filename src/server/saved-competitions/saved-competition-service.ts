@@ -7,9 +7,10 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
   competitionSaves,
+  competitionTopics,
   institutions,
-  type CompetitionCategory,
   type CompetitionMode,
+  type CompetitionTopic,
 } from "@/server/db/schema";
 
 // Visibility decision for the saved competitions list:
@@ -32,7 +33,7 @@ export type SavedCompetitionItem = {
   title: string;
   institutionSlug: string;
   institutionName: string;
-  category: CompetitionCategory | null;
+  topics: CompetitionTopic[];
   mode: CompetitionMode | null;
   registrationEndAt: Date | null;
   savedAt: Date;
@@ -61,11 +62,19 @@ const resolveLimit = (raw: number | undefined): number => {
   return raw;
 };
 
+// The topics of the competition in position order, empty when it has none. The outer reference must
+// be the literal `competitions.id`, as in competition-public-service.ts.
+const competitionTopicsInOrderSql = sql<CompetitionTopic[]>`coalesce((
+  select array_agg(${competitionTopics.topic}::text order by ${competitionTopics.position})
+  from ${competitionTopics}
+  where ${competitionTopics.competitionId} = competitions.id
+), '{}'::text[])`;
+
 const SAVED_COLUMNS = {
   competitionId: competitions.id,
   slug: competitions.slug,
   title: competitions.title,
-  category: competitions.category,
+  topics: competitionTopicsInOrderSql,
   mode: competitions.mode,
   registrationEndAt: competitions.registrationEndAt,
   status: competitions.status,
@@ -171,7 +180,7 @@ export const listSavedCompetitions = async (
     title: row.title,
     institutionSlug: row.institutionSlug,
     institutionName: row.institutionDisplayName,
-    category: row.category,
+    topics: row.topics,
     mode: row.mode,
     registrationEndAt: row.registrationEndAt,
     savedAt: row.savedAt,

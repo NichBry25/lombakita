@@ -178,7 +178,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY),
     registrationEndAt: new Date(now + 14 * DAY),
-    participantConfirmationAt: new Date(now + 20 * DAY),
     eventStartAt: new Date(now + 30 * DAY),
     eventEndAt: new Date(now + 31 * DAY),
     resultAnnouncementAt: new Date(now + 40 * DAY),
@@ -249,7 +248,6 @@ const seedCompetition = async (
       slug: `contact-comp-${suffix}`,
       title: `Contact Fixture ${suffix}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "individual",
       location: "online",
       audience: ["umum"],
@@ -260,6 +258,9 @@ const seedCompetition = async (
       organizerContactValue: options.contact?.value ?? null,
     })
     .returning({ id: competitions.id, slug: competitions.slug });
+  await tx
+    .insert(schema.competitionTopics)
+    .values({ competitionId: row!.id, topic: "hackathon", position: 0 });
   return { id: row!.id, slug: row!.slug };
 };
 
@@ -606,7 +607,7 @@ describe.skipIf(skipWithoutDatabase)("the contact route against a real database"
           title: "Lomba Kontak Draf",
           description: "Deskripsi kompetisi untuk pengujian.",
           slug: null,
-          category: "hackathon",
+          topics: ["hackathon"],
           mode: "individual",
           ...validTimeline(),
         },

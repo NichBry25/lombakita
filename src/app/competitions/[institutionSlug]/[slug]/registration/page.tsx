@@ -8,6 +8,7 @@ import {
 } from "@/server/registrations/registration-service";
 import { getTeamForCompetitionAndCandidate } from "@/server/teams/team-service";
 import { hasFormingTeamSentPaymentProof } from "@/server/teams/team-registration-service";
+import { readTeamCaptainHandOverState } from "@/server/teams/team-captain-offer-service";
 import { resolveCancelAffordanceState } from "@/server/finance/cancel-affordance";
 import { resolveChargingReadinessBySlug } from "@/server/finance/charging-readiness";
 import {
@@ -16,8 +17,14 @@ import {
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
+import { getDb } from "@/server/db/client";
+import { findOpenRemovalReason } from "@/server/participants/participant-removal-service";
+import { removedByHostNotice } from "@/server/participants/participant-removal-core";
 import { IndividualRegistrationSection } from "./individual-section";
 import { CompetitionTeamSection } from "./team-section";
+
+const MINIMUM_PARTICIPANTS_WARNING =
+  "Kompetisi ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
 import { Feedback, PageHeader } from "@/components/ui";
 
 // Dedicated registration surface. The detail page at `..` is read-only; candidates click
@@ -95,6 +102,15 @@ export default async function CompetitionRegistrationPage({
     teamSnapshot.team.status === "forming" &&
     (await hasFormingTeamSentPaymentProof(teamSnapshot.team.id, competition.id));
 
+  // The captain's hand-over: the offer still open, and whether the team's unfinished payment holds
+  // the role where it is. The offer controls stay with the captain until the registration closes.
+  const handOverState =
+    teamSnapshot !== null &&
+    teamSnapshot.team.captainId === session.user.id &&
+    teamSnapshot.team.status !== "cancelled"
+      ? await readTeamCaptainHandOverState(teamSnapshot.team)
+      : null;
+
   // Whether either cancel control may be offered at all (DEC-0131). Resolved through the same
   // predicate the two cancel services call, so the page cannot offer what the server refuses.
   const { individualCancellationClosed, teamRowCancellationClosed, teamCancellationClosed } =
@@ -113,7 +129,9 @@ export default async function CompetitionRegistrationPage({
     isPaidCompetition(competition.feeAmount) &&
     !(await resolveChargingReadinessBySlug(institutionSlug)).ready;
 
+  const removedByHostReason = await findOpenRemovalReason(getDb(), session.user.id, competition.id);
   const registrationOpen = competition.ctaState === "open";
+  const hasMinimum = (competition.minimumParticipantEntries ?? 0) >= 1;
 
   // The invites a free team's registration counts: pending and not expired.
   const now = new Date();
@@ -151,7 +169,16 @@ export default async function CompetitionRegistrationPage({
         </div>
       )}
 
-      {supportsIndividual && (
+      {registrationOpen && hasMinimum ? (
+        <Feedback tone="info">{MINIMUM_PARTICIPANTS_WARNING}</Feedback>
+      ) : null}
+
+      {/* A removed person is barred from both paths, so neither is offered. */}
+      {removedByHostReason !== null && (
+        <Feedback tone="warning">{removedByHostNotice(removedByHostReason)}</Feedback>
+      )}
+
+      {supportsIndividual && removedByHostReason === null && (
         <IndividualRegistrationSection
           competitionId={competition.id}
           competitionTitle={competition.title}
@@ -170,7 +197,7 @@ export default async function CompetitionRegistrationPage({
         />
       )}
 
-      {supportsTeams && (
+      {supportsTeams && removedByHostReason === null && (
         <CompetitionTeamSection
           competitionId={competition.id}
           competitionMode={competition.mode}
@@ -198,6 +225,13 @@ export default async function CompetitionRegistrationPage({
           }
           initialMembers={teamMembers}
           initialPendingInvitations={teamPendingInvitations}
+          captainOffer={handOverState?.openOffer ?? null}
+          offersCaptainRole={
+            handOverState !== null &&
+            registrationOpen &&
+            !competition.underReview &&
+            !handOverState.paymentIsOpen
+          }
         />
       )}
     </main>

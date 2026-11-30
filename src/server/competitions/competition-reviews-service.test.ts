@@ -5,22 +5,39 @@ import type { Database } from "@/server/db/client";
 import { setReviewStatus, upsertMyReview } from "@/server/competitions/competition-reviews-service";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 
-// Minimal chainable stub: db.select().from().where().limit() resolves to the configured rows;
-// db.insert().values().onConflictDoUpdate() resolves. select() serves the registration lookup
+const NOW = new Date("2026-12-01T10:00:00Z");
+const HOUR_MS = 3_600_000;
+
+type EligibilityRow = {
+  cancelledAt: Date | null;
+  resultAnnouncementAt: Date | null;
+  registrationId: string | null;
+  resultPublishedAt: Date | null;
+};
+
+const OPEN_ROW: EligibilityRow = {
+  cancelledAt: null,
+  resultAnnouncementAt: new Date(NOW.getTime() - HOUR_MS),
+  registrationId: "reg_1",
+  resultPublishedAt: null,
+};
+
+// Minimal chainable stub: db.select().from().leftJoin().where().limit() resolves to the configured
+// rows; db.insert().values().onConflictDoUpdate() resolves. select() serves the eligibility read
 // first, then the getMyReview read.
-const makeDb = (registrationRows: unknown[], reviewRows: unknown[]) => {
+const makeDb = (eligibilityRows: unknown[], reviewRows: unknown[]) => {
   let selectCall = 0;
   const insertSpy = vi.fn(() => ({
     values: () => ({ onConflictDoUpdate: () => Promise.resolve() }),
   }));
+  const joined = {
+    leftJoin: () => joined,
+    where: () => ({
+      limit: () => Promise.resolve(selectCall++ === 0 ? eligibilityRows : reviewRows),
+    }),
+  };
   const db = {
-    select: vi.fn(() => ({
-      from: () => ({
-        where: () => ({
-          limit: () => Promise.resolve(selectCall++ === 0 ? registrationRows : reviewRows),
-        }),
-      }),
-    })),
+    select: vi.fn(() => ({ from: () => joined })),
     insert: insertSpy,
   } as unknown as Database;
   return { db, insertSpy };
@@ -28,9 +45,29 @@ const makeDb = (registrationRows: unknown[], reviewRows: unknown[]) => {
 
 describe("upsertMyReview participation gate", () => {
   it("rejects a caller with no confirmed registration and never writes", async () => {
-    const { db, insertSpy } = makeDb([], []);
-    await expect(upsertMyReview("user_1", "comp_1", { rating: 5 }, db)).rejects.toMatchObject({
+    const { db, insertSpy } = makeDb([{ ...OPEN_ROW, registrationId: null }], []);
+    await expect(upsertMyReview("user_1", "comp_1", { rating: 5 }, db, NOW)).rejects.toMatchObject({
       code: "review_not_eligible",
+      httpStatus: 403,
+    });
+    expect(insertSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects a caller before the results are out and never writes", async () => {
+    const tomorrow = new Date(NOW.getTime() + 24 * HOUR_MS);
+    const { db, insertSpy } = makeDb([{ ...OPEN_ROW, resultAnnouncementAt: tomorrow }], []);
+    await expect(upsertMyReview("user_1", "comp_1", { rating: 5 }, db, NOW)).rejects.toMatchObject({
+      code: "review_not_open",
+      httpStatus: 403,
+    });
+    expect(insertSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects a caller on a cancelled competition and never writes", async () => {
+    const { db, insertSpy } = makeDb([{ ...OPEN_ROW, cancelledAt: NOW }], []);
+    await expect(upsertMyReview("user_1", "comp_1", { rating: 5 }, db, NOW)).rejects.toMatchObject({
+      code: "review_competition_cancelled",
+      httpStatus: 403,
     });
     expect(insertSpy).not.toHaveBeenCalled();
   });
@@ -43,16 +80,16 @@ describe("upsertMyReview participation gate", () => {
       status: "visible",
       createdAt: new Date("2026-07-23"),
     };
-    const { db, insertSpy } = makeDb([{ id: "reg_1" }], [reviewRow]);
-    const result = await upsertMyReview("user_1", "comp_1", { rating: 5, body: "Bagus" }, db);
+    const { db, insertSpy } = makeDb([OPEN_ROW], [reviewRow]);
+    const result = await upsertMyReview("user_1", "comp_1", { rating: 5, body: "Bagus" }, db, NOW);
     expect(insertSpy).toHaveBeenCalledTimes(1);
     expect(result.id).toBe("rev_1");
     expect(result.rating).toBe(5);
   });
 
   it("validates the payload before checking eligibility", async () => {
-    const { db, insertSpy } = makeDb([{ id: "reg_1" }], []);
-    await expect(upsertMyReview("user_1", "comp_1", { rating: 9 }, db)).rejects.toMatchObject({
+    const { db, insertSpy } = makeDb([OPEN_ROW], []);
+    await expect(upsertMyReview("user_1", "comp_1", { rating: 9 }, db, NOW)).rejects.toMatchObject({
       code: "review_invalid_value",
     });
     expect(insertSpy).not.toHaveBeenCalled();

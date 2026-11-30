@@ -1,6 +1,6 @@
 // @vitest-environment node
-// Tests that submission.finalized enqueue fires exactly once on finalize, not on
-// upload/replace, and that enqueue failure does not surface to the caller.
+// Tests that every upload or replace enqueues one submission.received job per recipient, keyed by
+// submission, version and recipient, and that an enqueue failure does not reach the caller.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,13 +9,13 @@ const {
   mockIsR2Available,
   mockHeadObject,
   mockReadObjectHead,
-  enqueueSubmissionFinalized,
+  enqueueSubmissionReceived,
 } = vi.hoisted(() => ({
   mockGetDb: vi.fn(),
   mockIsR2Available: vi.fn(),
   mockHeadObject: vi.fn(),
   mockReadObjectHead: vi.fn(),
-  enqueueSubmissionFinalized: vi.fn(),
+  enqueueSubmissionReceived: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
@@ -37,21 +37,14 @@ vi.mock("@/server/competitions/competition-access", async () => {
   };
 });
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
-vi.mock("@/server/async/enqueue", () => ({ enqueueSubmissionFinalized }));
+vi.mock("@/server/async/enqueue", () => ({ enqueueSubmissionReceived }));
 
-import { finalizeSubmission, createOrReplaceSubmission } from "./submission-service";
-import { SubmissionError } from "./submission-core";
+import { createOrReplaceSubmission } from "./submission-service";
 
 const NOW = new Date("2026-06-10T12:00:00.000Z");
 
-// FIFO DB mock.
-// selectQueues: each select() dequeues one result set.
-// updateReturn: what the update().returning() resolves to.
-// insertReturn: what the insert().returning() resolves to (for UPSERT in createOrReplace).
-function makeDb(
-  selectQueues: unknown[][],
-  opts: { updateReturn?: unknown[]; insertReturn?: unknown[] } = {},
-) {
+// FIFO DB mock: each select() dequeues one result set, insert().returning() resolves insertReturn.
+function makeDb(selectQueues: unknown[][], opts: { insertReturn?: unknown[] } = {}) {
   const queue = [...selectQueues];
   const nextRows = (): unknown[] => (queue.length > 0 ? (queue.shift() as unknown[]) : []);
 
@@ -79,12 +72,11 @@ function makeDb(
 
   const select = vi.fn(() => makeChain(async () => nextRows()));
   const insert = vi.fn(() => makeChain(async () => opts.insertReturn ?? []));
-  const update = vi.fn(() => makeChain(async () => opts.updateReturn ?? []));
 
-  return { select, insert, update };
+  return { select, insert };
 }
 
-const confirmedRegistrationRow = {
+const individualRegistrationRow = {
   registrationId: "reg_1",
   competitionId: "comp_1",
   registrationType: "individual" as const,
@@ -97,6 +89,12 @@ const confirmedRegistrationRow = {
   eventEndAt: new Date("2026-06-30"),
 };
 
+const teamRegistrationRow = {
+  ...individualRegistrationRow,
+  registrationType: "team" as const,
+  teamId: "team_1",
+};
+
 const submissionRow = {
   id: "sub_1",
   registrationId: "reg_1",
@@ -105,97 +103,95 @@ const submissionRow = {
   fileName: "file.pdf",
   fileSizeBytes: 1000,
   fileMimeType: "application/pdf",
-  version: 1,
-  finalizedAt: NOW,
+  version: 2,
   submittedAt: NOW,
   updatedAt: NOW,
 };
 
-describe("finalizeSubmission — notification enqueue", () => {
-  beforeEach(() => vi.clearAllMocks());
-  afterEach(() => vi.clearAllMocks());
+const metadata = {
+  fileKey: "submissions/comp_1/reg_1/file.pdf",
+  fileName: "file.pdf",
+  fileSizeBytes: null,
+};
 
-  it("calls enqueueSubmissionFinalized once on successful finalize", async () => {
-    enqueueSubmissionFinalized.mockResolvedValue({});
+const settleFireAndForget = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-    const db = makeDb(
-      [
-        [confirmedRegistrationRow], // loadRegistrationWithCompetition
-        [{ ...submissionRow, finalizedAt: null }], // getSubmissionRow (existing, not finalized)
-      ],
-      { updateReturn: [submissionRow] },
-    );
-    mockGetDb.mockReturnValue(db);
-
-    await finalizeSubmission("comp_1", "reg_1", "stud_1", db as never);
-
-    expect(enqueueSubmissionFinalized).toHaveBeenCalledOnce();
-    expect(enqueueSubmissionFinalized).toHaveBeenCalledWith(
-      expect.objectContaining({
-        submissionId: "sub_1",
-        registrationId: "reg_1",
-        studentId: "stud_1",
-        competitionId: "comp_1",
-      }),
-    );
-  });
-
-  it("does NOT call enqueueSubmissionFinalized when no submission exists", async () => {
-    const db = makeDb([
-      [confirmedRegistrationRow],
-      [], // no existing submission
-    ]);
-    mockGetDb.mockReturnValue(db);
-
-    await expect(
-      finalizeSubmission("comp_1", "reg_1", "stud_1", db as never),
-    ).rejects.toBeInstanceOf(SubmissionError);
-
-    expect(enqueueSubmissionFinalized).not.toHaveBeenCalled();
-  });
-
-  it("returns the finalized submission even when enqueue throws (fire-and-forget)", async () => {
-    enqueueSubmissionFinalized.mockRejectedValue(new Error("redis_down"));
-
-    const db = makeDb([[confirmedRegistrationRow], [{ ...submissionRow, finalizedAt: null }]], {
-      updateReturn: [submissionRow],
-    });
-    mockGetDb.mockReturnValue(db);
-
-    const result = await finalizeSubmission("comp_1", "reg_1", "stud_1", db as never);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(result.id).toBe("sub_1");
-  });
-});
-
-describe("createOrReplaceSubmission — no notification enqueue", () => {
-  beforeEach(() => vi.clearAllMocks());
-  afterEach(() => vi.clearAllMocks());
-
-  it("does NOT call enqueueSubmissionFinalized on file upload/replace", async () => {
+describe("createOrReplaceSubmission — submission.received enqueue", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
     mockIsR2Available.mockReturnValue(true);
     // The record path confirms the stored object before writing: a valid 1 KB PDF here.
     mockHeadObject.mockResolvedValue({ sizeBytes: 1024, contentType: "application/pdf" });
     mockReadObjectHead.mockResolvedValue(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]));
-    const db = makeDb([[confirmedRegistrationRow]], {
-      insertReturn: [{ ...submissionRow, finalizedAt: null }],
-    });
+    enqueueSubmissionReceived.mockResolvedValue({});
+  });
+  afterEach(() => vi.clearAllMocks());
+
+  it("enqueues one job for the uploader when an individual entry is recorded", async () => {
+    const db = makeDb([[individualRegistrationRow], []], { insertReturn: [submissionRow] });
     mockGetDb.mockReturnValue(db);
 
-    await createOrReplaceSubmission(
+    await createOrReplaceSubmission("comp_1", "reg_1", "stud_1", metadata, db as never, NOW);
+    await settleFireAndForget();
+
+    expect(enqueueSubmissionReceived).toHaveBeenCalledOnce();
+    expect(enqueueSubmissionReceived).toHaveBeenCalledWith({
+      submissionId: "sub_1",
+      registrationId: "reg_1",
+      competitionId: "comp_1",
+      uploaderUserId: "stud_1",
+      recipientUserId: "stud_1",
+      version: 2,
+      fileName: "file.pdf",
+    });
+  });
+
+  it("enqueues one job per active member, the uploader included, when a team entry is recorded", async () => {
+    const activeMembers = [{ userId: "stud_1" }, { userId: "mate_2" }, { userId: "mate_3" }];
+    const db = makeDb(
+      [
+        [teamRegistrationRow], // loadRegistrationWithCompetition
+        [{ id: "membership_1" }], // canAccessRegistration: the uploader is an active member
+        [], // getSubmissionRow: no earlier entry
+        activeMembers, // the recipients: active members only, the removed member is filtered by SQL
+      ],
+      { insertReturn: [submissionRow] },
+    );
+    mockGetDb.mockReturnValue(db);
+
+    await createOrReplaceSubmission("comp_1", "reg_1", "stud_1", metadata, db as never, NOW);
+    await settleFireAndForget();
+
+    expect(enqueueSubmissionReceived).toHaveBeenCalledTimes(3);
+    const recipients = enqueueSubmissionReceived.mock.calls.map(
+      ([input]) => (input as { recipientUserId: string }).recipientUserId,
+    );
+    expect(recipients).toEqual(["stud_1", "mate_2", "mate_3"]);
+    expect(enqueueSubmissionReceived).toHaveBeenCalledWith(
+      expect.objectContaining({
+        submissionId: "sub_1",
+        uploaderUserId: "stud_1",
+        recipientUserId: "mate_2",
+        version: 2,
+      }),
+    );
+  });
+
+  it("returns the recorded submission even when enqueue throws (fire-and-forget)", async () => {
+    enqueueSubmissionReceived.mockRejectedValue(new Error("redis_down"));
+    const db = makeDb([[individualRegistrationRow], []], { insertReturn: [submissionRow] });
+    mockGetDb.mockReturnValue(db);
+
+    const result = await createOrReplaceSubmission(
       "comp_1",
       "reg_1",
       "stud_1",
-      {
-        fileKey: "submissions/comp_1/reg_1/file.pdf",
-        fileName: "file.pdf",
-        fileSizeBytes: null,
-      },
+      metadata,
       db as never,
       NOW,
     );
+    await settleFireAndForget();
 
-    expect(enqueueSubmissionFinalized).not.toHaveBeenCalled();
+    expect(result.id).toBe("sub_1");
   });
 });

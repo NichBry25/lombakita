@@ -119,6 +119,12 @@ describe("the derived Postgres population", () => {
     ).toEqual([
       "competition_document_requests.requested_by_user_id",
       "competition_document_requests.reviewed_by_user_id",
+      "competition_participant_removals.team_id",
+      "competition_participant_removals.registration_id",
+      "competition_participant_removals.removed_user_id",
+      "competition_participant_removals.removed_by_user_id",
+      "competition_participant_removals.new_captain_user_id",
+      "competition_participant_removals.undone_by_user_id",
       "competition_reports.reporter_user_id",
       "competition_reports.handled_by_user_id",
       "competitions.created_by_user_id",
@@ -133,6 +139,8 @@ describe("the derived Postgres population", () => {
       "institution_verification_submissions.submitted_by_user_id",
       "institution_verification_submissions.reviewer_user_id",
       "recruiter_verification_submissions.reviewer_user_id",
+      "team_captain_offers.from_user_id",
+      "team_captain_offers.to_user_id",
       "team_invitations.invited_by_user_id",
       "team_invitations.target_user_id",
     ]);
@@ -212,6 +220,7 @@ describe("the rulings cover the derived population", () => {
       "competition_document_requests: detached",
       "institution_memberships: detached",
       "recruiter_verification_submissions: detached",
+      "team_captain_offers: detached",
       "team_invitations: detached",
       "platform_ops_notes: blocks-deletion",
     ]);
@@ -239,10 +248,11 @@ describe("the rulings cover the derived population", () => {
       survivingPersonalColumns().map((entry) => `${entry.table}: ${entry.columns.join(", ")}`),
     ).toEqual([
       "competition_document_requests: instructions, review_note, title",
+      "competition_participant_removals: removed_user_name",
       "competition_prizes: description, rank_label, title",
       "competition_reports: guideline_item, handling_note, note",
+      "competition_required_documents: note, title",
       "competition_rounds: description, platform_label, title",
-      "competition_tags: tag",
       "competitions: description, eligibility_note, frozen_reason, organizer_contact_value, slug, title",
       "finance_fee_accruals: reason",
       "finance_manual_payment_proof_attempts: original_file_name, r2_key, verdict_reason",
@@ -273,9 +283,12 @@ describe("the rulings cover the derived population", () => {
         (ruling) => ruling.survival !== "removed" && carriesOf(ruling.store).length === 0,
       ).map((ruling) => ruling.store),
     ).toEqual([
+      // A child of `competitions`, which survives, holding an enum and a position and no text.
+      "competition_topics",
       "finance_fee_rules",
       "infrastructure_probe",
       "institution_memberships",
+      "team_captain_offers",
       // Two tables that BLOCK the deletion while holding no classified personal column of their
       // own: `finance_payments` and `finance_fee_disclosure_acknowledgements` name a user through
       // a uuid, which is not a text-capable type. The row still refuses the statement — which is
@@ -397,6 +410,7 @@ describe("the rendered enumeration", () => {
 
       expect(clean.sort()).toEqual([
         "competition_saves",
+        "competition_topics",
         "finance_fee_disclosure_acknowledgements",
         "finance_fee_rules",
         "finance_payments",
@@ -404,6 +418,7 @@ describe("the rendered enumeration", () => {
         "institution_memberships",
         "mfa_factors",
         "mfa_recovery_codes",
+        "team_captain_offers",
         "team_memberships",
         "user_email_verification_tokens",
         "user_password_credentials",

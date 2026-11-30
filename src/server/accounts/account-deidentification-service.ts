@@ -8,6 +8,7 @@ import {
   competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionRegistrations,
+  competitionParticipantRemovals,
   competitionReports,
   competitionResults,
   competitionReviews,
@@ -37,6 +38,7 @@ import {
   recruiterVerificationSubmissions,
   type RecruiterVerificationTier,
   sessions,
+  teamCaptainOffers,
   teamInvitations,
   teams,
   userEmailVerificationTokens,
@@ -1297,6 +1299,18 @@ const runDeidentificationWrites = async (
       .returning({ id: institutionInvitations.id }),
   );
 
+  // The offer rows survive with their keys set null, so an open one is closed here: the team could
+  // not make a new offer while a dead one held the single open slot.
+  await tx
+    .update(teamCaptainOffers)
+    .set({ status: "lapsed", decidedAt: sql`now()` })
+    .where(
+      and(
+        eq(teamCaptainOffers.status, "open"),
+        or(eq(teamCaptainOffers.fromUserId, accountId), eq(teamCaptainOffers.toUserId, accountId)),
+      ),
+    );
+
   await deleteFrom("team_invitations", () =>
     tx
       .delete(teamInvitations)
@@ -1437,6 +1451,16 @@ const runDeidentificationWrites = async (
         and(eq(competitionReports.reporterUserId, accountId), isNotNull(competitionReports.note)),
       )
       .returning({ id: competitionReports.id }),
+  );
+
+  // The log of a host's removal outlives the account (B36). Only the name copied from the account is
+  // the person's own; the host, the reason and the times stay.
+  await scrubIn("competition_participant_removals", () =>
+    tx
+      .update(competitionParticipantRemovals)
+      .set({ removedUserName: DEIDENTIFIED_DISPLAY_NAME })
+      .where(eq(competitionParticipantRemovals.removedUserId, accountId))
+      .returning({ id: competitionParticipantRemovals.id }),
   );
 
   // The public contact of every competition that shows this person's own address or one of the

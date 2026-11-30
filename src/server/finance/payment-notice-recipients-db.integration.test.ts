@@ -223,7 +223,6 @@ const seedTeamOfThree = async (tx: Tx, mode: "team" | "both"): Promise<Seed> => 
       registrationEndAt: new Date("2026-10-01T00:00:00.000Z"),
       eventStartAt: new Date("2026-11-01T00:00:00.000Z"),
       minimumParticipantEntries: 5,
-      participantConfirmationAt: new Date("2026-10-05T00:00:00.000Z"),
       allowCancellation: true,
       cancellationCutoffDays: 1,
       feeAmount: 150_000,

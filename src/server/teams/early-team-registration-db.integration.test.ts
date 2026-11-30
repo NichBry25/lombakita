@@ -167,6 +167,14 @@ type SeededCompetition = {
   registrationEndAt: Date;
 };
 
+// Planted directly: the staff freeze lift sets it, and only then may a published close move.
+const markWaitingForDateCheck = async (tx: Tx, competitionId: string): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({ dateCheckRequiredAt: new Date() })
+    .where(eq(competitions.id, competitionId));
+};
+
 const seedCompetition = async (
   tx: Tx,
   input: { minTeamSize: number; maxTeamSize: number; paid?: boolean },
@@ -198,7 +206,6 @@ const seedCompetition = async (
       slug: `early-comp-${id}`,
       title: `Kompetisi tim ${id}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       location: "online",
       audience: ["umum"],
@@ -208,7 +215,6 @@ const seedCompetition = async (
       publishedAt: new Date(),
       registrationStartAt: new Date(Date.now() - 7 * DAY_MS),
       registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
-      participantConfirmationAt: new Date(Date.now() + 20 * DAY_MS),
       eventStartAt: new Date(Date.now() + 30 * DAY_MS),
       eventEndAt: new Date(Date.now() + 31 * DAY_MS),
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
@@ -216,6 +222,9 @@ const seedCompetition = async (
       feeCurrency: input.paid ? "IDR" : null,
     })
     .returning({ id: competitions.id, registrationEndAt: competitions.registrationEndAt });
+  await tx
+    .insert(schema.competitionTopics)
+    .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
 
   return {
     institutionId: institution!.id,
@@ -1066,7 +1075,6 @@ describe.skipIf(skipWithoutDatabase)("accepting an invite of a registered free t
         .update(competitions)
         .set({
           registrationEndAt: new Date(Date.now() - 3 * DAY_MS),
-          participantConfirmationAt: new Date(Date.now() - 2 * DAY_MS),
           minimumParticipantEntries: 1,
           cancellationReason: "insufficient_participants",
           cancelledAt: new Date(),
@@ -1399,6 +1407,7 @@ describe.skipIf(skipWithoutDatabase)("a team invite lasts until registration clo
       const gitaAnswer = await inviteViaRoute(tx, eko.id, teamTwo, gita.username);
       const registerAnswer = await registerTeamViaRoute(tx, eko.id, competitionId, teamTwo);
       const newClose = new Date(registrationEndAt.getTime() + 4 * DAY_MS);
+      await markWaitingForDateCheck(tx, competitionId);
 
       await moveCloseTo(tx, ownerId, competitionId, newClose);
 
@@ -1430,6 +1439,7 @@ describe.skipIf(skipWithoutDatabase)("a team invite lasts until registration clo
       });
       const sariAnswer = await inviteViaRoute(tx, rina.id, teamId, sari.username);
       const newClose = new Date(registrationEndAt.getTime() + 4 * DAY_MS);
+      await markWaitingForDateCheck(tx, competitionId);
 
       await moveCloseTo(tx, ownerId, competitionId, newClose);
 

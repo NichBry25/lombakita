@@ -44,7 +44,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY).toISOString(),
     registrationEndAt: new Date(now + 14 * DAY).toISOString(),
-    participantConfirmationAt: new Date(now + 20 * DAY).toISOString(),
     eventStartAt: new Date(now + 30 * DAY).toISOString(),
     eventEndAt: new Date(now + 31 * DAY).toISOString(),
     resultAnnouncementAt: new Date(now + 40 * DAY).toISOString(),
@@ -56,7 +55,6 @@ const COMPETITION = {
   slug: "lomba-contoh-2026",
   title: "Lomba Contoh 2026",
   description: "Deskripsi kompetisi untuk pengujian.",
-  category: "hackathon",
   mode: "individual",
   location: "online",
   minTeamSize: null,
@@ -76,8 +74,16 @@ const CONTACT_MISSING = {
 const CONTACT_MISSING_REASON =
   "Kontak untuk peserta belum diisi. Isi nomor WhatsApp, nomor telepon, atau email yang dapat dihubungi peserta.";
 
+// A competition read carries the stored topics beside it, like the route does. A body that names no
+// topics gets one, so the draft under test is a complete one.
+const withStoredTopics = (body: unknown): unknown => {
+  if (typeof body !== "object" || body === null) return body;
+  if (!("competition" in body) || "topics" in body) return body;
+  return { ...body, topics: ["hackathon"] };
+};
+
 const okJson = (body: unknown): Response =>
-  ({ ok: true, json: async () => body }) as unknown as Response;
+  ({ ok: true, json: async () => withStoredTopics(body) }) as unknown as Response;
 
 const failedJson = (body: unknown): Response =>
   ({ ok: false, json: async () => body }) as unknown as Response;

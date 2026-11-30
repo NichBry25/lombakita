@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Icon, LinkPendingSlot } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
-import { getCompetitionCategoryLabel } from "@/lib/competitions/categories";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import {
@@ -26,7 +26,7 @@ export type CompetitionCardItem = {
   id: string;
   slug: string;
   title: string;
-  category: string | null;
+  primaryTopic: string | null;
   mode: string | null;
   location: string | null;
   registrationStartAt: string | Date | null;
@@ -91,7 +91,7 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
       <Link
         href={detailPath}
         className="competition-cover"
-        data-category={competition.category ?? "other"}
+        data-topic={competition.primaryTopic ?? "other"}
         aria-label={`Buka ${competition.title}`}
       >
         {/* The competition detail route has no `loading.tsx` — it cannot have one without
@@ -104,7 +104,9 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
           />
         </span>
         <span className="competition-cover-label">
-          {competition.category ? getCompetitionCategoryLabel(competition.category) : "Kompetisi"}
+          {competition.primaryTopic
+            ? getCompetitionTopicLabel(competition.primaryTopic)
+            : "Kompetisi"}
         </span>
       </Link>
 

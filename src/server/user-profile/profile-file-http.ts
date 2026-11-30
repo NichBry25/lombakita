@@ -6,6 +6,12 @@ import {
 } from "@/server/auth/access-core";
 import { assertUploadUrlAllowed } from "@/server/storage/upload-rate-limit";
 import {
+  CvImportError,
+  importCvSections,
+  readResumeProposal,
+} from "@/server/user-profile/cv-import-service";
+import { ProfileCollectionError } from "@/server/user-profile/profile-collections-core";
+import {
   ProfileFileError,
   parseFileMetadata,
   parseUploadRequest,
@@ -41,6 +47,19 @@ const mapError = (error: unknown): NextResponse => {
     return NextResponse.json(
       { error: { code: error.code, message: error.message } },
       { status: profileFileErrorStatus(error.code) },
+    );
+  }
+  if (error instanceof CvImportError) {
+    return NextResponse.json(
+      { error: { code: error.code, message: error.message } },
+      { status: 400 },
+    );
+  }
+  // Only the CV import raises these from this file: a section item an input parser refused.
+  if (error instanceof ProfileCollectionError) {
+    return NextResponse.json(
+      { error: { code: error.code, message: error.message, details: error.details ?? {} } },
+      { status: 422 },
     );
   }
   return toAccessDeniedResponse(error);
@@ -150,6 +169,32 @@ export const resumeSetVisibility = (request: Request): Promise<Response> =>
       throw new ProfileFileError("profile_file_invalid_payload", "isPublic must be a boolean");
     }
     await setResumeVisibility(userId, isPublic);
+    return ok();
+  });
+
+// ── Resume reading and import ─────────────────────────────────────────────────
+
+// Reads the session user's stored resume and writes nothing. It draws the upload budget because
+// every call downloads and parses a file of up to 10 MB. The body is never read, so no key can
+// come from the caller.
+export const resumeRead = (request: Request): Promise<Response> =>
+  runOwnedUploadUrl(request, async (userId) => {
+    const proposal = await readResumeProposal(userId);
+    return NextResponse.json({ proposal });
+  });
+
+const readImportJson = async (request: Request): Promise<unknown> => {
+  try {
+    return await request.json();
+  } catch {
+    throw new CvImportError("Request body must be valid JSON");
+  }
+};
+
+export const resumeImport = (request: Request): Promise<Response> =>
+  runOwned(request, async (userId) => {
+    const sections = await readImportJson(request);
+    await importCvSections(userId, sections);
     return ok();
   });
 

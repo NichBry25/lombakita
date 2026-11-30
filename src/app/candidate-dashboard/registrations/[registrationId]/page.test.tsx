@@ -16,9 +16,14 @@ const mocks = vi.hoisted(() => ({
   getView: vi.fn(),
   listDocumentRequests: vi.fn(),
   loadPayment: vi.fn(),
+  findOpenRemovalReason: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
+vi.mock("@/server/participants/participant-removal-service", () => ({
+  findOpenRemovalReason: mocks.findOpenRemovalReason,
+}));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   PageHeader: () => null,
@@ -95,6 +100,31 @@ const noticesOfTone = (html: string, tone: string): string[] =>
 beforeEach(() => {
   mocks.requireRolePage.mockResolvedValue({ user: { id: "user-7" } });
   mocks.listDocumentRequests.mockResolvedValue([]);
+  mocks.findOpenRemovalReason.mockResolvedValue(null);
+});
+
+describe("the registration-detail page of a participant the host removed", () => {
+  it("says the host removed them, with the reason word for word", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), registrationStatus: "cancelled" });
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.findOpenRemovalReason.mockResolvedValue("Karya bukan buatan sendiri");
+
+    const html = await renderPage();
+
+    expect(noticesOfTone(html, "warning").join(" ")).toContain(
+      "Anda dihapus dari kompetisi ini oleh penyelenggara. Alasan: Karya bukan buatan sendiri",
+    );
+    expect(mocks.findOpenRemovalReason).toHaveBeenCalledWith({}, "user-7", "comp-1");
+  });
+
+  it("says nothing about a removal when the host removed no one", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const html = await renderPage();
+
+    expect(html).not.toContain("Anda dihapus dari kompetisi ini");
+  });
 });
 
 describe("the registration-detail page of a competition under staff review", () => {

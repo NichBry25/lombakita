@@ -13,6 +13,7 @@ import {
   pgTable,
   primaryKey,
   serial,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -143,10 +144,10 @@ export const competitionStatusEnum = pgEnum("competition_status", [
 
 export const competitionModeEnum = pgEnum("competition_mode", ["individual", "team", "both"]);
 
-// competition_category enum: competition-type taxonomy (Brand Book §8 + Indonesia student
-// competition types). "other" is the safety-valve value. Display labels live in the single
-// source of truth at @/lib/competitions/categories.
-export const competitionCategoryEnum = pgEnum("competition_category", [
+// competition_topic enum: the one topic list a competition draws 1 to 5 entries from. "other" is
+// the safety-valve value. Display labels and the picker order live in the single source of truth
+// at @/lib/competitions/topics.
+export const competitionTopicEnum = pgEnum("competition_topic", [
   "hackathon",
   "scientific_writing",
   "essay",
@@ -165,6 +166,12 @@ export const competitionCategoryEnum = pgEnum("competition_category", [
   "performing_arts",
   "esports",
   "quiz",
+  "product_management",
+  "entrepreneurship",
+  "research",
+  "photography",
+  "film",
+  "presentation",
   "other",
 ]);
 
@@ -190,7 +197,7 @@ export type CompetitionLocation = (typeof competitionLocationEnum.enumValues)[nu
 export type CompetitionAudience = (typeof competitionAudienceEnum.enumValues)[number];
 export type CompetitionMode = (typeof competitionModeEnum.enumValues)[number];
 export type CompetitionStatus = (typeof competitionStatusEnum.enumValues)[number];
-export type CompetitionCategory = (typeof competitionCategoryEnum.enumValues)[number];
+export type CompetitionTopic = (typeof competitionTopicEnum.enumValues)[number];
 
 // Candidate self-declared current occupation, captured at candidate onboarding. Purely
 // descriptive — it does not gate access. Anyone of any age and any occupation may register as a
@@ -324,13 +331,13 @@ export const userProfiles = pgTable("user_profiles", {
   summary: text("summary"),
   location: text("location"),
   // Single resume per user (uploaded to R2). `resume_public` gates whether it appears on the
-  // public profile; it is owner-only by default.
+  // public profile; a resume is public by default and the owner can hide it.
   resumeR2Key: text("resume_r2_key"),
   resumeFileName: text("resume_file_name"),
   resumeSizeBytes: bigint("resume_size_bytes", { mode: "number" }),
   resumeMimeType: text("resume_mime_type"),
   resumeUploadedAt: timestamp("resume_uploaded_at", { mode: "date", withTimezone: true }),
-  resumePublic: boolean("resume_public").notNull().default(false),
+  resumePublic: boolean("resume_public").notNull().default(true),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 });
@@ -887,7 +894,6 @@ export const competitions = pgTable(
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
     status: competitionStatusEnum("status").notNull().default("draft"),
-    category: competitionCategoryEnum("category"),
     mode: competitionModeEnum("mode"),
     location: competitionLocationEnum("location"),
     minTeamSize: integer("min_team_size"),
@@ -904,15 +910,11 @@ export const competitions = pgTable(
     }),
     // Optional minimum-entry commitment. Zero means no minimum; a positive value enables the
     // insufficient-participation decision. One individual registration counts as one entry and one
-    // submitted team counts as one entry, regardless of team size. The confirmation timestamp is
-    // independently required at publish time because it also closes participant withdrawals.
+    // submitted team counts as one entry, regardless of team size. The registration close is when
+    // the entries are counted and when participant withdrawals end.
     minimumParticipantEntries: integer("minimum_participant_entries"),
-    participantConfirmationAt: timestamp("participant_confirmation_at", {
-      mode: "date",
-      withTimezone: true,
-    }),
     // Set only when an organizer explicitly commits to proceed despite an unmet minimum. When the
-    // count meets the minimum at participant_confirmation_at, confirmation is derived from the
+    // count meets the minimum at registration_end_at, confirmation is derived from the
     // stable count instead and this column remains null.
     participationConfirmedAt: timestamp("participation_confirmed_at", {
       mode: "date",
@@ -1005,16 +1007,16 @@ export const competitions = pgTable(
       sql`${table.minimumParticipantEntries} IS NULL OR ${table.minimumParticipantEntries} >= 0`,
     ),
     check(
-      "competitions_participant_confirmation_order_chk",
-      sql`${table.participantConfirmationAt} IS NULL OR ((${table.registrationEndAt} IS NULL OR ${table.registrationEndAt} <= ${table.participantConfirmationAt}) AND (${table.eventStartAt} IS NULL OR ${table.participantConfirmationAt} < ${table.eventStartAt}))`,
+      "competitions_registration_end_before_event_start_chk",
+      sql`${table.registrationEndAt} IS NULL OR ${table.eventStartAt} IS NULL OR ${table.registrationEndAt} < ${table.eventStartAt}`,
     ),
     check(
       "competitions_cancellation_state_chk",
-      sql`(${table.cancelledAt} IS NULL AND ${table.cancellationReason} IS NULL) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'insufficient_participants' AND ${table.status} = 'published' AND ${table.minimumParticipantEntries} >= 1 AND ${table.participantConfirmationAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.cancelledAt} >= ${table.participantConfirmationAt} AND ${table.cancelledAt} < ${table.eventStartAt}) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'fraud')`,
+      sql`(${table.cancelledAt} IS NULL AND ${table.cancellationReason} IS NULL) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'insufficient_participants' AND ${table.status} = 'published' AND ${table.minimumParticipantEntries} >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.cancelledAt} >= ${table.registrationEndAt} AND ${table.cancelledAt} < ${table.eventStartAt}) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'fraud')`,
     ),
     check(
       "competitions_participation_confirmation_state_chk",
-      sql`${table.participationConfirmedAt} IS NULL OR (${table.status} = 'published' AND ${table.minimumParticipantEntries} >= 1 AND ${table.participantConfirmationAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.participationConfirmedAt} >= ${table.participantConfirmationAt} AND ${table.participationConfirmedAt} < ${table.eventStartAt} AND ${table.cancelledAt} IS NULL)`,
+      sql`${table.participationConfirmedAt} IS NULL OR (${table.status} = 'published' AND ${table.minimumParticipantEntries} >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.participationConfirmedAt} >= ${table.registrationEndAt} AND ${table.participationConfirmedAt} < ${table.eventStartAt} AND ${table.cancelledAt} IS NULL)`,
     ),
     check(
       "competitions_participation_terminal_state_chk",
@@ -1135,20 +1137,26 @@ export const competitionRounds = pgTable(
   (table) => [index("competition_rounds_competition_id_idx").on(table.competitionId)],
 );
 
-// Additional free-labels on a competition beyond its single primary category. Values are drawn
-// from a controlled vocabulary (ALLOWED_COMPETITION_TAGS in competition-tags-core). Composite PK
-// enforces one row per (competition, tag).
-export const competitionTags = pgTable(
-  "competition_tags",
+// The 1 to 5 topics of a competition, in the order the host picked them. Position 0 is the main
+// label. The composite PK allows a topic once per competition and the unique index allows a
+// position once per competition.
+export const competitionTopics = pgTable(
+  "competition_topics",
   {
     competitionId: text("competition_id")
       .notNull()
       .references(() => competitions.id, { onDelete: "cascade" }),
-    tag: text("tag").notNull(),
+    topic: competitionTopicEnum("topic").notNull(),
+    position: smallint("position").notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.competitionId, table.tag] }),
-    index("competition_tags_competition_id_idx").on(table.competitionId),
+    primaryKey({ columns: [table.competitionId, table.topic] }),
+    uniqueIndex("competition_topics_competition_id_position_idx").on(
+      table.competitionId,
+      table.position,
+    ),
+    index("competition_topics_topic_idx").on(table.topic),
+    check("competition_topics_position_chk", sql`${table.position} BETWEEN 0 AND 4`),
   ],
 );
 
@@ -1221,8 +1229,9 @@ export const competitionRegistrationTypeEnum = pgEnum("competition_registration_
 
 // `competition_registration_status` is the state machine for a registration row.
 // `confirmed` is the only initial state, for a paid registration too (DEC-0175). `cancelled` is
-// terminal for the row: nothing moves a cancelled row back to confirmed. Registering again inserts
-// a new row and keeps the cancelled one as history.
+// terminal for the row: nothing moves a cancelled row back to confirmed, except the host's undo of
+// a removal within its window (participant-removal-service.ts). Registering again inserts a new row
+// and keeps the cancelled one as history.
 // `pending_payment` is an enum member that no code path writes. Dropping it would take a
 // destructive enum migration.
 export const competitionRegistrationStatusEnum = pgEnum("competition_registration_status", [
@@ -1349,6 +1358,48 @@ export const registrationDocumentRequestStatusEnum = pgEnum(
 export type RegistrationDocumentRequestStatus =
   (typeof registrationDocumentRequestStatusEnum.enumValues)[number];
 
+export const competitionDocumentScopeEnum = pgEnum("competition_document_scope", [
+  "each_member",
+  "once_per_team",
+]);
+
+export type CompetitionDocumentScope = (typeof competitionDocumentScopeEnum.enumValues)[number];
+
+// The optional list of documents a host needs from every participant, at most 10 per competition.
+// Positions 100 to 109 exist only inside the list PUT, which parks rows there before it rewrites
+// positions 0 to 9 in one transaction.
+export const competitionRequiredDocuments = pgTable(
+  "competition_required_documents",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id").notNull(),
+    position: smallint("position").notNull(),
+    title: text("title").notNull(),
+    note: text("note"),
+    scope: competitionDocumentScopeEnum("scope").notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.competitionId],
+      foreignColumns: [competitions.id],
+      name: "competition_required_documents_competition_id_fk",
+    }).onDelete("cascade"),
+    uniqueIndex("competition_required_documents_competition_position_unique_idx").on(
+      table.competitionId,
+      table.position,
+    ),
+    check(
+      "competition_required_documents_position_chk",
+      sql`(${table.position} between 0 and 9) or (${table.position} between 100 and 109)`,
+    ),
+  ],
+);
+
+export type CompetitionRequiredDocumentRecord = typeof competitionRequiredDocuments.$inferSelect;
+
 export const competitionDocumentRequests = pgTable(
   "competition_document_requests",
   {
@@ -1356,6 +1407,7 @@ export const competitionDocumentRequests = pgTable(
       .primaryKey()
       .default(sql`gen_random_uuid()::text`),
     registrationId: text("registration_id").notNull(),
+    requiredDocumentId: text("required_document_id"),
     title: text("title").notNull(),
     instructions: text("instructions"),
     dueAt: timestamp("due_at", { mode: "date", withTimezone: true }).notNull(),
@@ -1393,12 +1445,18 @@ export const competitionDocumentRequests = pgTable(
       foreignColumns: [users.id],
       name: "competition_document_requests_reviewed_by_fk",
     }).onDelete("set null"),
+    foreignKey({
+      columns: [table.requiredDocumentId],
+      foreignColumns: [competitionRequiredDocuments.id],
+      name: "competition_document_requests_required_document_id_fk",
+    }),
     index("competition_document_requests_registration_id_idx").on(table.registrationId),
-    // At most one OPEN request per participant, where open means awaiting an upload or awaiting a
-    // verdict. Closed rows are unaffected, which is what lets an organizer raise a fresh request
-    // months later — after results, for instance.
-    uniqueIndex("competition_document_requests_open_unique_idx")
-      .on(table.registrationId)
+    index("competition_document_requests_required_document_id_idx").on(table.requiredDocumentId),
+    // At most one OPEN request per participant and title, where open means awaiting an upload or
+    // awaiting a verdict. Closed rows are unaffected, which is what lets an organizer raise a fresh
+    // request months later — after results, for instance.
+    uniqueIndex("competition_document_requests_open_title_unique_idx")
+      .on(table.registrationId, table.title)
       .where(sql`${table.status} in ('requested', 'submitted')`),
   ],
 );
@@ -1464,7 +1522,8 @@ export const teamMembershipRoleEnum = pgEnum("team_membership_role", ["captain",
 
 // `team_membership_status` is the per-member lifecycle. `removed` is terminal — a removed row
 // is retained as a historical artefact and does not block re-invitation (the partial unique
-// index filters it out).
+// index filters it out). The one way back is the host's undo of a removal within its window
+// (participant-removal-service.ts).
 export const teamMembershipStatusEnum = pgEnum("team_membership_status", ["active", "removed"]);
 
 // `team_invitation_status` mirrors the institution_invitation_status shape but excludes
@@ -1552,6 +1611,48 @@ export const teamMemberships = pgTable(
     uniqueIndex("team_memberships_team_user_active_unique_idx")
       .on(table.teamId, table.userId)
       .where(sql`${table.status} = 'active'`),
+    // Not deferrable: a role swap demotes the old captain before it promotes the new one.
+    uniqueIndex("team_memberships_team_active_captain_unique_idx")
+      .on(table.teamId)
+      .where(sql`${table.role} = 'captain' AND ${table.status} = 'active'`),
+  ],
+);
+
+export const teamCaptainOfferStatusEnum = pgEnum("team_captain_offer_status", [
+  "open",
+  "accepted",
+  "declined",
+  "withdrawn",
+  "lapsed",
+  "superseded",
+  "expired",
+]);
+
+export type TeamCaptainOfferStatus = (typeof teamCaptainOfferStatusEnum.enumValues)[number];
+
+// A captain's offer to hand the role to an active member. The old captain stays captain until the
+// member accepts. Both user keys are set null on delete so the row outlives an account.
+export const teamCaptainOffers = pgTable(
+  "team_captain_offers",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    fromUserId: text("from_user_id").references(() => users.id, { onDelete: "set null" }),
+    toUserId: text("to_user_id").references(() => users.id, { onDelete: "set null" }),
+    status: teamCaptainOfferStatusEnum("status").notNull().default("open"),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    decidedAt: timestamp("decided_at", { mode: "date", withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("team_captain_offers_team_open_unique_idx")
+      .on(table.teamId)
+      .where(sql`${table.status} = 'open'`),
+    index("team_captain_offers_to_user_id_idx").on(table.toUserId),
+    index("team_captain_offers_from_user_id_idx").on(table.fromUserId),
   ],
 );
 
@@ -1589,12 +1690,98 @@ export const teamInvitations = pgTable(
   ],
 );
 
+// `participant_removal_scope` is how much of a team one host removal took.
+export const participantRemovalScopeEnum = pgEnum("participant_removal_scope", [
+  "participant",
+  "team_member",
+  "team",
+]);
+
+export type ParticipantRemovalScope = (typeof participantRemovalScopeEnum.enumValues)[number];
+
+// The log of a host's removal of a participant: one row per removed person, and the rows of one
+// removal action share removal_group_id. Rows are never deleted. Every key is nullable and set null
+// on delete so the log outlives an account or a row (B36). The undo fills undone_at and
+// undone_by_user_id on every row of its group.
+export const competitionParticipantRemovals = pgTable(
+  "competition_participant_removals",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    removalGroupId: text("removal_group_id").notNull(),
+    competitionId: text("competition_id").notNull(),
+    teamId: text("team_id"),
+    registrationId: text("registration_id"),
+    removedUserId: text("removed_user_id"),
+    removedUserName: text("removed_user_name").notNull(),
+    previousStatus: competitionRegistrationStatusEnum("previous_status").notNull(),
+    previousMembershipRole: teamMembershipRoleEnum("previous_membership_role"),
+    removedByUserId: text("removed_by_user_id"),
+    reason: text("reason").notNull(),
+    scope: participantRemovalScopeEnum("scope").notNull(),
+    newCaptainUserId: text("new_captain_user_id"),
+    removedAt: timestamp("removed_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    removedAfterRegistrationClose: boolean("removed_after_registration_close")
+      .notNull()
+      .default(false),
+    undoneAt: timestamp("undone_at", { mode: "date", withTimezone: true }),
+    undoneByUserId: text("undone_by_user_id"),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.competitionId],
+      foreignColumns: [competitions.id],
+      name: "competition_participant_removals_competition_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.teamId],
+      foreignColumns: [teams.id],
+      name: "competition_participant_removals_team_fk",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.registrationId],
+      foreignColumns: [competitionRegistrations.id],
+      name: "competition_participant_removals_registration_fk",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.removedUserId],
+      foreignColumns: [users.id],
+      name: "competition_participant_removals_removed_user_fk",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.removedByUserId],
+      foreignColumns: [users.id],
+      name: "competition_participant_removals_removed_by_fk",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.newCaptainUserId],
+      foreignColumns: [users.id],
+      name: "competition_participant_removals_new_captain_fk",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.undoneByUserId],
+      foreignColumns: [users.id],
+      name: "competition_participant_removals_undone_by_fk",
+    }).onDelete("set null"),
+    check(
+      "competition_participant_removals_reason_length_chk",
+      sql`char_length(${table.reason}) between 1 and 1000`,
+    ),
+    index("competition_participant_removals_competition_user_idx").on(
+      table.competitionId,
+      table.removedUserId,
+    ),
+    index("competition_participant_removals_removal_group_idx").on(table.removalGroupId),
+    index("competition_participant_removals_registration_idx").on(table.registrationId),
+  ],
+);
+
 // Competition submission intake.
 // One submission row per registration — enforced by a UNIQUE constraint on registration_id at
 // the DB layer (not just application-layer). Replace semantics: a candidate may overwrite their
-// submission (incrementing `version`) until they finalize it; `finalized_at` non-null locks the
-// row. The finalized guard lives in the DB WHERE clause of the replace upsert and the finalize
-// UPDATE — a read-before-write check is not sufficient under concurrency.
+// submission (incrementing `version`) while the competition's entry window is open (event start
+// to event end). The window decides when an entry can change, and an entry is never purged.
 // Only file metadata is stored. The file itself lives in Cloudflare R2, addressed by `file_key`.
 // We do not verify the object exists in R2 — key-prefix validation (submissions/{registrationId}/)
 // is the MVP security boundary. Download (presigned GET) is deferred to a later step.
@@ -1615,7 +1802,6 @@ export const competitionSubmissions = pgTable(
     fileSizeBytes: bigint("file_size_bytes", { mode: "number" }),
     fileMimeType: text("file_mime_type"),
     version: integer("version").notNull().default(1),
-    finalizedAt: timestamp("finalized_at", { mode: "date", withTimezone: true }),
     submittedAt: timestamp("submitted_at", { mode: "date", withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -1751,6 +1937,8 @@ export const institutionVerificationSubmissions = pgTable(
       .notNull(),
     reviewedAt: timestamp("reviewed_at", { mode: "date", withTimezone: true }),
     requestedPath: institutionTickPathEnum("requested_path").notNull().default("documents"),
+    // The official social media profile link of any listed network. The column and the
+    // requested_path value keep the name instagram.
     instagramUrl: text("instagram_url"),
   },
   (table) => [

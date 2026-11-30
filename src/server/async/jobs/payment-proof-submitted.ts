@@ -14,11 +14,22 @@ import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { formatRupiah } from "@/lib/finance/payment-display";
 
-export type PaymentProofSubmittedJob = Job<
+type LegacyPaymentProofSubmittedPayload = Omit<
   PaymentProofSubmittedPayload,
+  "senderDisplayName"
+> & {
+  payerDisplayName: string;
+};
+
+export type PaymentProofSubmittedJob = Job<
+  PaymentProofSubmittedPayload | LegacyPaymentProofSubmittedPayload,
   void,
   typeof ASYNC_JOB_NAMES.paymentProofSubmitted
 >;
+
+// A job queued by a worker built before the sender field was renamed carries payerDisplayName.
+const readSenderDisplayName = (data: PaymentProofSubmittedJob["data"]): string =>
+  "senderDisplayName" in data ? data.senderDisplayName : data.payerDisplayName;
 
 /**
  * Tells the organiser a bukti transfer is waiting for them.
@@ -32,7 +43,8 @@ export type PaymentProofSubmittedJob = Job<
 export const processPaymentProofSubmittedJob = async (
   job: PaymentProofSubmittedJob,
 ): Promise<void> => {
-  const { proofId, competitionTitle, institutionId, payerDisplayName } = job.data;
+  const { proofId, competitionTitle, institutionId } = job.data;
+  const senderDisplayName = readSenderDisplayName(job.data);
 
   const db = getDb();
   const recipientIds = await listInstitutionAdminUserIds(institutionId, db);
@@ -56,7 +68,7 @@ export const processPaymentProofSubmittedJob = async (
 
   const amount = formatRupiah(job.data.grossAmount, job.data.currency);
   const title = `Bukti transfer baru untuk ${competitionTitle}`;
-  const body = `${payerDisplayName} mengirim bukti transfer sebesar ${amount}. Tinjau dan beri keputusan.`;
+  const body = `${senderDisplayName} mengirim bukti transfer sebesar ${amount}. Tinjau dan beri keputusan.`;
 
   for (const recipient of recipients) {
     await writeInboxNotificationSafely(
@@ -81,7 +93,7 @@ export const processPaymentProofSubmittedJob = async (
         competitionTitle,
         institutionSlug: job.data.institutionSlug,
         competitionSlug: job.data.competitionSlug,
-        payerDisplayName,
+        senderDisplayName,
         amount,
       });
     } catch (error) {

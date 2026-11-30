@@ -66,7 +66,6 @@ const CLOSE_RUN_AT = new Date("2020-01-01T01:00:00.000Z");
 const REMINDER_RUN_AT = new Date("2020-01-01T00:00:00.000Z");
 const REMINDER_CLOSE_AT = new Date("2020-01-01T12:00:00.000Z");
 const REGISTERED_AT = new Date("2019-12-28T00:00:00.000Z");
-const PARTICIPANT_CONFIRMATION_AT = new Date("2020-01-02T00:00:00.000Z");
 
 type Connection = {
   label: string;
@@ -316,7 +315,6 @@ const seedCompetition = async (registrationEndAt: Date): Promise<{ competitionId
       slug: `${MARKER}-comp-${id}`,
       title: `Close Race ${id}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "team",
       minTeamSize: 3,
       maxTeamSize: 3,
@@ -325,7 +323,6 @@ const seedCompetition = async (registrationEndAt: Date): Promise<{ competitionId
       registrationStartAt: new Date("2019-12-01T00:00:00.000Z"),
       registrationEndAt,
       minimumParticipantEntries: 1,
-      participantConfirmationAt: PARTICIPANT_CONFIRMATION_AT,
       eventStartAt: new Date(Date.now() + 30 * DAY_MS),
       eventEndAt: new Date(Date.now() + 31 * DAY_MS),
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),

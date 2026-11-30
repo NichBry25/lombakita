@@ -225,7 +225,6 @@ const seedCompetition = async (tx: Tx, paid: boolean): Promise<Seed> => {
       slug: `fresh-comp-${suffix}`,
       title: `Kompetisi ${suffix}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "both",
       location: "online",
       audience: ["umum"],
@@ -235,7 +234,6 @@ const seedCompetition = async (tx: Tx, paid: boolean): Promise<Seed> => {
       publishedAt: new Date(),
       registrationStartAt: new Date(Date.now() - 7 * DAY_MS),
       registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
-      participantConfirmationAt: new Date(Date.now() + 20 * DAY_MS),
       eventStartAt: new Date(Date.now() + 30 * DAY_MS),
       eventEndAt: new Date(Date.now() + 31 * DAY_MS),
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
@@ -246,6 +244,9 @@ const seedCompetition = async (tx: Tx, paid: boolean): Promise<Seed> => {
       ...(paid ? { feeAmount: 150_000, feeCurrency: "IDR", paymentWindowDays: 3 } : {}),
     })
     .returning({ id: competitions.id });
+  await tx
+    .insert(schema.competitionTopics)
+    .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
 
   return { ownerId, institutionId: institution!.id, competitionId: competition!.id };
 };
@@ -834,3 +835,59 @@ describe.skipIf(skipWithoutDatabase)(
     });
   },
 );
+
+describe.skipIf(skipWithoutDatabase)("unpublishing around the registration close", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+
+  const statusOf = async (tx: Tx, competitionId: string): Promise<string> => {
+    const [row] = await tx
+      .select({ status: competitions.status })
+      .from(competitions)
+      .where(eq(competitions.id, competitionId));
+    return row!.status;
+  };
+
+  it("unpublishes a competition before its registration close", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedCompetition(tx, false);
+      const [row] = await tx
+        .select({ registrationEndAt: competitions.registrationEndAt })
+        .from(competitions)
+        .where(eq(competitions.id, seed.competitionId));
+      const beforeClose = new Date(row!.registrationEndAt!.getTime() - HOUR_MS);
+
+      const unpublish = await outcomeOf(
+        unpublishCompetition(seed.ownerId, seed.competitionId, tx as never, beforeClose),
+      );
+
+      expect({ unpublish, status: await statusOf(tx, seed.competitionId) }).toEqual({
+        unpublish: { ok: true },
+        status: "draft",
+      });
+    });
+  });
+
+  it("refuses to unpublish after the registration close and leaves the competition published", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedCompetition(tx, false);
+      const [row] = await tx
+        .select({ registrationEndAt: competitions.registrationEndAt })
+        .from(competitions)
+        .where(eq(competitions.id, seed.competitionId));
+      const afterClose = new Date(row!.registrationEndAt!.getTime() + HOUR_MS);
+
+      const unpublish = await outcomeOf(
+        unpublishCompetition(seed.ownerId, seed.competitionId, tx as never, afterClose),
+      );
+
+      expect({ unpublish, status: await statusOf(tx, seed.competitionId) }).toEqual({
+        unpublish: {
+          ok: false,
+          code: "competition_unpublish_blocked_after_registration_close",
+          status: 422,
+        },
+        status: "published",
+      });
+    });
+  });
+});

@@ -25,7 +25,7 @@ assertServerOnly("server/competitions/competition-participation-service");
 
 export type CompetitionParticipationSummary = {
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: Date | null;
+  registrationEndAt: Date | null;
   participationConfirmedAt: Date | null;
   participantEntryCount: number;
   state: CompetitionParticipationState;
@@ -62,6 +62,35 @@ export const countCompetitionParticipantEntries = async (
   return row?.count ?? 0;
 };
 
+/**
+ * Records the confirmation of a competition that met its minimum at the close, before a removal
+ * takes an entry away. The derived state reads "confirmed" only while the count stays at the
+ * minimum, so without the record a removal after the close would reopen the cancel decision.
+ */
+export const confirmParticipationIfMinimumMet = async (
+  tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
+  competition: {
+    id: string;
+    minimumParticipantEntries: number | null;
+    registrationEndAt: Date | null;
+    participationConfirmedAt: Date | null;
+  },
+  now: Date,
+): Promise<void> => {
+  const { minimumParticipantEntries, registrationEndAt } = competition;
+  if (minimumParticipantEntries === null || registrationEndAt === null) return;
+  if (now.getTime() < registrationEndAt.getTime()) return;
+  if (competition.participationConfirmedAt !== null) return;
+
+  const entryCount = await countCompetitionParticipantEntries(competition.id, tx);
+  if (entryCount < minimumParticipantEntries) return;
+
+  await tx
+    .update(competitions)
+    .set({ participationConfirmedAt: now })
+    .where(and(eq(competitions.id, competition.id), isNull(competitions.participationConfirmedAt)));
+};
+
 export const getCompetitionParticipationSummary = async (
   competition: CompetitionRow,
   db: DbOrTx = getDb(),
@@ -70,7 +99,7 @@ export const getCompetitionParticipationSummary = async (
   const participantEntryCount = await countCompetitionParticipantEntries(competition.id, db);
   const input = {
     minimumParticipantEntries: competition.minimumParticipantEntries,
-    participantConfirmationAt: competition.participantConfirmationAt,
+    registrationEndAt: competition.registrationEndAt,
     participationConfirmedAt: competition.participationConfirmedAt,
     eventStartAt: competition.eventStartAt,
     cancelledAt: competition.cancelledAt,
@@ -79,7 +108,7 @@ export const getCompetitionParticipationSummary = async (
 
   return {
     minimumParticipantEntries: competition.minimumParticipantEntries,
-    participantConfirmationAt: competition.participantConfirmationAt,
+    registrationEndAt: competition.registrationEndAt,
     participationConfirmedAt: competition.participationConfirmedAt,
     participantEntryCount,
     state: deriveCompetitionParticipationState(input, now),
@@ -110,7 +139,7 @@ const requireParticipationDecision = async (
   if (
     competition.minimumParticipantEntries === null ||
     competition.minimumParticipantEntries < 1 ||
-    competition.participantConfirmationAt === null
+    competition.registrationEndAt === null
   ) {
     throw new CompetitionError(
       "competition_participation_not_configured",
@@ -123,7 +152,7 @@ const requireParticipationDecision = async (
   if (summary.state !== "decision_due") {
     const message =
       summary.state === "collecting_entries"
-        ? "The participation decision is not available before participantConfirmationAt"
+        ? "The participation decision is not available before registrationEndAt"
         : "The competition is already confirmed and can no longer be cancelled";
     throw new CompetitionError("competition_participation_decision_unavailable", 409, message);
   }

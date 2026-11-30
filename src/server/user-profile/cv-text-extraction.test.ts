@@ -1,0 +1,110 @@
+// @vitest-environment node
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { strToU8, zipSync, type UnzipFileFilter } from "fflate";
+
+const { inflatedEntries } = vi.hoisted(() => ({ inflatedEntries: [] as string[] }));
+
+// Wraps the zip reader so each test can see which entries its filter let through to be inflated.
+vi.mock("fflate", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("fflate")>();
+  return {
+    ...actual,
+    unzipSync: (data: Uint8Array, options: { filter?: UnzipFileFilter } = {}) =>
+      actual.unzipSync(data, {
+        ...options,
+        filter: (file) => {
+          const accepted = options.filter ? options.filter(file) : true;
+          if (accepted) inflatedEntries.push(file.name);
+          return accepted;
+        },
+      }),
+  };
+});
+
+import { extractCvText } from "@/server/user-profile/cv-text-extraction";
+
+beforeEach(() => {
+  inflatedEntries.length = 0;
+});
+
+const LONG_LINE = "Universitas Indonesia, Teknik Informatika, 2018 sampai 2022";
+
+// A one-page PDF with one text line per entry, written with a real cross-reference table.
+const buildPdf = (lines: string[]): Uint8Array => {
+  const textOperators = lines.map((line, index) => `${index === 0 ? "" : "0 -16 Td "}(${line}) Tj`);
+  const stream = `BT /F1 12 Tf 72 720 Td ${textOperators.join(" ")} ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((object, index) => {
+    offsets.push(body.length);
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xrefOffset = body.length;
+  const entries = offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`);
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${entries.join("")}`;
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return strToU8(body);
+};
+
+const documentXml = (paragraphs: string[]): string =>
+  `<?xml version="1.0"?><w:document><w:body>${paragraphs
+    .map((text) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`)
+    .join("")}</w:body></w:document>`;
+
+const buildDocx = (xml: string): Uint8Array => zipSync({ "word/document.xml": strToU8(xml) });
+
+describe("extractCvText", () => {
+  it("extracts the text of a PDF", async () => {
+    const text = await extractCvText(buildPdf(["PENDIDIKAN", LONG_LINE]));
+
+    expect(text).toContain("PENDIDIKAN");
+    expect(text).toContain("Universitas Indonesia");
+  });
+
+  it("extracts the text of a .docx", async () => {
+    const xml = documentXml([
+      "PENDIDIKAN",
+      "Dewi &amp; Rekan, Teknik Informatika, 2018 sampai 2022",
+    ]);
+
+    const text = await extractCvText(buildDocx(xml));
+
+    expect(text.split("\n")).toEqual([
+      "PENDIDIKAN",
+      "Dewi & Rekan, Teknik Informatika, 2018 sampai 2022",
+    ]);
+    expect(inflatedEntries).toEqual(["word/document.xml"]);
+  });
+
+  it("refuses a .docx whose document is over 5 MB uncompressed", async () => {
+    const sixMegabytes = "kata ".repeat((6 * 1024 * 1024) / 5);
+    const docx = buildDocx(documentXml([sixMegabytes]));
+
+    const text = await extractCvText(docx);
+
+    expect(text).toBe("");
+    expect(inflatedEntries).toEqual([]);
+  });
+
+  it("returns empty on garbage", async () => {
+    const randomBytes = Uint8Array.from({ length: 512 }, (_, index) => (index * 73 + 41) % 256);
+    const zipWithoutDocument = zipSync({ "notes.txt": strToU8(LONG_LINE) });
+
+    expect(await extractCvText(randomBytes)).toBe("");
+    expect(await extractCvText(new Uint8Array(0))).toBe("");
+    expect(await extractCvText(zipWithoutDocument)).toBe("");
+    expect(inflatedEntries).toEqual([]);
+  });
+
+  it("returns empty for a document with under 40 characters of text", async () => {
+    expect(await extractCvText(buildDocx(documentXml(["Halo"])))).toBe("");
+  });
+});

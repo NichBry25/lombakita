@@ -266,7 +266,7 @@ const PROTECTED_FIELDS = new Set([
   "summary",
 ]);
 
-const MAX_BIO_LENGTH = 300;
+export const MAX_BIO_LENGTH = 300;
 const MAX_TEXT_LENGTH = 120;
 
 export type ProfilePatch = {

@@ -43,6 +43,10 @@ export type TeamErrorCode =
   // The owner and staff of the competition's institution run it, so they cannot take part in it.
   | "team_host_of_competition"
   | "team_member_host_of_competition"
+  // A host removed this person from the competition, so they cannot join, be invited or be registered.
+  | "registration_removed_by_host"
+  | "team_member_removed_by_host"
+  | "team_invitee_removed_by_host"
   | "institution_suspended"
   | "team_membership_not_found"
   | "team_captain_cannot_leave"
@@ -72,7 +76,17 @@ export type TeamErrorCode =
   // violates `competition_registrations_type_team_id_chk` (registration_type + team_id
   // co-presence). All current code paths write the pair atomically, so this is a
   // defense-in-depth code that surfaces a typed 422 instead of a raw 500.
-  | "team_registration_invariant_violation";
+  | "team_registration_invariant_violation"
+  // Captain hand-over by offer (team-captain-offer-core.ts holds the messages).
+  | "captain_offer_not_found"
+  | "captain_offer_not_open"
+  | "captain_offer_registration_closed"
+  | "captain_offer_lapsed"
+  | "captain_offer_superseded"
+  | "captain_offer_target_invalid"
+  | "captain_offer_team_closed"
+  | "team_captain_offer_payment_open"
+  | "team_captain_offer_open";
 
 const STATUS_BY_CODE: Record<TeamErrorCode, number> = {
   team_invalid_payload: 400,
@@ -96,6 +110,9 @@ const STATUS_BY_CODE: Record<TeamErrorCode, number> = {
   team_invite_candidate_required: 403,
   team_host_of_competition: 403,
   team_member_host_of_competition: 422,
+  registration_removed_by_host: 403,
+  team_member_removed_by_host: 403,
+  team_invitee_removed_by_host: 409,
   institution_suspended: 403,
   team_membership_not_found: 404,
   team_captain_cannot_leave: 422,
@@ -120,6 +137,15 @@ const STATUS_BY_CODE: Record<TeamErrorCode, number> = {
   cancellation_not_supported_for_paid: 422,
   cancellation_disabled_by_institution: 422,
   cancellation_window_closed: 422,
+  captain_offer_not_found: 404,
+  captain_offer_not_open: 409,
+  captain_offer_registration_closed: 409,
+  captain_offer_lapsed: 409,
+  captain_offer_superseded: 409,
+  captain_offer_target_invalid: 422,
+  captain_offer_team_closed: 409,
+  team_captain_offer_payment_open: 409,
+  team_captain_offer_open: 409,
 };
 
 export class TeamError extends Error {

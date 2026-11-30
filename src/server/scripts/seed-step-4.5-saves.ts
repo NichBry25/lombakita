@@ -15,7 +15,13 @@ import { existsSync } from "node:fs";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { and, eq, isNull } from "drizzle-orm";
-import { competitions, competitionSaves, institutions, users } from "../db/schema";
+import {
+  competitions,
+  competitionSaves,
+  competitionTopics,
+  institutions,
+  users,
+} from "../db/schema";
 
 const loadLocalEnvFiles = (): void => {
   for (const file of [".env.local", ".env"]) {
@@ -115,7 +121,6 @@ async function seed() {
         description: `Seed competition for the saved-preview manual test — ${seed.title}`,
         status: "published",
         mode: "individual",
-        category: "hackathon",
         registrationStartAt: REG_START,
         registrationEndAt: REG_END,
         eventStartAt: EVENT_START,
@@ -125,6 +130,9 @@ async function seed() {
       .returning({ id: competitions.id });
 
     if (!inserted) throw new Error(`Failed to insert competition ${seed.slug}`);
+    await db
+      .insert(competitionTopics)
+      .values({ competitionId: inserted.id, topic: "hackathon", position: 0 });
     console.log(`  ↳ Created: ${seed.slug} (${inserted.id})`);
     competitionIds.push(inserted.id);
   }

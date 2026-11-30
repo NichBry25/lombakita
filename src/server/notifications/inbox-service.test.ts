@@ -72,6 +72,59 @@ const teamRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const offerRow = (overrides: Record<string, unknown> = {}) => ({
+  id: "o1",
+  captainName: "Andi",
+  teamName: "Tim Hebat",
+  competitionTitle: "Hackathon 2026",
+  createdAt: new Date("2026-06-03T00:00:00.000Z"),
+  ...overrides,
+});
+
+describe("a captain offer in the inbox", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("surfaces an open offer as a typed item, newest first", async () => {
+    const whereSink: unknown[] = [];
+    const db = makeInboxDb([[notifRow()], [], [], [offerRow()]], whereSink);
+
+    const items = await listUserInbox("user_1", db);
+
+    expect(items.map((item) => item.kind)).toEqual(["captain_offer", "notification"]);
+    expect(items[0]).toMatchObject({
+      kind: "captain_offer",
+      id: "o1",
+      captainName: "Andi",
+      teamName: "Tim Hebat",
+      competitionTitle: "Hackathon 2026",
+    });
+  });
+
+  it("asks only for an offer made to the user that is open and not past the close", async () => {
+    const whereSink: unknown[] = [];
+    const db = makeInboxDb([[], [], [], []], whereSink);
+
+    await listUserInbox("user_1", db);
+
+    const offerCondition = render(whereSink[3]);
+    expect(offerCondition.sql).toContain('"to_user_id"');
+    expect(offerCondition.params).toContain("user_1");
+    expect(offerCondition.params).toContain("open");
+    expect(offerCondition.sql).toMatch(/"registration_end_at"\s*>/);
+    expect(offerCondition.sql).toContain('"captain_id"');
+  });
+
+  it("counts an open offer as it counts an open team invitation", async () => {
+    const whereSink: unknown[] = [];
+    const db = makeInboxDb(
+      [[{ value: 0 }], [{ value: 0 }], [{ value: 1 }], [{ value: 1 }]],
+      whereSink,
+    );
+
+    expect(await countUnreadInboxItems("user_1", db)).toBe(2);
+  });
+});
+
 describe("listUserInbox", () => {
   afterEach(() => vi.clearAllMocks());
 

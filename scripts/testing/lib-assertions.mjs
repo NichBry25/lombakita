@@ -27,10 +27,6 @@ export const errorCode = (r) => r.body?.error?.code ?? null;
  * while it was being refused by the payload parser — it sent `reason` where the route expects
  * `cancellationReason`, so it never reached the cancellation-policy gate its name claims to test,
  * and a 400 from the parser satisfied the range exactly as a 409 from the gate would have.
- *
- * `submission_finalized` is the sharper case: its default status is 409, and the replace path
- * overrides it to 422 at the throw site. A range cannot tell those two apart, and the difference is
- * the whole point of the assertion.
  */
 export const refusedWith = (r, status, code) => r.status === status && errorCode(r) === code;
 

@@ -62,6 +62,7 @@ export type OrganiserProofView = {
   currency: string;
   dueAt: string | null;
   payerDisplayName: string;
+  sentByDisplayName: string;
   priorAttempts: number;
   rejectionReason: string | null;
   resubmissionAllowed: boolean;
@@ -240,6 +241,10 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                         {formatRupiah(proof.grossAmount, proof.currency)}
                       </span>
                     ),
+                  },
+                  {
+                    label: "Dikirim oleh",
+                    value: proof.sentByDisplayName,
                   },
                   {
                     label: "Dikirim",

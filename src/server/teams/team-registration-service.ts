@@ -16,12 +16,15 @@ import {
   type CompetitionRegistrationStatus,
 } from "@/server/db/schema";
 import { TeamError } from "@/server/teams/team-core";
+import { lockTeamRow, type LockedTeam } from "@/server/teams/team-row-lock";
+import { isRemovedFromCompetition } from "@/server/participants/participant-removal-service";
+import { REMOVED_MEMBER_SUBMIT_MESSAGE } from "@/server/participants/participant-removal-core";
 import {
   cancelExpiredTeamInvitations,
   setOpenTeamInvitationsExpiryToClose,
 } from "@/server/teams/registered-team";
 import { MAX_CANCELLATION_REASON_LENGTH } from "@/server/registrations/registration-core";
-import { isParticipantCancellationClosedByConfirmation } from "@/lib/competitions/competition-participation";
+import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
@@ -39,6 +42,11 @@ import {
   createRegistrationPayment,
   loadRegistrationPricing,
 } from "@/server/registrations/registration-payment";
+import {
+  askRequiredDocumentsForRegistrations,
+  notifyRegistrantsOfRequiredDocuments,
+  type AskRequiredDocumentsResult,
+} from "@/server/registration-documents/registration-document-service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -63,7 +71,6 @@ type CompetitionSnapshot = {
   registrationStartAt: Date | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
-  participantConfirmationAt: Date | null;
   cancelledAt: Date | null;
   frozenAt: Date | null;
   allowCancellation: boolean;
@@ -117,7 +124,6 @@ const loadCompetition = async (
       registrationStartAt: competitions.registrationStartAt,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
-      participantConfirmationAt: competitions.participantConfirmationAt,
       cancelledAt: competitions.cancelledAt,
       frozenAt: competitions.frozenAt,
       allowCancellation: competitions.allowCancellation,
@@ -176,10 +182,10 @@ const assertInstitutionTakesNewTeamRegistrations = async (
 };
 
 const assertTeamCancellationWindowOpen = (competition: CompetitionSnapshot, now: Date): void => {
-  if (isParticipantCancellationClosedByConfirmation(competition.participantConfirmationAt, now)) {
+  if (isParticipantCancellationClosedByRegistrationClose(competition.registrationEndAt, now)) {
     throw new TeamError(
       "cancellation_window_closed",
-      "The cancellation window closed when participation was confirmed",
+      "The cancellation window closed when registration closed",
     );
   }
 
@@ -297,6 +303,21 @@ const assertCaptainAccess = (
   }
 };
 
+// Re-reads who the captain is under the team row lock. The check before the transaction is only a
+// fast refusal: a hand-over can commit between it and the write.
+const lockTeamAsCaptain = async (
+  tx: TransactionClient,
+  teamId: string,
+  callerUserId: string,
+): Promise<LockedTeam> => {
+  const lockedTeam = await lockTeamRow(tx, teamId);
+  if (!lockedTeam) throw new TeamError("team_not_found", "Team not found");
+  if (lockedTeam.captainId !== callerUserId) {
+    throw new TeamError("team_not_captain", "Only the team captain may perform this action");
+  }
+  return lockedTeam;
+};
+
 // Refuses the registration while any member it would register, the captain included, is an owner
 // or staff member of the competition's institution, whenever they became one.
 const assertNoCompetitionHostOnTeam = async (
@@ -310,6 +331,22 @@ const assertNoCompetitionHostOnTeam = async (
         "team_member_host_of_competition",
         "A member of this team is an owner or staff member of the competition's institution",
       );
+    }
+  }
+};
+
+// Refuses the registration while any member it would register was removed from the competition by
+// its host. The captain who submits is not the one refused, so the message names the cause.
+const assertNoMemberRemovedByHost = async (
+  tx: DbOrTx,
+  userIds: readonly string[],
+  competitionId: string,
+): Promise<void> => {
+  for (const userId of userIds) {
+    if (await isRemovedFromCompetition(tx, userId, competitionId)) {
+      throw new TeamError("team_member_removed_by_host", REMOVED_MEMBER_SUBMIT_MESSAGE, {
+        removedMembers: [userId],
+      });
     }
   }
 };
@@ -407,15 +444,16 @@ export const submitTeamRegistration = async (
   // Atomic write: insert one registration per active member with type='team', flip the team
   // status to submitted. The team UPDATE WHERE clause re-checks status='forming' (TOCTOU
   // backstop) — zero rows changed means a concurrent disband/submit landed first.
-  let submitResult: TeamRegistrationResult;
+  let submitted: { result: TeamRegistrationResult; askedDocuments: AskRequiredDocumentsResult };
   try {
-    submitResult = await db.transaction(async (tx) => {
+    submitted = await db.transaction(async (tx) => {
       await acquireCompetitionParticipationLock(tx, competitionId);
       await assertCompetitionTakesNewParticipantsUnderLock(
         tx,
         competitionId,
         (code, message) => new TeamError(code, message),
       );
+      const lockedTeam = await lockTeamAsCaptain(tx, teamId, callerUserId);
       const mutationAt = now ?? new Date();
       const lockedCompetition = await loadCompetition(competitionId, tx);
       if (!lockedCompetition) {
@@ -447,6 +485,7 @@ export const submitTeamRegistration = async (
 
       await assertFormingTeamSentNoPaymentProof(teamId, competitionId, tx);
       await assertNoCompetitionHostOnTeam(tx, registrationUserIds, competitionId);
+      await assertNoMemberRemovedByHost(tx, registrationUserIds, competitionId);
 
       const insertedRows = await tx
         .insert(competitionRegistrations)
@@ -495,7 +534,9 @@ export const submitTeamRegistration = async (
       //
       // Same transaction as the registrations and the team transition, so a priced team is either
       // fully registered and priced or not registered at all.
-      const captainRegistration = insertedRows.find((row) => row.studentId === team.captainId);
+      const captainRegistration = insertedRows.find(
+        (row) => row.studentId === lockedTeam.captainId,
+      );
 
       if (!captainRegistration) {
         // The captain is required to be an active member, so this is unreachable. Asserted because
@@ -512,11 +553,18 @@ export const submitTeamRegistration = async (
         await createRegistrationPayment(
           pricing,
           captainRegistration.id,
-          team.captainId,
+          lockedTeam.captainId,
           mutationAt,
           tx,
         );
       }
+
+      const askedDocuments = await askRequiredDocumentsForRegistrations(
+        tx,
+        competitionId,
+        insertedRows.map((row) => ({ id: row.id, studentId: row.studentId, teamId })),
+        mutationAt,
+      );
 
       logger.info("team_registration.submitted", {
         teamId,
@@ -525,9 +573,12 @@ export const submitTeamRegistration = async (
       });
 
       return {
-        teamId,
-        status: "submitted" as const,
-        registrations: insertedRows,
+        result: {
+          teamId,
+          status: "submitted" as const,
+          registrations: insertedRows,
+        },
+        askedDocuments,
       };
     });
   } catch (error) {
@@ -554,6 +605,9 @@ export const submitTeamRegistration = async (
     }
     throw error;
   }
+
+  const submitResult = submitted.result;
+  await notifyRegistrantsOfRequiredDocuments(competitionId, submitted.askedDocuments, db);
 
   for (const reg of submitResult.registrations) {
     enqueueRegistrationConfirmed({
@@ -704,12 +758,13 @@ export const cancelTeamRegistration = async (
     );
   }
 
-  // Freeze the entry count at the participation-confirmation moment. A team is one threshold
+  // Freeze the entry count at the registration close. A team is one threshold
   // entry, so reverting a submitted team after this boundary would reopen a terminal decision.
   assertTeamCancellationWindowOpen(competition, requestAt);
 
   const cancelResult = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
+    await lockTeamAsCaptain(tx, teamId, callerUserId);
     const mutationAt = now ?? new Date();
     const lockedCompetition = await loadCompetition(competitionId, tx);
     if (!lockedCompetition) {

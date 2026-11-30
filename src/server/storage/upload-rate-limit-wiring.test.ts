@@ -125,6 +125,16 @@ const ENTRY_POINTS: EntryPoint[] = [
     handlerModule: "@/server/user-profile/profile-file-http",
   },
   {
+    // Mints no URL, but downloads and parses a file of up to 10 MB on every call, so it draws the
+    // same budget through the same minting entry point.
+    name: "candidate resume reading",
+    route: "src/app/api/v1/users/me/profile/uploads/resume/reading/route.ts",
+    guard: PROFILE_WRAPPER,
+    presign: "readResumeProposal(",
+    handler: "resumeRead",
+    handlerModule: "@/server/user-profile/profile-file-http",
+  },
+  {
     name: "candidate certification file",
     route: "src/app/api/v1/users/me/profile/uploads/certifications/[entryId]/upload-url/route.ts",
     guard: PROFILE_WRAPPER,
@@ -186,6 +196,7 @@ const NON_MINTING: NonMinting[] = [
     handler: "resumeSetVisibility",
     guard: PROFILE_WRAPPER,
   },
+  { name: "candidate resume import", handler: "resumeImport", guard: PROFILE_WRAPPER },
   {
     name: "candidate certification file record",
     handler: "certificationFileRecord",
@@ -245,7 +256,7 @@ const exportBody = (source: string, handler: string): string => {
 describe("the entry-point table is classified exhaustively", () => {
   it("puts every entry point in exactly one family, and neither family is empty", () => {
     expect(DIRECT.length).toBe(5);
-    expect(WRAPPED.length).toBe(6);
+    expect(WRAPPED.length).toBe(7);
     expect(DIRECT.length + WRAPPED.length).toBe(ENTRY_POINTS.length);
     expect(new Set(ENTRY_POINTS.map((entry) => entry.name)).size).toBe(ENTRY_POINTS.length);
   });

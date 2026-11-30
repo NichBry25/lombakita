@@ -133,7 +133,6 @@ describe("exportRegistrantsAsCsv", () => {
             participantUsername: "budi123",
             participantEmail: "budi@example.com",
             submissionRegistrationId: null,
-            submissionFinalizedAt: null,
           },
         ],
       ],
@@ -143,11 +142,62 @@ describe("exportRegistrantsAsCsv", () => {
     expect(lines).toHaveLength(2); // header + 1 row
     const headerCols = lines[0]!.split(",");
     const dataCols = lines[1]!.split(",");
-    expect(headerCols).toHaveLength(11);
-    expect(dataCols).toHaveLength(11);
+    expect(headerCols).toHaveLength(10);
+    expect(dataCols).toHaveLength(10);
+    expect(headerCols).toEqual([
+      "registration_id",
+      "registration_type",
+      "team_name",
+      "is_captain",
+      "participant_name",
+      "participant_email",
+      "registration_status",
+      "internal_review_status",
+      "has_submission",
+      "registered_at",
+    ]);
     // internal_notes must not appear in any column
     expect(lines[0]).not.toContain("internal_notes");
     expect(lines[1]).not.toContain("internal_notes");
+  });
+});
+
+describe("exportRegistrantsAsCsv removed rows", () => {
+  const rowOf = (registrationId: string, overrides: Record<string, unknown>) => ({
+    registrationId,
+    registrationType: "individual",
+    teamId: null,
+    studentId: `user_${registrationId}`,
+    registrationStatus: "cancelled",
+    cancellationReason: null,
+    internalReviewStatus: "pending_review",
+    registeredAt: new Date("2025-01-01"),
+    teamName: null,
+    captainId: null,
+    participantName: "Budi",
+    participantUsername: "budi123",
+    participantEmail: "budi@example.com",
+    submissionRegistrationId: null,
+    ...overrides,
+  });
+
+  it("shows a row the host removed as Dihapus, apart from a cancelled and a confirmed one", async () => {
+    const db = createDbMock({
+      selects: [
+        [{ id: "comp_1" }],
+        [
+          rowOf("reg_removed", { cancellationReason: "removed_by_host" }),
+          rowOf("reg_cancelled", { cancellationReason: "Saya berhalangan" }),
+          rowOf("reg_confirmed", { registrationStatus: "confirmed" }),
+        ],
+      ],
+    });
+
+    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+
+    const statusOf = (line: string): string => line.split(",")[6] ?? "";
+    const lines = csv.slice(CSV_BOM.length).split("\n").slice(1);
+    expect(lines.map(statusOf)).toEqual(["Dihapus", "cancelled", "confirmed"]);
   });
 });
 
@@ -182,7 +232,6 @@ describe("exportSubmissionsAsCsv", () => {
             fileName: "submission.pdf",
             fileSizeBytes: 12345,
             version: 1,
-            finalizedAt: new Date("2025-06-01"),
             submittedAt: new Date("2025-05-30"),
           },
         ],
@@ -192,7 +241,8 @@ describe("exportSubmissionsAsCsv", () => {
     const lines = csv.slice(CSV_BOM.length).split("\n");
     expect(lines).toHaveLength(2);
     const headerCols = lines[0]!.split(",");
-    expect(headerCols).toHaveLength(7);
+    expect(headerCols).toHaveLength(6);
+    expect(headerCols).not.toContain("finalized");
   });
 });
 

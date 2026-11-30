@@ -78,6 +78,7 @@ export default async function AdminBlockedPaymentsPage() {
             currency: proof.currency,
             dueAt: proof.dueAt?.toISOString() ?? null,
             payerDisplayName: proof.payerDisplayName,
+            sentByDisplayName: proof.sentByDisplayName,
             voidable: proof.voidable,
           })),
         }))}
@@ -90,6 +91,7 @@ export default async function AdminBlockedPaymentsPage() {
           currency: proof.currency,
           dueAt: proof.dueAt?.toISOString() ?? null,
           payerDisplayName: proof.payerDisplayName,
+          sentByDisplayName: proof.sentByDisplayName,
           competitionTitle: proof.competitionTitle,
           institutionSlug: proof.institutionSlug,
         }))}

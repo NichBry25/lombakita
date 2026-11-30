@@ -1,5 +1,6 @@
 import { parseAudienceFilterParam } from "@/lib/competitions/audiences";
 import { isCompetitionLocation } from "@/lib/competitions/locations";
+import { isCompetitionTopic } from "@/lib/competitions/topics";
 import {
   FEE_HIGHEST,
   FEE_LOWEST,
@@ -8,7 +9,7 @@ import {
   type FeeRange,
 } from "@/lib/competitions/fee-range";
 import { formatRupiah } from "@/lib/finance/payment-display";
-import type { CompetitionAudience } from "@/server/db/schema";
+import type { CompetitionAudience, CompetitionTopic } from "@/server/db/schema";
 import {
   FULL_TEAM_RANGE,
   TEAM_SIZE_HIGHEST,
@@ -26,7 +27,8 @@ import {
  */
 export type CompetitionSearchParams = {
   q?: string;
-  category?: string;
+  // The picked topics in the order picked, from a repeated `topic` parameter. Only known tokens.
+  topic?: CompetitionTopic[];
   mode?: string;
   status?: string;
   teamSize?: string;
@@ -55,6 +57,13 @@ export type RawCompetitionSearchParams = Record<string, string | string[] | unde
 const firstValue = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
 
+/** Every known topic token of a repeated `topic` parameter, once each, in the order given. */
+const readTopicParam = (value: string | string[] | undefined): CompetitionTopic[] => {
+  const values = Array.isArray(value) ? value : [value];
+  const known = values.filter(isCompetitionTopic);
+  return [...new Set(known)];
+};
+
 /**
  * Narrows the raw query string to the shape the rest of the page is written against.
  *
@@ -65,7 +74,7 @@ export const readCompetitionSearchParams = (
   raw: RawCompetitionSearchParams,
 ): CompetitionSearchParams => ({
   q: firstValue(raw.q),
-  category: firstValue(raw.category),
+  topic: readTopicParam(raw.topic),
   mode: firstValue(raw.mode),
   status: firstValue(raw.status),
   teamSize: firstValue(raw.teamSize),
@@ -81,7 +90,7 @@ export const readCompetitionSearchParams = (
 
 /** Every filter except the search term, which the search form owns through its own input. */
 export const CARRIED_FILTERS = [
-  "category",
+  "topic",
   "mode",
   "status",
   "teamSize",
@@ -108,7 +117,11 @@ const competitionsQuery = (
   const query = new URLSearchParams();
 
   for (const [key, value] of Object.entries(merged)) {
-    if (value) query.set(key, value);
+    if (Array.isArray(value)) {
+      for (const item of value) query.append(key, item);
+    } else if (value) {
+      query.set(key, value);
+    }
   }
 
   return query.toString();
@@ -187,7 +200,7 @@ export const DEFAULT_SORT = "created_desc";
 
 /** The filters a reader sets on the phone sheet, held together until they are applied. */
 export type FilterSelection = {
-  category: string;
+  topic: CompetitionTopic[];
   status: string;
   sort: string;
   teamRange: TeamRange;
@@ -202,7 +215,7 @@ const readLocationParam = (raw: string | undefined): string =>
   isCompetitionLocation(raw) ? raw : "";
 
 export const readFilterSelection = (params: CompetitionSearchParams): FilterSelection => ({
-  category: params.category ?? "",
+  topic: params.topic ?? [],
   status: params.status ?? "",
   sort: params.sort ?? DEFAULT_SORT,
   teamRange: readTeamRange(params),
@@ -212,7 +225,7 @@ export const readFilterSelection = (params: CompetitionSearchParams): FilterSele
 });
 
 export const DEFAULT_FILTER_SELECTION: FilterSelection = {
-  category: "",
+  topic: [],
   status: "",
   sort: DEFAULT_SORT,
   teamRange: FULL_TEAM_RANGE,
@@ -239,7 +252,7 @@ export const DROPPED_TEAM_PARAMS: Partial<CompetitionSearchParams> = {
 export const selectionToParams = (
   selection: FilterSelection,
 ): Partial<CompetitionSearchParams> => ({
-  category: selection.category || undefined,
+  topic: selection.topic.length > 0 ? selection.topic : undefined,
   status: selection.status || undefined,
   sort: selection.sort === DEFAULT_SORT ? undefined : selection.sort,
   location: selection.location || undefined,

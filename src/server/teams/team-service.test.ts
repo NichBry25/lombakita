@@ -18,6 +18,28 @@ vi.mock("@/server/async/enqueue", () => ({
 vi.mock("@/server/competitions/competition-participation-lock", () => ({
   acquireCompetitionParticipationLock: vi.fn(),
 }));
+// The team row lock and the captain offers' lapse need real rows to mean anything: both are proven
+// against a live Postgres in team-captain-offer-db.integration.test.ts. Here the locked team is the
+// fake database's own forming team.
+vi.mock("@/server/teams/team-row-lock", () => ({
+  lockTeamRow: vi.fn(async (_tx: unknown, teamId: string) => ({
+    id: teamId,
+    competitionId: "comp_1",
+    captainId: "cand_captain",
+    status: "forming",
+  })),
+}));
+vi.mock("@/server/teams/team-captain-offer-service", () => ({
+  lapseOpenCaptainOffersFor: vi.fn(async () => []),
+  lapseOpenCaptainOffersOfTeams: vi.fn(async () => undefined),
+  announceCaptainOffersLapsed: vi.fn(async () => undefined),
+}));
+// The re-register bar reads the removal log, which this fake database has no table for. Its reading
+// of a real log row, and the refusals it drives through the real service paths, are proven against
+// a live Postgres in participant-removal-db.integration.test.ts.
+vi.mock("@/server/participants/participant-removal-service", () => ({
+  isRemovedFromCompetition: vi.fn().mockResolvedValue(false),
+}));
 vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",
@@ -626,28 +648,32 @@ describe("removeTeamMember invariants", () => {
   });
 
   it("allows captain to remove a non-captain member", async () => {
-    const { db } = makeDb([
-      [baseTeam()],
-      [
-        {
-          id: "mem_other",
-          teamId: "team_1",
-          userId: "cand_other",
-          role: "member",
-          status: "active",
-        },
-      ],
-    ]);
+    const otherMembership = {
+      id: "mem_other",
+      teamId: "team_1",
+      userId: "cand_other",
+      role: "member",
+      status: "active",
+    };
+    const { db } = makeDb([[baseTeam()], [otherMembership]], {
+      transactionSelectQueue: [[otherMembership]],
+    });
     await expect(
       removeTeamMember("cand_captain", "team_1", "mem_other", db as never),
     ).resolves.toBeUndefined();
   });
 
   it("allows a member to leave voluntarily", async () => {
-    const { db } = makeDb([
-      [baseTeam()],
-      [{ id: "mem_self", teamId: "team_1", userId: "cand_self", role: "member", status: "active" }],
-    ]);
+    const ownMembership = {
+      id: "mem_self",
+      teamId: "team_1",
+      userId: "cand_self",
+      role: "member",
+      status: "active",
+    };
+    const { db } = makeDb([[baseTeam()], [ownMembership]], {
+      transactionSelectQueue: [[ownMembership]],
+    });
     await expect(
       removeTeamMember("cand_self", "team_1", "mem_self", db as never),
     ).resolves.toBeUndefined();

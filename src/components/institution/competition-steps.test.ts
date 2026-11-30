@@ -4,7 +4,7 @@ import { getCompetitionResumeStep, type CompetitionResumeValues } from "./compet
 const completeForm = (): CompetitionResumeValues => ({
   title: "Lomba Inovasi",
   description: "Deskripsi kompetisi",
-  category: "hackathon",
+  topics: "hackathon",
   mode: "individual",
   location: "online",
   minTeamSize: "1",
@@ -14,7 +14,6 @@ const completeForm = (): CompetitionResumeValues => ({
   eventStartAt: "2026-08-15T09:00",
   eventEndAt: "2026-08-16T17:00",
   resultAnnouncementAt: "2026-08-20T09:00",
-  participantConfirmationAt: "2026-08-12T09:00",
 });
 
 describe("getCompetitionResumeStep", () => {
@@ -25,7 +24,7 @@ describe("getCompetitionResumeStep", () => {
   it.each([
     ["title", 1],
     ["description", 1],
-    ["category", 1],
+    ["topics", 1],
     ["mode", 2],
     ["location", 2],
     ["registrationStartAt", 3],
@@ -33,7 +32,6 @@ describe("getCompetitionResumeStep", () => {
     ["eventStartAt", 3],
     ["eventEndAt", 3],
     ["resultAnnouncementAt", 3],
-    ["participantConfirmationAt", 3],
   ] as const)("sends a missing %s to step %i", (field, step) => {
     expect(getCompetitionResumeStep({ ...completeForm(), [field]: "" })).toBe(step);
   });

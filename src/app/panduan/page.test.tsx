@@ -50,24 +50,32 @@ const EXPECTED_PAGE_BLOCKS = [
   "Jika akun Anda belum terpercaya, kompetisi pertama Anda akan diperiksa oleh staf Lombakita dengan perkiraan penyelesaian 1x24 jam pada hari kerja.",
   "Untuk kompetisi berbayar, dapatkan centang ruang kerja lebih dulu.",
   "Untuk peserta",
-  "Cari kompetisi di halaman Kompetisi, saring menurut kategori, penyelenggara, dan tenggat, lalu simpan kompetisi yang Anda minati agar mudah ditemukan kembali.",
-  "Anda dapat mendaftar sebagai individu atau sebagai tim, sesuai ketentuan penyelenggara. Untuk tim, kapten membuat tim, mengundang anggota, lalu mendaftarkan tim tersebut.",
+  "Cari kompetisi di halaman Kompetisi, saring menurut topik, penyelenggara, dan tenggat, lalu simpan kompetisi yang Anda minati agar mudah ditemukan kembali.",
+  "Anda dapat mendaftar sebagai individu atau sebagai tim, sesuai ketentuan penyelenggara. Untuk tim, kapten membuat tim, mengundang anggota, lalu mendaftarkan tim tersebut. Kapten dapat menyerahkan peran kapten kepada anggota tim sampai pendaftaran ditutup. Anggota itu menjadi kapten setelah menerima tawaran di Kotak masuk.",
   "Untuk kompetisi berbayar, transfer biaya langsung ke rekening penyelenggara atau bayar melalui QRIS, lalu unggah bukti transfer di halaman pendaftaran. Bukti tersebut diperiksa oleh penyelenggara, bukan oleh Lombakita. Lombakita tidak menampung uang pendaftaran.",
+  "Untuk tim, biaya dibayar satu kali untuk seluruh tim. Anggota tim mana pun dapat mengirim bukti transfer, dan seluruh anggota dapat melihat siapa yang mengirimnya.",
   "Setiap pembayaran memiliki batas waktu. Batas waktu tidak berjalan selama bukti transfer Anda diperiksa. Jika batas waktu terlewati tanpa pembayaran yang diterima, pendaftaran dibatalkan secara otomatis.",
   "Baca ketentuan lengkap pembayaran di Syarat & Ketentuan bagian 5 sampai 7.",
   "Anda dapat membatalkan pendaftaran sendiri jika penyelenggara mengizinkannya, sampai batas hari sebelum acara yang ditentukan penyelenggara. Pendaftaran berbayar tidak dapat dibatalkan sendiri setelah bukti transfer terkirim.",
-  "Penyelenggara dapat meminta dokumen pendukung sesuai persyaratan kompetisi.",
-  "Unggah dokumen dan karya Anda di halaman pendaftaran, lalu tekan Finalisasi submission saat karya siap dinilai. Karya yang sudah difinalisasi tidak dapat diubah.",
+  "Penyelenggara dapat meminta dokumen pendukung sesuai persyaratan kompetisi. Unggahan dokumen ditutup saat acara dimulai.",
+  "Unggah karya Anda di halaman pendaftaran. Anda dapat menggantinya sampai batas pengumpulan berakhir. Karya yang ada saat itu adalah karya yang dinilai, dan setiap unggahan dikonfirmasi lewat Kotak masuk dan email.",
+  "Jika penyelenggara menetapkan jumlah peserta minimum, kompetisi hanya dipastikan berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran ditutup, pendaftaran tidak dapat dibatalkan sendiri.",
+  "Penyelenggara dapat menghapus peserta sampai acara dimulai, dengan alasan yang ditampilkan kepada Anda. Peserta yang dihapus tidak dapat mendaftar lagi pada kompetisi tersebut.",
   "Hasil lomba yang sudah diumumkan tampil di Dasbor kandidat. Kabar tentang pendaftaran Anda dikirim ke Kotak masuk dan email Anda.",
+  "Ulasan dapat diberikan oleh peserta terkonfirmasi setelah hasil diumumkan.",
   "Menjadi penyelenggara",
   "Satu akun cukup untuk mengikuti sekaligus menyelenggarakan kompetisi.",
   "Untuk mulai menyelenggarakan kompetisi, buka ruang kerja dari akun Anda. Nama dan nomor ponsel diambil dari data akun, sehingga Anda hanya diminta mengisi Email organisasi, dan langkah ini boleh dilewati.",
   "Jika Anda mengisi Email organisasi, kami mengirim kode 6 angka ke alamat tersebut. Kode berlaku 10 menit. Masukkan kode itu untuk mengonfirmasi alamat Anda.",
+  "Pilih 1 sampai 5 topik untuk setiap kompetisi. Topik pertama tampil sebagai label utama.",
+  "Daftar dokumen yang Anda perlukan dari peserta dapat diisi pada langkah Peserta. Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus.",
+  "Anda dapat menghapus peserta dengan alasan sampai acara dimulai, dan membatalkan penghapusan dalam 24 jam selama pendaftaran belum ditutup.",
+  "Tanggal tutup pendaftaran kompetisi yang sudah terbit tidak dapat dimundurkan.",
   "Status terpercaya dan pemeriksaan staf",
   "Kompetisi dari penyelenggara terpercaya langsung tayang saat diterbitkan. Akun Anda langsung terpercaya jika memenuhi salah satu ketentuan berikut:",
   "Anda mengonfirmasi Email organisasi pada domain organisasi.",
   "Email akun Anda sudah terkonfirmasi dan berada pada domain organisasi.",
-  "Ruang kerja Anda mendapat centang lewat Instagram atau dokumen.",
+  "Ruang kerja Anda mendapat centang lewat media sosial atau dokumen.",
   "Jika Email organisasi atau email akun Anda memakai layanan gratis seperti Gmail, Yahoo, atau Outlook, atau email sekali pakai, kompetisi pertama Anda diperiksa secara manual oleh staf Lombakita.",
   "Satu Email organisasi hanya dapat dipakai untuk satu akun.",
   "Selama akun Anda belum terpercaya, kompetisi yang Anda terbitkan dikirim ke staf Lombakita untuk diperiksa terlebih dahulu.",
@@ -88,7 +96,7 @@ const EXPECTED_PAGE_BLOCKS = [
   "Centang ruang kerja",
   "Centang menunjukkan bahwa ruang kerja tersebut benar milik organisasi yang namanya dipakai. Kompetisi gratis dapat tayang tanpa centang, sedangkan kompetisi berbayar membutuhkan centang. Centang diperoleh melalui salah satu jalur berikut:",
   "Email organisasi: centang langsung diberikan jika domain Email organisasi pemilik sama dengan domain situs web resmi ruang kerja.",
-  "Instagram: pasang tautan ke halaman ruang kerja Anda di Lombakita pada bio Instagram resmi organisasi, atau pada halaman tautan seperti Linktree atau lynk.id yang tercantum di bio tersebut. Tautan ke beranda Lombakita tidak berlaku. Staf memeriksanya dengan perkiraan penyelesaian 1x24 jam pada hari kerja.",
+  "Media sosial: pasang tautan ke halaman ruang kerja Anda di Lombakita pada bio akun media sosial resmi organisasi (Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads), atau pada halaman tautan seperti Linktree atau lynk.id yang tercantum di bio tersebut. Tautan ke beranda Lombakita tidak berlaku. Staf memeriksanya dengan perkiraan penyelesaian 1x24 jam pada hari kerja.",
   "Dokumen: unggah dokumen organisasi untuk diperiksa staf.",
   "Mengubah situs web atau nama ruang kerja yang bercentang akan menghapus centangnya sampai ruang kerja tersebut lolos pemeriksaan kembali. Anda akan diberi tahu sebelum perubahan disimpan.",
   "Untuk centang melalui Email organisasi, staf dapat memeriksa nama ruang kerja sebelum kompetisi berbayar pertamanya tayang, saat ada laporan, atau saat ada keluhan dari organisasi yang namanya dipakai.",
@@ -204,10 +212,9 @@ describe("GuidePage", () => {
   it("bolds each action name it tells the reader to press", () => {
     expect(html).toContain("<strong>Daftar kompetisi</strong>");
     expect(html).toContain("<strong>Terbitkan</strong>");
-    expect(html).toContain("<strong>Finalisasi submission</strong>");
     expect(html).toContain("<strong>Laporkan</strong>");
     expect(html).toContain("<strong>Tampilkan lagi</strong>");
-    expect(countOccurrences(html, "<strong>")).toBe(5);
+    expect(countOccurrences(html, "<strong>")).toBe(4);
   });
 
   it("gives every entry of the table of contents exactly one target on the page", () => {

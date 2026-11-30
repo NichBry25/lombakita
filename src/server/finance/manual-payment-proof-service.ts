@@ -13,8 +13,11 @@ import {
   financePaymentEvents,
   financePayments,
   institutionAuditLogs,
+  userProfiles,
+  users,
   type FinanceManualPaymentProofRecord,
 } from "@/server/db/schema";
+import { teamProofAlreadySentMessage } from "@/lib/finance/team-payment-copy";
 import { appendPaymentEvent } from "@/server/finance/payment-service";
 import { foldPaymentEvents } from "@/lib/finance/payment-state";
 import { recordFeeAccrual, recordFeeAccrualReversal } from "@/server/finance/fee-accrual-service";
@@ -62,8 +65,8 @@ type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 //   ORGANISER SIDE  (verify / reject / read): scoped to the institution that owns the proof's
 //                   competition. A proof id from another organiser's competition matches no row and
 //                   is indistinguishable from one that does not exist.
-//   CANDIDATE SIDE  (submit / reopen):        scoped to the person whose money it is. A payer may
-//                   only file and refile evidence against their own payment.
+//   CANDIDATE SIDE  (submit / reopen):        scoped to the payment's group: its payer, or any
+//                   active member of its team. Whoever sends a proof is recorded on it.
 //
 // `voidManualPaymentProof` is deliberately unscoped: it is platform_ops-only, and operating across
 // every tenant is what that role is for. Its authorization lives at its route.
@@ -98,6 +101,8 @@ export type ManualProofErrorCode =
   | "manual_proof_object_missing"
   | "manual_proof_lane_closed"
   | "manual_proof_concurrently_modified"
+  // Another member of the team already sent the first proof of the team's one payment.
+  | "team_payment_proof_already_sent"
   | "competition_frozen";
 
 export class ManualProofError extends Error {
@@ -437,6 +442,129 @@ const MANUAL_PROOF_UPLOAD_EXPIRY_SECONDS = 10 * 60;
 // is dead before it travels.
 const MANUAL_PROOF_VIEW_EXPIRY_SECONDS = 5 * 60;
 
+const paymentNotFoundError = (): ManualProofError =>
+  new ManualProofError("manual_proof_payment_not_found", "Pembayaran tidak ditemukan", 404);
+
+type PaymentGroupParties = {
+  payerUserId: string;
+  anchorTeamId: string | null;
+};
+
+const loadPaymentGroupParties = async (
+  db: Database | TransactionClient,
+  paymentId: string,
+): Promise<PaymentGroupParties | null> => {
+  const [row] = await db
+    .select({
+      payerUserId: financePayments.payerUserId,
+      anchorTeamId: competitionRegistrations.teamId,
+    })
+    .from(financePayments)
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, financePayments.competitionRegistrationId),
+    )
+    .where(eq(financePayments.id, paymentId))
+    .limit(1);
+  return row ?? null;
+};
+
+// A team's one payment belongs to the whole team: any ACTIVE member may send or resend its proof,
+// whoever the payment names as payer. An individual's payment stays with its payer. Someone else's
+// payment reads as no payment at all.
+const assertCallerBelongsToPaymentGroup = async (
+  db: Database | TransactionClient,
+  paymentId: string,
+  userId: string,
+): Promise<void> => {
+  const parties = await loadPaymentGroupParties(db, paymentId);
+  if (!parties) throw paymentNotFoundError();
+
+  const belongs =
+    parties.anchorTeamId === null
+      ? parties.payerUserId === userId
+      : await isActiveTeamMember(db, parties.anchorTeamId, userId);
+  if (!belongs) throw paymentNotFoundError();
+};
+
+const loadSenderDisplayName = async (
+  db: Database | TransactionClient,
+  userId: string,
+): Promise<string> => {
+  const [sender] = await db
+    .select({ name: sql<string>`coalesce(${userProfiles.displayName}, ${users.username})` })
+    .from(users)
+    .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+    .where(eq(users.id, userId))
+    .limit(1);
+  return sender?.name ?? userId;
+};
+
+const teamProofAlreadySentError = async (
+  db: Database | TransactionClient,
+  senderUserId: string,
+): Promise<ManualProofError> => {
+  const senderName = await loadSenderDisplayName(db, senderUserId);
+  return new ManualProofError(
+    "team_payment_proof_already_sent",
+    teamProofAlreadySentMessage(senderName),
+    409,
+  );
+};
+
+const RESUBMISSION_BARRED_MESSAGE = "Bukti transfer ini tidak dapat dikirim ulang";
+
+const assertCallerCanResubmitOnPayment = async (
+  db: Database | TransactionClient,
+  paymentId: string,
+  userId: string,
+): Promise<void> => {
+  try {
+    await assertCallerBelongsToPaymentGroup(db, paymentId, userId);
+  } catch (error) {
+    if (error instanceof ManualProofError && error.code === "manual_proof_payment_not_found") {
+      throw new ManualProofError(
+        "manual_proof_resubmission_barred",
+        RESUBMISSION_BARRED_MESSAGE,
+        409,
+      );
+    }
+    throw error;
+  }
+};
+
+// A member who is not the sender of the existing proof is refused unless the proof is open to a
+// resubmission, which any member may make.
+const assertProofSlotIsOpenToCaller = async (
+  db: Database | TransactionClient,
+  paymentId: string,
+  userId: string,
+): Promise<void> => {
+  const [proof] = await db
+    .select({
+      status: financeManualPaymentProofs.status,
+      resubmissionAllowed: financeManualPaymentProofs.resubmissionAllowed,
+      submittedByUserId: financeManualPaymentProofs.submittedByUserId,
+    })
+    .from(financeManualPaymentProofs)
+    .where(eq(financeManualPaymentProofs.paymentId, paymentId))
+    .limit(1);
+  if (!proof) return;
+
+  const isOpenToResubmission =
+    proof.status === "voided" || (proof.status === "rejected" && proof.resubmissionAllowed);
+  if (isOpenToResubmission || proof.submittedByUserId === userId) return;
+
+  if (proof.status === "rejected") {
+    throw new ManualProofError(
+      "manual_proof_resubmission_barred",
+      RESUBMISSION_BARRED_MESSAGE,
+      409,
+    );
+  }
+  throw await teamProofAlreadySentError(db, proof.submittedByUserId);
+};
+
 /**
  * Presigns a PUT for one bukti transfer file.
  *
@@ -450,12 +578,13 @@ const MANUAL_PROOF_VIEW_EXPIRY_SECONDS = 5 * 60;
  * The old object is orphaned rather than replaced; it is unreferenced by any row and is swept by
  * retention on the same prefix.
  *
- * The payment is looked up by PAYER, matching every other candidate-side function here: another
- * person's payment id reads as no payment at all rather than as a refusal that confirms it exists.
+ * The caller must belong to the payment's group (its payer, or an active member of its team):
+ * another person's payment id reads as no payment at all rather than as a refusal that confirms it
+ * exists. This pre-check writes no row, so it runs before any transaction.
  */
 export const generateManualProofUploadUrl = async (
   paymentId: string,
-  payerUserId: string,
+  userId: string,
   input: { fileName: string },
   db: Database = getDb(),
   now: Date = new Date(),
@@ -463,12 +592,12 @@ export const generateManualProofUploadUrl = async (
   const [payment] = await db
     .select({ id: financePayments.id, origin: financePayments.origin })
     .from(financePayments)
-    .where(and(eq(financePayments.id, paymentId), eq(financePayments.payerUserId, payerUserId)))
+    .where(eq(financePayments.id, paymentId))
     .limit(1);
 
-  if (!payment) {
-    throw new ManualProofError("manual_proof_payment_not_found", "Pembayaran tidak ditemukan", 404);
-  }
+  if (!payment) throw paymentNotFoundError();
+  await assertCallerBelongsToPaymentGroup(db, payment.id, userId);
+  await assertProofSlotIsOpenToCaller(db, payment.id, userId);
 
   if (payment.origin !== "manual_transfer") {
     throw new ManualProofError(
@@ -580,8 +709,8 @@ export type SubmitManualProofInput = {
  * through `reopenManualPaymentProof`, which is the only path that respects the organiser's
  * resubmission bar. Inserting a fresh row here instead would walk straight around it.
  *
- * The payment lookup is filtered on the PAYER, so a candidate can only file evidence against their
- * own payment. Someone else's payment id reads as no payment at all.
+ * The caller must belong to the payment's group, checked inside the transaction under the
+ * participation lock. Someone else's payment id reads as no payment at all.
  *
  * The object key is held to this payment's own prefix BEFORE the insert, the same rule a
  * resubmission is held to. A first submission is the more common path, so checking only the
@@ -598,17 +727,11 @@ export const submitManualPaymentProof = async (
       registrationId: financePayments.competitionRegistrationId,
     })
     .from(financePayments)
-    .where(
-      and(
-        eq(financePayments.id, input.paymentId),
-        eq(financePayments.payerUserId, input.submittedByUserId),
-      ),
-    )
+    .where(eq(financePayments.id, input.paymentId))
     .limit(1);
 
-  if (!payment) {
-    throw new ManualProofError("manual_proof_payment_not_found", "Pembayaran tidak ditemukan", 404);
-  }
+  if (!payment) throw paymentNotFoundError();
+  await assertCallerBelongsToPaymentGroup(db, payment.id, input.submittedByUserId);
 
   if (payment.origin !== "manual_transfer") {
     throw new ManualProofError(
@@ -637,6 +760,10 @@ export const submitManualPaymentProof = async (
 
     const lane = await requireOpenManualLane(tx, payment.id);
 
+    // Read under the participation lock and the anchor row lock, where a host's removal of this
+    // member commits or waits, so a member removed a moment ago files nothing.
+    await assertCallerBelongsToPaymentGroup(tx, lane.paymentId, input.submittedByUserId);
+
     const [created] = await scoped
       .insert(financeManualPaymentProofs)
       .values({
@@ -655,6 +782,7 @@ export const submitManualPaymentProof = async (
       .returning();
 
     if (!created) {
+      await assertProofSlotIsOpenToCaller(tx, lane.paymentId, input.submittedByUserId);
       throw new ManualProofError(
         "manual_proof_already_submitted",
         "Pembayaran ini sudah memiliki bukti transfer, kirim ulang melalui alur revisi",
@@ -702,16 +830,48 @@ const loadCompetitionIdForPayment = async (paymentId: string, db: Database): Pro
   return row.competitionId;
 };
 
+export const hasSentAProofOfPayment = async (
+  tx: Database | TransactionClient,
+  paymentId: string,
+  userId: string,
+): Promise<boolean> => {
+  const [proof] = await tx
+    .select({ id: financeManualPaymentProofs.id })
+    .from(financeManualPaymentProofs)
+    .where(
+      and(
+        eq(financeManualPaymentProofs.paymentId, paymentId),
+        eq(financeManualPaymentProofs.submittedByUserId, userId),
+      ),
+    )
+    .limit(1);
+  if (proof) return true;
+
+  const [attempt] = await tx
+    .select({ id: financeManualPaymentProofAttempts.id })
+    .from(financeManualPaymentProofAttempts)
+    .where(
+      and(
+        eq(financeManualPaymentProofAttempts.paymentId, paymentId),
+        eq(financeManualPaymentProofAttempts.submittedByUserId, userId),
+      ),
+    )
+    .limit(1);
+  return attempt !== undefined;
+};
+
 /**
  * Refuses a verdict on a payment that belongs to the reviewer's own place.
  *
  * The payment is anchored on one registration, the payer's or a team captain's, and a team's
  * verdict is true for every member. The reviewer is therefore refused when they are that
- * registration's candidate or an active member of its team. The team is read through team
+ * registration's candidate, an active member of its team, or the sender of the payment's proof or
+ * of any earlier attempt, whether or not they are still a member. The team is read through team
  * memberships and not through registration rows, because a teammate who joined while the team
  * registered has no row of their own.
  *
- * A candidate resubmitting their own proof is not a verdict, so reopen does not call this.
+ * A candidate resubmitting their own proof is not a verdict, so reopen does not call this. Verify,
+ * reject and the void path all do.
  */
 const assertVerdictIsNotOnOwnPlace = async (
   tx: TransactionClient,
@@ -742,8 +902,9 @@ const assertVerdictIsNotOnOwnPlace = async (
   const isOwnRegistration = anchor.studentId === reviewerUserId;
   const isOwnTeamPayment =
     anchor.teamId !== null && (await isActiveTeamMember(tx, anchor.teamId, reviewerUserId));
+  const isSenderOfAProof = await hasSentAProofOfPayment(tx, paymentId, reviewerUserId);
 
-  if (isOwnRegistration || isOwnTeamPayment) {
+  if (isOwnRegistration || isOwnTeamPayment || isSenderOfAProof) {
     throw new ManualProofError(
       "payment_proof_own_place",
       "Anda tidak dapat memeriksa bukti transfer untuk pendaftaran Anda sendiri",
@@ -1067,8 +1228,9 @@ export type ReopenManualProofInput = {
  * carrying the previous one forward onto a fresh submission would show the reviewer of attempt two
  * a refusal that belongs to attempt one, with nothing marking it as stale.
  *
- * `submitted_by_user_id` rides in the same WHERE as the status: only the payer refiles their own
- * evidence. The replacement key goes through the same `assertObjectKeyBelongsToPayment` the first
+ * Any member of the payment's group may refile, and the proof then names the member who did:
+ * `submitted_by_user_id` is written by the same UPDATE that reopens it, and the attempts history
+ * keeps the sender of every earlier attempt. The replacement key goes through the same `assertObjectKeyBelongsToPayment` the first
  * submission does, so a resubmission cannot reach an object the original could not have.
  */
 export const reopenManualPaymentProof = async (
@@ -1083,12 +1245,7 @@ export const reopenManualPaymentProof = async (
       competitionId: financeManualPaymentProofs.competitionId,
     })
     .from(financeManualPaymentProofs)
-    .where(
-      and(
-        eq(financeManualPaymentProofs.id, input.proofId),
-        eq(financeManualPaymentProofs.submittedByUserId, input.submittedByUserId),
-      ),
-    )
+    .where(eq(financeManualPaymentProofs.id, input.proofId))
     .limit(1);
 
   // One message for every cause, deliberately: a candidate learning which of "not yours", "already
@@ -1097,10 +1254,12 @@ export const reopenManualPaymentProof = async (
   if (!existing) {
     throw new ManualProofError(
       "manual_proof_resubmission_barred",
-      "Bukti transfer ini tidak dapat dikirim ulang",
+      RESUBMISSION_BARRED_MESSAGE,
       409,
     );
   }
+
+  await assertCallerCanResubmitOnPayment(db, existing.paymentId, input.submittedByUserId);
 
   assertObjectKeyBelongsToPayment(input.r2Key, existing.competitionId, existing.paymentId);
 
@@ -1124,6 +1283,10 @@ export const reopenManualPaymentProof = async (
     // platform fee against a participation that no longer exists.
     const lane = await requireOpenManualLane(tx, existing.paymentId);
 
+    // The same group check a first submission takes, under the same locks. A caller outside the
+    // group gets the one message every other cause gets.
+    await assertCallerCanResubmitOnPayment(tx, lane.paymentId, input.submittedByUserId);
+
     const [reopened] = await scoped
       .update(financeManualPaymentProofs)
       .set({
@@ -1136,6 +1299,7 @@ export const reopenManualPaymentProof = async (
         reviewerUserId: null,
         reviewedAt: null,
         rejectionReason: null,
+        submittedByUserId: input.submittedByUserId,
         submittedAt: now,
         updatedAt: now,
       })
@@ -1145,7 +1309,6 @@ export const reopenManualPaymentProof = async (
           // Pinned to the payment the precondition validated, so the CAS cannot be reordered above
           // it: `lane` does not exist yet up there.
           eq(financeManualPaymentProofs.paymentId, lane.paymentId),
-          eq(financeManualPaymentProofs.submittedByUserId, input.submittedByUserId),
           or(
             and(
               eq(financeManualPaymentProofs.status, "rejected"),
@@ -1221,6 +1384,13 @@ export const voidManualPaymentProof = async (
   const trimmedReason = reason.trim();
 
   return db.transaction(async (tx) => {
+    const [target] = await tx
+      .select({ paymentId: financeManualPaymentProofs.paymentId })
+      .from(financeManualPaymentProofs)
+      .where(eq(financeManualPaymentProofs.id, proofId))
+      .limit(1);
+    if (target) await assertVerdictIsNotOnOwnPlace(tx, target.paymentId, actorUserId);
+
     const [proof] = await tx
       .update(financeManualPaymentProofs)
       .set({

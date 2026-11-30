@@ -57,6 +57,12 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
             <dt>Lembaga</dt>
             <dd className="data-text">{detail.institutionSlug}</dd>
           </div>
+          {detail.sentByDisplayName ? (
+            <div>
+              <dt>Dikirim oleh</dt>
+              <dd>{detail.sentByDisplayName}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Jumlah</dt>
             <dd className="data-text">{formatRupiah(detail.grossAmount, detail.currency)}</dd>

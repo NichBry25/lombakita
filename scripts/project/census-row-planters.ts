@@ -173,6 +173,36 @@ const insertDocumentRequest = async (
   return id;
 };
 
+type ParticipantRemovalKeys = {
+  teamId?: string;
+  registrationId?: string;
+  removedUserId?: string;
+  removedByUserId?: string;
+  newCaptainUserId?: string;
+  undoneByUserId?: string;
+};
+
+const insertParticipantRemoval = async (
+  sql: Sql,
+  fx: Fixture,
+  keys: ParticipantRemovalKeys,
+): Promise<string> => {
+  const id = randomUUID();
+
+  await sql`insert into competition_participant_removals (
+      id, removal_group_id, competition_id, team_id, registration_id, removed_user_id,
+      removed_user_name, previous_status, removed_by_user_id, reason, scope, new_captain_user_id,
+      undone_by_user_id
+    ) values (
+      ${id}, ${randomUUID()}, ${fx.competition}, ${keys.teamId ?? null},
+      ${keys.registrationId ?? null}, ${keys.removedUserId ?? null}, 'Oracle Fixture Person',
+      'confirmed', ${keys.removedByUserId ?? null}, 'Oracle fixture reason', 'participant',
+      ${keys.newCaptainUserId ?? null}, ${keys.undoneByUserId ?? null}
+    )`;
+
+  return id;
+};
+
 // ---------------------------------------------------------------------------------------------
 // The probes. One per edge, and two edges share a probe where one planted row is genuinely
 // evidence for both — the composite team key is the case, and it is reported as shared rather
@@ -344,6 +374,24 @@ const graphProbes: Probe[] = [
       values (${id}, ${fx.bystanderTeam}, ${fx.subject}, 'member', 'active')`;
     return { table: "team_memberships", identity: { id } };
   }),
+  probe(["team_captain_offers.team_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into team_captain_offers (id, team_id, status)
+      values (${id}, ${fx.subjectTeam}, 'lapsed')`;
+    return { table: "team_captain_offers", identity: { id } };
+  }),
+  probe(["team_captain_offers.from_user_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into team_captain_offers (id, team_id, status, from_user_id)
+      values (${id}, ${fx.bystanderTeam}, 'lapsed', ${fx.subject})`;
+    return { table: "team_captain_offers", identity: { id } };
+  }),
+  probe(["team_captain_offers.to_user_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into team_captain_offers (id, team_id, status, from_user_id, to_user_id)
+      values (${id}, ${fx.bystanderTeam}, 'lapsed', ${fx.bystander}, ${fx.subject})`;
+    return { table: "team_captain_offers", identity: { id } };
+  }),
   probe(["team_invitations.team_id"], async (sql, fx) => {
     const id = randomUUID();
     await sql`insert into team_invitations (id, team_id, invited_email, token_hash, expires_at)
@@ -430,6 +478,30 @@ const graphProbes: Probe[] = [
     await sql`insert into competition_reports (id, competition_id, reporter_user_id, reason, status, handled_by_user_id, handled_at)
       values (${id}, ${fx.competition}, ${fx.bystander}, 'penipuan', 'closed', ${fx.subject}, now())`;
     return { table: "competition_reports", identity: { id } };
+  }),
+  probe(["competition_participant_removals.team_id"], async (sql, fx) => {
+    const id = await insertParticipantRemoval(sql, fx, { teamId: fx.subjectTeam });
+    return { table: "competition_participant_removals", identity: { id } };
+  }),
+  probe(["competition_participant_removals.registration_id"], async (sql, fx) => {
+    const id = await insertParticipantRemoval(sql, fx, { registrationId: fx.subjectRegistration });
+    return { table: "competition_participant_removals", identity: { id } };
+  }),
+  probe(["competition_participant_removals.removed_user_id"], async (sql, fx) => {
+    const id = await insertParticipantRemoval(sql, fx, { removedUserId: fx.subject });
+    return { table: "competition_participant_removals", identity: { id } };
+  }),
+  probe(["competition_participant_removals.removed_by_user_id"], async (sql, fx) => {
+    const id = await insertParticipantRemoval(sql, fx, { removedByUserId: fx.subject });
+    return { table: "competition_participant_removals", identity: { id } };
+  }),
+  probe(["competition_participant_removals.new_captain_user_id"], async (sql, fx) => {
+    const id = await insertParticipantRemoval(sql, fx, { newCaptainUserId: fx.subject });
+    return { table: "competition_participant_removals", identity: { id } };
+  }),
+  probe(["competition_participant_removals.undone_by_user_id"], async (sql, fx) => {
+    const id = await insertParticipantRemoval(sql, fx, { undoneByUserId: fx.subject });
+    return { table: "competition_participant_removals", identity: { id } };
   }),
   probe(["competition_submissions.registration_id"], async (sql, fx) => {
     const id = randomUUID();

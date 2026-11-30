@@ -1,5 +1,5 @@
 /**
- * End-to-end R2 file flows: presign → real PUT → record/finalize → read back.
+ * End-to-end R2 file flows: presign → real PUT → record → read back.
  * Exercises the DEC-0111/0125 validation pipeline with REAL bytes, including the negative case
  * (extension lying about its content) which must be refused and the object deleted.
  */
@@ -183,39 +183,6 @@ const main = async () => {
     `${presignExe.status} ${errorCode(presignExe)}`,
     refusedWith(presignExe, 422, "submission_invalid_file_type"),
     bodySnippet(presignExe.body),
-  );
-
-  // Finalize locks the submission
-  const finalize = await apiFetch(
-    `/api/v1/competitions/${COMP.inprogress.id}/registrations/${REG.aInprog}/submission/finalize`,
-    { method: "POST", cookie: cand.cookie, headers: hA, json: {} },
-  );
-  record(
-    "R2-09",
-    "Finalize locks the submission",
-    "200 finalizedAt set",
-    `${finalize.status}`,
-    finalize.status === 200 && Boolean(finalize.body?.submission?.finalizedAt),
-  );
-
-  const afterFinal = await apiFetch(
-    `/api/v1/competitions/${COMP.inprogress.id}/registrations/${REG.aInprog}/submission`,
-    {
-      method: "PUT",
-      cookie: cand.cookie,
-      headers: hA,
-      json: { fileKey: presign2.body.fileKey, fileName: "sesudah-final.pdf", fileSizeBytes: 100 },
-    },
-  );
-  // 422, not the code's own default of 409: the replace path overrides the status at the throw
-  // site. A range could not tell the two apart, and which one answers is the assertion's subject.
-  record(
-    "R2-10",
-    "Replace after finalize refused",
-    "422 submission_finalized",
-    `${afterFinal.status} ${errorCode(afterFinal)}`,
-    refusedWith(afterFinal, 422, "submission_finalized"),
-    bodySnippet(afterFinal.body),
   );
 
   // Organizer reads the freshly uploaded file (audited presigned GET)

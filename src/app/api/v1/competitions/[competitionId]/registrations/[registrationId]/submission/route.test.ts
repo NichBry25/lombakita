@@ -33,7 +33,6 @@ const submissionRecord = {
   fileName: "report.pdf",
   fileKey: "submissions/reg_1/abc",
   version: 1,
-  finalizedAt: null,
 };
 
 const getRequest = () =>
@@ -142,20 +141,6 @@ describe("PUT submission", () => {
       makeContext(),
     );
     expect(res.status).toBe(422);
-  });
-
-  it("returns 422 when the submission is finalized", async () => {
-    requireSessionRole.mockResolvedValue(candidateSession);
-    createOrReplaceSubmission.mockRejectedValue(
-      new SubmissionError("submission_finalized", "locked", { status: 422 }),
-    );
-    const res = await PUT(
-      putRequest({ fileKey: "submissions/reg_1/abc", fileName: "report.pdf" }) as never,
-      makeContext(),
-    );
-    const body = await res.json();
-    expect(res.status).toBe(422);
-    expect(body.error.code).toBe("submission_finalized");
   });
 
   it("returns 401 when unauthenticated", async () => {

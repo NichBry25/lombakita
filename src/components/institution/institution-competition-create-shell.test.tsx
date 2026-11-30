@@ -4,27 +4,21 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
-import { ALLOWED_COMPETITION_TAGS } from "@/lib/competitions/tags";
 
-const { mockPush, mockReplace, mockSessionFetch, requestLog } = vi.hoisted(() => ({
+const { mockPush, mockReplace, requestLog, requestBodies } = vi.hoisted(() => ({
   mockPush: vi.fn(),
   mockReplace: vi.fn(),
-  mockSessionFetch: vi.fn(),
   requestLog: [] as string[],
+  requestBodies: [] as unknown[],
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
   usePathname: () => "/institution/institusi-contoh/competitions/new",
 }));
-vi.mock("@/lib/session/session-fetch", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/session/session-fetch")>()),
-  sessionFetch: mockSessionFetch,
-}));
 
 import { InstitutionCompetitionCreateShell } from "./institution-competition-create-shell";
 
-const TAG = ALLOWED_COMPETITION_TAGS[0];
 const CREATED = { id: "comp_new", slug: "lomba-baru-2026" };
 const STEP_URL = "/institution/institusi-contoh/competitions/lomba-baru-2026/edit?langkah=";
 
@@ -34,26 +28,18 @@ const jsonResponse = (status: number, body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 
-const stubCreate = () => {
+const stubCreate = (response: Response = jsonResponse(201, { competition: CREATED })) => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       requestLog.push(`${init?.method ?? "GET"} ${String(input)}`);
-      return jsonResponse(201, { competition: CREATED });
+      requestBodies.push(init?.body ? JSON.parse(String(init.body)) : null);
+      return response;
     }),
   );
 };
 
-const answerTagsSave = (response: Response) => {
-  mockSessionFetch.mockImplementation(
-    async (_userId: string, input: string, init?: RequestInit) => {
-      requestLog.push(`${init?.method ?? "GET"} ${input}`);
-      return response;
-    },
-  );
-};
-
-const mountAndFill = () => {
+const mountAndTypeTitle = () => {
   render(
     <UIPrimitivesProvider>
       <PageTransitionProvider>
@@ -65,53 +51,72 @@ const mountAndFill = () => {
     </UIPrimitivesProvider>,
   );
   fireEvent.change(screen.getByLabelText(/Judul/), { target: { value: "Lomba Baru 2026" } });
-  fireEvent.click(screen.getByRole("combobox", { name: "Kategori (wajib)" }));
-  fireEvent.click(screen.getByRole("option", { name: "Hackathon" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: TAG }));
+};
+
+const pick = (label: RegExp | string) => {
+  fireEvent.click(screen.getByRole("checkbox", { name: label }));
 };
 
 describe("InstitutionCompetitionCreateShell", () => {
   beforeEach(() => {
     mockPush.mockClear();
     mockReplace.mockClear();
-    mockSessionFetch.mockReset();
     requestLog.length = 0;
+    requestBodies.length = 0;
   });
 
-  it("creates the draft, then saves its tags, then opens step 2 of the new draft", async () => {
+  it("creates the draft with its topics in the order picked, then opens step 2", async () => {
     stubCreate();
-    answerTagsSave(jsonResponse(200, { tags: [TAG] }));
 
-    mountAndFill();
+    mountAndTypeTitle();
+    pick("Hukum");
+    pick("Esai");
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}2`));
-    expect(requestLog).toEqual([
-      "POST /api/v1/competitions",
-      "PUT /api/v1/competitions/comp_new/tags",
-    ]);
-    expect(mockSessionFetch).toHaveBeenCalledWith(
-      "user_recruiter",
-      "/api/v1/competitions/comp_new/tags",
-      expect.objectContaining({ method: "PUT" }),
-    );
-    const tagsBody = JSON.parse(mockSessionFetch.mock.lastCall?.[2]?.body as string);
-    expect(tagsBody).toEqual({ tags: [TAG] });
+    expect(requestLog).toEqual(["POST /api/v1/competitions"]);
+    expect(requestBodies[0]).toMatchObject({ title: "Lomba Baru 2026", topics: ["law", "essay"] });
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("opens step 1 of the new draft with the tags error when the tags save fails", async () => {
+  it("shows Pilih minimal satu topik. and sends no request when no topic is picked", async () => {
     stubCreate();
-    answerTagsSave(jsonResponse(400, { error: { code: "competition_tags_invalid_value" } }));
 
-    mountAndFill();
+    mountAndTypeTitle();
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}1`));
-    expect(await screen.findByText("Pilih tag dari daftar yang tersedia.")).toBeTruthy();
-    expect(requestLog).toEqual([
-      "POST /api/v1/competitions",
-      "PUT /api/v1/competitions/comp_new/tags",
-    ]);
+    expect(await screen.findByText("Pilih minimal satu topik.")).toBeTruthy();
+    expect(requestLog).toEqual([]);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("disables the other chips and shows Maksimal 5 topik. after 5 picks", () => {
+    stubCreate();
+
+    mountAndTypeTitle();
+    pick("Hukum");
+    pick("Esai");
+    pick("Debat");
+    pick("Film");
+    pick("Fotografi");
+
+    expect(screen.getByText("Maksimal 5 topik.")).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: "Bisnis" }) as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByRole("checkbox", { name: /^Hukum/ }) as HTMLInputElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it("shows the server's too many refusal in words", async () => {
+    stubCreate(jsonResponse(400, { error: { code: "competition_topics_too_many" } }));
+
+    mountAndTypeTitle();
+    pick("Hukum");
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+    expect(await screen.findByText("Maksimal 5 topik.")).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });

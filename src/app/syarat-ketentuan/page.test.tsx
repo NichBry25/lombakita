@@ -92,11 +92,89 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 1.4 and the effective date as published", () => {
+  it("states version 1.5 and the effective date as published", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain("<span>Versi 1.4</span>");
-    expect(html).toContain("<span>Berlaku sejak 29 November 2026</span>");
+    expect(html).toContain("<span>Versi 1.5</span>");
+    expect(html).toContain("<span>Berlaku sejak 1 Desember 2026</span>");
+  });
+
+  it("§4 lets a host remove a participant or a team until the start, with a reason, an undo and a staff log", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(
+      "Penyelenggara dapat menghapus seorang peserta atau seluruh tim dari kompetisinya sampai " +
+        "acara dimulai, dengan alasan yang ditampilkan kepada peserta tersebut. Peserta yang " +
+        "dihapus tidak dapat mendaftar lagi pada kompetisi itu dan tidak dapat memberi ulasan. " +
+        "Penyelenggara dapat membatalkan penghapusan dalam 24 jam selama pendaftaran belum " +
+        "ditutup. Setelah acara dimulai, penyelenggara tidak dapat menghapus peserta. Setiap " +
+        "penghapusan dan pembatalannya dicatat dan dapat diperiksa oleh tim Lombakita.",
+    );
+  });
+
+  it("§5 says a team pays once, any member sends the proof and the record keeps the sender", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(
+      "Untuk pendaftaran tim, biaya dibayar satu kali untuk seluruh tim. Anggota tim mana pun " +
+        "dapat mengirim bukti transfer, dan catatan pembayaran menyimpan nama anggota yang " +
+        "mengirimnya. Pastikan hanya satu anggota yang mentransfer.",
+    );
+  });
+
+  it("§6 says the money stays with the host after a host removal and promises no refund", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(
+      "Jika penyelenggara menghapus Anda dari kompetisi setelah Anda membayar, uangnya tetap " +
+        "ada pada penyelenggara. Hubungi penyelenggara tentang pengembalian dana. Lombakita " +
+        "tidak menjanjikan pengembalian dana.",
+    );
+  });
+
+  it("§7 says the minimum is confirmed at the close and the host cannot pull the competition after it", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(
+      "Jika penyelenggara menetapkan jumlah peserta minimum, kompetisi hanya dipastikan " +
+        "berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran " +
+        "ditutup, Anda tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat " +
+        "lagi menarik kompetisi dari penayangan.",
+    );
+  });
+
+  it("§8 says the host can set a document list, team documents come from each member or the captain, and uploads close at the start", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(
+      "Penyelenggara dapat menetapkan daftar dokumen yang diminta saat Anda mendaftar. Pada " +
+        "pendaftaran tim, sebuah dokumen dapat diminta dari setiap anggota atau satu kali untuk " +
+        "seluruh tim, dan dokumen tim diunggah oleh kapten. Unggahan dokumen ditutup saat acara " +
+        "dimulai.",
+    );
+  });
+
+  it("§10 says the work present at the deadline is the judged work, locked and kept, and that uploads notify", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(
+      "Karya yang ada saat batas pengumpulan berakhir adalah karya yang dinilai. Karya itu " +
+        "terkunci dan disimpan sebagai bagian dari hasil lomba. Setiap kali Anda mengunggah atau " +
+        "mengganti karya, Anda menerima pemberitahuan, dan pada tim seluruh anggota menerimanya.",
+    );
+  });
+
+  it("§12 and §13 name social media as a trusted-status and tick path across seven networks", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain("kerjanya mendapat centang lewat media sosial atau dokumen.");
+    expect(html).toContain(
+      "dipasang di bio akun media sosial resmi organisasi (Instagram, TikTok, X, Facebook, " +
+        "LinkedIn, YouTube, atau Threads) atau di halaman tautan yang ditautkan dari bio itu lalu " +
+        "diperiksa staf",
+    );
+    expect(html).not.toContain("centang lewat Instagram");
+    expect(html).not.toContain("bio Instagram resmi");
   });
 
   it("opens the host role to every account through the host step", () => {

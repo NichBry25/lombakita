@@ -89,6 +89,7 @@ function createDbMock(opts: MockOptions) {
     c.where = () => c;
     c.orderBy = () => c;
     c.limit = () => Promise.resolve(result);
+    c.for = () => Promise.resolve(result);
     thenable(c, result);
     return c;
   };
@@ -141,6 +142,7 @@ const COMPETITION_CONTEXT = [
   {
     title: "Olimpiade Sains",
     displayName: "SMAN 3 Bandung",
+    eventStartAt: null,
   },
 ];
 
@@ -550,6 +552,8 @@ describe("prepareRequestDocumentUpload", () => {
       reviewNote: null,
       revisionCount: 0,
       createdAt: NOW,
+      registrationStatus: "confirmed",
+      eventStartAt: null,
     },
   ];
 
@@ -638,8 +642,11 @@ describe("finalizeRequestDocumentUpload", () => {
       reviewNote: null,
       revisionCount: 0,
       createdAt: NOW,
+      registrationStatus: "confirmed",
+      eventStartAt: null,
     },
   ];
+  const lockedOpenRequest = [{ status: "requested" }];
 
   it("refuses a key that is not scoped to the caller's own request", async () => {
     const { db } = createDbMock({ selects: [openRequest] });
@@ -674,7 +681,7 @@ describe("finalizeRequestDocumentUpload", () => {
 
   it("stores the detected content type rather than the client's claim", async () => {
     const { db, insertedValues } = createDbMock({
-      selects: [openRequest, []],
+      selects: [openRequest, lockedOpenRequest, []],
       insertReturns: [[{ id: "file_1" }]],
       updates: [[]],
     });
@@ -717,11 +724,16 @@ describe("deleteRequestDocumentFile", () => {
       r2Key: "registration-documents/comp_1/reg_a/req_1/f",
       requestId: "req_1",
       status,
+      createdAt: NOW,
+      registrationStatus: "confirmed",
+      eventStartAt: null,
     },
   ];
 
   it("lets the candidate swap a file while the request is still open", async () => {
-    const { db } = createDbMock({ selects: [fileRow("requested"), [{ id: "file_2" }]] });
+    const { db } = createDbMock({
+      selects: [fileRow("requested"), [{ status: "requested" }], [{ id: "file_2" }]],
+    });
     await expect(deleteRequestDocumentFile("u_a", "file_1", db, NOW)).resolves.toBeUndefined();
     expect(deleteObject).toHaveBeenCalledWith("registration-documents/comp_1/reg_a/req_1/f");
   });
@@ -740,14 +752,16 @@ describe("deleteRequestDocumentFile", () => {
   });
 
   it("returns the request to awaiting-upload when its last file is removed", async () => {
-    const { db, updatedSets } = createDbMock({ selects: [fileRow("submitted"), []] });
+    const { db, updatedSets } = createDbMock({
+      selects: [fileRow("submitted"), [{ status: "submitted" }], []],
+    });
     await deleteRequestDocumentFile("u_a", "file_1", db, NOW);
     expect(updatedSets[0]).toMatchObject({ status: "requested", submittedAt: null });
   });
 
   it("leaves the request awaiting review while other files remain", async () => {
     const { db, updatedSets } = createDbMock({
-      selects: [fileRow("submitted"), [{ id: "file_2" }]],
+      selects: [fileRow("submitted"), [{ status: "submitted" }], [{ id: "file_2" }]],
     });
     await deleteRequestDocumentFile("u_a", "file_1", db, NOW);
     expect(updatedSets).toHaveLength(0);

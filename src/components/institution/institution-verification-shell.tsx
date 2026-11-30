@@ -131,7 +131,7 @@ const NAME_PROOF_NEEDS_DOCUMENTS_SENTENCE = verificationSentence(
 const DOMAIN_MISMATCH_SENTENCE =
   "Domain email organisasi Anda tidak sama dengan domain situs web ruang kerja ini.";
 const NOT_APPLICABLE_SENTENCE =
-  "Ruang kerja pribadi mendapat centang lewat email organisasi atau Instagram.";
+  "Ruang kerja pribadi mendapat centang lewat email organisasi atau media sosial.";
 
 const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
   forbidden: "Hanya akun penyelenggara yang dapat mengajukan verifikasi institusi.",
@@ -152,7 +152,7 @@ const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
   institution_tick_live_paid_competition: LIVE_PAID_SENTENCE,
   institution_name_proof_needs_documents: NAME_PROOF_NEEDS_DOCUMENTS_SENTENCE,
   institution_tick_instagram_invalid:
-    "Tautan belum benar. Contoh: https://www.instagram.com/namaorganisasi",
+    "Tautan belum benar. Gunakan tautan profil Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads.",
 };
 
 // A refusal after which the page shows something different from what the owner pressed against.
@@ -209,7 +209,7 @@ const INSTAGRAM_SENT_TOAST =
 
 const TICKED_LINES: Record<TickPath, string> = {
   domain: "Ruang kerja ini terverifikasi lewat email organisasi.",
-  instagram: "Ruang kerja ini terverifikasi lewat Instagram.",
+  instagram: "Ruang kerja ini terverifikasi lewat media sosial.",
   documents: "Ruang kerja ini terverifikasi lewat dokumen.",
   staff: "Ruang kerja ini terverifikasi lewat keputusan staf.",
 };
@@ -350,7 +350,7 @@ const InstagramCard = ({
   <section className="content-section verification-submit-card">
     <div className="section-heading">
       <div>
-        <h2>Instagram resmi</h2>
+        <h2>Media sosial resmi</h2>
       </div>
     </div>
     {blockingLine !== null ? (
@@ -361,7 +361,7 @@ const InstagramCard = ({
       <>
         <div className="form-field">
           <FormLabel htmlFor="tick-instagram-url" required>
-            Tautan profil Instagram
+            Tautan profil media sosial
           </FormLabel>
           <FormInput
             id="tick-instagram-url"
@@ -371,7 +371,7 @@ const InstagramCard = ({
             required
           />
           <FormHelp>
-            {`Pasang tautan ${pageUrl} di bio Instagram resmi Anda, atau di halaman tautan seperti Linktree atau lynk.id yang ada di bio. Tautan ke beranda Lombakita tidak dihitung.`}
+            {`Pasang tautan ${pageUrl} di bio akun media sosial resmi organisasi Anda (Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads), atau di halaman tautan seperti Linktree atau lynk.id yang ada di bio itu. Tautan ke beranda Lombakita tidak dihitung.`}
           </FormHelp>
         </div>
         <div className="cluster">

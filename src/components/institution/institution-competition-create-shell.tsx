@@ -10,7 +10,6 @@ import {
   FormTextarea,
   IconButton,
   PageHeader,
-  SelectField,
   usePageTransition,
 } from "@/components/ui";
 import { StepIndicator } from "@/components/ui";
@@ -22,18 +21,17 @@ import {
   COMPETITION_STEP_TITLES,
   getCompetitionStepHref,
 } from "@/components/institution/competition-steps";
-import {
-  CompetitionTagsEditor,
-  saveCompetitionTags,
-} from "@/components/institution/competition-tags-editor";
-
-import { COMPETITION_CATEGORY_OPTIONS } from "@/lib/competitions/categories";
+import { CompetitionTopicsEditor } from "@/components/institution/competition-topics-editor";
 
 const COMPETITION_CREATE_ERROR_MESSAGES: Record<string, string> = {
   recruiter_role_not_verified:
     "Verifikasi akun penyelenggara Anda terlebih dahulu untuk membuat kompetisi.",
   recruiter_tier_insufficient: "Selesaikan verifikasi penyelenggara untuk dapat membuat kompetisi.",
-  competition_invalid_value: "Periksa judul, slug, dan kategori lalu coba lagi.",
+  competition_invalid_value: "Periksa judul, slug, dan topik lalu coba lagi.",
+  competition_topics_invalid: "Pilih minimal satu topik.",
+  competition_topics_invalid_value: "Pilih topik dari daftar yang tersedia.",
+  competition_topics_duplicate: "Satu topik hanya dapat dipilih sekali.",
+  competition_topics_too_many: "Maksimal 5 topik.",
   competition_slug_taken:
     "Slug ini sudah dipakai kompetisi lain di institusi ini. Pilih slug lain.",
   institution_suspended: "Institusi ini sedang ditangguhkan oleh tim Lombakita.",
@@ -54,17 +52,14 @@ type CreatedCompetition = { id: string; slug: string };
 
 export const InstitutionCompetitionCreateShell = ({
   institutionSlug,
-  expectedUserId,
 }: {
   institutionSlug: string;
-  // Rule 16: the rendered-for user id, sent as `X-Expected-User-Id` on the tags save.
   expectedUserId: string;
 }) => {
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
-  const [category, setCategory] = useState<string>("");
   const [description, setDescription] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
+  const [topics, setTopics] = useState<string[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const { addToast } = useToast();
   const { runAndNavigate } = usePageTransition();
@@ -72,15 +67,14 @@ export const InstitutionCompetitionCreateShell = ({
   const router = useRouter();
   const backHref = `/institution/${institutionSlug}/competitions`;
   // Nothing is saved on this page until "Lanjut" creates the draft, so anything typed is unsaved.
-  const hasUnsavedChanges =
-    hasUnsavedFields({ title, slug, category, description }, {}) || tags.length > 0;
+  const hasUnsavedChanges = hasUnsavedFields({ title, slug, description }, {}) || topics.length > 0;
 
   // Resolves to the new draft, or to null when the create failed and its toast is shown.
   const createDraft = async (): Promise<CreatedCompetition | null> => {
     const body: Record<string, unknown> = {
       institutionSlug,
       title: title.trim(),
-      category,
+      topics,
       description,
     };
     if (slug.trim().length > 0) body.slug = slug.trim();
@@ -108,19 +102,7 @@ export const InstitutionCompetitionCreateShell = ({
     return data.competition;
   };
 
-  // Resolves to whether the selected tags are stored; a failure has already shown its toast.
-  const saveSelectedTags = async (competitionId: string): Promise<boolean> => {
-    if (tags.length === 0) return true;
-    const result = await saveCompetitionTags(expectedUserId, competitionId, tags);
-    if (!result.ok) {
-      addToast({ type: "error", message: result.errorMessage });
-      return false;
-    }
-    return true;
-  };
-
-  // Institution-side competition pages are slug-keyed, so the draft is opened by its slug. A draft
-  // whose tags were not saved reopens at step 1, where the tags are.
+  // Institution-side competition pages are slug-keyed, so the draft is opened by its slug.
   const createAndOpen = async (): Promise<boolean> => {
     setIsCreating(true);
     const created = await createDraft();
@@ -128,15 +110,13 @@ export const InstitutionCompetitionCreateShell = ({
       setIsCreating(false);
       return false;
     }
-    const tagsSaved = await saveSelectedTags(created.id);
-    const draftStep = tagsSaved ? 2 : 1;
-    router.replace(getCompetitionStepHref(institutionSlug, created.slug, draftStep));
+    router.replace(getCompetitionStepHref(institutionSlug, created.slug, 2));
     return true;
   };
 
   const onCreate = () => {
-    if (category === "") {
-      addToast({ type: "error", message: "Pilih kategori kompetisi." });
+    if (topics.length === 0) {
+      addToast({ type: "error", message: "Pilih minimal satu topik." });
       return;
     }
     void runAndNavigate(createAndOpen, { message: "Membuat kompetisi…" });
@@ -181,21 +161,6 @@ export const InstitutionCompetitionCreateShell = ({
           <span className="form-help">5 sampai 200 karakter.</span>
         </label>
 
-        <div className="form-field">
-          <FormLabelText id="create-category-label" required>
-            Kategori
-          </FormLabelText>
-          <SelectField
-            label="Kategori"
-            id="create-category-label"
-            value={category}
-            placeholder="Pilih"
-            required
-            options={[...COMPETITION_CATEGORY_OPTIONS]}
-            onChange={setCategory}
-          />
-        </div>
-
         <label className="form-field">
           <FormLabelText optional>Deskripsi</FormLabelText>
           <FormTextarea
@@ -213,7 +178,7 @@ export const InstitutionCompetitionCreateShell = ({
         </label>
       </form>
 
-      <CompetitionTagsEditor value={tags} onChange={setTags} />
+      <CompetitionTopicsEditor value={topics} onChange={setTopics} />
 
       <FormActionBar>
         <IconButton

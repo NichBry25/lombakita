@@ -139,11 +139,11 @@ export type SocialLinkInput = {
 
 export const MAX_ENTRIES_PER_COLLECTION = 50;
 
-const MAX_SHORT_TEXT = 120;
-const MAX_ORG_TEXT = 160;
-const MAX_DESCRIPTION = 1000;
-const MAX_SKILL_NAME = 60;
-const MAX_URL_LENGTH = 500;
+export const MAX_SHORT_TEXT = 120;
+export const MAX_ORG_TEXT = 160;
+export const MAX_DESCRIPTION = 1000;
+export const MAX_SKILL_NAME = 60;
+export const MAX_URL_LENGTH = 500;
 const YEAR_MIN = 1950;
 const YEAR_MAX = 2040;
 

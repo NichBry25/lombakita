@@ -3,7 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/submissions/submission-service");
 
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
@@ -27,11 +27,9 @@ import {
   type ValidatedFileMetadata,
 } from "@/server/submissions/submission-core";
 import {
-  buildSubmissionCompetitionPrefix,
   buildSubmissionRegistrationPrefix,
   SUBMISSIONS_MAX_FILE_SIZE_BYTES,
   SUBMISSIONS_UPLOAD_EXPIRY_SECONDS,
-  UNFINALIZED_SUBMISSION_RETENTION_GRACE_DAYS,
 } from "@/server/submissions/submission-constants";
 import {
   familyMatchesFileName,
@@ -40,7 +38,7 @@ import {
 } from "@/lib/submissions/submission-file";
 import { logger } from "@/lib/logger";
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
-import { enqueueSubmissionFinalized } from "@/server/async/enqueue";
+import { enqueueSubmissionReceived } from "@/server/async/enqueue";
 
 // ── Access resolution ───────────────────────────────────────────────────────
 
@@ -192,8 +190,7 @@ const requireAccess = async (
   return access;
 };
 
-// A cancelled registration blocks every submission operation (read, upload-url, record,
-// finalize).
+// A cancelled registration blocks every submission operation (read, upload-url, record).
 const assertNotCancelled = (registration: AccessRegistration): void => {
   if (registration.status === "cancelled") {
     throw new SubmissionError(
@@ -426,12 +423,9 @@ const confirmStoredFile = async (fileKey: string, fileName: string): Promise<Con
 };
 
 // Record (create) or replace submission metadata after the file has been uploaded to R2.
-// Replace semantics: an UPSERT on registration_id. The finalized guard lives in the DB WHERE
-// clause of the conflict update (setWhere: finalized_at IS NULL) — NOT a read-before-write check
-// — so a finalized row cannot be overwritten even under a concurrent race. When the conflict
-// update matches no row (the existing submission is finalized), the upsert returns nothing and we
-// raise submission_finalized. On insert, version starts at 1; on replace, version increments by 1
-// and finalized_at is left untouched (still null by the WHERE guard).
+// Replace semantics: an UPSERT on registration_id, open for the whole entry window and refused
+// outside it by isSubmissionWindowOpen. On insert, version starts at 1; on replace, version
+// increments by 1.
 //
 // The stored file is confirmed against its own bytes before anything is written, and the size and
 // content type persisted are the ones read back from R2 — the client's reported values are used
@@ -511,20 +505,11 @@ export const createOrReplaceSubmission = async (
         version: sql`${competitionSubmissions.version} + 1`,
         updatedAt: sql`now()`,
       },
-      setWhere: isNull(competitionSubmissions.finalizedAt),
     })
     .returning();
 
   if (!row) {
-    // Conflict matched a finalized row — the WHERE guard blocked the update and the conflict
-    // blocked the insert. The submission is locked.
-    throw new SubmissionError(
-      "submission_finalized",
-      "Submission has been finalized and is locked",
-      {
-        status: 422,
-      },
-    );
+    throw new Error("Submission upsert returned no row");
   }
 
   // The row now points at the new object, so the one it replaced is unreachable. Best-effort: a
@@ -539,58 +524,63 @@ export const createOrReplaceSubmission = async (
     });
   }
 
-  return row;
-};
-
-// Finalize (lock) a submission. The DB WHERE clause (finalized_at IS NULL) is the authority — a
-// 0-row update means the row was already finalized (possibly by a concurrent request).
-export const finalizeSubmission = async (
-  competitionId: string,
-  registrationId: string,
-  userId: string,
-  db: Database = getDb(),
-): Promise<SubmissionRecord> => {
-  const { registration } = await requireAccess(competitionId, registrationId, userId, db);
-  assertNotCancelled(registration);
-  await assertCompetitionNotFrozen(
-    db,
-    competitionId,
-    (code, message) => new SubmissionError(code, message),
-  );
-
-  const existing = await getSubmissionRow(registrationId, db);
-  if (!existing) {
-    throw new SubmissionError("submission_not_found", "No submission to finalize");
-  }
-
-  const [row] = await db
-    .update(competitionSubmissions)
-    .set({ finalizedAt: sql`now()`, updatedAt: sql`now()` })
-    .where(
-      and(
-        eq(competitionSubmissions.registrationId, registrationId),
-        isNull(competitionSubmissions.finalizedAt),
-      ),
-    )
-    .returning();
-
-  if (!row) {
-    throw new SubmissionError("submission_finalized", "Submission has already been finalized");
-  }
-
-  enqueueSubmissionFinalized({
-    submissionId: row.id,
-    registrationId,
-    studentId: userId,
-    competitionId,
-  }).catch((err: unknown) => {
-    logger.warn("submission.finalized.enqueue_failed", {
+  enqueueSubmissionReceivedNotices(registration, row, db).catch((err: unknown) => {
+    logger.warn("submission.received.enqueue_failed", {
       registrationId,
       error: err instanceof Error ? err.message : String(err),
     });
   });
 
   return row;
+};
+
+// The people told about an upload: the uploader for an individual entry, every active member for a
+// team entry (the uploader is one of them, since only active members can reach this path).
+const listSubmissionNoticeRecipientIds = async (
+  registration: AccessRegistration,
+  uploaderUserId: string,
+  db: Database,
+): Promise<string[]> => {
+  if (registration.registrationType !== "team" || !registration.teamId) {
+    return [uploaderUserId];
+  }
+
+  const members = await db
+    .select({ userId: teamMemberships.userId })
+    .from(teamMemberships)
+    .where(
+      and(eq(teamMemberships.teamId, registration.teamId), eq(teamMemberships.status, "active")),
+    );
+
+  return members.map((member) => member.userId);
+};
+
+// Runs after the upsert has committed. A failure here only loses a notice, so it is logged and
+// never reaches the caller.
+const enqueueSubmissionReceivedNotices = async (
+  registration: AccessRegistration,
+  submission: SubmissionRecord,
+  db: Database,
+): Promise<void> => {
+  const recipientIds = await listSubmissionNoticeRecipientIds(
+    registration,
+    submission.submittedById,
+    db,
+  );
+
+  await Promise.all(
+    recipientIds.map((recipientUserId) =>
+      enqueueSubmissionReceived({
+        submissionId: submission.id,
+        registrationId: submission.registrationId,
+        competitionId: registration.competitionId,
+        uploaderUserId: submission.submittedById,
+        recipientUserId,
+        version: submission.version,
+        fileName: submission.fileName,
+      }),
+    ),
+  );
 };
 
 // ── Page view-model loader ────────────────────────────────────────────────────
@@ -608,7 +598,7 @@ export type SubmissionView = {
   eventStartAt: Date | null;
   eventEndAt: Date | null;
   windowOpen: boolean;
-  // Read for display only: the upload, save and finalize paths refuse a frozen competition themselves.
+  // Read for display only: the upload and save paths refuse a frozen competition themselves.
   competitionUnderReview: boolean;
   submission: SubmissionRecord | null;
 };
@@ -642,141 +632,4 @@ export const getSubmissionViewForRegistration = async (
     competitionUnderReview: loaded.competition.frozenAt !== null,
     submission,
   };
-};
-
-// ── Retention ────────────────────────────────────────────────────────────────
-
-/**
- * Competitions whose event ended long enough ago that their unfinalized submissions are due to be
- * reclaimed. Ordered by nothing in particular — the caller purges each independently.
- *
- * A competition with no `event_end_at` is SKIPPED, never purged: there is no date to count from,
- * so there is no way to know the work is abandoned. Same rule as the document purge.
- */
-// The instant before which a competition's event must have ended for its abandoned uploads to be
-// due. Pure, so the window arithmetic is checkable on its own.
-export const resolveSubmissionPurgeCutoff = (
-  now: Date,
-  graceDays: number = UNFINALIZED_SUBMISSION_RETENTION_GRACE_DAYS,
-): Date => new Date(now.getTime() - graceDays * 24 * 60 * 60 * 1000);
-
-/**
- * What makes a competition due. Extracted and exported because all three conditions are
- * load-bearing and none of them is visible in the function's return value:
- *
- *   - unfinalized only, so a finalized entry is never in scope;
- *   - `event_end_at` present, so a competition with no end date is skipped rather than treated as
- *     infinitely overdue;
- *   - `event_end_at` before the cutoff.
- *
- * Dropping any one of them silently widens what gets deleted, which is the worst possible failure
- * for this feature — so the condition is asserted directly against its compiled SQL.
- */
-export const buildSubmissionPurgeDueCondition = (cutoff: Date) =>
-  and(
-    isNull(competitionSubmissions.finalizedAt),
-    isNotNull(competitions.eventEndAt),
-    lt(competitions.eventEndAt, cutoff),
-  );
-
-export const listCompetitionsDueForSubmissionPurge = async (
-  graceDays: number = UNFINALIZED_SUBMISSION_RETENTION_GRACE_DAYS,
-  db: Database = getDb(),
-  now: Date = new Date(),
-): Promise<string[]> => {
-  const rows = await db
-    .selectDistinct({ competitionId: competitionRegistrations.competitionId })
-    .from(competitionSubmissions)
-    .innerJoin(
-      competitionRegistrations,
-      eq(competitionRegistrations.id, competitionSubmissions.registrationId),
-    )
-    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
-    .where(buildSubmissionPurgeDueCondition(resolveSubmissionPurgeCutoff(now, graceDays)));
-
-  return rows.map((row) => row.competitionId);
-};
-
-export type SubmissionPurgeOutcome = {
-  objectsDeleted: number;
-  rowsDeleted: number;
-  finalizedKept: number;
-};
-
-/**
- * Reclaims one competition's abandoned submission uploads, long after its event.
- *
- * A FINALIZED submission is never touched — it is the participant's entry, the thing a published
- * result rests on, and their own creative work. This deletes only what was uploaded and never
- * submitted, plus any object under the competition's prefix that no surviving row references (an
- * upload that was PUT and never recorded at all).
- *
- * The keep-set is built from finalized rows and everything else under the prefix goes, rather than
- * deleting each unfinalized row's key. That is what catches objects the database has forgotten,
- * which is the whole reason the key layout leads with the competition — one prefix listing answers
- * "everything this competition ever stored", where a walk of the rows only answers "everything it
- * still remembers".
- *
- * Objects are deleted before rows, so a storage failure leaves rows pointing at bytes to retry
- * against rather than bytes nothing remembers.
- */
-export const purgeUnfinalizedSubmissionsForCompetition = async (
-  competitionId: string,
-  db: Database = getDb(),
-): Promise<SubmissionPurgeOutcome> => {
-  if (!isR2Available()) {
-    throw new SubmissionError(
-      "submission_upload_unavailable",
-      "File storage is not configured — submissions cannot be purged",
-    );
-  }
-
-  const rows = await db
-    .select({
-      registrationId: competitionSubmissions.registrationId,
-      fileKey: competitionSubmissions.fileKey,
-      finalizedAt: competitionSubmissions.finalizedAt,
-    })
-    .from(competitionSubmissions)
-    .innerJoin(
-      competitionRegistrations,
-      eq(competitionRegistrations.id, competitionSubmissions.registrationId),
-    )
-    .where(eq(competitionRegistrations.competitionId, competitionId));
-
-  const finalized = rows.filter((row) => row.finalizedAt !== null);
-  const unfinalized = rows.filter((row) => row.finalizedAt === null);
-  const keepKeys = new Set(finalized.map((row) => row.fileKey));
-
-  const objects = await listObjects(buildSubmissionCompetitionPrefix(competitionId));
-
-  let objectsDeleted = 0;
-  for (const object of objects) {
-    if (keepKeys.has(object.key)) continue;
-    await deleteObject(object.key);
-    objectsDeleted += 1;
-  }
-
-  let rowsDeleted = 0;
-  if (unfinalized.length > 0) {
-    const deleted = await db
-      .delete(competitionSubmissions)
-      .where(
-        inArray(
-          competitionSubmissions.registrationId,
-          unfinalized.map((row) => row.registrationId),
-        ),
-      )
-      .returning({ registrationId: competitionSubmissions.registrationId });
-    rowsDeleted = deleted.length;
-  }
-
-  logger.info("submission.unfinalized_purged", {
-    competitionId,
-    objectsDeleted,
-    rowsDeleted,
-    finalizedKept: finalized.length,
-  });
-
-  return { objectsDeleted, rowsDeleted, finalizedKept: finalized.length };
 };

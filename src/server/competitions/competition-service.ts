@@ -13,6 +13,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import {
   enqueueCompetitionCancelled,
   enqueueCompetitionEdited,
+  enqueueCompetitionEventStartMoved,
   enqueueCompetitionSearchSync,
 } from "@/server/async/enqueue";
 import {
@@ -35,16 +36,21 @@ import {
   type CompetitionPatchInput,
 } from "@/server/competitions/competition-core";
 import {
+  countCompetitionTopics,
+  insertCompetitionTopics,
+} from "@/server/competitions/competition-topics-service";
+import {
   classifyCompetitionEdit,
   type ClassifiableCompetition,
   type EditClassificationSnapshot,
 } from "@/server/competitions/edit-classification";
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
-import { isParticipantCancellationClosedByConfirmation } from "@/lib/competitions/competition-participation";
+import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
+import { moveOpenDocumentDueDatesToNewEventStart } from "@/server/registration-documents/registration-document-service";
 import { markCompetitionRegistrationsPublicationClosed } from "@/server/registrations/registration-service";
 import {
   assertPublishTrustSatisfied,
@@ -161,9 +167,13 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
   institutionSlug: string,
   competitionSlug: string,
   db: Database = getDb(),
-): Promise<{ id: string; title: string }> => {
+): Promise<{ id: string; title: string; eventStartAt: Date | null }> => {
   const [row] = await db
-    .select({ id: competitions.id, title: competitions.title })
+    .select({
+      id: competitions.id,
+      title: competitions.title,
+      eventStartAt: competitions.eventStartAt,
+    })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(
@@ -253,14 +263,12 @@ export const createCompetitionDraft = async (
   validateCancellationPolicy(allowCancellation, cancellationCutoffDays);
   validateMinimumParticipation({
     minimumParticipantEntries: input.minimumParticipantEntries ?? null,
-    participantConfirmationAt: input.participantConfirmationAt ?? null,
     registrationEndAt: input.registrationEndAt ?? null,
     eventStartAt: input.eventStartAt ?? null,
   });
   assertCompetitionTimelineChronological({
     registrationStartAt: input.registrationStartAt,
     registrationEndAt: input.registrationEndAt,
-    participantConfirmationAt: input.participantConfirmationAt,
     eventStartAt: input.eventStartAt,
     eventEndAt: input.eventEndAt,
     resultAnnouncementAt: input.resultAnnouncementAt,
@@ -269,34 +277,35 @@ export const createCompetitionDraft = async (
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
     const candidate = buildSlugCandidate(baseSlug, attempt);
     try {
-      const [row] = await db
-        .insert(competitions)
-        .values({
-          institutionId,
-          createdByUserId: actorUserId,
-          slug: candidate,
-          title: input.title,
-          description: input.description,
-          status: "draft",
-          category: input.category ?? null,
-          mode: effectiveMode,
-          minTeamSize,
-          maxTeamSize,
-          registrationStartAt: input.registrationStartAt ?? null,
-          registrationEndAt: input.registrationEndAt ?? null,
-          eventStartAt: input.eventStartAt ?? null,
-          eventEndAt: input.eventEndAt ?? null,
-          resultAnnouncementAt: input.resultAnnouncementAt ?? null,
-          minimumParticipantEntries: input.minimumParticipantEntries ?? null,
-          participantConfirmationAt: input.participantConfirmationAt ?? null,
-          allowCancellation,
-          cancellationCutoffDays,
-        })
-        .returning(PUBLIC_COMPETITION_COLUMNS);
-      if (!row) {
-        throw new Error("Failed to create competition draft");
-      }
-      return row;
+      return await db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(competitions)
+          .values({
+            institutionId,
+            createdByUserId: actorUserId,
+            slug: candidate,
+            title: input.title,
+            description: input.description,
+            status: "draft",
+            mode: effectiveMode,
+            minTeamSize,
+            maxTeamSize,
+            registrationStartAt: input.registrationStartAt ?? null,
+            registrationEndAt: input.registrationEndAt ?? null,
+            eventStartAt: input.eventStartAt ?? null,
+            eventEndAt: input.eventEndAt ?? null,
+            resultAnnouncementAt: input.resultAnnouncementAt ?? null,
+            minimumParticipantEntries: input.minimumParticipantEntries ?? null,
+            allowCancellation,
+            cancellationCutoffDays,
+          })
+          .returning(PUBLIC_COMPETITION_COLUMNS);
+        if (!row) {
+          throw new Error("Failed to create competition draft");
+        }
+        await insertCompetitionTopics(tx, row.id, input.topics);
+        return row;
+      });
     } catch (error) {
       if (isCompetitionSlugUniqueViolation(error)) {
         // If the user supplied an explicit slug, surface the conflict instead of auto-suffixing.
@@ -385,7 +394,6 @@ const applySimplePatchColumns = (
   if (patch.title !== undefined) updates.title = patch.title;
   if (patch.description !== undefined) updates.description = patch.description;
   if (patch.slug !== undefined) updates.slug = patch.slug;
-  if (patch.category !== undefined) updates.category = patch.category;
   if (patch.mode !== undefined) updates.mode = patch.mode;
   if (patch.location !== undefined) updates.location = patch.location;
   if (patch.minTeamSize !== undefined) updates.minTeamSize = patch.minTeamSize;
@@ -399,8 +407,6 @@ const applySimplePatchColumns = (
     updates.resultAnnouncementAt = patch.resultAnnouncementAt;
   if (patch.minimumParticipantEntries !== undefined)
     updates.minimumParticipantEntries = patch.minimumParticipantEntries;
-  if (patch.participantConfirmationAt !== undefined)
-    updates.participantConfirmationAt = patch.participantConfirmationAt;
   if (patch.allowCancellation !== undefined) updates.allowCancellation = patch.allowCancellation;
   if (patch.cancellationCutoffDays !== undefined)
     updates.cancellationCutoffDays = patch.cancellationCutoffDays;
@@ -447,7 +453,6 @@ export const toClassifiable = (
   title: row.title,
   slug: row.slug,
   description: row.description,
-  category: row.category,
   mode: row.mode,
   location: row.location,
   minTeamSize: row.minTeamSize,
@@ -473,7 +478,6 @@ const mergeForClassification = (
   if (patch.title !== undefined) merged.title = patch.title;
   if (patch.slug !== undefined) merged.slug = patch.slug;
   if (patch.description !== undefined) merged.description = patch.description;
-  if (patch.category !== undefined) merged.category = patch.category;
   if (patch.mode !== undefined) merged.mode = patch.mode;
   if (patch.location !== undefined) merged.location = patch.location;
   if (patch.minTeamSize !== undefined) merged.minTeamSize = patch.minTeamSize;
@@ -492,10 +496,12 @@ const mergeForClassification = (
 };
 
 // Loads the snapshot handed to the edit classifier. The classifier reads only
-// hasTransferAwaitingReview from it. Team sizes are the per-team count of non-cancelled team-typed
-// rows (each member holds one row).
+// hasTransferAwaitingReview and dateCheckRequiredAt from it. Team sizes are the per-team count of
+// non-cancelled team-typed rows (each member holds one row). The date check comes from the
+// competition row the caller already holds, whose compare-and-set write refuses a stale one.
 export const loadEditClassificationSnapshot = async (
   competitionId: string,
+  dateCheckRequiredAt: Date | null,
   db: Database,
 ): Promise<EditClassificationSnapshot> => {
   const rows = await db
@@ -530,6 +536,7 @@ export const loadEditClassificationSnapshot = async (
     activeTeamSizes: [...teamCounts.values()],
     hasActiveFree: await hasActiveFreeRegistrations(competitionId, db),
     hasTransferAwaitingReview: await hasCompetitionTransferAwaitingReview(competitionId, db),
+    dateCheckRequiredAt,
   };
 };
 
@@ -576,6 +583,15 @@ const closeMovedByPatch = (
     return null;
   }
   return patch.registrationEndAt;
+};
+
+const eventStartMovedByPatch = (
+  patch: CompetitionPatchInput,
+  competition: CompetitionRow,
+): Date | null => {
+  if (!(patch.eventStartAt instanceof Date)) return null;
+  if (immutableCompetitionValuesEqual(patch.eventStartAt, competition.eventStartAt)) return null;
+  return patch.eventStartAt;
 };
 
 // The fields of the list whose patched value differs from the stored one. A field sent with its
@@ -677,6 +693,7 @@ const updatePublishedCompetition = async (
   validateChangedRegistrationEnd(patch.registrationEndAt, competition.registrationEndAt);
   const pricing = await loadCompetitionPricing(competition.id, db);
   const movedClose = closeMovedByPatch(patch, competition);
+  const movedEventStart = eventStartMovedByPatch(patch, competition);
   const merged = mergeForClassification(competition, patch, pricing);
   const teamSizes = resolvePatchedTeamSizes(patch, competition);
   if (teamSizes !== null) {
@@ -686,7 +703,6 @@ const updatePublishedCompetition = async (
   validateCancellationPolicy(merged.allowCancellation, merged.cancellationCutoffDays);
   validateMinimumParticipation({
     minimumParticipantEntries: competition.minimumParticipantEntries,
-    participantConfirmationAt: competition.participantConfirmationAt,
     registrationEndAt:
       patch.registrationEndAt !== undefined
         ? patch.registrationEndAt
@@ -702,7 +718,6 @@ const updatePublishedCompetition = async (
       patch.registrationEndAt !== undefined
         ? patch.registrationEndAt
         : competition.registrationEndAt,
-    participantConfirmationAt: competition.participantConfirmationAt,
     eventStartAt: patch.eventStartAt !== undefined ? patch.eventStartAt : competition.eventStartAt,
     eventEndAt: patch.eventEndAt !== undefined ? patch.eventEndAt : competition.eventEndAt,
     resultAnnouncementAt:
@@ -718,16 +733,12 @@ const updatePublishedCompetition = async (
   const missingRequired = findMissingPublishFields({
     ...merged,
     minimumParticipantEntries: competition.minimumParticipantEntries,
-    participantConfirmationAt: competition.participantConfirmationAt,
   }).filter((failure) => {
-    // Competitions published before these two fields became mandatory are grandfathered for
-    // unrelated edits. New publishes cannot omit them, and an existing value still cannot be
+    // Competitions published before the result announcement became mandatory are grandfathered
+    // for unrelated edits. New publishes cannot omit it, and an existing value still cannot be
     // cleared after publication.
     if (failure.field === "resultAnnouncementAt") {
       return competition.resultAnnouncementAt !== null;
-    }
-    if (failure.field === "participantConfirmationAt") {
-      return competition.participantConfirmationAt !== null;
     }
     return true;
   });
@@ -742,7 +753,11 @@ const updatePublishedCompetition = async (
     );
   }
 
-  const snapshot = await loadEditClassificationSnapshot(competition.id, db);
+  const snapshot = await loadEditClassificationSnapshot(
+    competition.id,
+    competition.dateCheckRequiredAt,
+    db,
+  );
   const classification = classifyCompetitionEdit(
     toClassifiable(competition, pricing),
     merged,
@@ -779,13 +794,15 @@ const updatePublishedCompetition = async (
   try {
     // The lock orders the move with an invite, an accept and a team registering, which read the
     // close under the same lock, so no open invite keeps the old close. A write that matched no row
-    // moved no close, so it moves no invite.
+    // moved no close, so it moves no invite. The lock also orders a moved event start with the
+    // registrations that ask for the list documents due at that start.
     const [persisted] =
-      movedClose === null
+      movedClose === null && movedEventStart === null
         ? await writePublishedCompetitionUpdates(db, competition.id, competition.updatedAt, updates)
         : await db.transaction(async (tx) => {
             await acquireCompetitionParticipationLock(tx, competition.id);
-            await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);
+            if (movedClose !== null)
+              await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);
             const rows = await writePublishedCompetitionUpdates(
               tx,
               competition.id,
@@ -793,7 +810,17 @@ const updatePublishedCompetition = async (
               updates,
             );
             if (rows.length === 0) return rows;
-            await moveOpenTeamInvitationsToClose(tx, competition.id, movedClose, now);
+            if (movedClose !== null) {
+              await moveOpenTeamInvitationsToClose(tx, competition.id, movedClose, now);
+            }
+            if (movedEventStart !== null && competition.eventStartAt !== null) {
+              await moveOpenDocumentDueDatesToNewEventStart(
+                tx,
+                competition.id,
+                competition.eventStartAt,
+                movedEventStart,
+              );
+            }
             return rows;
           });
     if (!persisted) {
@@ -818,15 +845,29 @@ const updatePublishedCompetition = async (
 
   // Notify-bucket change → dual-channel fan-out. Fire-and-forget with an epoch idempotency key;
   // an enqueue failure must not fail the edit (DEC-0076 isolation).
-  if (classification.notify.length > 0) {
+  // A moved event start has its own notice with the new date, so the generic one leaves it out.
+  const genericNoticeFields = classification.notify.filter((field) => field !== "eventStartAt");
+  if (genericNoticeFields.length > 0) {
     enqueueCompetitionEdited({
       competitionId: competition.id,
-      changedFields: classification.notify,
+      changedFields: genericNoticeFields,
       epoch: Date.now(),
     }).catch((err) => {
       logger.warn("competition.edited.enqueue-failed", {
         competitionId: competition.id,
         error: err instanceof Error ? err.message : String(err),
+      });
+    });
+  }
+
+  if (movedEventStart !== null) {
+    enqueueCompetitionEventStartMoved({
+      competitionId: competition.id,
+      newEventStartAtIso: movedEventStart.toISOString(),
+    }).catch((error) => {
+      logger.warn("competition.event_start_moved.enqueue-failed", {
+        competitionId: competition.id,
+        error: error instanceof Error ? error.message : String(error),
       });
     });
   }
@@ -895,10 +936,6 @@ export const updateCompetitionDraft = async (
       patch.minimumParticipantEntries !== undefined
         ? patch.minimumParticipantEntries
         : competition.minimumParticipantEntries,
-    participantConfirmationAt:
-      patch.participantConfirmationAt !== undefined
-        ? patch.participantConfirmationAt
-        : competition.participantConfirmationAt,
     registrationEndAt:
       patch.registrationEndAt !== undefined
         ? patch.registrationEndAt
@@ -914,10 +951,6 @@ export const updateCompetitionDraft = async (
       patch.registrationEndAt !== undefined
         ? patch.registrationEndAt
         : competition.registrationEndAt,
-    participantConfirmationAt:
-      patch.participantConfirmationAt !== undefined
-        ? patch.participantConfirmationAt
-        : competition.participantConfirmationAt,
     eventStartAt: patch.eventStartAt !== undefined ? patch.eventStartAt : competition.eventStartAt,
     eventEndAt: patch.eventEndAt !== undefined ? patch.eventEndAt : competition.eventEndAt,
     resultAnnouncementAt:
@@ -1038,10 +1071,11 @@ export const transitionCompetitionStatus = async (
   // here. This is the second gate referenced in DEC-0028.
   if (competition.status === "draft" && targetStatus === "published") {
     await assertInstitutionNotSuspended(competition.institutionId, db);
+    const topicCount = await countCompetitionTopics(competition.id, db);
     const result = validatePublishChecklist({
       title: competition.title,
       description: competition.description,
-      category: competition.category,
+      topicCount,
       mode: competition.mode,
       location: competition.location,
       minTeamSize: competition.minTeamSize,
@@ -1052,7 +1086,6 @@ export const transitionCompetitionStatus = async (
       eventEndAt: competition.eventEndAt,
       resultAnnouncementAt: competition.resultAnnouncementAt,
       minimumParticipantEntries: competition.minimumParticipantEntries,
-      participantConfirmationAt: competition.participantConfirmationAt,
     });
     if (!result.passed) {
       throw new CompetitionError(
@@ -1203,16 +1236,13 @@ export const unpublishCompetition = async (
     }
     assertCompetitionNotFrozenForOrganizer(competition);
     if (
-      isParticipantCancellationClosedByConfirmation(
-        competition.participantConfirmationAt,
-        mutationAt,
-      )
+      isParticipantCancellationClosedByRegistrationClose(competition.registrationEndAt, mutationAt)
     ) {
       throw new CompetitionError(
-        "competition_unpublish_blocked_after_participation_confirmation",
+        "competition_unpublish_blocked_after_registration_close",
         422,
-        "Cannot withdraw a competition after participantConfirmationAt",
-        { fields: ["participantConfirmationAt"] },
+        "Cannot withdraw a competition after its registration close",
+        { fields: ["registrationEndAt"] },
       );
     }
 

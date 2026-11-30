@@ -1,0 +1,3 @@
+CREATE INDEX "competition_participant_removals_removal_group_idx" ON "competition_participant_removals" USING btree ("removal_group_id");--> statement-breakpoint
+CREATE INDEX "competition_participant_removals_registration_idx" ON "competition_participant_removals" USING btree ("registration_id");--> statement-breakpoint
+CREATE INDEX "team_captain_offers_from_user_id_idx" ON "team_captain_offers" USING btree ("from_user_id");

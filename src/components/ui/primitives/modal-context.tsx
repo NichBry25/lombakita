@@ -67,7 +67,10 @@ interface ModalContextValue {
   openModal: (config: ModalConfig) => void;
   closeModal: () => void;
   runTask: (task: () => ModalTaskResult | Promise<ModalTaskResult>) => Promise<void>;
+  setMainActionLabel: (label: string) => void;
   config: ModalConfig | null;
+  // Kept beside the config, not inside it: a new config object would move focus again.
+  mainActionLabel: string | null;
   isPending: boolean;
   failureMessage: string | null;
 }
@@ -78,6 +81,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<ModalConfig | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [failureMessage, setFailureMessage] = useState<string | null>(null);
+  const [mainActionLabel, setMainActionLabelState] = useState<string | null>(null);
   const configRef = useRef<ModalConfig | null>(null);
   const isPendingRef = useRef(false);
 
@@ -86,13 +90,20 @@ export function ModalProvider({ children }: { children: ReactNode }) {
     configRef.current = null;
     setConfig(null);
     setFailureMessage(null);
+    setMainActionLabelState(null);
     current?.onClose?.();
   }, []);
 
   const openModal = useCallback((newConfig: ModalConfig) => {
     configRef.current = newConfig;
     setFailureMessage(null);
+    setMainActionLabelState(null);
     setConfig(newConfig);
+  }, []);
+
+  const setMainActionLabel = useCallback((label: string) => {
+    if (configRef.current === null) return;
+    setMainActionLabelState(label);
   }, []);
 
   const runTask = useCallback(
@@ -123,7 +134,16 @@ export function ModalProvider({ children }: { children: ReactNode }) {
 
   return (
     <ModalContext.Provider
-      value={{ openModal, closeModal, runTask, config, isPending, failureMessage }}
+      value={{
+        openModal,
+        closeModal,
+        runTask,
+        setMainActionLabel,
+        config,
+        mainActionLabel,
+        isPending,
+        failureMessage,
+      }}
     >
       {children}
     </ModalContext.Provider>
@@ -150,6 +170,18 @@ export function useModalTask(): ModalContextValue["runTask"] {
     );
   }
   return ctx.runTask;
+}
+
+// For a form inside a pop-up whose main button must say what it will now do. Replaces the label of
+// the open pop-up's main action and changes nothing else; with no pop-up open it does nothing.
+export function useModalMainActionLabel(): ModalContextValue["setMainActionLabel"] {
+  const ctx = useContext(ModalContext);
+  if (!ctx) {
+    throw new Error(
+      "useModalMainActionLabel must be used inside <ModalProvider> (part of <UIPrimitivesProvider>)",
+    );
+  }
+  return ctx.setMainActionLabel;
 }
 
 export function useModalState(): ModalContextValue {

@@ -33,7 +33,7 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
 vi.mock("@/server/competitions/competition-reviews-service", () => ({
   getMyReview: vi.fn(),
   getReviewSummary: mocks.reviewSummary,
-  hasConfirmedRegistration: vi.fn(),
+  resolveReviewEligibility: vi.fn(),
   listPublicReviews: mocks.reviews,
 }));
 vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
@@ -65,7 +65,7 @@ const COMPETITION: PublicCompetitionDetail = {
   slug: "lomba-1",
   title: "Lomba Desain Poster",
   description: "Lomba desain poster untuk pelajar dan mahasiswa.",
-  category: null,
+  topics: [],
   mode: null,
   location: null,
   audience: null,
@@ -77,7 +77,6 @@ const COMPETITION: PublicCompetitionDetail = {
   eventEndAt: null,
   resultAnnouncementAt: null,
   minimumParticipantEntries: null,
-  participantConfirmationAt: null,
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,
@@ -87,7 +86,6 @@ const COMPETITION: PublicCompetitionDetail = {
   feeCurrency: null,
   eligibilityNote: null,
   organizerContact: null,
-  tags: [],
   publishedAt: null,
   registrantCount: 0,
   prizes: [],
@@ -174,6 +172,68 @@ describe("the competition page while the competition is under staff review", () 
     expect(html).not.toContain(REGISTRATION_CLOSED_FOR_REVIEW_NOTE);
     expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
     expect(html).not.toContain("Apa yang terjadi selama pemeriksaan");
+  });
+});
+
+describe("the registrant count of the competition page", () => {
+  it("hides the Terdaftar block on a competition with a minimum of 3", async () => {
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      minimumParticipantEntries: 3,
+      registrantCount: 7,
+    });
+
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(html).not.toContain("<p>Terdaftar</p>");
+    expect(html).not.toContain("7 peserta");
+  });
+
+  it("shows Terdaftar and the count on a competition with no minimum", async () => {
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      minimumParticipantEntries: null,
+      registrantCount: 7,
+    });
+
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(html).toContain("<p>Terdaftar</p>");
+    expect(html).toContain("7 peserta");
+  });
+});
+
+describe("the topics of the competition page", () => {
+  const badgeLabelsOf = (html: string): string[] =>
+    [...html.matchAll(/<span class="status-badge">([^<]*)<\/span>/g)].map(
+      (match) => match[1] ?? "",
+    );
+
+  it("renders one badge per topic, in position order", async () => {
+    mocks.competition.mockResolvedValue({ ...COMPETITION, topics: ["law", "essay", "debate"] });
+
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    const topicBadges = badgeLabelsOf(html).filter((label) =>
+      ["Hukum", "Esai", "Debat"].includes(label),
+    );
+    expect(topicBadges).toEqual(["Hukum", "Esai", "Debat"]);
+  });
+
+  it("names the first topic on the hero and looks for related competitions by it", async () => {
+    mocks.competition.mockResolvedValue({ ...COMPETITION, topics: ["law", "essay"] });
+
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(html).toContain('data-topic="law"');
+    expect(mocks.listCompetitions).toHaveBeenCalledWith({ topics: ["law"], limit: 8 });
+  });
+
+  it("falls back to other and an unfiltered rail when it has no topic", async () => {
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(html).toContain('data-topic="other"');
+    expect(mocks.listCompetitions).toHaveBeenCalledWith({ limit: 8 });
   });
 });
 

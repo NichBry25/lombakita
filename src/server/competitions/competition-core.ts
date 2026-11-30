@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import type {
-  CompetitionCategory,
   CompetitionLocation,
   CompetitionMode,
   CompetitionStatus,
+  CompetitionTopic,
 } from "@/server/db/schema";
-import { COMPETITION_CATEGORY_VALUES } from "@/lib/competitions/categories";
+import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
+import {
+  CompetitionTopicsInputError,
+  parseCompetitionTopicsInput,
+} from "@/server/competitions/competition-topics-core";
 import { COMPETITION_LOCATION_VALUES, isCompetitionLocation } from "@/lib/competitions/locations";
 import {
   validateCompetitionTimeline,
@@ -27,16 +31,11 @@ export const COMPETITION_STATUS_VALUES: readonly CompetitionStatus[] = [
 
 export const COMPETITION_MODE_VALUES: readonly CompetitionMode[] = ["individual", "team", "both"];
 
-export { COMPETITION_CATEGORY_VALUES };
-
 export const isCompetitionStatus = (value: string): value is CompetitionStatus =>
   (COMPETITION_STATUS_VALUES as readonly string[]).includes(value);
 
 export const isCompetitionMode = (value: string): value is CompetitionMode =>
   (COMPETITION_MODE_VALUES as readonly string[]).includes(value);
-
-export const isCompetitionCategory = (value: string): value is CompetitionCategory =>
-  (COMPETITION_CATEGORY_VALUES as readonly string[]).includes(value);
 
 // Status state machine for competitions.
 // draft → published   (owner or staff, publish-validation must pass)
@@ -81,7 +80,7 @@ type CompetitionErrorCode =
   | "competition_field_immutable"
   | "competition_post_publish_blocked"
   | "competition_unpublish_blocked_after_start"
-  | "competition_unpublish_blocked_after_participation_confirmation"
+  | "competition_unpublish_blocked_after_registration_close"
   // DEC-0132: money is in flight, so withdrawing would cancel a registration someone has already
   // paid for. Rejecting or voiding a transfer releases it. A verified transfer keeps the block for
   // good.
@@ -188,7 +187,6 @@ export type CompetitionDraftFields = {
   title?: string;
   description?: string;
   slug?: string;
-  category?: CompetitionCategory | null;
   mode?: CompetitionMode | null;
   location?: CompetitionLocation | null;
   minTeamSize?: number | null;
@@ -199,7 +197,6 @@ export type CompetitionDraftFields = {
   eventEndAt?: Date | null;
   resultAnnouncementAt?: Date | null;
   minimumParticipantEntries?: number | null;
-  participantConfirmationAt?: Date | null;
   allowCancellation?: boolean;
   cancellationCutoffDays?: number | null;
 };
@@ -209,7 +206,7 @@ export type CompetitionCreateInput = {
   title: string;
   description: string;
   slug: string | null;
-  category?: CompetitionCategory | null;
+  topics: CompetitionTopic[];
   mode?: CompetitionMode | null;
   minTeamSize?: number | null;
   maxTeamSize?: number | null;
@@ -219,7 +216,6 @@ export type CompetitionCreateInput = {
   eventEndAt?: Date | null;
   resultAnnouncementAt?: Date | null;
   minimumParticipantEntries?: number | null;
-  participantConfirmationAt?: Date | null;
   allowCancellation?: boolean;
   cancellationCutoffDays?: number | null;
 };
@@ -304,17 +300,17 @@ const parseOptionalDate = (value: unknown, field: string): Date | null => {
   return date;
 };
 
-const parseOptionalCategory = (value: unknown): CompetitionCategory | null => {
-  if (value === null) return null;
-  if (typeof value !== "string" || !isCompetitionCategory(value)) {
-    throw new CompetitionError(
-      "competition_invalid_value",
+const parseRequiredTopicsForCreate = (value: unknown): CompetitionTopic[] => {
+  const topics = parseCompetitionTopicsInput(value);
+  if (topics.length === 0) {
+    throw new CompetitionTopicsInputError(
+      "competition_topics_invalid",
+      `A new competition needs 1 to ${MAX_COMPETITION_TOPICS} topics`,
       400,
-      `category must be one of: ${COMPETITION_CATEGORY_VALUES.join(", ")}`,
-      { fields: ["category"] },
+      { fields: ["topics"] },
     );
   }
-  return value;
+  return topics;
 };
 
 const parseOptionalDescription = (value: unknown): string => {
@@ -464,14 +460,12 @@ export const validateCancellationPolicy = (
 
 export type MinimumParticipationFields = {
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: Date | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
 };
 
 // Validates minimum-participation configuration while a draft is being edited. Zero means no
-// minimum. The confirmation timestamp is independent because it also closes participant
-// withdrawals; when present, it sits after registration closes but strictly before the event.
+// minimum. The entries are counted at the registration close, which sits strictly before the event.
 export const validateMinimumParticipation = (fields: MinimumParticipationFields): void => {
   if (fields.minimumParticipantEntries !== null && fields.minimumParticipantEntries < 0) {
     throw new CompetitionError(
@@ -484,7 +478,6 @@ export const validateMinimumParticipation = (fields: MinimumParticipationFields)
   assertCompetitionTimelineChronological({
     registrationStartAt: null,
     registrationEndAt: fields.registrationEndAt,
-    participantConfirmationAt: fields.participantConfirmationAt,
     eventStartAt: fields.eventStartAt,
     eventEndAt: null,
     resultAnnouncementAt: null,
@@ -524,7 +517,6 @@ const validateFieldRelations = (fields: CompetitionDraftFields): void => {
   assertCompetitionTimelineChronological({
     registrationStartAt: fields.registrationStartAt,
     registrationEndAt: fields.registrationEndAt,
-    participantConfirmationAt: fields.participantConfirmationAt,
     eventStartAt: fields.eventStartAt,
     eventEndAt: fields.eventEndAt,
     resultAnnouncementAt: fields.resultAnnouncementAt,
@@ -549,7 +541,6 @@ const CREATE_FIELDS: readonly string[] = [
   "title",
   "description",
   "slug",
-  "category",
   "mode",
   "minTeamSize",
   "maxTeamSize",
@@ -559,7 +550,6 @@ const CREATE_FIELDS: readonly string[] = [
   "eventEndAt",
   "resultAnnouncementAt",
   "minimumParticipantEntries",
-  "participantConfirmationAt",
   "allowCancellation",
   "cancellationCutoffDays",
 ];
@@ -567,7 +557,6 @@ export const PATCH_FIELDS: readonly string[] = [
   "title",
   "description",
   "slug",
-  "category",
   "mode",
   "location",
   "minTeamSize",
@@ -578,7 +567,6 @@ export const PATCH_FIELDS: readonly string[] = [
   "eventEndAt",
   "resultAnnouncementAt",
   "minimumParticipantEntries",
-  "participantConfirmationAt",
   "allowCancellation",
   "cancellationCutoffDays",
 ];
@@ -642,9 +630,6 @@ const parseDraftFields = (
   if ("slug" in filtered) {
     fields.slug = parseSlug(filtered.slug, "slug");
   }
-  if ("category" in filtered) {
-    fields.category = parseOptionalCategory(filtered.category);
-  }
   if ("mode" in filtered) {
     fields.mode = parseOptionalMode(filtered.mode);
   }
@@ -682,12 +667,6 @@ const parseDraftFields = (
     fields.minimumParticipantEntries = parseOptionalNonNegativeInt(
       filtered.minimumParticipantEntries,
       "minimumParticipantEntries",
-    );
-  }
-  if ("participantConfirmationAt" in filtered) {
-    fields.participantConfirmationAt = parseOptionalDate(
-      filtered.participantConfirmationAt,
-      "participantConfirmationAt",
     );
   }
   if ("allowCancellation" in filtered) {
@@ -744,10 +723,10 @@ export const parseCompetitionCreateInput = (payload: unknown): CompetitionCreate
   validateRegistrationEndInFuture(fields.registrationEndAt);
   validateMinimumParticipation({
     minimumParticipantEntries: fields.minimumParticipantEntries ?? null,
-    participantConfirmationAt: fields.participantConfirmationAt ?? null,
     registrationEndAt: fields.registrationEndAt ?? null,
     eventStartAt: fields.eventStartAt ?? null,
   });
+  const topics = parseRequiredTopicsForCreate(sanitized.topics);
   const { title, description, slug, ...rest } = fields;
 
   return {
@@ -756,6 +735,7 @@ export const parseCompetitionCreateInput = (payload: unknown): CompetitionCreate
     title: title ?? "",
     description: description ?? "",
     slug: slug ?? null,
+    topics,
   };
 };
 
@@ -791,20 +771,15 @@ export const parseCompetitionPatchInput = (
 // Fields a published competition never changes, refused (422 competition_field_immutable) before
 // the edit classifier runs. The classifier decides every other published edit field by field and
 // direction, and blocks mode as well. Draft competitions edit all fields freely.
-export const IMMUTABLE_AFTER_PUBLISH: readonly string[] = [
-  "mode",
-  "minimumParticipantEntries",
-  "participantConfirmationAt",
-];
+export const IMMUTABLE_AFTER_PUBLISH: readonly string[] = ["mode", "minimumParticipantEntries"];
 
 // The public fields of a published competition that a person whose host trust staff removed may not
 // change through the competition edit. The prizes and the price are fixed for every editor once the
-// competition is published, the eligibility note, the audience, the tags and the rounds are held by
+// competition is published, the eligibility note, the audience, the topics and the rounds are held by
 // their own writes, and the payment window and the contact stay editable to run the event.
 export const PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL: readonly string[] = [
   "title",
   "description",
-  "category",
   "location",
   "registrationStartAt",
   "registrationEndAt",
@@ -819,8 +794,7 @@ export const PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL: readonly string[] = [
 
 // Publish-validation checklist. A competition can only transition draft → published if every
 // required field is set, the registration deadline is in the future, and the full timeline is
-// ordered: registrationStart < registrationEnd <= participantConfirmation < eventStart
-// < eventEnd <= resultAnnouncement.
+// ordered: registrationStart < registrationEnd < eventStart < eventEnd <= resultAnnouncement.
 //
 // Eligibility note: the publish contract lists "at least one eligibility criterion" as a
 // required publish input, but the competition schema does not model eligibility. Skipping
@@ -833,7 +807,7 @@ export const PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL: readonly string[] = [
 export type PublishValidationCandidate = {
   title: string;
   description: string;
-  category: CompetitionCategory | null;
+  topicCount: number;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
   minTeamSize?: number | null;
@@ -844,12 +818,12 @@ export type PublishValidationCandidate = {
   eventEndAt: Date | null;
   resultAnnouncementAt?: Date | null;
   minimumParticipantEntries?: number | null;
-  participantConfirmationAt?: Date | null;
 };
 
 // What the published-edit path can check. It has no location: a legacy published competition has
 // none, and an edit of it must not be refused for that. Location is judged at publish time only.
-export type PublishedEditCandidate = Omit<PublishValidationCandidate, "location">;
+// It has no topic count either: topics are written through their own endpoint, not the edit.
+export type PublishedEditCandidate = Omit<PublishValidationCandidate, "location" | "topicCount">;
 
 export type PublishValidationResult = {
   passed: boolean;
@@ -890,24 +864,10 @@ export const findMissingPublishFields = (
   if (!candidate.mode) {
     failures.push({ field: "mode", code: "missing", message: "mode is required to publish" });
   }
-  if (!candidate.category) {
-    failures.push({
-      field: "category",
-      code: "missing",
-      message: "category is required to publish",
-    });
-  }
   for (const field of PUBLISH_REQUIRED_DATE_FIELDS) {
     if (!candidate[field]) {
       failures.push({ field, code: "missing", message: `${field} is required to publish` });
     }
-  }
-  if (!candidate.participantConfirmationAt) {
-    failures.push({
-      field: "participantConfirmationAt",
-      code: "missing",
-      message: "participantConfirmationAt is required to publish",
-    });
   }
 
   return failures;
@@ -918,6 +878,13 @@ export const validatePublishChecklist = (
 ): PublishValidationResult => {
   const failures: PublishValidationFailure[] = findMissingPublishFields(candidate);
 
+  if (candidate.topicCount < 1) {
+    failures.push({
+      field: "topics",
+      code: "missing",
+      message: "at least one topic is required to publish",
+    });
+  }
   if (!candidate.location) {
     failures.push({
       field: "location",
@@ -949,7 +916,6 @@ export const validatePublishChecklist = (
     ...validateCompetitionTimeline({
       registrationStartAt: candidate.registrationStartAt,
       registrationEndAt: candidate.registrationEndAt,
-      participantConfirmationAt: candidate.participantConfirmationAt,
       eventStartAt: candidate.eventStartAt,
       eventEndAt: candidate.eventEndAt,
       resultAnnouncementAt: candidate.resultAnnouncementAt,

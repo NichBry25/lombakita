@@ -7,6 +7,11 @@ import { CompetitionError } from "@/server/competitions/competition-core";
 import { getCompetitionIdByInstitutionAndSlug } from "@/server/competitions/competition-service";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getRegistrationReview } from "@/server/participants/review-service";
+import { getParticipantRemovalPanelData } from "@/server/participants/participant-removal-service";
+import {
+  ParticipantRemovalPanel,
+  type ParticipantRemovalPanelState,
+} from "@/components/participants/participant-removal-panel";
 import { getResultForInstitution } from "@/server/participants/result-service";
 import { getSubmissionForInstitution } from "@/server/participants/submission-file-service";
 import { listDocumentRequestsForCompetition } from "@/server/registration-documents/registration-document-service";
@@ -66,6 +71,17 @@ export default async function RegistrationReviewPage({ params }: Props) {
     notFound();
   }
 
+  const removal = await getParticipantRemovalPanelData(
+    { institutionId, competitionId, registrationId, now: new Date() },
+    db,
+  );
+  const removalPanelState: ParticipantRemovalPanelState | null =
+    removal.kind === "hidden"
+      ? null
+      : removal.kind === "removed"
+        ? { ...removal, removedAt: removal.removedAt.toISOString() }
+        : removal;
+
   const reviewApiPath = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/registrations/${registrationId}/review`;
   const resultApiBase = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/registrations/${registrationId}/result`;
 
@@ -88,7 +104,6 @@ export default async function RegistrationReviewPage({ params }: Props) {
                 fileName: submission.fileName,
                 fileSizeBytes: submission.fileSizeBytes,
                 version: submission.version,
-                finalized: submission.finalized,
                 submittedAt: submission.submittedAt,
                 canRenderInline: submission.canRenderInline,
               }
@@ -106,6 +121,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
         institutionSlug={institutionSlug}
         competitionId={competitionId}
         registrationId={registrationId}
+        isTeam={review.registrationType === "team"}
         requests={documentRequests.map((request) => ({
           id: request.id,
           title: request.title,
@@ -134,6 +150,14 @@ export default async function RegistrationReviewPage({ params }: Props) {
         teamName={review.teamName}
         activeMemberCount={review.activeMemberCount}
       />
+      {removalPanelState === null ? null : (
+        <ParticipantRemovalPanel
+          institutionSlug={institutionSlug}
+          competitionId={competitionId}
+          registrationId={registrationId}
+          state={removalPanelState}
+        />
+      )}
     </main>
   );
 }

@@ -107,41 +107,38 @@ export const sendRegistrationCancelledEmail = async (options: {
   });
 };
 
-export const sendSubmissionFinalizedEmail = async (options: {
+export const sendSubmissionReceivedEmail = async (options: {
   toEmail: string;
   recipientId: string;
   competitionTitle: string;
-  finalizedAt: Date;
+  body: string;
 }): Promise<void> => {
-  const delivery = resolveNotificationDelivery("submission_finalized", options.toEmail);
+  const delivery = resolveNotificationDelivery("submission_received", options.toEmail);
 
   if (!delivery) {
     return;
   }
 
   const { apiKey, from } = delivery;
-  const dateFormatted = formatWib(options.finalizedAt, "longDateTime");
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Pengiriman kamu telah dikunci — ${options.competitionTitle}`,
+    subject: `Karya diterima - ${options.competitionTitle}`,
     text: [
-      `Pengiriman kamu untuk kompetisi "${options.competitionTitle}" telah dikunci pada ${dateFormatted}.`,
+      options.body,
       "",
-      "Pengiriman yang telah dikunci tidak dapat diubah.",
-      "",
-      `Pantau perkembangan kompetisi kamu di ${resolveBaseUrl()}.`,
+      `Lihat pendaftaranmu di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
     ].join("\n"),
   });
 
   if (error) {
-    throwEmailSendFailure("submission_finalized", error);
+    throwEmailSendFailure("submission_received", error);
   }
 
   logger.info("notification.sent", {
-    event: "submission.finalized",
+    event: "submission.received",
     recipientId: options.recipientId,
   });
 };
@@ -229,6 +226,42 @@ export const sendCompetitionEditedEmail = async (options: {
 
   logger.info("notification.sent", {
     event: "competition.edited",
+    recipientId: options.recipientId,
+  });
+};
+
+export const sendCompetitionEventStartMovedEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  competitionTitle: string;
+  newEventStartAtIso: string;
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("competition_event_start_moved", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: `Jadwal acara berubah: ${options.competitionTitle}`,
+    text: [
+      `Acara ${options.competitionTitle} sekarang dimulai ${formatEmailDate(options.newEventStartAtIso)}.`,
+      "",
+      `Cek jadwalnya di ${resolveBaseUrl()}.`,
+    ].join("\n"),
+  });
+
+  if (error) {
+    throwEmailSendFailure("competition_event_start_moved", error);
+  }
+
+  logger.info("notification.sent", {
+    event: "competition.event_start_moved",
     recipientId: options.recipientId,
   });
 };
@@ -544,6 +577,45 @@ export const sendRegistrationDocumentRequestedEmail = async (options: {
   }
 };
 
+// A new registration is asked for every document of the host's list in one message.
+export const sendRegistrationDocumentsRequestedEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  competitionTitle: string;
+  institutionName: string;
+  titles: string[];
+  dueAtIso: string;
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("registration_documents_requested", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: `Dokumen diminta untuk ${options.competitionTitle}`,
+    text: [
+      `${options.institutionName} meminta dokumen untuk pendaftaran Anda di ${options.competitionTitle}.`,
+      "",
+      "Dokumen yang diminta:",
+      ...options.titles.map((title) => `- ${title}`),
+      "",
+      `Batas unggah: ${formatEmailDate(options.dueAtIso)}`,
+      "",
+      `Unggah dokumen Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
+    ].join("\n"),
+  });
+
+  if (error) {
+    throwEmailSendFailure("registration_documents_requested", error);
+  }
+};
+
 // The verdict on a requested document. A rejection that reopens the request says so and carries the
 // new deadline, so the recipient never has to guess whether they may try again.
 export const sendRegistrationDocumentReviewedEmail = async (options: {
@@ -616,7 +688,7 @@ export const sendPaymentProofSubmittedEmail = async (options: {
   competitionTitle: string;
   institutionSlug: string;
   competitionSlug: string;
-  payerDisplayName: string;
+  senderDisplayName: string;
   amount: string;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("payment_proof_submitted", options.toEmail);
@@ -637,7 +709,7 @@ export const sendPaymentProofSubmittedEmail = async (options: {
     to: options.toEmail,
     subject: `Bukti transfer baru untuk ${options.competitionTitle}`,
     text: [
-      `${options.payerDisplayName} mengirim bukti transfer sebesar ${options.amount} untuk ${options.competitionTitle}.`,
+      `${options.senderDisplayName} mengirim bukti transfer sebesar ${options.amount} untuk ${options.competitionTitle}.`,
       "",
       "Cocokkan dengan mutasi rekening lembaga Anda sebelum memberi keputusan. Dana peserta masuk langsung ke rekening Anda, bukan ke Lombakita.",
       "",

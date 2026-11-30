@@ -17,8 +17,9 @@ export const ASYNC_JOB_NAMES = {
   resultPublished: "result.published",
   registrationConfirmed: "registration.confirmed",
   registrationCancelled: "registration.cancelled",
-  submissionFinalized: "submission.finalized",
+  submissionReceived: "submission.received",
   competitionEdited: "competition.edited",
+  competitionEventStartMoved: "competition.event_start_moved",
   competitionCancelled: "competition.cancelled",
   institutionInvitationDispatch: "institution.invitation.dispatch",
   teamInvitationDispatch: "team.invitation.dispatch",
@@ -26,6 +27,7 @@ export const ASYNC_JOB_NAMES = {
   recruiterVerificationApproved: "recruiter.verification.approved",
   registrationDocumentRequested: "registration.document.requested",
   registrationDocumentReviewed: "registration.document.reviewed",
+  registrationDocumentsRequested: "registration.documents_requested",
   retentionPurge: "retention.purge",
   paymentExpirySweep: "payment.expiry.sweep",
   emailEgressProbe: "email.egress.probe",
@@ -38,6 +40,11 @@ export const ASYNC_JOB_NAMES = {
   nameProofSweep: "name.proof.sweep",
   institutionTickNotice: "institution.tick.notice",
   competitionFreezeNotice: "competition.freeze.notice",
+  participantRemoved: "participant.removed",
+  participantRemovalUndone: "participant.removal_undone",
+  teamCaptainChanged: "team.captain_changed",
+  teamCaptainOfferReceived: "team.captain_offer_received",
+  teamCaptainOfferAnswered: "team.captain_offer_answered",
 } as const;
 
 export type AsyncJobName = (typeof ASYNC_JOB_NAMES)[keyof typeof ASYNC_JOB_NAMES];
@@ -76,11 +83,16 @@ export type RegistrationCancelledPayload = {
   registrationType: "individual" | "team";
 };
 
-export type SubmissionFinalizedPayload = {
+// One job per recipient: an individual entry notifies the uploader, a team entry notifies every
+// active member. `version` is part of the idempotency key so each upload or replace notifies again.
+export type SubmissionReceivedPayload = {
   submissionId: string;
   registrationId: string;
-  studentId: string;
   competitionId: string;
+  uploaderUserId: string;
+  recipientUserId: string;
+  version: number;
+  fileName: string;
 };
 
 // Competition lifecycle fan-out events. The worker re-derives all
@@ -93,6 +105,11 @@ export type CompetitionEditedPayload = {
   competitionId: string;
   changedFields: string[];
   epoch: number;
+};
+
+export type CompetitionEventStartMovedPayload = {
+  competitionId: string;
+  newEventStartAtIso: string;
 };
 
 export type CompetitionCancelledPayload = {
@@ -179,6 +196,17 @@ export type RegistrationDocumentRequestedPayload = {
   epoch: number;
 };
 
+// One notice for every document a registration row was asked for when it was created, so a
+// participant gets a single message however long the host's list is.
+export type RegistrationDocumentsRequestedPayload = {
+  registrationId: string;
+  userId: string;
+  competitionTitle: string;
+  institutionName: string;
+  titles: string[];
+  dueAtIso: string;
+};
+
 // A bukti transfer has arrived and needs a human to look at it. ORGANISER-ONLY (R13): the payer
 // already knows they submitted it, and telling them again the moment they press the button is
 // noise. Recipients are resolved at dispatch, not carried on the payload, so a staff member added
@@ -196,7 +224,8 @@ export type PaymentProofSubmittedPayload = {
   institutionSlug: string;
   competitionSlug: string;
   institutionId: string;
-  payerDisplayName: string;
+  // The member who sent the proof, which for a team's payment need not be the payer.
+  senderDisplayName: string;
   grossAmount: number;
   currency: string;
 };
@@ -300,6 +329,39 @@ export type TeamCancelledBelowMinimumPayload = {
   minTeamSize: number;
 };
 
+// The removal's words are read at delivery from the removal row, so the host's reason reaches the
+// participant exactly as it was logged. The payment sentence is decided inside the removal's
+// transaction, where the rows of the payment are read as the removal left them.
+export type ParticipantRemovedPayload = {
+  removalId: string;
+  includePaymentSentence: boolean;
+};
+
+export type ParticipantRemovalUndonePayload = {
+  removalId: string;
+};
+
+// One job per recipient of a captain hand-over: the new captain and every other active member.
+export type TeamCaptainChangedPayload = {
+  changeId: string;
+  teamId: string;
+  recipientUserId: string;
+  newCaptainUserId: string;
+};
+
+// One job to the member a captain offered the role to.
+export type TeamCaptainOfferReceivedPayload = {
+  offerId: string;
+};
+
+export type TeamCaptainOfferAnswer = "accepted" | "declined" | "lapsed";
+
+// One job to the captain who made the offer, when the member answers or the offer lapses.
+export type TeamCaptainOfferAnsweredPayload = {
+  offerId: string;
+  answer: TeamCaptainOfferAnswer;
+};
+
 // No request triggers this one either. It fires on a timer (see `name-proof-scheduler.ts`), and the
 // payload carries the fire time only for log correlation. The sweep reads the due proofs itself.
 export type NameProofSweepPayload = {
@@ -336,8 +398,9 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.resultPublished]: ResultPublishedPayload;
   [ASYNC_JOB_NAMES.registrationConfirmed]: RegistrationConfirmedPayload;
   [ASYNC_JOB_NAMES.registrationCancelled]: RegistrationCancelledPayload;
-  [ASYNC_JOB_NAMES.submissionFinalized]: SubmissionFinalizedPayload;
+  [ASYNC_JOB_NAMES.submissionReceived]: SubmissionReceivedPayload;
   [ASYNC_JOB_NAMES.competitionEdited]: CompetitionEditedPayload;
+  [ASYNC_JOB_NAMES.competitionEventStartMoved]: CompetitionEventStartMovedPayload;
   [ASYNC_JOB_NAMES.competitionCancelled]: CompetitionCancelledPayload;
   [ASYNC_JOB_NAMES.institutionInvitationDispatch]: InstitutionInvitationDispatchPayload;
   [ASYNC_JOB_NAMES.teamInvitationDispatch]: TeamInvitationDispatchPayload;
@@ -345,6 +408,7 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.recruiterVerificationApproved]: RecruiterVerificationApprovedPayload;
   [ASYNC_JOB_NAMES.registrationDocumentRequested]: RegistrationDocumentRequestedPayload;
   [ASYNC_JOB_NAMES.registrationDocumentReviewed]: RegistrationDocumentReviewedPayload;
+  [ASYNC_JOB_NAMES.registrationDocumentsRequested]: RegistrationDocumentsRequestedPayload;
   [ASYNC_JOB_NAMES.retentionPurge]: RetentionPurgePayload;
   [ASYNC_JOB_NAMES.paymentExpirySweep]: PaymentExpirySweepPayload;
   [ASYNC_JOB_NAMES.emailEgressProbe]: EmailEgressProbePayload;
@@ -357,6 +421,11 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.nameProofSweep]: NameProofSweepPayload;
   [ASYNC_JOB_NAMES.institutionTickNotice]: InstitutionTickNoticePayload;
   [ASYNC_JOB_NAMES.competitionFreezeNotice]: CompetitionFreezeNoticePayload;
+  [ASYNC_JOB_NAMES.participantRemoved]: ParticipantRemovedPayload;
+  [ASYNC_JOB_NAMES.participantRemovalUndone]: ParticipantRemovalUndonePayload;
+  [ASYNC_JOB_NAMES.teamCaptainChanged]: TeamCaptainChangedPayload;
+  [ASYNC_JOB_NAMES.teamCaptainOfferReceived]: TeamCaptainOfferReceivedPayload;
+  [ASYNC_JOB_NAMES.teamCaptainOfferAnswered]: TeamCaptainOfferAnsweredPayload;
 };
 
 export const ASYNC_JOB_QUEUE_BY_NAME = {
@@ -365,8 +434,9 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.resultPublished]: ASYNC_QUEUE_NAMES.results,
   [ASYNC_JOB_NAMES.registrationConfirmed]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.registrationCancelled]: ASYNC_QUEUE_NAMES.notifications,
-  [ASYNC_JOB_NAMES.submissionFinalized]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.submissionReceived]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionEdited]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.competitionEventStartMoved]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionCancelled]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.institutionInvitationDispatch]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.teamInvitationDispatch]: ASYNC_QUEUE_NAMES.notifications,
@@ -374,6 +444,7 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.recruiterVerificationApproved]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.registrationDocumentRequested]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.registrationDocumentReviewed]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.registrationDocumentsRequested]: ASYNC_QUEUE_NAMES.notifications,
   // Platform maintenance, not a participant-facing event — so it sits on `infrastructure`, away
   // from the notification queue whose backlog matters to users.
   [ASYNC_JOB_NAMES.retentionPurge]: ASYNC_QUEUE_NAMES.infrastructure,
@@ -399,4 +470,9 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.nameProofSweep]: ASYNC_QUEUE_NAMES.infrastructure,
   [ASYNC_JOB_NAMES.institutionTickNotice]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionFreezeNotice]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.participantRemoved]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.participantRemovalUndone]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.teamCaptainChanged]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.teamCaptainOfferReceived]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.teamCaptainOfferAnswered]: ASYNC_QUEUE_NAMES.notifications,
 } as const satisfies Record<AsyncJobName, AsyncQueueName>;

@@ -195,9 +195,9 @@ import {
   setCompetitionRoundsForEditor,
 } from "@/server/competitions/competition-rounds-service";
 import {
-  getCompetitionTagsForEditor,
-  setCompetitionTagsForEditor,
-} from "@/server/competitions/competition-tags-service";
+  getCompetitionTopicsForEditor,
+  setCompetitionTopicsForEditor,
+} from "@/server/competitions/competition-topics-service";
 import {
   getCompetitionPrizesForEditor,
   setCompetitionPrizesForEditor,
@@ -441,7 +441,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY_MS),
     registrationEndAt: new Date(now + 14 * DAY_MS),
-    participantConfirmationAt: new Date(now + 20 * DAY_MS),
     eventStartAt: new Date(now + 30 * DAY_MS),
     eventEndAt: new Date(now + 31 * DAY_MS),
     resultAnnouncementAt: new Date(now + 40 * DAY_MS),
@@ -489,7 +488,7 @@ const createPublishableDraft = async (
       title,
       description: ORIGINAL_DESCRIPTION,
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
       ...extraDraftInput,
@@ -585,38 +584,18 @@ const competitionRowOf = async (tx: Database, competitionId: string) => {
   return row;
 };
 
-// E is the registration close, P the participant confirmation moment and S the event start, as the
-// draft stored them.
+// The registration close and the event start, as the draft stored them.
 const storedDatesOf = async (tx: Database, competitionId: string) => {
   const row = await competitionRowOf(tx, competitionId);
   if (!row.registrationEndAt || !row.eventStartAt) throw new Error("A date is missing");
   return {
     closeAt: row.registrationEndAt,
-    confirmationAt: row.participantConfirmationAt,
     eventStartAt: row.eventStartAt,
   };
 };
 
-const confirmationMomentOf = async (tx: Database, competitionId: string): Promise<Date> => {
-  const { confirmationAt } = await storedDatesOf(tx, competitionId);
-  if (!confirmationAt) throw new Error("The participant confirmation moment is missing");
-  return confirmationAt;
-};
-
 const slugOf = async (tx: Database, competitionId: string): Promise<string> =>
   (await competitionRowOf(tx, competitionId)).slug;
-
-// Planted directly: publishing requires a participant confirmation moment, so no production path
-// leaves a published competition without one.
-const plantNoParticipantConfirmationMoment = async (
-  tx: Database,
-  competitionId: string,
-): Promise<void> => {
-  await tx
-    .update(schema.competitions)
-    .set({ participantConfirmationAt: null })
-    .where(eq(schema.competitions.id, competitionId));
-};
 
 // ── Reports, freezes and lifts ───────────────────────────────────────────────────────────────
 
@@ -745,11 +724,11 @@ const roundRowsOf = async (tx: Database, competitionId: string) =>
     .from(schema.competitionRounds)
     .where(eq(schema.competitionRounds.competitionId, competitionId));
 
-const tagRowsOf = async (tx: Database, competitionId: string) =>
+const topicRowsOf = async (tx: Database, competitionId: string) =>
   tx
     .select()
-    .from(schema.competitionTags)
-    .where(eq(schema.competitionTags.competitionId, competitionId));
+    .from(schema.competitionTopics)
+    .where(eq(schema.competitionTopics.competitionId, competitionId));
 
 const prizeRowsOf = async (tx: Database, competitionId: string) =>
   tx
@@ -865,11 +844,13 @@ describe.skipIf(skipWithoutDatabase)(
         expect(await roundRowsOf(tx, competitionId)).toHaveLength(0);
         expectRefused(roundsEdit, CompetitionError, "competition_frozen", 409);
 
-        const tagsEdit = await settle(
-          setCompetitionTagsForEditor(owner.ownerId, competitionId, { tags: ["Esai"] }, tx),
+        const topicsEdit = await settle(
+          setCompetitionTopicsForEditor(owner.ownerId, competitionId, { topics: ["essay"] }, tx),
         );
-        expect(await tagRowsOf(tx, competitionId)).toHaveLength(0);
-        expectRefused(tagsEdit, CompetitionError, "competition_frozen", 409);
+        expect((await topicRowsOf(tx, competitionId)).map((row) => row.topic)).toEqual([
+          "hackathon",
+        ]);
+        expectRefused(topicsEdit, CompetitionError, "competition_frozen", 409);
 
         const prizesEdit = await settle(
           setCompetitionPrizesForEditor(
@@ -923,7 +904,7 @@ describe.skipIf(skipWithoutDatabase)(
           getCompetitionRoundsForEditor(owner.ownerId, competitionId, tx),
         ).resolves.toBeDefined();
         await expect(
-          getCompetitionTagsForEditor(owner.ownerId, competitionId, tx),
+          getCompetitionTopicsForEditor(owner.ownerId, competitionId, tx),
         ).resolves.toBeDefined();
         await expect(
           getCompetitionPrizesForEditor(owner.ownerId, competitionId, tx),
@@ -1018,7 +999,6 @@ describe.skipIf(skipWithoutDatabase)(
           registrationIds.push(registration.id);
         }
         const [r1, r2, r3, r4] = registrationIds as [string, string, string, string];
-        const confirmationAt = await confirmationMomentOf(tx, competitionId);
         const { actorMembershipId } = await requireAdminInstitutionBySlug(
           owner.ownerId,
           owner.slug,
@@ -1074,9 +1054,9 @@ describe.skipIf(skipWithoutDatabase)(
           tx,
           staffId,
           competitionId,
-          new Date(confirmationAt.getTime() + HOUR_MS),
+          new Date(dates.closeAt.getTime() + HOUR_MS),
         );
-        const decisionAt = new Date(confirmationAt.getTime() + 2 * HOUR_MS);
+        const decisionAt = new Date(dates.closeAt.getTime() + 2 * HOUR_MS);
 
         const cancelDecision = await settle(
           cancelCompetitionForInsufficientParticipation(
@@ -1357,39 +1337,18 @@ describe.skipIf(skipWithoutDatabase)(
       });
     }, 300_000);
 
-    it("Tampilkan lagi accepts once the event has started when no confirmation moment exists", async () => {
+    it("Tampilkan lagi accepts once the event has started", async () => {
       await inRollback(async (tx) => {
         const { owner, competitionId } = await buildPublishedCompetition(tx, "Lomba Esai");
-        await plantNoParticipantConfirmationMoment(tx, competitionId);
         const staffId = await seedStaff(tx);
         await makeCompetitionWait(tx, staffId, competitionId);
-        const { eventStartAt, confirmationAt } = await storedDatesOf(tx, competitionId);
-        expect(confirmationAt).toBeNull();
+        const { eventStartAt } = await storedDatesOf(tx, competitionId);
 
         const shown = await showCompetitionAgain(
           owner.ownerId,
           competitionId,
           tx,
           new Date(eventStartAt.getTime() + HOUR_MS),
-        );
-
-        expect((await competitionRowOf(tx, competitionId)).dateCheckRequiredAt).toBeNull();
-        expect(shown).toEqual({ competitionId });
-      });
-    }, 300_000);
-
-    it("Tampilkan lagi accepts once the participant confirmation moment has passed", async () => {
-      await inRollback(async (tx) => {
-        const { owner, competitionId } = await buildPublishedCompetition(tx, "Lomba Esai");
-        const staffId = await seedStaff(tx);
-        await makeCompetitionWait(tx, staffId, competitionId);
-        const confirmationAt = await confirmationMomentOf(tx, competitionId);
-
-        const shown = await showCompetitionAgain(
-          owner.ownerId,
-          competitionId,
-          tx,
-          new Date(confirmationAt.getTime() + HOUR_MS),
         );
 
         expect((await competitionRowOf(tx, competitionId)).dateCheckRequiredAt).toBeNull();
@@ -1431,12 +1390,12 @@ describe.skipIf(skipWithoutDatabase)(
         });
         const staffId = await seedStaff(tx);
         await makeCompetitionWait(tx, staffId, competitionId);
-        const confirmationAt = await confirmationMomentOf(tx, competitionId);
+        const { closeAt } = await storedDatesOf(tx, competitionId);
         await cancelCompetitionForInsufficientParticipation(
           owner.ownerId,
           competitionId,
           tx,
-          new Date(confirmationAt.getTime() + HOUR_MS),
+          new Date(closeAt.getTime() + HOUR_MS),
         );
         const before = await competitionRowOf(tx, competitionId);
         expect(before.cancelledAt).not.toBeNull();
@@ -1446,7 +1405,7 @@ describe.skipIf(skipWithoutDatabase)(
             owner.ownerId,
             competitionId,
             tx,
-            new Date(confirmationAt.getTime() + 2 * HOUR_MS),
+            new Date(closeAt.getTime() + 2 * HOUR_MS),
           ),
         );
 

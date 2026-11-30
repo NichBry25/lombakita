@@ -12,6 +12,7 @@ import {
 } from "@/lib/competitions/competition-freeze-copy";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { sessionFetch } from "@/lib/session/session-fetch";
+import { TEAM_ONE_TRANSFER_NOTICE, teamProofSentByNotice } from "@/lib/finance/team-payment-copy";
 import {
   PAYMENT_PROOF_ACCEPT_ATTRIBUTE,
   PAYMENT_PROOF_FORMAT_HINT,
@@ -94,6 +95,7 @@ export type CandidatePaymentPanelProps = {
         | { kind: "shown"; url: string };
       instructionsNote: string | null;
     } | null;
+    instructionsHiddenFromViewer: boolean;
     proof: {
       status: ManualPaymentProofStatus;
       submittedAt: string;
@@ -101,6 +103,8 @@ export type CandidatePaymentPanelProps = {
       rejectionReason: string | null;
       resubmissionAllowed: boolean;
     } | null;
+    proofSender: { name: string; isViewer: boolean } | null;
+    isTeamPayment: boolean;
     isPayer: boolean;
     canSubmitProof: boolean;
     canResubmitProof: boolean;
@@ -114,7 +118,7 @@ export type CandidatePaymentPanelProps = {
  * of the three with a deadline that ENDS the registration when it passes, so it leads.
  *
  * The upload control is WITHHELD rather than rendered and refused wherever the candidate cannot
- * act: a teammate who is not the payer, a settled payment, a rejection the organiser barred. The
+ * act: a proof a teammate already sent, a settled payment, a rejection the organiser barred. The
  * server refuses those cases too; this decides only what is offered. Both `canSubmitProof` and
  * `canResubmitProof` are computed server-side so this component never re-derives a permission.
  */
@@ -137,7 +141,7 @@ export function CandidatePaymentPanel({
   const instructionsId = "payment-panel-instructions";
   const inputId = "payment-panel-proof-file";
 
-  // A team member's row is not the payer's, so it keeps the full panel and its own notice.
+  // A team member's row is not the payer's, so it keeps the full panel.
   const payerWithdrew =
     payment.isPayer &&
     wasWithdrawnByCandidate({
@@ -317,6 +321,7 @@ export function CandidatePaymentPanel({
       ) : (
         <PaymentInstructions
           instructions={payment.instructions}
+          instructionsHiddenFromViewer={payment.instructionsHiddenFromViewer}
           canResubmitProof={payment.canResubmitProof}
           id={instructionsId}
         />
@@ -399,8 +404,12 @@ const refusalMessage = async (
   fallback: string,
 ): Promise<string> => {
   const payload = (await response.json().catch(() => null)) as {
-    error?: { code?: string };
+    error?: { code?: string; message?: string };
   } | null;
+  // The sentence names the member who sent the proof, so the server's own message is the copy.
+  if (payload?.error?.code === "team_payment_proof_already_sent" && payload.error.message) {
+    return payload.error.message;
+  }
   return errorMessageFor(payload?.error?.code, surfaceCopy, fallback);
 };
 
@@ -413,13 +422,19 @@ const refusalMessage = async (
  */
 function PaymentInstructions({
   instructions,
+  instructionsHiddenFromViewer,
   canResubmitProof,
   id,
 }: {
   instructions: CandidatePaymentPanelProps["payment"]["instructions"];
+  instructionsHiddenFromViewer: boolean;
   canResubmitProof: boolean;
   id: string;
 }) {
+  // The details are withheld on purpose from a member who did not send the standing proof, so the
+  // missing-account warning would tell them something false.
+  if (!instructions && instructionsHiddenFromViewer) return null;
+
   if (!instructions) {
     // A DEFINED STATE, not a blank. A payment whose snapshot is missing predates the snapshot
     // table; the candidate needs to be told to ask rather than left staring at an empty card.
@@ -605,14 +620,24 @@ function PaymentDeadline({ deadline }: { deadline: PaymentDeadlineState }) {
  * That is precisely the case a toast cannot serve.
  */
 function PaymentStateNotice({ payment }: { payment: CandidatePaymentPanelProps["payment"] }) {
-  if (!payment.isPayer) {
+  const sentByAnother = payment.proofSender !== null && !payment.proofSender.isViewer;
+  if (sentByAnother) {
     return (
-      <Feedback tone="info">
-        Pembayaran tim ini ditangani oleh ketua tim. Anda dapat memantau statusnya di sini.
-      </Feedback>
+      <>
+        <Feedback tone="info">{teamProofSentByNotice(payment.proofSender!.name)}</Feedback>
+        <PaymentOutcomeNotice payment={payment} />
+      </>
     );
   }
 
+  if (payment.isTeamPayment && payment.canSubmitProof) {
+    return <Feedback tone="info">{TEAM_ONE_TRANSFER_NOTICE}</Feedback>;
+  }
+
+  return <PaymentOutcomeNotice payment={payment} />;
+}
+
+function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps["payment"] }) {
   // "secara otomatis" is load-bearing: nobody decided this. The organiser did not reject the
   // candidate and the candidate did not withdraw, and a cancellation with no visible author reads
   // as one of those two. A payer who did withdraw never reaches this branch, because the panel

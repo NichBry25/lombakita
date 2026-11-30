@@ -89,8 +89,10 @@ export default function PrivacyPage() {
             dapat Anda ubah atau kosongkan melalui halaman profil.
           </p>
           <p>
-            CV Anda bersifat tertutup kecuali Anda sendiri yang menandainya boleh tampil di profil
-            publik.
+            CV yang Anda unggah tampil di profil publik Anda, kecuali Anda menyembunyikannya. Saat
+            Anda mengunggah CV, program di server Lombakita membaca teksnya untuk mengisi profil
+            Anda. Isinya tidak dikirim ke pihak lain dan tidak dibaca oleh model AI. Tidak ada yang
+            tersimpan di profil sebelum Anda menekan Simpan.
           </p>
         </section>
 
@@ -115,7 +117,7 @@ export default function PrivacyPage() {
         <section className="stack-md document-clause">
           <h2 className="section-title">5. Berapa lama data disimpan</h2>
           <p>
-            Bagian ini menyebutkan apa adanya. Ada dua jenis berkas yang dihapus otomatis, dan ada
+            Bagian ini menyebutkan apa adanya. Ada satu jenis berkas yang dihapus otomatis, dan ada
             yang tidak dihapus otomatis sama sekali.
           </p>
           <p>
@@ -123,11 +125,6 @@ export default function PrivacyPage() {
             menghapus:
           </p>
           <ul className="document-list">
-            <li>
-              karya yang diunggah tetapi tidak pernah difinalisasi sebagai karya peserta, 90 hari
-              setelah kompetisi berakhir. Karya yang sudah difinalisasi tidak pernah dihapus oleh
-              tugas ini, karena karya itulah dasar penilaian dan hasil lomba;
-            </li>
             <li>
               dokumen yang diminta penyelenggara pada sebuah kompetisi, 90 hari setelah kompetisi
               berakhir.
@@ -138,6 +135,10 @@ export default function PrivacyPage() {
             penghapusan otomatis, sehingga berkas tersebut tersimpan sampai dihapus atas permintaan:
           </p>
           <ul className="document-list">
+            <li>
+              karya peserta yang ada saat batas pengumpulan berakhir, karena karya itulah dasar
+              penilaian dan hasil lomba;
+            </li>
             <li>foto profil, sampul profil, CV, dan berkas sertifikasi;</li>
             <li>dokumen verifikasi penyelenggara.</li>
           </ul>
@@ -152,6 +153,13 @@ export default function PrivacyPage() {
             Bukti transfer disimpan sebagai catatan keuangan selama masih diperlukan untuk keperluan
             pembukuan dan penyelesaian sengketa pembayaran, termasuk bukti transfer dari percobaan
             sebelumnya.
+          </p>
+          <p>
+            <strong>Catatan penghapusan peserta.</strong> Jika penyelenggara menghapus Anda dari
+            sebuah kompetisi, kami menyimpan catatan penghapusan itu: nama Anda saat itu,
+            penyelenggara yang menghapus, alasan, dan waktunya. Catatan ini disimpan tanpa batas
+            waktu dan dapat dibaca oleh tim Lombakita. Jika akun Anda dihapus, nama Anda pada
+            catatan itu diganti dengan keterangan bahwa akun telah dihapus.
           </p>
           <p>
             <strong>Cadangan.</strong> Basis data kami menyimpan riwayat perubahan selama 6 jam
@@ -188,6 +196,10 @@ export default function PrivacyPage() {
               alamat email, dan status verifikasi email Anda dari Google.
             </li>
           </ul>
+          <p>
+            Pada pendaftaran tim, nama anggota yang mengirim bukti transfer ditampilkan kepada
+            anggota tim lainnya dan kepada penyelenggara.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
@@ -298,9 +310,9 @@ export default function PrivacyPage() {
             dipenuhi dan catatan staf, disimpan dan dikirim kepada Anda lewat kotak masuk dan email.
           </p>
           <p>
-            Untuk centang lewat Instagram, kami menyimpan tautan Instagram yang Anda kirim agar
-            dapat diperiksa staf. Domain email yang dipakai untuk centang hanya dilihat staf dan
-            tidak pernah ditampilkan untuk umum.
+            Untuk centang lewat media sosial, kami menyimpan tautan profil media sosial yang Anda
+            kirim agar dapat diperiksa staf. Domain email yang dipakai untuk centang hanya dilihat
+            staf dan tidak pernah ditampilkan untuk umum.
           </p>
           <p>
             Jika staf mencabut status tepercaya seorang penyelenggara, kami menyimpan sidik berkunci

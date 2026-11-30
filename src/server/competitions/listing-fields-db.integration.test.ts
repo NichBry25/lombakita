@@ -214,7 +214,6 @@ const seedCompetition = async (tx: Tx, input: SeedInput): Promise<Seed> => {
       slug: `listing-comp-${uniqueSuffix()}`,
       title: "Kompetisi lokasi dan untuk",
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "individual",
       minTeamSize: 1,
       maxTeamSize: 1,
@@ -224,7 +223,6 @@ const seedCompetition = async (tx: Tx, input: SeedInput): Promise<Seed> => {
       ...(input.status === "published" ? { publishedAt: new Date(now) } : {}),
       registrationStartAt: new Date(now - 7 * DAY_MS),
       registrationEndAt: new Date(now + 14 * DAY_MS),
-      participantConfirmationAt: new Date(now + 20 * DAY_MS),
       eventStartAt: new Date(now + 30 * DAY_MS),
       eventEndAt: new Date(now + 31 * DAY_MS),
       resultAnnouncementAt: new Date(now + 40 * DAY_MS),
@@ -232,6 +230,9 @@ const seedCompetition = async (tx: Tx, input: SeedInput): Promise<Seed> => {
       organizerContactValue: "6281234567890",
     })
     .returning({ id: competitions.id });
+  await tx
+    .insert(schema.competitionTopics)
+    .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
   return { ownerId: owner.id, institutionSlug: owner.slug, competitionId: competition!.id };
 };
 

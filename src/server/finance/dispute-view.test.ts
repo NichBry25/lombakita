@@ -15,6 +15,8 @@ const { isR2Available, generatePresignedGetUrl } = vi.hoisted(() => ({
 }));
 vi.mock("@/server/storage/r2.client", () => ({ isR2Available, generatePresignedGetUrl }));
 
+const { hasSentAProofOfPayment } = vi.hoisted(() => ({ hasSentAProofOfPayment: vi.fn() }));
+
 vi.mock("@/server/finance/manual-payment-proof-service", () => {
   class ManualProofError extends Error {
     constructor(
@@ -25,7 +27,7 @@ vi.mock("@/server/finance/manual-payment-proof-service", () => {
       super(message);
     }
   }
-  return { ManualProofError };
+  return { ManualProofError, hasSentAProofOfPayment };
 });
 
 import {
@@ -65,6 +67,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   isR2Available.mockReturnValue(true);
   generatePresignedGetUrl.mockResolvedValue("https://r2.example/receipt");
+  hasSentAProofOfPayment.mockResolvedValue(false);
 });
 
 // Reads in call order, all through the transaction handle: the acting account, then the proof, then
@@ -168,6 +171,26 @@ describe("recordDisputeProofAccess operator integrity", () => {
       status: 403,
       message: "An operator account cannot act on a payment it made",
     });
+    expect(inserted).toHaveLength(0);
+  });
+
+  it("an operator who sent an earlier attempt cannot open the receipt", async () => {
+    hasSentAProofOfPayment.mockResolvedValue(true);
+    const { db, tx, inserted } = makeDb({
+      proofRows: [{ ...proofRow, senderUserId: "someone_else" }],
+    });
+
+    const refusal = await recordDisputeProofAccess(FINANCE_ACTOR_ID, PROOF_ID, db).catch(
+      (error: unknown) => error,
+    );
+
+    expect(refusal).toBeInstanceOf(OperatorActorError);
+    expect(refusal).toMatchObject({
+      code: "operator_actor_is_target",
+      status: 403,
+      message: "An operator account cannot act on a payment it made",
+    });
+    expect(hasSentAProofOfPayment).toHaveBeenCalledWith(tx, "pay_1", FINANCE_ACTOR_ID);
     expect(inserted).toHaveLength(0);
   });
 

@@ -24,6 +24,15 @@ vi.mock("@/server/finance/paid-registration", () => ({
   hasSubmittedPaymentProof,
   lockPaymentGroupAnchorRow,
 }));
+// The re-register bar reads the removal log, which this fake database has no table for. Its reading
+// of a real log row, and the refusal it drives through the real service path, are proven against a
+// live Postgres in participant-removal-db.integration.test.ts.
+const { isRemovedFromCompetition } = vi.hoisted(() => ({
+  isRemovedFromCompetition: vi.fn().mockResolvedValue(false),
+}));
+vi.mock("@/server/participants/participant-removal-service", () => ({
+  isRemovedFromCompetition,
+}));
 vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",
@@ -49,7 +58,6 @@ type CompetitionRow = {
   mode: "individual" | "team" | "both" | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
-  participantConfirmationAt: Date | null;
   cancelledAt: Date | null;
   frozenAt: Date | null;
   allowCancellation: boolean;
@@ -80,7 +88,6 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   mode: "individual",
   registrationEndAt: FUTURE,
   eventStartAt: FUTURE,
-  participantConfirmationAt: null,
   cancelledAt: null,
   frozenAt: null,
   allowCancellation: false,
@@ -243,10 +250,21 @@ describe("createIndividualRegistration enforcement chain", () => {
     );
 
     expect(result).toEqual(inserted);
-    // No profile/age/eligibility SELECT was issued. Five reads: the three enforcement-chain ones,
-    // the cancelled-registration read under the lock, and the pricing read that decides whether
-    // this registration owes a payment.
-    expect(spies.selectCallTraces).toHaveLength(5);
+    // No profile/age/eligibility SELECT was issued. Six reads: the three enforcement-chain ones,
+    // the cancelled-registration read under the lock, the pricing read that decides whether this
+    // registration owes a payment, and the event start read that dates the documents the host's
+    // list asks for.
+    expect(spies.selectCallTraces).toHaveLength(6);
+  });
+
+  it("refuses a person the host removed from the competition", async () => {
+    isRemovedFromCompetition.mockResolvedValueOnce(true);
+    const { db, spies } = makeQueuedDb([[baseCompetition()], [], [baseCompetition()]]);
+
+    await expect(
+      createIndividualRegistration("stud_1", "comp_1", db as never, NOW),
+    ).rejects.toMatchObject({ code: "registration_removed_by_host", status: 403 });
+    expect(spies.insertValues).not.toHaveBeenCalled();
   });
 
   it("rejects with competition_not_found when competition does not exist", async () => {
@@ -426,23 +444,23 @@ describe("cancelRegistration enforcement chain", () => {
     );
   });
 
-  it("re-checks participantConfirmationAt after acquiring the participation lock", async () => {
+  it("re-checks the registration close after acquiring the participation lock", async () => {
     const reg = baseRegistration();
-    const beforeConfirmation = baseCompetition({
+    const beforeClose = baseCompetition({
       allowCancellation: true,
       cancellationCutoffDays: 7,
       eventStartAt: FUTURE,
-      participantConfirmationAt: FUTURE,
+      registrationEndAt: FUTURE,
     });
     const { db, spies } = makeQueuedDb([
       [reg],
-      [beforeConfirmation],
+      [beforeClose],
       [
         baseCompetition({
           allowCancellation: true,
           cancellationCutoffDays: 7,
           eventStartAt: FUTURE,
-          participantConfirmationAt: NOW,
+          registrationEndAt: NOW,
         }),
       ],
     ]);
@@ -579,7 +597,7 @@ describe("cancelRegistration enforcement chain", () => {
     ).rejects.toMatchObject({ code: "cancellation_window_closed" });
   });
 
-  it("rejects at participantConfirmationAt even when the older cutoff remains open", async () => {
+  it("rejects at the registration close even when the older cutoff remains open", async () => {
     const reg = baseRegistration();
     const { db } = makeQueuedDb([
       [reg],
@@ -587,7 +605,7 @@ describe("cancelRegistration enforcement chain", () => {
         baseCompetition({
           allowCancellation: true,
           cancellationCutoffDays: 0,
-          participantConfirmationAt: NOW,
+          registrationEndAt: NOW,
         }),
       ],
     ]);

@@ -31,6 +31,7 @@ const requestFixture = (overrides: Partial<CandidateDocumentRequest> = {}) => ({
   displayStatus: "requested" as const,
   isOverdue: false,
   isLate: false,
+  uploadsClosedAtStart: false,
   reviewNote: null,
   files: [
     {
@@ -73,6 +74,17 @@ describe("the document panel while the competition is under staff review", () =>
     expect(screen.getByRole("button", { name: "Unggah dokumen" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Pilih berkas" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Hapus kartu.pdf" })).toBeTruthy();
+  });
+
+  it("closes an open request whose event has started and says why", () => {
+    renderPanel(false, { uploadsClosedAtStart: true, isOverdue: true });
+
+    expect(screen.getAllByText("Unggahan dokumen ditutup saat acara dimulai.")).toHaveLength(1);
+    expect(screen.getByText("kartu.pdf")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Unggah dokumen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pilih berkas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hapus kartu.pdf" })).toBeNull();
+    expect(screen.queryByText(OVERDUE_SENTENCE)).toBeNull();
   });
 
   it("names an upload refused because the competition is under review", async () => {

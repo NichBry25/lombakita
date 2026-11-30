@@ -19,10 +19,9 @@ export const SUBMISSIONS_MAX_FILE_SIZE_BYTES = SUBMISSION_MAX_BYTES;
 // Layout: `submissions/{competitionId}/{registrationId}/{uuid}`.
 //
 // THE COMPETITION SEGMENT IS LOAD-BEARING and must not be dropped. Every bulk operation over
-// submissions is per-competition — reclaiming abandoned uploads, and any future export or
-// retention sweep — and the segment is what makes each of those a single prefix listing rather
-// than a walk of whatever the database still remembers. Without it, an object the database has
-// forgotten can never be found again. Same reasoning as the registration-documents layout.
+// submissions is per-competition, such as an export or an audit, and the segment is what makes
+// each of those a single prefix listing rather than a walk of whatever the database still
+// remembers. Without it, an object the database has forgotten can never be found again. Same reasoning as the registration-documents layout.
 export const SUBMISSIONS_KEY_PREFIX = "submissions";
 
 // Every object belonging to one registration's submissions. Also the prefix the record path
@@ -36,16 +35,3 @@ export const buildSubmissionRegistrationPrefix = (
 // Every object belonging to one competition's submissions, across all its registrations.
 export const buildSubmissionCompetitionPrefix = (competitionId: string): string =>
   `${SUBMISSIONS_KEY_PREFIX}/${competitionId}/`;
-
-// How long an UNFINALIZED submission is kept after a competition's event ends.
-//
-// A finalized submission is never purged: it is the entry, the thing a result rests on, and the
-// participant's own work. An unfinalized one is abandoned draft material — uploaded, never
-// submitted — and there is no verdict or result standing on it. Ninety days is long after the
-// results window (event end + 7, plus a 7-day grace) so nothing an organizer is still legitimately
-// reviewing is taken away underneath them.
-//
-// Deliberately a SEPARATE constant from DOCUMENT_RETENTION_GRACE_DAYS despite sharing a value:
-// one bounds the exposure of holding students' identity documents, the other reclaims abandoned
-// drafts. They answer different questions and should be free to diverge.
-export const UNFINALIZED_SUBMISSION_RETENTION_GRACE_DAYS = 90;

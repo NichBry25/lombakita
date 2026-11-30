@@ -1,0 +1,1 @@
+ALTER TABLE "competition_participant_removals" ADD COLUMN "removed_after_registration_close" boolean DEFAULT false NOT NULL;

@@ -27,7 +27,7 @@ import {
   sendCompetitionCancelledEmail,
   sendRegistrationConfirmedEmail,
   sendRegistrationCancelledEmail,
-  sendSubmissionFinalizedEmail,
+  sendSubmissionReceivedEmail,
   sendResultPublishedEmail,
   sendPaymentProofSubmittedEmail,
   sendPaymentOutcomeEmail,
@@ -129,26 +129,27 @@ describe("sendRegistrationCancelledEmail", () => {
   });
 });
 
-describe("sendSubmissionFinalizedEmail", () => {
+describe("sendSubmissionReceivedEmail", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sendEmailMock.mockResolvedValue({ data: { id: "email_3" }, error: null });
   });
 
-  it("sends email with finalized subject and finalization timestamp in body", async () => {
-    await sendSubmissionFinalizedEmail({
+  it("sends the received subject, the notice sentence and a link to the registrations", async () => {
+    const body = 'Karyamu diterima: karya.pdf untuk kompetisi "Hackathon 2026".';
+    await sendSubmissionReceivedEmail({
       toEmail: "delivered@resend.dev",
       recipientId: "user_1",
       competitionTitle: "Hackathon 2026",
-      finalizedAt: new Date("2026-06-10T14:30:00Z"),
+      body,
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
     expect(call.to).toBe("delivered@resend.dev");
-    expect(call.subject).toContain("Hackathon 2026");
-    expect(call.subject).toContain("dikunci");
-    expect(call.text).toContain("Hackathon 2026");
+    expect(call.subject).toBe("Karya diterima - Hackathon 2026");
+    expect(call.text).toContain(body);
+    expect(call.text).toContain("/candidate-dashboard/registrations");
   });
 });
 
@@ -200,7 +201,7 @@ describe("sendPaymentProofSubmittedEmail", () => {
       competitionTitle: "Seed Coding League",
       institutionSlug: "seed-academy",
       competitionSlug: "seed-coding-league",
-      payerDisplayName: "Sari Melati",
+      senderDisplayName: "Sari Melati",
       amount: "Rp 150.000",
     });
 
@@ -221,7 +222,7 @@ describe("sendPaymentProofSubmittedEmail", () => {
       competitionTitle: "Seed Coding League",
       institutionSlug: "seed-academy",
       competitionSlug: "seed-coding-league",
-      payerDisplayName: "Sari Melati",
+      senderDisplayName: "Sari Melati",
       amount: "Rp 150.000",
     });
 

@@ -33,10 +33,10 @@ import {
 const rupiah = (digits: string): string => `Rp ${digits}`;
 
 describe("readCompetitionSearchParams", () => {
-  it("takes the first value of every repeated parameter, as URLSearchParams.get does", () => {
+  it("takes the first value of every repeated parameter but topic, as URLSearchParams.get does", () => {
     const narrowed = readCompetitionSearchParams({
       q: ["a", "b"],
-      category: ["hackathon", "essay"],
+      topic: ["hackathon", "essay"],
       mode: ["online", "offline"],
       status: ["all", "open"],
       teamSize: ["solo", "small"],
@@ -52,7 +52,7 @@ describe("readCompetitionSearchParams", () => {
 
     expect(narrowed).toEqual({
       q: "a",
-      category: "hackathon",
+      topic: ["hackathon", "essay"],
       mode: "online",
       status: "all",
       teamSize: "solo",
@@ -82,7 +82,27 @@ describe("readCompetitionSearchParams", () => {
     const narrowed = readCompetitionSearchParams({ q: [] });
 
     expect(narrowed.q).toBeUndefined();
-    expect(narrowed.category).toBeUndefined();
+    expect(narrowed.topic).toEqual([]);
+  });
+
+  it("reads every repeated topic parameter in the order given", () => {
+    expect(readCompetitionSearchParams({ topic: ["essay", "debate"] }).topic).toEqual([
+      "essay",
+      "debate",
+    ]);
+  });
+
+  it("reads a single topic parameter as a list of one", () => {
+    expect(readCompetitionSearchParams({ topic: "essay" }).topic).toEqual(["essay"]);
+  });
+
+  it("drops a topic token that is not on the list", () => {
+    expect(readCompetitionSearchParams({ topic: "sports" }).topic).toEqual([]);
+    expect(readCompetitionSearchParams({ topic: ["sports", "law", "law"] }).topic).toEqual(["law"]);
+  });
+
+  it("reads no category parameter, so an old ?category= link asks for nothing", () => {
+    expect(readCompetitionSearchParams({ category: "hackathon" })).not.toHaveProperty("category");
   });
 
   it("yields values a string consumer can call string methods on", () => {
@@ -147,10 +167,17 @@ describe("the team size range in the address", () => {
 
 describe("competitionsHref query", () => {
   it("drops what an override clears, and is the bare path when nothing is left", () => {
-    expect(competitionsHref({ q: "a", category: "x" }, { category: undefined })).toBe(
+    expect(competitionsHref({ q: "a", topic: ["law"] }, { topic: undefined })).toBe(
       "/competitions?q=a",
     );
     expect(competitionsHref({})).toBe("/competitions");
+  });
+
+  it("carries every picked topic through a search and into a link", () => {
+    expect(CARRIED_FILTERS).toContain("topic");
+    expect(competitionsHref({ topic: ["essay", "debate"] }, { page: "2" })).toBe(
+      "/competitions?topic=essay&topic=debate&page=2",
+    );
   });
 });
 
@@ -205,7 +232,7 @@ describe("a filter selection", () => {
 
   it("becomes address parameters, and a team range replaces an old mode and teamSize word", () => {
     const params = selectionToParams({
-      category: "debat",
+      topic: ["debate", "essay"],
       status: "open",
       sort: "deadline_asc",
       teamRange: { min: 2, max: 4 },
@@ -215,7 +242,7 @@ describe("a filter selection", () => {
     });
 
     expect(params).toEqual({
-      category: "debat",
+      topic: ["debate", "essay"],
       status: "open",
       sort: "deadline_asc",
       location: "online",
@@ -298,10 +325,10 @@ describe("a filter selection", () => {
     expect(selectionToParams(DEFAULT_FILTER_SELECTION).sort).toBeUndefined();
 
     const href = competitionsHref(
-      { sort: "created_desc", category: "debat" },
-      selectionToParams({ ...DEFAULT_FILTER_SELECTION, category: "debat" }),
+      { sort: "created_desc", topic: ["debate"] },
+      selectionToParams({ ...DEFAULT_FILTER_SELECTION, topic: ["debate"] }),
     );
 
-    expect(href).toBe("/competitions?category=debat");
+    expect(href).toBe("/competitions?topic=debate");
   });
 });

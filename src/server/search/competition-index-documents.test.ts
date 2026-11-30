@@ -24,7 +24,7 @@ const row = (overrides: Partial<CompetitionIndexRow> = {}): CompetitionIndexRow 
   id: "11111111-1111-4111-8111-111111111111",
   title: "Lomba Robotik Nasional",
   slug: "lomba-robotik-nasional",
-  category: "technology",
+  topics: ["engineering", "programming"],
   mode: "team",
   registrationEndAt: new Date("2026-11-30T17:00:00.000Z"),
   createdAt: new Date("2026-09-01T03:00:00.000Z"),
@@ -41,7 +41,7 @@ describe("toCompetitionIndexDocument", () => {
       id: "11111111-1111-4111-8111-111111111111",
       title: "Lomba Robotik Nasional",
       slug: "lomba-robotik-nasional",
-      category: "technology",
+      topics: ["engineering", "programming"],
       mode: "team",
       deadline: 1796058000,
       createdAt: "2026-09-01T03:00:00.000Z",
@@ -88,11 +88,20 @@ describe("toCompetitionIndexDocument", () => {
     expect(document.featuredOrder).toBe(3);
   });
 
-  it("normalises absent category and mode to null", () => {
-    const document = toCompetitionIndexDocument(row({ category: null, mode: null }));
+  it("normalises an absent mode to null", () => {
+    const document = toCompetitionIndexDocument(row({ mode: null }));
 
-    expect(document.category).toBeNull();
     expect(document.mode).toBeNull();
+  });
+
+  it("carries the topics in position order", () => {
+    const document = toCompetitionIndexDocument(row({ topics: ["law", "essay", "debate"] }));
+
+    expect(document.topics).toEqual(["law", "essay", "debate"]);
+  });
+
+  it("carries an empty list for a competition with no topic", () => {
+    expect(toCompetitionIndexDocument(row({ topics: [] })).topics).toEqual([]);
   });
 
   // Only published rows are ever selected, and the document says so unconditionally rather than
@@ -111,7 +120,7 @@ describe("toCompetitionIndexDocument", () => {
  * instead: each variant asserts the COMPLETE document rather than the one field it exercises, so a
  * change to any branch fails somewhere even if the variant that targets it is not the one edited.
  *
- * The variants are the branches, not a sample: null and present category/mode/featuredOrder, the
+ * The variants are the branches, not a sample: null and present mode/featuredOrder, empty and full topics, the
  * three date cases that `Math.floor(getTime() / 1000)` treats differently, and an empty
  * institution name.
  */
@@ -127,7 +136,7 @@ describe("the document, across every branch of the mapping", () => {
 
   const cases: [string, Partial<CompetitionIndexRow>, Record<string, unknown>][] = [
     ["a full row", {}, {}],
-    ["absent category", { category: null }, { category: null }],
+    ["no topic", { topics: [] }, { topics: [] }],
     ["absent mode", { mode: null }, { mode: null }],
     [
       "absent featured order",
@@ -166,7 +175,7 @@ describe("the document, across every branch of the mapping", () => {
 
     expect(toCompetitionIndexDocument(source)).toEqual({
       ...base,
-      category: source.category,
+      topics: source.topics,
       mode: source.mode,
       deadline: source.registrationEndAt
         ? Math.floor(source.registrationEndAt.getTime() / 1000)
@@ -231,7 +240,7 @@ describe("COMPETITION_INDEX_COLUMNS", () => {
         "id",
         "title",
         "slug",
-        "category",
+        "topics",
         "mode",
         "registrationEndAt",
         "createdAt",

@@ -153,14 +153,12 @@ const seedPricedCompetition = async (tx: Tx, status: "draft" | "published"): Pro
       slug: `transition-comp-${suffix}`,
       title: `Kompetisi ${suffix}`,
       description: "Deskripsi kompetisi untuk pengujian.",
-      category: "hackathon",
       mode: "individual",
       location: "online",
       audience: ["umum"],
       status,
       registrationStartAt: new Date(Date.now() - 7 * DAY_MS),
       registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
-      participantConfirmationAt: new Date(Date.now() + 20 * DAY_MS),
       eventStartAt: new Date(Date.now() + 30 * DAY_MS),
       eventEndAt: new Date(Date.now() + 31 * DAY_MS),
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
@@ -173,6 +171,9 @@ const seedPricedCompetition = async (tx: Tx, status: "draft" | "published"): Pro
       paymentWindowDays: 3,
     })
     .returning({ id: competitions.id });
+  await tx
+    .insert(schema.competitionTopics)
+    .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
 
   return { ownerId, competitionId: competition!.id };
 };

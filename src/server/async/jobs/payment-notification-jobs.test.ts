@@ -103,7 +103,7 @@ const submittedJob = (): PaymentProofSubmittedJob =>
       institutionSlug: "seed-academy",
       competitionSlug: "seed-coding-league",
       institutionId: "inst_1",
-      payerDisplayName: "Sari Melati",
+      senderDisplayName: "Sari Melati",
       grossAmount: 150_000,
       currency: "IDR",
     },
@@ -161,6 +161,25 @@ describe("the bukti transfer submission notice", () => {
     expect(body).toContain("Sari Melati");
     expect(body).toContain("Rp 150.000");
     expect(body).toContain("Tinjau dan beri keputusan.");
+  });
+
+  it("a proof job queued with payerDisplayName keeps the sender's name", async () => {
+    mockListInstitutionAdminUserIds.mockResolvedValue(["u_owner"]);
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_owner", email: "owner@test.com" }]]));
+    const legacyData: Record<string, unknown> = {
+      ...submittedJob().data,
+      payerDisplayName: "Bela Rahma",
+    };
+    delete legacyData.senderDisplayName;
+    const legacyJob = { id: "job_legacy", data: legacyData } as unknown as PaymentProofSubmittedJob;
+
+    await processPaymentProofSubmittedJob(legacyJob);
+
+    const [, , , , body] = mockWriteNotification.mock.calls[0]!;
+    expect(body).toMatch(/^Bela Rahma mengirim bukti transfer sebesar/);
+    expect(mockSendPaymentProofSubmittedEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ senderDisplayName: "Bela Rahma" }),
+    );
   });
 
   it("does nothing, and does not throw, when the institution has no administrator left", async () => {

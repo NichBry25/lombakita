@@ -311,7 +311,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY_MS),
     registrationEndAt: new Date(now + 14 * DAY_MS),
-    participantConfirmationAt: new Date(now + 20 * DAY_MS),
     eventStartAt: new Date(now + 30 * DAY_MS),
     eventEndAt: new Date(now + 31 * DAY_MS),
     resultAnnouncementAt: new Date(now + 40 * DAY_MS),
@@ -319,15 +318,13 @@ const validTimeline = () => {
 };
 
 // The timeline of the close check tests that run past the event start: R is the real clock the test
-// read once at its start, the close E is R plus 14 days, the participant confirmation moment P is E
-// plus 12 hours, the event start S is E plus one day.
+// read once at its start, the close E is R plus 14 days, the event start S is E plus one day.
 const timelineFrom = (r: number): CompetitionDraftFields => {
   const closeAt = r + 14 * DAY_MS;
   const eventStartAt = closeAt + DAY_MS;
   return {
     registrationStartAt: new Date(r + DAY_MS),
     registrationEndAt: new Date(closeAt),
-    participantConfirmationAt: new Date(closeAt + 12 * HOUR_MS),
     eventStartAt: new Date(eventStartAt),
     eventEndAt: new Date(eventStartAt + DAY_MS),
     resultAnnouncementAt: new Date(eventStartAt + 5 * DAY_MS),
@@ -347,7 +344,7 @@ const createPublishableDraft = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
     },
@@ -392,15 +389,12 @@ const pressPublish = async (
 };
 
 // A published free team competition of the workspace: the draft is published through the publish
-// route, and the stored status is the precondition every test reads. The participant confirmation
-// moment is planted null right after publish when the test asks for it: every publish since the
-// participation decisions needs the moment and the published edit keeps a null, so a row published
-// before those decisions holds one that no production path builds today.
+// route, and the stored status is the precondition every test reads.
 const buildPublishedTeamCompetition = async (
   tx: Database,
   owner: Owner,
   title: string,
-  options: { timelineFrom?: number; withNoConfirmationMoment?: boolean } = {},
+  options: { timelineFrom?: number } = {},
 ): Promise<string> => {
   const patch =
     options.timelineFrom === undefined
@@ -409,13 +403,6 @@ const buildPublishedTeamCompetition = async (
   const competitionId = await createPublishableDraft(tx, owner, title, patch);
   await pressPublish(tx, owner, competitionId);
   expect(await storedStatusOf(tx, competitionId)).toBe("published");
-  if (options.withNoConfirmationMoment) {
-    await tx
-      .update(schema.competitions)
-      .set({ participantConfirmationAt: null })
-      .where(eq(schema.competitions.id, competitionId));
-    expect((await competitionRowOf(tx, competitionId)).participantConfirmationAt).toBeNull();
-  }
   return competitionId;
 };
 
@@ -684,84 +671,12 @@ describe.skipIf(skipWithoutDatabase)(
       });
     }, 300_000);
 
-    it("with no participant confirmation moment, a team that took part is not cancelled after a lift past the event start", async () => {
-      await inRollback(async (tx) => {
-        const r = Date.now();
-        const owner = await buildUntickedOwner(tx);
-        const staffId = await seedStaff(tx);
-        const competitionId = await buildPublishedTeamCompetition(
-          tx,
-          owner,
-          "Lomba Debat Pelajar",
-          {
-            timelineFrom: r,
-            withNoConfirmationMoment: true,
-          },
-        );
-        expect((await competitionRowOf(tx, competitionId)).participantConfirmationAt).toBeNull();
-        const dates = await storedDatesOf(tx, competitionId);
-        const team = await buildShortTeam(tx, competitionId, "Tim Andi", {
-          formedAt: new Date(dates.closeAt.getTime() - 8 * DAY_MS),
-          joinedAt: new Date(dates.closeAt.getTime() - 8 * DAY_MS + HOUR_MS),
-          submittedAt: new Date(dates.closeAt.getTime() - 7 * DAY_MS),
-        });
-        await freezeCompetitionOnReport(
-          tx,
-          staffId,
-          competitionId,
-          new Date(dates.closeAt.getTime() - 5 * DAY_MS),
-        );
-        const acceptError = await refusalOf(
-          acceptTeamInvitationForUser(
-            team.pendingInvitationId,
-            team.pendingInviteeId,
-            tx,
-            new Date(dates.closeAt.getTime() - 4 * DAY_MS),
-          ),
-        );
-        await lift(tx, staffId, competitionId, new Date(dates.eventStartAt.getTime() + 3 * DAY_MS));
-        const checkAt = new Date(dates.eventStartAt.getTime() + 3 * DAY_MS + HOUR_MS);
-
-        await runTeamCloseCheck(checkAt, tx);
-        const settled = await settleTeamsAtRegistrationClose(competitionId, checkAt, tx);
-
-        await expectTeamStillRegistered(tx, team.teamId);
-        expect(cancelledNoticeTeamIds()).not.toContain(team.teamId);
-        expect(settled.cancelledTeams).toEqual([]);
-        expect(acceptError).toBeInstanceOf(TeamError);
-        expect(acceptError).toMatchObject({ code: "competition_frozen", status: 409 });
-        expect((await competitionRowOf(tx, competitionId)).dateCheckRequiredAt).toBeNull();
-      });
-    }, 300_000);
-
-    it("a never frozen competition with no participant confirmation moment keeps today's cancellation after its event start", async () => {
-      await inRollback(async (tx) => {
-        const r = Date.now();
-        const owner = await buildUntickedOwner(tx);
-        const competitionId = await buildPublishedTeamCompetition(tx, owner, "Lomba Tanpa Beku", {
-          timelineFrom: r,
-          withNoConfirmationMoment: true,
-        });
-        const dates = await storedDatesOf(tx, competitionId);
-        const team = await buildShortTeamAt(
-          tx,
-          competitionId,
-          "Tim Biasa",
-          new Date(dates.closeAt.getTime() - 7 * DAY_MS),
-        );
-
-        await runTeamCloseCheck(new Date(dates.eventStartAt.getTime() + 3 * DAY_MS + HOUR_MS), tx);
-
-        await expectTeamRevertedAtClose(tx, team.teamId);
-      });
-    }, 300_000);
-
     it("only the competition's own freeze across its own close holds the check", async () => {
       await inRollback(async (tx) => {
         const r = Date.now();
         const owner = await buildUntickedOwner(tx);
         const staffId = await seedStaff(tx);
-        const options = { timelineFrom: r, withNoConfirmationMoment: true };
+        const options = { timelineFrom: r };
         const acrossClose = await buildPublishedTeamCompetition(tx, owner, "Lomba Xc", options);
         const neverFrozen = await buildPublishedTeamCompetition(tx, owner, "Lomba Y", options);
         const afterClose = await buildPublishedTeamCompetition(tx, owner, "Lomba Z", options);
@@ -774,7 +689,7 @@ describe.skipIf(skipWithoutDatabase)(
           afterClose: await buildShortTeamAt(tx, afterClose, "Tim Z", submittedAt),
           beforeClose: await buildShortTeamAt(tx, beforeClose, "Tim V", submittedAt),
         };
-        const liftedAt = new Date(dates.eventStartAt.getTime() + 3 * DAY_MS);
+        const liftedAt = new Date(dates.closeAt.getTime() + 6 * HOUR_MS);
         await freezeCompetitionOnReport(
           tx,
           staffId,

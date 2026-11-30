@@ -15,6 +15,7 @@ import {
 } from "@/server/competitions/competition-access";
 import { CompetitionError, validatePublishChecklist } from "@/server/competitions/competition-core";
 import { loadCompetitionPricing } from "@/server/competitions/competition-service";
+import { countCompetitionTopics } from "@/server/competitions/competition-topics-service";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import {
   readHostCheckStateForActor,
@@ -128,10 +129,11 @@ export const resolveCompetitionPublishReadiness = async (
   // The checklist returns rather than throws, so it is read rather than caught. Its input is the
   // merged DB row, not a caller payload — the same source the publish path validates, for the same
   // reason: a partial PATCH that left the row inconsistent has to be caught by whoever publishes.
+  const topicCount = await countCompetitionTopics(competitionId, db);
   const checklist = validatePublishChecklist({
     title: competition.title,
     description: competition.description,
-    category: competition.category,
+    topicCount,
     mode: competition.mode,
     location: competition.location,
     minTeamSize: competition.minTeamSize,
@@ -142,7 +144,6 @@ export const resolveCompetitionPublishReadiness = async (
     eventEndAt: competition.eventEndAt,
     resultAnnouncementAt: competition.resultAnnouncementAt,
     minimumParticipantEntries: competition.minimumParticipantEntries,
-    participantConfirmationAt: competition.participantConfirmationAt,
   });
   if (!checklist.passed) {
     blockers.push("competition_publish_validation_failed");

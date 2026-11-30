@@ -10,8 +10,9 @@
 //
 // A field is blocked by what it is and which way it moved, never by who has registered so far, so
 // the editor can show it locked before the host types and a registration landing during the edit
-// cannot change the answer. Two rules also read the clock or money: once the event has begun its
-// start is fixed and its end can only move later, and a later registration close waits while a
+// cannot change the answer. Three rules also read the clock or money: once the event has begun its
+// start is fixed and its end can only move later, a registration close never moves unless the
+// competition waits for the date check after a freeze lift, and then a later close waits while a
 // transfer awaits verification.
 //
 // This module is a PURE function over (oldRow, mergedRow, registration snapshot, now). The callers
@@ -21,7 +22,7 @@
 // mode is also in IMMUTABLE_AFTER_PUBLISH, which refuses it before this classifier runs on the edit
 // path. It is blocked here as well, so this function names every field publishing locks.
 
-import type { CompetitionCategory, CompetitionLocation, CompetitionMode } from "@/server/db/schema";
+import type { CompetitionLocation, CompetitionMode } from "@/server/db/schema";
 
 // The subset of competition fields this classifier reasons about.
 //
@@ -33,7 +34,6 @@ export type ClassifiableCompetition = {
   title: string;
   slug: string;
   description: string;
-  category: CompetitionCategory | null;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
   minTeamSize: number | null;
@@ -63,6 +63,9 @@ export type EditClassificationSnapshot = {
   // (hasCompetitionTransferAwaitingReview in server/finance/paid-registration.ts), passed in
   // rather than queried because this module is pure.
   hasTransferAwaitingReview: boolean;
+  // Set while the competition waits for the staff date check after a freeze lift. It is the only
+  // time a published competition may move its registration close, and only later.
+  dateCheckRequiredAt: Date | null;
 };
 
 export type EditClassification = {
@@ -196,14 +199,19 @@ export const classifyCompetitionEdit = (
   if (timeOf(oldRow.registrationStartAt) !== timeOf(newRow.registrationStartAt))
     notify.push("registrationStartAt");
 
-  // registrationEndAt: an earlier close takes away time candidates were promised, so it is BLOCKED.
-  // A later close WAITS while a transfer awaits verification: that payment's deadline was clamped
+  // registrationEndAt: the close is when entries are counted and own cancels end, so a published
+  // competition never moves it, except while it waits for the date check after a staff freeze lift.
+  // Then an earlier close is still BLOCKED because it takes away time candidates were promised, and
+  // a later close WAITS while a transfer awaits verification: that payment's deadline was clamped
   // to the old close at creation and does not follow the close (@/lib/finance/payment-window), so
   // the host decides the transfer before the close moves past it. Only the lift of a staff freeze
   // moves a running payment's deadline, later by the length of the freeze. A verified transfer is
   // settled and holds nothing back.
   if (timeOf(oldRow.registrationEndAt) !== timeOf(newRow.registrationEndAt)) {
-    if (!isLater(oldRow.registrationEndAt, newRow.registrationEndAt)) {
+    const mayMoveLater =
+      snapshot.dateCheckRequiredAt !== null &&
+      isLater(oldRow.registrationEndAt, newRow.registrationEndAt);
+    if (!mayMoveLater) {
       blocked.push("registrationEndAt");
     } else if (snapshot.hasTransferAwaitingReview) {
       waitsForTransferReview.push("registrationEndAt");
@@ -218,7 +226,6 @@ export const classifyCompetitionEdit = (
   if (oldRow.title !== newRow.title) notify.push("title");
   // The slug is the competition's address, and every link already shared points at it.
   if (oldRow.slug !== newRow.slug) blocked.push("slug");
-  if (oldRow.category !== newRow.category) notify.push("category");
   if (oldRow.description !== newRow.description) notify.push("description");
 
   // Granting the right to withdraw only helps. Taking it away strands everyone who registered

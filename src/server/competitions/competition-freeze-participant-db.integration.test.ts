@@ -189,7 +189,6 @@ import { SubmissionError } from "@/server/submissions/submission-core";
 import { buildSubmissionRegistrationPrefix } from "@/server/submissions/submission-constants";
 import {
   createOrReplaceSubmission,
-  finalizeSubmission,
   generateSubmissionUploadUrl,
 } from "@/server/submissions/submission-service";
 import {
@@ -373,7 +372,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY_MS),
     registrationEndAt: new Date(now + 14 * DAY_MS),
-    participantConfirmationAt: new Date(now + 20 * DAY_MS),
     eventStartAt: new Date(now + 30 * DAY_MS),
     eventEndAt: new Date(now + 31 * DAY_MS),
     resultAnnouncementAt: new Date(now + 40 * DAY_MS),
@@ -404,7 +402,7 @@ const preparePaidSelling = async (tx: Database, owner: Owner): Promise<void> => 
   });
 };
 
-type StoredDates = { closeAt: Date; confirmationAt: Date | null; eventStartAt: Date };
+type StoredDates = { closeAt: Date; eventStartAt: Date };
 
 // A draft field beyond the defaults is set by one updateCompetitionDraft call on the draft, before
 // publish. The patch is built from the dates the draft stored, so it can name an offset of them.
@@ -423,7 +421,7 @@ const createPublishableDraft = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
     },
@@ -532,14 +530,12 @@ const competitionRowOf = async (tx: Database, competitionId: string) => {
   return row;
 };
 
-// E is the registration close, P the participant confirmation moment and S the event start, as the
-// draft stored them.
+// The registration close and the event start, as the draft stored them.
 const storedDatesOf = async (tx: Database, competitionId: string): Promise<StoredDates> => {
   const row = await competitionRowOf(tx, competitionId);
   if (!row.registrationEndAt || !row.eventStartAt) throw new Error("A date is missing");
   return {
     closeAt: row.registrationEndAt,
-    confirmationAt: row.participantConfirmationAt,
     eventStartAt: row.eventStartAt,
   };
 };
@@ -549,19 +545,6 @@ const registrationNowOf = async (tx: Database, competitionId: string): Promise<D
   const row = await competitionRowOf(tx, competitionId);
   if (!row.registrationStartAt) throw new Error("The registration start is missing");
   return new Date(row.registrationStartAt.getTime() + HOUR_MS);
-};
-
-// Planted directly: every publish since the participation decisions needs the confirmation moment,
-// and the published edit keeps a null, so a row published before those decisions holds one that no
-// production path builds today.
-const plantNoParticipantConfirmationMoment = async (
-  tx: Database,
-  competitionId: string,
-): Promise<void> => {
-  await tx
-    .update(schema.competitions)
-    .set({ participantConfirmationAt: null })
-    .where(eq(schema.competitions.id, competitionId));
 };
 
 // ── Reports, freezes and lifts ───────────────────────────────────────────────────────────────
@@ -1033,7 +1016,6 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
         entryAt,
       );
       expect(saved.version).toBe(1);
-      expect(saved.finalizedAt).toBeNull();
       await freezeCompetitionOnReport(
         tx,
         staffId,
@@ -1064,11 +1046,6 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
           actionAt,
         ),
       );
-      // finalizeSubmission takes no clock.
-      const finalizeError = await refusalOf(
-        finalizeSubmission(competitionId, registration.id, candidateId, tx),
-      );
-
       expectRefusal(grantError, SubmissionError, "competition_frozen", 409);
       expect(storage.presign).not.toHaveBeenCalled();
       expectRefusal(saveError, SubmissionError, "competition_frozen", 409);
@@ -1078,8 +1055,6 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
         .where(eq(schema.competitionSubmissions.registrationId, registration.id));
       expect(row?.fileKey).toBe(grant.fileKey);
       expect(row?.version).toBe(1);
-      expectRefusal(finalizeError, SubmissionError, "competition_frozen", 409);
-      expect(row?.finalizedAt).toBeNull();
     });
   }, 300_000);
 
@@ -1101,7 +1076,6 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
       allowCancellation: boolean;
       cancellationCutoffDays: number | null;
       minimumParticipantEntries?: number;
-      withNoConfirmationMoment?: boolean;
     },
   ): Promise<WithdrawalBuild> => {
     const { owner, competitionId } = await buildPublishedCompetition(
@@ -1113,16 +1087,12 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
         maxTeamSize: 4,
         allowCancellation: options.allowCancellation,
         cancellationCutoffDays: options.cancellationCutoffDays,
-        participantConfirmationAt: new Date(dates.eventStartAt.getTime() - DAY_MS),
+        registrationEndAt: new Date(dates.eventStartAt.getTime() - DAY_MS),
         ...(options.minimumParticipantEntries === undefined
           ? {}
           : { minimumParticipantEntries: options.minimumParticipantEntries }),
       }),
     );
-    if (options.withNoConfirmationMoment) {
-      await plantNoParticipantConfirmationMoment(tx, competitionId);
-      expect((await competitionRowOf(tx, competitionId)).participantConfirmationAt).toBeNull();
-    }
     const staffId = await seedStaff(tx);
     const dates = await storedDatesOf(tx, competitionId);
     const registrationAt = await registrationNowOf(tx, competitionId);
@@ -1222,7 +1192,7 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
       const { competitionId } = await buildPublishedPaidCompetition(tx, "Lomba Bayar", (dates) => ({
         allowCancellation: true,
         cancellationCutoffDays: 3,
-        participantConfirmationAt: new Date(dates.eventStartAt.getTime() - DAY_MS),
+        registrationEndAt: new Date(dates.eventStartAt.getTime() - DAY_MS),
       }));
       const staffId = await seedStaff(tx);
       const dates = await storedDatesOf(tx, competitionId);
@@ -1289,32 +1259,31 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
     });
   }, 300_000);
 
-  it("during a freeze a withdrawal after the participant confirmation moment is still refused", async () => {
+  it("during a freeze a withdrawal after the registration close is still refused", async () => {
     await inRollback(async (tx) => {
       const build = await buildWithdrawalCompetition(tx, {
         allowCancellation: true,
         cancellationCutoffDays: 3,
         minimumParticipantEntries: 5,
       });
-      const confirmationAt = build.dates.confirmationAt;
-      if (!confirmationAt) throw new Error("The participant confirmation moment is missing");
+      const closeAt = build.dates.closeAt;
       await confirmCompetitionWillProceed(
         build.owner.ownerId,
         build.competitionId,
         tx,
-        new Date(confirmationAt.getTime() + HOUR_MS),
+        new Date(closeAt.getTime() + HOUR_MS),
       );
       await freezeCompetitionOnReport(
         tx,
         build.staffId,
         build.competitionId,
-        new Date(confirmationAt.getTime() + 2 * HOUR_MS),
+        new Date(closeAt.getTime() + 2 * HOUR_MS),
       );
 
       await expectBothWithdrawalsRefused(
         tx,
         build,
-        new Date(confirmationAt.getTime() + 3 * HOUR_MS),
+        new Date(closeAt.getTime() + 3 * HOUR_MS),
         "cancellation_window_closed",
       );
     });
@@ -1325,30 +1294,6 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
       const build = await buildWithdrawalCompetition(tx, {
         allowCancellation: true,
         cancellationCutoffDays: 3,
-      });
-      const eventStartAt = build.dates.eventStartAt;
-      await freezeCompetitionOnReport(
-        tx,
-        build.staffId,
-        build.competitionId,
-        new Date(eventStartAt.getTime() - HOUR_MS),
-      );
-
-      await expectBothWithdrawalsRefused(
-        tx,
-        build,
-        new Date(eventStartAt.getTime() + HOUR_MS),
-        "cancellation_window_closed",
-      );
-    });
-  }, 300_000);
-
-  it("during a freeze a withdrawal after the event start is still refused when the competition has no participant confirmation moment", async () => {
-    await inRollback(async (tx) => {
-      const build = await buildWithdrawalCompetition(tx, {
-        allowCancellation: true,
-        cancellationCutoffDays: 3,
-        withNoConfirmationMoment: true,
       });
       const eventStartAt = build.dates.eventStartAt;
       await freezeCompetitionOnReport(

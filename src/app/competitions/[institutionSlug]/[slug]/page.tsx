@@ -7,7 +7,7 @@ import { ButtonLink, Fact, Feedback, Icon, IconButtonLink, LinkPendingSlot } fro
 import { LocalDate } from "@/components/ui/local-date";
 import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { sessionHasRole } from "@/lib/access/roles";
-import { getCompetitionCategoryLabel, tagsOtherThanCategory } from "@/lib/competitions/categories";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
@@ -36,8 +36,8 @@ import { isSavedCompetition } from "@/server/saved-competitions/saved-competitio
 import {
   getMyReview,
   getReviewSummary,
-  hasConfirmedRegistration,
   listPublicReviews,
+  resolveReviewEligibility,
 } from "@/server/competitions/competition-reviews-service";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
 import { isCompetitionHost } from "@/server/competitions/competition-access";
@@ -332,17 +332,18 @@ export default async function CompetitionDetailPage({
   const locationText = getCompetitionLocationLabel(competition.location) || NOT_FILLED_IN_TEXT;
   const audienceText = formatAudienceLabels(competition.audience) || NOT_FILLED_IN_TEXT;
 
+  const firstTopic = competition.topics[0];
   const [organizerRailResult, relatedRailResult, reviewSummary, reviews] = await Promise.all([
     listPublicCompetitions({ institutionSlug, limit: 4 }),
-    listPublicCompetitions(
-      competition.category ? { category: competition.category, limit: 8 } : { limit: 8 },
-    ),
+    listPublicCompetitions(firstTopic ? { topics: [firstTopic], limit: 8 } : { limit: 8 }),
     getReviewSummary(competition.id),
     listPublicReviews(competition.id),
   ]);
 
-  const canReview =
-    isCandidate && (await hasConfirmedRegistration(session!.user.id, competition.id));
+  const reviewEligibility = isCandidate
+    ? await resolveReviewEligibility(session!.user.id, competition.id, new Date())
+    : null;
+  const canReview = reviewEligibility === "eligible";
   const myReview = canReview ? await getMyReview(session!.user.id, competition.id) : null;
   const organizerIsVerified = institutionVerification?.verificationStatus === "verified";
   const competitionPhaseDate = getCompetitionPhaseDate(competition.phase, competition);
@@ -356,10 +357,7 @@ export default async function CompetitionDetailPage({
 
   return (
     <main>
-      <section
-        className="brand-band competition-detail-hero"
-        data-category={competition.category ?? "other"}
-      >
+      <section className="brand-band competition-detail-hero" data-topic={firstTopic ?? "other"}>
         <div className="content-shell competition-detail-hero-inner">
           <IconButtonLink
             href="/competitions"
@@ -373,22 +371,14 @@ export default async function CompetitionDetailPage({
             <h1>{competition.title}</h1>
 
             <div className="cluster">
-              {competition.category ? (
-                <span className="status-badge">
-                  {getCompetitionCategoryLabel(competition.category)}
+              {competition.topics.map((topic) => (
+                <span className="status-badge" key={topic}>
+                  {getCompetitionTopicLabel(topic)}
                 </span>
-              ) : null}
+              ))}
               {competition.mode ? (
                 <span className="status-badge">{getCompetitionModeLabel(competition.mode)}</span>
               ) : null}
-              {tagsOtherThanCategory(
-                competition.tags,
-                competition.category ? getCompetitionCategoryLabel(competition.category) : null,
-              ).map((tag) => (
-                <span className="status-badge" key={tag}>
-                  {tag}
-                </span>
-              ))}
             </div>
 
             <div className="detail-organizer-line">
@@ -637,6 +627,10 @@ export default async function CompetitionDetailPage({
                 expectedUserId={session!.user.id}
                 initialReview={myReview ? { rating: myReview.rating, body: myReview.body } : null}
               />
+            ) : reviewEligibility === "not_open_yet" ? (
+              <p className="muted-copy">Ulasan dibuka setelah hasil diumumkan.</p>
+            ) : reviewEligibility === "competition_cancelled" ? (
+              <p className="muted-copy">Kompetisi ini dibatalkan, jadi tidak menerima ulasan.</p>
             ) : isCandidate && !isHostOfCompetition ? (
               <p className="muted-copy">Daftar dan ikuti kompetisi ini untuk memberi ulasan.</p>
             ) : !session?.user ? (
@@ -702,12 +696,14 @@ export default async function CompetitionDetailPage({
               resultAnnouncementAt={competition.resultAnnouncementAt}
               eventEndAt={competition.eventEndAt}
             />
-            <div className="stack-xs">
-              <p>Terdaftar</p>
-              <p className="detail-deadline data-text">
-                {competition.registrantCount.toLocaleString("id-ID")} peserta
-              </p>
-            </div>
+            {(competition.minimumParticipantEntries ?? 0) === 0 ? (
+              <div className="stack-xs">
+                <p>Terdaftar</p>
+                <p className="detail-deadline data-text">
+                  {competition.registrantCount.toLocaleString("id-ID")} peserta
+                </p>
+              </div>
+            ) : null}
             {competition.prizePoolTotal ? (
               <div className="stack-xs">
                 <p>Total hadiah</p>

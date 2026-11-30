@@ -39,7 +39,7 @@ const featuredItem = (n: number) => ({
   slug: `featured-${n}`,
   title: `Kompetisi Unggulan ${n}`,
   description: "Deskripsi kompetisi.",
-  category: "hackathon" as const,
+  primaryTopic: "hackathon" as const,
   mode: "individual" as const,
   minTeamSize: null,
   maxTeamSize: null,

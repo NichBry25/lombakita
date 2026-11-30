@@ -59,8 +59,8 @@ describe("the declared assertion set and the harness agree", () => {
   });
 
   // The number the summary divides by. Named so a dropped assertion reads as a dropped assertion.
-  it("declares the twenty-two the harness is accountable for", () => {
-    expect(R2_FLOWS_ASSERTIONS.length).toBe(22);
+  it("declares the twenty the harness is accountable for", () => {
+    expect(R2_FLOWS_ASSERTIONS.length).toBe(20);
   });
 });
 

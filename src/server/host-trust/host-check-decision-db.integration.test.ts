@@ -268,7 +268,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY),
     registrationEndAt: new Date(now + 14 * DAY),
-    participantConfirmationAt: new Date(now + 20 * DAY),
     eventStartAt: new Date(now + 30 * DAY),
     eventEndAt: new Date(now + 31 * DAY),
     resultAnnouncementAt: new Date(now + 40 * DAY),
@@ -288,7 +287,7 @@ const createPublishableDraft = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
-      category: "hackathon",
+      topics: ["hackathon"],
       mode: "individual",
       ...validTimeline(),
     },
@@ -558,6 +557,7 @@ const createIncompleteDraft = async (
       title,
       description: "Deskripsi kompetisi untuk pengujian.",
       slug: null,
+      topics: ["hackathon"],
     },
     tx,
   );
@@ -1279,7 +1279,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
           competitionId: draftA,
           title: FIRST_TITLE,
           description: "Deskripsi kompetisi untuk pengujian.",
-          category: "hackathon",
+          topics: ["hackathon"],
           mode: "individual",
           location: "online",
           registrationStartAt: expect.any(Date),

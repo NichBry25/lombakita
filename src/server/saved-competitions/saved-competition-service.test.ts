@@ -142,7 +142,7 @@ describe("listSavedCompetitions", () => {
         competitionId: "comp_1",
         slug: "lomba-a",
         title: "Lomba A",
-        category: "hackathon",
+        topics: ["hackathon", "essay"],
         mode: "individual",
         registrationEndAt: new Date("2026-06-01"),
         status: "published",
@@ -155,7 +155,7 @@ describe("listSavedCompetitions", () => {
         competitionId: "comp_2",
         slug: "lomba-b",
         title: "Lomba B",
-        category: null,
+        topics: [],
         mode: null,
         registrationEndAt: null,
         status: "draft",
@@ -200,6 +200,8 @@ describe("listSavedCompetitions", () => {
     expect(result.data).toHaveLength(2);
     expect(result.data[0]!.savedStatus).toBe("available");
     expect(result.data[1]!.savedStatus).toBe("unavailable");
+    expect(result.data[0]!.topics).toEqual(["hackathon", "essay"]);
+    expect(result.data[1]!.topics).toEqual([]);
     expect(result.meta.total).toBe(2);
   });
 
@@ -212,7 +214,7 @@ describe("listSavedCompetitions", () => {
         competitionId: "comp_1",
         slug: "lomba-a",
         title: "Lomba A",
-        category: null,
+        topics: [],
         mode: null,
         registrationEndAt: null,
         status: "published",

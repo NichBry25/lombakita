@@ -23,11 +23,11 @@
 // Client-safe: pure, no server-only imports, so the service gate and the organizer console derive
 // the same answer from the same function.
 
-import { isParticipantCancellationClosedByConfirmation } from "@/lib/competitions/competition-participation";
+import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 
 export type WithdrawalEligibilityInput = {
   eventStartAt: Date | string | null;
-  participantConfirmationAt?: Date | string | null;
+  registrationEndAt?: Date | string | null;
   // True when the competition holds at least one registration that is not cancelled.
   hasActiveRegistrations: boolean;
 };
@@ -58,7 +58,7 @@ export const canWithdrawPublication = (
   input: WithdrawalEligibilityInput,
   now: Date = new Date(),
 ): boolean => {
-  if (isParticipantCancellationClosedByConfirmation(input.participantConfirmationAt ?? null, now)) {
+  if (isParticipantCancellationClosedByRegistrationClose(input.registrationEndAt ?? null, now)) {
     return false;
   }
   if (!hasCompetitionStarted(input.eventStartAt, now)) return true;

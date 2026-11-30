@@ -472,3 +472,182 @@ describe.skipIf(skipWithoutDatabase)(
     });
   },
 );
+
+describe.skipIf(skipWithoutDatabase)(
+  "an own cancel around the registration close, against a real database",
+  () => {
+    const MINUTE_MS = 60_000;
+
+    const refusalCodeOf = async (work: Promise<unknown>): Promise<string | null> => {
+      try {
+        await work;
+      } catch (error) {
+        return (error as { code?: string }).code ?? "no code";
+      }
+      return null;
+    };
+
+    // A free competition that allows withdrawal, closing in two days, so every own cancel before
+    // the close is open for any reason other than the close.
+    const seedFreeCompetition = async (
+      tx: Tx,
+    ): Promise<{ competitionId: string; closeAt: Date }> => {
+      const id = uniqueSuffix();
+      const [institution] = await tx
+        .insert(institutions)
+        .values({
+          slug: `close-cancel-inst-${id}`,
+          institutionType: "company",
+          displayName: `Close Cancel ${id}`,
+          verificationStatus: "verified",
+        })
+        .returning({ id: institutions.id });
+      const closeAt = new Date(Date.now() + 2 * DAY_MS);
+      const [competition] = await tx
+        .insert(competitions)
+        .values({
+          institutionId: institution!.id,
+          slug: `close-cancel-comp-${id}`,
+          title: `Close Cancel ${id}`,
+          status: "published",
+          mode: "both",
+          minTeamSize: 2,
+          maxTeamSize: 4,
+          registrationStartAt: new Date(Date.now() - 10 * DAY_MS),
+          registrationEndAt: closeAt,
+          eventStartAt: new Date(Date.now() + 60 * DAY_MS),
+          allowCancellation: true,
+          cancellationCutoffDays: 1,
+        })
+        .returning({ id: competitions.id });
+      return { competitionId: competition!.id, closeAt };
+    };
+
+    const seedSubmittedTeam = async (
+      tx: Tx,
+      competitionId: string,
+      label: string,
+      registeredAt: Date,
+    ): Promise<{ captainUserId: string; teamId: string }> => {
+      const captainUserId = await seedCandidate(tx, `${label}_captain`);
+      const memberUserId = await seedCandidate(tx, `${label}_member`);
+      const [team] = await tx
+        .insert(teams)
+        .values({
+          competitionId,
+          captainId: captainUserId,
+          name: `Tim ${label} ${uniqueSuffix()}`,
+          status: "forming",
+        })
+        .returning({ id: teams.id });
+      await tx.insert(teamMemberships).values([
+        { teamId: team!.id, userId: captainUserId, role: "captain", status: "active" },
+        { teamId: team!.id, userId: memberUserId, role: "member", status: "active" },
+      ]);
+      await submitTeamRegistration(
+        captainUserId,
+        competitionId,
+        team!.id,
+        tx as never,
+        registeredAt,
+      );
+      return { captainUserId, teamId: team!.id };
+    };
+
+    const registrationStatusOf = async (tx: Tx, registrationId: string): Promise<string> => {
+      const [row] = await tx
+        .select({ status: competitionRegistrations.status })
+        .from(competitionRegistrations)
+        .where(eq(competitionRegistrations.id, registrationId));
+      return row!.status;
+    };
+
+    it("lets an individual cancel one minute before the close and refuses one minute after it", async () => {
+      await inRollback(async (tx) => {
+        const { competitionId, closeAt } = await seedFreeCompetition(tx);
+        const registeredAt = new Date(closeAt.getTime() - DAY_MS);
+        const early = await seedCandidate(tx, "early");
+        const late = await seedCandidate(tx, "late");
+        const earlyRegistration = await createIndividualRegistration(
+          early,
+          competitionId,
+          tx as never,
+          registeredAt,
+        );
+        const lateRegistration = await createIndividualRegistration(
+          late,
+          competitionId,
+          tx as never,
+          registeredAt,
+        );
+
+        const cancelled = await cancelRegistration(
+          early,
+          competitionId,
+          earlyRegistration.id,
+          "berubah rencana",
+          tx as never,
+          new Date(closeAt.getTime() - MINUTE_MS),
+        );
+        const refusalCode = await refusalCodeOf(
+          cancelRegistration(
+            late,
+            competitionId,
+            lateRegistration.id,
+            "berubah rencana",
+            tx as never,
+            new Date(closeAt.getTime() + MINUTE_MS),
+          ),
+        );
+
+        expect({
+          cancelledStatus: cancelled.status,
+          refusalCode,
+          lateStatus: await registrationStatusOf(tx, lateRegistration.id),
+        }).toEqual({
+          cancelledStatus: "cancelled",
+          refusalCode: "cancellation_window_closed",
+          lateStatus: "confirmed",
+        });
+      });
+    });
+
+    it("lets a team captain cancel one minute before the close and refuses one minute after it", async () => {
+      await inRollback(async (tx) => {
+        const { competitionId, closeAt } = await seedFreeCompetition(tx);
+        const registeredAt = new Date(closeAt.getTime() - DAY_MS);
+        const early = await seedSubmittedTeam(tx, competitionId, "early", registeredAt);
+        const late = await seedSubmittedTeam(tx, competitionId, "late", registeredAt);
+
+        await cancelTeamRegistration(
+          early.captainUserId,
+          competitionId,
+          early.teamId,
+          "berubah rencana",
+          tx as never,
+          new Date(closeAt.getTime() - MINUTE_MS),
+        );
+        const refusalCode = await refusalCodeOf(
+          cancelTeamRegistration(
+            late.captainUserId,
+            competitionId,
+            late.teamId,
+            "berubah rencana",
+            tx as never,
+            new Date(closeAt.getTime() + MINUTE_MS),
+          ),
+        );
+
+        expect({
+          earlyStatuses: (await teamRowsOf(tx, early.teamId)).map((row) => row.status),
+          refusalCode,
+          lateStatuses: (await teamRowsOf(tx, late.teamId)).map((row) => row.status),
+        }).toEqual({
+          earlyStatuses: ["cancelled", "cancelled"],
+          refusalCode: "cancellation_window_closed",
+          lateStatuses: ["confirmed", "confirmed"],
+        });
+      });
+    });
+  },
+);
