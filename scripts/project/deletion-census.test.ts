@@ -117,6 +117,7 @@ describe("the derived Postgres population", () => {
     expect(
       detachingForeignKeys().map((key) => `${key.sourceTable}.${key.sourceColumns.join("+")}`),
     ).toEqual([
+      "competition_document_request_files.uploaded_by_user_id",
       "competition_document_requests.requested_by_user_id",
       "competition_document_requests.reviewed_by_user_id",
       "competition_participant_removals.team_id",
@@ -217,6 +218,7 @@ describe("the rulings cover the derived population", () => {
     ).map((ruling) => `${ruling.store}: ${ruling.survival}`);
 
     expect(survivorsInsideTheClosure).toEqual([
+      "competition_document_request_files: detached",
       "competition_document_requests: detached",
       "institution_memberships: detached",
       "recruiter_verification_submissions: detached",
@@ -247,6 +249,7 @@ describe("the rulings cover the derived population", () => {
     expect(
       survivingPersonalColumns().map((entry) => `${entry.table}: ${entry.columns.join(", ")}`),
     ).toEqual([
+      "competition_document_request_files: original_file_name, r2_key",
       "competition_document_requests: instructions, review_note, title",
       "competition_participant_removals: removed_user_name",
       "competition_prizes: description, rank_label, title",

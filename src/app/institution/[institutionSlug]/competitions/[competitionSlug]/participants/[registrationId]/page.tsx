@@ -138,6 +138,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
             originalFileName: file.originalFileName,
             fileSizeBytes: file.fileSizeBytes,
             createdAt: file.createdAt.toISOString(),
+            uploaderName: file.uploaderName,
           })),
         }))}
       />

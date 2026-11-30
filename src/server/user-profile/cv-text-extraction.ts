@@ -8,6 +8,7 @@ import { detectFileFamily } from "@/server/storage/file-signature";
 import { logger } from "@/lib/logger";
 
 const MAX_PDF_PAGES = 10;
+const PDF_READ_TIMEOUT_MS = 30_000;
 const MAX_DOCUMENT_XML_BYTES = 5 * 1024 * 1024;
 const MAX_TEXT_CHARACTERS = 100_000;
 const MIN_NON_SPACE_CHARACTERS = 40;
@@ -16,25 +17,70 @@ const NO_TEXT = "";
 
 type PdfTextItem = { str?: string; hasEOL?: boolean };
 
-const extractPdfText = async (bytes: Uint8Array): Promise<string> => {
-  // pdf.js takes ownership of the buffer it is given, so it gets a copy.
-  const pdf = await getDocumentProxy(new Uint8Array(bytes));
+type PdfDocument = Awaited<ReturnType<typeof getDocumentProxy>>;
+
+// A read that outlives its limit and the abandoned read that later finishes both end by destroying
+// the document, so the destroy is made once per document.
+const destroyedPdfDocuments = new WeakSet<PdfDocument>();
+
+const destroyPdfDocumentOnce = async (pdf: PdfDocument): Promise<void> => {
+  if (destroyedPdfDocuments.has(pdf)) return;
+  destroyedPdfDocuments.add(pdf);
+  await pdf.loadingTask.destroy();
+};
+
+const readPdfPages = async (pdf: PdfDocument, deadline: number): Promise<string> => {
+  const pageCount = Math.min(pdf.numPages, MAX_PDF_PAGES);
+  const pageTexts: string[] = [];
+  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
+    if (Date.now() >= deadline) break;
+    const page = await pdf.getPage(pageNumber);
+    const content = await page.getTextContent();
+    const items = content.items as PdfTextItem[];
+    const pageText = items
+      .filter((item) => typeof item.str === "string")
+      .map((item) => `${item.str}${item.hasEOL ? "\n" : ""}`)
+      .join("");
+    pageTexts.push(pageText);
+  }
+  return pageTexts.join("\n");
+};
+
+const readOpenedPdfText = async (
+  opening: Promise<PdfDocument>,
+  deadline: number,
+): Promise<string> => {
+  const pdf = await opening;
   try {
-    const pageCount = Math.min(pdf.numPages, MAX_PDF_PAGES);
-    const pageTexts: string[] = [];
-    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
-      const page = await pdf.getPage(pageNumber);
-      const content = await page.getTextContent();
-      const items = content.items as PdfTextItem[];
-      const pageText = items
-        .filter((item) => typeof item.str === "string")
-        .map((item) => `${item.str}${item.hasEOL ? "\n" : ""}`)
-        .join("");
-      pageTexts.push(pageText);
-    }
-    return pageTexts.join("\n");
+    return await readPdfPages(pdf, deadline);
   } finally {
-    await pdf.loadingTask.destroy();
+    await destroyPdfDocumentOnce(pdf);
+  }
+};
+
+// Gives up after PDF_READ_TIMEOUT_MS with no text, so a slow server or a file pdf.js cannot finish
+// leaves the candidate with the manual-fill message instead of a request that never answers.
+const extractPdfText = async (bytes: Uint8Array): Promise<string> => {
+  const deadline = Date.now() + PDF_READ_TIMEOUT_MS;
+  // pdf.js takes ownership of the buffer it is given, so it gets a copy.
+  const opening = getDocumentProxy(new Uint8Array(bytes));
+  const reading = readOpenedPdfText(opening, deadline);
+  // A read that lost the race keeps running. Consume its eventual rejection without awaiting it.
+  void reading.catch(() => {});
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), PDF_READ_TIMEOUT_MS);
+  });
+  try {
+    const text = await Promise.race([reading, timeout]);
+    if (text !== null) return text;
+
+    logger.warn("profile.cv.text-extraction.timed_out", {});
+    void opening.then(destroyPdfDocumentOnce, () => {});
+    return NO_TEXT;
+  } finally {
+    clearTimeout(timer);
   }
 };
 

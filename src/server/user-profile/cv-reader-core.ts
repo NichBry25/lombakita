@@ -20,7 +20,7 @@ import {
 
 export type CvExperienceItem = {
   title: string;
-  organizationName: string;
+  organizationName: string | null;
   location: null;
   startDate: string | null;
   endDate: string | null;
@@ -41,7 +41,7 @@ export type CvSkillItem = { name: string };
 
 export type CvCertificationItem = {
   name: string;
-  issuer: string;
+  issuer: string | null;
   issueDate: string | null;
   expiryDate: null;
   credentialId: null;
@@ -491,7 +491,7 @@ const readExperience = (entryLines: string[]): CvExperienceItem | null => {
 
   return {
     title: cleanText(title, MAX_SHORT_TEXT),
-    organizationName: cleanText(organization, MAX_ORG_TEXT),
+    organizationName: cleanOptionalText(organization, MAX_ORG_TEXT),
     location: null,
     startDate: range ? toIsoDate(range.start) : null,
     endDate: range?.end ? toIsoDate(range.end) : null,
@@ -546,11 +546,12 @@ const readCertification = (entryLines: string[]): CvCertificationItem | null => 
   if (firstLine === undefined) return null;
 
   const split = splitAtFirstSeparator(firstLine, CERTIFICATION_SEPARATORS);
-  if (split === null) return null;
+  const name = cleanText(split ? split.before : firstLine, MAX_SHORT_TEXT);
+  if (name === "") return null;
 
   return {
-    name: cleanText(split.before, MAX_SHORT_TEXT),
-    issuer: cleanText(split.after, MAX_SHORT_TEXT),
+    name,
+    issuer: split ? cleanOptionalText(split.after, MAX_SHORT_TEXT) : null,
     issueDate: point ? toIsoDate(point) : null,
     expiryDate: null,
     credentialId: null,

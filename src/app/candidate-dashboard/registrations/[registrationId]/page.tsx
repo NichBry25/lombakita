@@ -114,6 +114,7 @@ export default async function SubmissionPage({
           instructions: request.instructions,
           dueAt: request.dueAt.toISOString(),
           status: request.status,
+          scope: request.scope,
           displayStatus: request.display.status,
           isOverdue: request.display.isOverdue,
           isLate: request.display.isLate,

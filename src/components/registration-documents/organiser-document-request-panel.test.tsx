@@ -162,6 +162,43 @@ describe("the extend-deadline pop-up of a document request", () => {
   });
 });
 
+describe("the file rows of a document request", () => {
+  const renderWithFile = (uploaderName: string | null) =>
+    render(
+      <UIPrimitivesProvider>
+        <OrganiserDocumentRequestPanel
+          institutionSlug="inst-1"
+          competitionId="comp-1"
+          registrationId="reg-1"
+          requests={[
+            {
+              ...REQUEST,
+              files: [
+                {
+                  id: "file-1",
+                  originalFileName: "surat.pdf",
+                  fileSizeBytes: 2048,
+                  createdAt: "2026-11-20T03:00:00.000Z",
+                  uploaderName,
+                },
+              ],
+            },
+          ]}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+  it("a file shows who uploaded it", () => {
+    renderWithFile("Citra Dewi");
+    expect(screen.getByText(/Diunggah oleh Citra Dewi/)).toBeTruthy();
+  });
+
+  it("a file with no recorded uploader shows no uploader text", () => {
+    renderWithFile(null);
+    expect(screen.queryByText(/Diunggah oleh/)).toBeNull();
+  });
+});
+
 describe("the create form of a team member's page", () => {
   const CREATE_URL =
     "/api/v1/institutions/inst-1/competitions/comp-1/registrations/reg-1/document-requests";

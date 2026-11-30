@@ -91,8 +91,7 @@ export default function PrivacyPage() {
           <p>
             CV yang Anda unggah tampil di profil publik Anda, kecuali Anda menyembunyikannya. Saat
             Anda mengunggah CV, program di server Lombakita membaca teksnya untuk mengisi profil
-            Anda. Isinya tidak dikirim ke pihak lain dan tidak dibaca oleh model AI. Tidak ada yang
-            tersimpan di profil sebelum Anda menekan Simpan.
+            Anda.
           </p>
         </section>
 
@@ -198,7 +197,9 @@ export default function PrivacyPage() {
           </ul>
           <p>
             Pada pendaftaran tim, nama anggota yang mengirim bukti transfer ditampilkan kepada
-            anggota tim lainnya dan kepada penyelenggara.
+            anggota tim lainnya dan kepada penyelenggara. Berkas dokumen tim dapat dilihat, diganti,
+            dan dihapus oleh setiap anggota tim. Nama anggota yang mengunggah dokumen ditampilkan
+            kepada penyelenggara.
           </p>
         </section>
 

@@ -28,6 +28,7 @@ const requestFixture = (overrides: Partial<CandidateDocumentRequest> = {}) => ({
   instructions: null,
   dueAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
   status: "requested" as const,
+  scope: "each_member" as const,
   displayStatus: "requested" as const,
   isOverdue: false,
   isLate: false,
@@ -54,6 +55,21 @@ const renderPanel = (uploadsPaused: boolean, overrides: Partial<CandidateDocumen
       />
     </UIPrimitivesProvider>,
   );
+
+const TEAM_REQUEST_SENTENCE =
+  "Dokumen untuk seluruh tim. Setiap anggota tim dapat mengunggah, mengganti, atau menghapus berkasnya.";
+
+describe("the document panel scope line", () => {
+  it("a team request says the whole team can act on it", () => {
+    renderPanel(false, { scope: "once_per_team" });
+    expect(screen.getByText(TEAM_REQUEST_SENTENCE)).toBeTruthy();
+  });
+
+  it("an each-member request does not say it", () => {
+    renderPanel(false, { scope: "each_member" });
+    expect(screen.queryByText(TEAM_REQUEST_SENTENCE)).toBeNull();
+  });
+});
 
 describe("the document panel while the competition is under staff review", () => {
   it("pauses uploads and file removal while the competition is under review", () => {

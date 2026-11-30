@@ -41,6 +41,7 @@ export type OrganiserDocumentRequest = {
     originalFileName: string;
     fileSizeBytes: number;
     createdAt: string;
+    uploaderName: string | null;
   }>;
 };
 
@@ -328,7 +329,12 @@ export function OrganiserDocumentRequestPanel({
                       <li className="record-row" key={file.id}>
                         <div className="record-row-main">
                           <p className="record-row-title">{file.originalFileName}</p>
-                          <span className="record-meta">{formatFileSize(file.fileSizeBytes)}</span>
+                          <span className="record-meta">
+                            {formatFileSize(file.fileSizeBytes)}
+                            {file.uploaderName !== null
+                              ? ` · Diunggah oleh ${file.uploaderName}`
+                              : null}
+                          </span>
                         </div>
                         <div className="record-actions">
                           <Button

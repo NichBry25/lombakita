@@ -455,6 +455,13 @@ const graphProbes: Probe[] = [
       values (${id}, ${request}, 'document-requests/oracle.pdf', 'oracle.pdf', 1024, 'application/pdf')`;
     return { table: "competition_document_request_files", identity: { id } };
   }),
+  probe(["competition_document_request_files.uploaded_by_user_id"], async (sql, fx) => {
+    const request = await insertDocumentRequest(sql, fx, fx.bystanderRegistration, null, null);
+    const id = randomUUID();
+    await sql`insert into competition_document_request_files (id, request_id, r2_key, original_file_name, file_size_bytes, content_type, uploaded_by_user_id)
+      values (${id}, ${request}, 'document-requests/oracle.pdf', 'oracle.pdf', 1024, 'application/pdf', ${fx.subject})`;
+    return { table: "competition_document_request_files", identity: { id } };
+  }),
   probe(["competition_results.registration_id"], async (sql, fx) => {
     const id = randomUUID();
     await sql`insert into competition_results (id, registration_id, competition_id, result_status)

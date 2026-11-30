@@ -26,6 +26,7 @@ export type CandidateDocumentRequest = {
   instructions: string | null;
   dueAt: string;
   status: "requested" | "submitted" | "accepted" | "rejected" | "cancelled";
+  scope: "each_member" | "once_per_team";
   displayStatus: RegistrationDocumentDisplayStatus;
   isOverdue: boolean;
   isLate: boolean;
@@ -315,6 +316,13 @@ function DocumentRequestCard({
           {DOCUMENT_REQUEST_STATUS_LABELS[request.displayStatus]}
         </span>
       </div>
+
+      {request.scope === "once_per_team" ? (
+        <p className="muted-copy">
+          Dokumen untuk seluruh tim. Setiap anggota tim dapat mengunggah, mengganti, atau menghapus
+          berkasnya.
+        </p>
+      ) : null}
 
       <span className="record-meta">
         Batas waktu{" "}

@@ -646,7 +646,12 @@ describe("finalizeRequestDocumentUpload", () => {
       eventStartAt: null,
     },
   ];
-  const lockedOpenRequest = [{ status: "requested" }];
+  const activeAccount = [{ status: "active" }];
+  const lockedOpenRequest = [
+    { status: "requested", registrationId: "reg_a", scope: "each_member" },
+  ];
+  const liveAnchor = [{ status: "confirmed", teamId: null }];
+  const liveCallerRegistration = [{ id: "reg_a", status: "confirmed", teamId: null }];
 
   it("refuses a key that is not scoped to the caller's own request", async () => {
     const { db } = createDbMock({ selects: [openRequest] });
@@ -681,7 +686,13 @@ describe("finalizeRequestDocumentUpload", () => {
 
   it("stores the detected content type rather than the client's claim", async () => {
     const { db, insertedValues } = createDbMock({
-      selects: [openRequest, lockedOpenRequest, []],
+      selects: [
+        [{ ...openRequest[0], callerRegistrationId: "reg_a", scope: "each_member" }],
+        activeAccount,
+        lockedOpenRequest,
+        liveAnchor,
+        liveCallerRegistration,
+      ],
       insertReturns: [[{ id: "file_1" }]],
       updates: [[]],
     });

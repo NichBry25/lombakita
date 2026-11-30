@@ -223,8 +223,8 @@ export default function TermsPage() {
           <p>
             Penyelenggara dapat menetapkan daftar dokumen yang diminta saat Anda mendaftar. Pada
             pendaftaran tim, sebuah dokumen dapat diminta dari setiap anggota atau satu kali untuk
-            seluruh tim, dan dokumen tim diunggah oleh kapten. Unggahan dokumen ditutup saat acara
-            dimulai.
+            seluruh tim. Setiap anggota tim dapat mengunggah, mengganti, atau menghapus dokumen tim.
+            Unggahan dokumen ditutup saat acara dimulai.
           </p>
           <p>
             Status pemeriksaan dokumen tidak membuka atau menutup akses Anda ke bagian mana pun di
