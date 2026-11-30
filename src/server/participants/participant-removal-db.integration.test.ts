@@ -944,6 +944,12 @@ describe.skipIf(skipWithoutDatabase)("removal is tenant-scoped", () => {
           ...(await auditActionsOf(tx, other.institutionId)),
         ],
       };
+      expect(afterRemoveRefusal).toEqual({
+        removeRefusal: { code: "participant_removal_not_found", status: 404 },
+        status: "confirmed",
+        removals: 0,
+        audit: [],
+      });
 
       await removeParticipant(removeRequest(world, person.registrationId), tx as never);
       const undoRefusal = await refusalOf(
@@ -956,12 +962,6 @@ describe.skipIf(skipWithoutDatabase)("removal is tenant-scoped", () => {
         ),
       );
 
-      expect(afterRemoveRefusal).toEqual({
-        removeRefusal: { code: "participant_removal_not_found", status: 404 },
-        status: "confirmed",
-        removals: 0,
-        audit: [],
-      });
       const [removal] = await removalRowsOf(tx, world.competitionId);
       expect({
         undoRefusal,
