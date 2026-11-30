@@ -43,7 +43,7 @@ export default async function SubmissionPage({
     <main className="page-shell app-page submission-page">
       <PageHeader
         title={`Submission ${view.competitionTitle}`}
-        description="Siapkan metadata berkas, simpan versi kerja, lalu finalisasi ketika seluruh detail sudah benar."
+        description="Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai."
         backHref="/candidate-dashboard"
         backName="Dasbor kandidat"
       />

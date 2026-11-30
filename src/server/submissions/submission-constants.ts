@@ -19,9 +19,9 @@ export const SUBMISSIONS_MAX_FILE_SIZE_BYTES = SUBMISSION_MAX_BYTES;
 // Layout: `submissions/{competitionId}/{registrationId}/{uuid}`.
 //
 // THE COMPETITION SEGMENT IS LOAD-BEARING and must not be dropped. Every bulk operation over
-// submissions is per-competition — any export or audit — and the segment is what makes each of those a single prefix listing rather
-// than a walk of whatever the database still remembers. Without it, an object the database has
-// forgotten can never be found again. Same reasoning as the registration-documents layout.
+// submissions is per-competition, such as an export or an audit, and the segment is what makes
+// each of those a single prefix listing rather than a walk of whatever the database still
+// remembers. Without it, an object the database has forgotten can never be found again. Same reasoning as the registration-documents layout.
 export const SUBMISSIONS_KEY_PREFIX = "submissions";
 
 // Every object belonging to one registration's submissions. Also the prefix the record path
