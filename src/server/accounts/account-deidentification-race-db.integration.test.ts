@@ -197,6 +197,46 @@ const sweep = async (connection: Connection): Promise<void> => {
   // `postgres.Sql`, and the transaction handle that `begin` hands the callback is not callable
   // under that type. This is the shape the existing race suite uses.
   await connection.sql.begin(async (tx) => {
+    // The competitions a test planted under a marked institution, and the teams, registrations and
+    // document requests hanging off them, which must go before the users they name.
+    const competitionSlugPattern = [`${MARKER}-comp-%`];
+    await tx.unsafe(
+      `delete from competition_document_request_files
+       where request_id in (
+         select request.id from competition_document_requests request
+         join competition_registrations registration on registration.id = request.registration_id
+         join competitions competition on competition.id = registration.competition_id
+         where competition.slug like $1)`,
+      competitionSlugPattern,
+    );
+    await tx.unsafe(
+      `delete from competition_document_requests
+       where registration_id in (
+         select registration.id from competition_registrations registration
+         join competitions competition on competition.id = registration.competition_id
+         where competition.slug like $1)`,
+      competitionSlugPattern,
+    );
+    await tx.unsafe(
+      `delete from competition_registrations
+       where competition_id in (select id from competitions where slug like $1)`,
+      competitionSlugPattern,
+    );
+    await tx.unsafe(
+      `delete from team_memberships
+       where team_id in (
+         select team.id from teams team
+         join competitions competition on competition.id = team.competition_id
+         where competition.slug like $1)`,
+      competitionSlugPattern,
+    );
+    await tx.unsafe(
+      `delete from teams
+       where competition_id in (select id from competitions where slug like $1)`,
+      competitionSlugPattern,
+    );
+    await tx.unsafe(`delete from competitions where slug like $1`, competitionSlugPattern);
+
     await tx.unsafe(
       `delete from platform_ops_audit_logs
        where target_user_id in (
@@ -1260,4 +1300,203 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
       expect(membership?.membership_role).toBe("institution_staff");
     }
   }, 120_000);
+
+  /**
+   * THE COMMIT PARKS ON A TEAM REQUEST'S ROW, and a file that lands while it waits is the captain's,
+   * so it must still be there afterwards. The de-identification of the member reads the requests it
+   * writes, then locks them; the file the barrier adds while holding that lock is not the member's,
+   * and the delete that follows reaches only what the member uploaded.
+   *
+   * This test commits, so it removes everything it planted in a `finally` and asserts what survived.
+   */
+  const survivorsOfTeamRace = async (
+    userIds: readonly string[],
+    competitionId: string,
+  ): Promise<number> => {
+    const rows = await control.sql<{ n: number }[]>`
+      select (
+        (select count(*) from competitions where id = ${competitionId})
+        + (select count(*) from users where id in ${control.sql([...userIds])})
+        + (select count(*) from competition_registrations where competition_id = ${competitionId})
+        + (select count(*) from competition_document_request_files
+             where r2_key like ${`registration-documents/${competitionId}/%`})
+      )::int as n`;
+
+    return rows[0]!.n;
+  };
+
+  it("parks the commit on a team request and keeps a teammate's file that lands during it", async () => {
+    const suffix = newRaceSuffix();
+    const operator = await plantRaceOperator(suffix);
+    const captain = randomUUID();
+    const member = randomUUID();
+    const memberUsername = `${MARKER}_tmmem_${suffix}`;
+    const workspace = await plantRaceWorkspace("tm", suffix);
+    const competition = randomUUID();
+    const team = randomUUID();
+    const captainRegistration = randomUUID();
+    const memberRegistration = randomUUID();
+    const request = randomUUID();
+    const memberFileId = randomUUID();
+    const memberKey = `registration-documents/${competition}/${memberRegistration}/${request}/anggota.pdf`;
+    const captainKey = `registration-documents/${competition}/${captainRegistration}/${request}/kapten.pdf`;
+
+    let survivors = -1;
+
+    try {
+      await control.db.insert(schema.users).values([
+        {
+          id: captain,
+          email: `${MARKER}-tmcap-${suffix}@example.test`,
+          username: `${MARKER}_tmcap_${suffix}`,
+          name: "Race Captain",
+          candidateVerifiedAt: new Date(),
+        },
+        {
+          id: member,
+          email: `${MARKER}-tmmem-${suffix}@example.test`,
+          username: memberUsername,
+          name: "Race Member",
+          candidateVerifiedAt: new Date(),
+        },
+      ]);
+      await plantRaceMembership(workspace.id, operator, "institution_owner");
+      await plantRaceMembership(workspace.id, member, "institution_member");
+
+      await control.db.insert(schema.competitions).values({
+        id: competition,
+        institutionId: workspace.id,
+        slug: `${MARKER}-comp-${suffix}`,
+        title: `Tim ${suffix}`,
+        status: "draft",
+        createdByUserId: operator,
+      });
+      await control.db.insert(schema.teams).values({
+        id: team,
+        competitionId: competition,
+        name: `Regu ${suffix}`,
+        captainId: captain,
+        status: "submitted",
+      });
+      await control.db.insert(schema.teamMemberships).values([
+        { id: randomUUID(), teamId: team, userId: captain, role: "captain", status: "active" },
+        { id: randomUUID(), teamId: team, userId: member, role: "member", status: "active" },
+      ]);
+      await control.db.insert(schema.competitionRegistrations).values([
+        {
+          id: captainRegistration,
+          competitionId: competition,
+          studentId: captain,
+          teamId: team,
+          registrationType: "team",
+          status: "confirmed",
+        },
+        {
+          id: memberRegistration,
+          competitionId: competition,
+          studentId: member,
+          teamId: team,
+          registrationType: "team",
+          status: "confirmed",
+        },
+      ]);
+      await control.db.insert(schema.competitionDocumentRequests).values({
+        id: request,
+        registrationId: captainRegistration,
+        title: "Surat tim",
+        dueAt: new Date(Date.now() + 7 * 86_400_000),
+        status: "submitted",
+        submittedAt: new Date(),
+        scope: "once_per_team",
+      });
+      await control.db.insert(schema.competitionDocumentRequestFiles).values({
+        id: memberFileId,
+        requestId: request,
+        r2Key: memberKey,
+        originalFileName: "anggota.pdf",
+        fileSizeBytes: 512,
+        contentType: "application/pdf",
+        uploadedByUserId: member,
+      });
+
+      r2.objects = [memberKey];
+      r2.deleted = [];
+
+      let releaseGate = (): void => {};
+      r2.storageGate = new Promise<void>((resolve) => {
+        releaseGate = resolve;
+      });
+      let reachedStorage = (): void => {};
+      const inStorage = new Promise<void>((resolve) => {
+        reachedStorage = resolve;
+      });
+      r2.onStorage = reachedStorage;
+
+      const barrierPid = await backendPidOf(barrier);
+      const heldPid = await backendPidOf(racerOne);
+      const held = deidentifyAccount(
+        operator,
+        member,
+        { confirmUsername: memberUsername, reason: "permintaan pemilik" },
+        racerOne.db,
+      );
+      held.catch(() => {});
+
+      // The run is stopped between its rehearsal and its commit: the rehearsal is closed, so the
+      // barrier can take the request row before the commit asks for it.
+      await inStorage;
+
+      await barrier.sql.begin(async (tx) => {
+        await tx.unsafe(`select id from competition_document_requests where id = $1 for update`, [
+          request,
+        ]);
+
+        releaseGate();
+
+        const [chain] = await chainsOnceParked([heldPid], barrierPid);
+        expect(
+          chain,
+          `the commit never parked on the team request's row: it is not locking the requests it writes`,
+        ).toContain(barrierPid);
+
+        const [parked] = await parkedStatementsOf([heldPid]);
+        expect(
+          parked?.query ?? "",
+          `the commit is parked on \`${parked?.query}\` rather than on the lock of the document requests`,
+        ).toMatch(/from "competition_document_requests"[\s\S]*for update/i);
+
+        await tx.unsafe(
+          `insert into competition_document_request_files
+             (id, request_id, r2_key, original_file_name, file_size_bytes, content_type, uploaded_by_user_id)
+           values ($1, $2, $3, 'kapten.pdf', 512, 'application/pdf', $4)`,
+          [randomUUID(), request, captainKey, captain],
+        );
+        await tx.unsafe(
+          `update competition_document_requests set status = 'submitted' where id = $1`,
+          [request],
+        );
+      });
+
+      const [outcome] = await Promise.allSettled([held]);
+      expect(outcome!.status).toBe("fulfilled");
+
+      const requestRows = await control.sql<{ status: string }[]>`
+        select status from competition_document_requests where id = ${request}`;
+      const fileRows = await control.sql<{ id: string; r2_key: string }[]>`
+        select id, r2_key from competition_document_request_files where request_id = ${request}`;
+
+      expect(requestRows.map((row) => row.status)).toEqual(["submitted"]);
+      expect(fileRows.map((row) => row.r2_key)).toEqual([captainKey]);
+      expect(fileRows.some((row) => row.id === memberFileId)).toBe(false);
+      expect(r2.deleted).toEqual([memberKey]);
+    } finally {
+      r2.onStorage = null;
+      r2.storageGate = null;
+      await sweep(control);
+      await control.sql`delete from users where id in ${control.sql([captain, member])}`;
+      survivors = await survivorsOfTeamRace([captain, member], competition);
+    }
+
+    expect(survivors, "rows of the team race outlived its teardown").toBe(0);
+  }, 60_000);
 });

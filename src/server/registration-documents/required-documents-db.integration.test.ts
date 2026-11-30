@@ -12,6 +12,7 @@ import {
   competitionRegistrations,
   competitionRequiredDocuments,
   competitions,
+  institutionAuditLogs,
   institutionMemberships,
   institutions,
   teamInvitations,
@@ -30,10 +31,14 @@ import {
   CompetitionRequiredDocumentsError,
   type RequiredDocumentInput,
 } from "@/server/competitions/competition-required-documents-core";
-import { setCompetitionRequiredDocumentsForEditor } from "@/server/competitions/competition-required-documents-service";
+import {
+  getCompetitionRequiredDocumentsForEditor,
+  setCompetitionRequiredDocumentsForEditor,
+} from "@/server/competitions/competition-required-documents-service";
 import { updateCompetitionDraft } from "@/server/competitions/competition-service";
 import {
   createDocumentRequest,
+  createDocumentRequestsForRegistrations,
   deleteRequestDocumentFile,
   extendDocumentRequestDeadline,
   finalizeRequestDocumentUpload,
@@ -1553,3 +1558,301 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
     });
   });
 });
+
+const SURAT_IZIN = "Surat izin";
+const PAUSE_MESSAGE =
+  "Dokumen baru tidak dapat diminta sejak pendaftaran ditutup sampai acara dimulai.";
+const ADD_PAUSE_MESSAGE =
+  "Dokumen baru tidak dapat ditambahkan sejak pendaftaran ditutup sampai acara dimulai.";
+
+const registrationCloseOf = async (tx: Tx, competitionId: string): Promise<Date> => {
+  const [row] = await tx
+    .select({ registrationEndAt: competitions.registrationEndAt })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  if (!row?.registrationEndAt) throw new Error("the seeded competition has no registration close");
+  return row.registrationEndAt;
+};
+
+const errorOf = async <ErrorType extends Error>(
+  work: Promise<unknown>,
+  errorClass: new (...args: never[]) => ErrorType,
+): Promise<ErrorType> => {
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof errorClass) return error;
+    throw error;
+  }
+  throw new Error("expected the work to be refused");
+};
+
+const requestsTitled = (tx: Tx, registrationIds: string[], title: string) =>
+  tx
+    .select({ id: competitionDocumentRequests.id })
+    .from(competitionDocumentRequests)
+    .where(
+      and(
+        inArray(competitionDocumentRequests.registrationId, registrationIds),
+        eq(competitionDocumentRequests.title, title),
+      ),
+    );
+
+const createdAuditRowsOf = (tx: Tx, institutionId: string) =>
+  tx
+    .select({ id: institutionAuditLogs.id })
+    .from(institutionAuditLogs)
+    .where(
+      and(
+        eq(institutionAuditLogs.institutionId, institutionId),
+        eq(institutionAuditLogs.action, "document_request.created"),
+      ),
+    );
+
+describe.skipIf(skipWithoutDatabase)(
+  "asking for a new document between the registration close and the event start",
+  () => {
+    it("a one-person ask between the close and the start is refused", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const { registrationId } = await registerIndividual(tx, world, "solo");
+        const close = await registrationCloseOf(tx, world.competitionId);
+
+        const refusal = await errorOf(
+          createDocumentRequest(
+            world.institutionId,
+            world.competitionId,
+            world.hostId,
+            registrationId,
+            adHocInput(SURAT_IZIN, new Date(world.eventStartAt.getTime() - 60 * MINUTE_MS)),
+            asDb(tx),
+            new Date(close.getTime() + MINUTE_MS),
+          ),
+          RegistrationDocumentError,
+        );
+
+        expect(refusal.code).toBe("document_request_closed_until_start");
+        expect(refusal.httpStatus).toBe(409);
+        expect(refusal.message).toBe(PAUSE_MESSAGE);
+        expect(await requestsTitled(tx, [registrationId], SURAT_IZIN)).toHaveLength(0);
+        expect(await createdAuditRowsOf(tx, world.institutionId)).toHaveLength(0);
+      });
+    });
+
+    it("a batch ask on a team between the close and the start is refused", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const team = await seedRegisteredTeam(tx, world, 3);
+        const close = await registrationCloseOf(tx, world.competitionId);
+        const memberRows = [...team.rowByUserId.values()];
+
+        const refusal = await errorOf(
+          createDocumentRequestsForRegistrations(
+            world.institutionId,
+            world.competitionId,
+            world.hostId,
+            [rowOf(team, team.captainId)],
+            {
+              ...adHocInput(SURAT_IZIN, new Date(world.eventStartAt.getTime() - 60 * MINUTE_MS)),
+              teamScope: "each_member",
+            },
+            asDb(tx),
+            new Date(close.getTime() + MINUTE_MS),
+          ),
+          RegistrationDocumentError,
+        );
+
+        expect(refusal.code).toBe("document_request_closed_until_start");
+        expect(refusal.httpStatus).toBe(409);
+        expect(refusal.message).toBe(PAUSE_MESSAGE);
+        expect(await requestsTitled(tx, memberRows, SURAT_IZIN)).toHaveLength(0);
+      });
+    });
+
+    it("asking is open until the close and again from the start", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const { registrationId } = await registerIndividual(tx, world, "solo");
+        const close = await registrationCloseOf(tx, world.competitionId);
+        const beforeStart = new Date(world.eventStartAt.getTime() - 60 * MINUTE_MS);
+        const ask = (title: string, now: Date, dueAt: Date) =>
+          createDocumentRequest(
+            world.institutionId,
+            world.competitionId,
+            world.hostId,
+            registrationId,
+            adHocInput(title, dueAt),
+            asDb(tx),
+            now,
+          );
+
+        const beforeClose = await ask("A", new Date(close.getTime() - 1), beforeStart);
+        const atClose = await refusalOf(ask("B", close, beforeStart));
+        const justBeforeStart = await refusalOf(
+          ask("C", new Date(world.eventStartAt.getTime() - 1), beforeStart),
+        );
+        const atStart = await ask(
+          "D",
+          world.eventStartAt,
+          new Date(world.eventStartAt.getTime() + DAY_MS),
+        );
+
+        expect(beforeClose.requestId).toEqual(expect.any(String));
+        expect(atClose).toEqual({ code: "document_request_closed_until_start", status: 409 });
+        expect(justBeforeStart).toEqual({
+          code: "document_request_closed_until_start",
+          status: 409,
+        });
+        expect(atStart.requestId).toEqual(expect.any(String));
+      });
+    });
+
+    // Hand-built: the start date is cleared by a direct update after the registration.
+    it("a competition with no start date is never paused", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const { registrationId } = await registerIndividual(tx, world, "solo");
+        const close = await registrationCloseOf(tx, world.competitionId);
+        await tx
+          .update(competitions)
+          .set({ eventStartAt: null })
+          .where(eq(competitions.id, world.competitionId));
+
+        const asked = await createDocumentRequest(
+          world.institutionId,
+          world.competitionId,
+          world.hostId,
+          registrationId,
+          adHocInput(SURAT_IZIN, new Date(close.getTime() + 10 * DAY_MS)),
+          asDb(tx),
+          new Date(close.getTime() + MINUTE_MS),
+        );
+
+        expect(asked.requestId).toEqual(expect.any(String));
+      });
+    });
+
+    it("adding a list document between the close and the start is refused", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const close = await registrationCloseOf(tx, world.competitionId);
+        await putList(tx, world, [eachMember(KARTU)], new Date(close.getTime() - DAY_MS));
+        const { registrationId } = await registerIndividual(tx, world, "solo");
+        const [stored] = await storedList(tx, world.competitionId);
+
+        const refusal = await errorOf(
+          putList(
+            tx,
+            world,
+            [
+              { id: stored!.id, title: KARTU, note: null, scope: "each_member" },
+              eachMember(SURAT_IZIN),
+            ],
+            new Date(close.getTime() + MINUTE_MS),
+          ),
+          CompetitionRequiredDocumentsError,
+        );
+
+        expect(refusal.code).toBe("competition_document_add_closed_until_start");
+        expect(refusal.httpStatus).toBe(409);
+        expect(refusal.message).toBe(ADD_PAUSE_MESSAGE);
+        const rows = await storedList(tx, world.competitionId);
+        expect(rows.filter((row) => row.title === SURAT_IZIN)).toHaveLength(0);
+        expect(await requestsTitled(tx, [registrationId], SURAT_IZIN)).toHaveLength(0);
+      });
+    });
+
+    it("editing or removing an unlocked list document in the window is allowed", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const close = await registrationCloseOf(tx, world.competitionId);
+        await putList(tx, world, [eachMember(KARTU)], new Date(close.getTime() - DAY_MS));
+        const [stored] = await storedList(tx, world.competitionId);
+        const inTheWindow = new Date(close.getTime() + MINUTE_MS);
+
+        await putList(
+          tx,
+          world,
+          [{ id: stored!.id, title: "Kartu pelajar baru", note: null, scope: "each_member" }],
+          inTheWindow,
+        );
+        const renamed = await storedList(tx, world.competitionId);
+        await putList(tx, world, [], inTheWindow);
+        const afterRemoval = await storedList(tx, world.competitionId);
+
+        expect(renamed.map((row) => row.title)).toEqual(["Kartu pelajar baru"]);
+        expect(afterRemoval).toHaveLength(0);
+      });
+    });
+
+    // Hand-built: the status is set to draft by a direct update.
+    it("a draft competition is never paused", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const close = await registrationCloseOf(tx, world.competitionId);
+        await tx
+          .update(competitions)
+          .set({ status: "draft" })
+          .where(eq(competitions.id, world.competitionId));
+
+        await putList(tx, world, [eachMember(SURAT_IZIN)], new Date(close.getTime() + MINUTE_MS));
+
+        const rows = await storedList(tx, world.competitionId);
+        expect(rows.map((row) => row.title)).toEqual([SURAT_IZIN]);
+      });
+    });
+
+    it("the editor view says adding is paused only in the window of a published competition", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const close = await registrationCloseOf(tx, world.competitionId);
+        const viewAt = (now: Date) =>
+          getCompetitionRequiredDocumentsForEditor(
+            world.hostId,
+            world.competitionId,
+            asDb(tx),
+            now,
+          );
+
+        const inTheWindow = await viewAt(new Date(close.getTime() + MINUTE_MS));
+        const beforeClose = await viewAt(new Date(close.getTime() - 1));
+        const atStart = await viewAt(world.eventStartAt);
+        await tx
+          .update(competitions)
+          .set({ status: "draft" })
+          .where(eq(competitions.id, world.competitionId));
+        const asDraft = await viewAt(new Date(close.getTime() + MINUTE_MS));
+
+        expect(inTheWindow.addingPausedUntilStart).toBe(true);
+        expect(beforeClose.addingPausedUntilStart).toBe(false);
+        expect(atStart.addingPausedUntilStart).toBe(false);
+        expect(atStart.listClosed).toBe(true);
+        expect(asDraft.addingPausedUntilStart).toBe(false);
+      });
+    });
+
+    it("a participant uploads a request asked before the close, in the window", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const { userId, registrationId } = await registerIndividual(tx, world, "solo");
+        const close = await registrationCloseOf(tx, world.competitionId);
+        const asked = await createDocumentRequest(
+          world.institutionId,
+          world.competitionId,
+          world.hostId,
+          registrationId,
+          adHocInput(SURAT_IZIN, world.eventStartAt),
+          asDb(tx),
+          new Date(close.getTime() - DAY_MS),
+        );
+
+        await uploadDocument(tx, userId, asked.requestId, new Date(close.getTime() + MINUTE_MS));
+
+        const files = await fileRowsOf(tx, asked.requestId);
+        const request = await requestFor(tx, registrationId, SURAT_IZIN);
+        expect(files).toHaveLength(1);
+        expect(request.status).toBe("submitted");
+      });
+    });
+  },
+);

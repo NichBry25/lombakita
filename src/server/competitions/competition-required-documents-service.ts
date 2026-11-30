@@ -7,6 +7,7 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   competitionDocumentRequests,
   competitionRegistrations,
+  competitions,
   competitionRequiredDocuments,
   type CompetitionDocumentScope,
 } from "@/server/db/schema";
@@ -21,6 +22,7 @@ import {
   parseCompetitionRequiredDocumentsInput,
   type RequiredDocumentInput,
 } from "@/server/competitions/competition-required-documents-core";
+import { isDocumentAskingPausedUntilStart } from "@/server/registration-documents/registration-document-core";
 import {
   askRequiredDocumentsForRegistrations,
   notifyParticipantsOfAddedDocuments,
@@ -42,6 +44,8 @@ export type RequiredDocumentsEditorView = {
   takesTeams: boolean;
   // True from the event start on, when the list stops changing.
   listClosed: boolean;
+  // True from the registration close until the event start of a published competition, when no document can be added.
+  addingPausedUntilStart: boolean;
 };
 
 type StoredRequiredDocument = {
@@ -99,6 +103,13 @@ const toEditorView = async (
     documents: stored.map((document) => ({ ...document, isLocked: lockedIds.has(document.id) })),
     takesTeams: competitionTakesTeams(competition),
     listClosed: eventHasStarted(competition, now),
+    addingPausedUntilStart:
+      competition.status === "published" &&
+      isDocumentAskingPausedUntilStart(
+        competition.registrationEndAt,
+        competition.eventStartAt,
+        now,
+      ),
   };
 };
 
@@ -188,6 +199,38 @@ const assertListStillOpen = (
   );
 };
 
+// Reads the dates inside the save's transaction, so a registration close that passes while the
+// request is in flight is seen by the write it would otherwise slip into.
+const assertNoDocumentAddedWhileAskingPaused = async (
+  tx: TransactionClient,
+  competitionId: string,
+  documents: RequiredDocumentInput[],
+  now: Date,
+): Promise<void> => {
+  if (!documents.some((document) => document.id === null)) return;
+
+  const [current] = await tx
+    .select({
+      status: competitions.status,
+      registrationEndAt: competitions.registrationEndAt,
+      eventStartAt: competitions.eventStartAt,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+
+  if (!current || current.status !== "published") return;
+  if (!isDocumentAskingPausedUntilStart(current.registrationEndAt, current.eventStartAt, now)) {
+    return;
+  }
+  throw new CompetitionRequiredDocumentsError(
+    "competition_document_add_closed_until_start",
+    "Dokumen baru tidak dapat ditambahkan sejak pendaftaran ditutup sampai acara dimulai.",
+    undefined,
+    409,
+  );
+};
+
 // Rows move to positions 100 and up first, so the final positions 0 to 9 are free whatever order
 // the rows end up in.
 const writeDocumentRows = async (
@@ -269,6 +312,7 @@ export const setCompetitionRequiredDocumentsForEditor = async (
     const stored = await selectStoredDocuments(competition.id, tx);
     assertEveryIdBelongsToCompetition(stored, documents);
     assertListStillOpen(competition, stored, documents, now);
+    await assertNoDocumentAddedWhileAskingPaused(tx, competition.id, documents, now);
     const lockedIds = await selectLockedDocumentIds(
       stored.map((row) => row.id),
       tx,

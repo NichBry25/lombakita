@@ -24,7 +24,8 @@ type CompetitionRequiredDocumentsErrorCode =
   | "competition_documents_invalid_value"
   | "competition_document_not_found"
   | "competition_document_locked"
-  | "competition_document_list_closed";
+  | "competition_document_list_closed"
+  | "competition_document_add_closed_until_start";
 
 export class CompetitionRequiredDocumentsError extends Error {
   constructor(

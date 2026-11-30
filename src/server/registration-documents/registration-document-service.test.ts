@@ -146,6 +146,8 @@ const COMPETITION_CONTEXT = [
   },
 ];
 
+const DATES_OUTSIDE_THE_PAUSE = [{ registrationEndAt: null, eventStartAt: null }];
+
 const catchError = async (fn: () => Promise<unknown>): Promise<RegistrationDocumentError> => {
   try {
     await fn();
@@ -185,6 +187,7 @@ describe("createDocumentRequestsForRegistrations", () => {
           { id: "reg_b", studentId: "u_b" },
           { id: "reg_c", studentId: "u_c" },
         ],
+        DATES_OUTSIDE_THE_PAUSE,
         [],
         [],
         [],
@@ -221,6 +224,7 @@ describe("createDocumentRequestsForRegistrations", () => {
           { id: "reg_a", studentId: "u_a" },
           { id: "reg_b", studentId: "u_b" },
         ],
+        DATES_OUTSIDE_THE_PAUSE,
         [],
         [],
       ],
@@ -252,6 +256,7 @@ describe("createDocumentRequestsForRegistrations", () => {
           { id: "reg_a", studentId: "u_a" },
           { id: "reg_b", studentId: "u_b" },
         ],
+        DATES_OUTSIDE_THE_PAUSE,
         [{ id: "req_existing" }],
         [],
       ],
@@ -313,7 +318,12 @@ describe("createDocumentRequestsForRegistrations", () => {
 
   it("writes an audit row alongside each created request", async () => {
     const { db, insertedValues } = createDbMock({
-      selects: [COMPETITION_CONTEXT, [{ id: "reg_a", studentId: "u_a" }], []],
+      selects: [
+        COMPETITION_CONTEXT,
+        [{ id: "reg_a", studentId: "u_a" }],
+        DATES_OUTSIDE_THE_PAUSE,
+        [],
+      ],
       insertReturns: [[{ id: "req_a" }], []],
     });
 
@@ -335,7 +345,12 @@ describe("createDocumentRequestsForRegistrations", () => {
 describe("createDocumentRequest (single participant)", () => {
   it("reports an existing open request as a conflict rather than a silent skip", async () => {
     const { db } = createDbMock({
-      selects: [COMPETITION_CONTEXT, [{ id: "reg_a", studentId: "u_a" }], [{ id: "req_open" }]],
+      selects: [
+        COMPETITION_CONTEXT,
+        [{ id: "reg_a", studentId: "u_a" }],
+        DATES_OUTSIDE_THE_PAUSE,
+        [{ id: "req_open" }],
+      ],
     });
 
     const error = await catchError(() =>

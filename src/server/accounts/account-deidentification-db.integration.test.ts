@@ -133,6 +133,11 @@ const enqueueSpies = vi.hoisted(() => ({
   enqueueCompetitionSearchSync: vi.fn(),
   enqueueInstitutionInvitationDispatch: vi.fn(),
   enqueueParticipantRemoved: vi.fn(),
+  enqueueRegistrationDocumentRequested: vi.fn(),
+  enqueueRegistrationDocumentReviewed: vi.fn(),
+  enqueueTeamCaptainOfferReceived: vi.fn(),
+  enqueueTeamCaptainOfferAnswered: vi.fn(),
+  enqueueTeamCaptainChanged: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
@@ -166,9 +171,12 @@ import {
 import { AccessError } from "@/server/auth/access-core";
 import { changeTeamCaptain } from "@/server/teams/team-captain-change";
 import {
+  createDocumentRequest,
   finalizeRequestDocumentUpload,
   prepareRequestDocumentUpload,
+  reviewDocumentRequest,
 } from "@/server/registration-documents/registration-document-service";
+import { acceptCaptainOffer, offerCaptainRole } from "@/server/teams/team-captain-offer-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import {
   submitManualPaymentProof,
@@ -2992,6 +3000,170 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           const after = await readRequest(tx, requestHoldingOnlyMemberFile);
           expect(after.updatedAt.getTime()).toBe(before.updatedAt.getTime());
           expect(after.status).toBe("submitted");
+        });
+      });
+
+      const runOnMember = (tx: Tx, t: SharedFixture) =>
+        run(tx, t.f.operator, t.teammate, {
+          confirmUsername: t.teammateUsername,
+          reason: "permintaan pemilik",
+        });
+
+      const askTheTeamOnTheCaptainRow = async (tx: Tx, t: SharedFixture): Promise<string> => {
+        const asked = await createDocumentRequest(
+          t.f.institution,
+          t.competition,
+          t.f.bystander,
+          t.captainRegistration,
+          {
+            title: "Surat tim",
+            instructions: null,
+            dueAt: new Date(Date.now() + 7 * DAY_MS),
+            teamScope: "once_per_team",
+          },
+          asDatabase(tx),
+        );
+
+        return asked.requestId;
+      };
+
+      const readReopenedCount = async (tx: Tx, targetUserId: string): Promise<unknown> => {
+        const audit = await tx
+          .select()
+          .from(platformOpsAuditLogs)
+          .where(eq(platformOpsAuditLogs.targetUserId, targetUserId));
+        expect(audit.length).toBe(1);
+
+        return (audit[0]!.metadata as { documentRequestsReopened?: number })
+          .documentRequestsReopened;
+      };
+
+      it("a member's upload on the captain's team request goes when the member is de-identified", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await askTheTeamOnTheCaptainRow(tx, t);
+          const memberKey = await uploadThroughService(tx, t.teammate, teamRequest);
+
+          await runOnMember(tx, t);
+
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", teamRequest),
+          ).toBe(0);
+          expect(r2.deleted).toContain(memberKey);
+          expect(r2.objects).not.toContain(memberKey);
+          const request = await readRequest(tx, teamRequest);
+          expect(request.registrationId).toBe(t.captainRegistration);
+          expect(request.status).toBe("requested");
+          expect(request.submittedAt).toBeNull();
+          expect(await readReopenedCount(tx, t.teammate)).toBe(1);
+        });
+      });
+
+      it("the captain's file on the same request stays when the member is de-identified", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await askTheTeamOnTheCaptainRow(tx, t);
+          const captainKey = await uploadThroughService(tx, t.f.target, teamRequest);
+          const memberKey = await uploadThroughService(tx, t.teammate, teamRequest);
+
+          await runOnMember(tx, t);
+
+          const remaining = await tx
+            .select()
+            .from(competitionDocumentRequestFiles)
+            .where(eq(competitionDocumentRequestFiles.requestId, teamRequest));
+          expect(remaining.map((file) => file.r2Key)).toEqual([captainKey]);
+          expect(r2.deleted).not.toContain(captainKey);
+          expect(r2.deleted).toContain(memberKey);
+          expect((await readRequest(tx, teamRequest)).status).toBe("submitted");
+        });
+      });
+
+      it("an accepted team request keeps its verdict when the uploader is de-identified", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await askTheTeamOnTheCaptainRow(tx, t);
+          const memberKey = await uploadThroughService(tx, t.teammate, teamRequest);
+          await reviewDocumentRequest(
+            t.f.institution,
+            t.f.bystander,
+            teamRequest,
+            { verdict: "accept", note: null },
+            asDatabase(tx),
+          );
+
+          await runOnMember(tx, t);
+
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", teamRequest),
+          ).toBe(0);
+          expect(r2.deleted).toContain(memberKey);
+          expect((await readRequest(tx, teamRequest)).status).toBe("accepted");
+        });
+      });
+
+      it("a former captain's legacy file moved by a captain offer goes with the former captain", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const request = await plantTeamRequest(tx, t.captainRegistration, {
+            status: "submitted",
+          });
+          const legacyKey = `registration-documents/${t.competition}/${t.captainRegistration}/${request}/legacy.pdf`;
+          await plantLegacyFile(tx, request, legacyKey, null);
+          const offer = await offerCaptainRole(t.f.target, t.team, t.teammate, asDatabase(tx));
+          if (!offer.ok) throw new Error("the captain offer was refused");
+          const accepted = await acceptCaptainOffer(offer.offerId, t.teammate, asDatabase(tx));
+          expect(accepted.ok).toBe(true);
+
+          await runOnCaptain(tx, t);
+
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", request),
+          ).toBe(0);
+          expect(r2.deleted).toContain(legacyKey);
+          const moved = await readRequest(tx, request);
+          expect(moved.registrationId).toBe(t.teammateRegistration);
+          expect(moved.status).toBe("requested");
+          expect(moved.submittedAt).toBeNull();
+        });
+      });
+
+      it("the request holding a member's upload on the captain's row is in the lock set", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await askTheTeamOnTheCaptainRow(tx, t);
+          await uploadThroughService(tx, t.teammate, teamRequest);
+
+          const selected = await selectDocumentRequestIdsDeidentificationWrites(
+            tx as never,
+            t.teammate,
+            [
+              {
+                registrationId: t.teammateRegistration,
+                competitionId: t.competition,
+                teamId: t.team,
+              },
+            ],
+          );
+
+          expect(selected).toContain(teamRequest);
+          expect(selected).not.toContain(t.captainRequest);
+        });
+      });
+
+      it("the audit row counts every request the run reopened", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await askTheTeamOnTheCaptainRow(tx, t);
+          await uploadThroughService(tx, t.teammate, teamRequest);
+          const ownRequest = await plantTeamRequest(tx, t.teammateRegistration, {
+            scope: "each_member",
+          });
+          await uploadThroughService(tx, t.teammate, ownRequest);
+
+          await runOnMember(tx, t);
+
+          expect(await readReopenedCount(tx, t.teammate)).toBe(2);
         });
       });
 

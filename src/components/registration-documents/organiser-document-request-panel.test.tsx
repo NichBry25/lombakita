@@ -253,3 +253,38 @@ describe("the create form of a team member's page", () => {
     expect(postedBody(fetchMock)).toMatchObject({ teamScope: "each_member" });
   });
 });
+
+describe("the create form between the registration close and the event start", () => {
+  const PAUSED_NOTICE =
+    "Pendaftaran sudah ditutup, jadi dokumen baru tidak dapat diminta sampai acara dimulai. Peserta tetap dapat mengunggah dokumen yang sudah diminta sebelumnya.";
+
+  const renderPanelWithPause = (askingPausedUntilStart?: boolean) =>
+    render(
+      <UIPrimitivesProvider>
+        <OrganiserDocumentRequestPanel
+          institutionSlug="inst-1"
+          competitionId="comp-1"
+          registrationId="reg-1"
+          requests={[REQUEST]}
+          askingPausedUntilStart={askingPausedUntilStart}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+  it("in the window the create form gives way to the line", () => {
+    renderPanelWithPause(true);
+
+    expect(screen.queryByRole("button", { name: "Minta dokumen" })).toBeNull();
+    expect(screen.getByText(PAUSED_NOTICE)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Terima" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tolak" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Perpanjang tenggat" })).toBeTruthy();
+  });
+
+  it("without the prop the create form stays", () => {
+    renderPanelWithPause();
+
+    expect(screen.getByRole("button", { name: "Minta dokumen" })).toBeTruthy();
+    expect(screen.queryByText(PAUSED_NOTICE)).toBeNull();
+  });
+});

@@ -22,7 +22,10 @@ import {
   DOCUMENT_REQUEST_STATUS_TONES,
   type RegistrationDocumentDisplayStatus,
 } from "@/lib/registration-documents/request-status";
-import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents/document-request-error-copy";
+import {
+  DOCUMENT_ASKING_PAUSED_NOTICE,
+  resolveDocumentRequestErrorMessage,
+} from "@/lib/registration-documents/document-request-error-copy";
 import { formatFileSize } from "@/lib/text/format-file-size";
 
 export type OrganiserDocumentRequest = {
@@ -52,6 +55,8 @@ type PanelProps = {
   // A team registration can be asked once for the whole team or once for each member.
   isTeam?: boolean;
   requests: OrganiserDocumentRequest[];
+  // From the registration close until the event start no new document can be asked for.
+  askingPausedUntilStart?: boolean;
 };
 
 type TeamScope = "this_member" | "each_member" | "once_per_team";
@@ -88,6 +93,7 @@ export function OrganiserDocumentRequestPanel({
   registrationId,
   isTeam = false,
   requests,
+  askingPausedUntilStart = false,
 }: PanelProps) {
   const router = useRouter();
   const { addToast } = useToast();
@@ -397,71 +403,75 @@ export function OrganiserDocumentRequestPanel({
         </ul>
       ) : null}
 
-      <form className="auth-form" onSubmit={createRequest}>
-        <div className="form-field">
-          <FormLabel htmlFor="document-request-title" required>
-            Dokumen yang diminta
-          </FormLabel>
-          <FormInput
-            id="document-request-title"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            maxLength={160}
-            required
-            placeholder="Kartu pelajar"
-          />
-        </div>
-
-        <div className="form-field">
-          <FormLabel htmlFor="document-request-instructions" optional>
-            Petunjuk
-          </FormLabel>
-          <FormTextarea
-            id="document-request-instructions"
-            rows={3}
-            value={instructions}
-            onChange={(event) => setInstructions(event.target.value)}
-            maxLength={2000}
-            placeholder="Pastikan nama dan nama sekolah terbaca jelas."
-          />
-          <p className="form-help">
-            Jelaskan apa yang dianggap sah. Peserta melihat teks ini apa adanya.
-          </p>
-        </div>
-
-        <div className="form-field">
-          <FormLabel htmlFor="document-request-due" required>
-            Tenggat
-          </FormLabel>
-          <FormInput
-            id="document-request-due"
-            type="datetime-local"
-            value={dueAt}
-            onChange={(event) => setDueAt(event.target.value)}
-            required
-          />
-          <p className="form-help">
-            Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada tindakan
-            otomatis.
-          </p>
-        </div>
-
-        {isTeam ? (
+      {askingPausedUntilStart ? (
+        <Feedback tone="info">{DOCUMENT_ASKING_PAUSED_NOTICE}</Feedback>
+      ) : (
+        <form className="auth-form" onSubmit={createRequest}>
           <div className="form-field">
-            <SelectField
-              id="document-request-team-scope"
-              label="Diminta dari"
-              value={teamScope}
-              options={TEAM_SCOPE_OPTIONS}
-              onChange={(value) => setTeamScope(value as TeamScope)}
+            <FormLabel htmlFor="document-request-title" required>
+              Dokumen yang diminta
+            </FormLabel>
+            <FormInput
+              id="document-request-title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              maxLength={160}
+              required
+              placeholder="Kartu pelajar"
             />
           </div>
-        ) : null}
 
-        <Button type="submit" loading={creating}>
-          Minta dokumen
-        </Button>
-      </form>
+          <div className="form-field">
+            <FormLabel htmlFor="document-request-instructions" optional>
+              Petunjuk
+            </FormLabel>
+            <FormTextarea
+              id="document-request-instructions"
+              rows={3}
+              value={instructions}
+              onChange={(event) => setInstructions(event.target.value)}
+              maxLength={2000}
+              placeholder="Pastikan nama dan nama sekolah terbaca jelas."
+            />
+            <p className="form-help">
+              Jelaskan apa yang dianggap sah. Peserta melihat teks ini apa adanya.
+            </p>
+          </div>
+
+          <div className="form-field">
+            <FormLabel htmlFor="document-request-due" required>
+              Tenggat
+            </FormLabel>
+            <FormInput
+              id="document-request-due"
+              type="datetime-local"
+              value={dueAt}
+              onChange={(event) => setDueAt(event.target.value)}
+              required
+            />
+            <p className="form-help">
+              Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada tindakan
+              otomatis.
+            </p>
+          </div>
+
+          {isTeam ? (
+            <div className="form-field">
+              <SelectField
+                id="document-request-team-scope"
+                label="Diminta dari"
+                value={teamScope}
+                options={TEAM_SCOPE_OPTIONS}
+                onChange={(value) => setTeamScope(value as TeamScope)}
+              />
+            </div>
+          ) : null}
+
+          <Button type="submit" loading={creating}>
+            Minta dokumen
+          </Button>
+        </form>
+      )}
     </section>
   );
 }

@@ -54,6 +54,7 @@ import {
   RegistrationDocumentError,
   buildCompetitionObjectPrefix,
   buildRequestObjectPrefix,
+  isDocumentAskingPausedUntilStart,
   isRequestClosedByEventStart,
   type DocumentFileDeclaration,
   type DocumentFileFinalizeInput,
@@ -555,6 +556,29 @@ const assertDueDateNotAfterEventStart = (
   }
 };
 
+const assertAskingNotPausedUntilStart = async (
+  tx: TransactionClient,
+  competitionId: string,
+  now: Date,
+): Promise<void> => {
+  const [dates] = await tx
+    .select({
+      registrationEndAt: competitions.registrationEndAt,
+      eventStartAt: competitions.eventStartAt,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+
+  if (!dates) return;
+  if (!isDocumentAskingPausedUntilStart(dates.registrationEndAt, dates.eventStartAt, now)) return;
+  throw new RegistrationDocumentError(
+    "document_request_closed_until_start",
+    409,
+    "Dokumen baru tidak dapat diminta sejak pendaftaran ditutup sampai acara dimulai.",
+  );
+};
+
 // Spreads the named team registrations over their team by the chosen scope: every non-cancelled
 // member row, or the captain's row alone. Individuals, and every row when no scope is chosen, stay
 // as named.
@@ -655,6 +679,8 @@ export const createDocumentRequestsForRegistrations = async (
   if (targets.length === 0) return outcome;
 
   await db.transaction(async (tx) => {
+    await assertAskingNotPausedUntilStart(tx, competitionId, now);
+
     for (const registrationId of targets) {
       await acquireRequestLock(tx, registrationId);
 
