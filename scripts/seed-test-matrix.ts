@@ -753,11 +753,8 @@ const main = async (): Promise<void> => {
       featured: boolean;
       featuredOrder: number | null;
       publishedAt: Date | null;
-      // Minimum-entry commitment. `pca` (participant confirmation) is publish-required and must
-      // satisfy registration_end_at <= pca < event_start_at; when omitted it is derived as the
-      // midpoint of that window.
+      // Minimum-entry commitment, counted at the registration close.
       minEntries?: number | null;
-      pca?: Date | null;
       // The organiser's price, in the smallest unit of SEED_FEE_CURRENCY. A fixture whose copy
       // tells the reader it is a paid competition DECLARES its price here, in the same literal
       // that names it, so the row and the claim are written by one statement and cannot be
@@ -1059,7 +1056,6 @@ const main = async (): Promise<void> => {
         // Minimum-entry commitment already lapsed with zero entries — the organizer's
         // participation-decision surface is live on this competition.
         minEntries: 25,
-        pca: d(-1),
       },
       {
         id: "seed-comp-inprogress",
@@ -1444,12 +1440,6 @@ const main = async (): Promise<void> => {
       },
     ];
     for (const c of comps) {
-      const pca =
-        c.pca !== undefined
-          ? c.pca
-          : c.re && c.es
-            ? new Date(c.re.getTime() + (c.es.getTime() - c.re.getTime()) / 2)
-            : null;
       const minEntries = c.minEntries ?? null;
       // A stored amount is meaningless without the currency that says what its integer counts
       // (competitions_fee_currency_required_chk), so the two are derived together and a fixture
@@ -1462,7 +1452,7 @@ const main = async (): Promise<void> => {
         INSERT INTO competitions (id, institution_id, created_by_user_id, slug, title, description,
           status, mode, min_team_size, max_team_size,
           registration_start_at, registration_end_at, event_start_at, event_end_at,
-          result_announcement_at, minimum_participant_entries, participant_confirmation_at,
+          result_announcement_at, minimum_participant_entries,
           allow_cancellation, cancellation_cutoff_days,
           eligibility_note, fee_amount, fee_currency, payment_window_days,
           organizer_contact_kind, organizer_contact_value,
@@ -1470,7 +1460,7 @@ const main = async (): Promise<void> => {
         VALUES (${c.id}, ${c.inst}, ${c.createdBy}, ${c.slug}, ${c.title}, ${c.description},
           ${c.status}, ${c.mode}, ${c.minTeam}, ${c.maxTeam},
           ${c.rs}, ${c.re}, ${c.es}, ${c.ee},
-          ${c.ra}, ${minEntries}, ${pca}, ${c.allowCancel}, ${c.cutoffDays},
+          ${c.ra}, ${minEntries}, ${c.allowCancel}, ${c.cutoffDays},
           ${c.eligibilityNote}, ${feeAmount}, ${feeCurrency}, ${DEFAULT_PAYMENT_WINDOW_DAYS},
           ${contactKind}, ${contactValue},
           ${c.featured}, ${c.featuredOrder}, ${c.publishedAt})
@@ -1483,7 +1473,6 @@ const main = async (): Promise<void> => {
           event_start_at = EXCLUDED.event_start_at, event_end_at = EXCLUDED.event_end_at,
           result_announcement_at = EXCLUDED.result_announcement_at,
           minimum_participant_entries = EXCLUDED.minimum_participant_entries,
-          participant_confirmation_at = EXCLUDED.participant_confirmation_at,
           allow_cancellation = EXCLUDED.allow_cancellation,
           cancellation_cutoff_days = EXCLUDED.cancellation_cutoff_days,
           eligibility_note = EXCLUDED.eligibility_note,

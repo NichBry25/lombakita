@@ -80,7 +80,7 @@ type CompetitionErrorCode =
   | "competition_field_immutable"
   | "competition_post_publish_blocked"
   | "competition_unpublish_blocked_after_start"
-  | "competition_unpublish_blocked_after_participation_confirmation"
+  | "competition_unpublish_blocked_after_registration_close"
   // DEC-0132: money is in flight, so withdrawing would cancel a registration someone has already
   // paid for. Rejecting or voiding a transfer releases it. A verified transfer keeps the block for
   // good.
@@ -197,7 +197,6 @@ export type CompetitionDraftFields = {
   eventEndAt?: Date | null;
   resultAnnouncementAt?: Date | null;
   minimumParticipantEntries?: number | null;
-  participantConfirmationAt?: Date | null;
   allowCancellation?: boolean;
   cancellationCutoffDays?: number | null;
 };
@@ -217,7 +216,6 @@ export type CompetitionCreateInput = {
   eventEndAt?: Date | null;
   resultAnnouncementAt?: Date | null;
   minimumParticipantEntries?: number | null;
-  participantConfirmationAt?: Date | null;
   allowCancellation?: boolean;
   cancellationCutoffDays?: number | null;
 };
@@ -462,14 +460,12 @@ export const validateCancellationPolicy = (
 
 export type MinimumParticipationFields = {
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: Date | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
 };
 
 // Validates minimum-participation configuration while a draft is being edited. Zero means no
-// minimum. The confirmation timestamp is independent because it also closes participant
-// withdrawals; when present, it sits after registration closes but strictly before the event.
+// minimum. The entries are counted at the registration close, which sits strictly before the event.
 export const validateMinimumParticipation = (fields: MinimumParticipationFields): void => {
   if (fields.minimumParticipantEntries !== null && fields.minimumParticipantEntries < 0) {
     throw new CompetitionError(
@@ -482,7 +478,6 @@ export const validateMinimumParticipation = (fields: MinimumParticipationFields)
   assertCompetitionTimelineChronological({
     registrationStartAt: null,
     registrationEndAt: fields.registrationEndAt,
-    participantConfirmationAt: fields.participantConfirmationAt,
     eventStartAt: fields.eventStartAt,
     eventEndAt: null,
     resultAnnouncementAt: null,
@@ -522,7 +517,6 @@ const validateFieldRelations = (fields: CompetitionDraftFields): void => {
   assertCompetitionTimelineChronological({
     registrationStartAt: fields.registrationStartAt,
     registrationEndAt: fields.registrationEndAt,
-    participantConfirmationAt: fields.participantConfirmationAt,
     eventStartAt: fields.eventStartAt,
     eventEndAt: fields.eventEndAt,
     resultAnnouncementAt: fields.resultAnnouncementAt,
@@ -556,7 +550,6 @@ const CREATE_FIELDS: readonly string[] = [
   "eventEndAt",
   "resultAnnouncementAt",
   "minimumParticipantEntries",
-  "participantConfirmationAt",
   "allowCancellation",
   "cancellationCutoffDays",
 ];
@@ -574,7 +567,6 @@ export const PATCH_FIELDS: readonly string[] = [
   "eventEndAt",
   "resultAnnouncementAt",
   "minimumParticipantEntries",
-  "participantConfirmationAt",
   "allowCancellation",
   "cancellationCutoffDays",
 ];
@@ -677,12 +669,6 @@ const parseDraftFields = (
       "minimumParticipantEntries",
     );
   }
-  if ("participantConfirmationAt" in filtered) {
-    fields.participantConfirmationAt = parseOptionalDate(
-      filtered.participantConfirmationAt,
-      "participantConfirmationAt",
-    );
-  }
   if ("allowCancellation" in filtered) {
     fields.allowCancellation = parseBoolean(filtered.allowCancellation, "allowCancellation");
   }
@@ -737,7 +723,6 @@ export const parseCompetitionCreateInput = (payload: unknown): CompetitionCreate
   validateRegistrationEndInFuture(fields.registrationEndAt);
   validateMinimumParticipation({
     minimumParticipantEntries: fields.minimumParticipantEntries ?? null,
-    participantConfirmationAt: fields.participantConfirmationAt ?? null,
     registrationEndAt: fields.registrationEndAt ?? null,
     eventStartAt: fields.eventStartAt ?? null,
   });
@@ -786,11 +771,7 @@ export const parseCompetitionPatchInput = (
 // Fields a published competition never changes, refused (422 competition_field_immutable) before
 // the edit classifier runs. The classifier decides every other published edit field by field and
 // direction, and blocks mode as well. Draft competitions edit all fields freely.
-export const IMMUTABLE_AFTER_PUBLISH: readonly string[] = [
-  "mode",
-  "minimumParticipantEntries",
-  "participantConfirmationAt",
-];
+export const IMMUTABLE_AFTER_PUBLISH: readonly string[] = ["mode", "minimumParticipantEntries"];
 
 // The public fields of a published competition that a person whose host trust staff removed may not
 // change through the competition edit. The prizes and the price are fixed for every editor once the
@@ -813,8 +794,7 @@ export const PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL: readonly string[] = [
 
 // Publish-validation checklist. A competition can only transition draft → published if every
 // required field is set, the registration deadline is in the future, and the full timeline is
-// ordered: registrationStart < registrationEnd <= participantConfirmation < eventStart
-// < eventEnd <= resultAnnouncement.
+// ordered: registrationStart < registrationEnd < eventStart < eventEnd <= resultAnnouncement.
 //
 // Eligibility note: the publish contract lists "at least one eligibility criterion" as a
 // required publish input, but the competition schema does not model eligibility. Skipping
@@ -838,7 +818,6 @@ export type PublishValidationCandidate = {
   eventEndAt: Date | null;
   resultAnnouncementAt?: Date | null;
   minimumParticipantEntries?: number | null;
-  participantConfirmationAt?: Date | null;
 };
 
 // What the published-edit path can check. It has no location: a legacy published competition has
@@ -890,13 +869,6 @@ export const findMissingPublishFields = (
       failures.push({ field, code: "missing", message: `${field} is required to publish` });
     }
   }
-  if (!candidate.participantConfirmationAt) {
-    failures.push({
-      field: "participantConfirmationAt",
-      code: "missing",
-      message: "participantConfirmationAt is required to publish",
-    });
-  }
 
   return failures;
 };
@@ -944,7 +916,6 @@ export const validatePublishChecklist = (
     ...validateCompetitionTimeline({
       registrationStartAt: candidate.registrationStartAt,
       registrationEndAt: candidate.registrationEndAt,
-      participantConfirmationAt: candidate.participantConfirmationAt,
       eventStartAt: candidate.eventStartAt,
       eventEndAt: candidate.eventEndAt,
       resultAnnouncementAt: candidate.resultAnnouncementAt,

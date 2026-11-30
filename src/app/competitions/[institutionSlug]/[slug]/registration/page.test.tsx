@@ -70,7 +70,6 @@ const COMPETITION: PublicCompetitionDetail = {
   eventEndAt: null,
   resultAnnouncementAt: null,
   minimumParticipantEntries: null,
-  participantConfirmationAt: null,
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,
@@ -100,6 +99,8 @@ const COMPETITION: PublicCompetitionDetail = {
 };
 
 const CLOSED_BY_DATES_SENTENCE = "Pendaftaran sudah ditutup.";
+const MINIMUM_WARNING =
+  "Kompetisi ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
 
 const renderPage = async (competition: PublicCompetitionDetail): Promise<string> => {
   mocks.competition.mockResolvedValue(competition);
@@ -147,5 +148,19 @@ describe("the registration page's notice about why registration is closed", () =
     expect(html).toContain(CLOSED_BY_DATES_SENTENCE);
     expect(html).not.toContain(COMPETITION_UNDER_REVIEW_TITLE);
     expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
+  });
+});
+
+describe("the registration page's warning about the minimum", () => {
+  it("shows the minimum warning when the competition has a minimum of 3", async () => {
+    const html = await renderPage({ ...COMPETITION, minimumParticipantEntries: 3 });
+
+    expect(noticesOfTone(html, "info").join(" ")).toContain(MINIMUM_WARNING);
+  });
+
+  it("shows no minimum warning when the competition has no minimum", async () => {
+    const html = await renderPage({ ...COMPETITION, minimumParticipantEntries: null });
+
+    expect(html).not.toContain(MINIMUM_WARNING);
   });
 });

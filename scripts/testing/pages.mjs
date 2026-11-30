@@ -448,7 +448,7 @@ export const PAGES = [
     id: "57i-competition-edit-published-schedule",
     as: "recElev",
     path: "/institution/seed-academy/competitions/seed-open/edit?langkah=3",
-    label: "Competition editor (published, section Jadwal, confirmation locked)",
+    label: "Competition editor (published, section Jadwal, registration close locked)",
   },
   {
     id: "58-participants",

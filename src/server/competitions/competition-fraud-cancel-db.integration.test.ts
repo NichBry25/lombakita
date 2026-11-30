@@ -472,7 +472,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY_MS),
     registrationEndAt: new Date(now + 14 * DAY_MS),
-    participantConfirmationAt: new Date(now + 20 * DAY_MS),
     eventStartAt: new Date(now + 30 * DAY_MS),
     eventEndAt: new Date(now + 31 * DAY_MS),
     resultAnnouncementAt: new Date(now + 40 * DAY_MS),
@@ -650,12 +649,6 @@ const registrationNowOf = async (tx: Database, competitionId: string): Promise<D
   const row = await competitionRowOf(tx, competitionId);
   if (!row.registrationStartAt) throw new Error("The registration start is missing");
   return new Date(row.registrationStartAt.getTime() + HOUR_MS);
-};
-
-const participantConfirmationOf = async (tx: Database, competitionId: string): Promise<Date> => {
-  const row = await competitionRowOf(tx, competitionId);
-  if (!row.participantConfirmationAt) throw new Error("The confirmation moment is missing");
-  return row.participantConfirmationAt;
 };
 
 const registrationEndOf = async (tx: Database, competitionId: string): Promise<Date> => {
@@ -1398,7 +1391,7 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
       const minimumAt = await registrationNowOf(tx, minimum.pc);
       const minimumPayer = await registerPayerOn(tx, minimum.pc, minimumAt);
       const minimumCancelledAt = new Date(
-        (await participantConfirmationOf(tx, minimum.pc)).getTime() + HOUR_MS,
+        (await registrationEndOf(tx, minimum.pc)).getTime() + HOUR_MS,
       );
       await cancelCompetitionForInsufficientParticipation(
         minimum.owner.ownerId,
@@ -1549,12 +1542,12 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
       const staffId = await seedStaff(tx);
       const at = await registrationNowOf(tx, competitionId);
       await registerOn(tx, competitionId, at);
-      const confirmationMoment = await participantConfirmationOf(tx, competitionId);
+      const closeAt = await registrationEndOf(tx, competitionId);
       await confirmCompetitionWillProceed(
         owner.ownerId,
         competitionId,
         tx,
-        new Date(confirmationMoment.getTime() + HOUR_MS),
+        new Date(closeAt.getTime() + HOUR_MS),
       );
       const confirmedAt = (await competitionRowOf(tx, competitionId)).participationConfirmedAt;
       expect(confirmedAt).not.toBeNull();
@@ -1562,9 +1555,9 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
         tx,
         staffId,
         competitionId,
-        new Date(confirmationMoment.getTime() + 2 * HOUR_MS),
+        new Date(closeAt.getTime() + 2 * HOUR_MS),
       );
-      const cancelledAt = new Date(confirmationMoment.getTime() + 3 * HOUR_MS);
+      const cancelledAt = new Date(closeAt.getTime() + 3 * HOUR_MS);
 
       const outcome = await settle(fraud(tx, staffId, competitionId, [], cancelledAt));
 
@@ -1580,7 +1573,7 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
       expect(
         deriveCompetitionParticipationState({
           minimumParticipantEntries: cancelled.minimumParticipantEntries,
-          participantConfirmationAt: cancelled.participantConfirmationAt,
+          registrationEndAt: cancelled.registrationEndAt,
           participationConfirmedAt: cancelled.participationConfirmedAt,
           eventStartAt: cancelled.eventStartAt,
           cancelledAt: cancelled.cancelledAt,
@@ -1602,7 +1595,7 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
         minimumParticipantEntries: 5,
       });
       const insufficientCancelledAt = new Date(
-        (await participantConfirmationOf(tx, insufficient)).getTime() + HOUR_MS,
+        (await registrationEndOf(tx, insufficient)).getTime() + HOUR_MS,
       );
       await cancelCompetitionForInsufficientParticipation(
         owner.ownerId,
@@ -1647,7 +1640,6 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
       const ended = await buildFreeCompetition(tx, owner, "Lomba Selesai", {
         registrationStartAt: new Date(clock.getTime() + DAY_MS),
         registrationEndAt: new Date(clock.getTime() + 2 * DAY_MS),
-        participantConfirmationAt: new Date(clock.getTime() + 2 * DAY_MS),
         eventStartAt: new Date(clock.getTime() + 3 * DAY_MS),
         eventEndAt: new Date(clock.getTime() + 4 * DAY_MS),
         resultAnnouncementAt: new Date(clock.getTime() + 5 * DAY_MS),

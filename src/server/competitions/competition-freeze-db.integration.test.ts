@@ -417,7 +417,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY_MS),
     registrationEndAt: new Date(now + 14 * DAY_MS),
-    participantConfirmationAt: new Date(now + 20 * DAY_MS),
     eventStartAt: new Date(now + 30 * DAY_MS),
     eventEndAt: new Date(now + 31 * DAY_MS),
     resultAnnouncementAt: new Date(now + 40 * DAY_MS),
@@ -512,14 +511,12 @@ const competitionRowOf = async (tx: Database, competitionId: string) => {
   return row;
 };
 
-// E is the registration close, P the participant confirmation moment and S the event start, as the
-// draft stored them.
+// The registration close and the event start, as the draft stored them.
 const storedDatesOf = async (tx: Database, competitionId: string) => {
   const row = await competitionRowOf(tx, competitionId);
   if (!row.registrationEndAt || !row.eventStartAt) throw new Error("A date is missing");
   return {
     closeAt: row.registrationEndAt,
-    confirmationAt: row.participantConfirmationAt,
     eventStartAt: row.eventStartAt,
   };
 };
@@ -901,20 +898,19 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
     });
 
     await inRollback(async (tx) => {
-      // The draft input names minimumParticipantEntries: 5, and its participantConfirmationAt is the
-      // timeline's, so the owner can cancel for too few participants one hour after it.
+      // The draft input names minimumParticipantEntries: 5, so the owner can cancel for too few
+      // participants one hour after the registration close.
       const { owner, competitionId } = await buildPublishedCompetition(tx, "Lomba Esai", {
         minimumParticipantEntries: 5,
       });
       const staffId = await seedStaff(tx);
       const reportId = await fileReport(tx, competitionId);
       const dates = await storedDatesOf(tx, competitionId);
-      if (!dates.confirmationAt) throw new Error("No participant confirmation moment");
       await cancelCompetitionForInsufficientParticipation(
         owner.ownerId,
         competitionId,
         tx,
-        new Date(dates.confirmationAt.getTime() + HOUR_MS),
+        new Date(dates.closeAt.getTime() + HOUR_MS),
       );
 
       const error = await refusalOf(freeze(tx, staffId, competitionId, [reportId]));
@@ -1193,7 +1189,6 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
   it("lifting after the close passed leaves the competition off the list until its dates are moved", async () => {
     type LiftCase = {
       name: string;
-      withoutConfirmationMoment?: boolean;
       freezeAt: (dates: Awaited<ReturnType<typeof storedDatesOf>>) => Date;
       liftAt: (dates: Awaited<ReturnType<typeof storedDatesOf>>) => Date;
       dateCheckRequired: boolean;
@@ -1213,15 +1208,8 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
       },
       {
         name: "the close and the event start passed during the freeze",
-        withoutConfirmationMoment: true,
         freezeAt: (dates) => new Date(dates.closeAt.getTime() - DAY_MS),
         liftAt: (dates) => new Date(dates.eventStartAt.getTime() + DAY_MS),
-        dateCheckRequired: false,
-      },
-      {
-        name: "the close and the participant confirmation passed during the freeze",
-        freezeAt: (dates) => new Date(dates.closeAt.getTime() - DAY_MS),
-        liftAt: (dates) => new Date((dates.confirmationAt ?? dates.closeAt).getTime() + DAY_MS),
         dateCheckRequired: false,
       },
     ];
@@ -1229,14 +1217,6 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
     for (const liftCase of cases) {
       await inRollback(async (tx) => {
         const { owner, competitionId } = await buildPublishedCompetition(tx, "Lomba Esai");
-        if (liftCase.withoutConfirmationMoment) {
-          // Planted directly: publishing requires a participant confirmation moment, so no
-          // production path leaves a published competition without one.
-          await tx
-            .update(schema.competitions)
-            .set({ participantConfirmationAt: null })
-            .where(eq(schema.competitions.id, competitionId));
-        }
         const staffId = await seedStaff(tx);
         const reportId = await fileReport(tx, competitionId);
         const dates = await storedDatesOf(tx, competitionId);

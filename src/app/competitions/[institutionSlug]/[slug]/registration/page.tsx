@@ -18,6 +18,9 @@ import {
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { IndividualRegistrationSection } from "./individual-section";
 import { CompetitionTeamSection } from "./team-section";
+
+const MINIMUM_PARTICIPANTS_WARNING =
+  "Kompetisi ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
 import { Feedback, PageHeader } from "@/components/ui";
 
 // Dedicated registration surface. The detail page at `..` is read-only; candidates click
@@ -114,6 +117,7 @@ export default async function CompetitionRegistrationPage({
     !(await resolveChargingReadinessBySlug(institutionSlug)).ready;
 
   const registrationOpen = competition.ctaState === "open";
+  const hasMinimum = (competition.minimumParticipantEntries ?? 0) >= 1;
 
   // The invites a free team's registration counts: pending and not expired.
   const now = new Date();
@@ -150,6 +154,10 @@ export default async function CompetitionRegistrationPage({
           belum dapat mendaftar sekarang. Hubungi penyelenggara atau periksa kembali nanti.
         </div>
       )}
+
+      {registrationOpen && hasMinimum ? (
+        <Feedback tone="info">{MINIMUM_PARTICIPANTS_WARNING}</Feedback>
+      ) : null}
 
       {supportsIndividual && (
         <IndividualRegistrationSection

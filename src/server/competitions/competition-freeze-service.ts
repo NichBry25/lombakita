@@ -254,7 +254,6 @@ const readFrozenCompetitionWithWorkspace = async (tx: TransactionClient, competi
       frozenAt: competitions.frozenAt,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
-      participantConfirmationAt: competitions.participantConfirmationAt,
       workspaceSuspendedAt: institutions.suspendedAt,
     })
     .from(competitions)
@@ -402,8 +401,8 @@ const refusalForCompetitionNotShownAgain = async (
   );
 };
 
-// The last two date arms let a competition whose registration close can no longer move leave the
-// waiting state, as a lift returns such a competition at once. No audit row, as publish writes none.
+// The last date arm lets a competition whose event has started leave the waiting state, as a lift
+// returns such a competition at once. No audit row, as publish writes none.
 export const showCompetitionAgain = async (
   actorUserId: string,
   competitionId: string,
@@ -422,11 +421,7 @@ export const showCompetitionAgain = async (
         isNull(competitions.frozenAt),
         eq(competitions.status, "published"),
         isNull(competitions.cancelledAt),
-        or(
-          gt(competitions.registrationEndAt, now),
-          lte(competitions.eventStartAt, now),
-          lte(competitions.participantConfirmationAt, now),
-        ),
+        or(gt(competitions.registrationEndAt, now), lte(competitions.eventStartAt, now)),
       ),
     )
     .returning({ id: competitions.id });

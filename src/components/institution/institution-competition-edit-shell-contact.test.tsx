@@ -44,7 +44,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY).toISOString(),
     registrationEndAt: new Date(now + 14 * DAY).toISOString(),
-    participantConfirmationAt: new Date(now + 20 * DAY).toISOString(),
     eventStartAt: new Date(now + 30 * DAY).toISOString(),
     eventEndAt: new Date(now + 31 * DAY).toISOString(),
     resultAnnouncementAt: new Date(now + 40 * DAY).toISOString(),

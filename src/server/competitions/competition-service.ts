@@ -45,7 +45,7 @@ import {
 } from "@/server/competitions/edit-classification";
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
-import { isParticipantCancellationClosedByConfirmation } from "@/lib/competitions/competition-participation";
+import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
@@ -257,14 +257,12 @@ export const createCompetitionDraft = async (
   validateCancellationPolicy(allowCancellation, cancellationCutoffDays);
   validateMinimumParticipation({
     minimumParticipantEntries: input.minimumParticipantEntries ?? null,
-    participantConfirmationAt: input.participantConfirmationAt ?? null,
     registrationEndAt: input.registrationEndAt ?? null,
     eventStartAt: input.eventStartAt ?? null,
   });
   assertCompetitionTimelineChronological({
     registrationStartAt: input.registrationStartAt,
     registrationEndAt: input.registrationEndAt,
-    participantConfirmationAt: input.participantConfirmationAt,
     eventStartAt: input.eventStartAt,
     eventEndAt: input.eventEndAt,
     resultAnnouncementAt: input.resultAnnouncementAt,
@@ -292,7 +290,6 @@ export const createCompetitionDraft = async (
             eventEndAt: input.eventEndAt ?? null,
             resultAnnouncementAt: input.resultAnnouncementAt ?? null,
             minimumParticipantEntries: input.minimumParticipantEntries ?? null,
-            participantConfirmationAt: input.participantConfirmationAt ?? null,
             allowCancellation,
             cancellationCutoffDays,
           })
@@ -404,8 +401,6 @@ const applySimplePatchColumns = (
     updates.resultAnnouncementAt = patch.resultAnnouncementAt;
   if (patch.minimumParticipantEntries !== undefined)
     updates.minimumParticipantEntries = patch.minimumParticipantEntries;
-  if (patch.participantConfirmationAt !== undefined)
-    updates.participantConfirmationAt = patch.participantConfirmationAt;
   if (patch.allowCancellation !== undefined) updates.allowCancellation = patch.allowCancellation;
   if (patch.cancellationCutoffDays !== undefined)
     updates.cancellationCutoffDays = patch.cancellationCutoffDays;
@@ -495,10 +490,12 @@ const mergeForClassification = (
 };
 
 // Loads the snapshot handed to the edit classifier. The classifier reads only
-// hasTransferAwaitingReview from it. Team sizes are the per-team count of non-cancelled team-typed
-// rows (each member holds one row).
+// hasTransferAwaitingReview and dateCheckRequiredAt from it. Team sizes are the per-team count of
+// non-cancelled team-typed rows (each member holds one row). The date check comes from the
+// competition row the caller already holds, whose compare-and-set write refuses a stale one.
 export const loadEditClassificationSnapshot = async (
   competitionId: string,
+  dateCheckRequiredAt: Date | null,
   db: Database,
 ): Promise<EditClassificationSnapshot> => {
   const rows = await db
@@ -533,6 +530,7 @@ export const loadEditClassificationSnapshot = async (
     activeTeamSizes: [...teamCounts.values()],
     hasActiveFree: await hasActiveFreeRegistrations(competitionId, db),
     hasTransferAwaitingReview: await hasCompetitionTransferAwaitingReview(competitionId, db),
+    dateCheckRequiredAt,
   };
 };
 
@@ -689,7 +687,6 @@ const updatePublishedCompetition = async (
   validateCancellationPolicy(merged.allowCancellation, merged.cancellationCutoffDays);
   validateMinimumParticipation({
     minimumParticipantEntries: competition.minimumParticipantEntries,
-    participantConfirmationAt: competition.participantConfirmationAt,
     registrationEndAt:
       patch.registrationEndAt !== undefined
         ? patch.registrationEndAt
@@ -705,7 +702,6 @@ const updatePublishedCompetition = async (
       patch.registrationEndAt !== undefined
         ? patch.registrationEndAt
         : competition.registrationEndAt,
-    participantConfirmationAt: competition.participantConfirmationAt,
     eventStartAt: patch.eventStartAt !== undefined ? patch.eventStartAt : competition.eventStartAt,
     eventEndAt: patch.eventEndAt !== undefined ? patch.eventEndAt : competition.eventEndAt,
     resultAnnouncementAt:
@@ -721,16 +717,12 @@ const updatePublishedCompetition = async (
   const missingRequired = findMissingPublishFields({
     ...merged,
     minimumParticipantEntries: competition.minimumParticipantEntries,
-    participantConfirmationAt: competition.participantConfirmationAt,
   }).filter((failure) => {
-    // Competitions published before these two fields became mandatory are grandfathered for
-    // unrelated edits. New publishes cannot omit them, and an existing value still cannot be
+    // Competitions published before the result announcement became mandatory are grandfathered
+    // for unrelated edits. New publishes cannot omit it, and an existing value still cannot be
     // cleared after publication.
     if (failure.field === "resultAnnouncementAt") {
       return competition.resultAnnouncementAt !== null;
-    }
-    if (failure.field === "participantConfirmationAt") {
-      return competition.participantConfirmationAt !== null;
     }
     return true;
   });
@@ -745,7 +737,11 @@ const updatePublishedCompetition = async (
     );
   }
 
-  const snapshot = await loadEditClassificationSnapshot(competition.id, db);
+  const snapshot = await loadEditClassificationSnapshot(
+    competition.id,
+    competition.dateCheckRequiredAt,
+    db,
+  );
   const classification = classifyCompetitionEdit(
     toClassifiable(competition, pricing),
     merged,
@@ -898,10 +894,6 @@ export const updateCompetitionDraft = async (
       patch.minimumParticipantEntries !== undefined
         ? patch.minimumParticipantEntries
         : competition.minimumParticipantEntries,
-    participantConfirmationAt:
-      patch.participantConfirmationAt !== undefined
-        ? patch.participantConfirmationAt
-        : competition.participantConfirmationAt,
     registrationEndAt:
       patch.registrationEndAt !== undefined
         ? patch.registrationEndAt
@@ -917,10 +909,6 @@ export const updateCompetitionDraft = async (
       patch.registrationEndAt !== undefined
         ? patch.registrationEndAt
         : competition.registrationEndAt,
-    participantConfirmationAt:
-      patch.participantConfirmationAt !== undefined
-        ? patch.participantConfirmationAt
-        : competition.participantConfirmationAt,
     eventStartAt: patch.eventStartAt !== undefined ? patch.eventStartAt : competition.eventStartAt,
     eventEndAt: patch.eventEndAt !== undefined ? patch.eventEndAt : competition.eventEndAt,
     resultAnnouncementAt:
@@ -1056,7 +1044,6 @@ export const transitionCompetitionStatus = async (
       eventEndAt: competition.eventEndAt,
       resultAnnouncementAt: competition.resultAnnouncementAt,
       minimumParticipantEntries: competition.minimumParticipantEntries,
-      participantConfirmationAt: competition.participantConfirmationAt,
     });
     if (!result.passed) {
       throw new CompetitionError(
@@ -1207,16 +1194,13 @@ export const unpublishCompetition = async (
     }
     assertCompetitionNotFrozenForOrganizer(competition);
     if (
-      isParticipantCancellationClosedByConfirmation(
-        competition.participantConfirmationAt,
-        mutationAt,
-      )
+      isParticipantCancellationClosedByRegistrationClose(competition.registrationEndAt, mutationAt)
     ) {
       throw new CompetitionError(
-        "competition_unpublish_blocked_after_participation_confirmation",
+        "competition_unpublish_blocked_after_registration_close",
         422,
-        "Cannot withdraw a competition after participantConfirmationAt",
-        { fields: ["participantConfirmationAt"] },
+        "Cannot withdraw a competition after its registration close",
+        { fields: ["registrationEndAt"] },
       );
     }
 

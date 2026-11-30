@@ -50,7 +50,6 @@ export const PUBLIC_COMPETITION_COLUMNS = {
   eventEndAt: competitions.eventEndAt,
   resultAnnouncementAt: competitions.resultAnnouncementAt,
   minimumParticipantEntries: competitions.minimumParticipantEntries,
-  participantConfirmationAt: competitions.participantConfirmationAt,
   participationConfirmedAt: competitions.participationConfirmedAt,
   cancelledAt: competitions.cancelledAt,
   cancellationReason: competitions.cancellationReason,
@@ -84,7 +83,6 @@ export type CompetitionRow = {
   eventEndAt: Date | null;
   resultAnnouncementAt: Date | null;
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: Date | null;
   participationConfirmedAt: Date | null;
   cancelledAt: Date | null;
   cancellationReason: string | null;

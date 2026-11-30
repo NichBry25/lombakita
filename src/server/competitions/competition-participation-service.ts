@@ -25,7 +25,7 @@ assertServerOnly("server/competitions/competition-participation-service");
 
 export type CompetitionParticipationSummary = {
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: Date | null;
+  registrationEndAt: Date | null;
   participationConfirmedAt: Date | null;
   participantEntryCount: number;
   state: CompetitionParticipationState;
@@ -70,7 +70,7 @@ export const getCompetitionParticipationSummary = async (
   const participantEntryCount = await countCompetitionParticipantEntries(competition.id, db);
   const input = {
     minimumParticipantEntries: competition.minimumParticipantEntries,
-    participantConfirmationAt: competition.participantConfirmationAt,
+    registrationEndAt: competition.registrationEndAt,
     participationConfirmedAt: competition.participationConfirmedAt,
     eventStartAt: competition.eventStartAt,
     cancelledAt: competition.cancelledAt,
@@ -79,7 +79,7 @@ export const getCompetitionParticipationSummary = async (
 
   return {
     minimumParticipantEntries: competition.minimumParticipantEntries,
-    participantConfirmationAt: competition.participantConfirmationAt,
+    registrationEndAt: competition.registrationEndAt,
     participationConfirmedAt: competition.participationConfirmedAt,
     participantEntryCount,
     state: deriveCompetitionParticipationState(input, now),
@@ -110,7 +110,7 @@ const requireParticipationDecision = async (
   if (
     competition.minimumParticipantEntries === null ||
     competition.minimumParticipantEntries < 1 ||
-    competition.participantConfirmationAt === null
+    competition.registrationEndAt === null
   ) {
     throw new CompetitionError(
       "competition_participation_not_configured",
@@ -123,7 +123,7 @@ const requireParticipationDecision = async (
   if (summary.state !== "decision_due") {
     const message =
       summary.state === "collecting_entries"
-        ? "The participation decision is not available before participantConfirmationAt"
+        ? "The participation decision is not available before registrationEndAt"
         : "The competition is already confirmed and can no longer be cancelled";
     throw new CompetitionError("competition_participation_decision_unavailable", 409, message);
   }

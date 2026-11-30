@@ -60,7 +60,6 @@ const COMPETITION = {
   // The participation section is what carries the only control that can drive a refetch from a
   // blocked draft, so the fixture has a minimum-participant rule.
   minimumParticipantEntries: 1,
-  participantConfirmationAt: new Date(now() - DAY).toISOString(),
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,
@@ -71,7 +70,6 @@ const COMPETITION = {
 
 const PARTICIPATION = {
   minimumParticipantEntries: 1,
-  participantConfirmationAt: new Date(now() - DAY).toISOString(),
   participationConfirmedAt: null,
   participantEntryCount: 0,
   state: "decision_due" as const,
@@ -475,7 +473,7 @@ describe("InstitutionCompetitionDetailShell withdrawal", () => {
   it("says that owners and staff may withdraw when the server refuses the withdrawal as forbidden", async () => {
     const withdrawableCompetition = {
       ...PUBLISHED_COMPETITION,
-      participantConfirmationAt: new Date(now() + 5 * DAY).toISOString(),
+      registrationEndAt: new Date(now() + 5 * DAY).toISOString(),
     };
     const refusedAsForbidden = {
       ok: false,
@@ -507,7 +505,7 @@ describe("InstitutionCompetitionDetailShell withdrawal", () => {
   it("tells a host whose trust staff removed that the live competition cannot be withdrawn", async () => {
     const withdrawableCompetition = {
       ...PUBLISHED_COMPETITION,
-      participantConfirmationAt: new Date(now() + 5 * DAY).toISOString(),
+      registrationEndAt: new Date(now() + 5 * DAY).toISOString(),
     };
     const refusedAsTrustRemoved = {
       ok: false,
@@ -551,7 +549,7 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
   const WAITING = { ...PUBLISHED_COMPETITION, dateCheckRequiredAt: DECISION_DUE_AT };
   const WITHDRAWABLE = {
     ...PUBLISHED_COMPETITION,
-    participantConfirmationAt: new Date(now() + 5 * DAY).toISOString(),
+    registrationEndAt: new Date(now() + 5 * DAY).toISOString(),
     eventStartAt: new Date(now() + 10 * DAY).toISOString(),
     eventEndAt: new Date(now() + 11 * DAY).toISOString(),
   };

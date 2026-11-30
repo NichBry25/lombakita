@@ -36,7 +36,7 @@ import {
   participantEntryCountSql,
 } from "@/server/competitions/competition-participation-service";
 
-const confirmationAt = new Date("2026-08-10T00:00:00.000Z");
+const registrationEndAt = new Date("2026-08-10T00:00:00.000Z");
 const eventStartAt = new Date("2026-08-20T00:00:00.000Z");
 
 const competition = (overrides: Partial<CompetitionRow> = {}): CompetitionRow => ({
@@ -52,12 +52,11 @@ const competition = (overrides: Partial<CompetitionRow> = {}): CompetitionRow =>
   minTeamSize: 1,
   maxTeamSize: 5,
   registrationStartAt: new Date("2026-07-01T00:00:00.000Z"),
-  registrationEndAt: new Date("2026-08-01T00:00:00.000Z"),
+  registrationEndAt,
   eventStartAt,
   eventEndAt: new Date("2026-08-21T00:00:00.000Z"),
   resultAnnouncementAt: null,
   minimumParticipantEntries: 10,
-  participantConfirmationAt: confirmationAt,
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,
@@ -140,7 +139,7 @@ describe("countCompetitionParticipantEntries", () => {
 });
 
 describe("cancelCompetitionForInsufficientParticipation", () => {
-  it("refuses before participantConfirmationAt", async () => {
+  it("refuses before registrationEndAt", async () => {
     const db = decisionDb(3);
 
     await expect(
@@ -157,11 +156,11 @@ describe("cancelCompetitionForInsufficientParticipation", () => {
     expect(assertCompetitionAccess).toHaveBeenCalledWith("owner_1", "comp_1", "admin", db);
   });
 
-  it("refuses once the minimum is met at the confirmation moment", async () => {
+  it("refuses once the minimum is met at the registration close", async () => {
     const db = decisionDb(10);
 
     await expect(
-      cancelCompetitionForInsufficientParticipation("owner_1", "comp_1", db, confirmationAt),
+      cancelCompetitionForInsufficientParticipation("owner_1", "comp_1", db, registrationEndAt),
     ).rejects.toMatchObject({
       code: "competition_participation_decision_unavailable",
       httpStatus: 409,
@@ -170,7 +169,7 @@ describe("cancelCompetitionForInsufficientParticipation", () => {
 
   it("keeps the competition published, records the reason, cancels registrations, and upserts search", async () => {
     const cancelledCompetition = competition({
-      cancelledAt: confirmationAt,
+      cancelledAt: registrationEndAt,
       cancellationReason: INSUFFICIENT_PARTICIPANTS_REASON,
     });
     const competitionSet = vi.fn();
@@ -184,14 +183,14 @@ describe("cancelCompetitionForInsufficientParticipation", () => {
       "owner_1",
       "comp_1",
       db,
-      confirmationAt,
+      registrationEndAt,
     );
 
     expect(result.competition.status).toBe("published");
     expect(result.cancelledRegistrationCount).toBe(2);
     expect(competitionSet).toHaveBeenCalledWith(
       expect.objectContaining({
-        cancelledAt: confirmationAt,
+        cancelledAt: registrationEndAt,
         cancellationReason: INSUFFICIENT_PARTICIPANTS_REASON,
       }),
     );
@@ -207,23 +206,23 @@ describe("cancelCompetitionForInsufficientParticipation", () => {
     });
     expect(enqueueCompetitionCancelled).toHaveBeenCalledWith({
       competitionId: "comp_1",
-      epoch: confirmationAt.getTime(),
+      epoch: registrationEndAt.getTime(),
     });
   });
 });
 
 describe("confirmCompetitionWillProceed", () => {
   it("records a terminal proceed decision below the minimum without cancelling registrations", async () => {
-    const confirmed = competition({ participationConfirmedAt: confirmationAt });
+    const confirmed = competition({ participationConfirmedAt: registrationEndAt });
     const setSpy = vi.fn();
     const db = decisionDb(9, [updateChain([confirmed], setSpy)]);
 
-    const result = await confirmCompetitionWillProceed("owner_1", "comp_1", db, confirmationAt);
+    const result = await confirmCompetitionWillProceed("owner_1", "comp_1", db, registrationEndAt);
 
     expect(result.cancelledRegistrationCount).toBe(0);
-    expect(result.competition.participationConfirmedAt).toEqual(confirmationAt);
+    expect(result.competition.participationConfirmedAt).toEqual(registrationEndAt);
     expect(setSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ participationConfirmedAt: confirmationAt }),
+      expect.objectContaining({ participationConfirmedAt: registrationEndAt }),
     );
     expect(enqueueCompetitionCancelled).not.toHaveBeenCalled();
   });

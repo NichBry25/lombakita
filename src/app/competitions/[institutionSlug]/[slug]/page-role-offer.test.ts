@@ -67,7 +67,6 @@ const COMPETITION: PublicCompetitionDetail = {
   eventEndAt: null,
   resultAnnouncementAt: null,
   minimumParticipantEntries: null,
-  participantConfirmationAt: null,
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,

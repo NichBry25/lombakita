@@ -88,7 +88,6 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   eventEndAt: null,
   resultAnnouncementAt: null,
   minimumParticipantEntries: null,
-  participantConfirmationAt: null,
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,
@@ -294,7 +293,6 @@ describe("F5-5 — publish rejects team competition with minTeamSize < 2 (Step 6
         eventEndAt: future(25),
         resultAnnouncementAt: future(30),
         minimumParticipantEntries: 0,
-        participantConfirmationAt: future(15),
       }),
       membershipRole: "institution_owner",
     });
@@ -361,7 +359,6 @@ describe("F5-5 — publish rejects team competition with minTeamSize < 2 (Step 6
       eventEndAt: future(25),
       resultAnnouncementAt: future(30),
       minimumParticipantEntries: 0,
-      participantConfirmationAt: future(15),
     });
     expect(result.passed).toBe(true);
   });
@@ -582,7 +579,6 @@ describe("personal institution publish — capability is independent of institut
       eventEndAt: future(25),
       resultAnnouncementAt: future(30),
       minimumParticipantEntries: 0,
-      participantConfirmationAt: future(15),
     });
 
   // Serves exactly the read the publish path is expected to make: the competition's fee, for the

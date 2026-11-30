@@ -258,7 +258,7 @@ const uniqueSuffix = (): string => `${Date.now()}-${seq++}`;
 
 const DAY = 24 * 60 * 60 * 1000;
 
-// A checklist-valid timeline: registrationStart < registrationEnd <= participantConfirmation <
+// A checklist-valid timeline: registrationStart < registrationEnd <
 // eventStart < eventEnd <= resultAnnouncement, with registrationEnd still in the future. Kept well
 // clear of `Date.now()` so a slow run cannot walk a fixture across the future-dated boundary.
 const validTimeline = () => {
@@ -266,7 +266,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY),
     registrationEndAt: new Date(now + 14 * DAY),
-    participantConfirmationAt: new Date(now + 20 * DAY),
     eventStartAt: new Date(now + 30 * DAY),
     eventEndAt: new Date(now + 31 * DAY),
     resultAnnouncementAt: new Date(now + 40 * DAY),
@@ -621,6 +620,25 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
         .where(eq(competitions.id, fixture.competitionId))
         .limit(1);
       expect(row?.status).toBe("published");
+    });
+  });
+
+  it("publishes a draft that is complete in every field and has no confirmation date", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx, { feeAmount: null });
+      const [stored] = await tx
+        .select()
+        .from(competitions)
+        .where(eq(competitions.id, fixture.competitionId))
+        .limit(1);
+      expect(stored).toBeDefined();
+      expect(Object.keys(stored!).filter((key) => /confirmation/i.test(key))).toEqual([]);
+
+      const published = await publishViaRoute(fixture, fixture.actorUserId, tx);
+
+      expect(published.status).toBe(200);
+      expect(published.code).toBeNull();
+      expect(await storedStatusOf(tx, fixture.competitionId)).toBe("published");
     });
   });
 

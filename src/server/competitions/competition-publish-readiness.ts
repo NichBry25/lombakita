@@ -144,7 +144,6 @@ export const resolveCompetitionPublishReadiness = async (
     eventEndAt: competition.eventEndAt,
     resultAnnouncementAt: competition.resultAnnouncementAt,
     minimumParticipantEntries: competition.minimumParticipantEntries,
-    participantConfirmationAt: competition.participantConfirmationAt,
   });
   if (!checklist.passed) {
     blockers.push("competition_publish_validation_failed");

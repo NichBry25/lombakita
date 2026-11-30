@@ -40,6 +40,7 @@ const snapshot = (
   activeTeamSizes: [],
   hasActiveFree: false,
   hasTransferAwaitingReview: false,
+  dateCheckRequiredAt: null,
   ...overrides,
 });
 
@@ -507,44 +508,79 @@ describe("classifyCompetitionEdit: fee fields while money is in flight", () => {
   });
 });
 
-describe("classifyCompetitionEdit: registrationEndAt while a transfer awaits verification", () => {
-  it("BLOCKS moving the registration deadline while a transfer is outstanding", () => {
-    // Each payment's own deadline is clamped to this date at creation and never recomputed. Moving
-    // the date leaves an outstanding payment carrying a deadline derived from a date that no longer
-    // exists, and nothing reconciles the two afterwards.
-    const result = classifyCompetitionEdit(
-      base({ registrationEndAt: new Date("2026-07-01T00:00:00.000Z") }),
-      base({ registrationEndAt: new Date("2026-06-15T00:00:00.000Z") }),
-      snapshot({ hasTransferAwaitingReview: true }),
+describe("classifyCompetitionEdit: registrationEndAt of a published competition", () => {
+  const stored = new Date("2026-07-01T00:00:00.000Z");
+  const earlier = new Date("2026-06-15T00:00:00.000Z");
+  const later = new Date("2026-09-01T00:00:00.000Z");
+  const waitingForDateCheck = new Date("2026-06-20T00:00:00.000Z");
+
+  const moveClose = (to: Date, snapshotOverrides: Partial<EditClassificationSnapshot>) =>
+    classifyCompetitionEdit(
+      base({ registrationEndAt: stored }),
+      base({ registrationEndAt: to }),
+      snapshot(snapshotOverrides),
       NOW,
     );
+
+  it("BLOCKS a later close when the competition is not waiting for the date check", () => {
+    const result = moveClose(later, { dateCheckRequiredAt: null });
+
+    expect(result.blocked).toContain("registrationEndAt");
+    expect(result.notify).not.toContain("registrationEndAt");
+    expect(result.waitsForTransferReview).toEqual([]);
+  });
+
+  it("BLOCKS an earlier close when the competition is not waiting for the date check", () => {
+    const result = moveClose(earlier, { dateCheckRequiredAt: null });
 
     expect(result.blocked).toContain("registrationEndAt");
     expect(result.notify).not.toContain("registrationEndAt");
   });
 
-  it("holds a LATER deadline while a transfer awaits verification", () => {
-    const result = classifyCompetitionEdit(
-      base({ registrationEndAt: new Date("2026-07-01T00:00:00.000Z") }),
-      base({ registrationEndAt: new Date("2026-09-01T00:00:00.000Z") }),
-      snapshot({ hasTransferAwaitingReview: true }),
-      NOW,
-    );
+  it("BLOCKS a later close that a transfer awaiting verification would have held, outside the date check", () => {
+    const result = moveClose(later, { dateCheckRequiredAt: null, hasTransferAwaitingReview: true });
+
+    expect(result.blocked).toContain("registrationEndAt");
+    expect(result.waitsForTransferReview).toEqual([]);
+  });
+
+  it("notifies a later close while the competition waits for the date check", () => {
+    const result = moveClose(later, { dateCheckRequiredAt: waitingForDateCheck });
+
+    expect(result).toEqual({
+      blocked: [],
+      waitsForTransferReview: [],
+      notify: ["registrationEndAt"],
+    });
+  });
+
+  it("holds a later close while the competition waits for the date check and a transfer awaits verification", () => {
+    // Each payment's own deadline is clamped to this date at creation and never recomputed, so the
+    // host decides the transfer before the close moves past it.
+    const result = moveClose(later, {
+      dateCheckRequiredAt: waitingForDateCheck,
+      hasTransferAwaitingReview: true,
+    });
 
     expect(result.waitsForTransferReview).toEqual(["registrationEndAt"]);
     expect(result.blocked).not.toContain("registrationEndAt");
   });
 
-  it("BLOCKS an earlier deadline when nothing is in flight too", () => {
-    const result = classifyCompetitionEdit(
-      base({ registrationEndAt: new Date("2026-07-01T00:00:00.000Z") }),
-      base({ registrationEndAt: new Date("2026-06-15T00:00:00.000Z") }),
-      snapshot({ hasTransferAwaitingReview: false }),
-      NOW,
-    );
+  it("BLOCKS an earlier close while the competition waits for the date check", () => {
+    const result = moveClose(earlier, { dateCheckRequiredAt: waitingForDateCheck });
 
     expect(result.blocked).toContain("registrationEndAt");
     expect(result.notify).not.toContain("registrationEndAt");
+  });
+
+  it("BLOCKS an earlier close while the date check is required and a transfer awaits verification", () => {
+    const result = moveClose(earlier, {
+      dateCheckRequiredAt: waitingForDateCheck,
+      hasTransferAwaitingReview: true,
+    });
+
+    expect(result.blocked).toContain("registrationEndAt");
+    expect(result.waitsForTransferReview).toEqual([]);
   });
 });
 
@@ -588,12 +624,12 @@ describe("classifyCompetitionEdit: what publishing locks", () => {
     ).toEqual({ blocked: ["minTeamSize", "maxTeamSize"], waitsForTransferReview: [], notify: [] });
   });
 
-  it("notifies a later registration close when nothing is in flight", () => {
+  it("notifies a later registration close when the date check is required and nothing is in flight", () => {
     expect(
       classifyCompetitionEdit(
         base({ registrationEndAt: new Date("2026-07-01T00:00:00.000Z") }),
         base({ registrationEndAt: new Date("2026-07-15T00:00:00.000Z") }),
-        snapshot(),
+        snapshot({ dateCheckRequiredAt: new Date("2026-06-20T00:00:00.000Z") }),
         NOW,
       ),
     ).toEqual({ blocked: [], waitsForTransferReview: [], notify: ["registrationEndAt"] });

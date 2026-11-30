@@ -119,11 +119,11 @@ type Competition = {
   eventEndAt: string | null;
   resultAnnouncementAt: string | null;
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: string | null;
   allowCancellation: boolean;
   cancellationCutoffDays: number | null;
   cancelledAt?: string | null;
   frozenAt?: string | null;
+  dateCheckRequiredAt?: string | null;
 };
 
 type PublishValidationFailure = {
@@ -146,7 +146,6 @@ type FormSnapshot = {
   evtEnd: string;
   resultAnnounce: string;
   minimumEntries: string;
-  participantConfirmation: string;
   allowCancellation: boolean;
   cutoffDays: string;
 };
@@ -286,7 +285,6 @@ const snapshotEquals = (a: FormSnapshot, b: FormSnapshot): boolean =>
   a.evtEnd === b.evtEnd &&
   a.resultAnnounce === b.resultAnnounce &&
   a.minimumEntries === b.minimumEntries &&
-  a.participantConfirmation === b.participantConfirmation &&
   a.allowCancellation === b.allowCancellation &&
   a.cutoffDays === b.cutoffDays;
 
@@ -296,15 +294,19 @@ const dateFromInput = (value: string): Date | null => {
 };
 
 // The editor sees neither registrations nor money. The classifier's publish locks read neither,
-// and a later close while a transfer awaits verification is refused by the server alone.
-const SNAPSHOT_UNSEEN_BY_THE_EDITOR: EditClassificationSnapshot = {
+// and a later close while a transfer awaits verification is refused by the server alone. It does
+// know whether the competition waits for the date check, which decides if the close may move.
+const buildSnapshotSeenByTheEditor = (
+  dateCheckRequiredAt: Date | null,
+): EditClassificationSnapshot => ({
   nonCancelledCount: 0,
   hasActiveIndividual: false,
   hasActiveTeam: false,
   activeTeamSizes: [],
   hasActiveFree: false,
   hasTransferAwaitingReview: false,
-};
+  dateCheckRequiredAt,
+});
 
 // The form's values in the shape saveMainFields sends them. The price belongs to the fee part, so
 // both sides of a comparison carry none and it never reads as changed here.
@@ -333,11 +335,12 @@ const toClassifiableForm = (values: FormSnapshot): ClassifiableCompetition => ({
 const findBrokenPublishLocks = (
   saved: FormSnapshot,
   current: FormSnapshot,
+  dateCheckRequiredAt: Date | null,
 ): PublishLockedField[] => {
   const classification = classifyCompetitionEdit(
     toClassifiableForm(saved),
     toClassifiableForm(current),
-    SNAPSHOT_UNSEEN_BY_THE_EDITOR,
+    buildSnapshotSeenByTheEditor(dateCheckRequiredAt),
   );
   return classification.blocked.filter(isPublishLockedField);
 };
@@ -419,7 +422,6 @@ const getScheduleRows = (values: FormSnapshot): SummaryRow[] => [
   { term: "Acara mulai", value: formatDateTimeInputValue(values.evtStart) },
   { term: "Acara berakhir", value: formatDateTimeInputValue(values.evtEnd) },
   { term: "Pengumuman hasil", value: formatDateTimeInputValue(values.resultAnnounce) },
-  { term: "Konfirmasi peserta", value: formatDateTimeInputValue(values.participantConfirmation) },
 ];
 
 const getCancellationRows = (values: FormSnapshot): SummaryRow[] => {
@@ -590,7 +592,6 @@ export const InstitutionCompetitionEditShell = ({
   const [evtEnd, setEvtEnd] = useState("");
   const [resultAnnounce, setResultAnnounce] = useState("");
   const [minimumEntries, setMinimumEntries] = useState("0");
-  const [participantConfirmation, setParticipantConfirmation] = useState("");
   const [allowCancellation, setAllowCancellation] = useState(false);
   const [cutoffDays, setCutoffDays] = useState("");
 
@@ -611,7 +612,6 @@ export const InstitutionCompetitionEditShell = ({
     evtEnd,
     resultAnnounce,
     minimumEntries,
-    participantConfirmation,
     allowCancellation,
     cutoffDays,
   });
@@ -630,7 +630,6 @@ export const InstitutionCompetitionEditShell = ({
     setEvtEnd(snapshot.evtEnd);
     setResultAnnounce(snapshot.resultAnnounce);
     setMinimumEntries(snapshot.minimumEntries);
-    setParticipantConfirmation(snapshot.participantConfirmation);
     setAllowCancellation(snapshot.allowCancellation);
     setCutoffDays(snapshot.cutoffDays);
   };
@@ -695,12 +694,10 @@ export const InstitutionCompetitionEditShell = ({
     eventStartAt: evtStart,
     eventEndAt: evtEnd,
     resultAnnouncementAt: resultAnnounce,
-    participantConfirmationAt: participantConfirmation,
   });
   const timelineErrors = validateCompetitionTimeline({
     registrationStartAt: regStart,
     registrationEndAt: regEnd,
-    participantConfirmationAt: participantConfirmation,
     eventStartAt: evtStart,
     eventEndAt: evtEnd,
     resultAnnouncementAt: resultAnnounce,
@@ -712,18 +709,17 @@ export const InstitutionCompetitionEditShell = ({
   const registrationEndError =
     getTimelineFieldError(timelineErrors, "registrationEndAt") ??
     (registrationEndIsPast ? REGISTRATION_END_PAST_MESSAGE : null);
-  const participantConfirmationError = getTimelineFieldError(
-    timelineErrors,
-    "participantConfirmationAt",
-  );
   const eventStartError = getTimelineFieldError(timelineErrors, "eventStartAt");
   const eventEndError = getTimelineFieldError(timelineErrors, "eventEndAt");
   const resultAnnouncementError = getTimelineFieldError(timelineErrors, "resultAnnouncementAt");
   const timelineIsInvalid = timelineErrors.length > 0;
+  const dateCheckRequiredAt = competition?.dateCheckRequiredAt
+    ? new Date(competition.dateCheckRequiredAt)
+    : null;
   // What the server would refuse on a published competition, judged before anything is sent.
   const brokenPublishLocks: PublishLockedField[] =
     competition?.status === "published" && savedSnapshot !== null
-      ? findBrokenPublishLocks(savedSnapshot, currentSnapshot())
+      ? findBrokenPublishLocks(savedSnapshot, currentSnapshot(), dateCheckRequiredAt)
       : [];
   const clientPublishIsBlocked =
     hasUnsavedChanges ||
@@ -866,9 +862,6 @@ export const InstitutionCompetitionEditShell = ({
     const loadedEvtEnd = toDateTimeInput(data.competition.eventEndAt);
     const loadedResultAnnounce = toDateTimeInput(data.competition.resultAnnouncementAt);
     const loadedMinimumEntries = data.competition.minimumParticipantEntries?.toString() ?? "0";
-    const loadedParticipantConfirmation = toDateTimeInput(
-      data.competition.participantConfirmationAt,
-    );
     const loadedAllowCancellation = data.competition.allowCancellation ?? false;
     const loadedCutoffDays = data.competition.cancellationCutoffDays?.toString() ?? "";
 
@@ -885,7 +878,6 @@ export const InstitutionCompetitionEditShell = ({
     setEvtEnd(loadedEvtEnd);
     setResultAnnounce(loadedResultAnnounce);
     setMinimumEntries(loadedMinimumEntries);
-    setParticipantConfirmation(loadedParticipantConfirmation);
     setAllowCancellation(loadedAllowCancellation);
     setCutoffDays(loadedCutoffDays);
 
@@ -903,7 +895,6 @@ export const InstitutionCompetitionEditShell = ({
       evtEnd: loadedEvtEnd,
       resultAnnounce: loadedResultAnnounce,
       minimumEntries: loadedMinimumEntries,
-      participantConfirmation: loadedParticipantConfirmation,
       allowCancellation: loadedAllowCancellation,
       cutoffDays: loadedCutoffDays,
     });
@@ -976,7 +967,6 @@ export const InstitutionCompetitionEditShell = ({
       eventStartAt: savedSnapshot.evtStart,
       eventEndAt: savedSnapshot.evtEnd,
       resultAnnouncementAt: savedSnapshot.resultAnnounce,
-      participantConfirmationAt: savedSnapshot.participantConfirmation,
     });
     router.replace(getCompetitionStepHref(institutionSlug, savedSnapshot.slug, resumeStep));
   }, [step, competition?.status, savedSnapshot, topics, institutionSlug, router]);
@@ -1023,7 +1013,6 @@ export const InstitutionCompetitionEditShell = ({
       ...(!isPublished && {
         mode: mode === "" ? null : mode,
         minimumParticipantEntries: minimumEntriesOrDefault(minimumEntries),
-        participantConfirmationAt: fromDateTimeInput(participantConfirmation),
       }),
       minTeamSize: intOrNull(minTeamSize),
       maxTeamSize: intOrNull(maxTeamSize),
@@ -1384,7 +1373,8 @@ export const InstitutionCompetitionEditShell = ({
   const isFrozen = Boolean(competition.frozenAt);
   const modeLockReason = PUBLISH_LOCK_REASONS.mode;
   const registrationEndFloor = isPublished ? savedSnapshot?.regEnd : regStart;
-  const eventStartFloor = isPublished ? savedSnapshot?.evtStart : participantConfirmation || regEnd;
+  const eventStartFloor = isPublished ? savedSnapshot?.evtStart : regEnd;
+  const registrationEndIsLocked = isPublished && dateCheckRequiredAt === null;
   const savedMinTeamSize =
     isPublished && savedSnapshot ? intOrNull(savedSnapshot.minTeamSize) : null;
   const savedMaxTeamSize =
@@ -1450,8 +1440,6 @@ export const InstitutionCompetitionEditShell = ({
     </label>
   );
 
-  // Today's single page shows both fields under one help line; the steps split them, so the
-  // confirmation field gets its own help id there.
   const minimumParticipationHeading = (
     <>
       <legend className="sr-only">Minimum peserta</legend>
@@ -1464,7 +1452,7 @@ export const InstitutionCompetitionEditShell = ({
   );
   const minimumParticipationHelp = isPublished ? (
     <p className="form-help" id="minimum-participation-help">
-      Minimum peserta dan waktu konfirmasi tidak dapat diubah setelah kompetisi terbit.
+      Minimum peserta tidak dapat diubah setelah kompetisi terbit.
     </p>
   ) : (
     <p className="form-help" id="minimum-participation-help">
@@ -1487,44 +1475,6 @@ export const InstitutionCompetitionEditShell = ({
         aria-describedby="minimum-participation-help"
       />
     </label>
-  );
-  let participantConfirmationHelpIds = "participant-confirmation-help";
-  if (activeStep === null) {
-    participantConfirmationHelpIds = "minimum-participation-help";
-  } else if (isPublished) {
-    participantConfirmationHelpIds = "minimum-participation-help participant-confirmation-help";
-  }
-  const participantConfirmationField = (
-    <label className="form-field">
-      <FormLabelText required>Konfirmasi peserta</FormLabelText>
-      <FormInput
-        type="datetime-local"
-        value={participantConfirmation}
-        onChange={(event) => setParticipantConfirmation(event.target.value)}
-        min={regEnd || undefined}
-        max={evtStart || undefined}
-        required
-        disabled={isPublished}
-        aria-invalid={participantConfirmationError ? true : undefined}
-        aria-describedby={
-          participantConfirmationError
-            ? `${participantConfirmationHelpIds} participant-confirmation-timeline-error`
-            : participantConfirmationHelpIds
-        }
-      />
-      {participantConfirmationError ? (
-        <FormError id="participant-confirmation-timeline-error">
-          {participantConfirmationError}
-        </FormError>
-      ) : null}
-    </label>
-  );
-  const participantConfirmationHelp = (
-    <p className="form-help" id={activeStep === null ? undefined : "participant-confirmation-help"}>
-      Waktu konfirmasi harus berada pada atau setelah pendaftaran berakhir dan sebelum acara mulai.
-      Jika minimum di atas 0 dan belum tercapai saat itu, penyelenggara dapat membatalkan atau tetap
-      menjalankan kompetisi.
-    </p>
   );
 
   const publishReadinessNote = (
@@ -1990,8 +1940,9 @@ export const InstitutionCompetitionEditShell = ({
                       value={regEnd}
                       onChange={(e) => setRegEnd(e.target.value)}
                       min={registrationEndFloor || undefined}
-                      max={participantConfirmation || evtStart || undefined}
+                      max={evtStart || undefined}
                       required
+                      readOnly={registrationEndIsLocked}
                       aria-invalid={
                         registrationEndError || brokenPublishLocks.includes("registrationEndAt")
                           ? true
@@ -2109,11 +2060,7 @@ export const InstitutionCompetitionEditShell = ({
               <fieldset className="content-section competition-policy-fieldset">
                 {minimumParticipationHeading}
                 {minimumParticipationHelp}
-                <div className="form-grid">
-                  {minimumEntriesField}
-                  {participantConfirmationField}
-                </div>
-                {participantConfirmationHelp}
+                <div className="form-grid">{minimumEntriesField}</div>
               </fieldset>
             ) : null}
             {activeStep === 2 ? (
@@ -2121,14 +2068,6 @@ export const InstitutionCompetitionEditShell = ({
                 {minimumParticipationHeading}
                 {minimumParticipationHelp}
                 <div className="form-grid">{minimumEntriesField}</div>
-              </fieldset>
-            ) : null}
-            {activeStep === 3 ? (
-              <fieldset className="content-section competition-policy-fieldset">
-                {minimumParticipationHeading}
-                {isPublished ? minimumParticipationHelp : null}
-                <div className="form-grid">{participantConfirmationField}</div>
-                {participantConfirmationHelp}
               </fieldset>
             ) : null}
 

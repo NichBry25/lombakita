@@ -77,7 +77,6 @@ const COMPETITION: PublicCompetitionDetail = {
   eventEndAt: null,
   resultAnnouncementAt: null,
   minimumParticipantEntries: null,
-  participantConfirmationAt: null,
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,
@@ -173,6 +172,34 @@ describe("the competition page while the competition is under staff review", () 
     expect(html).not.toContain(REGISTRATION_CLOSED_FOR_REVIEW_NOTE);
     expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
     expect(html).not.toContain("Apa yang terjadi selama pemeriksaan");
+  });
+});
+
+describe("the registrant count of the competition page", () => {
+  it("hides the Terdaftar block on a competition with a minimum of 3", async () => {
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      minimumParticipantEntries: 3,
+      registrantCount: 7,
+    });
+
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(html).not.toContain("<p>Terdaftar</p>");
+    expect(html).not.toContain("7 peserta");
+  });
+
+  it("shows Terdaftar and the count on a competition with no minimum", async () => {
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      minimumParticipantEntries: null,
+      registrantCount: 7,
+    });
+
+    const html = await renderPage(CANDIDATE_SESSION);
+
+    expect(html).toContain("<p>Terdaftar</p>");
+    expect(html).toContain("7 peserta");
   });
 });
 

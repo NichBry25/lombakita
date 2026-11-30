@@ -6,18 +6,18 @@ import {
   FRAUD_CANCELLATION_MONEY_NOTICE,
   fraudCancellationNoticeOpening,
   getCompetitionCancellationReasonLabel,
-  isParticipantCancellationClosedByConfirmation,
+  isParticipantCancellationClosedByRegistrationClose,
   type CompetitionParticipationInput,
 } from "./competition-participation";
 
-const confirmationAt = new Date("2026-08-10T00:00:00.000Z");
+const registrationEndAt = new Date("2026-08-10T00:00:00.000Z");
 const eventStartAt = new Date("2026-08-20T00:00:00.000Z");
 
 const input = (
   overrides: Partial<CompetitionParticipationInput> = {},
 ): CompetitionParticipationInput => ({
   minimumParticipantEntries: 10,
-  participantConfirmationAt: confirmationAt,
+  registrationEndAt,
   participationConfirmedAt: null,
   eventStartAt,
   cancelledAt: null,
@@ -29,32 +29,32 @@ describe("deriveCompetitionParticipationState", () => {
   it("returns not_configured when the minimum rule is absent", () => {
     expect(
       deriveCompetitionParticipationState(
-        input({ minimumParticipantEntries: null, participantConfirmationAt: null }),
-        confirmationAt,
+        input({ minimumParticipantEntries: null, registrationEndAt: null }),
+        registrationEndAt,
       ),
     ).toBe("not_configured");
   });
 
-  it("collects entries before the confirmation moment even when the current count is low", () => {
+  it("collects entries before the registration close even when the current count is low", () => {
     expect(deriveCompetitionParticipationState(input(), new Date("2026-08-09T23:59:59.999Z"))).toBe(
       "collecting_entries",
     );
   });
 
-  it("becomes confirmed at the confirmation moment when the minimum is met", () => {
+  it("becomes confirmed at the registration close when the minimum is met", () => {
     expect(
-      deriveCompetitionParticipationState(input({ participantEntryCount: 10 }), confirmationAt),
+      deriveCompetitionParticipationState(input({ participantEntryCount: 10 }), registrationEndAt),
     ).toBe("confirmed");
   });
 
-  it("requires a decision at the confirmation moment when the minimum is unmet", () => {
-    expect(deriveCompetitionParticipationState(input(), confirmationAt)).toBe("decision_due");
+  it("requires a decision at the registration close when the minimum is unmet", () => {
+    expect(deriveCompetitionParticipationState(input(), registrationEndAt)).toBe("decision_due");
   });
 
   it("stays confirmed after an organizer commits to proceed below the minimum", () => {
     expect(
       deriveCompetitionParticipationState(
-        input({ participationConfirmedAt: confirmationAt }),
+        input({ participationConfirmedAt: registrationEndAt }),
         new Date("2026-08-11T00:00:00.000Z"),
       ),
     ).toBe("confirmed");
@@ -68,8 +68,8 @@ describe("deriveCompetitionParticipationState", () => {
     expect(
       deriveCompetitionParticipationState(
         input({
-          cancelledAt: confirmationAt,
-          participationConfirmedAt: confirmationAt,
+          cancelledAt: registrationEndAt,
+          participationConfirmedAt: registrationEndAt,
           participantEntryCount: 12,
         }),
         eventStartAt,
@@ -80,28 +80,74 @@ describe("deriveCompetitionParticipationState", () => {
 
 describe("participation decision availability", () => {
   it("offers both organizer decisions only while the minimum is unmet and the event has not begun", () => {
-    expect(canCancelCompetitionForInsufficientParticipation(input(), confirmationAt)).toBe(true);
-    expect(canConfirmCompetitionWillProceed(input(), confirmationAt)).toBe(true);
+    expect(canCancelCompetitionForInsufficientParticipation(input(), registrationEndAt)).toBe(true);
+    expect(canConfirmCompetitionWillProceed(input(), registrationEndAt)).toBe(true);
   });
 
   it("offers neither decision once the minimum is met", () => {
     const met = input({ participantEntryCount: 10 });
-    expect(canCancelCompetitionForInsufficientParticipation(met, confirmationAt)).toBe(false);
-    expect(canConfirmCompetitionWillProceed(met, confirmationAt)).toBe(false);
+    expect(canCancelCompetitionForInsufficientParticipation(met, registrationEndAt)).toBe(false);
+    expect(canConfirmCompetitionWillProceed(met, registrationEndAt)).toBe(false);
+  });
+});
+
+describe("a competition with a minimum of 3 and a registration close at 10:00", () => {
+  const close = new Date("2026-08-10T10:00:00.000Z");
+  const eventAtNoon = new Date("2026-08-10T12:00:00.000Z");
+  const minimumOfThree = (participantEntryCount: number): CompetitionParticipationInput =>
+    input({
+      minimumParticipantEntries: 3,
+      registrationEndAt: close,
+      eventStartAt: eventAtNoon,
+      participantEntryCount,
+    });
+
+  it("is collecting entries at 09:59", () => {
+    const state = deriveCompetitionParticipationState(
+      minimumOfThree(0),
+      new Date("2026-08-10T09:59:00.000Z"),
+    );
+
+    expect(state).toBe("collecting_entries");
+  });
+
+  it("is confirmed at 10:00 with 3 entries", () => {
+    expect(deriveCompetitionParticipationState(minimumOfThree(3), close)).toBe("confirmed");
+  });
+
+  it("is decision_due at 10:00 with 2 entries and the event at 12:00", () => {
+    expect(deriveCompetitionParticipationState(minimumOfThree(2), close)).toBe("decision_due");
+  });
+
+  it("is confirmed at 12:00 with 2 entries", () => {
+    expect(deriveCompetitionParticipationState(minimumOfThree(2), eventAtNoon)).toBe("confirmed");
   });
 });
 
 describe("participant cancellation cutoff", () => {
-  it("closes at the exact confirmation moment", () => {
+  it("is open at 09:59, closed at 10:00 and never closed without a registration close", () => {
+    const close = new Date("2026-08-10T10:00:00.000Z");
+
     expect(
-      isParticipantCancellationClosedByConfirmation(
-        confirmationAt,
+      isParticipantCancellationClosedByRegistrationClose(
+        close,
+        new Date("2026-08-10T09:59:00.000Z"),
+      ),
+    ).toBe(false);
+    expect(isParticipantCancellationClosedByRegistrationClose(close, close)).toBe(true);
+    expect(isParticipantCancellationClosedByRegistrationClose(null, close)).toBe(false);
+  });
+
+  it("closes at the exact registration close", () => {
+    expect(
+      isParticipantCancellationClosedByRegistrationClose(
+        registrationEndAt,
         new Date("2026-08-09T23:59:59.999Z"),
       ),
     ).toBe(false);
-    expect(isParticipantCancellationClosedByConfirmation(confirmationAt, confirmationAt)).toBe(
-      true,
-    );
+    expect(
+      isParticipantCancellationClosedByRegistrationClose(registrationEndAt, registrationEndAt),
+    ).toBe(true);
   });
 });
 

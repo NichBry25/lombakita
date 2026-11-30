@@ -12,10 +12,10 @@
  * participation. Without the lock the registration inserts a row the organizer's bulk cancel has
  * already swept past, and a participant is left holding a confirmed place in a cancelled event.
  *
- * THE CLOCK IS PINNED, and it has to be. `competitions_participant_confirmation_order_chk` requires
- * `registration_end_at <= participant_confirmation_at`, so registration has already closed by the
- * time the decision becomes available — the two overlap only in the instant AT the boundary, where
- * a request that arrived while registration was open is still in flight as the decision begins.
+ * THE CLOCK IS PINNED, and it has to be. The decision becomes available at `registration_end_at`,
+ * so registration has already closed by the time the decision is available — the two overlap only
+ * in the instant AT the boundary, where a request that arrived while registration was open is
+ * still in flight as the decision begins.
  * That window is real and is precisely what the lock exists for, but it is milliseconds wide. Both
  * services take an injectable `now`, so the racers are pinned either side of the boundary: the
  * registrant at `T - 1ms` (registration open) and the organizer at `T` (decision due). This
@@ -34,7 +34,7 @@
  *
  * NOT COVERED, deliberately: participant self-cancellation vs the organizer's decision. Those two
  * are legal in disjoint time ranges — `assertParticipantCancellationWindowOpen` closes participant
- * withdrawals at `participantConfirmationAt`, which is exactly when the decision becomes available —
+ * withdrawals at `registrationEndAt`, which is exactly when the decision becomes available —
  * so the boundary, not the lock, is what separates them. Driving it would need a pinned fake clock
  * on one side, which would prove something the production path never does.
  *
@@ -89,7 +89,7 @@ const main = async (): Promise<void> => {
     competitionId: string;
     organizerId: string;
     registrationIds: string[];
-    // The confirmation boundary. A registration is legal strictly before it; the organizer's
+    // The registration close. A registration is legal strictly before it; the organizer's
     // decision is legal from it onwards.
     boundary: Date;
   };
@@ -116,9 +116,8 @@ const main = async (): Promise<void> => {
       VALUES (${institution.id}, ${organizerId}, 'institution_owner', 'active')
     `;
 
-    // registration_end_at and participant_confirmation_at are the SAME instant — the tightest
-    // arrangement the order CHECK allows, and the one that puts a still-open registration and an
-    // available decision on either side of a single boundary.
+    // The registration close is the one boundary: a still-open registration and an available
+    // decision sit on either side of it.
     const boundaryMs = Date.now() + DAY_MS;
     // Timestamps go in as ISO strings: postgres.js cannot infer a parameter type for a Date in an
     // INSERT with `prepare: false`, and fails serializing it.
@@ -129,14 +128,14 @@ const main = async (): Promise<void> => {
         institution_id, created_by_user_id, slug, title, status, mode,
         min_team_size, max_team_size,
         registration_end_at, event_start_at, event_end_at,
-        minimum_participant_entries, participant_confirmation_at, published_at
+        minimum_participant_entries, published_at
       )
       VALUES (
         ${institution.id}, ${organizerId}, ${`partconc-comp-${tag}`}, ${`Part Conc ${tag}`},
         'published', ${options.mode},
         ${options.mode === "team" ? TEAM_SIZE : null}, ${options.mode === "team" ? TEAM_SIZE : null},
         ${at(0)}, ${at(7 * DAY_MS)}, ${at(8 * DAY_MS)},
-        ${99}, ${at(0)}, ${at(-30 * DAY_MS)}
+        ${99}, ${at(-30 * DAY_MS)}
       )
       RETURNING id
     `,

@@ -35,16 +35,16 @@ describe("hasCompetitionStarted", () => {
 });
 
 describe("canWithdrawPublication", () => {
-  it("closes withdrawal at participantConfirmationAt regardless of event progress or registrations", () => {
-    const confirmationAt = new Date("2026-08-10T00:00:00.000Z");
+  it("closes withdrawal at the registration close regardless of event progress or registrations", () => {
+    const registrationEndAt = new Date("2026-08-10T00:00:00.000Z");
     expect(
       canWithdrawPublication(
         {
           eventStartAt: new Date("2026-08-20T00:00:00.000Z"),
-          participantConfirmationAt: confirmationAt,
+          registrationEndAt,
           hasActiveRegistrations: false,
         },
-        confirmationAt,
+        registrationEndAt,
       ),
     ).toBe(false);
   });

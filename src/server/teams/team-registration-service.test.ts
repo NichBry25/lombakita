@@ -137,7 +137,6 @@ const competition = (over: Record<string, unknown> = {}) => ({
   registrationStartAt: PAST,
   registrationEndAt: FUTURE,
   eventStartAt: FUTURE,
-  participantConfirmationAt: null,
   cancelledAt: null,
   frozenAt: null,
   allowCancellation: true,
@@ -530,13 +529,13 @@ describe("cancelTeamRegistration", () => {
     ).rejects.toMatchObject({ code: "cancellation_window_closed" });
   });
 
-  it("rejects cancellation at participantConfirmationAt even when the older cutoff remains open", async () => {
+  it("rejects cancellation at the registration close even when the older cutoff remains open", async () => {
     const { db } = makeDb([
       [team({ status: "submitted" })],
       [
         competition({
           cancellationCutoffDays: 0,
-          participantConfirmationAt: NOW,
+          registrationEndAt: NOW,
         }),
       ],
     ]);
@@ -546,16 +545,16 @@ describe("cancelTeamRegistration", () => {
     ).rejects.toMatchObject({ code: "cancellation_window_closed" });
   });
 
-  it("re-checks participantConfirmationAt after acquiring the participation lock", async () => {
-    const beforeConfirmation = competition({
-      participantConfirmationAt: FUTURE,
+  it("re-checks the registration close after acquiring the participation lock", async () => {
+    const beforeClose = competition({
+      registrationEndAt: FUTURE,
       allowCancellation: true,
       cancellationCutoffDays: 7,
     });
-    const { db } = makeDb([[team({ status: "submitted" })], [beforeConfirmation]], {
+    const { db } = makeDb([[team({ status: "submitted" })], [beforeClose]], {
       txCompetitionReturning: [
         competition({
-          participantConfirmationAt: NOW,
+          registrationEndAt: NOW,
           allowCancellation: true,
           cancellationCutoffDays: 7,
         }),

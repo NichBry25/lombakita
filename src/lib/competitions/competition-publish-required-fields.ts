@@ -10,7 +10,6 @@ export type CompetitionPublishFormValues = {
   eventStartAt: string;
   eventEndAt: string;
   resultAnnouncementAt: string;
-  participantConfirmationAt: string;
 };
 
 const REQUIRED_PUBLISH_FIELDS: ReadonlyArray<{
@@ -28,7 +27,6 @@ const REQUIRED_PUBLISH_FIELDS: ReadonlyArray<{
   { field: "eventStartAt", label: "Acara mulai" },
   { field: "eventEndAt", label: "Acara berakhir" },
   { field: "resultAnnouncementAt", label: "Pengumuman hasil" },
-  { field: "participantConfirmationAt", label: "Konfirmasi peserta" },
 ];
 
 export const getMissingCompetitionPublishFields = (

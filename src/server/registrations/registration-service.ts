@@ -13,7 +13,7 @@ import {
 import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
-import { isParticipantCancellationClosedByConfirmation } from "@/lib/competitions/competition-participation";
+import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   assertCompetitionTakesNewParticipantsUnderLock,
@@ -76,7 +76,6 @@ type CompetitionGuardSnapshot = {
   mode: "individual" | "team" | "both" | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
-  participantConfirmationAt: Date | null;
   cancelledAt: Date | null;
   frozenAt: Date | null;
   allowCancellation: boolean;
@@ -98,7 +97,6 @@ const loadCompetitionForRegistration = async (
       mode: competitions.mode,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
-      participantConfirmationAt: competitions.participantConfirmationAt,
       cancelledAt: competitions.cancelledAt,
       frozenAt: competitions.frozenAt,
       allowCancellation: competitions.allowCancellation,
@@ -240,10 +238,10 @@ const assertParticipantCancellationWindowOpen = (
   competition: CompetitionGuardSnapshot,
   now: Date,
 ): void => {
-  if (isParticipantCancellationClosedByConfirmation(competition.participantConfirmationAt, now)) {
+  if (isParticipantCancellationClosedByRegistrationClose(competition.registrationEndAt, now)) {
     throw new RegistrationError(
       "cancellation_window_closed",
-      "The cancellation window closed when participation was confirmed",
+      "The cancellation window closed when registration closed",
     );
   }
 

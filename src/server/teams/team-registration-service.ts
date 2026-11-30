@@ -21,7 +21,7 @@ import {
   setOpenTeamInvitationsExpiryToClose,
 } from "@/server/teams/registered-team";
 import { MAX_CANCELLATION_REASON_LENGTH } from "@/server/registrations/registration-core";
-import { isParticipantCancellationClosedByConfirmation } from "@/lib/competitions/competition-participation";
+import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
@@ -63,7 +63,6 @@ type CompetitionSnapshot = {
   registrationStartAt: Date | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
-  participantConfirmationAt: Date | null;
   cancelledAt: Date | null;
   frozenAt: Date | null;
   allowCancellation: boolean;
@@ -117,7 +116,6 @@ const loadCompetition = async (
       registrationStartAt: competitions.registrationStartAt,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
-      participantConfirmationAt: competitions.participantConfirmationAt,
       cancelledAt: competitions.cancelledAt,
       frozenAt: competitions.frozenAt,
       allowCancellation: competitions.allowCancellation,
@@ -176,10 +174,10 @@ const assertInstitutionTakesNewTeamRegistrations = async (
 };
 
 const assertTeamCancellationWindowOpen = (competition: CompetitionSnapshot, now: Date): void => {
-  if (isParticipantCancellationClosedByConfirmation(competition.participantConfirmationAt, now)) {
+  if (isParticipantCancellationClosedByRegistrationClose(competition.registrationEndAt, now)) {
     throw new TeamError(
       "cancellation_window_closed",
-      "The cancellation window closed when participation was confirmed",
+      "The cancellation window closed when registration closed",
     );
   }
 
@@ -704,7 +702,7 @@ export const cancelTeamRegistration = async (
     );
   }
 
-  // Freeze the entry count at the participation-confirmation moment. A team is one threshold
+  // Freeze the entry count at the registration close. A team is one threshold
   // entry, so reverting a submitted team after this boundary would reopen a terminal decision.
   assertTeamCancellationWindowOpen(competition, requestAt);
 

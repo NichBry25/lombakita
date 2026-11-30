@@ -135,7 +135,6 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   eventEndAt: new Date(Date.now() + 61 * DAY),
   resultAnnouncementAt: new Date(Date.now() + 65 * DAY),
   minimumParticipantEntries: 0,
-  participantConfirmationAt: new Date(Date.now() + 30 * DAY),
   participationConfirmedAt: null,
   cancelledAt: null,
   cancellationReason: null,
@@ -257,6 +256,7 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
       const competition = baseCompetition({
         registrationStartAt: new Date(now - 2 * DAY),
         registrationEndAt: new Date(now - DAY),
+        dateCheckRequiredAt: new Date(now - DAY / 2),
       });
       const deadline = new Date(now + offset);
       const updated = {
@@ -332,70 +332,14 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
     expect(updateSpy).not.toHaveBeenCalled();
   });
 
-  it("saves a description with a new confirmation Date at the stored instant", async () => {
-    const competition = baseCompetition();
-    const patch = parseCompetitionPatchInput({
-      description: "Deskripsi baru",
-      participantConfirmationAt: competition.participantConfirmationAt!.toISOString(),
-    });
-    expect(patch.participantConfirmationAt).toBeInstanceOf(Date);
-    expect(patch.participantConfirmationAt).not.toBe(competition.participantConfirmationAt);
-    const updated = { ...competition, description: "Deskripsi baru" };
-    const setSpy = vi.fn();
-    assertCompetitionAccess.mockResolvedValue({
-      competition,
-      membershipRole: "institution_owner",
-    });
-    const db = {
-      select: publishedEditSelect([]),
-      update: () => updateChain([updated], setSpy),
-    } as unknown as Database;
-
-    await expect(updateCompetitionDraft("u_1", "comp_1", patch, db)).resolves.toEqual(updated);
-    expect(setSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: "Deskripsi baru",
-        participantConfirmationAt: competition.participantConfirmationAt,
-      }),
-    );
-  });
-
-  it("accepts null confirmation against a stored null", async () => {
-    const competition = baseCompetition({ participantConfirmationAt: null });
-    const patch = parseCompetitionPatchInput({ participantConfirmationAt: null });
-    const setSpy = vi.fn();
-    assertCompetitionAccess.mockResolvedValue({
-      competition,
-      membershipRole: "institution_owner",
-    });
-    const db = {
-      select: publishedEditSelect([]),
-      update: () => updateChain([competition], setSpy),
-    } as unknown as Database;
-
-    await expect(updateCompetitionDraft("u_1", "comp_1", patch, db)).resolves.toEqual(competition);
-    expect(setSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ participantConfirmationAt: null }),
-    );
-  });
-
   it.each([
-    {
-      field: "participantConfirmationAt",
-      stored: "2027-01-01T12:00:00.000Z",
-      changed: "2027-01-01T12:00:01.000Z",
-    },
-    { field: "participantConfirmationAt", stored: null, changed: "2027-01-01T12:00:00.000Z" },
-    { field: "participantConfirmationAt", stored: "2027-01-01T12:00:00.000Z", changed: null },
     { field: "mode", stored: "both", changed: "individual" },
     { field: "minimumParticipantEntries", stored: 0, changed: 1 },
   ])(
     "refuses immutable $field from $stored to $changed before writing",
     async ({ field, stored, changed }) => {
-      const storedValue =
-        field === "participantConfirmationAt" && stored !== null ? new Date(stored) : stored;
       const competition = baseCompetition({
-        [field]: storedValue,
+        [field]: stored,
         ...(field === "mode" ? { maxTeamSize: 1 } : {}),
       });
       const patch = parseCompetitionPatchInput({ description: "Deskripsi baru", [field]: changed });
@@ -427,7 +371,6 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
         registrationStartAt: new Date(Date.now() + DAY),
         registrationEndAt: new Date(Date.now() + 2 * DAY),
         eventStartAt: new Date(Date.now() + 30 * DAY),
-        participantConfirmationAt: new Date(Date.now() + 2.5 * DAY),
       }),
       membershipRole: "institution_owner",
     });
@@ -473,7 +416,6 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
       registrationEndAt: new Date(Date.now() - 30 * DAY),
       eventStartAt: new Date(Date.now() - 20 * DAY),
       eventEndAt: new Date(Date.now() - 19 * DAY),
-      participantConfirmationAt: new Date(Date.now() - 25 * DAY),
     });
     const updated = { ...past, description: "Ringkasan pemenang" };
     assertCompetitionAccess.mockResolvedValue({
@@ -548,11 +490,10 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
     expect(enqueueCompetitionEdited).not.toHaveBeenCalled();
   });
 
-  it("keeps the published minimum and confirmation commitment immutable", async () => {
+  it("keeps the published minimum commitment immutable", async () => {
     assertCompetitionAccess.mockResolvedValue({
       competition: baseCompetition({
         minimumParticipantEntries: 10,
-        participantConfirmationAt: new Date(Date.now() + 30 * DAY),
       }),
       membershipRole: "institution_owner",
     });
@@ -624,7 +565,7 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
 
   it("refuses a later close while a transfer awaits verification, with its own code", async () => {
     hasCompetitionTransferAwaitingReviewMock.mockResolvedValue(true);
-    const competition = baseCompetition();
+    const competition = baseCompetition({ dateCheckRequiredAt: new Date() });
     assertCompetitionAccess.mockResolvedValue({ competition, membershipRole: "institution_owner" });
     const setSpy = vi.fn();
     const db = {
@@ -653,7 +594,7 @@ describe("updateCompetitionDraft — every open team invite follows a moved clos
     });
 
   it("moves the open team invites to a free competition's new close inside the edit's transaction", async () => {
-    const competition = baseCompetition();
+    const competition = baseCompetition({ dateCheckRequiredAt: new Date() });
     const patch = closeMovedBy25Days();
     const updated = { ...competition, registrationEndAt: patch.registrationEndAt as Date };
     const tx = {
@@ -678,7 +619,7 @@ describe("updateCompetitionDraft — every open team invite follows a moved clos
   });
 
   it("moves the open team invites when a paid competition's close moves too", async () => {
-    const competition = baseCompetition();
+    const competition = baseCompetition({ dateCheckRequiredAt: new Date() });
     const patch = closeMovedBy25Days();
     const updated = { ...competition, registrationEndAt: patch.registrationEndAt as Date };
     const tx = {
@@ -761,6 +702,26 @@ describe("the classifier's fee rules are reachable from the service", () => {
     expect(input.paymentWindowDays).toBe(5);
   });
 
+  it("hands the classifier the competition's date check state in the snapshot the service built", async () => {
+    const waitingSince = new Date(Date.now() - DAY);
+    const published = baseCompetition({ status: "published", dateCheckRequiredAt: waitingSince });
+    assertCompetitionAccess.mockResolvedValue({
+      competition: published,
+      membershipRole: "institution_owner",
+    });
+    const db = {
+      select: publishedEditSelect([], PRICED),
+      update: () => updateChain([published]),
+    } as unknown as Database;
+
+    await updateCompetitionDraft("u_1", "comp_1", { title: "Judul Baru" }, db);
+
+    const snapshotHandedOver = classifySpy.mock.calls[0]![2] as {
+      dateCheckRequiredAt: Date | null;
+    };
+    expect(snapshotHandedOver.dateCheckRequiredAt).toEqual(waitingSince);
+  });
+
   it("blocks free → paid against active free registrations, on service-built input", async () => {
     const free = await captureClassifierInput({
       feeAmount: null,
@@ -778,6 +739,7 @@ describe("the classifier's fee rules are reachable from the service", () => {
         activeTeamSizes: [],
         hasActiveFree: true,
         hasTransferAwaitingReview: false,
+        dateCheckRequiredAt: null,
       },
     );
 
@@ -793,6 +755,7 @@ describe("the classifier's fee rules are reachable from the service", () => {
       activeTeamSizes: [],
       hasActiveFree: false,
       hasTransferAwaitingReview: true,
+      dateCheckRequiredAt: null,
     };
 
     expect(
@@ -820,6 +783,7 @@ describe("the classifier's fee rules are reachable from the service", () => {
         activeTeamSizes: [],
         hasActiveFree: false,
         hasTransferAwaitingReview: true,
+        dateCheckRequiredAt: null,
       },
     );
 
@@ -907,11 +871,11 @@ describe("unpublishCompetition — cascade", () => {
     expect(enqueueCompetitionCancelled).not.toHaveBeenCalled();
   });
 
-  it("refuses withdrawal at participantConfirmationAt even before the event starts", async () => {
-    const confirmationAt = new Date("2026-08-10T00:00:00.000Z");
+  it("refuses withdrawal at the registration close even before the event starts", async () => {
+    const registrationEndAt = new Date("2026-08-10T00:00:00.000Z");
     const competitionAtBoundary = baseCompetition({
       minimumParticipantEntries: 10,
-      participantConfirmationAt: confirmationAt,
+      registrationEndAt,
       eventStartAt: new Date("2026-08-20T00:00:00.000Z"),
     });
     assertCompetitionAccess.mockResolvedValue({
@@ -920,8 +884,10 @@ describe("unpublishCompetition — cascade", () => {
     });
     const db = makeUnpublishDb(competitionAtBoundary);
 
-    await expect(unpublishCompetition("u_1", "comp_1", db, confirmationAt)).rejects.toMatchObject({
-      code: "competition_unpublish_blocked_after_participation_confirmation",
+    await expect(
+      unpublishCompetition("u_1", "comp_1", db, registrationEndAt),
+    ).rejects.toMatchObject({
+      code: "competition_unpublish_blocked_after_registration_close",
       httpStatus: 422,
     });
     expect(hasActiveRegistrationsForCompetition).not.toHaveBeenCalled();

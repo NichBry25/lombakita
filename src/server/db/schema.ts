@@ -910,15 +910,11 @@ export const competitions = pgTable(
     }),
     // Optional minimum-entry commitment. Zero means no minimum; a positive value enables the
     // insufficient-participation decision. One individual registration counts as one entry and one
-    // submitted team counts as one entry, regardless of team size. The confirmation timestamp is
-    // independently required at publish time because it also closes participant withdrawals.
+    // submitted team counts as one entry, regardless of team size. The registration close is when
+    // the entries are counted and when participant withdrawals end.
     minimumParticipantEntries: integer("minimum_participant_entries"),
-    participantConfirmationAt: timestamp("participant_confirmation_at", {
-      mode: "date",
-      withTimezone: true,
-    }),
     // Set only when an organizer explicitly commits to proceed despite an unmet minimum. When the
-    // count meets the minimum at participant_confirmation_at, confirmation is derived from the
+    // count meets the minimum at registration_end_at, confirmation is derived from the
     // stable count instead and this column remains null.
     participationConfirmedAt: timestamp("participation_confirmed_at", {
       mode: "date",
@@ -1011,16 +1007,16 @@ export const competitions = pgTable(
       sql`${table.minimumParticipantEntries} IS NULL OR ${table.minimumParticipantEntries} >= 0`,
     ),
     check(
-      "competitions_participant_confirmation_order_chk",
-      sql`${table.participantConfirmationAt} IS NULL OR ((${table.registrationEndAt} IS NULL OR ${table.registrationEndAt} <= ${table.participantConfirmationAt}) AND (${table.eventStartAt} IS NULL OR ${table.participantConfirmationAt} < ${table.eventStartAt}))`,
+      "competitions_registration_end_before_event_start_chk",
+      sql`${table.registrationEndAt} IS NULL OR ${table.eventStartAt} IS NULL OR ${table.registrationEndAt} < ${table.eventStartAt}`,
     ),
     check(
       "competitions_cancellation_state_chk",
-      sql`(${table.cancelledAt} IS NULL AND ${table.cancellationReason} IS NULL) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'insufficient_participants' AND ${table.status} = 'published' AND ${table.minimumParticipantEntries} >= 1 AND ${table.participantConfirmationAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.cancelledAt} >= ${table.participantConfirmationAt} AND ${table.cancelledAt} < ${table.eventStartAt}) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'fraud')`,
+      sql`(${table.cancelledAt} IS NULL AND ${table.cancellationReason} IS NULL) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'insufficient_participants' AND ${table.status} = 'published' AND ${table.minimumParticipantEntries} >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.cancelledAt} >= ${table.registrationEndAt} AND ${table.cancelledAt} < ${table.eventStartAt}) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'fraud')`,
     ),
     check(
       "competitions_participation_confirmation_state_chk",
-      sql`${table.participationConfirmedAt} IS NULL OR (${table.status} = 'published' AND ${table.minimumParticipantEntries} >= 1 AND ${table.participantConfirmationAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.participationConfirmedAt} >= ${table.participantConfirmationAt} AND ${table.participationConfirmedAt} < ${table.eventStartAt} AND ${table.cancelledAt} IS NULL)`,
+      sql`${table.participationConfirmedAt} IS NULL OR (${table.status} = 'published' AND ${table.minimumParticipantEntries} >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.participationConfirmedAt} >= ${table.registrationEndAt} AND ${table.participationConfirmedAt} < ${table.eventStartAt} AND ${table.cancelledAt} IS NULL)`,
     ),
     check(
       "competitions_participation_terminal_state_chk",

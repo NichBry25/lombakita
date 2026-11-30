@@ -286,7 +286,6 @@ const validTimeline = () => {
   return {
     registrationStartAt: new Date(now + 7 * DAY),
     registrationEndAt: new Date(now + 14 * DAY),
-    participantConfirmationAt: new Date(now + 20 * DAY),
     eventStartAt: new Date(now + 30 * DAY),
     eventEndAt: new Date(now + 31 * DAY),
     resultAnnouncementAt: new Date(now + 40 * DAY),

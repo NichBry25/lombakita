@@ -15,7 +15,6 @@ const COMPETITION_FIELD_LABELS: Record<string, string> = {
   eventEndAt: "Acara berakhir",
   resultAnnouncementAt: "Pengumuman hasil",
   minimumParticipantEntries: "Minimum peserta",
-  participantConfirmationAt: "Konfirmasi peserta",
   feeAmount: "Biaya",
   feeCurrency: "Mata uang biaya",
   allowCancellation: "Pembatalan oleh peserta",

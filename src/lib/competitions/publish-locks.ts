@@ -8,7 +8,8 @@ export const PUBLISH_LOCK_REASONS = {
     "Setelah kompetisi terbit, lokasi tidak dapat dikosongkan atau dipersempit. Memilih Hybrid selalu diizinkan.",
   minTeamSize: "Setelah kompetisi terbit, minimum anggota tim hanya dapat diturunkan.",
   maxTeamSize: "Setelah kompetisi terbit, maksimum anggota tim hanya dapat dinaikkan.",
-  registrationEndAt: "Setelah kompetisi terbit, pendaftaran hanya dapat diperpanjang.",
+  registrationEndAt:
+    "Setelah kompetisi terbit, tanggal tutup pendaftaran tidak dapat diubah, kecuali setelah pemeriksaan staf selesai.",
   eventStartAt:
     "Setelah kompetisi terbit, tanggal mulai acara hanya dapat diundur, selama acara belum dimulai.",
   eventEndAt: "Setelah acara dimulai, tanggal berakhir acara hanya dapat diundur.",

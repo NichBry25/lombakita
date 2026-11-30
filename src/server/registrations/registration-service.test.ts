@@ -49,7 +49,6 @@ type CompetitionRow = {
   mode: "individual" | "team" | "both" | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
-  participantConfirmationAt: Date | null;
   cancelledAt: Date | null;
   frozenAt: Date | null;
   allowCancellation: boolean;
@@ -80,7 +79,6 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   mode: "individual",
   registrationEndAt: FUTURE,
   eventStartAt: FUTURE,
-  participantConfirmationAt: null,
   cancelledAt: null,
   frozenAt: null,
   allowCancellation: false,
@@ -426,23 +424,23 @@ describe("cancelRegistration enforcement chain", () => {
     );
   });
 
-  it("re-checks participantConfirmationAt after acquiring the participation lock", async () => {
+  it("re-checks the registration close after acquiring the participation lock", async () => {
     const reg = baseRegistration();
-    const beforeConfirmation = baseCompetition({
+    const beforeClose = baseCompetition({
       allowCancellation: true,
       cancellationCutoffDays: 7,
       eventStartAt: FUTURE,
-      participantConfirmationAt: FUTURE,
+      registrationEndAt: FUTURE,
     });
     const { db, spies } = makeQueuedDb([
       [reg],
-      [beforeConfirmation],
+      [beforeClose],
       [
         baseCompetition({
           allowCancellation: true,
           cancellationCutoffDays: 7,
           eventStartAt: FUTURE,
-          participantConfirmationAt: NOW,
+          registrationEndAt: NOW,
         }),
       ],
     ]);
@@ -579,7 +577,7 @@ describe("cancelRegistration enforcement chain", () => {
     ).rejects.toMatchObject({ code: "cancellation_window_closed" });
   });
 
-  it("rejects at participantConfirmationAt even when the older cutoff remains open", async () => {
+  it("rejects at the registration close even when the older cutoff remains open", async () => {
     const reg = baseRegistration();
     const { db } = makeQueuedDb([
       [reg],
@@ -587,7 +585,7 @@ describe("cancelRegistration enforcement chain", () => {
         baseCompetition({
           allowCancellation: true,
           cancellationCutoffDays: 0,
-          participantConfirmationAt: NOW,
+          registrationEndAt: NOW,
         }),
       ],
     ]);

@@ -27,7 +27,6 @@ const STEP_BY_MISSING_FIELD_LABEL: Record<string, CompetitionStep> = {
   "Acara mulai": 3,
   "Acara berakhir": 3,
   "Pengumuman hasil": 3,
-  "Konfirmasi peserta": 3,
 };
 
 export type CompetitionResumeValues = CompetitionPublishFormValues & {

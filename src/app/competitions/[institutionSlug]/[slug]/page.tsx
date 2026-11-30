@@ -690,12 +690,14 @@ export default async function CompetitionDetailPage({
               resultAnnouncementAt={competition.resultAnnouncementAt}
               eventEndAt={competition.eventEndAt}
             />
-            <div className="stack-xs">
-              <p>Terdaftar</p>
-              <p className="detail-deadline data-text">
-                {competition.registrantCount.toLocaleString("id-ID")} peserta
-              </p>
-            </div>
+            {(competition.minimumParticipantEntries ?? 0) === 0 ? (
+              <div className="stack-xs">
+                <p>Terdaftar</p>
+                <p className="detail-deadline data-text">
+                  {competition.registrantCount.toLocaleString("id-ID")} peserta
+                </p>
+              </div>
+            ) : null}
             {competition.prizePoolTotal ? (
               <div className="stack-xs">
                 <p>Total hadiah</p>

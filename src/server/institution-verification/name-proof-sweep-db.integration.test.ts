@@ -420,7 +420,6 @@ const createFreeDraft = async (tx: Database, owner: Owner, title: string): Promi
       mode: "individual",
       registrationStartAt: new Date(now + 7 * DAY_MS),
       registrationEndAt: new Date(now + 14 * DAY_MS),
-      participantConfirmationAt: new Date(now + 20 * DAY_MS),
       eventStartAt: new Date(now + 30 * DAY_MS),
       eventEndAt: new Date(now + 31 * DAY_MS),
       resultAnnouncementAt: new Date(now + 40 * DAY_MS),

@@ -101,7 +101,12 @@ const seedCandidate = async (tx: Tx, label: string): Promise<{ id: string; email
 
 const seedCompetition = async (
   tx: Tx,
-  input: { paid?: boolean; status?: "draft" | "published" } = {},
+  input: {
+    paid?: boolean;
+    status?: "draft" | "published";
+    // The state a staff freeze lift leaves a competition in when its close fell inside the freeze.
+    waitingForDateCheck?: boolean;
+  } = {},
 ): Promise<{ ownerId: string; competitionId: string; oldClose: Date }> => {
   const id = uniqueSuffix();
   const ownerUsername = `closemove_owner_${id}`;
@@ -148,10 +153,10 @@ const seedCompetition = async (
       publishedAt: input.status === "draft" ? null : new Date(),
       registrationStartAt: new Date(Date.now() - 7 * DAY_MS),
       registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
-      participantConfirmationAt: new Date(Date.now() + 20 * DAY_MS),
       eventStartAt: new Date(Date.now() + 30 * DAY_MS),
       eventEndAt: new Date(Date.now() + 31 * DAY_MS),
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
+      dateCheckRequiredAt: input.waitingForDateCheck ? new Date() : null,
       feeAmount: input.paid ? 150_000 : null,
       feeCurrency: input.paid ? "IDR" : null,
     })
@@ -248,10 +253,74 @@ const moveCloseTo = (tx: Tx, ownerId: string, competitionId: string, newClose: D
     tx as unknown as Database,
   );
 
+describe.skipIf(skipWithoutDatabase)(
+  "a published competition's registration close outside the date check",
+  () => {
+    const blockedRefusal = {
+      code: "competition_post_publish_blocked",
+      httpStatus: 422,
+      details: { blockedFields: ["registrationEndAt"] },
+    };
+
+    it("refuses a close one day later and keeps the stored close", async () => {
+      await inRollback(async (tx) => {
+        const { ownerId, competitionId, oldClose } = await seedCompetition(tx);
+
+        await expect(
+          moveCloseTo(tx, ownerId, competitionId, new Date(oldClose.getTime() + DAY_MS)),
+        ).rejects.toMatchObject(blockedRefusal);
+
+        expect(await closeOf(tx, competitionId)).toBe(oldClose.getTime());
+      });
+    });
+
+    it("refuses a close one day earlier and keeps the stored close", async () => {
+      await inRollback(async (tx) => {
+        const { ownerId, competitionId, oldClose } = await seedCompetition(tx);
+
+        await expect(
+          moveCloseTo(tx, ownerId, competitionId, new Date(oldClose.getTime() - DAY_MS)),
+        ).rejects.toMatchObject(blockedRefusal);
+
+        expect(await closeOf(tx, competitionId)).toBe(oldClose.getTime());
+      });
+    });
+
+    it("saves a close one day later while the competition waits for the date check", async () => {
+      await inRollback(async (tx) => {
+        const { ownerId, competitionId, oldClose } = await seedCompetition(tx, {
+          waitingForDateCheck: true,
+        });
+        const laterClose = new Date(oldClose.getTime() + DAY_MS);
+
+        await moveCloseTo(tx, ownerId, competitionId, laterClose);
+
+        expect(await closeOf(tx, competitionId)).toBe(laterClose.getTime());
+      });
+    });
+
+    it("still refuses a close one day earlier while the competition waits for the date check", async () => {
+      await inRollback(async (tx) => {
+        const { ownerId, competitionId, oldClose } = await seedCompetition(tx, {
+          waitingForDateCheck: true,
+        });
+
+        await expect(
+          moveCloseTo(tx, ownerId, competitionId, new Date(oldClose.getTime() - DAY_MS)),
+        ).rejects.toMatchObject(blockedRefusal);
+
+        expect(await closeOf(tx, competitionId)).toBe(oldClose.getTime());
+      });
+    });
+  },
+);
+
 describe.skipIf(skipWithoutDatabase)("moving a competition's registration close", () => {
   it("moves every open invite of the competition's forming and registered teams to the new close", async () => {
     await inRollback(async (tx) => {
-      const { ownerId, competitionId, oldClose } = await seedCompetition(tx);
+      const { ownerId, competitionId, oldClose } = await seedCompetition(tx, {
+        waitingForDateCheck: true,
+      });
       const registered = await seedTeam(tx, { competitionId, status: "submitted" });
       const sariInvite = await seedInvitation(tx, {
         teamId: registered.teamId,
@@ -292,7 +361,9 @@ describe.skipIf(skipWithoutDatabase)("moving a competition's registration close"
 
   it("keeps the old close when moving the invites fails, so both share the edit's transaction", async () => {
     await inRollback(async (tx) => {
-      const { ownerId, competitionId, oldClose } = await seedCompetition(tx);
+      const { ownerId, competitionId, oldClose } = await seedCompetition(tx, {
+        waitingForDateCheck: true,
+      });
       const registered = await seedTeam(tx, { competitionId, status: "submitted" });
       const sariInvite = await seedInvitation(tx, {
         teamId: registered.teamId,
@@ -320,7 +391,10 @@ describe.skipIf(skipWithoutDatabase)("moving a competition's registration close"
 
   it("moves the open invites of a paid competition's teams too when its close moves", async () => {
     await inRollback(async (tx) => {
-      const { ownerId, competitionId, oldClose } = await seedCompetition(tx, { paid: true });
+      const { ownerId, competitionId, oldClose } = await seedCompetition(tx, {
+        paid: true,
+        waitingForDateCheck: true,
+      });
       const registered = await seedTeam(tx, { competitionId, status: "submitted" });
       const sariInvite = await seedInvitation(tx, {
         teamId: registered.teamId,
@@ -339,8 +413,8 @@ describe.skipIf(skipWithoutDatabase)("moving a competition's registration close"
 
   it("leaves the open invites of another institution's competition alone when a close moves", async () => {
     await inRollback(async (tx) => {
-      const first = await seedCompetition(tx);
-      const other = await seedCompetition(tx);
+      const first = await seedCompetition(tx, { waitingForDateCheck: true });
+      const other = await seedCompetition(tx, { waitingForDateCheck: true });
       const firstTeam = await seedTeam(tx, {
         competitionId: first.competitionId,
         status: "submitted",

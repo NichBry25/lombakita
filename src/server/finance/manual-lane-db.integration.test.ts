@@ -3219,7 +3219,6 @@ describe.skipIf(skipWithoutDatabase)("the charging gate at PUBLISH (real databas
         // failing on the day real time overtakes it.
         registrationStartAt: new Date(Date.now() + 1 * 86_400_000),
         registrationEndAt: new Date(Date.now() + 10 * 86_400_000),
-        participantConfirmationAt: new Date(Date.now() + 12 * 86_400_000),
         eventStartAt: new Date(Date.now() + 20 * 86_400_000),
         eventEndAt: new Date(Date.now() + 21 * 86_400_000),
         resultAnnouncementAt: new Date(Date.now() + 25 * 86_400_000),

@@ -22,19 +22,21 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 // This is presentation only. `unpublishCompetition` enforces the same rule server-side, so a stale
 // tab can at worst produce a refused request, never a withdrawal that should not have happened.
 export const useWithdrawalAvailability = (input: WithdrawalEligibilityInput): boolean => {
-  const { eventStartAt, participantConfirmationAt = null, hasActiveRegistrations } = input;
+  const { eventStartAt, registrationEndAt = null, hasActiveRegistrations } = input;
   // The count is never read — bumping it is how the boundary asks for a fresh render.
   const [, recheck] = useReducer((tick: number) => tick + 1, 0);
 
   useEffect(() => {
     const startTime = eventStartAt === null ? null : new Date(eventStartAt).getTime();
-    const confirmationTime =
-      participantConfirmationAt === null ? null : new Date(participantConfirmationAt).getTime();
+    const registrationEndTime =
+      registrationEndAt === null ? null : new Date(registrationEndAt).getTime();
     const futureBoundaries = [
       ...(hasActiveRegistrations && startTime !== null && Number.isFinite(startTime)
         ? [startTime]
         : []),
-      ...(confirmationTime !== null && Number.isFinite(confirmationTime) ? [confirmationTime] : []),
+      ...(registrationEndTime !== null && Number.isFinite(registrationEndTime)
+        ? [registrationEndTime]
+        : []),
     ].filter((boundary) => boundary > Date.now());
     const nextBoundary = futureBoundaries.length > 0 ? Math.min(...futureBoundaries) : null;
     if (nextBoundary === null) return;
@@ -67,11 +69,11 @@ export const useWithdrawalAvailability = (input: WithdrawalEligibilityInput): bo
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [eventStartAt, hasActiveRegistrations, participantConfirmationAt]);
+  }, [eventStartAt, hasActiveRegistrations, registrationEndAt]);
 
   return canWithdrawPublication({
     eventStartAt,
-    participantConfirmationAt,
+    registrationEndAt,
     hasActiveRegistrations,
   });
 };

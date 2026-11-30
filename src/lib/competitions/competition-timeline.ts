@@ -1,7 +1,6 @@
 export type CompetitionTimelineField =
   | "registrationStartAt"
   | "registrationEndAt"
-  | "participantConfirmationAt"
   | "eventStartAt"
   | "eventEndAt"
   | "resultAnnouncementAt";
@@ -42,7 +41,6 @@ export const validateCompetitionTimeline = (
 ): CompetitionTimelineError[] => {
   const registrationStart = toTimestamp(timeline.registrationStartAt);
   const registrationEnd = toTimestamp(timeline.registrationEndAt);
-  const participantConfirmation = toTimestamp(timeline.participantConfirmationAt);
   const eventStart = toTimestamp(timeline.eventStartAt);
   const eventEnd = toTimestamp(timeline.eventEndAt);
   const resultAnnouncement = toTimestamp(timeline.resultAnnouncementAt);
@@ -59,33 +57,11 @@ export const validateCompetitionTimeline = (
       message: "Harus setelah pendaftaran mulai.",
     });
   }
-  if (
-    registrationEnd !== null &&
-    participantConfirmation !== null &&
-    participantConfirmation < registrationEnd
-  ) {
-    errors.push({
-      field: "participantConfirmationAt",
-      relatedField: "registrationEndAt",
-      message: "Konfirmasi peserta harus pada atau setelah pendaftaran berakhir.",
-    });
-  }
-  if (registrationEnd !== null && eventStart !== null && eventStart < registrationEnd) {
+  if (registrationEnd !== null && eventStart !== null && eventStart <= registrationEnd) {
     errors.push({
       field: "eventStartAt",
       relatedField: "registrationEndAt",
-      message: "Acara mulai harus pada atau setelah pendaftaran berakhir.",
-    });
-  }
-  if (
-    participantConfirmation !== null &&
-    eventStart !== null &&
-    eventStart <= participantConfirmation
-  ) {
-    errors.push({
-      field: "eventStartAt",
-      relatedField: "participantConfirmationAt",
-      message: "Acara mulai harus setelah konfirmasi peserta.",
+      message: "Acara harus dimulai setelah pendaftaran berakhir.",
     });
   }
   if (eventStart !== null && eventEnd !== null && eventEnd <= eventStart) {

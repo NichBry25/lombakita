@@ -111,11 +111,10 @@ describe("liftNeedsDateCheck", () => {
   const at = (iso: string) => new Date(iso);
   const frozenAt = at("2027-01-05T03:00:00Z");
   const registrationEndAt = at("2027-01-10T03:00:00Z");
-  const participantConfirmationAt = at("2027-01-15T03:00:00Z");
   const eventStartAt = at("2027-01-20T03:00:00Z");
-  const base = { frozenAt, registrationEndAt, participantConfirmationAt, eventStartAt };
+  const base = { frozenAt, registrationEndAt, eventStartAt };
 
-  it("a lift needs the date check only when the close fell inside the freeze and the event and the confirmation are still ahead", () => {
+  it("a lift needs the date check only when the close fell inside the freeze and the event is still ahead", () => {
     expect(liftNeedsDateCheck(base, at("2027-01-12T03:00:00Z"))).toBe(true);
     expect(liftNeedsDateCheck(base, at("2027-01-09T03:00:00Z"))).toBe(false);
     expect(
@@ -130,23 +129,10 @@ describe("liftNeedsDateCheck", () => {
     expect(liftNeedsDateCheck(base, registrationEndAt)).toBe(true);
     expect(liftNeedsDateCheck(base, at("2027-01-21T03:00:00Z"))).toBe(false);
     expect(liftNeedsDateCheck(base, eventStartAt)).toBe(false);
-    expect(liftNeedsDateCheck(base, at("2027-01-16T03:00:00Z"))).toBe(false);
-    expect(liftNeedsDateCheck(base, participantConfirmationAt)).toBe(false);
-    expect(
-      liftNeedsDateCheck({ ...base, participantConfirmationAt: null }, at("2027-01-16T03:00:00Z")),
-    ).toBe(true);
-    expect(
-      liftNeedsDateCheck({ ...base, participantConfirmationAt: null }, at("2027-01-21T03:00:00Z")),
-    ).toBe(false);
-    expect(liftNeedsDateCheck({ ...base, participantConfirmationAt: null }, eventStartAt)).toBe(
-      false,
+    expect(liftNeedsDateCheck(base, at("2027-01-16T03:00:00Z"))).toBe(true);
+    expect(liftNeedsDateCheck({ ...base, eventStartAt: null }, at("2027-01-12T03:00:00Z"))).toBe(
+      true,
     );
-    expect(
-      liftNeedsDateCheck(
-        { ...base, participantConfirmationAt: null, eventStartAt: null },
-        at("2027-01-12T03:00:00Z"),
-      ),
-    ).toBe(true);
     expect(
       liftNeedsDateCheck({ ...base, registrationEndAt: null }, at("2027-01-12T03:00:00Z")),
     ).toBe(false);

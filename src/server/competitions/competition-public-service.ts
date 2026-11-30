@@ -764,7 +764,6 @@ const PUBLIC_DETAIL_COLUMNS = {
   eventEndAt: competitions.eventEndAt,
   resultAnnouncementAt: competitions.resultAnnouncementAt,
   minimumParticipantEntries: competitions.minimumParticipantEntries,
-  participantConfirmationAt: competitions.participantConfirmationAt,
   participationConfirmedAt: competitions.participationConfirmedAt,
   cancelledAt: competitions.cancelledAt,
   cancellationReason: competitions.cancellationReason,
@@ -821,7 +820,6 @@ export type PublicCompetitionDetail = {
   // The date the organizer committed to announcing results, if they set one.
   resultAnnouncementAt: Date | null;
   minimumParticipantEntries: number | null;
-  participantConfirmationAt: Date | null;
   participationConfirmedAt: Date | null;
   cancelledAt: Date | null;
   cancellationReason: string | null;
@@ -999,7 +997,6 @@ export const getPublicCompetitionDetail = async (
     eventEndAt: row.eventEndAt,
     resultAnnouncementAt: row.resultAnnouncementAt,
     minimumParticipantEntries: row.minimumParticipantEntries,
-    participantConfirmationAt: row.participantConfirmationAt,
     participationConfirmedAt: row.participationConfirmedAt,
     cancelledAt: row.cancelledAt,
     cancellationReason: row.cancellationReason,
@@ -1012,7 +1009,7 @@ export const getPublicCompetitionDetail = async (
     participantEntryCount,
     participationState: deriveCompetitionParticipationState({
       minimumParticipantEntries: row.minimumParticipantEntries,
-      participantConfirmationAt: row.participantConfirmationAt,
+      registrationEndAt: row.registrationEndAt,
       participationConfirmedAt: row.participationConfirmedAt,
       eventStartAt: row.eventStartAt,
       cancelledAt: row.cancelledAt,

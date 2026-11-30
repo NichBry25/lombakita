@@ -139,22 +139,19 @@ describe("parseCompetitionCreateInput", () => {
     ).toThrow(/non-negative integer/);
   });
 
-  it("accepts a confirmation timestamp between registration close and event start", () => {
+  it("accepts a minimum with the registration close before the event start", () => {
     const registrationEndAt = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
-    const participantConfirmationAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
     const eventStartAt = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
     const parsed = parseCompetitionCreateInput({
       institutionSlug: "lk",
       title: "Lomba Coding 2026",
       topics: ["hackathon"],
       registrationEndAt: registrationEndAt.toISOString(),
-      participantConfirmationAt: participantConfirmationAt.toISOString(),
       eventStartAt: eventStartAt.toISOString(),
       minimumParticipantEntries: 10,
     });
 
     expect(parsed.minimumParticipantEntries).toBe(10);
-    expect(parsed.participantConfirmationAt).toEqual(participantConfirmationAt);
   });
   it("silently strips status, institutionId, and feeAmount", () => {
     const result = parseCompetitionCreateInput({
@@ -332,7 +329,6 @@ describe("validatePublishChecklist", () => {
     eventEndAt: inFuture(45),
     resultAnnouncementAt: inFuture(50),
     minimumParticipantEntries: 0,
-    participantConfirmationAt: inFuture(35),
   });
 
   const fields = (failures: { field: string }[]) => failures.map((f) => f.field);
@@ -347,19 +343,18 @@ describe("validatePublishChecklist", () => {
     const result = validatePublishChecklist({
       ...passing(),
       minimumParticipantEntries: 10,
-      participantConfirmationAt: inFuture(35),
     });
     expect(result.passed).toBe(true);
   });
 
-  it("rejects a confirmation timestamp before registration closes", () => {
+  it("rejects an event start at or before the registration close", () => {
     const result = validatePublishChecklist({
       ...passing(),
       minimumParticipantEntries: 10,
-      participantConfirmationAt: inFuture(20),
+      eventStartAt: inFuture(30),
     });
     expect(result.failures).toContainEqual(
-      expect.objectContaining({ field: "participantConfirmationAt", code: "out_of_order" }),
+      expect.objectContaining({ field: "eventStartAt", code: "out_of_order" }),
     );
   });
 
@@ -416,7 +411,6 @@ describe("validatePublishChecklist", () => {
       eventStartAt: null,
       eventEndAt: null,
       resultAnnouncementAt: null,
-      participantConfirmationAt: null,
     });
     expect(fields(result.failures)).toEqual(
       expect.arrayContaining([
@@ -425,22 +419,18 @@ describe("validatePublishChecklist", () => {
         "eventStartAt",
         "eventEndAt",
         "resultAnnouncementAt",
-        "participantConfirmationAt",
       ]),
     );
   });
 
-  it("requires result announcement and participant confirmation even when minimum is zero", () => {
+  it("requires result announcement even when minimum is zero", () => {
     const result = validatePublishChecklist({
       ...passing(),
       resultAnnouncementAt: null,
-      participantConfirmationAt: null,
       minimumParticipantEntries: 0,
     });
 
-    expect(fields(result.failures)).toEqual(
-      expect.arrayContaining(["resultAnnouncementAt", "participantConfirmationAt"]),
-    );
+    expect(fields(result.failures)).toEqual(expect.arrayContaining(["resultAnnouncementAt"]));
   });
 
   it("flags out_of_order when registrationEndAt is before registrationStartAt", () => {
@@ -610,7 +600,6 @@ describe("F5 — mode floor at publish time (validatePublishChecklist)", () => {
     eventEndAt: inFuture(45),
     resultAnnouncementAt: inFuture(50),
     minimumParticipantEntries: 0,
-    participantConfirmationAt: inFuture(35),
   });
 
   it("passes team mode with minTeamSize=2", () => {

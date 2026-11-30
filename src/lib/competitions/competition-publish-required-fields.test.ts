@@ -12,7 +12,6 @@ const completeForm = () => ({
   eventStartAt: "2026-08-15T09:00",
   eventEndAt: "2026-08-16T17:00",
   resultAnnouncementAt: "2026-08-20T09:00",
-  participantConfirmationAt: "2026-08-12T09:00",
 });
 
 describe("getMissingCompetitionPublishFields", () => {
@@ -20,7 +19,7 @@ describe("getMissingCompetitionPublishFields", () => {
     expect(getMissingCompetitionPublishFields(completeForm())).toEqual([]);
   });
 
-  it("reports every requested schedule and participant-confirmation field", () => {
+  it("reports every requested schedule field", () => {
     const missing = getMissingCompetitionPublishFields({
       ...completeForm(),
       registrationStartAt: "",
@@ -28,7 +27,6 @@ describe("getMissingCompetitionPublishFields", () => {
       eventStartAt: "",
       eventEndAt: "",
       resultAnnouncementAt: "",
-      participantConfirmationAt: "",
     });
 
     expect(missing).toEqual([
@@ -37,7 +35,6 @@ describe("getMissingCompetitionPublishFields", () => {
       "Acara mulai",
       "Acara berakhir",
       "Pengumuman hasil",
-      "Konfirmasi peserta",
     ]);
   });
 
