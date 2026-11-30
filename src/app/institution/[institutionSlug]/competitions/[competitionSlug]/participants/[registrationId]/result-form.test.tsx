@@ -102,3 +102,23 @@ describe("ResultForm refusal of an actor who holds an entry in the competition",
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 });
+
+describe("ResultForm team line", () => {
+  it("the team line shows the team name in the accent class", () => {
+    render(
+      <ResultForm
+        apiBasePath="/api/v1/institutions/lk-univ/competitions/comp-1/registrations/reg-1/result"
+        initialStatus="draft"
+        initialLabel={null}
+        initialNotes={null}
+        registrationType="team"
+        teamName="Tim Uji"
+        activeMemberCount={null}
+      />,
+    );
+
+    const name = screen.getByText("Tim Uji");
+    expect(name.className).toContain("team-name");
+    expect(name.parentElement?.textContent).toContain("Tim: Tim Uji");
+  });
+});

@@ -35,6 +35,7 @@ import {
   trustHostInTransaction,
   type AutomaticTrustSource,
 } from "@/server/host-trust/host-trust-service";
+import { purgeOrganizationEmailChallengesOlderThanADay } from "@/server/host-trust/organization-email-challenge-purge";
 import { acquireOrganizationEmailSendLocks } from "@/server/host-trust/organization-email-send-lock";
 import { checkFixedWindowLimitFailClosed } from "@/server/redis/rate-limit";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
@@ -156,9 +157,7 @@ export const issueOrganizationEmailCode = async (
   const challengeId = randomUUID();
 
   const expiresAt = await db.transaction(async (tx) => {
-    await tx
-      .delete(organizationEmailChallenges)
-      .where(lt(organizationEmailChallenges.createdAt, sql`now() - interval '24 hours'`));
+    await purgeOrganizationEmailChallengesOlderThanADay(tx);
     await acquireOrganizationEmailSendLocks(tx, userId, email);
     await refuseWhenSendLimitReached(tx, userId, email);
 

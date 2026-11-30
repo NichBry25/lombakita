@@ -96,6 +96,10 @@ samp,
   font-variant-numeric: tabular-nums;
 }
 
+.team-name {
+  color: var(--color-accent);
+}
+
 img,
 svg {
   display: block;
@@ -6568,6 +6572,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   align-items: center;
   justify-content: center;
   padding: var(--space-0);
+  min-width: 44px;
   border: none;
   background: none;
   color: var(--color-ink-faint);

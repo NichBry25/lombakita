@@ -1,18 +1,15 @@
 // @vitest-environment jsdom
 
-// The staff Penghapusan tab, rendered inside the real UIPrimitivesProvider so the toasts are the
+// The removal log of one competition, rendered inside the real UIPrimitivesProvider so the toasts are the
 // real ones. fetch is the only stub: the route answers in the shape its service returns.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
-import {
-  ParticipantRemovalQueue,
-  type ParticipantRemovalLogItem,
-} from "./participant-removal-queue";
+import { CompetitionRemovalLog, type ParticipantRemovalLogItem } from "./competition-removal-log";
 
 const LOG_URL = "/api/platform-ops/participant-removals";
-const EMPTY_MESSAGE = "Belum ada penghapusan peserta.";
+const EMPTY_MESSAGE = "Belum ada penghapusan peserta di kompetisi ini.";
 const LOAD_FALLBACK = "Gagal memuat log penghapusan peserta.";
 
 const REMOVAL: ParticipantRemovalLogItem = {
@@ -45,7 +42,7 @@ const UNDONE: ParticipantRemovalLogItem = {
 let answer: () => Response = () => new Response(JSON.stringify({ removals: [] }));
 
 const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
-  expect(String(input).startsWith(`${LOG_URL}?page=`)).toBe(true);
+  expect(String(input).startsWith(`${LOG_URL}?competitionId=`)).toBe(true);
   return answer();
 });
 
@@ -57,20 +54,21 @@ afterEach(() => {
   answer = () => new Response(JSON.stringify({ removals: [] }));
 });
 
-const renderQueue = () =>
-  render(
-    <UIPrimitivesProvider>
-      <ParticipantRemovalQueue />
-    </UIPrimitivesProvider>,
-  );
+const logOf = (competitionId: string) => (
+  <UIPrimitivesProvider>
+    <CompetitionRemovalLog competitionId={competitionId} />
+  </UIPrimitivesProvider>
+);
 
-describe("the staff Penghapusan tab", () => {
-  it("lists a removal with its reason, its host and its competition", async () => {
+const renderQueue = () => render(logOf("comp_a"));
+
+describe("the removal log of one competition", () => {
+  it("lists a removal with its reason and its host, and not the competition title", async () => {
     answer = () => new Response(JSON.stringify({ removals: [REMOVAL] }));
     renderQueue();
 
     expect(await screen.findByRole("heading", { name: "Rina Wulandari" })).toBeTruthy();
-    expect(screen.getByText("Lomba Esai Nasional 2027")).toBeTruthy();
+    expect(screen.queryByText("Lomba Esai Nasional 2027")).toBeNull();
     expect(screen.getByText("Karya bukan buatan sendiri")).toBeTruthy();
     expect(screen.getByText("Budi Santoso")).toBeTruthy();
     expect(screen.queryByText("Dibatalkan")).toBeNull();
@@ -113,7 +111,7 @@ describe("the staff Penghapusan tab", () => {
 
     expect(await screen.findByRole("heading", { name: "Andi Pratama" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Rina Wulandari" })).toBeTruthy();
-    expect(String(mockFetch.mock.calls[1]![0]).endsWith("?page=2")).toBe(true);
+    expect(String(mockFetch.mock.calls[1]![0]).endsWith("&page=2")).toBe(true);
     expect(screen.queryByRole("button", { name: "Muat lebih banyak" })).toBeNull();
   });
 
@@ -143,5 +141,34 @@ describe("the staff Penghapusan tab", () => {
     expect(await screen.findByText("Kapten baru")).toBeTruthy();
     expect(screen.getByText("Citra Dewi")).toBeTruthy();
     expect(screen.getAllByText("Kapten baru")).toHaveLength(1);
+  });
+
+  it("asks for page 1 of its competition", async () => {
+    renderQueue();
+
+    await screen.findByText(EMPTY_MESSAGE);
+    expect(String(mockFetch.mock.calls[0]![0])).toBe(`${LOG_URL}?competitionId=comp_a&page=1`);
+  });
+
+  it("loads page 1 of the new competition when the competition changes", async () => {
+    answer = () => new Response(JSON.stringify({ removals: [REMOVAL], hasMore: false, page: 1 }));
+    const { rerender } = renderQueue();
+    await screen.findByRole("heading", { name: "Rina Wulandari" });
+
+    answer = () => new Response(JSON.stringify({ removals: [UNDONE], hasMore: false, page: 1 }));
+    rerender(logOf("comp_b"));
+
+    expect(await screen.findByRole("heading", { name: "Andi Pratama" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Rina Wulandari" })).toBeNull();
+    const lastUrl = String(mockFetch.mock.calls.at(-1)![0]);
+    expect(lastUrl).toBe(`${LOG_URL}?competitionId=comp_b&page=1`);
+  });
+
+  it("encodes the competition id in the request", async () => {
+    mockFetch.mockClear();
+    render(logOf("a b"));
+
+    await screen.findByText(EMPTY_MESSAGE);
+    expect(String(mockFetch.mock.calls[0]![0])).toContain("competitionId=a%20b");
   });
 });

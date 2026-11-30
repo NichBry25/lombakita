@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 
 import {
+  lookupCompetitionBySlugs,
   lookupInstitutionBySlug,
   lookupInstitutionBySlugOrName,
   lookupUserByEmail,
@@ -105,5 +106,37 @@ describe("F20 — lookupInstitutionBySlugOrName", () => {
     );
     expect(res?.id).toBe("i2");
     expect(res?.name).toBe("Universitas Nusantara");
+  });
+});
+
+const makeJoinedDb = (row: Record<string, unknown> | null) =>
+  ({
+    select: vi.fn().mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        innerJoin: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue(row ? [row] : []),
+          }),
+        }),
+      }),
+    }),
+  }) as unknown as Database;
+
+describe("lookupCompetitionBySlugs", () => {
+  it("returns null when no competition matches", async () => {
+    const res = await lookupCompetitionBySlugs("seed-academy", "nope", makeJoinedDb(null));
+    expect(res).toBeNull();
+  });
+
+  it("returns the competition with its institution slug and name on a hit", async () => {
+    const row = {
+      id: "comp_1",
+      title: "Seed Design Sprint",
+      slug: "seed-closing",
+      institutionSlug: "seed-academy",
+      institutionName: "Seed Academy",
+    };
+    const res = await lookupCompetitionBySlugs("seed-academy", "seed-closing", makeJoinedDb(row));
+    expect(res).toEqual(row);
   });
 });

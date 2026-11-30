@@ -37,7 +37,8 @@ const sendInvitation = (joinsRegisteredTeam: boolean) =>
     joinsRegisteredTeam,
   });
 
-const sentMessage = () => mocks.sendEmail.mock.calls[0]![0] as { text: string; html: string };
+const sentMessage = () =>
+  mocks.sendEmail.mock.calls[0]![0] as { subject: string; text: string; html: string };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -91,5 +92,20 @@ describe("the team invitation email", () => {
     expect(html).toContain("Lomba &lt;b&gt;Uji&lt;/b&gt;");
     expect(html).toContain("Budi &lt;i&gt;Kapten&lt;/i&gt;");
     expect(html).not.toContain(`<a href="https://contoh.test">`);
+    expect(html).toContain(
+      `tim: <strong style="color: #5a6a1f;">Tim &lt;a href=&quot;https://contoh.test&quot;&gt;Klik&lt;/a&gt;</strong>`,
+    );
+  });
+
+  it("names the team as tim: Tim Uji in the subject, the text and the html", async () => {
+    await sendInvitation(false);
+
+    const { subject, text, html } = sentMessage();
+    expect(subject).toBe("Undangan tim: Tim Uji untuk Lomba Uji");
+    expect(text.split("\n")).toContain("tim: Tim Uji");
+    expect(html).toContain(`tim: <strong style="color: #5a6a1f;">Tim Uji</strong>`);
+    for (const part of [subject, text, html]) {
+      expect(part).not.toContain("tim Tim Uji");
+    }
   });
 });

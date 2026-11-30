@@ -2,14 +2,21 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockIsR2Available, mockListDocumentsDue, mockPurgeDocuments, mockGetDb, mockPurgeRecords } =
-  vi.hoisted(() => ({
-    mockIsR2Available: vi.fn(),
-    mockListDocumentsDue: vi.fn(),
-    mockPurgeDocuments: vi.fn(),
-    mockGetDb: vi.fn(),
-    mockPurgeRecords: vi.fn(),
-  }));
+const {
+  mockIsR2Available,
+  mockListDocumentsDue,
+  mockPurgeDocuments,
+  mockGetDb,
+  mockPurgeRecords,
+  mockPurgeChallenges,
+} = vi.hoisted(() => ({
+  mockIsR2Available: vi.fn(),
+  mockListDocumentsDue: vi.fn(),
+  mockPurgeDocuments: vi.fn(),
+  mockGetDb: vi.fn(),
+  mockPurgeRecords: vi.fn(),
+  mockPurgeChallenges: vi.fn(),
+}));
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/lib/logger", () => ({
@@ -24,6 +31,9 @@ vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
 vi.mock("@/server/host-trust/removed-host-identity", () => ({
   purgeExpiredHostTrustRemovals: mockPurgeRecords,
 }));
+vi.mock("@/server/host-trust/organization-email-challenge-purge", () => ({
+  purgeOrganizationEmailChallengesOlderThanADay: mockPurgeChallenges,
+}));
 
 import { logger } from "@/lib/logger";
 import { processRetentionPurgeJob, type RetentionPurgeJob } from "./retention-purge";
@@ -37,6 +47,7 @@ beforeEach(() => {
   mockPurgeDocuments.mockResolvedValue({});
   mockGetDb.mockReturnValue(JOB_DB);
   mockPurgeRecords.mockResolvedValue(0);
+  mockPurgeChallenges.mockResolvedValue(0);
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -111,5 +122,36 @@ describe("processRetentionPurgeJob", () => {
     expect(logger.error).toHaveBeenCalledWith("retention.purge.host_trust_removals_failed", {
       error: "records_down",
     });
+  });
+
+  it("purges the organisation email code records on the job's database before the storage check", async () => {
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeChallenges).toHaveBeenCalledExactlyOnceWith(JOB_DB);
+    const purgeOrder = mockPurgeChallenges.mock.invocationCallOrder[0] ?? Infinity;
+    const storageCheckOrder = mockIsR2Available.mock.invocationCallOrder[0] ?? 0;
+    expect(purgeOrder).toBeLessThan(storageCheckOrder);
+  });
+
+  it("purges the code records when storage is unavailable", async () => {
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeChallenges).toHaveBeenCalledExactlyOnceWith(JOB_DB);
+    expect(mockListDocumentsDue).not.toHaveBeenCalled();
+  });
+
+  it("still runs the other purges when the code record purge fails, logs it and does not rethrow", async () => {
+    mockPurgeChallenges.mockRejectedValue(new Error("challenges_down"));
+    mockListDocumentsDue.mockResolvedValue(["comp_4"]);
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(mockPurgeDocuments).toHaveBeenCalledExactlyOnceWith("comp_4");
+    expect(logger.error).toHaveBeenCalledWith(
+      "retention.purge.organization_email_challenges_failed",
+      { error: "challenges_down" },
+    );
   });
 });

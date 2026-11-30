@@ -1681,17 +1681,10 @@ describe.skipIf(skipWithoutDatabase)("removal and a proof submission are ordered
   });
 });
 
-// The staff read is not scoped to a competition, so each test empties the log inside its own
-// rolled-back transaction before it seeds.
-const clearRemovalLog = async (tx: Tx): Promise<void> => {
-  await tx.delete(competitionParticipantRemovals);
-};
-
 describe.skipIf(skipWithoutDatabase)("the staff log of removals", () => {
   it("the staff log reads 100 rows a page, newest first", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx, { mode: "individual" });
-      await clearRemovalLog(tx);
       const rowCount = PARTICIPANT_REMOVAL_LOG_PAGE_SIZE + 1;
       await tx.insert(competitionParticipantRemovals).values(
         Array.from({ length: rowCount }, (_, index) => ({
@@ -1705,8 +1698,14 @@ describe.skipIf(skipWithoutDatabase)("the staff log of removals", () => {
         })),
       );
 
-      const first = await listParticipantRemovals({ page: 1 }, tx as never);
-      const second = await listParticipantRemovals({ page: 2 }, tx as never);
+      const first = await listParticipantRemovals(
+        { competitionId: world.competitionId, page: 1 },
+        tx as never,
+      );
+      const second = await listParticipantRemovals(
+        { competitionId: world.competitionId, page: 2 },
+        tx as never,
+      );
 
       expect({
         firstCount: first.removals.length,
@@ -1733,7 +1732,6 @@ describe.skipIf(skipWithoutDatabase)("the staff log of removals", () => {
       await tx.insert(userProfiles).values({ userId: budiId, displayName: "Budi Santoso" });
       const individualWorld = await seedWorld(tx, { mode: "individual" });
       const person = await registerIndividual(tx, individualWorld, "person");
-      await clearRemovalLog(tx);
 
       await removeParticipant(
         removeRequest(teamWorld, captainRow, { newCaptainUserId: budiId }),
@@ -1741,13 +1739,54 @@ describe.skipIf(skipWithoutDatabase)("the staff log of removals", () => {
       );
       await removeParticipant(removeRequest(individualWorld, person.registrationId), tx as never);
 
-      const { removals } = await listParticipantRemovals({ page: 1 }, tx as never);
-      const newCaptainNameOf = (competitionId: string) =>
-        removals.find((entry) => entry.competitionId === competitionId)?.newCaptainName;
+      const newCaptainNameOf = async (competitionId: string) => {
+        const { removals } = await listParticipantRemovals({ competitionId, page: 1 }, tx as never);
+        return removals[0]?.newCaptainName;
+      };
       expect({
-        handOver: newCaptainNameOf(teamWorld.competitionId),
-        individual: newCaptainNameOf(individualWorld.competitionId),
+        handOver: await newCaptainNameOf(teamWorld.competitionId),
+        individual: await newCaptainNameOf(individualWorld.competitionId),
       }).toEqual({ handOver: "Budi Santoso", individual: null });
+    });
+  });
+
+  it("the staff log of one competition holds only that competition's removals", async () => {
+    await inRollback(async (tx) => {
+      const firstWorld = await seedWorld(tx, { mode: "individual" });
+      const firstPerson = await registerIndividual(tx, firstWorld, "first");
+      await tx.insert(userProfiles).values({ userId: firstPerson.id, displayName: "Rina Pertama" });
+      const secondWorld = await seedWorld(tx, { mode: "individual" });
+      const secondPerson = await registerIndividual(tx, secondWorld, "second");
+      await tx.insert(userProfiles).values({ userId: secondPerson.id, displayName: "Andi Kedua" });
+      await removeParticipant(removeRequest(firstWorld, firstPerson.registrationId), tx as never);
+      await removeParticipant(removeRequest(secondWorld, secondPerson.registrationId), tx as never);
+
+      const first = await listParticipantRemovals(
+        { competitionId: firstWorld.competitionId, page: 1 },
+        tx as never,
+      );
+      const second = await listParticipantRemovals(
+        { competitionId: secondWorld.competitionId, page: 1 },
+        tx as never,
+      );
+      const unknown = await listParticipantRemovals(
+        { competitionId: "unknown_competition", page: 1 },
+        tx as never,
+      );
+
+      expect({
+        first: first.removals.map((entry) => [entry.competitionId, entry.participantName]),
+        firstHasMore: first.hasMore,
+        second: second.removals.map((entry) => [entry.competitionId, entry.participantName]),
+        unknown: unknown.removals,
+        unknownHasMore: unknown.hasMore,
+      }).toEqual({
+        first: [[firstWorld.competitionId, "Rina Pertama"]],
+        firstHasMore: false,
+        second: [[secondWorld.competitionId, "Andi Kedua"]],
+        unknown: [],
+        unknownHasMore: false,
+      });
     });
   });
 });

@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { isR2Available } from "@/server/storage/r2.client";
 import { ASYNC_JOB_NAMES, type RetentionPurgePayload } from "@/server/async/contracts";
 import { getDb } from "@/server/db/client";
+import { purgeOrganizationEmailChallengesOlderThanADay } from "@/server/host-trust/organization-email-challenge-purge";
 import { purgeExpiredHostTrustRemovals } from "@/server/host-trust/removed-host-identity";
 import {
   listCompetitionsDueForDocumentPurge,
@@ -71,6 +72,19 @@ const purgeExpiredTrustRemovalRecords = async (): Promise<void> => {
   }
 };
 
+// The organisation email code records live in the database alone, so they are purged whether or not
+// storage is available. A failure is logged and never stops the other purges.
+const purgeStaleOrganizationEmailChallenges = async (): Promise<void> => {
+  try {
+    const recordsPurged = await purgeOrganizationEmailChallengesOlderThanADay(getDb());
+    logger.info("retention.purge.organization_email_challenges_completed", { recordsPurged });
+  } catch (error: unknown) {
+    logger.error("retention.purge.organization_email_challenges_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
 /**
  * The platform's retention sweep. Fires on a timer (never from a request) and reclaims
  * participant verification documents of every competition past its grace window — students'
@@ -78,7 +92,8 @@ const purgeExpiredTrustRemovalRecords = async (): Promise<void> => {
  * evidence is a liability. Competition submissions are never reclaimed: an entry is kept forever.
  *
  * It is a no-op when nothing is due, so the daily run is cheap on an idle platform. Before the
- * sweep, and before the storage check, it deletes the trust removal records older than 2 years.
+ * sweep, and before the storage check, it runs two database-only purges: the trust removal records
+ * older than 2 years and the organisation email code records older than 24 hours.
  *
  * Storage being unavailable skips the document sweep, not the run: retrying a purge against
  * absent storage would spin the queue for no benefit, and retention is not so time-critical that
@@ -86,6 +101,7 @@ const purgeExpiredTrustRemovalRecords = async (): Promise<void> => {
  */
 export const processRetentionPurgeJob = async (job: RetentionPurgeJob): Promise<void> => {
   await purgeExpiredTrustRemovalRecords();
+  await purgeStaleOrganizationEmailChallenges();
 
   if (!isR2Available()) {
     logger.warn("retention.purge.skipped_storage_unavailable", {

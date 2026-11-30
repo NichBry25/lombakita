@@ -139,7 +139,7 @@ export function ResultForm({
 
       {registrationType === "team" && teamName && (
         <p className="participant-team-context">
-          Tim: {teamName}
+          Tim: <span className="team-name">{teamName}</span>
           {activeMemberCount !== null && (
             <span className="record-meta">({activeMemberCount} anggota)</span>
           )}

@@ -795,11 +795,11 @@ export type ParticipantRemovalLogEntry = {
 export const PARTICIPANT_REMOVAL_LOG_PAGE_SIZE = 100;
 
 /**
- * The staff read of the log, newest first, one page at a time. The caller gates the role. A page
- * reads one row past its size so that hasMore needs no second count.
+ * The staff read of one competition's log, newest first, one page at a time. The caller gates the
+ * role. A page reads one row past its size so that hasMore needs no second count.
  */
 export const listParticipantRemovals = async (
-  input: { page: number },
+  input: { competitionId: string; page: number },
   db: Database = getDb(),
 ): Promise<{ removals: ParticipantRemovalLogEntry[]; hasMore: boolean }> => {
   const host = alias(users, "removal_host");
@@ -833,6 +833,7 @@ export const listParticipantRemovals = async (
     .leftJoin(hostProfile, eq(hostProfile.userId, host.id))
     .leftJoin(newCaptain, eq(newCaptain.id, competitionParticipantRemovals.newCaptainUserId))
     .leftJoin(newCaptainProfile, eq(newCaptainProfile.userId, newCaptain.id))
+    .where(eq(competitionParticipantRemovals.competitionId, input.competitionId))
     .orderBy(
       desc(competitionParticipantRemovals.removedAt),
       desc(competitionParticipantRemovals.id),

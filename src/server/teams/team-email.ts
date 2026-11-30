@@ -74,10 +74,12 @@ export const sendTeamInvitationEmail = async (options: {
   const { error } = await resend.emails.send({
     from: delivery.from,
     to: options.toEmail,
-    subject: `Undangan tim ${options.teamName} untuk ${options.competitionTitle}`,
+    subject: `Undangan tim: ${options.teamName} untuk ${options.competitionTitle}`,
     text: [
-      `${inviterLabel} mengundang Anda untuk bergabung dengan tim ${options.teamName}`,
+      `${inviterLabel} mengundang Anda untuk bergabung dengan sebuah tim`,
       `pada kompetisi ${options.competitionTitle} di Lombakita.`,
+      "",
+      `tim: ${options.teamName}`,
       ...(options.joinsRegisteredTeam ? ["", REGISTERED_TEAM_LINE] : []),
       "",
       leadLine,
@@ -91,9 +93,10 @@ export const sendTeamInvitationEmail = async (options: {
       <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #14453d;">
         <h2 style="margin-bottom: 12px;">Undangan tim Lombakita</h2>
         <p style="margin: 0 0 12px;">
-          <strong>${inviterLabelHtml}</strong> mengundang Anda untuk bergabung dengan tim
-          <strong>${teamNameHtml}</strong> pada kompetisi
-          <strong>${competitionTitleHtml}</strong>.
+          <strong>${inviterLabelHtml}</strong> mengundang Anda untuk bergabung dengan sebuah tim pada kompetisi <strong>${competitionTitleHtml}</strong>.
+        </p>
+        <p style="margin: 0 0 12px;">
+          tim: <strong style="color: #5a6a1f;">${teamNameHtml}</strong>
         </p>
         ${options.joinsRegisteredTeam ? `<p style="margin: 0 0 12px;">${REGISTERED_TEAM_LINE}</p>` : ""}
         <p style="margin: 0 0 16px;">${leadLine}</p>
