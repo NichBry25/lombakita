@@ -65,8 +65,8 @@ const startMovedJob = (): CompetitionEventStartMovedJob =>
 
 const COMPETITION_ROW = { title: "Lomba Uji" };
 const NOT_CANCELLED_RECIPIENTS = [
-  { userId: "u_1", email: "a@test.com" },
-  { userId: "u_2", email: "b@test.com" },
+  { userId: "u_1", email: "a@seed.lombakita.local" },
+  { userId: "u_2", email: "b@seed.lombakita.local" },
 ];
 
 describe("competition event start moved fan-out", () => {
@@ -94,14 +94,14 @@ describe("competition event start moved fan-out", () => {
     expect(mockSendCompetitionEventStartMovedEmail).toHaveBeenCalledTimes(2);
     expect(mockSendCompetitionEventStartMovedEmail).toHaveBeenCalledWith(
       expect.objectContaining({
-        toEmail: "a@test.com",
+        toEmail: "a@seed.lombakita.local",
         competitionTitle: "Lomba Uji",
         newEventStartAtIso: NEW_START_ISO,
       }),
     );
     expect(mockSendCompetitionEventStartMovedEmail).toHaveBeenCalledWith(
       expect.objectContaining({
-        toEmail: "b@test.com",
+        toEmail: "b@seed.lombakita.local",
         competitionTitle: "Lomba Uji",
         newEventStartAtIso: NEW_START_ISO,
       }),
@@ -126,7 +126,7 @@ describe("competition event start moved fan-out", () => {
     expect(mockWriteNotification).toHaveBeenCalledTimes(2);
     expect(mockSendCompetitionEventStartMovedEmail).toHaveBeenCalledTimes(2);
     expect(mockSendCompetitionEventStartMovedEmail).toHaveBeenLastCalledWith(
-      expect.objectContaining({ toEmail: "b@test.com" }),
+      expect.objectContaining({ toEmail: "b@seed.lombakita.local" }),
     );
   });
 });

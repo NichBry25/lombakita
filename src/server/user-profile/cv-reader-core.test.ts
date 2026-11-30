@@ -11,7 +11,7 @@ const INDONESIAN_CV = [
   "",
   "PENGALAMAN KERJA",
   "Backend Engineer di PT Maju Jaya   Jan 2022 - sekarang",
-  "Membangun layanan pembayaran. Kirim laporan ke tim@majujaya.co.id",
+  "Membangun layanan pembayaran. Kirim laporan ke tim@seed.lombakita.local",
   "Mengelola 12 layanan.",
   "",
   "Junior Developer di CV Kecil   Mar 2019 - Des 2021",
@@ -91,7 +91,7 @@ describe("readCvSections", () => {
       ...(proposal.experiences ?? []).map((experience) => experience.description),
     ].join(" ");
     expect(bioAndDescriptions).not.toContain("budi.santoso@example.com");
-    expect(bioAndDescriptions).not.toContain("tim@majujaya.co.id");
+    expect(bioAndDescriptions).not.toContain("tim@seed.lombakita.local");
     expect(bioAndDescriptions).not.toContain("812");
 
     const current = proposal.experiences?.[0];

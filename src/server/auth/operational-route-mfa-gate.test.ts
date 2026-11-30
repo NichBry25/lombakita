@@ -37,6 +37,8 @@ const GUARDED_IMPORTS: Record<string, readonly string[]> = {
     "resumeRecord",
     "resumeDelete",
     "resumeSetVisibility",
+    "resumeRead",
+    "resumeImport",
     "certificationFileUploadUrl",
     "certificationFileRecord",
     "certificationFileDelete",
