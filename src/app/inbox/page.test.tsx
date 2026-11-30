@@ -62,6 +62,25 @@ describe("the inbox page", () => {
     }).toEqual({ saysOpenUntilClose: true, showsClose: true, saysExpiry: false });
   });
 
+  it("shows a captain offer with its label and who offered what", async () => {
+    const markup = await renderInboxWith([
+      {
+        kind: "captain_offer",
+        id: "offer_1",
+        captainName: "Andi",
+        teamName: "Tim Uji",
+        competitionTitle: "Lomba Uji",
+        createdAt: CLOSE,
+      },
+    ]);
+
+    expect({
+      label: markup.includes("Tawaran kapten"),
+      body: markup.includes("Andi menawarkan peran kapten tim Tim Uji di Lomba Uji."),
+      kind: markup.includes('data-kind="captain_offer"'),
+    }).toEqual({ label: true, body: true, kind: true });
+  });
+
   it("keeps the expiry line on an institution invite", async () => {
     const markup = await renderInboxWith([
       {

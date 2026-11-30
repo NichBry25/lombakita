@@ -317,7 +317,7 @@ describe.skipIf(skipWithoutDatabase)("who is handed the organiser's QRIS (real d
     });
   });
 
-  it("hides it from a teammate who is not the payer, and signs nothing", async () => {
+  it("shows it to a teammate who is not the payer while no proof exists, because any member may send it", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       await createPaymentFor(tx, fixture);
@@ -326,7 +326,24 @@ describe.skipIf(skipWithoutDatabase)("who is handed the organiser's QRIS (real d
       const view = await loadView(tx, teammate.teammateRegistrationId, teammate.teammateUserId);
 
       expect(view?.isPayer).toBe(false);
-      expect(view?.instructions?.qris).toEqual({ kind: "hidden" });
+      expect(view?.canSubmitProof).toBe(true);
+      expect(view?.instructions?.qris).toEqual({ kind: "shown", url: FAKE_LINK });
+    });
+  });
+
+  it("hides it from a teammate once another member's proof exists, and signs nothing", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const paymentId = await createPaymentFor(tx, fixture);
+      await submitProofFor(tx, fixture, paymentId);
+      mockGeneratePresignedGetUrl.mockClear();
+      const teammate = await addTeammate(tx, fixture);
+
+      const view = await loadView(tx, teammate.teammateRegistrationId, teammate.teammateUserId);
+
+      expect(view?.isPayer).toBe(false);
+      expect(view?.proofSender?.isViewer).toBe(false);
+      expect(view?.instructions).toBeNull();
       expect(mockGeneratePresignedGetUrl).not.toHaveBeenCalled();
       expect(JSON.stringify(view)).not.toContain(fixture.qrisR2Key);
       expect(JSON.stringify(view)).not.toContain(FAKE_LINK);

@@ -1611,6 +1611,47 @@ export const teamMemberships = pgTable(
     uniqueIndex("team_memberships_team_user_active_unique_idx")
       .on(table.teamId, table.userId)
       .where(sql`${table.status} = 'active'`),
+    // Not deferrable: a role swap demotes the old captain before it promotes the new one.
+    uniqueIndex("team_memberships_team_active_captain_unique_idx")
+      .on(table.teamId)
+      .where(sql`${table.role} = 'captain' AND ${table.status} = 'active'`),
+  ],
+);
+
+export const teamCaptainOfferStatusEnum = pgEnum("team_captain_offer_status", [
+  "open",
+  "accepted",
+  "declined",
+  "withdrawn",
+  "lapsed",
+  "superseded",
+  "expired",
+]);
+
+export type TeamCaptainOfferStatus = (typeof teamCaptainOfferStatusEnum.enumValues)[number];
+
+// A captain's offer to hand the role to an active member. The old captain stays captain until the
+// member accepts. Both user keys are set null on delete so the row outlives an account.
+export const teamCaptainOffers = pgTable(
+  "team_captain_offers",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    fromUserId: text("from_user_id").references(() => users.id, { onDelete: "set null" }),
+    toUserId: text("to_user_id").references(() => users.id, { onDelete: "set null" }),
+    status: teamCaptainOfferStatusEnum("status").notNull().default("open"),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    decidedAt: timestamp("decided_at", { mode: "date", withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("team_captain_offers_team_open_unique_idx")
+      .on(table.teamId)
+      .where(sql`${table.status} = 'open'`),
+    index("team_captain_offers_to_user_id_idx").on(table.toUserId),
   ],
 );
 

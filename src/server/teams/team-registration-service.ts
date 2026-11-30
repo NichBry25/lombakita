@@ -16,6 +16,7 @@ import {
   type CompetitionRegistrationStatus,
 } from "@/server/db/schema";
 import { TeamError } from "@/server/teams/team-core";
+import { lockTeamRow, type LockedTeam } from "@/server/teams/team-row-lock";
 import { isRemovedFromCompetition } from "@/server/participants/participant-removal-service";
 import { REMOVED_MEMBER_SUBMIT_MESSAGE } from "@/server/participants/participant-removal-core";
 import {
@@ -302,6 +303,21 @@ const assertCaptainAccess = (
   }
 };
 
+// Re-reads who the captain is under the team row lock. The check before the transaction is only a
+// fast refusal: a hand-over can commit between it and the write.
+const lockTeamAsCaptain = async (
+  tx: TransactionClient,
+  teamId: string,
+  callerUserId: string,
+): Promise<LockedTeam> => {
+  const lockedTeam = await lockTeamRow(tx, teamId);
+  if (!lockedTeam) throw new TeamError("team_not_found", "Team not found");
+  if (lockedTeam.captainId !== callerUserId) {
+    throw new TeamError("team_not_captain", "Only the team captain may perform this action");
+  }
+  return lockedTeam;
+};
+
 // Refuses the registration while any member it would register, the captain included, is an owner
 // or staff member of the competition's institution, whenever they became one.
 const assertNoCompetitionHostOnTeam = async (
@@ -437,6 +453,7 @@ export const submitTeamRegistration = async (
         competitionId,
         (code, message) => new TeamError(code, message),
       );
+      const lockedTeam = await lockTeamAsCaptain(tx, teamId, callerUserId);
       const mutationAt = now ?? new Date();
       const lockedCompetition = await loadCompetition(competitionId, tx);
       if (!lockedCompetition) {
@@ -517,7 +534,9 @@ export const submitTeamRegistration = async (
       //
       // Same transaction as the registrations and the team transition, so a priced team is either
       // fully registered and priced or not registered at all.
-      const captainRegistration = insertedRows.find((row) => row.studentId === team.captainId);
+      const captainRegistration = insertedRows.find(
+        (row) => row.studentId === lockedTeam.captainId,
+      );
 
       if (!captainRegistration) {
         // The captain is required to be an active member, so this is unreachable. Asserted because
@@ -534,7 +553,7 @@ export const submitTeamRegistration = async (
         await createRegistrationPayment(
           pricing,
           captainRegistration.id,
-          team.captainId,
+          lockedTeam.captainId,
           mutationAt,
           tx,
         );
@@ -745,6 +764,7 @@ export const cancelTeamRegistration = async (
 
   const cancelResult = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
+    await lockTeamAsCaptain(tx, teamId, callerUserId);
     const mutationAt = now ?? new Date();
     const lockedCompetition = await loadCompetition(competitionId, tx);
     if (!lockedCompetition) {

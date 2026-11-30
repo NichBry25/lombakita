@@ -41,6 +41,8 @@ const panelElement = (
     registrationStatus?: CandidatePaymentPanelProps["payment"]["registrationStatus"];
     registrationCancellationReason?: string | null;
     isPayer?: boolean;
+    isTeamPayment?: boolean;
+    sender?: { name: string; isViewer: boolean } | null;
     canSubmitProof?: boolean;
     canResubmitProof?: boolean;
     qris?: QrisState;
@@ -83,6 +85,8 @@ const panelElement = (
                 rejectionReason: overrides.reason ?? "Nominal tidak sesuai",
                 resubmissionAllowed: proof.resubmissionAllowed ?? true,
               },
+        proofSender: overrides.sender ?? null,
+        isTeamPayment: overrides.isTeamPayment ?? false,
         isPayer: overrides.isPayer ?? true,
         canSubmitProof: overrides.canSubmitProof ?? false,
         canResubmitProof: overrides.canResubmitProof ?? false,
@@ -207,12 +211,56 @@ describe("the panel of a registration the person withdrew", () => {
     renderPanel(null, false, { ...withdrawn, isPayer: false });
 
     expect(screen.queryByText(WITHDRAWN_NOTICE)).toBeNull();
+    expect(screen.queryByText(/ditangani oleh ketua tim/)).toBeNull();
+    expect(screen.getByText("Jumlah")).toBeTruthy();
+  });
+});
+
+// A TEAM PAYS ONCE, AND ANY ACTIVE MEMBER MAY SEND THE PROOF.
+describe("a team's one payment", () => {
+  it("tells a member before a proof that the team makes one transfer in total", () => {
+    renderPanel(null, false, {
+      isPayer: false,
+      isTeamPayment: true,
+      canSubmitProof: true,
+      qris: { kind: "shown", url: "https://example.test/qris.png" },
+    });
+
     expect(
       screen.getByText(
-        "Pembayaran tim ini ditangani oleh ketua tim. Anda dapat memantau statusnya di sini.",
+        "Satu kali transfer untuk seluruh tim. Pastikan hanya satu anggota yang mentransfer.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("Jumlah")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kirim bukti transfer" })).toBeTruthy();
+  });
+
+  it("names the sender to a member who is not the sender, and shows no QRIS", () => {
+    renderPanel({ status: "pending_review" }, false, {
+      isPayer: false,
+      isTeamPayment: true,
+      canSubmitProof: false,
+      sender: { name: "Budi Santoso", isViewer: false },
+      qris: { kind: "hidden" },
+    });
+
+    expect(screen.getByText("Bukti transfer sudah dikirim oleh Budi Santoso.")).toBeTruthy();
+    expect(screen.queryByAltText(/QRIS/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim bukti transfer" })).toBeNull();
+    expect(
+      screen.queryByText(
+        "Satu kali transfer untuk seluruh tim. Pastikan hanya satu anggota yang mentransfer.",
+      ),
+    ).toBeNull();
+  });
+
+  it("keeps the sender's own wording for the sender", () => {
+    renderPanel({ status: "pending_review" }, false, {
+      isTeamPayment: true,
+      sender: { name: "Budi Santoso", isViewer: true },
+    });
+
+    expect(screen.queryByText(/sudah dikirim oleh/)).toBeNull();
+    expect(screen.getByText(/Bukti transfer Anda sedang ditinjau/)).toBeTruthy();
   });
 });
 

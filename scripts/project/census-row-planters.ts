@@ -374,6 +374,24 @@ const graphProbes: Probe[] = [
       values (${id}, ${fx.bystanderTeam}, ${fx.subject}, 'member', 'active')`;
     return { table: "team_memberships", identity: { id } };
   }),
+  probe(["team_captain_offers.team_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into team_captain_offers (id, team_id, status)
+      values (${id}, ${fx.subjectTeam}, 'lapsed')`;
+    return { table: "team_captain_offers", identity: { id } };
+  }),
+  probe(["team_captain_offers.from_user_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into team_captain_offers (id, team_id, status, from_user_id)
+      values (${id}, ${fx.bystanderTeam}, 'lapsed', ${fx.subject})`;
+    return { table: "team_captain_offers", identity: { id } };
+  }),
+  probe(["team_captain_offers.to_user_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into team_captain_offers (id, team_id, status, from_user_id, to_user_id)
+      values (${id}, ${fx.bystanderTeam}, 'lapsed', ${fx.bystander}, ${fx.subject})`;
+    return { table: "team_captain_offers", identity: { id } };
+  }),
   probe(["team_invitations.team_id"], async (sql, fx) => {
     const id = randomUUID();
     await sql`insert into team_invitations (id, team_id, invited_email, token_hash, expires_at)

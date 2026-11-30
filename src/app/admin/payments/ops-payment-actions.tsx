@@ -46,6 +46,7 @@ export type OpsProofView = {
   currency: string;
   dueAt: string | null;
   payerDisplayName: string;
+  sentByDisplayName: string;
   voidable: boolean;
 };
 
@@ -67,6 +68,7 @@ export type OpsBarredProofView = {
   currency: string;
   dueAt: string | null;
   payerDisplayName: string;
+  sentByDisplayName: string;
   competitionTitle: string;
   institutionSlug: string;
 };
@@ -228,6 +230,10 @@ export function OpsPaymentActions({
 
                           <dl className="detail-grid">
                             <div>
+                              <dt>Dikirim oleh</dt>
+                              <dd>{proof.sentByDisplayName}</dd>
+                            </div>
+                            <div>
                               <dt>Dikirim</dt>
                               <dd>
                                 <LocalDate value={proof.submittedAt} format="financeDateTime" />
@@ -302,6 +308,10 @@ export function OpsPaymentActions({
                   </div>
 
                   <dl className="detail-grid">
+                    <div>
+                      <dt>Dikirim oleh</dt>
+                      <dd>{proof.sentByDisplayName}</dd>
+                    </div>
                     <div>
                       <dt>Dikirim</dt>
                       <dd>

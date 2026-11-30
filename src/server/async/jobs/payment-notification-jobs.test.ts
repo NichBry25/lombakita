@@ -103,7 +103,7 @@ const submittedJob = (): PaymentProofSubmittedJob =>
       institutionSlug: "seed-academy",
       competitionSlug: "seed-coding-league",
       institutionId: "inst_1",
-      payerDisplayName: "Sari Melati",
+      senderDisplayName: "Sari Melati",
       grossAmount: 150_000,
       currency: "IDR",
     },

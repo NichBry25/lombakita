@@ -22,6 +22,7 @@ import {
 } from "@/server/teams/registered-team";
 import { revertSubmittedTeamToForming } from "@/server/teams/team-registration-service";
 import { JOIN_REMINDER_LEAD_HOURS } from "@/server/teams/team-close-notices";
+import { expireCaptainOffersPastRegistrationClose } from "@/server/teams/team-captain-offer-service";
 
 type DbOrTx = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -406,6 +407,7 @@ export const runTeamCloseCheck = async (
   }
 
   const remindersMarked = await remindCaptainsBeforeClose(now, db);
+  await expireCaptainOffersPastRegistrationClose(now, db);
 
   const result: TeamCloseCheckResult = {
     competitionsExamined: competitionIds.length,

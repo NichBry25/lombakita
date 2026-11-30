@@ -8,6 +8,7 @@ import {
 } from "@/server/registrations/registration-service";
 import { getTeamForCompetitionAndCandidate } from "@/server/teams/team-service";
 import { hasFormingTeamSentPaymentProof } from "@/server/teams/team-registration-service";
+import { readTeamCaptainHandOverState } from "@/server/teams/team-captain-offer-service";
 import { resolveCancelAffordanceState } from "@/server/finance/cancel-affordance";
 import { resolveChargingReadinessBySlug } from "@/server/finance/charging-readiness";
 import {
@@ -100,6 +101,15 @@ export default async function CompetitionRegistrationPage({
     teamSnapshot !== null &&
     teamSnapshot.team.status === "forming" &&
     (await hasFormingTeamSentPaymentProof(teamSnapshot.team.id, competition.id));
+
+  // The captain's hand-over: the offer still open, and whether the team's unfinished payment holds
+  // the role where it is. The offer controls stay with the captain until the registration closes.
+  const handOverState =
+    teamSnapshot !== null &&
+    teamSnapshot.team.captainId === session.user.id &&
+    teamSnapshot.team.status !== "cancelled"
+      ? await readTeamCaptainHandOverState(teamSnapshot.team)
+      : null;
 
   // Whether either cancel control may be offered at all (DEC-0131). Resolved through the same
   // predicate the two cancel services call, so the page cannot offer what the server refuses.
@@ -215,6 +225,13 @@ export default async function CompetitionRegistrationPage({
           }
           initialMembers={teamMembers}
           initialPendingInvitations={teamPendingInvitations}
+          captainOffer={handOverState?.openOffer ?? null}
+          offersCaptainRole={
+            handOverState !== null &&
+            registrationOpen &&
+            !competition.underReview &&
+            !handOverState.paymentIsOpen
+          }
         />
       )}
     </main>

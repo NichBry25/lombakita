@@ -42,6 +42,8 @@ export const ASYNC_JOB_NAMES = {
   participantRemoved: "participant.removed",
   participantRemovalUndone: "participant.removal_undone",
   teamCaptainChanged: "team.captain_changed",
+  teamCaptainOfferReceived: "team.captain_offer_received",
+  teamCaptainOfferAnswered: "team.captain_offer_answered",
 } as const;
 
 export type AsyncJobName = (typeof ASYNC_JOB_NAMES)[keyof typeof ASYNC_JOB_NAMES];
@@ -215,7 +217,8 @@ export type PaymentProofSubmittedPayload = {
   institutionSlug: string;
   competitionSlug: string;
   institutionId: string;
-  payerDisplayName: string;
+  // The member who sent the proof, which for a team's payment need not be the payer.
+  senderDisplayName: string;
   grossAmount: number;
   currency: string;
 };
@@ -339,6 +342,19 @@ export type TeamCaptainChangedPayload = {
   newCaptainUserId: string;
 };
 
+// One job to the member a captain offered the role to.
+export type TeamCaptainOfferReceivedPayload = {
+  offerId: string;
+};
+
+export type TeamCaptainOfferAnswer = "accepted" | "declined" | "lapsed";
+
+// One job to the captain who made the offer, when the member answers or the offer lapses.
+export type TeamCaptainOfferAnsweredPayload = {
+  offerId: string;
+  answer: TeamCaptainOfferAnswer;
+};
+
 // No request triggers this one either. It fires on a timer (see `name-proof-scheduler.ts`), and the
 // payload carries the fire time only for log correlation. The sweep reads the due proofs itself.
 export type NameProofSweepPayload = {
@@ -400,6 +416,8 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.participantRemoved]: ParticipantRemovedPayload;
   [ASYNC_JOB_NAMES.participantRemovalUndone]: ParticipantRemovalUndonePayload;
   [ASYNC_JOB_NAMES.teamCaptainChanged]: TeamCaptainChangedPayload;
+  [ASYNC_JOB_NAMES.teamCaptainOfferReceived]: TeamCaptainOfferReceivedPayload;
+  [ASYNC_JOB_NAMES.teamCaptainOfferAnswered]: TeamCaptainOfferAnsweredPayload;
 };
 
 export const ASYNC_JOB_QUEUE_BY_NAME = {
@@ -446,4 +464,6 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.participantRemoved]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.participantRemovalUndone]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.teamCaptainChanged]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.teamCaptainOfferReceived]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.teamCaptainOfferAnswered]: ASYNC_QUEUE_NAMES.notifications,
 } as const satisfies Record<AsyncJobName, AsyncQueueName>;

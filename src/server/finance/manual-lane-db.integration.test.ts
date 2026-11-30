@@ -47,6 +47,7 @@ import {
   institutionPaymentInstructions,
   institutions,
   platformOpsAuditLogs,
+  teamMemberships,
   teams,
   users,
 } from "@/server/db/schema";
@@ -185,6 +186,12 @@ const expectRejection = async (
 
 let seq = 0;
 const uniqueSuffix = (): string => `${Date.now()}_${seq++}`;
+
+// A team's payment is sent by an active member of the team, so a fixture team whose captain sends
+// the proof needs the captain's membership row.
+const seatCaptain = async (tx: Tx, teamId: string, userId: string): Promise<void> => {
+  await tx.insert(teamMemberships).values({ teamId, userId, role: "captain", status: "active" });
+};
 
 /** One institution and one candidate registered on one of its competitions. */
 type Tenant = {
@@ -1988,7 +1995,7 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
       const proofId = await seedProof(tx, fixture, paymentId);
 
       await voidManualPaymentProof(
-        fixture.userId,
+        fixture.reviewerUserId,
         proofId,
         "duplicate submission",
         tx as never,
@@ -2032,7 +2039,13 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
         );
 
         await expect(
-          voidManualPaymentProof(fixture.userId, proofId, "permintaan dukungan", tx as never, NOW),
+          voidManualPaymentProof(
+            fixture.reviewerUserId,
+            proofId,
+            "permintaan dukungan",
+            tx as never,
+            NOW,
+          ),
         ).rejects.toMatchObject({ code: "manual_proof_not_voidable" });
 
         const [after] = await tx
@@ -2082,7 +2095,7 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
         );
 
         const voided = await voidManualPaymentProof(
-          fixture.userId,
+          fixture.reviewerUserId,
           proofId,
           "peserta mengirim bukti sah ke dukungan",
           tx as never,
@@ -2145,7 +2158,7 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
         const proofId = await seedProof(tx, fixture, paymentId);
 
         const voided = await voidManualPaymentProof(
-          fixture.userId,
+          fixture.reviewerUserId,
           proofId,
           "diunggah ke pendaftaran yang keliru",
           tx as never,
@@ -4175,7 +4188,7 @@ describe.skipIf(skipWithoutDatabase)("what a candidate is told about money they 
     });
   });
 
-  it("WITHHOLDS the upload affordance from a teammate who is not the payer", async () => {
+  it("OFFERS the upload affordance to a teammate who is not the payer, because the team's payment belongs to the whole team", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       await seedManualPayment(tx, fixture);
@@ -4183,10 +4196,9 @@ describe.skipIf(skipWithoutDatabase)("what a candidate is told about money they 
 
       const result = await view(tx, memberRegistrationId, memberUserId);
 
-      // Withheld, not rendered-and-refused: `submitManualPaymentProof` filters on the payer, so a
-      // control offered here could only ever fail. The teammate still sees what is owed.
       expect(result!.isPayer).toBe(false);
-      expect(result!.canSubmitProof).toBe(false);
+      expect(result!.isTeamPayment).toBe(true);
+      expect(result!.canSubmitProof).toBe(true);
       expect(result!.canResubmitProof).toBe(false);
     });
   });
@@ -4956,6 +4968,7 @@ describe.skipIf(skipWithoutDatabase)(
           status: "submitted",
         })
         .returning({ id: teams.id });
+      await seatCaptain(tx, team!.id, fixture.userId);
 
       await tx
         .update(competitionRegistrations)
@@ -5373,6 +5386,7 @@ describe.skipIf(skipWithoutDatabase)(
             status: "submitted",
           })
           .returning({ id: teams.id });
+        await seatCaptain(tx, team!.id, fixture.userId);
         await tx
           .update(competitionRegistrations)
           .set({ registrationType: "team", teamId: team!.id })
@@ -6341,10 +6355,10 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
       await submitProof(tx, fixture, paymentId);
 
       const payload = mockEnqueuePaymentProofSubmitted.mock.calls[0]![0] as {
-        payerDisplayName: string;
+        senderDisplayName: string;
       };
-      expect(payload.payerDisplayName).toBe("Sari Melati");
-      expect(payload.payerDisplayName).not.toContain("@");
+      expect(payload.senderDisplayName).toBe("Sari Melati");
+      expect(payload.senderDisplayName).not.toContain("@");
     });
   });
 
@@ -6533,6 +6547,7 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
           status: "submitted",
         })
         .returning({ id: teams.id });
+      await seatCaptain(tx, team!.id, fixture.userId);
 
       await tx
         .update(competitionRegistrations)
@@ -7246,13 +7261,13 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
 });
 
 describe.skipIf(skipWithoutDatabase)("who is told where the money went (real database)", () => {
-  it("counts the payer, and not the teammates who never transferred", async () => {
-    // The cancellation notice's refund sentence rides on this set. A team pays once through its
-    // captain, so a per-registrant reading would send three people to chase a refund for a transfer
-    // they never made.
+  it("counts the whole team of a team's payment, because any member may have sent the transfer", async () => {
+    // The cancellation notice's refund sentence rides on this set. A team's payment belongs to the
+    // whole team and the proof records which member sent it, so the sentence goes to the group.
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
-      const { loadCompetitionPayerUserIds } = await import("@/server/finance/paid-registration");
+      const { loadCompetitionPaymentGroupUserIds } =
+        await import("@/server/finance/paid-registration");
 
       const id = uniqueSuffix();
       const [team] = await tx
@@ -7291,12 +7306,13 @@ describe.skipIf(skipWithoutDatabase)("who is told where the money went (real dat
 
       await seedManualPayment(tx, fixture);
 
-      const payers = await loadCompetitionPayerUserIds(fixture.competitionId, tx as never);
+      const group = await loadCompetitionPaymentGroupUserIds(fixture.competitionId, tx as never);
 
-      expect([...payers]).toEqual([fixture.userId]);
+      expect(group.has(fixture.userId)).toBe(true);
       for (const teammate of teammateIds) {
-        expect(payers.has(teammate)).toBe(false);
+        expect(group.has(teammate)).toBe(true);
       }
+      expect(group.size).toBe(teammateIds.length + 1);
     });
   });
 
@@ -7305,7 +7321,8 @@ describe.skipIf(skipWithoutDatabase)("who is told where the money went (real dat
     // told to ask for any back.
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
-      const { loadCompetitionPayerUserIds } = await import("@/server/finance/paid-registration");
+      const { loadCompetitionPaymentGroupUserIds } =
+        await import("@/server/finance/paid-registration");
 
       await seedManualPayment(tx, fixture, {
         grossAmount: 0,
@@ -7313,23 +7330,24 @@ describe.skipIf(skipWithoutDatabase)("who is told where the money went (real dat
         platformFeeAmount: 0,
       });
 
-      expect([...(await loadCompetitionPayerUserIds(fixture.competitionId, tx as never))]).toEqual(
-        [],
-      );
+      expect([
+        ...(await loadCompetitionPaymentGroupUserIds(fixture.competitionId, tx as never)),
+      ]).toEqual([]);
     });
   });
 
   it("does not count a payer on another institution's competition", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
-      const { loadCompetitionPayerUserIds } = await import("@/server/finance/paid-registration");
+      const { loadCompetitionPaymentGroupUserIds } =
+        await import("@/server/finance/paid-registration");
 
       await seedManualPayment(tx, fixture);
 
       // MANUAL-D6's second tenant: its competition took no payment, so it must resolve to nobody
       // even though a payer exists one row away.
       expect([
-        ...(await loadCompetitionPayerUserIds(fixture.other.competitionId, tx as never)),
+        ...(await loadCompetitionPaymentGroupUserIds(fixture.other.competitionId, tx as never)),
       ]).toEqual([]);
     });
   });

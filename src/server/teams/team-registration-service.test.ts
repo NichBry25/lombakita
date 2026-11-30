@@ -32,6 +32,16 @@ vi.mock("@/server/finance/paid-registration", () => ({
   findAnyTeamRegistrationRow,
   lockPaymentGroupAnchorRow,
 }));
+// The team row lock is proven against a live Postgres in team-captain-offer-db.integration.test.ts;
+// here the locked team is the fake database's captain.
+vi.mock("@/server/teams/team-row-lock", () => ({
+  lockTeamRow: vi.fn(async (_tx: unknown, teamId: string) => ({
+    id: teamId,
+    competitionId: "comp_1",
+    captainId: "cap_1",
+    status: "forming",
+  })),
+}));
 vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",

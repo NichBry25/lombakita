@@ -10,6 +10,7 @@ import {
   INVITEE_HOLDS_PLACE_MESSAGE,
 } from "@/lib/errors/error-copy";
 import { COMPETITION_FREEZE_REFUSAL_COPY } from "@/lib/competitions/competition-freeze-copy";
+import { CAPTAIN_OFFER_REFUSAL_MESSAGES } from "@/lib/teams/captain-offer-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 
@@ -19,15 +20,17 @@ import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitive
 // CLAUDE.md Rule #16). Confirm + error states go through the shared modal/toast primitive (Rule 20) —
 // no inline error state.
 
-type InviteKind = "institution" | "team";
+type InviteKind = "institution" | "team" | "captain_offer";
 type InviteAction = "accept" | "decline";
 
 const ENDPOINT_SEGMENT: Record<InviteKind, string> = {
   institution: "institution",
   team: "team",
+  captain_offer: "captain-offer",
 };
 
 const INVITE_ERROR_COPY: Partial<Record<string, string>> = {
+  ...CAPTAIN_OFFER_REFUSAL_MESSAGES,
   invitation_not_found: "Undangan tidak ditemukan. Muat ulang halaman.",
   team_invite_not_found: "Undangan tidak ditemukan. Muat ulang halaman.",
   invitation_not_actionable: "Undangan ini sudah tidak berlaku.",
@@ -57,6 +60,40 @@ const INVITE_ERROR_COPY: Partial<Record<string, string>> = {
   ...COMPETITION_FREEZE_REFUSAL_COPY,
   team_candidate_already_member: "Anda sudah tergabung dalam tim untuk kompetisi ini.",
   forbidden: "Akun ini tidak dapat menerima undangan.",
+};
+
+const INVITATION_CONFIRM_COPY: Record<InviteAction, { title: string; body: string }> = {
+  accept: { title: "Terima undangan?", body: "Anda akan bergabung sesuai undangan ini." },
+  decline: {
+    title: "Tolak undangan?",
+    body: "Undangan ini akan ditolak dan tidak dapat dibatalkan.",
+  },
+};
+
+const CONFIRM_COPY: Record<InviteKind, Record<InviteAction, { title: string; body: string }>> = {
+  institution: INVITATION_CONFIRM_COPY,
+  team: INVITATION_CONFIRM_COPY,
+  captain_offer: {
+    accept: {
+      title: "Terima peran kapten?",
+      body: "Anda akan menjadi kapten tim ini dan kapten sebelumnya menjadi anggota.",
+    },
+    decline: {
+      title: "Tolak tawaran ini?",
+      body: "Tawaran ini akan ditolak dan kapten tim tetap seperti semula.",
+    },
+  },
+};
+
+const INVITATION_SUCCESS_TOAST: Record<InviteAction, string> = {
+  accept: "Undangan diterima.",
+  decline: "Undangan ditolak.",
+};
+
+const SUCCESS_TOAST: Record<InviteKind, Record<InviteAction, string>> = {
+  institution: INVITATION_SUCCESS_TOAST,
+  team: INVITATION_SUCCESS_TOAST,
+  captain_offer: { accept: "Peran kapten diterima.", decline: "Tawaran ditolak." },
 };
 
 const INVITE_FALLBACK: Record<InviteAction, string> = {
@@ -96,7 +133,7 @@ export function InboxInviteActions({
       }
       addToast({
         type: "success",
-        message: action === "accept" ? "Undangan diterima." : "Undangan ditolak.",
+        message: SUCCESS_TOAST[kind][action],
       });
       router.refresh();
       return { ok: true };
@@ -106,12 +143,10 @@ export function InboxInviteActions({
   };
 
   const confirm = (action: InviteAction) => {
+    const copy = CONFIRM_COPY[kind][action];
     openModal({
-      title: action === "accept" ? "Terima undangan?" : "Tolak undangan?",
-      body:
-        action === "accept"
-          ? "Anda akan bergabung sesuai undangan ini."
-          : "Undangan ini akan ditolak dan tidak dapat dibatalkan.",
+      title: copy.title,
+      body: copy.body,
       alert: action === "decline",
       actions: [
         { label: "Batal" },

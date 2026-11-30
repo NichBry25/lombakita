@@ -15,6 +15,8 @@ import {
   type PaymentProofSubmittedPayload,
   type TeamCancelledBelowMinimumPayload,
   type TeamCaptainChangedPayload,
+  type TeamCaptainOfferAnsweredPayload,
+  type TeamCaptainOfferReceivedPayload,
 } from "@/server/async/contracts";
 import { buildAsyncJobId, sanitizeIdempotencyKey } from "@/server/async/idempotency";
 import { logEnqueueAccepted, logEnqueueRequested } from "@/server/async/observability";
@@ -552,6 +554,30 @@ export const enqueueTeamCaptainChanged = async (
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.teamCaptainChanged,
     idempotencyKey: `${input.removalGroupId}__${input.recipientUserId}`,
+    payload: { ...input },
+  });
+};
+
+// Idempotency key: the offer, one notice to the member it was made to.
+// Fire-and-forget, callers must catch errors.
+export const enqueueTeamCaptainOfferReceived = async (
+  input: TeamCaptainOfferReceivedPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.teamCaptainOfferReceived>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.teamCaptainOfferReceived,
+    idempotencyKey: input.offerId,
+    payload: { ...input },
+  });
+};
+
+// Idempotency key: the offer, one notice to the captain when it is answered or lapses.
+// Fire-and-forget, callers must catch errors.
+export const enqueueTeamCaptainOfferAnswered = async (
+  input: TeamCaptainOfferAnsweredPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.teamCaptainOfferAnswered>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.teamCaptainOfferAnswered,
+    idempotencyKey: input.offerId,
     payload: { ...input },
   });
 };

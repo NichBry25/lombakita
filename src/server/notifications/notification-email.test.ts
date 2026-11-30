@@ -201,7 +201,7 @@ describe("sendPaymentProofSubmittedEmail", () => {
       competitionTitle: "Seed Coding League",
       institutionSlug: "seed-academy",
       competitionSlug: "seed-coding-league",
-      payerDisplayName: "Sari Melati",
+      senderDisplayName: "Sari Melati",
       amount: "Rp 150.000",
     });
 
@@ -222,7 +222,7 @@ describe("sendPaymentProofSubmittedEmail", () => {
       competitionTitle: "Seed Coding League",
       institutionSlug: "seed-academy",
       competitionSlug: "seed-coding-league",
-      payerDisplayName: "Sari Melati",
+      senderDisplayName: "Sari Melati",
       amount: "Rp 150.000",
     });
 

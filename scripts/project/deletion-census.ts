@@ -1025,6 +1025,23 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   // sessions
   { column: "sessions.user_id", reason: "an app-minted id; nothing a person typed reaches it" },
+  // team_captain_offers
+  {
+    column: "team_captain_offers.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "team_captain_offers.team_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "team_captain_offers.from_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "team_captain_offers.to_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // team_invitations
   { column: "team_invitations.id", reason: "an app-minted id; nothing a person typed reaches it" },
   {
@@ -1736,7 +1753,7 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
     reason:
       "five payload types carry a user id — registration confirmed/cancelled (`studentId`), " +
       "recruiter-verification rejected, registration document requested/reviewed (`userId`) — and " +
-      "`payment-proof-submitted` carries `payerDisplayName`. Completed jobs are removed by the " +
+      "`payment-proof-submitted` carries `senderDisplayName`. Completed jobs are removed by the " +
       "queue's own retention; nothing in this repository enumerates them",
   },
   {
@@ -2003,6 +2020,14 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "cascades away; a submission another recruiter made that this person reviewed keeps its row, " +
       "because `reviewer_user_id` is SET NULL. What survives there is the other recruiter's " +
       "identity documents and this person's `rejection_reason`",
+  },
+  {
+    store: "team_captain_offers",
+    survival: "detached",
+    reason:
+      "`from_user_id` and `to_user_id` are SET NULL, so the offer outlives either account. The row " +
+      "holds an enum status and two timestamps and no personal column, and an open offer to or from " +
+      "the account is closed by the de-identification action",
   },
   {
     store: "team_invitations",

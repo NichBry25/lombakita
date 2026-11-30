@@ -1017,7 +1017,7 @@ describe.skipIf(skipWithoutDatabase)("the payment panel after a team registered 
         expected.push(
           { paymentId: secondPaymentId, isPayer: true, canSubmitProof: true },
           { paymentId: secondPaymentId, isPayer: true, canSubmitProof: true },
-          { paymentId: secondPaymentId, isPayer: false, canSubmitProof: false },
+          { paymentId: secondPaymentId, isPayer: false, canSubmitProof: true },
         );
       }
 

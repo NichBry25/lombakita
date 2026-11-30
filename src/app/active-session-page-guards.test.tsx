@@ -71,6 +71,9 @@ vi.mock("@/server/participants/participant-removal-service", () => ({
   findOpenRemovalReason: async () => null,
 }));
 vi.mock("@/server/teams/team-service", () => ({ getTeamForCompetitionAndCandidate: mocks.team }));
+vi.mock("@/server/teams/team-captain-offer-service", () => ({
+  readTeamCaptainHandOverState: vi.fn(async () => ({ openOffer: null, paymentIsOpen: false })),
+}));
 vi.mock("@/server/teams/team-registration-service", () => ({
   hasFormingTeamSentPaymentProof: mocks.teamRegisterAgainProof,
 }));

@@ -652,7 +652,7 @@ export const sendPaymentProofSubmittedEmail = async (options: {
   competitionTitle: string;
   institutionSlug: string;
   competitionSlug: string;
-  payerDisplayName: string;
+  senderDisplayName: string;
   amount: string;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("payment_proof_submitted", options.toEmail);
@@ -673,7 +673,7 @@ export const sendPaymentProofSubmittedEmail = async (options: {
     to: options.toEmail,
     subject: `Bukti transfer baru untuk ${options.competitionTitle}`,
     text: [
-      `${options.payerDisplayName} mengirim bukti transfer sebesar ${options.amount} untuk ${options.competitionTitle}.`,
+      `${options.senderDisplayName} mengirim bukti transfer sebesar ${options.amount} untuk ${options.competitionTitle}.`,
       "",
       "Cocokkan dengan mutasi rekening lembaga Anda sebelum memberi keputusan. Dana peserta masuk langsung ke rekening Anda, bukan ke Lombakita.",
       "",

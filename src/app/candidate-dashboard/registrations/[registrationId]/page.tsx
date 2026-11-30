@@ -93,6 +93,8 @@ export default async function SubmissionPage({
                   resubmissionAllowed: payment.proof.resubmissionAllowed,
                 }
               : null,
+            proofSender: payment.proofSender,
+            isTeamPayment: payment.isTeamPayment,
             isPayer: payment.isPayer,
             canSubmitProof: payment.canSubmitProof,
             canResubmitProof: payment.canResubmitProof,

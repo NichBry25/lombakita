@@ -9,6 +9,7 @@ import {
   NETWORK_ERROR_MESSAGE,
 } from "@/lib/errors/error-copy";
 import { COMPETITION_FREEZE_REFUSAL_COPY } from "@/lib/competitions/competition-freeze-copy";
+import { CAPTAIN_OFFER_REFUSAL_MESSAGES } from "@/lib/teams/captain-offer-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { getTeamRoleLabel } from "@/lib/access/role-labels";
 import { formatDisplayToken } from "@/lib/text/capitalize";
@@ -79,6 +80,11 @@ type Props = {
   // A payment proof was sent for a cancelled registration of this team, so the server will not
   // register it again. The register control is withheld and a sentence stands in its place.
   registerAgainClosedByPaymentProof: boolean;
+  // The offer the captain made that its member has not answered, shown with a way to take it back.
+  captainOffer?: { id: string; toUserId: string; toName: string } | null;
+  // Whether the captain may pass the role now: registration open, not frozen, and no unfinished
+  // team payment. The server refuses each of these too. Absent means no.
+  offersCaptainRole?: boolean;
 };
 
 type SurfaceCopy = Partial<Record<string, string>>;
@@ -88,6 +94,7 @@ const TEAM_REGISTER_AGAIN_CLOSED_MESSAGE =
   "Pendaftaran ulang tim tidak tersedia karena bukti transfer sudah dikirim untuk pendaftaran tim ini.";
 
 const TEAM_ERROR_COPY: SurfaceCopy = {
+  ...CAPTAIN_OFFER_REFUSAL_MESSAGES,
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
   team_invalid_name: "Nama tim harus 2 sampai 80 karakter.",
   team_invalid_identifier: "Masukkan username atau alamat email yang valid.",
@@ -468,6 +475,28 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       TEAM_ERROR_COPY,
     );
 
+  const onOfferCaptainRole = (toUserId: string) =>
+    executeAction(
+      `offer-captain:${toUserId}`,
+      "menyerahkan peran kapten",
+      `/api/v1/teams/${team.id}/captain-offers`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ toUserId }),
+      },
+      TEAM_ERROR_COPY,
+    );
+
+  const onWithdrawCaptainOffer = (offerId: string) =>
+    executeAction(
+      `withdraw-offer:${offerId}`,
+      "menarik tawaran",
+      `/api/v1/teams/${team.id}/captain-offers/${offerId}/withdraw`,
+      { method: "POST" },
+      TEAM_ERROR_COPY,
+    );
+
   const onRemoveMember = (membershipId: string) =>
     executeAction(
       `remove-member:${membershipId}`,
@@ -658,6 +687,23 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       ) : null}
       {submitBlockedNotice ? <Feedback tone="warning">{submitBlockedNotice}</Feedback> : null}
 
+      {isCaptain && props.captainOffer ? (
+        <div className="team-member-row">
+          <span className="team-member-name">
+            Menunggu {props.captainOffer.toName} menerima peran kapten.
+          </span>
+          <Button
+            onClick={() => onWithdrawCaptainOffer(props.captainOffer!.id)}
+            loading={pendingAction === `withdraw-offer:${props.captainOffer.id}`}
+            disabled={busy}
+            variant="outline"
+            size="sm"
+          >
+            Tarik tawaran
+          </Button>
+        </div>
+      ) : null}
+
       <h3 className="team-subheading">Anggota</h3>
       <ul className="team-member-list">
         {props.initialMembers.map((m) => (
@@ -668,6 +714,21 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                 <span className="record-meta">({getTeamRoleLabel(m.role)})</span>
               </span>
             </span>
+            {isCaptain &&
+              m.role !== "captain" &&
+              props.offersCaptainRole &&
+              !props.captainOffer && (
+                <Button
+                  onClick={() => onOfferCaptainRole(m.userId)}
+                  loading={pendingAction === `offer-captain:${m.userId}`}
+                  disabled={busy}
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Serahkan peran kapten kepada ${m.displayName ?? m.email}`}
+                >
+                  Serahkan peran kapten
+                </Button>
+              )}
             {isCaptain && m.role !== "captain" && status === "forming" && (
               <IconButton
                 icon="trash"

@@ -23,6 +23,7 @@ const COMPETITION: OpsCompetitionView = {
       currency: "IDR",
       dueAt: null,
       payerDisplayName: "Dewi Lestari",
+      sentByDisplayName: "Dewi Lestari",
       voidable: true,
     },
   ],

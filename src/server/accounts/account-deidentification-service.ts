@@ -38,6 +38,7 @@ import {
   recruiterVerificationSubmissions,
   type RecruiterVerificationTier,
   sessions,
+  teamCaptainOffers,
   teamInvitations,
   teams,
   userEmailVerificationTokens,
@@ -1297,6 +1298,18 @@ const runDeidentificationWrites = async (
       )
       .returning({ id: institutionInvitations.id }),
   );
+
+  // The offer rows survive with their keys set null, so an open one is closed here: the team could
+  // not make a new offer while a dead one held the single open slot.
+  await tx
+    .update(teamCaptainOffers)
+    .set({ status: "lapsed", decidedAt: sql`now()` })
+    .where(
+      and(
+        eq(teamCaptainOffers.status, "open"),
+        or(eq(teamCaptainOffers.fromUserId, accountId), eq(teamCaptainOffers.toUserId, accountId)),
+      ),
+    );
 
   await deleteFrom("team_invitations", () =>
     tx

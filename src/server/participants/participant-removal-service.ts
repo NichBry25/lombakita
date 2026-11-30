@@ -13,6 +13,8 @@ import {
   competitionParticipantRemovals,
   competitionRegistrations,
   competitions,
+  financeManualPaymentProofAttempts,
+  financeManualPaymentProofs,
   financePaymentEvents,
   financePayments,
   institutionAuditLogs,
@@ -41,6 +43,13 @@ import {
   resolvePaymentGroupRegistrationIds,
 } from "@/server/finance/paid-registration";
 import { moveTeamDocumentRequestsToCaptain } from "@/server/registration-documents/registration-document-service";
+import { lockTeamRow } from "@/server/teams/team-row-lock";
+import {
+  announceCaptainOffersLapsed,
+  lapseOpenCaptainOffersFor,
+  lapseOpenCaptainOffersOfTeams,
+  supersedeOpenCaptainOfferOfTeam,
+} from "@/server/teams/team-captain-offer-service";
 import {
   ParticipantRemovalError,
   isWithinRemovalUndoWindow,
@@ -480,6 +489,7 @@ const handOverCaptaincy = async (
   tx: TransactionClient,
   team: SubmittedTeam,
   handOver: CaptainHandOver,
+  now: Date,
 ): Promise<void> => {
   await changeMembershipRoleOrConflict(tx, team.id, team.captainId, "captain", "member");
   await changeMembershipRoleOrConflict(tx, team.id, handOver.newCaptainUserId, "member", "captain");
@@ -493,6 +503,7 @@ const handOverCaptaincy = async (
     throw new ParticipantRemovalError("participant_removal_conflict");
   }
 
+  await supersedeOpenCaptainOfferOfTeam(tx, team.id, now);
   await moveTeamDocumentRequestsToCaptain(tx, team.id, handOver.newCaptainRegistrationId);
 };
 
@@ -530,16 +541,30 @@ const cancelTeamOrConflict = async (tx: TransactionClient, teamId: string): Prom
   }
 };
 
-const applyTeamChanges = async (tx: TransactionClient, plan: RemovalPlan): Promise<void> => {
-  if (plan.team === null) return;
+// Returns the offers that lapsed because the member they were made to lost the place: the captain
+// is told of those after the commit. A whole team that goes takes its offers with it unannounced.
+const applyTeamChanges = async (
+  tx: TransactionClient,
+  plan: RemovalPlan,
+  now: Date,
+): Promise<string[]> => {
+  if (plan.team === null) return [];
 
   if (plan.handOver) {
-    await handOverCaptaincy(tx, plan.team, plan.handOver);
+    await handOverCaptaincy(tx, plan.team, plan.handOver, now);
   }
   await removeMembershipsOrConflict(tx, plan.team.id, plan.removedMembershipUserIds);
   if (plan.removesWholeTeam) {
+    await lapseOpenCaptainOffersOfTeams(tx, [plan.team.id], now);
     await cancelTeamOrConflict(tx, plan.team.id);
+    return [];
   }
+
+  const lapsedOfferIds: string[] = [];
+  for (const userId of plan.removedMembershipUserIds) {
+    lapsedOfferIds.push(...(await lapseOpenCaptainOffersFor(tx, plan.team.id, userId, now)));
+  }
+  return lapsedOfferIds;
 };
 
 const loadDisplayNames = async (
@@ -622,7 +647,7 @@ const loadPayersToTellAboutTheirTransfer = async (
   if (stillConfirmed) return new Set();
 
   const payments = await tx
-    .select({ payerUserId: financePayments.payerUserId })
+    .select({ id: financePayments.id, payerUserId: financePayments.payerUserId })
     .from(financePayments)
     .where(
       and(
@@ -632,7 +657,29 @@ const loadPayersToTellAboutTheirTransfer = async (
       ),
     );
 
-  return new Set(payments.map((payment) => payment.payerUserId));
+  const paymentIds = payments.map((payment) => payment.id);
+  const senders = await loadProofSenderUserIds(tx, paymentIds);
+  return new Set([...payments.map((payment) => payment.payerUserId), ...senders]);
+};
+
+// Any member of the team may send the proof, so the person whose money it was is the sender of a
+// proof or of an earlier attempt, not only the payer the payment names.
+const loadProofSenderUserIds = async (
+  tx: TransactionClient,
+  paymentIds: string[],
+): Promise<string[]> => {
+  if (paymentIds.length === 0) return [];
+
+  const proofSenders = await tx
+    .select({ userId: financeManualPaymentProofs.submittedByUserId })
+    .from(financeManualPaymentProofs)
+    .where(inArray(financeManualPaymentProofs.paymentId, paymentIds));
+  const attemptSenders = await tx
+    .select({ userId: financeManualPaymentProofAttempts.submittedByUserId })
+    .from(financeManualPaymentProofAttempts)
+    .where(inArray(financeManualPaymentProofAttempts.paymentId, paymentIds));
+
+  return [...proofSenders, ...attemptSenders].map((sender) => sender.userId);
 };
 
 type RemovalOutcome = {
@@ -643,6 +690,7 @@ type RemovalOutcome = {
     newCaptainUserId: string;
     recipientUserIds: string[];
   } | null;
+  lapsedOfferIds: string[];
 };
 
 const buildCaptainChange = async (
@@ -684,6 +732,9 @@ const removeInsideTransaction = async (
   // anchor row. A self-cancel, a payment verdict, the expiry sweep or the close check that took
   // them first has committed before the reads below.
   await acquireCompetitionParticipationLock(tx, input.competitionId);
+  // Between the two: a captain offer or a captain-only write that took the team row first has
+  // committed before the plan below reads who the captain is.
+  if (target.teamId !== null) await lockTeamRow(tx, target.teamId);
   const anchorRegistrationId = await lockPaymentGroupAnchorRow(target.id, tx);
 
   const competition = await loadCompetitionForRemoval(tx, input.competitionId);
@@ -698,7 +749,7 @@ const removeInsideTransaction = async (
 
   const plan = await planRemoval(tx, target, competition, request, anchorRegistrationId);
   await cancelRegistrationRowsOrConflict(tx, plan.rows, input.now);
-  await applyTeamChanges(tx, plan);
+  const lapsedOfferIds = await applyTeamChanges(tx, plan, input.now);
 
   const removalGroupId = randomUUID();
   const inserted = await insertRemovalRows(tx, input, request, plan, removalGroupId);
@@ -714,6 +765,7 @@ const removeInsideTransaction = async (
       includePaymentSentence: payersToTell.has(row.userId),
     })),
     captainChange,
+    lapsedOfferIds,
   };
 };
 
@@ -736,6 +788,8 @@ const announceRemoval = async (outcome: RemovalOutcome): Promise<void> => {
       }),
     );
   }
+
+  await announceCaptainOffersLapsed(outcome.lapsedOfferIds);
 
   if (outcome.captainChange === null) return;
   const { teamId, newCaptainUserId, recipientUserIds } = outcome.captainChange;

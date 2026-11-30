@@ -139,6 +139,8 @@ describe("the derived Postgres population", () => {
       "institution_verification_submissions.submitted_by_user_id",
       "institution_verification_submissions.reviewer_user_id",
       "recruiter_verification_submissions.reviewer_user_id",
+      "team_captain_offers.from_user_id",
+      "team_captain_offers.to_user_id",
       "team_invitations.invited_by_user_id",
       "team_invitations.target_user_id",
     ]);
@@ -218,6 +220,7 @@ describe("the rulings cover the derived population", () => {
       "competition_document_requests: detached",
       "institution_memberships: detached",
       "recruiter_verification_submissions: detached",
+      "team_captain_offers: detached",
       "team_invitations: detached",
       "platform_ops_notes: blocks-deletion",
     ]);
@@ -285,6 +288,7 @@ describe("the rulings cover the derived population", () => {
       "finance_fee_rules",
       "infrastructure_probe",
       "institution_memberships",
+      "team_captain_offers",
       // Two tables that BLOCK the deletion while holding no classified personal column of their
       // own: `finance_payments` and `finance_fee_disclosure_acknowledgements` name a user through
       // a uuid, which is not a text-capable type. The row still refuses the statement — which is
@@ -414,6 +418,7 @@ describe("the rendered enumeration", () => {
         "institution_memberships",
         "mfa_factors",
         "mfa_recovery_codes",
+        "team_captain_offers",
         "team_memberships",
         "user_email_verification_tokens",
         "user_password_credentials",

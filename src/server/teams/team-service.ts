@@ -50,6 +50,12 @@ import {
 } from "@/server/registration-documents/registration-document-service";
 import { isRegistrationEndPast } from "@/lib/competitions/competition-timeline";
 import { assertRegisteredFreeTeamOpen } from "@/server/teams/registered-team";
+import { lockTeamRow, type LockedTeam } from "@/server/teams/team-row-lock";
+import {
+  announceCaptainOffersLapsed,
+  lapseOpenCaptainOffersFor,
+  lapseOpenCaptainOffersOfTeams,
+} from "@/server/teams/team-captain-offer-service";
 import { isRemovedFromCompetition } from "@/server/participants/participant-removal-service";
 import {
   REMOVED_BY_HOST_REGISTRATION_MESSAGE,
@@ -69,7 +75,8 @@ const pgErrorCode = (error: unknown): string | undefined => {
   return undefined;
 };
 
-type DbOrTx = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
+type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type DbOrTx = Database | TransactionClient;
 
 const TEAM_COLUMNS = {
   id: teams.id,
@@ -361,7 +368,7 @@ export const createTeam = async (
   }
 };
 
-const assertTeamForming = (team: TeamRecord): void => {
+const assertTeamForming = (team: { status: TeamRecord["status"] }): void => {
   if (team.status !== "forming") {
     throw new TeamError("team_not_forming", "Team is no longer in forming state", {
       currentStatus: team.status,
@@ -369,10 +376,23 @@ const assertTeamForming = (team: TeamRecord): void => {
   }
 };
 
-const assertCaptain = (team: TeamRecord, userId: string): void => {
+const assertCaptain = (team: { captainId: string }, userId: string): void => {
   if (team.captainId !== userId) {
     throw new TeamError("team_not_captain", "Only the team captain may perform this action");
   }
+};
+
+// A captain-only write re-reads who the captain is under the team row lock: the check before the
+// transaction is only a fast refusal, and a hand-over can commit between it and the write.
+const lockTeamAsCaptain = async (
+  tx: TransactionClient,
+  teamId: string,
+  userId: string,
+): Promise<LockedTeam> => {
+  const team = await lockTeamRow(tx, teamId);
+  if (!team) throw new TeamError("team_not_found", "Team not found");
+  assertCaptain(team, userId);
+  return team;
 };
 
 // Captain renames the team. Forming-only.
@@ -390,18 +410,22 @@ export const updateTeam = async (
   assertTeamForming(team);
 
   try {
-    // TOCTOU guard: include status='forming' so a concurrent disband between the read above and
-    // this UPDATE does not silently mutate a cancelled team. Zero rowsAffected → team_not_forming.
-    const [updated] = await db
-      .update(teams)
-      .set({ name, updatedAt: sql`now()` })
-      .where(and(eq(teams.id, teamId), eq(teams.status, "forming")))
-      .returning(TEAM_COLUMNS);
+    return await db.transaction(async (tx) => {
+      await lockTeamAsCaptain(tx, teamId, userId);
 
-    if (!updated) {
-      throw new TeamError("team_not_forming", "Team is no longer in forming state");
-    }
-    return updated;
+      // TOCTOU guard: include status='forming' so a concurrent disband between the read above and
+      // this UPDATE does not silently mutate a cancelled team. Zero rowsAffected → team_not_forming.
+      const [updated] = await tx
+        .update(teams)
+        .set({ name, updatedAt: sql`now()` })
+        .where(and(eq(teams.id, teamId), eq(teams.status, "forming")))
+        .returning(TEAM_COLUMNS);
+
+      if (!updated) {
+        throw new TeamError("team_not_forming", "Team is no longer in forming state");
+      }
+      return updated;
+    });
   } catch (error) {
     if (error instanceof TeamError) throw error;
     if (pgErrorCode(error) === "23505") {
@@ -414,9 +438,11 @@ export const updateTeam = async (
   }
 };
 
-// A disbanded team keeps its row as a record: its open invitations are cancelled, its active
-// memberships removed and its status set to cancelled.
-const disbandTeams = async (tx: DbOrTx, teamIds: string[], now: Date): Promise<void> => {
+// A disbanded team keeps its row as a record: its open invitations are cancelled, its open captain
+// offers lapse, its active memberships removed and its status set to cancelled.
+const disbandTeams = async (tx: TransactionClient, teamIds: string[], now: Date): Promise<void> => {
+  await lapseOpenCaptainOffersOfTeams(tx, teamIds, now);
+
   await tx
     .update(teamInvitations)
     .set({ status: "cancelled" })
@@ -443,7 +469,7 @@ const disbandTeams = async (tx: DbOrTx, teamIds: string[], now: Date): Promise<v
 export const disbandEveryTeamOfCompetition = async (
   competitionId: string,
   now: Date,
-  tx: DbOrTx,
+  tx: TransactionClient,
 ): Promise<string[]> => {
   const openTeams = await tx
     .select({ id: teams.id })
@@ -472,6 +498,9 @@ export const disbandTeam = async (
   assertTeamForming(team);
 
   await db.transaction(async (tx) => {
+    await acquireCompetitionParticipationLock(tx, team.competitionId);
+    const lockedTeam = await lockTeamAsCaptain(tx, teamId, userId);
+    assertTeamForming(lockedTeam);
     await disbandTeams(tx, [teamId], now);
   });
 
@@ -728,6 +757,7 @@ const inviteToRegisteredTeam = async (
       team.competitionId,
       (code, message) => new TeamError(code, message),
     );
+    await lockTeamAsCaptain(tx, team.id, userId);
     const limits = await assertRegisteredFreeTeamOpen(tx, team.id, now);
     await assertTeamHasRoomForInvite(tx, team.id, limits.maxTeamSize);
     await assertInviteeNotOnTeamOrInvited(tx, team.id, recipient.invitedEmail);
@@ -782,6 +812,7 @@ export const inviteTeamMember = async (
       team.competitionId,
       (code, message) => new TeamError(code, message),
     );
+    await lockTeamAsCaptain(tx, team.id, userId);
     await assertTeamStillForming(tx, team.id);
     // Read again under the lock that moving the close also takes, so the invite expires at the close
     // as it stands when the invite is written.
@@ -836,10 +867,13 @@ export const cancelTeamInvitation = async (
     );
   }
 
-  await db
-    .update(teamInvitations)
-    .set({ status: "cancelled" })
-    .where(eq(teamInvitations.id, invitationId));
+  await db.transaction(async (tx) => {
+    await lockTeamAsCaptain(tx, teamId, userId);
+    await tx
+      .update(teamInvitations)
+      .set({ status: "cancelled" })
+      .where(eq(teamInvitations.id, invitationId));
+  });
 };
 
 // An accept of the same invite may land first, so the cancel lands only on an invite still open.
@@ -900,7 +934,10 @@ export const cancelTeamInvitationByToken = async (
     );
   }
 
-  await cancelInvitationIfStillOpen(db, invitation.id);
+  await db.transaction(async (tx) => {
+    await lockTeamAsCaptain(tx, teamId, userId);
+    await cancelInvitationIfStillOpen(tx, invitation.id);
+  });
 };
 
 type InvitationForAccept = {
@@ -1356,16 +1393,18 @@ export const declineTeamInvitationForUser = async (
 //   - the captain (removing another member; cannot remove themselves — must disband)
 //   - the member themselves (leaving voluntarily)
 // In either case the team must be forming. Captain cannot leave: returns team_captain_cannot_leave.
-export const removeTeamMember = async (
-  callerUserId: string,
-  teamId: string,
-  membershipId: string,
-  db: Database = getDb(),
-): Promise<void> => {
-  const team = await loadTeamById(teamId, db);
-  if (!team) throw new TeamError("team_not_found", "Team not found");
-  assertTeamForming(team);
+type RemovableMembership = {
+  id: string;
+  teamId: string;
+  userId: string;
+  role: "captain" | "member";
+  status: "active" | "removed";
+};
 
+const loadMembershipById = async (
+  db: DbOrTx,
+  membershipId: string,
+): Promise<RemovableMembership | null> => {
   const [membership] = await db
     .select({
       id: teamMemberships.id,
@@ -1377,6 +1416,18 @@ export const removeTeamMember = async (
     .from(teamMemberships)
     .where(eq(teamMemberships.id, membershipId))
     .limit(1);
+  return membership ?? null;
+};
+
+// The checks run twice: once before the transaction as a fast refusal, and again on the rows read
+// under the team row lock, which are the ones the write is decided on.
+const assertCallerMayRemoveMember = (
+  team: { status: TeamRecord["status"]; captainId: string },
+  membership: RemovableMembership | null,
+  teamId: string,
+  callerUserId: string,
+): { byCaptain: boolean } => {
+  assertTeamForming(team);
 
   if (!membership || membership.teamId !== teamId) {
     throw new TeamError("team_membership_not_found", "Team membership not found");
@@ -1403,14 +1454,49 @@ export const removeTeamMember = async (
     );
   }
 
-  await db
-    .update(teamMemberships)
-    .set({ status: "removed" })
-    .where(eq(teamMemberships.id, membershipId));
+  return { byCaptain: isCaptainRemove && !isSelfRemove };
+};
 
-  logger.info("team_membership.removed", {
-    teamId,
-    membershipId,
-    byCaptain: isCaptainRemove && !isSelfRemove,
+export const removeTeamMember = async (
+  callerUserId: string,
+  teamId: string,
+  membershipId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<void> => {
+  const team = await loadTeamById(teamId, db);
+  if (!team) throw new TeamError("team_not_found", "Team not found");
+  const fastMembership = await loadMembershipById(db, membershipId);
+  assertCallerMayRemoveMember(team, fastMembership, teamId, callerUserId);
+
+  const { byCaptain, lapsedOfferIds } = await db.transaction(async (tx) => {
+    await acquireCompetitionParticipationLock(tx, team.competitionId);
+    const lockedTeam = await lockTeamRow(tx, teamId);
+    if (!lockedTeam) throw new TeamError("team_not_found", "Team not found");
+
+    const membership = await loadMembershipById(tx, membershipId);
+    const checked = assertCallerMayRemoveMember(lockedTeam, membership, teamId, callerUserId);
+
+    const removed = await tx
+      .update(teamMemberships)
+      .set({ status: "removed" })
+      .where(
+        and(
+          eq(teamMemberships.id, membershipId),
+          eq(teamMemberships.status, "active"),
+          eq(teamMemberships.role, "member"),
+        ),
+      )
+      .returning({ id: teamMemberships.id });
+    if (removed.length !== 1) {
+      throw new TeamError("team_member_not_in_team", "Member is no longer on this team");
+    }
+
+    const lapsed = await lapseOpenCaptainOffersFor(tx, teamId, membership!.userId, now);
+    return { byCaptain: checked.byCaptain, lapsedOfferIds: lapsed };
   });
+
+  await announceCaptainOffersLapsed(lapsedOfferIds);
+
+  logger.info("team_membership.removed", { teamId, membershipId, byCaptain });
 };

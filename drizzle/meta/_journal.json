@@ -589,6 +589,13 @@
       "when": 1796017884379,
       "tag": "0083_flow_removal",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796025840641,
+      "tag": "0084_flow_captain_offers",
+      "breakpoints": true
     }
   ]
 }

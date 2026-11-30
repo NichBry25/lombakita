@@ -212,9 +212,32 @@ const SETTLED_PAYMENT_STATUSES = ["succeeded", "refunded", "expired"];
 const wordPaymentDeadlineSentence = (dueAt: Date): string =>
   `Kamu bisa melanjutkan pembayaran sampai ${formatWib(dueAt, "longDate")}.`;
 
-// The earliest deadline still ahead of `now` among each payer's running manual payments of the
-// competition, which the lift has just moved. Nothing is read of the events when no payment is
-// ahead of `now`.
+// The active members of each team, so the deadline of a team's payment reaches everyone who may now
+// send its proof and not only the payer.
+const readActiveMemberUserIdsByTeam = async (
+  db: Database,
+  teamIds: string[],
+): Promise<Map<string, string[]>> => {
+  const memberIdsByTeam = new Map<string, string[]>();
+  if (teamIds.length === 0) return memberIdsByTeam;
+
+  const members = await db
+    .select({ teamId: teamMemberships.teamId, userId: teamMemberships.userId })
+    .from(teamMemberships)
+    .where(and(inArray(teamMemberships.teamId, teamIds), eq(teamMemberships.status, "active")));
+
+  for (const member of members) {
+    memberIdsByTeam.set(member.teamId, [
+      ...(memberIdsByTeam.get(member.teamId) ?? []),
+      member.userId,
+    ]);
+  }
+  return memberIdsByTeam;
+};
+
+// The earliest deadline still ahead of `now` among each person's running manual payments of the
+// competition, which the lift has just moved. A person is the payer or, for a team's payment, an
+// active member of the team. Nothing is read of the events when no payment is ahead of `now`.
 const readEarliestRunningDeadlineByPayer = async (
   db: Database,
   competitionId: string,
@@ -227,6 +250,7 @@ const readEarliestRunningDeadlineByPayer = async (
       id: financePayments.id,
       payerUserId: financePayments.payerUserId,
       dueAt: financePayments.dueAt,
+      anchorTeamId: competitionRegistrations.teamId,
     })
     .from(financePayments)
     .innerJoin(
@@ -253,13 +277,23 @@ const readEarliestRunningDeadlineByPayer = async (
       ),
     );
 
+  const memberIdsByTeam = await readActiveMemberUserIdsByTeam(
+    db,
+    payments.flatMap((payment) => (payment.anchorTeamId === null ? [] : [payment.anchorTeamId])),
+  );
+
   for (const payment of payments) {
     const paymentEvents = events.filter((event) => event.paymentId === payment.id);
     if (SETTLED_PAYMENT_STATUSES.includes(foldPaymentEvents(paymentEvents).status)) continue;
+    if (!payment.dueAt) continue;
 
-    const earliest = deadlineByPayer.get(payment.payerUserId);
-    if (payment.dueAt && (!earliest || payment.dueAt.getTime() < earliest.getTime())) {
-      deadlineByPayer.set(payment.payerUserId, payment.dueAt);
+    const memberIds =
+      payment.anchorTeamId === null ? [] : (memberIdsByTeam.get(payment.anchorTeamId) ?? []);
+    for (const userId of new Set([payment.payerUserId, ...memberIds])) {
+      const earliest = deadlineByPayer.get(userId);
+      if (!earliest || payment.dueAt.getTime() < earliest.getTime()) {
+        deadlineByPayer.set(userId, payment.dueAt);
+      }
     }
   }
   return deadlineByPayer;

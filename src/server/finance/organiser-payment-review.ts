@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/finance/organiser-payment-review");
 
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
   candidateProfiles,
@@ -48,6 +49,11 @@ export type OrganiserProofRow = {
     /** Their profile name where they have one, falling back to the handle. Never the email. */
     displayName: string;
   };
+  /** Who sent the live proof, which for a team's payment need not be the payer. */
+  sentBy: {
+    userId: string;
+    displayName: string;
+  };
   /** Closed attempts preceding the live one. Zero for a first submission. */
   priorAttempts: number;
 };
@@ -64,6 +70,9 @@ export const loadOrganiserPaymentQueue = async (
   competitionId: string,
   db: Database = getDb(),
 ): Promise<OrganiserProofRow[]> => {
+  const senderUser = alias(users, "proof_sender_user");
+  const senderProfile = alias(candidateProfiles, "proof_sender_profile");
+
   const rows = await db
     .select({
       proofId: financeManualPaymentProofs.id,
@@ -84,6 +93,9 @@ export const loadOrganiserPaymentQueue = async (
       payerUserId: financePayments.payerUserId,
       username: users.username,
       fullName: candidateProfiles.fullName,
+      senderUserId: financeManualPaymentProofs.submittedByUserId,
+      senderUsername: senderUser.username,
+      senderFullName: senderProfile.fullName,
     })
     .from(financeManualPaymentProofs)
     // THE TENANT SCOPE. Joined and filtered here rather than checked afterwards: a post-filter is a
@@ -99,6 +111,8 @@ export const loadOrganiserPaymentQueue = async (
     .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
     .innerJoin(users, eq(users.id, financePayments.payerUserId))
     .leftJoin(candidateProfiles, eq(candidateProfiles.userId, financePayments.payerUserId))
+    .innerJoin(senderUser, eq(senderUser.id, financeManualPaymentProofs.submittedByUserId))
+    .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
     .where(eq(financeManualPaymentProofs.competitionId, competitionId))
     .orderBy(desc(financeManualPaymentProofs.submittedAt));
 
@@ -130,6 +144,11 @@ export const loadOrganiserPaymentQueue = async (
       // The email is deliberately absent from this shape. An organiser reviewing a transfer needs
       // to know whose it is, not how to contact them outside the platform.
       displayName: row.fullName ?? row.username,
+    },
+    // The member who sent the live proof; any member of a team may, so it need not be the payer.
+    sentBy: {
+      userId: row.senderUserId,
+      displayName: row.senderFullName ?? row.senderUsername,
     },
     priorAttempts: attemptCounts.get(row.proofId) ?? 0,
   }));

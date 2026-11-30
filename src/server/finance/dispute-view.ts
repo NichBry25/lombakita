@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/finance/dispute-view");
 
 import { asc, desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
   candidateProfiles,
@@ -71,6 +72,8 @@ export type DisputePaymentSummary = {
 
 export type DisputePaymentDetail = DisputePaymentSummary & {
   payerUserId: string;
+  /** The member who sent the live proof, which for a team's payment need not be the payer. */
+  sentByDisplayName: string | null;
   originalFileName: string | null;
   fileSizeBytes: number | null;
   /** The live row's own reason, the verdict currently standing. */
@@ -139,6 +142,9 @@ export const loadDisputePaymentDetail = async (
   paymentId: string,
   db: Database = getDb(),
 ): Promise<DisputePaymentDetail | null> => {
+  const senderUser = alias(users, "proof_sender_user");
+  const senderProfile = alias(candidateProfiles, "proof_sender_profile");
+
   const [row] = await db
     .select({
       paymentId: financePayments.id,
@@ -155,6 +161,8 @@ export const loadDisputePaymentDetail = async (
       resubmissionAllowed: financeManualPaymentProofs.resubmissionAllowed,
       username: users.username,
       fullName: candidateProfiles.fullName,
+      senderUsername: senderUser.username,
+      senderFullName: senderProfile.fullName,
       competitionTitle: competitions.title,
       institutionSlug: institutions.slug,
     })
@@ -163,6 +171,8 @@ export const loadDisputePaymentDetail = async (
       financeManualPaymentProofs,
       eq(financeManualPaymentProofs.paymentId, financePayments.id),
     )
+    .leftJoin(senderUser, eq(senderUser.id, financeManualPaymentProofs.submittedByUserId))
+    .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
     .innerJoin(users, eq(users.id, financePayments.payerUserId))
     .leftJoin(candidateProfiles, eq(candidateProfiles.userId, financePayments.payerUserId))
     // REACHED THROUGH THE PAYMENT'S REGISTRATION, not through the proof. Joining the competition
@@ -189,6 +199,7 @@ export const loadDisputePaymentDetail = async (
     payerUserId: row.payerUserId,
     proofId: row.proofId,
     payerDisplayName: row.fullName ?? row.username,
+    sentByDisplayName: row.senderFullName ?? row.senderUsername,
     competitionTitle: row.competitionTitle,
     institutionSlug: row.institutionSlug,
     grossAmount: row.grossAmount,
@@ -280,6 +291,7 @@ export const recordDisputeProofAccess = async (
         contentType: financeManualPaymentProofs.contentType,
         attempt: financeManualPaymentProofs.resubmissionCount,
         payerUserId: financePayments.payerUserId,
+        senderUserId: financeManualPaymentProofs.submittedByUserId,
         receivingInstitutionId: financePayments.receivingInstitutionId,
       })
       .from(financeManualPaymentProofs)
@@ -291,7 +303,7 @@ export const recordDisputeProofAccess = async (
       throw new ManualProofError("manual_proof_not_found", "Bukti transfer tidak ditemukan", 404);
     }
 
-    assertOperatorIsNotPayer(actor, proof.payerUserId);
+    assertOperatorIsNotPayer(actor, proof.payerUserId, proof.senderUserId);
     await assertOperatorHasNoInstitutionRelationship(
       tx,
       actor,

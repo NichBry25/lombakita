@@ -12,7 +12,9 @@ import type { ParticipantRemovalNotice } from "@/server/participants/participant
 export type ParticipantRemovalNoticeKind =
   | "participant_removed"
   | "participant_removal_undone"
-  | "team_captain_changed";
+  | "team_captain_changed"
+  | "team_captain_offer_received"
+  | "team_captain_offer_answered";
 
 const REGISTRATIONS_PAGE_PATH = "/candidate-dashboard/registrations";
 

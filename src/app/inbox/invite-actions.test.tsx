@@ -12,6 +12,80 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("the inbox actions of a captain offer", () => {
+  const renderOffer = () =>
+    render(
+      <UIPrimitivesProvider>
+        <InboxInviteActions kind="captain_offer" invitationId="offer-1" expectedUserId="user-1" />
+      </UIPrimitivesProvider>,
+    );
+
+  it("asks before taking the role and sends the accept to the offer's own endpoint", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ status: "accepted" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderOffer();
+
+    fireEvent.click(screen.getByRole("button", { name: "Terima" }));
+    await screen.findByText("Terima peran kapten?");
+    const confirmButtons = screen.getAllByRole("button", { name: "Terima" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [requestedUrl] = fetchMock.mock.calls[0] as unknown[];
+    expect(requestedUrl).toBe("/api/v1/me/invitations/captain-offer/offer-1/accept");
+  });
+
+  it("asks before turning the offer down and sends the decline to the offer's own endpoint", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ status: "declined" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderOffer();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tolak" }));
+    await screen.findByText("Tolak tawaran ini?");
+    const confirmButtons = screen.getAllByRole("button", { name: "Tolak" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [requestedUrl] = fetchMock.mock.calls[0] as unknown[];
+    expect(requestedUrl).toBe("/api/v1/me/invitations/captain-offer/offer-1/decline");
+  });
+
+  it("says the registration closed when the offer is accepted after the close", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "captain_offer_registration_closed" } }), {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+    renderOffer();
+
+    fireEvent.click(screen.getByRole("button", { name: "Terima" }));
+    await screen.findByText("Terima peran kapten?");
+    const confirmButtons = screen.getAllByRole("button", { name: "Terima" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
+
+    expect(
+      await screen.findByText("Pendaftaran sudah ditutup. Kapten tetap seperti semula."),
+    ).toBeTruthy();
+  });
+});
+
 describe("the inbox actions of a team invitation", () => {
   it("says registration has closed when a team invite is accepted after the close", async () => {
     const fetchMock = vi.fn(

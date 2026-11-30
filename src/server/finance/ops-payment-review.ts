@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/finance/ops-payment-review");
 
 import { and, desc, eq, gt, inArray, ne } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
   candidateProfiles,
@@ -50,6 +51,8 @@ export type OpsInFlightProof = {
   currency: string;
   dueAt: Date | null;
   payerDisplayName: string;
+  /** The member who sent the proof, which for a team's payment need not be the payer. */
+  sentByDisplayName: string;
   /**
    * Whether THIS proof can be voided.
    *
@@ -73,6 +76,7 @@ export type OpsBarredProof = {
   currency: string;
   dueAt: Date | null;
   payerDisplayName: string;
+  sentByDisplayName: string;
   competitionTitle: string;
   institutionSlug: string;
 };
@@ -100,6 +104,9 @@ export type OpsBlockedCompetition = {
 export const loadOpsBlockedCompetitions = async (
   db: Database = getDb(),
 ): Promise<OpsBlockedCompetition[]> => {
+  const senderUser = alias(users, "proof_sender_user");
+  const senderProfile = alias(candidateProfiles, "proof_sender_profile");
+
   const rows = await db
     .select({
       proofId: financeManualPaymentProofs.id,
@@ -112,6 +119,8 @@ export const loadOpsBlockedCompetitions = async (
       dueAt: financePayments.dueAt,
       username: users.username,
       fullName: candidateProfiles.fullName,
+      senderUsername: senderUser.username,
+      senderFullName: senderProfile.fullName,
       competitionId: competitions.id,
       title: competitions.title,
       slug: competitions.slug,
@@ -125,6 +134,8 @@ export const loadOpsBlockedCompetitions = async (
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .innerJoin(users, eq(users.id, financePayments.payerUserId))
     .leftJoin(candidateProfiles, eq(candidateProfiles.userId, financePayments.payerUserId))
+    .innerJoin(senderUser, eq(senderUser.id, financeManualPaymentProofs.submittedByUserId))
+    .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
     .where(
       and(
         inArray(financeManualPaymentProofs.status, [...IN_FLIGHT_PROOF_STATUSES]),
@@ -165,6 +176,7 @@ export const loadOpsBlockedCompetitions = async (
       // The email is deliberately absent, as it is on the organiser's queue: an operator ruling on
       // a transfer needs to know whose it is, not how to contact them outside the platform.
       payerDisplayName: row.fullName ?? row.username,
+      sentByDisplayName: row.senderFullName ?? row.senderUsername,
       voidable: row.status === "pending_review",
     });
   }
@@ -189,6 +201,9 @@ export const loadOpsBlockedCompetitions = async (
  * control that resolves nothing.
  */
 export const loadOpsBarredProofs = async (db: Database = getDb()): Promise<OpsBarredProof[]> => {
+  const senderUser = alias(users, "proof_sender_user");
+  const senderProfile = alias(candidateProfiles, "proof_sender_profile");
+
   const rows = await db
     .select({
       proofId: financeManualPaymentProofs.id,
@@ -201,6 +216,8 @@ export const loadOpsBarredProofs = async (db: Database = getDb()): Promise<OpsBa
       dueAt: financePayments.dueAt,
       username: users.username,
       fullName: candidateProfiles.fullName,
+      senderUsername: senderUser.username,
+      senderFullName: senderProfile.fullName,
       competitionTitle: competitions.title,
       institutionSlug: institutions.slug,
     })
@@ -214,6 +231,8 @@ export const loadOpsBarredProofs = async (db: Database = getDb()): Promise<OpsBa
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .innerJoin(users, eq(users.id, financePayments.payerUserId))
     .leftJoin(candidateProfiles, eq(candidateProfiles.userId, financePayments.payerUserId))
+    .innerJoin(senderUser, eq(senderUser.id, financeManualPaymentProofs.submittedByUserId))
+    .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
     .where(
       and(
         eq(financeManualPaymentProofs.status, "rejected"),
@@ -234,6 +253,7 @@ export const loadOpsBarredProofs = async (db: Database = getDb()): Promise<OpsBa
     currency: row.currency,
     dueAt: row.dueAt,
     payerDisplayName: row.fullName ?? row.username,
+    sentByDisplayName: row.senderFullName ?? row.senderUsername,
     competitionTitle: row.competitionTitle,
     institutionSlug: row.institutionSlug,
   }));

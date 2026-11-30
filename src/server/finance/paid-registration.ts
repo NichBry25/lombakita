@@ -6,9 +6,11 @@ import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
+  financeManualPaymentProofAttempts,
   financeManualPaymentProofs,
   financePaymentEvents,
   financePayments,
+  teamMemberships,
 } from "@/server/db/schema";
 import { IN_FLIGHT_PROOF_STATUSES } from "@/lib/finance/payment-model";
 import { foldPaymentEvents } from "@/lib/finance/payment-state";
@@ -160,23 +162,27 @@ export const lockPaymentGroupAnchorRow = async (
 };
 
 /**
- * Everyone who holds a priced manual-lane payment on this competition: the people who may have
- * transferred real money to the organiser.
+ * Everyone whose money may be with the organiser: the payer and the sender of every proof of each
+ * priced manual-lane payment on this competition, and for a team's payment every member of the team.
  *
- * The set a cancellation notice needs in order to say anything about refunds. Scoped to the PAYER
- * rather than to every registrant: a team pays once through its captain, so telling three teammates
- * to chase a refund sends them after money that was never theirs, and a free registrant told the
- * same is being invented a transfer they never made.
+ * The set a cancellation notice needs in order to say anything about refunds. A team's payment
+ * belongs to the whole team and any member may have been the one who transferred, so the sentence
+ * goes to the group and not to the payer alone. A registrant of a free competition is told nothing
+ * about a refund, because for them it would be an invented transfer.
  *
  * Manual lane only. A gateway payment is refunded through the gateway, and pointing its payer at
  * the organiser's bank account would send them somewhere the money never was.
  */
-export const loadCompetitionPayerUserIds = async (
+export const loadCompetitionPaymentGroupUserIds = async (
   competitionId: string,
   db: Database = getDb(),
 ): Promise<Set<string>> => {
-  const rows = await db
-    .select({ payerUserId: financePayments.payerUserId })
+  const payments = await db
+    .select({
+      id: financePayments.id,
+      payerUserId: financePayments.payerUserId,
+      anchorTeamId: competitionRegistrations.teamId,
+    })
     .from(financePayments)
     .innerJoin(
       competitionRegistrations,
@@ -190,7 +196,53 @@ export const loadCompetitionPayerUserIds = async (
       ),
     );
 
-  return new Set(rows.map((row) => row.payerUserId));
+  const userIds = new Set(payments.map((payment) => payment.payerUserId));
+  const paymentIds = payments.map((payment) => payment.id);
+  const teamIds = payments.flatMap((payment) =>
+    payment.anchorTeamId === null ? [] : [payment.anchorTeamId],
+  );
+
+  for (const senderUserId of await loadProofSenderUserIds(paymentIds, db)) {
+    userIds.add(senderUserId);
+  }
+  for (const memberUserId of await loadTeamMemberUserIds(teamIds, db)) {
+    userIds.add(memberUserId);
+  }
+  return userIds;
+};
+
+const loadProofSenderUserIds = async (paymentIds: string[], db: Database): Promise<string[]> => {
+  if (paymentIds.length === 0) return [];
+
+  const proofSenders = await db
+    .select({ userId: financeManualPaymentProofs.submittedByUserId })
+    .from(financeManualPaymentProofs)
+    .where(inArray(financeManualPaymentProofs.paymentId, paymentIds));
+  const attemptSenders = await db
+    .select({ userId: financeManualPaymentProofAttempts.submittedByUserId })
+    .from(financeManualPaymentProofAttempts)
+    .where(inArray(financeManualPaymentProofAttempts.paymentId, paymentIds));
+
+  return [...proofSenders, ...attemptSenders].map((sender) => sender.userId);
+};
+
+// A teammate who joined while a paid team registered has no registration row of their own, so the
+// memberships are read as well as the rows. A competition cancelled or a team disbanded leaves the
+// memberships removed and the rows cancelled, so neither status is filtered here: the notice's own
+// recipient list is what bounds who is told.
+const loadTeamMemberUserIds = async (teamIds: string[], db: Database): Promise<string[]> => {
+  if (teamIds.length === 0) return [];
+
+  const rows = await db
+    .select({ userId: competitionRegistrations.studentId })
+    .from(competitionRegistrations)
+    .where(inArray(competitionRegistrations.teamId, teamIds));
+  const members = await db
+    .select({ userId: teamMemberships.userId })
+    .from(teamMemberships)
+    .where(inArray(teamMemberships.teamId, teamIds));
+
+  return [...rows, ...members].map((member) => member.userId);
 };
 
 /**

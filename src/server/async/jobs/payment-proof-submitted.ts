@@ -32,7 +32,7 @@ export type PaymentProofSubmittedJob = Job<
 export const processPaymentProofSubmittedJob = async (
   job: PaymentProofSubmittedJob,
 ): Promise<void> => {
-  const { proofId, competitionTitle, institutionId, payerDisplayName } = job.data;
+  const { proofId, competitionTitle, institutionId, senderDisplayName } = job.data;
 
   const db = getDb();
   const recipientIds = await listInstitutionAdminUserIds(institutionId, db);
@@ -56,7 +56,7 @@ export const processPaymentProofSubmittedJob = async (
 
   const amount = formatRupiah(job.data.grossAmount, job.data.currency);
   const title = `Bukti transfer baru untuk ${competitionTitle}`;
-  const body = `${payerDisplayName} mengirim bukti transfer sebesar ${amount}. Tinjau dan beri keputusan.`;
+  const body = `${senderDisplayName} mengirim bukti transfer sebesar ${amount}. Tinjau dan beri keputusan.`;
 
   for (const recipient of recipients) {
     await writeInboxNotificationSafely(
@@ -81,7 +81,7 @@ export const processPaymentProofSubmittedJob = async (
         competitionTitle,
         institutionSlug: job.data.institutionSlug,
         competitionSlug: job.data.competitionSlug,
-        payerDisplayName,
+        senderDisplayName,
         amount,
       });
     } catch (error) {
