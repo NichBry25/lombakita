@@ -111,6 +111,14 @@ export default function TermsPage() {
             disetujui dihapus, atau jika penyelenggara terverifikasi yang mencantumkan nomor
             tersebut dalam pendaftaran penyelenggaranya dihapus.
           </p>
+          <p>
+            Penyelenggara dapat menghapus seorang peserta atau seluruh tim dari kompetisinya sampai
+            acara dimulai, dengan alasan yang ditampilkan kepada peserta tersebut. Peserta yang
+            dihapus tidak dapat mendaftar lagi pada kompetisi itu dan tidak dapat memberi ulasan.
+            Penyelenggara dapat membatalkan penghapusan dalam 24 jam selama pendaftaran belum
+            ditutup. Setelah acara dimulai, penyelenggara tidak dapat menghapus peserta. Setiap
+            penghapusan dan pembatalannya dicatat dan dapat diperiksa oleh tim Lombakita.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
@@ -144,6 +152,11 @@ export default function TermsPage() {
             batas waktu itu tidak berjalan. Jika batas waktu terlewat tanpa pembayaran yang
             diterima, pendaftaran dibatalkan secara otomatis.
           </p>
+          <p>
+            Untuk pendaftaran tim, biaya dibayar satu kali untuk seluruh tim. Anggota tim mana pun
+            dapat mengirim bukti transfer, dan catatan pembayaran menyimpan nama anggota yang
+            mengirimnya. Pastikan hanya satu anggota yang mentransfer.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
@@ -160,6 +173,11 @@ export default function TermsPage() {
             Uangnya ada pada penyelenggara, bukan pada Lombakita. Jika Anda merasa ada kekeliruan,
             hubungi penyelenggara kompetisi. Bila penyelenggara tidak dapat dihubungi, hubungi kami
             melalui jalur pada bagian 15.
+          </p>
+          <p>
+            Jika penyelenggara menghapus Anda dari kompetisi setelah Anda membayar, uangnya tetap
+            ada pada penyelenggara. Hubungi penyelenggara tentang pengembalian dana. Lombakita tidak
+            menjanjikan pengembalian dana.
           </p>
         </section>
 
@@ -187,6 +205,12 @@ export default function TermsPage() {
             adanya: saat ini belum ada proses pengembalian dana otomatis di dalam aplikasi, jadi
             penyelesaian dilakukan per kasus. Hubungi kami melalui jalur pada bagian 15.
           </p>
+          <p>
+            Jika penyelenggara menetapkan jumlah peserta minimum, kompetisi hanya dipastikan
+            berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran ditutup,
+            Anda tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat lagi
+            menarik kompetisi dari penayangan.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
@@ -195,6 +219,12 @@ export default function TermsPage() {
             Penyelenggara dapat meminta dokumen kepada peserta pada sebuah kompetisi, misalnya untuk
             memeriksa identitas atau memenuhi persyaratan lomba. Permintaan itu berlaku per
             kompetisi dan hanya muncul jika penyelenggara memintanya.
+          </p>
+          <p>
+            Penyelenggara dapat menetapkan daftar dokumen yang diminta saat Anda mendaftar. Pada
+            pendaftaran tim, sebuah dokumen dapat diminta dari setiap anggota atau satu kali untuk
+            seluruh tim, dan dokumen tim diunggah oleh kapten. Unggahan dokumen ditutup saat acara
+            dimulai.
           </p>
           <p>
             Status pemeriksaan dokumen tidak membuka atau menutup akses Anda ke bagian mana pun di
@@ -235,6 +265,11 @@ export default function TermsPage() {
             siapa yang dapat melihatnya ada pada{" "}
             <Link href="/kebijakan-privasi">Kebijakan Privasi</Link>.
           </p>
+          <p>
+            Karya yang ada saat batas pengumpulan berakhir adalah karya yang dinilai. Karya itu
+            terkunci dan disimpan sebagai bagian dari hasil lomba. Setiap kali Anda mengunggah atau
+            mengganti karya, Anda menerima pemberitahuan, dan pada tim seluruh anggota menerimanya.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
@@ -257,9 +292,9 @@ export default function TermsPage() {
             menjadi tepercaya jika mengonfirmasi Email organisasi pada domain organisasi dengan kode
             yang kami kirim ke alamat itu, jika email akunnya sudah terkonfirmasi dan berada pada
             domain organisasi, jika staf Lombakita menyetujui kompetisi pertamanya, atau jika ruang
-            kerjanya mendapat centang lewat Instagram atau dokumen. Email dari layanan email gratis
-            atau sekali pakai tidak membuat penyelenggara tepercaya. Satu Email organisasi hanya
-            dapat dipakai untuk satu akun.
+            kerjanya mendapat centang lewat media sosial atau dokumen. Email dari layanan email
+            gratis atau sekali pakai tidak membuat penyelenggara tepercaya. Satu Email organisasi
+            hanya dapat dipakai untuk satu akun.
           </p>
           <p>
             Anggota ruang kerja yang pemiliknya tepercaya dapat langsung menerbitkan kompetisi di
@@ -308,8 +343,9 @@ export default function TermsPage() {
           <p>
             Centang didapat lewat salah satu jalur berikut: domain Email organisasi pemilik sama
             dengan domain situs web resmi ruang kerja, tautan ke halaman ruang kerja di Lombakita
-            dipasang di bio Instagram resmi organisasi atau di halaman tautan yang ditautkan dari
-            bio itu lalu diperiksa staf, atau dokumen yang diperiksa staf.
+            dipasang di bio akun media sosial resmi organisasi (Instagram, TikTok, X, Facebook,
+            LinkedIn, YouTube, atau Threads) atau di halaman tautan yang ditautkan dari bio itu lalu
+            diperiksa staf, atau dokumen yang diperiksa staf.
           </p>
           <p>
             Mengubah situs web atau nama ruang kerja yang bercentang menghapus centangnya sampai

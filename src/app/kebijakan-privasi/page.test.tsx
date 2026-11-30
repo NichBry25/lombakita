@@ -65,9 +65,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 1.4</span>");
-    expect(html).toContain("<span>Berlaku sejak 29 November 2026</span>");
-    expect(html).toContain("<span>Diperbarui 29 November 2026</span>");
+    expect(html).toContain("<span>Versi 1.5</span>");
+    expect(html).toContain("<span>Berlaku sejak 1 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 1 Desember 2026</span>");
   });
 
   it("never renders an NPWP, by name or by shape", () => {
@@ -86,9 +86,34 @@ describe("PrivacyPage", () => {
       const html = renderPage();
 
       expect(listItemsAfter(html, "<strong>Tidak dihapus otomatis.</strong>")).toEqual([
+        "karya peserta yang ada saat batas pengumpulan berakhir, karena karya itulah dasar penilaian dan hasil lomba;",
         "foto profil, sampul profil, CV, dan berkas sertifikasi;",
         "dokumen verifikasi penyelenggara.",
       ]);
+    });
+
+    it("names one kind of file deleted automatically, the documents a host asked for", () => {
+      const html = renderPage();
+
+      expect(html).toContain(
+        "Ada satu jenis berkas yang dihapus otomatis, dan ada yang tidak dihapus otomatis sama sekali.",
+      );
+      expect(html).not.toContain("Ada dua jenis berkas");
+      expect(listItemsAfter(html, "<strong>Dihapus otomatis.</strong>")).toEqual([
+        "dokumen yang diminta penyelenggara pada sebuah kompetisi, 90 hari setelah kompetisi berakhir.",
+      ]);
+    });
+
+    it("keeps the removal log without a time limit and says what happens to the name when the account is deleted", () => {
+      const html = renderPage();
+
+      expect(html).toContain(
+        "<strong>Catatan penghapusan peserta.</strong> Jika penyelenggara menghapus Anda dari " +
+          "sebuah kompetisi, kami menyimpan catatan penghapusan itu: nama Anda saat itu, " +
+          "penyelenggara yang menghapus, alasan, dan waktunya. Catatan ini disimpan tanpa batas " +
+          "waktu dan dapat dibaca oleh tim Lombakita. Jika akun Anda dihapus, nama Anda pada " +
+          "catatan itu diganti dengan keterangan bahwa akun telah dihapus.",
+      );
     });
 
     it("no longer claims institution logo, cover and QRIS sit in the account's undying files", () => {
@@ -199,6 +224,13 @@ describe("PrivacyPage", () => {
     expect(renderPage()).not.toMatch(/rekruter/i);
   });
 
+  it("§6 says who sees the name of the team member who sent a transfer proof", () => {
+    expect(renderPage()).toContain(
+      "Pada pendaftaran tim, nama anggota yang mengirim bukti transfer ditampilkan kepada " +
+        "anggota tim lainnya dan kepada penyelenggara.",
+    );
+  });
+
   describe("§10, the contact a host chooses for a competition", () => {
     it("says the contact is public on the competition page and can appear in search engines", () => {
       expect(renderPage()).toContain(
@@ -257,6 +289,16 @@ describe("PrivacyPage", () => {
           "email di domain organisasi yang sama ditampilkan kepada staf untuk diperiksa, dengan " +
           "nama, email akun dan email organisasinya. Kompetisi mereka tetap langsung tayang.",
       );
+    });
+
+    it("says what is kept for a tick through a social media profile link", () => {
+      const html = renderPage();
+
+      expect(html).toContain(
+        "Untuk centang lewat media sosial, kami menyimpan tautan profil media sosial yang Anda " +
+          "kirim agar dapat diperiksa staf.",
+      );
+      expect(html).not.toContain("Untuk centang lewat Instagram");
     });
 
     it("says what is kept of a confirmed Email organisasi and who sees it", () => {

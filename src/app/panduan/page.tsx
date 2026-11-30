@@ -126,19 +126,25 @@ export default function GuidePage() {
           </h2>
           <ul className="document-list bullet-list">
             <li>
-              Cari kompetisi di halaman Kompetisi, saring menurut kategori, penyelenggara, dan
-              tenggat, lalu simpan kompetisi yang Anda minati agar mudah ditemukan kembali.
+              Cari kompetisi di halaman Kompetisi, saring menurut topik, penyelenggara, dan tenggat,
+              lalu simpan kompetisi yang Anda minati agar mudah ditemukan kembali.
             </li>
             <li>
               Anda dapat mendaftar sebagai individu atau sebagai tim, sesuai ketentuan
               penyelenggara. Untuk tim, kapten membuat tim, mengundang anggota, lalu mendaftarkan
-              tim tersebut.
+              tim tersebut. Kapten dapat menyerahkan peran kapten kepada anggota tim sampai
+              pendaftaran ditutup. Anggota itu menjadi kapten setelah menerima tawaran di Kotak
+              masuk.
             </li>
             <li>
               Untuk kompetisi berbayar, transfer biaya langsung ke rekening penyelenggara atau bayar
               melalui QRIS, lalu unggah bukti transfer di halaman pendaftaran. Bukti tersebut
               diperiksa oleh penyelenggara, bukan oleh Lombakita. Lombakita tidak menampung uang
               pendaftaran.
+            </li>
+            <li>
+              Untuk tim, biaya dibayar satu kali untuk seluruh tim. Anggota tim mana pun dapat
+              mengirim bukti transfer, dan seluruh anggota dapat melihat siapa yang mengirimnya.
             </li>
             <li>
               Setiap pembayaran memiliki batas waktu. Batas waktu tidak berjalan selama bukti
@@ -157,16 +163,30 @@ export default function GuidePage() {
               batas hari sebelum acara yang ditentukan penyelenggara. Pendaftaran berbayar tidak
               dapat dibatalkan sendiri setelah bukti transfer terkirim.
             </li>
-            <li>Penyelenggara dapat meminta dokumen pendukung sesuai persyaratan kompetisi.</li>
             <li>
-              Unggah dokumen dan karya Anda di halaman pendaftaran, lalu tekan{" "}
-              <strong>Finalisasi submission</strong> saat karya siap dinilai. Karya yang sudah
-              difinalisasi tidak dapat diubah.
+              Penyelenggara dapat meminta dokumen pendukung sesuai persyaratan kompetisi. Unggahan
+              dokumen ditutup saat acara dimulai.
+            </li>
+            <li>
+              Unggah karya Anda di halaman pendaftaran. Anda dapat menggantinya sampai batas
+              pengumpulan berakhir. Karya yang ada saat itu adalah karya yang dinilai, dan setiap
+              unggahan dikonfirmasi lewat Kotak masuk dan email.
+            </li>
+            <li>
+              Jika penyelenggara menetapkan jumlah peserta minimum, kompetisi hanya dipastikan
+              berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran
+              ditutup, pendaftaran tidak dapat dibatalkan sendiri.
+            </li>
+            <li>
+              Penyelenggara dapat menghapus peserta sampai acara dimulai, dengan alasan yang
+              ditampilkan kepada Anda. Peserta yang dihapus tidak dapat mendaftar lagi pada
+              kompetisi tersebut.
             </li>
             <li>
               Hasil lomba yang sudah diumumkan tampil di Dasbor kandidat. Kabar tentang pendaftaran
               Anda dikirim ke Kotak masuk dan email Anda.
             </li>
+            <li>Ulasan dapat diberikan oleh peserta terkonfirmasi setelah hasil diumumkan.</li>
           </ul>
         </section>
 
@@ -185,6 +205,19 @@ export default function GuidePage() {
               Jika Anda mengisi Email organisasi, kami mengirim kode 6 angka ke alamat tersebut.
               Kode berlaku 10 menit. Masukkan kode itu untuk mengonfirmasi alamat Anda.
             </li>
+            <li>
+              Pilih 1 sampai 5 topik untuk setiap kompetisi. Topik pertama tampil sebagai label
+              utama.
+            </li>
+            <li>
+              Daftar dokumen yang Anda perlukan dari peserta dapat diisi pada langkah Peserta.
+              Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus.
+            </li>
+            <li>
+              Anda dapat menghapus peserta dengan alasan sampai acara dimulai, dan membatalkan
+              penghapusan dalam 24 jam selama pendaftaran belum ditutup.
+            </li>
+            <li>Tanggal tutup pendaftaran kompetisi yang sudah terbit tidak dapat dimundurkan.</li>
           </ul>
         </section>
 
@@ -200,7 +233,8 @@ export default function GuidePage() {
             <li>Anda mengonfirmasi Email organisasi pada domain organisasi.</li>
             <li>Email akun Anda sudah terkonfirmasi dan berada pada domain organisasi.</li>
             <li>
-              Ruang kerja Anda mendapat <a href="#centang">centang</a> lewat Instagram atau dokumen.
+              Ruang kerja Anda mendapat <a href="#centang">centang</a> lewat media sosial atau
+              dokumen.
             </li>
           </ol>
           <ul className="document-list bullet-list">
@@ -285,10 +319,11 @@ export default function GuidePage() {
               dengan domain situs web resmi ruang kerja.
             </li>
             <li>
-              Instagram: pasang tautan ke halaman ruang kerja Anda di Lombakita pada bio Instagram
-              resmi organisasi, atau pada halaman tautan seperti Linktree atau lynk.id yang
-              tercantum di bio tersebut. Tautan ke beranda Lombakita tidak berlaku. Staf
-              memeriksanya dengan perkiraan penyelesaian 1x24 jam pada hari kerja.
+              Media sosial: pasang tautan ke halaman ruang kerja Anda di Lombakita pada bio akun
+              media sosial resmi organisasi (Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau
+              Threads), atau pada halaman tautan seperti Linktree atau lynk.id yang tercantum di bio
+              tersebut. Tautan ke beranda Lombakita tidak berlaku. Staf memeriksanya dengan
+              perkiraan penyelesaian 1x24 jam pada hari kerja.
             </li>
             <li>Dokumen: unggah dokumen organisasi untuk diperiksa staf.</li>
           </ol>
