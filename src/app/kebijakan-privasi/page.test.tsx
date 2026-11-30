@@ -66,8 +66,8 @@ describe("PrivacyPage", () => {
     const html = renderPage();
 
     expect(html).toContain("<span>Versi 1.6</span>");
-    expect(html).toContain("<span>Berlaku sejak 2 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 2 Desember 2026</span>");
+    expect(html).toContain("<span>Berlaku sejak 1 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 1 Desember 2026</span>");
   });
 
   it("says a CV shows on the public profile unless hidden and is read by a program on the Lombakita server", () => {
