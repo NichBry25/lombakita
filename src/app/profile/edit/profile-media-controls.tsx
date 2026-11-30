@@ -1,13 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, CheckboxField, Icon, IconButton } from "@/components/ui";
+import { Button, CheckboxField, Feedback, Icon, IconButton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { CroppedImageUpload } from "@/components/media/cropped-image-upload";
 import { AVATAR_FRAME, BANNER_FRAME } from "@/lib/media/image-frames";
-import { PROFILE_FILE_RULES } from "@/server/user-profile/profile-files-core";
+import {
+  PROFILE_FILE_RULES,
+  RESUME_DOCX_MIME_TYPE,
+  RESUME_PDF_MIME_TYPE,
+} from "@/server/user-profile/profile-files-core";
 import type { OwnerResume } from "@/server/user-profile/profile-collections-core";
+import { CvReadingPanel } from "./cv-reading-panel";
 import {
   ownerFetch,
   PROFILE_FILE_REMOVE_FALLBACK,
@@ -16,7 +21,7 @@ import {
 } from "./profile-file-upload";
 
 const PROFILE_UPLOAD_BASE = "/api/v1/users/me/profile";
-const RESUME_ACCEPT = "application/pdf";
+const RESUME_ACCEPT = `${RESUME_PDF_MIME_TYPE},${RESUME_DOCX_MIME_TYPE},.pdf,.docx`;
 
 function formatBytes(bytes: number | null): string {
   if (!bytes) return "";
@@ -111,16 +116,22 @@ export function BannerUpload({
 export function ResumeSection({
   expectedUserId,
   resume,
+  onImported,
 }: {
   expectedUserId: string;
   resume: OwnerResume | null;
+  onImported: (importedBio: string | undefined) => void;
 }) {
   const router = useRouter();
   const { addToast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  // Counts the uploads whose text has been sent to be read; the panel of each one is its own mount.
+  const [readingCount, setReadingCount] = useState(0);
+  const [isReadingOpen, setIsReadingOpen] = useState(false);
 
   const refresh = () => router.refresh();
+  const closeReading = useCallback(() => setIsReadingOpen(false), []);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -138,6 +149,8 @@ export function ResumeSection({
       return;
     }
     addToast({ type: "success", message: "Resume diunggah." });
+    setReadingCount((count) => count + 1);
+    setIsReadingOpen(true);
     refresh();
   };
 
@@ -185,6 +198,18 @@ export function ResumeSection({
           <h2>Resume</h2>
         </div>
       </div>
+
+      <Feedback tone="warning">
+        <p>
+          Membaca CV mengganti bagian profil yang ditemukan di dalamnya: pendidikan, pengalaman,
+          keahlian, sertifikasi, ringkasan diri, dan tautan. Unggah CV lebih dulu, lalu sunting
+          profil Anda.
+        </p>
+        <p>
+          CV akan tampil publik di profilmu. Hapus nomor telepon dan alamat jika tidak ingin
+          terlihat.
+        </p>
+      </Feedback>
 
       {resume ? (
         <div className="pf-resume">
@@ -245,9 +270,18 @@ export function ResumeSection({
           >
             Resume
           </Button>
-          <p className="pf-media-hint">PDF · maks 10 MB · privat secara default</p>
+          <p className="pf-media-hint">PDF atau .docx · maks 10 MB</p>
         </div>
       )}
+
+      {isReadingOpen ? (
+        <CvReadingPanel
+          key={readingCount}
+          expectedUserId={expectedUserId}
+          onImported={onImported}
+          onFinished={closeReading}
+        />
+      ) : null}
 
       <input
         ref={inputRef}

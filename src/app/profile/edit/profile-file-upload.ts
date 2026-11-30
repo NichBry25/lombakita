@@ -1,10 +1,20 @@
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { sessionFetch } from "@/lib/session/session-fetch";
-import { PROFILE_FILE_RULES, type ProfileFileKind } from "@/server/user-profile/profile-files-core";
+import {
+  isLegacyWordDocument,
+  PROFILE_FILE_RULES,
+  RESUME_DOC_UNSUPPORTED_MESSAGE,
+  RESUME_SIGNATURE_MISMATCH_MESSAGE,
+  type ProfileFileKind,
+} from "@/server/user-profile/profile-files-core";
+import type { CvProposal } from "@/server/user-profile/cv-reader-core";
 
 export type UploadOutcome = { ok: true } | { ok: false; message: string };
 
 const MESSAGES = {
+  profile_resume_doc_unsupported: RESUME_DOC_UNSUPPORTED_MESSAGE,
+  profile_resume_signature_mismatch: RESUME_SIGNATURE_MISMATCH_MESSAGE,
+  profile_resume_not_found: "CV tidak ditemukan. Unggah ulang CV Anda.",
   profile_file_type_not_allowed: "Tipe berkas tidak didukung.",
   profile_file_too_large: "Ukuran berkas melebihi batas.",
   profile_file_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
@@ -16,6 +26,8 @@ const MESSAGES = {
 const PROFILE_FILE_UPLOAD_FALLBACK = "Gagal mengunggah berkas. Coba lagi.";
 export const PROFILE_FILE_REMOVE_FALLBACK = "Gagal menghapus berkas. Coba lagi.";
 export const RESUME_VISIBILITY_FALLBACK = "Gagal mengubah visibilitas resume. Coba lagi.";
+export const CV_READ_FALLBACK = "Gagal membaca CV. Isi profil secara manual.";
+export const CV_IMPORT_FALLBACK = "Gagal menyimpan hasil baca CV. Coba lagi.";
 
 const messageFor = (data: { error?: { code?: string } }, fallback: string): string =>
   errorMessageFor(data.error?.code, MESSAGES, fallback);
@@ -33,6 +45,9 @@ const readJson = async (
 // Client-side pre-check so an oversize/wrong-type file fails fast without a wasted R2 round-trip.
 // The server re-validates regardless (this is convenience, not the security boundary).
 const localValidationError = (kind: ProfileFileKind, file: File): string | null => {
+  if (kind === "resume" && isLegacyWordDocument(file.name, file.type)) {
+    return MESSAGES.profile_resume_doc_unsupported;
+  }
   const rules = PROFILE_FILE_RULES[kind];
   if (!rules.mimeTypes.includes(file.type)) return MESSAGES.profile_file_type_not_allowed;
   if (file.size > rules.maxBytes) return MESSAGES.profile_file_too_large;
@@ -92,6 +107,21 @@ export async function uploadProfileFile(
   }
 
   return { ok: true };
+}
+
+export type CvReadOutcome = { ok: true; proposal: CvProposal } | { ok: false; message: string };
+
+// Asks the server to read the stored resume of the signed-in account. Nothing is saved by it.
+export async function readStoredResume(expectedUserId: string): Promise<CvReadOutcome> {
+  const res = await sessionFetch(
+    expectedUserId,
+    "/api/v1/users/me/profile/uploads/resume/reading",
+    { method: "POST" },
+  ).catch(() => null);
+  if (!res) return { ok: false, message: "Gagal terhubung ke server." };
+  const data = await readJson(res);
+  if (!res.ok) return { ok: false, message: messageFor(data, CV_READ_FALLBACK) };
+  return { ok: true, proposal: (data.proposal ?? {}) as CvProposal };
 }
 
 // Simple owner-scoped DELETE + PATCH helpers reusing the session guard.

@@ -10,12 +10,17 @@ import {
   generatePresignedGetUrl,
   generatePresignedPutUrl,
   isR2Available,
+  readObjectHead,
 } from "@/server/storage/r2.client";
+import { detectFileFamily, type DetectedFileFamily } from "@/server/storage/file-signature";
 import {
   PROFILE_FILE_READ_EXPIRY_SECONDS,
   PROFILE_FILE_RULES,
   PROFILE_FILE_UPLOAD_EXPIRY_SECONDS,
   ProfileFileError,
+  RESUME_DOCX_MIME_TYPE,
+  RESUME_PDF_MIME_TYPE,
+  RESUME_SIGNATURE_MISMATCH_MESSAGE,
   type ProfileFileMetadata,
   type ProfileFileUploadRequest,
 } from "@/server/user-profile/profile-files-core";
@@ -39,7 +44,7 @@ export const resolveProfileFileUrl = async (key: string | null): Promise<string 
   }
 };
 
-const assertR2Available = (): void => {
+export const assertR2Available = (): void => {
   if (!isR2Available()) {
     throw new ProfileFileError(
       "profile_file_unavailable",
@@ -155,12 +160,41 @@ export const generateResumeUploadUrl = async (
   return mintUploadUrl(fileKey, request, now);
 };
 
+const RESUME_SIGNATURE_READ_BYTES = 16;
+
+export const expectedFamilyForResumeMime = (mimeType: string | null): DetectedFileFamily | null => {
+  if (mimeType === RESUME_PDF_MIME_TYPE) return "application/pdf";
+  if (mimeType === RESUME_DOCX_MIME_TYPE) return "application/zip";
+  return null;
+};
+
+export const assertResumeBytesMatchMime = (bytes: Uint8Array, mimeType: string | null): void => {
+  const expected = expectedFamilyForResumeMime(mimeType);
+  if (expected === null || detectFileFamily(bytes) !== expected) {
+    throw new ProfileFileError(
+      "profile_resume_signature_mismatch",
+      RESUME_SIGNATURE_MISMATCH_MESSAGE,
+    );
+  }
+};
+
+// The browser declares the type; only the stored bytes prove it. Throws before any column is
+// written, so a mismatched upload never becomes the profile's resume.
+const assertStoredResumeMatchesDeclaredType = async (
+  metadata: ProfileFileMetadata,
+): Promise<void> => {
+  assertR2Available();
+  const head = await readObjectHead(metadata.fileKey, RESUME_SIGNATURE_READ_BYTES);
+  assertResumeBytesMatchMime(head, metadata.mimeType);
+};
+
 export const recordResume = async (
   userId: string,
   metadata: ProfileFileMetadata,
   db: Database = getDb(),
 ): Promise<void> => {
   assertKeyPrefix(metadata.fileKey, `${PROFILE_FILE_RULES.resume.prefix}/${userId}/`);
+  await assertStoredResumeMatchesDeclaredType(metadata);
   await upsertProfileColumns(
     userId,
     {
@@ -169,6 +203,7 @@ export const recordResume = async (
       resumeSizeBytes: metadata.sizeBytes,
       resumeMimeType: metadata.mimeType,
       resumeUploadedAt: new Date(),
+      resumePublic: true,
     },
     db,
   );

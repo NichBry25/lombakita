@@ -89,8 +89,10 @@ export default function PrivacyPage() {
             dapat Anda ubah atau kosongkan melalui halaman profil.
           </p>
           <p>
-            CV Anda bersifat tertutup kecuali Anda sendiri yang menandainya boleh tampil di profil
-            publik.
+            CV yang Anda unggah tampil di profil publik Anda, kecuali Anda menyembunyikannya. Saat
+            Anda mengunggah CV, program di server Lombakita membaca teksnya untuk mengisi profil
+            Anda. Isinya tidak dikirim ke pihak lain dan tidak dibaca oleh model AI. Tidak ada yang
+            tersimpan di profil sebelum Anda menekan Simpan.
           </p>
         </section>
 

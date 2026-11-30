@@ -331,13 +331,13 @@ export const userProfiles = pgTable("user_profiles", {
   summary: text("summary"),
   location: text("location"),
   // Single resume per user (uploaded to R2). `resume_public` gates whether it appears on the
-  // public profile; it is owner-only by default.
+  // public profile; a resume is public by default and the owner can hide it.
   resumeR2Key: text("resume_r2_key"),
   resumeFileName: text("resume_file_name"),
   resumeSizeBytes: bigint("resume_size_bytes", { mode: "number" }),
   resumeMimeType: text("resume_mime_type"),
   resumeUploadedAt: timestamp("resume_uploaded_at", { mode: "date", withTimezone: true }),
-  resumePublic: boolean("resume_public").notNull().default(false),
+  resumePublic: boolean("resume_public").notNull().default(true),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 });

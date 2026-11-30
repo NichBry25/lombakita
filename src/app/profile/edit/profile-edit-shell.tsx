@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { OwnerProfileResponse, ProfileFieldValue } from "@/server/user-profile/profile-core";
 import { errorMessageFor } from "@/lib/errors/error-copy";
@@ -116,6 +116,24 @@ export function ProfileEditShell({ profile, expectedUserId }: Props) {
   });
   const hasUnsavedChanges = hasUnsavedFields({ username, displayName, bio, location }, savedFields);
 
+  // The collections editor keeps its entries in state from the first render, so after a CV import
+  // it is mounted again when the refreshed collections arrive.
+  const [collectionsEditorKey, setCollectionsEditorKey] = useState(0);
+  const isAwaitingImportedCollections = useRef(false);
+  useEffect(() => {
+    if (!isAwaitingImportedCollections.current) return;
+    isAwaitingImportedCollections.current = false;
+    setCollectionsEditorKey((key) => key + 1);
+  }, [profile.collections]);
+
+  // The import saved the bio on the server when it carried one, so the form shows it as saved.
+  const showImportedProfile = (importedBio: string | undefined) => {
+    isAwaitingImportedCollections.current = true;
+    if (importedBio === undefined) return;
+    setBio(importedBio);
+    setSavedFields((fields) => ({ ...fields, bio: importedBio }));
+  };
+
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setSaving(true);
@@ -206,9 +224,17 @@ export function ProfileEditShell({ profile, expectedUserId }: Props) {
         </section>
       </form>
 
-      <ResumeSection expectedUserId={expectedUserId} resume={profile.resume} />
+      <ResumeSection
+        expectedUserId={expectedUserId}
+        resume={profile.resume}
+        onImported={showImportedProfile}
+      />
 
-      <ProfileCollectionsEditor expectedUserId={expectedUserId} initial={profile.collections} />
+      <ProfileCollectionsEditor
+        key={collectionsEditorKey}
+        expectedUserId={expectedUserId}
+        initial={profile.collections}
+      />
 
       <FormActionBar>
         <IconButton

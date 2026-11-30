@@ -93,7 +93,53 @@ describe("parseFileMetadata", () => {
   });
 });
 
+describe("the resume rule", () => {
+  const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+  it("accepts a PDF and a .docx, up to 10 MB", () => {
+    expect(PROFILE_FILE_RULES.resume.mimeTypes).toEqual(["application/pdf", DOCX]);
+    expect(PROFILE_FILE_RULES.resume.maxBytes).toBe(10 * 1024 * 1024);
+    expect(parseUploadRequest("resume", { fileName: "cv.docx", mimeType: DOCX }).mimeType).toBe(
+      DOCX,
+    );
+  });
+
+  it("refuses a .doc by type and by name with the re-save message", () => {
+    const byType = () =>
+      parseUploadRequest("resume", { fileName: "cv.doc", mimeType: "application/msword" });
+    const byName = () =>
+      parseFileMetadata("resume", {
+        fileKey: "resumes/u1/a",
+        fileName: "CV.DOC",
+        mimeType: "application/octet-stream",
+        sizeBytes: 100,
+      });
+
+    expect(byType).toThrow("Simpan ulang sebagai .docx atau PDF.");
+    expect(byName).toThrow("Simpan ulang sebagai .docx atau PDF.");
+    for (const attempt of [byType, byName]) {
+      try {
+        attempt();
+      } catch (error) {
+        expect((error as ProfileFileError).code).toBe("profile_resume_doc_unsupported");
+      }
+    }
+  });
+
+  it("does not apply the .doc refusal to other kinds", () => {
+    expect(() =>
+      parseUploadRequest("certification", { fileName: "x.doc", mimeType: "application/msword" }),
+    ).toThrow("File type application/msword is not allowed for certification");
+  });
+});
+
 describe("profileFileErrorStatus", () => {
+  it("maps the resume codes to statuses", () => {
+    expect(profileFileErrorStatus("profile_resume_doc_unsupported")).toBe(422);
+    expect(profileFileErrorStatus("profile_resume_signature_mismatch")).toBe(422);
+    expect(profileFileErrorStatus("profile_resume_not_found")).toBe(404);
+  });
+
   it("maps codes to statuses", () => {
     expect(profileFileErrorStatus("profile_file_not_found")).toBe(404);
     expect(profileFileErrorStatus("profile_file_unavailable")).toBe(503);

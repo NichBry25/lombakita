@@ -1,0 +1,290 @@
+// @vitest-environment node
+
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { eq, TransactionRollbackError } from "drizzle-orm";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as schema from "@/server/db/schema";
+import type { Database } from "@/server/db/client";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+
+const { isR2Available, readObjectHead, deleteObject } = vi.hoisted(() => ({
+  isR2Available: vi.fn(),
+  readObjectHead: vi.fn(),
+  deleteObject: vi.fn(),
+}));
+
+vi.mock("@/server/storage/r2.client", () => ({
+  isR2Available,
+  readObjectHead,
+  deleteObject,
+  generatePresignedGetUrl: vi.fn(),
+  generatePresignedPutUrl: vi.fn(),
+}));
+
+import { importCvSections } from "@/server/user-profile/cv-import-service";
+import { ProfileCollectionError } from "@/server/user-profile/profile-collections-core";
+import { ProfileFileError } from "@/server/user-profile/profile-files-core";
+import { recordResume } from "@/server/user-profile/profile-files-service";
+
+const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
+const db = client ? drizzle(client, { schema }) : null;
+afterAll(async () => {
+  await client?.end();
+});
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const inRollback = async (test: (tx: Database) => Promise<void>): Promise<void> => {
+  if (!db) throw new Error("No test database");
+  try {
+    await db.transaction(async (tx) => {
+      await test(tx as unknown as Database);
+      (tx as Tx).rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  }
+};
+
+const PDF_BYTES = new TextEncoder().encode("%PDF-1.7\n");
+const PLAIN_TEXT_BYTES = new TextEncoder().encode("just text, not a pdf");
+const PDF_MIME_TYPE = "application/pdf";
+
+beforeEach(() => {
+  isR2Available.mockReturnValue(true);
+  readObjectHead.mockResolvedValue(PDF_BYTES);
+  deleteObject.mockResolvedValue(undefined);
+});
+
+const createAccount = async (tx: Database): Promise<string> => {
+  const suffix = crypto.randomUUID();
+  const [account] = await tx
+    .insert(schema.users)
+    .values({
+      email: `${suffix}@example.test`,
+      username: `cv-${suffix}`,
+      name: "Siti Aminah",
+      role: "candidate",
+      candidateVerifiedAt: new Date(),
+      emailVerified: new Date(),
+    })
+    .returning({ id: schema.users.id });
+  if (!account) throw new Error("Account fixture was not inserted");
+  return account.id;
+};
+
+const experiencePayload = (overrides: Record<string, unknown> = {}) => ({
+  title: "Backend Engineer",
+  organizationName: "PT Maju Jaya",
+  location: null,
+  startDate: "2022-01-01",
+  endDate: null,
+  isCurrent: true,
+  description: null,
+  ...overrides,
+});
+
+const seedProfile = async (tx: Database, userId: string): Promise<void> => {
+  await tx.insert(schema.userProfiles).values({ userId, summary: "Bio lama" });
+  await tx.insert(schema.profileExperiences).values([
+    { userId, title: "Lama 1", organizationName: "Org 1" },
+    { userId, title: "Lama 2", organizationName: "Org 2" },
+  ]);
+  await tx.insert(schema.profileEducations).values({ userId, school: "Sekolah Lama" });
+  await tx.insert(schema.profileSkills).values([
+    { userId, name: "Excel" },
+    { userId, name: "Word" },
+    { userId, name: "Access" },
+  ]);
+};
+
+const readCollections = async (tx: Database, userId: string) => {
+  const experiences = await tx
+    .select({ title: schema.profileExperiences.title })
+    .from(schema.profileExperiences)
+    .where(eq(schema.profileExperiences.userId, userId));
+  const educations = await tx
+    .select({ school: schema.profileEducations.school })
+    .from(schema.profileEducations)
+    .where(eq(schema.profileEducations.userId, userId));
+  const skills = await tx
+    .select({ name: schema.profileSkills.name })
+    .from(schema.profileSkills)
+    .where(eq(schema.profileSkills.userId, userId));
+  const [profile] = await tx
+    .select({ summary: schema.userProfiles.summary })
+    .from(schema.userProfiles)
+    .where(eq(schema.userProfiles.userId, userId));
+  const byText = (a: string, b: string) => a.localeCompare(b);
+  return {
+    experiences: experiences.map((row) => row.title).sort(byText),
+    educations: educations.map((row) => row.school),
+    skills: skills.map((row) => row.name).sort(byText),
+    bio: profile?.summary ?? null,
+  };
+};
+
+describe.skipIf(skipWithoutDatabase)("importCvSections", () => {
+  it("replaces only the sections sent", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await seedProfile(tx, userId);
+
+      await importCvSections(
+        userId,
+        {
+          experiences: [experiencePayload()],
+          skills: [{ name: "Python" }, { name: "Go" }],
+        },
+        tx,
+      );
+
+      expect(await readCollections(tx, userId)).toEqual({
+        experiences: ["Backend Engineer"],
+        educations: ["Sekolah Lama"],
+        skills: ["Go", "Python"],
+        bio: "Bio lama",
+      });
+    });
+  });
+
+  it("replaces the bio only when it is sent", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await seedProfile(tx, userId);
+
+      await importCvSections(userId, { bio: "Bio dari CV" }, tx);
+
+      const collections = await readCollections(tx, userId);
+      expect(collections.bio).toBe("Bio dari CV");
+      expect(collections.experiences).toHaveLength(2);
+    });
+  });
+
+  it("rolls back on a refused item", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await seedProfile(tx, userId);
+      const before = await readCollections(tx, userId);
+
+      const refusal = await importCvSections(
+        userId,
+        {
+          skills: [{ name: "Python" }],
+          experiences: [
+            experiencePayload(),
+            experiencePayload({ startDate: "2022-01-01", endDate: "2021-01-01", isCurrent: false }),
+          ],
+        },
+        tx,
+      ).catch((error: unknown) => error);
+
+      expect(refusal).toBeInstanceOf(ProfileCollectionError);
+      expect((refusal as ProfileCollectionError).code).toBe("profile_collection_invalid_value");
+      expect(await readCollections(tx, userId)).toEqual(before);
+    });
+  });
+
+  it("deletes the stored file of a replaced certification and swallows a failed delete", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await tx.insert(schema.profileCertifications).values({
+        userId,
+        name: "Sertifikat Lama",
+        issuer: "Lembaga",
+        fileR2Key: `profile-certifications/${userId}/old/file`,
+        fileName: "lama.pdf",
+      });
+      deleteObject.mockRejectedValue(new Error("R2 down"));
+
+      await importCvSections(
+        userId,
+        { certifications: [{ name: "AWS", issuer: "Amazon", issueDate: "2023-03-01" }] },
+        tx,
+      );
+
+      expect(deleteObject).toHaveBeenCalledWith(`profile-certifications/${userId}/old/file`);
+      const names = await tx
+        .select({ name: schema.profileCertifications.name })
+        .from(schema.profileCertifications)
+        .where(eq(schema.profileCertifications.userId, userId));
+      expect(names).toEqual([{ name: "AWS" }]);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("recordResume", () => {
+  const metadataFor = (userId: string) => ({
+    fileKey: `resumes/${userId}/new-file`,
+    fileName: "cv.pdf",
+    sizeBytes: 1024,
+    mimeType: PDF_MIME_TYPE,
+  });
+
+  it("makes a new resume public", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+
+      await recordResume(userId, metadataFor(userId), tx);
+
+      const [profile] = await tx
+        .select({ resumePublic: schema.userProfiles.resumePublic })
+        .from(schema.userProfiles)
+        .where(eq(schema.userProfiles.userId, userId));
+      expect(profile?.resumePublic).toBe(true);
+    });
+  });
+
+  it("makes a replacement resume public again after the owner hid the first", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await recordResume(userId, metadataFor(userId), tx);
+      await tx
+        .update(schema.userProfiles)
+        .set({ resumePublic: false })
+        .where(eq(schema.userProfiles.userId, userId));
+
+      await recordResume(userId, metadataFor(userId), tx);
+
+      const [profile] = await tx
+        .select({ resumePublic: schema.userProfiles.resumePublic })
+        .from(schema.userProfiles)
+        .where(eq(schema.userProfiles.userId, userId));
+      expect(profile?.resumePublic).toBe(true);
+    });
+  });
+
+  it("is public by default on a profile row that has no resume", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+
+      await tx.insert(schema.userProfiles).values({ userId });
+
+      const [profile] = await tx
+        .select({ resumePublic: schema.userProfiles.resumePublic })
+        .from(schema.userProfiles)
+        .where(eq(schema.userProfiles.userId, userId));
+      expect(profile?.resumePublic).toBe(true);
+    });
+  });
+
+  it("does not record a file whose stored bytes are not the declared type", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      readObjectHead.mockResolvedValue(PLAIN_TEXT_BYTES);
+
+      const refusal = await recordResume(userId, metadataFor(userId), tx).catch(
+        (error: unknown) => error,
+      );
+
+      expect(refusal).toBeInstanceOf(ProfileFileError);
+      expect((refusal as ProfileFileError).code).toBe("profile_resume_signature_mismatch");
+      const rows = await tx
+        .select({ key: schema.userProfiles.resumeR2Key })
+        .from(schema.userProfiles)
+        .where(eq(schema.userProfiles.userId, userId));
+      expect(rows).toEqual([]);
+    });
+  });
+});

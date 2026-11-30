@@ -70,6 +70,18 @@ describe("PrivacyPage", () => {
     expect(html).toContain("<span>Diperbarui 1 Desember 2026</span>");
   });
 
+  it("says a CV shows on the public profile unless hidden and is read by a program on the Lombakita server", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "CV yang Anda unggah tampil di profil publik Anda, kecuali Anda menyembunyikannya. Saat " +
+        "Anda mengunggah CV, program di server Lombakita membaca teksnya untuk mengisi profil " +
+        "Anda. Isinya tidak dikirim ke pihak lain dan tidak dibaca oleh model AI. Tidak ada yang " +
+        "tersimpan di profil sebelum Anda menekan Simpan.",
+    );
+    expect(html).not.toContain("CV Anda bersifat tertutup");
+  });
+
   it("never renders an NPWP, by name or by shape", () => {
     const html = renderPage();
 
