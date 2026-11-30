@@ -1,0 +1,405 @@
+// @vitest-environment node
+//
+// Who may rate a competition, and from when, read through the real database.
+//
+// Every test is rollback-wrapped and seeds through the product's own services: registrations, teams
+// and result rows are written by createIndividualRegistration, cancelRegistration, createTeam,
+// inviteTeamMember, acceptTeamInvitationForUser, submitTeamRegistration, upsertResultDraft and
+// publishResult. Only users, the institution, its owner and the competition are inserted directly.
+// The clock is passed in: a test moves it to the time it needs and never waits.
+
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { TransactionRollbackError, and, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import * as schema from "@/server/db/schema";
+import {
+  competitionRegistrations,
+  competitionReviews,
+  competitions,
+  institutionMemberships,
+  institutions,
+  users,
+} from "@/server/db/schema";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import type { Database } from "@/server/db/client";
+import {
+  cancelRegistration,
+  createIndividualRegistration,
+} from "@/server/registrations/registration-service";
+import {
+  acceptTeamInvitationForUser,
+  createTeam,
+  inviteTeamMember,
+} from "@/server/teams/team-service";
+import { submitTeamRegistration } from "@/server/teams/team-registration-service";
+import { publishResult, upsertResultDraft } from "@/server/participants/result-service";
+import {
+  resolveReviewEligibility,
+  upsertMyReview,
+} from "@/server/competitions/competition-reviews-service";
+import { CompetitionReviewError } from "@/server/competitions/competition-reviews-core";
+
+const enqueueSpies = vi.hoisted(() => ({
+  enqueueRegistrationConfirmed: vi.fn(),
+  enqueueRegistrationCancelled: vi.fn(),
+  enqueueTeamInvitationDispatch: vi.fn(),
+}));
+
+vi.mock("@/server/async/enqueue", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/async/enqueue")>()),
+  ...enqueueSpies,
+}));
+
+beforeEach(() => {
+  for (const spy of Object.values(enqueueSpies)) {
+    spy.mockReset();
+    spy.mockResolvedValue({});
+  }
+});
+
+const MARKER = "rating";
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
+const db = client ? drizzle(client, { schema }) : null;
+
+afterAll(async () => {
+  await client?.end();
+});
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const inRollback = async (body: (tx: Tx) => Promise<void>): Promise<void> => {
+  if (!db) throw new Error("no database");
+  try {
+    await db.transaction(async (tx) => {
+      await body(tx);
+      tx.rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  }
+};
+
+let seq = 0;
+const uniqueSuffix = (): string => `${Date.now().toString(36)}${seq++}`;
+
+const daysFromNow = (days: number): Date => new Date(Date.now() + days * DAY_MS);
+
+type Candidate = { id: string; username: string };
+
+const seedCandidate = async (tx: Tx, label: string): Promise<Candidate> => {
+  const suffix = uniqueSuffix();
+  const username = `${MARKER}_${label}_${suffix}`;
+  const [row] = await tx
+    .insert(users)
+    .values({
+      email: `${MARKER}-${label}-${suffix}@example.test`,
+      username,
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: users.id });
+  return { id: row!.id, username };
+};
+
+type World = {
+  institutionId: string;
+  ownerId: string;
+  ownerMembershipId: string;
+  competitionId: string;
+};
+
+const seedWorld = async (tx: Tx, resultAnnouncementAt: Date | null): Promise<World> => {
+  const suffix = uniqueSuffix();
+  const owner = await seedCandidate(tx, "own");
+
+  const [institution] = await tx
+    .insert(institutions)
+    .values({
+      slug: `${MARKER}-${suffix}`,
+      institutionType: "company",
+      displayName: `Rating ${suffix}`,
+      verificationStatus: "verified",
+    })
+    .returning({ id: institutions.id });
+  const institutionId = institution!.id;
+
+  const [membership] = await tx
+    .insert(institutionMemberships)
+    .values({
+      institutionId,
+      userId: owner.id,
+      membershipRole: "institution_owner",
+      status: "active",
+    })
+    .returning({ id: institutionMemberships.id });
+
+  const [competition] = await tx
+    .insert(competitions)
+    .values({
+      institutionId,
+      slug: `${MARKER}-c-${suffix}`,
+      title: "Lomba uji",
+      status: "published",
+      mode: "both",
+      minTeamSize: 2,
+      maxTeamSize: 4,
+      registrationStartAt: daysFromNow(-1),
+      registrationEndAt: daysFromNow(30),
+      eventStartAt: daysFromNow(60),
+      eventEndAt: daysFromNow(61),
+      resultAnnouncementAt,
+      allowCancellation: true,
+      cancellationCutoffDays: 1,
+    })
+    .returning({ id: competitions.id });
+
+  return {
+    institutionId,
+    ownerId: owner.id,
+    ownerMembershipId: membership!.id,
+    competitionId: competition!.id,
+  };
+};
+
+const registerIndividual = async (tx: Tx, world: World, label: string) => {
+  const candidate = await seedCandidate(tx, label);
+  const registration = await createIndividualRegistration(
+    candidate.id,
+    world.competitionId,
+    tx as never,
+  );
+  return { candidate, registrationId: registration.id };
+};
+
+type RegisteredTeam = { captain: Candidate; mate: Candidate; captainRegistrationId: string };
+
+const registerTeamOfTwo = async (tx: Tx, world: World): Promise<RegisteredTeam> => {
+  const captain = await seedCandidate(tx, "cap");
+  const mate = await seedCandidate(tx, "mate");
+  const team = await createTeam(
+    captain.id,
+    world.competitionId,
+    { name: `Tim ${uniqueSuffix()}` },
+    tx as never,
+  );
+  const invitation = await inviteTeamMember(
+    captain.id,
+    team.id,
+    { invitedIdentifier: mate.username },
+    tx as never,
+  );
+  await acceptTeamInvitationForUser(invitation.id, mate.id, tx as never);
+  const submitted = await submitTeamRegistration(
+    captain.id,
+    world.competitionId,
+    team.id,
+    tx as never,
+  );
+  const captainRow = submitted.registrations.find((row) => row.studentId === captain.id);
+  return { captain, mate, captainRegistrationId: captainRow!.id };
+};
+
+// Drafts and publishes through the product, and returns the publish moment the product wrote.
+const publishResultOf = async (tx: Tx, world: World, registrationId: string): Promise<Date> => {
+  await upsertResultDraft(
+    world.institutionId,
+    world.competitionId,
+    registrationId,
+    world.ownerId,
+    { resultLabel: "Juara 1", resultNotes: null },
+    tx as never,
+  );
+  const published = await publishResult(
+    world.institutionId,
+    world.competitionId,
+    registrationId,
+    world.ownerId,
+    world.ownerMembershipId,
+    tx as never,
+  );
+  return published.publishedAt;
+};
+
+const cancelCompetitionForFraud = async (tx: Tx, world: World): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({ cancelledAt: new Date(), cancellationReason: "fraud" })
+    .where(eq(competitions.id, world.competitionId));
+};
+
+const countReviews = async (tx: Tx, world: World): Promise<number> => {
+  const rows = await tx
+    .select({ id: competitionReviews.id })
+    .from(competitionReviews)
+    .where(eq(competitionReviews.competitionId, world.competitionId));
+  return rows.length;
+};
+
+const refusalCodeOf = async (work: Promise<unknown>): Promise<string | null> => {
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof CompetitionReviewError) return error.code;
+    throw error;
+  }
+  return null;
+};
+
+const RATING = { rating: 4, body: "Seru" };
+
+describe.skipIf(skipWithoutDatabase)("who may rate a competition (real database)", () => {
+  it("a participant with no published result cannot rate before the announced date", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, daysFromNow(1));
+      const { candidate } = await registerIndividual(tx, world, "solo");
+      const now = new Date();
+
+      const eligibility = await resolveReviewEligibility(
+        candidate.id,
+        world.competitionId,
+        now,
+        tx as never,
+      );
+      const refusal = await refusalCodeOf(
+        upsertMyReview(candidate.id, world.competitionId, RATING, tx as never, now),
+      );
+
+      expect({
+        eligibility,
+        refusal,
+        reviewRows: await countReviews(tx, world),
+      }).toEqual({ eligibility: "not_open_yet", refusal: "review_not_open", reviewRows: 0 });
+    });
+  });
+
+  it("a participant whose own result is published rates before the announced date", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, daysFromNow(1));
+      const { candidate, registrationId } = await registerIndividual(tx, world, "solo");
+      const publishedAt = await publishResultOf(tx, world, registrationId);
+      const anHourAfterPublishing = new Date(publishedAt.getTime() + HOUR_MS);
+
+      const eligibility = await resolveReviewEligibility(
+        candidate.id,
+        world.competitionId,
+        anHourAfterPublishing,
+        tx as never,
+      );
+      const written = await upsertMyReview(
+        candidate.id,
+        world.competitionId,
+        RATING,
+        tx as never,
+        anHourAfterPublishing,
+      );
+
+      expect({
+        eligibility,
+        rating: written.rating,
+        reviewRows: await countReviews(tx, world),
+      }).toEqual({ eligibility: "eligible", rating: 4, reviewRows: 1 });
+    });
+  });
+
+  it("the announced date opens rating with no published result", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      const { candidate } = await registerIndividual(tx, world, "solo");
+
+      const eligibility = await resolveReviewEligibility(
+        candidate.id,
+        world.competitionId,
+        new Date(),
+        tx as never,
+      );
+
+      expect(eligibility).toBe("eligible");
+    });
+  });
+
+  it("a cancelled competition takes no rating", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, daysFromNow(1));
+      const { candidate, registrationId } = await registerIndividual(tx, world, "solo");
+      const publishedAt = await publishResultOf(tx, world, registrationId);
+      await cancelCompetitionForFraud(tx, world);
+      const now = new Date(publishedAt.getTime() + HOUR_MS);
+
+      const eligibility = await resolveReviewEligibility(
+        candidate.id,
+        world.competitionId,
+        now,
+        tx as never,
+      );
+      const refusal = await refusalCodeOf(
+        upsertMyReview(candidate.id, world.competitionId, RATING, tx as never, now),
+      );
+
+      expect({
+        eligibility,
+        refusal,
+        reviewRows: await countReviews(tx, world),
+      }).toEqual({
+        eligibility: "competition_cancelled",
+        refusal: "review_competition_cancelled",
+        reviewRows: 0,
+      });
+    });
+  });
+
+  it("a cancelled registration cannot rate", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      const { candidate, registrationId } = await registerIndividual(tx, world, "solo");
+      await cancelRegistration(
+        candidate.id,
+        world.competitionId,
+        registrationId,
+        "uji",
+        tx as never,
+      );
+
+      const row = await tx
+        .select({ status: competitionRegistrations.status })
+        .from(competitionRegistrations)
+        .where(
+          and(
+            eq(competitionRegistrations.competitionId, world.competitionId),
+            eq(competitionRegistrations.studentId, candidate.id),
+          ),
+        );
+      const eligibility = await resolveReviewEligibility(
+        candidate.id,
+        world.competitionId,
+        new Date(),
+        tx as never,
+      );
+
+      expect({ rowStatuses: row.map((r) => r.status), eligibility }).toEqual({
+        rowStatuses: ["cancelled"],
+        eligibility: "not_participant",
+      });
+    });
+  });
+
+  it("a team member rates on their own row", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, daysFromNow(1));
+      const team = await registerTeamOfTwo(tx, world);
+      const publishedAt = await publishResultOf(tx, world, team.captainRegistrationId);
+      const now = new Date(publishedAt.getTime() + HOUR_MS);
+
+      const mateEligibility = await resolveReviewEligibility(
+        team.mate.id,
+        world.competitionId,
+        now,
+        tx as never,
+      );
+
+      expect(mateEligibility).toBe("eligible");
+    });
+  });
+});

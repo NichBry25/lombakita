@@ -36,8 +36,8 @@ import { isSavedCompetition } from "@/server/saved-competitions/saved-competitio
 import {
   getMyReview,
   getReviewSummary,
-  hasConfirmedRegistration,
   listPublicReviews,
+  resolveReviewEligibility,
 } from "@/server/competitions/competition-reviews-service";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
 import { isCompetitionHost } from "@/server/competitions/competition-access";
@@ -340,8 +340,10 @@ export default async function CompetitionDetailPage({
     listPublicReviews(competition.id),
   ]);
 
-  const canReview =
-    isCandidate && (await hasConfirmedRegistration(session!.user.id, competition.id));
+  const reviewEligibility = isCandidate
+    ? await resolveReviewEligibility(session!.user.id, competition.id, new Date())
+    : null;
+  const canReview = reviewEligibility === "eligible";
   const myReview = canReview ? await getMyReview(session!.user.id, competition.id) : null;
   const organizerIsVerified = institutionVerification?.verificationStatus === "verified";
   const competitionPhaseDate = getCompetitionPhaseDate(competition.phase, competition);
@@ -625,6 +627,10 @@ export default async function CompetitionDetailPage({
                 expectedUserId={session!.user.id}
                 initialReview={myReview ? { rating: myReview.rating, body: myReview.body } : null}
               />
+            ) : reviewEligibility === "not_open_yet" ? (
+              <p className="muted-copy">Ulasan dibuka setelah hasil diumumkan.</p>
+            ) : reviewEligibility === "competition_cancelled" ? (
+              <p className="muted-copy">Kompetisi ini dibatalkan, jadi tidak menerima ulasan.</p>
             ) : isCandidate && !isHostOfCompetition ? (
               <p className="muted-copy">Daftar dan ikuti kompetisi ini untuk memberi ulasan.</p>
             ) : !session?.user ? (

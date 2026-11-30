@@ -33,7 +33,7 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
 vi.mock("@/server/competitions/competition-reviews-service", () => ({
   getMyReview: vi.fn(),
   getReviewSummary: mocks.reviewSummary,
-  hasConfirmedRegistration: vi.fn(),
+  resolveReviewEligibility: vi.fn(),
   listPublicReviews: mocks.reviews,
 }));
 vi.mock("@/server/saved-competitions/saved-competition-service", () => ({

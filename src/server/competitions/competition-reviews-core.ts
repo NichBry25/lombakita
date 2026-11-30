@@ -13,6 +13,8 @@ type CompetitionReviewErrorCode =
   | "review_invalid_payload"
   | "review_invalid_value"
   | "review_not_eligible"
+  | "review_competition_cancelled"
+  | "review_not_open"
   | "review_not_found";
 
 export class CompetitionReviewError extends Error {

@@ -14,6 +14,8 @@ const REVIEW_ERROR_COPY: Partial<Record<string, string>> = {
   "review_invalid_value.body": "Ulasan maksimal 2000 karakter.",
   review_invalid_value: "Periksa penilaian dan ulasan Anda lalu coba lagi.",
   review_not_eligible: "Hanya peserta dengan pendaftaran terkonfirmasi yang dapat memberi ulasan.",
+  review_not_open: "Ulasan dibuka setelah hasil diumumkan.",
+  review_competition_cancelled: "Kompetisi ini dibatalkan, jadi tidak menerima ulasan.",
 };
 
 const REVIEW_SAVE_FALLBACK = "Gagal menyimpan ulasan. Coba lagi.";

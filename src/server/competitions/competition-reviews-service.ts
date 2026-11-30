@@ -6,7 +6,9 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
+  competitionResults,
   competitionReviews,
+  competitions,
   userProfiles,
   users,
 } from "@/server/db/schema";
@@ -40,27 +42,56 @@ export type ReviewSummary = {
   average: number | null;
 };
 
-// A user may review a competition only if they hold a confirmed registration for it. This is the
-// trust boundary (a confirmed registration, not proven completion — see plan highlight #5). Covers
-// individual registrants and team captains (the registration row's student_id); team members
-// without their own registration row are out of scope at MVP.
-export const hasConfirmedRegistration = async (
+export type ReviewEligibility =
+  | "eligible"
+  | "not_participant"
+  | "competition_cancelled"
+  | "not_open_yet";
+
+// Rating needs a confirmed registration row of the caller's own (an individual, a captain, or a team
+// member, each holds their own row). It opens at the earlier of the published_at of that row's
+// published result and the competition's result_announcement_at, and a cancelled competition takes
+// no rating. One query reads the competition, the row and its published result together.
+export const resolveReviewEligibility = async (
   userId: string,
   competitionId: string,
+  now: Date,
   db: Database = getDb(),
-): Promise<boolean> => {
+): Promise<ReviewEligibility> => {
   const [row] = await db
-    .select({ id: competitionRegistrations.id })
-    .from(competitionRegistrations)
-    .where(
+    .select({
+      cancelledAt: competitions.cancelledAt,
+      resultAnnouncementAt: competitions.resultAnnouncementAt,
+      registrationId: competitionRegistrations.id,
+      resultPublishedAt: competitionResults.publishedAt,
+    })
+    .from(competitions)
+    .leftJoin(
+      competitionRegistrations,
       and(
-        eq(competitionRegistrations.competitionId, competitionId),
+        eq(competitionRegistrations.competitionId, competitions.id),
         eq(competitionRegistrations.studentId, userId),
         eq(competitionRegistrations.status, "confirmed"),
       ),
     )
+    .leftJoin(
+      competitionResults,
+      and(
+        eq(competitionResults.registrationId, competitionRegistrations.id),
+        eq(competitionResults.resultStatus, "published"),
+      ),
+    )
+    .where(eq(competitions.id, competitionId))
     .limit(1);
-  return Boolean(row);
+
+  if (!row || row.registrationId === null) return "not_participant";
+  if (row.cancelledAt !== null) return "competition_cancelled";
+
+  const openingMoments = [row.resultPublishedAt, row.resultAnnouncementAt].filter(
+    (moment): moment is Date => moment !== null,
+  );
+  const isOpen = openingMoments.some((moment) => moment.getTime() <= now.getTime());
+  return isOpen ? "eligible" : "not_open_yet";
 };
 
 export const getMyReview = async (
@@ -87,23 +118,40 @@ export const getMyReview = async (
   return row ?? null;
 };
 
-// Create or update the caller's review. Refuses callers without a confirmed registration. Editing a
-// review never changes its moderation status (a hidden review stays hidden on re-submit).
+const REVIEW_REFUSALS: Record<
+  Exclude<ReviewEligibility, "eligible">,
+  { code: CompetitionReviewError["code"]; message: string }
+> = {
+  not_participant: {
+    code: "review_not_eligible",
+    message: "Only participants with a confirmed registration can review this competition",
+  },
+  competition_cancelled: {
+    code: "review_competition_cancelled",
+    message: "This competition was cancelled and takes no reviews",
+  },
+  not_open_yet: {
+    code: "review_not_open",
+    message: "Reviews open after the results are announced",
+  },
+};
+
+// Create or update the caller's review. Refuses every caller that resolveReviewEligibility does not
+// call eligible. Editing a review never changes its moderation status (a hidden review stays hidden
+// on re-submit).
 export const upsertMyReview = async (
   userId: string,
   competitionId: string,
   payload: unknown,
   db: Database = getDb(),
+  now: Date = new Date(),
 ): Promise<CompetitionReviewRecord> => {
   const input = parseCompetitionReviewInput(payload);
 
-  const eligible = await hasConfirmedRegistration(userId, competitionId, db);
-  if (!eligible) {
-    throw new CompetitionReviewError(
-      "review_not_eligible",
-      "Only participants with a confirmed registration can review this competition",
-      403,
-    );
+  const eligibility = await resolveReviewEligibility(userId, competitionId, now, db);
+  if (eligibility !== "eligible") {
+    const refusal = REVIEW_REFUSALS[eligibility];
+    throw new CompetitionReviewError(refusal.code, refusal.message, 403);
   }
 
   await db
