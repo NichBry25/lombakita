@@ -22,12 +22,18 @@ import {
   assertOperatorHasNoInstitutionRelationship,
   OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
 } from "@/server/institution-verification/operator-institution-conflict";
-import { assertOperatorIsNotPayer } from "@/server/finance/operator-payer-conflict";
+import {
+  assertOperatorIsNotPayer,
+  assertOperatorSentNoProof,
+} from "@/server/finance/operator-payer-conflict";
 import {
   recordOperatorAuditEntry,
   resolveOperatorActor,
 } from "@/server/platform-ops/operator-actor";
-import { ManualProofError } from "@/server/finance/manual-payment-proof-service";
+import {
+  hasSentAProofOfPayment,
+  ManualProofError,
+} from "@/server/finance/manual-payment-proof-service";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 
 // WHAT finance_ops CAN SEE, AND WHY IT IS ONLY SEEING.
@@ -304,6 +310,10 @@ export const recordDisputeProofAccess = async (
     }
 
     assertOperatorIsNotPayer(actor, proof.payerUserId, proof.senderUserId);
+    assertOperatorSentNoProof(
+      actor,
+      await hasSentAProofOfPayment(tx, proof.paymentId, actor.userId),
+    );
     await assertOperatorHasNoInstitutionRelationship(
       tx,
       actor,

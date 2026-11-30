@@ -42,7 +42,8 @@ import {
   lockRegistrationRow,
   resolvePaymentGroupRegistrationIds,
 } from "@/server/finance/paid-registration";
-import { moveTeamDocumentRequestsToCaptain } from "@/server/registration-documents/registration-document-service";
+import { confirmParticipationIfMinimumMet } from "@/server/competitions/competition-participation-service";
+import { changeTeamCaptain } from "@/server/teams/team-captain-change";
 import { lockTeamRow } from "@/server/teams/team-row-lock";
 import {
   announceCaptainOffersLapsed,
@@ -119,6 +120,8 @@ type RemovalCompetition = {
   dateCheckRequiredAt: Date | null;
   eventStartAt: Date | null;
   registrationEndAt: Date | null;
+  minimumParticipantEntries: number | null;
+  participationConfirmedAt: Date | null;
   minTeamSize: number | null;
   maxTeamSize: number | null;
 };
@@ -135,6 +138,8 @@ const loadCompetitionForRemoval = async (
       dateCheckRequiredAt: competitions.dateCheckRequiredAt,
       eventStartAt: competitions.eventStartAt,
       registrationEndAt: competitions.registrationEndAt,
+      minimumParticipantEntries: competitions.minimumParticipantEntries,
+      participationConfirmedAt: competitions.participationConfirmedAt,
       minTeamSize: competitions.minTeamSize,
       maxTeamSize: competitions.maxTeamSize,
     })
@@ -459,52 +464,23 @@ const cancelRegistrationRowsOrConflict = async (
   }
 };
 
-const changeMembershipRoleOrConflict = async (
-  tx: TransactionClient,
-  teamId: string,
-  userId: string,
-  from: TeamMembershipRole,
-  to: TeamMembershipRole,
-): Promise<void> => {
-  const changed = await tx
-    .update(teamMemberships)
-    .set({ role: to })
-    .where(
-      and(
-        eq(teamMemberships.teamId, teamId),
-        eq(teamMemberships.userId, userId),
-        eq(teamMemberships.role, from),
-        eq(teamMemberships.status, "active"),
-      ),
-    )
-    .returning({ id: teamMemberships.id });
-
-  if (changed.length !== 1) {
-    throw new ParticipantRemovalError("participant_removal_conflict");
-  }
-};
-
-// The old captain is demoted before the new one is promoted, so a team never holds two captains.
 const handOverCaptaincy = async (
   tx: TransactionClient,
   team: SubmittedTeam,
   handOver: CaptainHandOver,
   now: Date,
 ): Promise<void> => {
-  await changeMembershipRoleOrConflict(tx, team.id, team.captainId, "captain", "member");
-  await changeMembershipRoleOrConflict(tx, team.id, handOver.newCaptainUserId, "member", "captain");
-
-  const moved = await tx
-    .update(teams)
-    .set({ captainId: handOver.newCaptainUserId, updatedAt: sql`now()` })
-    .where(and(eq(teams.id, team.id), eq(teams.captainId, team.captainId)))
-    .returning({ id: teams.id });
-  if (moved.length !== 1) {
+  const outcome = await changeTeamCaptain(tx, {
+    teamId: team.id,
+    fromUserId: team.captainId,
+    toUserId: handOver.newCaptainUserId,
+    newCaptainRegistrationId: handOver.newCaptainRegistrationId,
+  });
+  if (outcome === "conflict") {
     throw new ParticipantRemovalError("participant_removal_conflict");
   }
 
   await supersedeOpenCaptainOfferOfTeam(tx, team.id, now);
-  await moveTeamDocumentRequestsToCaptain(tx, team.id, handOver.newCaptainRegistrationId);
 };
 
 const removeMembershipsOrConflict = async (
@@ -550,9 +526,6 @@ const applyTeamChanges = async (
 ): Promise<string[]> => {
   if (plan.team === null) return [];
 
-  if (plan.handOver) {
-    await handOverCaptaincy(tx, plan.team, plan.handOver, now);
-  }
   await removeMembershipsOrConflict(tx, plan.team.id, plan.removedMembershipUserIds);
   if (plan.removesWholeTeam) {
     await lapseOpenCaptainOffersOfTeams(tx, [plan.team.id], now);
@@ -590,12 +563,16 @@ const insertRemovalRows = async (
   input: RemoveParticipantInput,
   request: RemovalRequestInput,
   plan: RemovalPlan,
+  competition: RemovalCompetition,
   removalGroupId: string,
 ): Promise<InsertedRemoval[]> => {
   const names = await loadDisplayNames(
     tx,
     plan.rows.map((row) => row.userId),
   );
+  const removedAfterRegistrationClose =
+    competition.registrationEndAt !== null &&
+    input.now.getTime() >= competition.registrationEndAt.getTime();
 
   const inserted = await tx
     .insert(competitionParticipantRemovals)
@@ -615,6 +592,7 @@ const insertRemovalRows = async (
         newCaptainUserId:
           row.membershipRole === "captain" ? (plan.handOver?.newCaptainUserId ?? null) : null,
         removedAt: input.now,
+        removedAfterRegistrationClose,
       })),
     )
     .returning({
@@ -747,12 +725,22 @@ const removeInsideTransaction = async (
     throw new ParticipantRemovalError("payment_transfer_awaiting_review");
   }
 
+  await confirmParticipationIfMinimumMet(
+    tx,
+    { id: input.competitionId, ...competition },
+    input.now,
+  );
+
   const plan = await planRemoval(tx, target, competition, request, anchorRegistrationId);
+  // The old captain's row is still live here, so the move of the team's documents reads it.
+  if (plan.team !== null && plan.handOver !== null) {
+    await handOverCaptaincy(tx, plan.team, plan.handOver, input.now);
+  }
   await cancelRegistrationRowsOrConflict(tx, plan.rows, input.now);
   const lapsedOfferIds = await applyTeamChanges(tx, plan, input.now);
 
   const removalGroupId = randomUUID();
-  const inserted = await insertRemovalRows(tx, input, request, plan, removalGroupId);
+  const inserted = await insertRemovalRows(tx, input, request, plan, competition, removalGroupId);
   await writeRemovalAudit(tx, input, "participant.removed", removalGroupId);
 
   const payersToTell = await loadPayersToTellAboutTheirTransfer(tx, target.id);
@@ -920,6 +908,7 @@ const lockPaymentAnchorOfRestoredRows = async (
     .select({ id: financePayments.competitionRegistrationId })
     .from(financePayments)
     .where(inArray(financePayments.competitionRegistrationId, [...groupIds]))
+    .orderBy(desc(financePayments.createdAt))
     .limit(1);
 
   if (anchor?.id) {
@@ -1044,6 +1033,12 @@ const assertUndoAllowed = async (
     throw new ParticipantRemovalError("participant_removal_undo_unavailable");
   }
 
+  // The close can move later after a freeze lift, so only the recorded moment of the removal says
+  // whether it came after the close.
+  if (rows.some((row) => row.removedAfterRegistrationClose)) {
+    throw new ParticipantRemovalError("participant_removal_undo_unavailable");
+  }
+
   const registrationCloseHasPassed =
     competition.registrationEndAt === null ||
     now.getTime() >= competition.registrationEndAt.getTime();
@@ -1165,6 +1160,11 @@ const undoInsideTransaction = async (
 
   // Same lock order as the removal: the participation lock, then the payment's anchor row.
   await acquireCompetitionParticipationLock(tx, input.competitionId);
+  // DEC-0287 shape: a host who holds a place in the competition restores no one to it.
+  if (await holdsPlaceInCompetition(tx, input.actorUserId, input.competitionId)) {
+    throw new ParticipantRemovalError("participant_removal_host_participant");
+  }
+
   const rows = await loadOpenGroupRows(tx, removalGroupId);
   await lockPaymentAnchorOfRestoredRows(
     tx,

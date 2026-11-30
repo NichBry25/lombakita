@@ -30,7 +30,7 @@ import {
   hasUnverifiedChargeablePayment,
   lockPaymentGroupAnchorRow,
 } from "@/server/finance/paid-registration";
-import { moveTeamDocumentRequestsToCaptain } from "@/server/registration-documents/registration-document-service";
+import { changeTeamCaptain } from "@/server/teams/team-captain-change";
 import { TeamError } from "@/server/teams/team-core";
 import {
   decideCaptainOfferAccept,
@@ -535,34 +535,6 @@ export const declineCaptainOffer = async (
   return result;
 };
 
-const changeRoleOrConflict = async (
-  tx: TransactionClient,
-  teamId: string,
-  userId: string,
-  from: "captain" | "member",
-  to: "captain" | "member",
-): Promise<void> => {
-  const changed = await tx
-    .update(teamMemberships)
-    .set({ role: to })
-    .where(
-      and(
-        eq(teamMemberships.teamId, teamId),
-        eq(teamMemberships.userId, userId),
-        eq(teamMemberships.role, from),
-        eq(teamMemberships.status, "active"),
-      ),
-    )
-    .returning({ id: teamMemberships.id });
-
-  if (changed.length !== 1) {
-    throw new TeamError(
-      "team_state_conflict",
-      "Team state changed during the hand-over. Reload and retry.",
-    );
-  }
-};
-
 const loadActiveMemberUserIds = async (
   tx: TransactionClient,
   teamId: string,
@@ -581,12 +553,19 @@ const loadActiveMemberUserIds = async (
   return members.map((member) => member.userId);
 };
 
-const moveOpenTeamDocumentsToNewCaptain = async (
+const toCaptainHandOverConflict = (): TeamError =>
+  new TeamError(
+    "team_state_conflict",
+    "Team state changed during the hand-over. Reload and retry.",
+  );
+
+// A team that is not submitted has no registration rows yet, so it has nothing to move.
+const findNewCaptainRegistrationId = async (
   tx: TransactionClient,
   team: LockedTeam,
   newCaptainUserId: string,
-): Promise<void> => {
-  if (team.status !== "submitted") return;
+): Promise<string | null> => {
+  if (team.status !== "submitted") return null;
 
   const [newCaptainRow] = await tx
     .select({ id: competitionRegistrations.id })
@@ -595,45 +574,29 @@ const moveOpenTeamDocumentsToNewCaptain = async (
       and(
         eq(competitionRegistrations.teamId, team.id),
         eq(competitionRegistrations.studentId, newCaptainUserId),
-        eq(competitionRegistrations.status, "confirmed"),
+        inArray(competitionRegistrations.status, ["confirmed", "pending_payment"]),
       ),
     )
     .limit(1);
-  if (!newCaptainRow) {
-    throw new TeamError(
-      "team_state_conflict",
-      "Team state changed during the hand-over. Reload and retry.",
-    );
-  }
+  if (!newCaptainRow) throw toCaptainHandOverConflict();
 
-  await moveTeamDocumentRequestsToCaptain(tx, team.id, newCaptainRow.id);
+  return newCaptainRow.id;
 };
 
-// The old captain is demoted before the new one is promoted: the database holds one active captain
-// per team and the index is not deferrable.
 const swapCaptain = async (
   tx: TransactionClient,
   team: LockedTeam,
   fromUserId: string,
   toUserId: string,
-  now: Date,
 ): Promise<void> => {
-  await changeRoleOrConflict(tx, team.id, fromUserId, "captain", "member");
-  await changeRoleOrConflict(tx, team.id, toUserId, "member", "captain");
-
-  const moved = await tx
-    .update(teams)
-    .set({ captainId: toUserId, updatedAt: now })
-    .where(and(eq(teams.id, team.id), eq(teams.captainId, fromUserId)))
-    .returning({ id: teams.id });
-  if (moved.length !== 1) {
-    throw new TeamError(
-      "team_state_conflict",
-      "Team state changed during the hand-over. Reload and retry.",
-    );
-  }
-
-  await moveOpenTeamDocumentsToNewCaptain(tx, team, toUserId);
+  const newCaptainRegistrationId = await findNewCaptainRegistrationId(tx, team, toUserId);
+  const outcome = await changeTeamCaptain(tx, {
+    teamId: team.id,
+    fromUserId,
+    toUserId,
+    newCaptainRegistrationId,
+  });
+  if (outcome === "conflict") throw toCaptainHandOverConflict();
 };
 
 type AcceptOutcome = { ok: true; status: "accepted"; teamId: string; announceTo: string[] };
@@ -676,7 +639,7 @@ const acceptInsideTransaction = async (
     throw toCaptainOfferError("captain_offer_not_open");
   }
   const oldCaptainUserId = offer.fromUserId!;
-  await swapCaptain(tx, team, oldCaptainUserId, userId, now);
+  await swapCaptain(tx, team, oldCaptainUserId, userId);
 
   const announceTo = await loadActiveMemberUserIds(tx, team.id, [userId, oldCaptainUserId]);
   return { ok: true, status: "accepted", teamId: team.id, announceTo };

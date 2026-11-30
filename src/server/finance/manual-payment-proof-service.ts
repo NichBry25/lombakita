@@ -515,12 +515,12 @@ const teamProofAlreadySentError = async (
 const RESUBMISSION_BARRED_MESSAGE = "Bukti transfer ini tidak dapat dikirim ulang";
 
 const assertCallerCanResubmitOnPayment = async (
-  tx: TransactionClient,
+  db: Database | TransactionClient,
   paymentId: string,
   userId: string,
 ): Promise<void> => {
   try {
-    await assertCallerBelongsToPaymentGroup(tx, paymentId, userId);
+    await assertCallerBelongsToPaymentGroup(db, paymentId, userId);
   } catch (error) {
     if (error instanceof ManualProofError && error.code === "manual_proof_payment_not_found") {
       throw new ManualProofError(
@@ -731,6 +731,7 @@ export const submitManualPaymentProof = async (
     .limit(1);
 
   if (!payment) throw paymentNotFoundError();
+  await assertCallerBelongsToPaymentGroup(db, payment.id, input.submittedByUserId);
 
   if (payment.origin !== "manual_transfer") {
     throw new ManualProofError(
@@ -829,8 +830,8 @@ const loadCompetitionIdForPayment = async (paymentId: string, db: Database): Pro
   return row.competitionId;
 };
 
-const hasSentAProofOfPayment = async (
-  tx: TransactionClient,
+export const hasSentAProofOfPayment = async (
+  tx: Database | TransactionClient,
   paymentId: string,
   userId: string,
 ): Promise<boolean> => {
@@ -1257,6 +1258,8 @@ export const reopenManualPaymentProof = async (
       409,
     );
   }
+
+  await assertCallerCanResubmitOnPayment(db, existing.paymentId, input.submittedByUserId);
 
   assertObjectKeyBelongsToPayment(input.r2Key, existing.competitionId, existing.paymentId);
 

@@ -161,3 +161,58 @@ describe("the extend-deadline pop-up of a document request", () => {
     });
   });
 });
+
+describe("the create form of a team member's page", () => {
+  const CREATE_URL =
+    "/api/v1/institutions/inst-1/competitions/comp-1/registrations/reg-1/document-requests";
+
+  const renderTeamPanel = () =>
+    render(
+      <UIPrimitivesProvider>
+        <OrganiserDocumentRequestPanel
+          institutionSlug="inst-1"
+          competitionId="comp-1"
+          registrationId="reg-1"
+          isTeam
+          requests={[]}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+  const submitRequestFor = async (title: string) => {
+    fireEvent.change(screen.getByLabelText(/Dokumen yang diminta/), { target: { value: title } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Minta dokumen" }));
+    });
+  };
+
+  const postedBody = (fetchMock: ReturnType<typeof stubNetwork>): Record<string, unknown> => {
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(CREATE_URL);
+    return JSON.parse(init.body as string) as Record<string, unknown>;
+  };
+
+  it("a team member's request asks that person by default", async () => {
+    const fetchMock = stubNetwork();
+    renderTeamPanel();
+
+    const select = screen.getByRole("combobox", { name: /Diminta dari/ });
+    expect(select.textContent).toContain("Peserta ini");
+
+    await submitRequestFor("Surat tugas");
+
+    expect(postedBody(fetchMock)).not.toHaveProperty("teamScope");
+  });
+
+  it("picking Setiap anggota tim asks every member", async () => {
+    const fetchMock = stubNetwork();
+    renderTeamPanel();
+
+    fireEvent.click(screen.getByRole("combobox", { name: /Diminta dari/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Setiap anggota tim" }));
+    await submitRequestFor("Surat tugas");
+
+    expect(postedBody(fetchMock)).toMatchObject({ teamScope: "each_member" });
+  });
+});

@@ -19,6 +19,7 @@ export const ASYNC_JOB_NAMES = {
   registrationCancelled: "registration.cancelled",
   submissionReceived: "submission.received",
   competitionEdited: "competition.edited",
+  competitionEventStartMoved: "competition.event_start_moved",
   competitionCancelled: "competition.cancelled",
   institutionInvitationDispatch: "institution.invitation.dispatch",
   teamInvitationDispatch: "team.invitation.dispatch",
@@ -103,6 +104,11 @@ export type CompetitionEditedPayload = {
   competitionId: string;
   changedFields: string[];
   epoch: number;
+};
+
+export type CompetitionEventStartMovedPayload = {
+  competitionId: string;
+  newEventStartAtIso: string;
 };
 
 export type CompetitionCancelledPayload = {
@@ -393,6 +399,7 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.registrationCancelled]: RegistrationCancelledPayload;
   [ASYNC_JOB_NAMES.submissionReceived]: SubmissionReceivedPayload;
   [ASYNC_JOB_NAMES.competitionEdited]: CompetitionEditedPayload;
+  [ASYNC_JOB_NAMES.competitionEventStartMoved]: CompetitionEventStartMovedPayload;
   [ASYNC_JOB_NAMES.competitionCancelled]: CompetitionCancelledPayload;
   [ASYNC_JOB_NAMES.institutionInvitationDispatch]: InstitutionInvitationDispatchPayload;
   [ASYNC_JOB_NAMES.teamInvitationDispatch]: TeamInvitationDispatchPayload;
@@ -428,6 +435,7 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.registrationCancelled]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.submissionReceived]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionEdited]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.competitionEventStartMoved]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionCancelled]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.institutionInvitationDispatch]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.teamInvitationDispatch]: ASYNC_QUEUE_NAMES.notifications,

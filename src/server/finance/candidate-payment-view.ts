@@ -114,6 +114,8 @@ export type CandidatePaymentView = {
    * under review.
    */
   instructions: CandidatePaymentInstructionsView | null;
+  /** True while a proof stands that this viewer neither sent nor may replace. */
+  instructionsHiddenFromViewer: boolean;
   proof: CandidatePaymentProofView | null;
   /** The member who sent the standing proof, when one exists. */
   proofSender: { name: string; isViewer: boolean } | null;
@@ -328,6 +330,7 @@ export const loadCandidatePaymentView = async (
             instructionsNote: snapshot.instructionsNote,
           }
         : null,
+    instructionsHiddenFromViewer: !instructionsAreForViewer,
     proof: proof
       ? {
           id: proof.id,

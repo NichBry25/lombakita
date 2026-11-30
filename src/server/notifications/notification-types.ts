@@ -15,6 +15,7 @@ export const NOTIFICATION_TYPES = {
   submissionReceived: "submission_received",
   resultPublished: "result_published",
   competitionEdited: "competition_edited",
+  competitionEventStartMoved: "competition_event_start_moved",
   competitionCancelled: "competition_cancelled",
   recruiterVerificationRejected: "recruiter_verification_rejected",
   recruiterVerificationApproved: "recruiter_verification_approved",

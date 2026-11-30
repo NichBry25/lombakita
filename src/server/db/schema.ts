@@ -1721,6 +1721,9 @@ export const competitionParticipantRemovals = pgTable(
     scope: participantRemovalScopeEnum("scope").notNull(),
     newCaptainUserId: text("new_captain_user_id"),
     removedAt: timestamp("removed_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    removedAfterRegistrationClose: boolean("removed_after_registration_close")
+      .notNull()
+      .default(false),
     undoneAt: timestamp("undone_at", { mode: "date", withTimezone: true }),
     undoneByUserId: text("undone_by_user_id"),
   },

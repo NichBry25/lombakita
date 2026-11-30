@@ -230,6 +230,42 @@ export const sendCompetitionEditedEmail = async (options: {
   });
 };
 
+export const sendCompetitionEventStartMovedEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  competitionTitle: string;
+  newEventStartAtIso: string;
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("competition_event_start_moved", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: `Jadwal acara berubah: ${options.competitionTitle}`,
+    text: [
+      `Acara ${options.competitionTitle} sekarang dimulai ${formatEmailDate(options.newEventStartAtIso)}.`,
+      "",
+      `Cek jadwalnya di ${resolveBaseUrl()}.`,
+    ].join("\n"),
+  });
+
+  if (error) {
+    throwEmailSendFailure("competition_event_start_moved", error);
+  }
+
+  logger.info("notification.sent", {
+    event: "competition.event_start_moved",
+    recipientId: options.recipientId,
+  });
+};
+
 const wordFraudCancelledEmailText = (competitionTitle: string, isPayer: boolean): string =>
   [
     fraudCancellationNoticeOpening(competitionTitle),

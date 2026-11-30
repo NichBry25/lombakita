@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
 import {
+  competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionParticipantRemovals,
   competitionRegistrations,
@@ -33,7 +34,17 @@ import {
   createTeam,
   inviteTeamMember,
 } from "@/server/teams/team-service";
-import { submitTeamRegistration } from "@/server/teams/team-registration-service";
+import {
+  cancelTeamRegistration,
+  submitTeamRegistration,
+} from "@/server/teams/team-registration-service";
+import { CompetitionError } from "@/server/competitions/competition-core";
+import { PUBLIC_COMPETITION_COLUMNS } from "@/server/competitions/competition-access";
+import {
+  cancelCompetitionForInsufficientParticipation,
+  countCompetitionParticipantEntries,
+  getCompetitionParticipationSummary,
+} from "@/server/competitions/competition-participation-service";
 import {
   submitManualPaymentProof,
   verifyManualPaymentProof,
@@ -45,6 +56,7 @@ import {
   ParticipantRemovalError,
 } from "@/server/participants/participant-removal-core";
 import {
+  getParticipantRemovalPanelData,
   isRemovedFromCompetition,
   removeParticipant,
   undoParticipantRemoval,
@@ -914,6 +926,321 @@ describe.skipIf(skipWithoutDatabase)("the undo refuses outside its conditions", 
         refusal: { code: "participant_removal_undo_unavailable", status: 409 },
         status: "cancelled",
         activeMembers: 3,
+      });
+    });
+  });
+});
+
+const DAY_MS = 24 * HOUR_MS;
+const CLOSE_AN_HOUR_BEFORE_REMOVAL = new Date(REMOVED_AT.getTime() - HOUR_MS);
+
+const readCompetition = async (tx: Tx, competitionId: string) => {
+  const [row] = await tx
+    .select(PUBLIC_COMPETITION_COLUMNS)
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  return row!;
+};
+
+const competitionRefusalOf = async (work: Promise<unknown>): Promise<Refusal | null> => {
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof CompetitionError) return { code: error.code, status: error.httpStatus };
+    throw error;
+  }
+  return null;
+};
+
+const seedClosedCompetitionWithTwoEntries = async (tx: Tx, minimumParticipantEntries: number) => {
+  const world = await seedWorld(tx, { mode: "individual" });
+  const first = await registerIndividual(tx, world, "first");
+  await registerIndividual(tx, world, "second");
+  await setCompetition(tx, world, {
+    minimumParticipantEntries,
+    registrationEndAt: CLOSE_AN_HOUR_BEFORE_REMOVAL,
+    eventStartAt: new Date(REMOVED_AT.getTime() + 2 * DAY_MS),
+  });
+  return { world, first };
+};
+
+describe.skipIf(skipWithoutDatabase)("a removal and the minimum of participants", () => {
+  it("a removal after the close at the minimum keeps the competition confirmed", async () => {
+    await inRollback(async (tx) => {
+      const { world, first } = await seedClosedCompetitionWithTwoEntries(tx, 2);
+
+      await removeParticipant(removeRequest(world, first.registrationId), tx as never);
+
+      const competition = await readCompetition(tx, world.competitionId);
+      const summary = await getCompetitionParticipationSummary(
+        competition,
+        tx as never,
+        REMOVED_AT,
+      );
+      const cancelRefusal = await competitionRefusalOf(
+        cancelCompetitionForInsufficientParticipation(
+          world.hostId,
+          world.competitionId,
+          tx as never,
+          REMOVED_AT,
+        ),
+      );
+      expect({
+        confirmedAt: competition.participationConfirmedAt,
+        state: summary.state,
+        cancelRefusal,
+        entries: await countCompetitionParticipantEntries(world.competitionId, tx as never),
+      }).toEqual({
+        confirmedAt: REMOVED_AT,
+        state: "confirmed",
+        cancelRefusal: { code: "competition_participation_decision_unavailable", status: 409 },
+        entries: 1,
+      });
+    });
+  });
+
+  it("a removal after the close below the minimum leaves the choice open", async () => {
+    await inRollback(async (tx) => {
+      const { world, first } = await seedClosedCompetitionWithTwoEntries(tx, 3);
+
+      await removeParticipant(removeRequest(world, first.registrationId), tx as never);
+
+      const competition = await readCompetition(tx, world.competitionId);
+      const summary = await getCompetitionParticipationSummary(
+        competition,
+        tx as never,
+        REMOVED_AT,
+      );
+      expect({ confirmedAt: competition.participationConfirmedAt, state: summary.state }).toEqual({
+        confirmedAt: null,
+        state: "decision_due",
+      });
+    });
+  });
+
+  it("a removal before the close records no confirmation", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      const first = await registerIndividual(tx, world, "first");
+      await registerIndividual(tx, world, "second");
+      await setCompetition(tx, world, { minimumParticipantEntries: 2 });
+
+      await removeParticipant(removeRequest(world, first.registrationId), tx as never);
+
+      const competition = await readCompetition(tx, world.competitionId);
+      expect(competition.participationConfirmedAt).toBeNull();
+    });
+  });
+});
+
+type LiveAndEarlierRows = {
+  team: SeededTeam;
+  earlierRowIdByUser: Map<string, string>;
+  liveRowIdByUser: Map<string, string>;
+};
+
+// A team that registered, withdrew and registered again before the close, so each member holds a
+// cancelled row from the first registration and a live row from the second.
+const registerTeamAfterAWithdrawal = async (tx: Tx, world: World): Promise<LiveAndEarlierRows> => {
+  const team = await registerTeam(tx, world, 3);
+  await cancelTeamRegistration(
+    team.captainId,
+    world.competitionId,
+    team.teamId,
+    "Berhalangan",
+    tx as never,
+    T0,
+  );
+  const resubmitted = await submitTeamRegistration(
+    team.captainId,
+    world.competitionId,
+    team.teamId,
+    tx as never,
+    T0,
+  );
+  return {
+    team,
+    earlierRowIdByUser: team.rowIdByUser,
+    liveRowIdByUser: new Map(resubmitted.registrations.map((row) => [row.studentId, row.id])),
+  };
+};
+
+const attachFileToRequest = async (tx: Tx, requestId: string): Promise<void> => {
+  await tx.insert(competitionDocumentRequestFiles).values({
+    requestId,
+    r2Key: `registration-documents/test/${requestId}/${uniqueSuffix()}`,
+    originalFileName: "surat.pdf",
+    fileSizeBytes: 100,
+    contentType: "application/pdf",
+  });
+  await tx
+    .update(competitionDocumentRequests)
+    .set({ status: "submitted", submittedAt: T0 })
+    .where(eq(competitionDocumentRequests.id, requestId));
+};
+
+const SURAT_TUGAS = "Surat tugas";
+
+describe.skipIf(skipWithoutDatabase)(
+  "a captain removal after a withdrawal and a new registration",
+  () => {
+    it("a captain removal moves the live team document, not one from an earlier registration", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx, { mode: "team", minTeamSize: 2, maxTeamSize: 4 });
+        await tx.insert(competitionRequiredDocuments).values({
+          competitionId: world.competitionId,
+          position: 0,
+          title: SURAT_TUGAS,
+          scope: "once_per_team",
+        });
+        const { team, earlierRowIdByUser, liveRowIdByUser } = await registerTeamAfterAWithdrawal(
+          tx,
+          world,
+        );
+        const [budiId] = team.memberIds as [string, string];
+        const earlierCaptainRow = earlierRowIdByUser.get(team.captainId)!;
+        const liveCaptainRow = liveRowIdByUser.get(team.captainId)!;
+        const budiLiveRow = liveRowIdByUser.get(budiId)!;
+        const [earlierRequest] = await tx
+          .select()
+          .from(competitionDocumentRequests)
+          .where(eq(competitionDocumentRequests.registrationId, earlierCaptainRow));
+        const [liveRequest] = await tx
+          .select()
+          .from(competitionDocumentRequests)
+          .where(eq(competitionDocumentRequests.registrationId, liveCaptainRow));
+        await attachFileToRequest(tx, liveRequest!.id);
+
+        await removeParticipant(
+          removeRequest(world, liveCaptainRow, { newCaptainUserId: budiId }),
+          tx as never,
+        );
+
+        const requestsNow = await tx
+          .select()
+          .from(competitionDocumentRequests)
+          .where(
+            inArray(competitionDocumentRequests.registrationId, [
+              earlierCaptainRow,
+              liveCaptainRow,
+              budiLiveRow,
+            ]),
+          );
+        const withAndisFile = requestsNow.find((request) => request.id === liveRequest!.id)!;
+        const fromEarlierRegistration = requestsNow.find(
+          (request) => request.id === earlierRequest!.id,
+        )!;
+        const openOnBudisLiveRow = requestsNow.filter(
+          (request) =>
+            request.registrationId === budiLiveRow &&
+            request.title === SURAT_TUGAS &&
+            (request.status === "requested" || request.status === "submitted"),
+        );
+        expect({
+          withAndisFile: {
+            registrationId: withAndisFile.registrationId,
+            status: withAndisFile.status,
+            files: (
+              await tx
+                .select()
+                .from(competitionDocumentRequestFiles)
+                .where(eq(competitionDocumentRequestFiles.requestId, withAndisFile.id))
+            ).length,
+          },
+          fromEarlierRegistration: {
+            registrationId: fromEarlierRegistration.registrationId,
+            status: fromEarlierRegistration.status,
+          },
+          openOnBudisLiveRow: openOnBudisLiveRow.length,
+        }).toEqual({
+          withAndisFile: { registrationId: budiLiveRow, status: "submitted", files: 1 },
+          fromEarlierRegistration: { registrationId: earlierCaptainRow, status: "requested" },
+          openOnBudisLiveRow: 1,
+        });
+      });
+    });
+  },
+);
+
+describe.skipIf(skipWithoutDatabase)("the undo of a removal and who runs the competition", () => {
+  it("the undo refuses a host who holds a place", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      const person = await registerIndividual(tx, world, "person");
+      const actor = await registerIndividual(tx, world, "actor");
+      await tx.insert(institutionMemberships).values({
+        institutionId: world.institutionId,
+        userId: actor.id,
+        membershipRole: "institution_staff",
+        status: "active",
+      });
+      await removeParticipant(removeRequest(world, person.registrationId), tx as never);
+
+      const refusal = await refusalOf(
+        undoParticipantRemoval(
+          undoRequest(world, person.registrationId, { actorUserId: actor.id }),
+          tx as never,
+        ),
+      );
+
+      const [removal] = await removalRowsOf(tx, world.competitionId);
+      expect({
+        refusal,
+        undoneAt: removal!.undoneAt,
+        status: (await registrationOf(tx, person.registrationId)).status,
+      }).toEqual({
+        refusal: { code: "participant_removal_host_participant", status: 403 },
+        undoneAt: null,
+        status: "cancelled",
+      });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a removal after the registration close stays final", () => {
+  it("a removal after the close stays final when the close moves later", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      const removedBeforeClose = await registerIndividual(tx, world, "before");
+      const removedAfterClose = await registerIndividual(tx, world, "after");
+      const eventStartAt = new Date(REMOVED_AT.getTime() + 2 * DAY_MS);
+      await setCompetition(tx, world, {
+        registrationEndAt: new Date(REMOVED_AT.getTime() + HOUR_MS),
+        eventStartAt,
+      });
+      await removeParticipant(removeRequest(world, removedBeforeClose.registrationId), tx as never);
+      await setCompetition(tx, world, { registrationEndAt: CLOSE_AN_HOUR_BEFORE_REMOVAL });
+      await removeParticipant(removeRequest(world, removedAfterClose.registrationId), tx as never);
+      await setCompetition(tx, world, {
+        registrationEndAt: new Date(REMOVED_AT.getTime() + DAY_MS),
+      });
+
+      const refusal = await refusalOf(
+        undoParticipantRemoval(undoRequest(world, removedAfterClose.registrationId), tx as never),
+      );
+      const panel = await getParticipantRemovalPanelData(
+        {
+          institutionId: world.institutionId,
+          competitionId: world.competitionId,
+          registrationId: removedAfterClose.registrationId,
+          now: UNDO_AT,
+        },
+        tx as never,
+      );
+
+      const rows = await removalRowsOf(tx, world.competitionId);
+      const flagOf = (registrationId: string) =>
+        rows.find((row) => row.registrationId === registrationId)!.removedAfterRegistrationClose;
+      expect({
+        refusal,
+        canUndo: panel.kind === "removed" ? panel.canUndo : null,
+        flagAfterClose: flagOf(removedAfterClose.registrationId),
+        flagBeforeClose: flagOf(removedBeforeClose.registrationId),
+      }).toEqual({
+        refusal: { code: "participant_removal_undo_unavailable", status: 409 },
+        canUndo: false,
+        flagAfterClose: true,
+        flagBeforeClose: false,
       });
     });
   });

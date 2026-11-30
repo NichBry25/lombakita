@@ -50,6 +50,7 @@ const panelElement = (
     instructionsNote?: string | null;
     competitionUnderReview?: boolean;
     withoutInstructions?: boolean;
+    instructionsHiddenFromViewer?: boolean;
   } = {},
 ) => (
   <UIPrimitivesProvider>
@@ -75,6 +76,7 @@ const panelElement = (
               qris: overrides.qris ?? { kind: "none" },
               instructionsNote: overrides.instructionsNote ?? null,
             },
+        instructionsHiddenFromViewer: overrides.instructionsHiddenFromViewer ?? false,
         proof:
           proof === null
             ? null
@@ -261,6 +263,32 @@ describe("a team's one payment", () => {
 
     expect(screen.queryByText(/sudah dikirim oleh/)).toBeNull();
     expect(screen.getByText(/Bukti transfer Anda sedang ditinjau/)).toBeTruthy();
+  });
+
+  it("a member who cannot send sees no transfer line once a proof exists", () => {
+    renderPanel({ status: "pending_review" }, false, {
+      isPayer: false,
+      isTeamPayment: true,
+      withoutInstructions: true,
+      instructionsHiddenFromViewer: true,
+      sender: { name: "Bela Rahma", isViewer: false },
+    });
+
+    expect(screen.queryByText(/Informasi rekening belum tersedia/)).toBeNull();
+    expect(screen.queryByText("Tujuan transfer")).toBeNull();
+    expect(screen.getByText("Bukti transfer sudah dikirim oleh Bela Rahma.")).toBeTruthy();
+  });
+
+  it("a payment with no snapshot still tells the payer to ask", () => {
+    renderPanel(null, false, {
+      withoutInstructions: true,
+      instructionsHiddenFromViewer: false,
+      canSubmitProof: true,
+    });
+
+    expect(
+      screen.getByText(/Informasi rekening belum tersedia untuk pembayaran ini\./),
+    ).toBeTruthy();
   });
 });
 

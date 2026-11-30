@@ -13,6 +13,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import {
   enqueueCompetitionCancelled,
   enqueueCompetitionEdited,
+  enqueueCompetitionEventStartMoved,
   enqueueCompetitionSearchSync,
 } from "@/server/async/enqueue";
 import {
@@ -49,7 +50,7 @@ import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/compet
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
-import { moveListDocumentDueDatesToNewEventStart } from "@/server/registration-documents/registration-document-service";
+import { moveOpenDocumentDueDatesToNewEventStart } from "@/server/registration-documents/registration-document-service";
 import { markCompetitionRegistrationsPublicationClosed } from "@/server/registrations/registration-service";
 import {
   assertPublishTrustSatisfied,
@@ -813,7 +814,7 @@ const updatePublishedCompetition = async (
               await moveOpenTeamInvitationsToClose(tx, competition.id, movedClose, now);
             }
             if (movedEventStart !== null && competition.eventStartAt !== null) {
-              await moveListDocumentDueDatesToNewEventStart(
+              await moveOpenDocumentDueDatesToNewEventStart(
                 tx,
                 competition.id,
                 competition.eventStartAt,
@@ -844,15 +845,29 @@ const updatePublishedCompetition = async (
 
   // Notify-bucket change → dual-channel fan-out. Fire-and-forget with an epoch idempotency key;
   // an enqueue failure must not fail the edit (DEC-0076 isolation).
-  if (classification.notify.length > 0) {
+  // A moved event start has its own notice with the new date, so the generic one leaves it out.
+  const genericNoticeFields = classification.notify.filter((field) => field !== "eventStartAt");
+  if (genericNoticeFields.length > 0) {
     enqueueCompetitionEdited({
       competitionId: competition.id,
-      changedFields: classification.notify,
+      changedFields: genericNoticeFields,
       epoch: Date.now(),
     }).catch((err) => {
       logger.warn("competition.edited.enqueue-failed", {
         competitionId: competition.id,
         error: err instanceof Error ? err.message : String(err),
+      });
+    });
+  }
+
+  if (movedEventStart !== null) {
+    enqueueCompetitionEventStartMoved({
+      competitionId: competition.id,
+      newEventStartAtIso: movedEventStart.toISOString(),
+    }).catch((error) => {
+      logger.warn("competition.event_start_moved.enqueue-failed", {
+        competitionId: competition.id,
+        error: error instanceof Error ? error.message : String(error),
       });
     });
   }

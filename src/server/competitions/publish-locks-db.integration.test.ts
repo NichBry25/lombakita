@@ -43,6 +43,7 @@ const inRollback = async (body: (tx: Tx) => Promise<void>): Promise<void> => {
 
 const enqueueSpies = vi.hoisted(() => ({
   enqueueCompetitionEdited: vi.fn(),
+  enqueueCompetitionEventStartMoved: vi.fn(),
   enqueueCompetitionCancelled: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(),
   enqueueRegistrationConfirmed: vi.fn(),
@@ -282,6 +283,28 @@ const seedTransferAwaitingReview = async (
   return { proofId: proof.id, registrationId: registration.id };
 };
 
+const seedIndividualRegistration = async (tx: Tx, seed: Seed): Promise<string> => {
+  await tx
+    .update(competitions)
+    .set({ mode: "both", minTeamSize: 1 })
+    .where(eq(competitions.id, seed.competitionId));
+  const id = uniqueSuffix();
+  const [candidate] = await tx
+    .insert(users)
+    .values({
+      email: `publock_registrant_${id}@example.test`,
+      username: `publock_registrant_${id}`,
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: users.id });
+  const registration = await createIndividualRegistration(
+    candidate!.id,
+    seed.competitionId,
+    tx as never,
+  );
+  return registration.id;
+};
+
 type StoredCompetition = Awaited<ReturnType<typeof readStored>>;
 
 const countAcknowledgements = async (tx: Tx, competitionId: string): Promise<number> => {
@@ -409,12 +432,6 @@ const ANNOUNCED_EDITS: Array<{
     stored: () => ({ maxTeamSize: 6 }),
   },
   {
-    name: "a later event start",
-    payload: (seed) => ({ eventStartAt: isoShiftedBy(seed.eventStartAt, 12 * HOUR_MS) }),
-    field: "eventStartAt",
-    stored: (seed) => ({ eventStartAt: seed.eventStartAt.getTime() + 12 * HOUR_MS }),
-  },
-  {
     name: "an earlier event end before the event starts",
     payload: (seed) => ({ eventEndAt: isoShiftedBy(seed.eventEndAt, -12 * HOUR_MS) }),
     field: "eventEndAt",
@@ -468,6 +485,51 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
         stored: { ...before, ...stored(seed) },
         announced: [[field]],
       });
+    });
+  });
+
+  it("a later event start tells every registrant the new date once", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedCompetition(tx, { status: "published", paid: false });
+      await seedIndividualRegistration(tx, seed);
+      await tx
+        .update(competitions)
+        .set({ eventEndAt: new Date(seed.eventStartAt.getTime() + 3 * DAY_MS) })
+        .where(eq(competitions.id, seed.competitionId));
+      const before = await readStored(tx, seed.competitionId);
+      const newStart = new Date(seed.eventStartAt.getTime() + DAY_MS);
+
+      await editVia(tx, seed, { eventStartAt: newStart.toISOString() });
+
+      expect({
+        stored: await readStored(tx, seed.competitionId),
+        startMovedCalls: enqueueSpies.enqueueCompetitionEventStartMoved.mock.calls,
+        announced: announcedFields(),
+      }).toEqual({
+        stored: { ...before, eventStartAt: newStart.getTime() },
+        startMovedCalls: [
+          [{ competitionId: seed.competitionId, newEventStartAtIso: newStart.toISOString() }],
+        ],
+        announced: [],
+      });
+    });
+  });
+
+  it("a later event start with a new description announces the description in the edit notice", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedCompetition(tx, { status: "published", paid: false });
+      await seedIndividualRegistration(tx, seed);
+      const newStart = new Date(seed.eventStartAt.getTime() + 12 * HOUR_MS);
+
+      await editVia(tx, seed, {
+        eventStartAt: newStart.toISOString(),
+        description: "Deskripsi baru untuk peserta.",
+      });
+
+      expect({
+        startMovedCalls: enqueueSpies.enqueueCompetitionEventStartMoved.mock.calls.length,
+        announced: announcedFields(),
+      }).toEqual({ startMovedCalls: 1, announced: [["description"]] });
     });
   });
 

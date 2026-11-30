@@ -198,6 +198,24 @@ export const enqueueCompetitionEdited = async (input: {
   });
 };
 
+// Event start moved later. The key carries the new start as epoch milliseconds because an ISO
+// string holds ':' and a job id cannot. Fire-and-forget — callers must catch errors.
+export const enqueueCompetitionEventStartMoved = async (input: {
+  competitionId: string;
+  newEventStartAtIso: string;
+}): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.competitionEventStartMoved>> => {
+  const newEventStartEpochMs = new Date(input.newEventStartAtIso).getTime();
+
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.competitionEventStartMoved,
+    idempotencyKey: `${input.competitionId}__${newEventStartEpochMs}`,
+    payload: {
+      competitionId: input.competitionId,
+      newEventStartAtIso: input.newEventStartAtIso,
+    },
+  });
+};
+
 // Idempotency key includes the unpublish epoch (DEC-0081): job id
 // `competition.cancelled__{competitionId}__{epoch}`. Fire-and-forget — callers must catch errors.
 export const enqueueCompetitionCancelled = async (input: {

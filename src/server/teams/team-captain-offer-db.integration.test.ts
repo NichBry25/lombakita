@@ -13,6 +13,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
 import {
+  competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionParticipantRemovals,
   competitionRegistrations,
@@ -34,7 +35,10 @@ import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/databas
 import type { Database } from "@/server/db/client";
 import { TeamError } from "@/server/teams/team-core";
 import { disbandTeam, inviteTeamMember, removeTeamMember } from "@/server/teams/team-service";
-import { submitTeamRegistration } from "@/server/teams/team-registration-service";
+import {
+  cancelTeamRegistration,
+  submitTeamRegistration,
+} from "@/server/teams/team-registration-service";
 import {
   acceptCaptainOffer,
   declineCaptainOffer,
@@ -479,6 +483,77 @@ describe.skipIf(skipWithoutDatabase)("a captain passes the role (real database)"
         }),
       ]);
       expect(await inboxOf(tx, world.memberBId)).toEqual([]);
+    });
+  });
+
+  it("an offer taken moves the live team document, not one from an earlier registration", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { paid: false, submit: true, withDocument: true });
+      const earlierRegistrationOfAndi = await registrationIdOf(tx, world, world.captainId);
+      await cancelTeamRegistration(
+        world.captainId,
+        world.competitionId,
+        world.teamId,
+        "Berhalangan",
+        tx as never,
+      );
+      const resubmitted = await submitTeamRegistration(
+        world.captainId,
+        world.competitionId,
+        world.teamId,
+        tx as never,
+      );
+      const liveRowOf = (userId: string): string =>
+        resubmitted.registrations.find((row) => row.studentId === userId)!.id;
+      const andiLiveRow = liveRowOf(world.captainId);
+      const budiLiveRow = liveRowOf(world.memberBId);
+
+      const requestsOn = async (registrationId: string) =>
+        tx
+          .select()
+          .from(competitionDocumentRequests)
+          .where(
+            and(
+              eq(competitionDocumentRequests.registrationId, registrationId),
+              eq(competitionDocumentRequests.title, "Surat tugas"),
+            ),
+          );
+      const [earlierRequest] = await requestsOn(earlierRegistrationOfAndi);
+      const [requestWithAndisFile] = await requestsOn(andiLiveRow);
+      await tx.insert(competitionDocumentRequestFiles).values({
+        requestId: requestWithAndisFile!.id,
+        r2Key: `registration-documents/test/${requestWithAndisFile!.id}/${uniqueSuffix()}`,
+        originalFileName: "surat.pdf",
+        fileSizeBytes: 100,
+        contentType: "application/pdf",
+      });
+      await tx
+        .update(competitionDocumentRequests)
+        .set({ status: "submitted", submittedAt: new Date() })
+        .where(eq(competitionDocumentRequests.id, requestWithAndisFile!.id));
+
+      const offerId = await offerOrFail(tx, world, world.captainId, world.memberBId);
+      await acceptCaptainOffer(offerId, world.memberBId, tx as never);
+
+      const onBudisLiveRow = await requestsOn(budiLiveRow);
+      const onAndisLiveRow = await requestsOn(andiLiveRow);
+      const [earlierRequestNow] = await requestsOn(earlierRegistrationOfAndi);
+      expect({
+        onBudisLiveRow: onBudisLiveRow.map((request) => ({
+          id: request.id,
+          status: request.status,
+        })),
+        onAndisLiveRow: onAndisLiveRow.length,
+        earlierRequest: {
+          registrationId: earlierRequestNow!.registrationId,
+          status: earlierRequestNow!.status,
+        },
+      }).toEqual({
+        onBudisLiveRow: [{ id: requestWithAndisFile!.id, status: "submitted" }],
+        onAndisLiveRow: 0,
+        earlierRequest: { registrationId: earlierRegistrationOfAndi, status: "requested" },
+      });
+      expect(earlierRequest!.id).toBe(earlierRequestNow!.id);
     });
   });
 

@@ -1092,18 +1092,26 @@ const assertRequestTakesUploads = (
 const lockRequestRow = async (
   tx: TransactionClient,
   requestId: string,
-): Promise<RegistrationDocumentRequestStatus | null> => {
+): Promise<{
+  status: RegistrationDocumentRequestStatus;
+  registrationId: string;
+} | null> => {
   const [locked] = await tx
-    .select({ status: competitionDocumentRequests.status })
+    .select({
+      status: competitionDocumentRequests.status,
+      registrationId: competitionDocumentRequests.registrationId,
+    })
     .from(competitionDocumentRequests)
     .where(eq(competitionDocumentRequests.id, requestId))
     .for("update");
-  return locked?.status ?? null;
+  return locked ?? null;
 };
 
 // A refused finalize leaves the object it was about to attach in storage, so the object at the
-// declared key goes, but only when that key lies under this request's own prefix.
+// declared key goes, but only when that key lies under this request's own prefix and no attached
+// file already points at it: a key sent a second time must not delete a file the request keeps.
 const discardDeclaredObject = async (
+  db: Database,
   request: { competitionId: string; registrationId: string },
   requestId: string,
   declaredKey: string,
@@ -1114,6 +1122,12 @@ const discardDeclaredObject = async (
     requestId,
   );
   if (!declaredKey.startsWith(ownPrefix)) return;
+  const [attached] = await db
+    .select({ id: competitionDocumentRequestFiles.id })
+    .from(competitionDocumentRequestFiles)
+    .where(eq(competitionDocumentRequestFiles.r2Key, declaredKey))
+    .limit(1);
+  if (attached) return;
   try {
     await deleteObject(declaredKey);
   } catch (error) {
@@ -1207,7 +1221,7 @@ export const finalizeRequestDocumentUpload = async (
   const request = await requireOpenRequestForCandidate(userId, requestId, db);
   const uploadRefusal = findUploadRefusal(request, now);
   if (uploadRefusal) {
-    await discardDeclaredObject(request, requestId, input.r2Key);
+    await discardDeclaredObject(db, request, requestId, input.r2Key);
     throw uploadRefusal;
   }
   await assertCompetitionNotFrozen(
@@ -1238,7 +1252,7 @@ export const finalizeRequestDocumentUpload = async (
     );
   }
   if (head.sizeBytes <= 0 || head.sizeBytes > VERIFICATION_DOCUMENT_MAX_BYTES) {
-    await deleteObject(input.r2Key);
+    await discardDeclaredObject(db, request, requestId, input.r2Key);
     throw new RegistrationDocumentError(
       "document_request_file_too_large",
       422,
@@ -1249,7 +1263,7 @@ export const finalizeRequestDocumentUpload = async (
   const headBytes = await readObjectHead(input.r2Key, SIGNATURE_READ_BYTES);
   const detected = detectFileType(headBytes);
   if (!detected || !extensionMatchesMimeType(input.originalFileName, detected)) {
-    await deleteObject(input.r2Key);
+    await discardDeclaredObject(db, request, requestId, input.r2Key);
     throw new RegistrationDocumentError(
       "document_request_file_invalid",
       422,
@@ -1258,12 +1272,25 @@ export const finalizeRequestDocumentUpload = async (
   }
 
   const row = await db.transaction(async (tx) => {
-    const lockedStatus = await lockRequestRow(tx, requestId);
-    if (lockedStatus === null || !isOpenRequestStatus(lockedStatus)) {
+    const locked = await lockRequestRow(tx, requestId);
+    if (locked === null || !isOpenRequestStatus(locked.status)) {
       throw new RegistrationDocumentError(
         "document_request_wrong_status",
         409,
         "This request is closed and no longer accepts uploads",
+      );
+    }
+
+    const [registration] = await tx
+      .select({ status: competitionRegistrations.status })
+      .from(competitionRegistrations)
+      .where(eq(competitionRegistrations.id, locked.registrationId))
+      .for("share");
+    if (registration?.status === "cancelled") {
+      throw new RegistrationDocumentError(
+        "document_registration_cancelled",
+        409,
+        "Pendaftaran ini sudah dibatalkan.",
       );
     }
 
@@ -1377,8 +1404,8 @@ export const deleteRequestDocumentFile = async (
   );
 
   await db.transaction(async (tx) => {
-    const lockedStatus = await lockRequestRow(tx, file.requestId);
-    if (lockedStatus === null || !candidateMayModifyFiles(lockedStatus)) {
+    const locked = await lockRequestRow(tx, file.requestId);
+    if (locked === null || !candidateMayModifyFiles(locked.status)) {
       throw new RegistrationDocumentError(
         "document_request_wrong_status",
         409,
@@ -1706,6 +1733,7 @@ export const moveTeamDocumentRequestsToCaptain = async (
     .where(
       and(
         eq(competitionRegistrations.teamId, teamId),
+        ne(competitionRegistrations.status, "cancelled"),
         ne(competitionDocumentRequests.registrationId, newCaptainRegistrationId),
         eq(competitionRequiredDocuments.scope, "once_per_team"),
         inArray(competitionDocumentRequests.status, openStatuses),
@@ -1742,10 +1770,9 @@ export const moveTeamDocumentRequestsToCaptain = async (
 };
 
 /**
- * A moved event start moves the due date of every open request that was due at the old start and
- * came from the host's list. A request the host raised on its own keeps its own due date.
+ * A moved event start moves the due date of every open request that was due at the old start.
  */
-export const moveListDocumentDueDatesToNewEventStart = async (
+export const moveOpenDocumentDueDatesToNewEventStart = async (
   tx: TransactionClient,
   competitionId: string,
   previousEventStartAt: Date,
@@ -1756,7 +1783,6 @@ export const moveListDocumentDueDatesToNewEventStart = async (
     .set({ dueAt: newEventStartAt, updatedAt: new Date() })
     .where(
       and(
-        isNotNull(competitionDocumentRequests.requiredDocumentId),
         eq(competitionDocumentRequests.dueAt, previousEventStartAt),
         inArray(competitionDocumentRequests.status, ["requested", "submitted"]),
         inArray(

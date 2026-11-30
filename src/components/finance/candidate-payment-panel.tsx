@@ -95,6 +95,7 @@ export type CandidatePaymentPanelProps = {
         | { kind: "shown"; url: string };
       instructionsNote: string | null;
     } | null;
+    instructionsHiddenFromViewer: boolean;
     proof: {
       status: ManualPaymentProofStatus;
       submittedAt: string;
@@ -320,6 +321,7 @@ export function CandidatePaymentPanel({
       ) : (
         <PaymentInstructions
           instructions={payment.instructions}
+          instructionsHiddenFromViewer={payment.instructionsHiddenFromViewer}
           canResubmitProof={payment.canResubmitProof}
           id={instructionsId}
         />
@@ -420,13 +422,19 @@ const refusalMessage = async (
  */
 function PaymentInstructions({
   instructions,
+  instructionsHiddenFromViewer,
   canResubmitProof,
   id,
 }: {
   instructions: CandidatePaymentPanelProps["payment"]["instructions"];
+  instructionsHiddenFromViewer: boolean;
   canResubmitProof: boolean;
   id: string;
 }) {
+  // The details are withheld on purpose from a member who did not send the standing proof, so the
+  // missing-account warning would tell them something false.
+  if (!instructions && instructionsHiddenFromViewer) return null;
+
   if (!instructions) {
     // A DEFINED STATE, not a blank. A payment whose snapshot is missing predates the snapshot
     // table; the candidate needs to be told to ask rather than left staring at an empty card.

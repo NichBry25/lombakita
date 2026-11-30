@@ -62,6 +62,35 @@ export const countCompetitionParticipantEntries = async (
   return row?.count ?? 0;
 };
 
+/**
+ * Records the confirmation of a competition that met its minimum at the close, before a removal
+ * takes an entry away. The derived state reads "confirmed" only while the count stays at the
+ * minimum, so without the record a removal after the close would reopen the cancel decision.
+ */
+export const confirmParticipationIfMinimumMet = async (
+  tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
+  competition: {
+    id: string;
+    minimumParticipantEntries: number | null;
+    registrationEndAt: Date | null;
+    participationConfirmedAt: Date | null;
+  },
+  now: Date,
+): Promise<void> => {
+  const { minimumParticipantEntries, registrationEndAt } = competition;
+  if (minimumParticipantEntries === null || registrationEndAt === null) return;
+  if (now.getTime() < registrationEndAt.getTime()) return;
+  if (competition.participationConfirmedAt !== null) return;
+
+  const entryCount = await countCompetitionParticipantEntries(competition.id, tx);
+  if (entryCount < minimumParticipantEntries) return;
+
+  await tx
+    .update(competitions)
+    .set({ participationConfirmedAt: now })
+    .where(and(eq(competitions.id, competition.id), isNull(competitions.participationConfirmedAt)));
+};
+
 export const getCompetitionParticipationSummary = async (
   competition: CompetitionRow,
   db: DbOrTx = getDb(),

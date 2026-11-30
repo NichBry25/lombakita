@@ -53,9 +53,10 @@ type PanelProps = {
   requests: OrganiserDocumentRequest[];
 };
 
-type TeamScope = "each_member" | "once_per_team";
+type TeamScope = "this_member" | "each_member" | "once_per_team";
 
 const TEAM_SCOPE_OPTIONS: Array<{ value: TeamScope; label: string }> = [
+  { value: "this_member", label: "Peserta ini" },
   { value: "each_member", label: "Setiap anggota tim" },
   { value: "once_per_team", label: "Satu kali per tim" },
 ];
@@ -95,7 +96,7 @@ export function OrganiserDocumentRequestPanel({
   const [instructions, setInstructions] = useState("");
   const [dueAt, setDueAt] = useState(defaultDeadlineValue);
   const [creating, setCreating] = useState(false);
-  const [teamScope, setTeamScope] = useState<TeamScope>("each_member");
+  const [teamScope, setTeamScope] = useState<TeamScope>("this_member");
   // Keyed by request id so only the control that was pressed spins.
   const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
 
@@ -122,7 +123,7 @@ export function OrganiserDocumentRequestPanel({
             title: title.trim(),
             instructions: instructions.trim() || null,
             dueAt: new Date(dueAt).toISOString(),
-            ...(isTeam ? { teamScope } : {}),
+            ...(isTeam && teamScope !== "this_member" ? { teamScope } : {}),
           }),
         },
       );

@@ -45,6 +45,7 @@ import {
   cancelRegistration,
   createIndividualRegistration,
 } from "@/server/registrations/registration-service";
+import { removeParticipant } from "@/server/participants/participant-removal-service";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 import { acceptTeamInvitationForUser } from "@/server/teams/team-service";
 
@@ -55,6 +56,8 @@ const spies = vi.hoisted(() => ({
   enqueueRegistrationDocumentRequested: vi.fn(),
   enqueueRegistrationDocumentReviewed: vi.fn(),
   enqueueCompetitionEdited: vi.fn(),
+  enqueueCompetitionEventStartMoved: vi.fn(),
+  enqueueParticipantRemoved: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
@@ -736,7 +739,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
     });
   });
 
-  it("a moved event start moves list due dates", async () => {
+  it("a moved event start moves every open due date that sat at the old start", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx);
       await putList(tx, world, [eachMember(KARTU)]);
@@ -749,6 +752,15 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
         adHocInput("Sertifikat", world.eventStartAt),
         asDb(tx),
       );
+      const dayBeforeStart = new Date(world.eventStartAt.getTime() - DAY_MS);
+      await createDocumentRequest(
+        world.institutionId,
+        world.competitionId,
+        world.hostId,
+        registrationId,
+        adHocInput("Surat pernyataan", dayBeforeStart),
+        asDb(tx),
+      );
       const newStart = new Date(world.eventStartAt.getTime() + DAY_MS);
 
       await updateCompetitionDraft(
@@ -759,9 +771,129 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       );
 
       const listRequest = await requestFor(tx, registrationId, KARTU);
-      const adHocRequest = await requestFor(tx, registrationId, "Sertifikat");
+      const adHocAtOldStart = await requestFor(tx, registrationId, "Sertifikat");
+      const adHocEarlier = await requestFor(tx, registrationId, "Surat pernyataan");
       expect(listRequest.dueAt.getTime()).toBe(newStart.getTime());
-      expect(adHocRequest.dueAt.getTime()).toBe(world.eventStartAt.getTime());
+      expect(adHocAtOldStart.dueAt.getTime()).toBe(newStart.getTime());
+      expect(adHocEarlier.dueAt.getTime()).toBe(dayBeforeStart.getTime());
+    });
+  });
+
+  it("a refused finalize never deletes an attached file", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [eachMember(KARTU)]);
+      const { userId, registrationId } = await registerIndividual(tx, world, "solo");
+      const kartu = await requestFor(tx, registrationId, KARTU);
+      await uploadDocument(tx, userId, kartu.id);
+      const [attached] = await fileRowsOf(tx, kartu.id);
+      const attachedKey = attached!.r2Key;
+      const afterStart = new Date(world.eventStartAt.getTime() + MINUTE_MS);
+      storage.deleteObject.mockClear();
+
+      const refusal = await refusalOf(
+        finalizeRequestDocumentUpload(
+          userId,
+          kartu.id,
+          { r2Key: attachedKey, originalFileName: "dokumen.pdf" },
+          asDb(tx),
+          afterStart,
+        ),
+      );
+
+      expect(refusal).toEqual({ code: "document_uploads_closed", status: 409 });
+      expect(storage.deleteObject).not.toHaveBeenCalledWith(attachedKey);
+      expect(await fileRowsOf(tx, kartu.id)).toHaveLength(1);
+    });
+  });
+
+  it("a mismatched finalize never deletes an attached file", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [eachMember(KARTU)]);
+      const { userId, registrationId } = await registerIndividual(tx, world, "solo");
+      const kartu = await requestFor(tx, registrationId, KARTU);
+      await uploadDocument(tx, userId, kartu.id);
+      const [attached] = await fileRowsOf(tx, kartu.id);
+      const attachedKey = attached!.r2Key;
+      storage.deleteObject.mockClear();
+
+      const refusal = await refusalOf(
+        finalizeRequestDocumentUpload(
+          userId,
+          kartu.id,
+          { r2Key: attachedKey, originalFileName: "berkas.exe" },
+          asDb(tx),
+        ),
+      );
+
+      expect(refusal).toEqual({ code: "document_request_file_invalid", status: 422 });
+      expect(storage.deleteObject).not.toHaveBeenCalledWith(attachedKey);
+      expect(await fileRowsOf(tx, kartu.id)).toHaveLength(1);
+    });
+  });
+
+  it("a finalize refuses a place cancelled after its first read", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [eachMember(KARTU)]);
+      const { userId, registrationId } = await registerIndividual(tx, world, "solo");
+      const kartu = await requestFor(tx, registrationId, KARTU);
+      const { r2Key } = await prepareRequestDocumentUpload(
+        userId,
+        kartu.id,
+        PDF_DECLARATION,
+        asDb(tx),
+      );
+      storage.readObjectHead.mockImplementationOnce(async () => {
+        await removeParticipant(
+          {
+            actorUserId: world.hostId,
+            institutionId: world.institutionId,
+            competitionId: world.competitionId,
+            registrationId,
+            reason: "Data tidak sesuai",
+            confirmWholeTeam: false,
+            newCaptainUserId: null,
+            now: new Date(),
+          },
+          asDb(tx),
+        );
+        return PDF_HEAD;
+      });
+
+      const refusal = await refusalOf(
+        finalizeRequestDocumentUpload(
+          userId,
+          kartu.id,
+          { r2Key, originalFileName: "dokumen.pdf" },
+          asDb(tx),
+        ),
+      );
+
+      expect(refusal).toEqual({ code: "document_registration_cancelled", status: 409 });
+      expect(await fileRowsOf(tx, kartu.id)).toHaveLength(0);
+      expect((await requestFor(tx, registrationId, KARTU)).status).toBe("requested");
+    });
+  });
+
+  it("a single request without a team choice asks only that member", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await seedRegisteredTeam(tx, world, 3);
+      const memberRow = rowOf(team, team.memberIds[0]!);
+
+      await createDocumentRequest(
+        world.institutionId,
+        world.competitionId,
+        world.hostId,
+        memberRow,
+        adHocInput("Foto diri", new Date(Date.now() + 7 * DAY_MS)),
+        asDb(tx),
+      );
+
+      const requests = await requestsOf(tx, [...team.rowByUserId.values()]);
+      expect(requests.map((request) => request.registrationId)).toEqual([memberRow]);
     });
   });
 

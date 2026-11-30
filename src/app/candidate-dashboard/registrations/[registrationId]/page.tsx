@@ -84,6 +84,7 @@ export default async function SubmissionPage({
             registrationStatus: payment.registrationStatus,
             registrationCancellationReason: payment.registrationCancellationReason,
             instructions: payment.instructions,
+            instructionsHiddenFromViewer: payment.instructionsHiddenFromViewer,
             proof: payment.proof
               ? {
                   status: payment.proof.status,
