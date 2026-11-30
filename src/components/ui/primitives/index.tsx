@@ -1,6 +1,11 @@
 "use client";
 
-export { useModal, useModalMainActionLabel, useModalTask } from "./modal-context";
+export {
+  useModal,
+  useModalFailureClear,
+  useModalMainActionLabel,
+  useModalTask,
+} from "./modal-context";
 export { useToast } from "./toast-context";
 export type { ModalConfig, ModalAction, ModalOutcome } from "./modal-context";
 export type { ToastConfig, ToastType } from "./toast-context";

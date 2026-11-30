@@ -29,11 +29,11 @@ const destroyPdfDocumentOnce = async (pdf: PdfDocument): Promise<void> => {
   await pdf.loadingTask.destroy();
 };
 
-const readPdfPages = async (pdf: PdfDocument, deadline: number): Promise<string> => {
+const readPdfPages = async (pdf: PdfDocument, deadline: number): Promise<string | null> => {
   const pageCount = Math.min(pdf.numPages, MAX_PDF_PAGES);
   const pageTexts: string[] = [];
   for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
-    if (Date.now() >= deadline) break;
+    if (Date.now() >= deadline) return null;
     const page = await pdf.getPage(pageNumber);
     const content = await page.getTextContent();
     const items = content.items as PdfTextItem[];
@@ -49,7 +49,7 @@ const readPdfPages = async (pdf: PdfDocument, deadline: number): Promise<string>
 const readOpenedPdfText = async (
   opening: Promise<PdfDocument>,
   deadline: number,
-): Promise<string> => {
+): Promise<string | null> => {
   const pdf = await opening;
   try {
     return await readPdfPages(pdf, deadline);

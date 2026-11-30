@@ -68,7 +68,7 @@ const EXPECTED_PAGE_BLOCKS = [
   "Untuk mulai menyelenggarakan kompetisi, buka ruang kerja dari akun Anda. Nama dan nomor ponsel diambil dari data akun, sehingga Anda hanya diminta mengisi Email organisasi, dan langkah ini boleh dilewati.",
   "Jika Anda mengisi Email organisasi, kami mengirim kode 6 angka ke alamat tersebut. Kode berlaku 10 menit. Masukkan kode itu untuk mengonfirmasi alamat Anda.",
   "Pilih 1 sampai 5 topik untuk setiap kompetisi. Topik pertama tampil sebagai label utama.",
-  "Daftar dokumen yang Anda perlukan dari peserta dapat diisi pada langkah Peserta. Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus.",
+  "Daftar dokumen yang Anda perlukan dari peserta dapat diisi pada langkah Peserta. Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus. Sejak pendaftaran ditutup sampai acara dimulai, Anda tidak dapat meminta dokumen baru, tetapi peserta tetap dapat mengunggah dokumen yang diminta sebelum pendaftaran ditutup.",
   "Anda dapat menghapus peserta dengan alasan sampai acara dimulai, dan membatalkan penghapusan dalam 24 jam selama pendaftaran belum ditutup.",
   "Tanggal tutup pendaftaran kompetisi yang sudah terbit tidak dapat dimundurkan.",
   "Status terpercaya dan pemeriksaan staf",

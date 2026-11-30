@@ -102,6 +102,7 @@ import {
   deidentifiedUsername,
 } from "@/server/accounts/deidentified-identity";
 import { recordRemovedHostIdentity } from "@/server/host-trust/removed-host-identity";
+import { sweepOrphanedRequestObjects } from "@/server/registration-documents/registration-document-service";
 import { deriveInstitutionSlugBase } from "@/server/institution-workspace/institution-core";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -281,6 +282,8 @@ type WriteOutcome = {
   // target holds, or that the target uploaded to a team request on another member's registration.
   // The action keeps both out of the prefix list, so their objects have to be named individually.
   documentKeys: string[];
+  // The requests this run locked, each with the key prefix parts the storage stage sweeps for objects no file row names.
+  documentRequestsWritten: { requestId: string; competitionId: string; registrationId: string }[];
   // The QRIS objects a finance snapshot still quotes, which the storage stage must not remove.
   retainedKeys: string[];
 };
@@ -1082,6 +1085,10 @@ const runDeidentificationWrites = async (
     facts.registrations,
   );
   await lockDocumentRequestsInIdOrder(tx, documentRequestIdsWritten);
+  const documentRequestsWritten = await readDocumentRequestKeyPrefixParts(
+    tx,
+    documentRequestIdsWritten,
+  );
 
   // The document-request objects this run deletes by key, read before the rows that name them are
   // deleted and carried out for the same reason as the submission keys: the files on a team
@@ -1093,17 +1100,12 @@ const runDeidentificationWrites = async (
   // The reach is `documentFilesTheTargetReaches`: the files the target uploaded, and the files
   // that record no uploader under the key prefix of a registration the target holds. A file a
   // teammate uploaded to a request on the target's registration is not reached.
-  const documentKeys =
-    facts.registrations.length === 0
-      ? []
-      : (
-          await tx
-            .select({ r2Key: competitionDocumentRequestFiles.r2Key })
-            .from(competitionDocumentRequestFiles)
-            .where(
-              documentFilesDeletedByKey(tx, accountId, facts.registrations, soloRegistrationIds),
-            )
-        ).map((row) => row.r2Key);
+  const documentKeys = (
+    await tx
+      .select({ r2Key: competitionDocumentRequestFiles.r2Key })
+      .from(competitionDocumentRequestFiles)
+      .where(documentFilesDeletedByKey(tx, accountId, facts.registrations, soloRegistrationIds))
+  ).map((row) => row.r2Key);
 
   // Objects this action must leave where they are, because a ledger row that outlives the account
   // still names them.
@@ -1355,16 +1357,13 @@ const runDeidentificationWrites = async (
   // The rows go for every registration the target holds, team or solo alike, by the same reach as
   // the key read above; the objects are reached two different ways and the split is between those
   // ways rather than between the rows.
-  const deletedDocumentFiles =
-    facts.registrations.length === 0
-      ? []
-      : await tx
-          .delete(competitionDocumentRequestFiles)
-          .where(documentFilesTheTargetReaches(accountId, facts.registrations))
-          .returning({
-            id: competitionDocumentRequestFiles.id,
-            requestId: competitionDocumentRequestFiles.requestId,
-          });
+  const deletedDocumentFiles = await tx
+    .delete(competitionDocumentRequestFiles)
+    .where(documentFilesTheTargetReaches(accountId, facts.registrations))
+    .returning({
+      id: competitionDocumentRequestFiles.id,
+      requestId: competitionDocumentRequestFiles.requestId,
+    });
   rowsDeleted["competition_document_request_files"] = deletedDocumentFiles.length;
 
   // A locked request that was awaiting a verdict and lost its last file waits for an upload again,
@@ -1640,6 +1639,7 @@ const runDeidentificationWrites = async (
     registrations: facts.registrations,
     submissionKeys,
     documentKeys,
+    documentRequestsWritten,
     retainedKeys,
   };
 };
@@ -1652,8 +1652,9 @@ const runDeidentificationWrites = async (
 //             holds, or on a team request that sits on another member's registration
 //   legacy    the file records no uploader and its key lies under the key prefix of a registration
 //             the target holds
-// A file uploaded before uploaders were recorded can only have been finalized under the key prefix
-// of the registration of the person who uploaded it, so that prefix names its uploader even after
+// A file records no uploader when it was uploaded before uploaders were recorded, or when its
+// uploader's account was hard-deleted. One uploaded before uploaders were recorded was finalized
+// under the key prefix of its uploader's registration, so that prefix names its uploader even after
 // a team request moved to another registration. `starts_with` and never LIKE, because an underscore
 // is a LIKE wildcard. A file a teammate uploaded to a request on the target's registration is in
 // neither arm.
@@ -1661,13 +1662,14 @@ const documentFilesTheTargetReaches = (
   accountId: string,
   registrations: readonly TargetRegistration[],
 ): SQL => {
+  const uploaderArm = eq(competitionDocumentRequestFiles.uploadedByUserId, accountId);
+  if (registrations.length === 0) return uploaderArm;
+
   const keyPrefixTemplate = prefixUpTo(R2_PREFIX_REGISTRATION_DOCUMENTS, "{registrationId}/");
   const keyPrefixMatches = registrations.map(
     (registration) =>
       sql`starts_with(${competitionDocumentRequestFiles.r2Key}, ${fillRegistrationPrefix(keyPrefixTemplate, registration)})`,
   );
-
-  const uploaderArm = eq(competitionDocumentRequestFiles.uploadedByUserId, accountId);
   const legacyArm = sql`(${isNull(competitionDocumentRequestFiles.uploadedByUserId)} and (${sql.join(keyPrefixMatches, sql` or `)}))`;
 
   return sql`(${uploaderArm} or ${legacyArm})`;
@@ -1700,27 +1702,48 @@ export const selectDocumentRequestIdsDeidentificationWrites = async (
   accountId: string,
   registrations: readonly TargetRegistration[],
 ): Promise<string[]> => {
-  if (registrations.length === 0) return [];
-
   const registrationIds = registrations.map((registration) => registration.registrationId);
   const holdingReachedFile = await tx
     .selectDistinct({ id: competitionDocumentRequestFiles.requestId })
     .from(competitionDocumentRequestFiles)
     .where(documentFilesTheTargetReaches(accountId, registrations));
-  const eachMemberOnTargetRegistrations = await tx
-    .select({ id: competitionDocumentRequests.id })
-    .from(competitionDocumentRequests)
-    .where(
-      and(
-        inArray(competitionDocumentRequests.registrationId, registrationIds),
-        eq(competitionDocumentRequests.scope, "each_member"),
-      ),
-    );
+  const eachMemberOnTargetRegistrations =
+    registrationIds.length === 0
+      ? []
+      : await tx
+          .select({ id: competitionDocumentRequests.id })
+          .from(competitionDocumentRequests)
+          .where(
+            and(
+              inArray(competitionDocumentRequests.registrationId, registrationIds),
+              eq(competitionDocumentRequests.scope, "each_member"),
+            ),
+          );
 
   const ids = new Set(
     [...holdingReachedFile, ...eachMemberOnTargetRegistrations].map((row) => row.id),
   );
   return [...ids].sort();
+};
+
+const readDocumentRequestKeyPrefixParts = async (
+  tx: OperatorActorTransaction,
+  requestIds: readonly string[],
+): Promise<WriteOutcome["documentRequestsWritten"]> => {
+  if (requestIds.length === 0) return [];
+
+  return tx
+    .select({
+      requestId: competitionDocumentRequests.id,
+      registrationId: competitionDocumentRequests.registrationId,
+      competitionId: competitionRegistrations.competitionId,
+    })
+    .from(competitionDocumentRequests)
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
+    )
+    .where(inArray(competitionDocumentRequests.id, [...requestIds]));
 };
 
 // Takes the rows of the given requests for update, ordered by id, so a member's finalize or delete
@@ -1955,6 +1978,17 @@ export const deidentifyAccount = async (
       "deidentify_storage_failed",
       502,
       `Sebagian berkas gagal dihapus (${deleted} berkas sudah terhapus). Jalankan lagi untuk menyelesaikan.`,
+    );
+  }
+
+  // Uploads sent and never confirmed on the requests this run writes, past the sweep's age limit. A younger object may be a teammate's upload still being confirmed, so it stays. A file row the commit removes still names its object here, so only objects no row names go.
+  for (const request of rehearsal.documentRequestsWritten) {
+    await sweepOrphanedRequestObjects(
+      request.competitionId,
+      request.registrationId,
+      request.requestId,
+      { respectAge: true },
+      db,
     );
   }
 

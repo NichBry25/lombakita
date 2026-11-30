@@ -16,7 +16,8 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/registration-documents/registration-document-service");
 
-import { and, asc, desc, eq, inArray, isNotNull, lt, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNotNull, lt, ne, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionDocumentRequestFiles,
@@ -26,6 +27,7 @@ import {
   competitions,
   institutionAuditLogs,
   institutions,
+  teamMemberships,
   teams,
   userProfiles,
   users,
@@ -35,7 +37,7 @@ import {
   type RegistrationDocumentRequestStatus,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
-import { AccessError } from "@/server/auth/access-core";
+import { AccessError, staleSessionAccessError } from "@/server/auth/access-core";
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import {
   enqueueRegistrationDocumentRequested,
@@ -211,7 +213,7 @@ const loadFilesByRequestIds = async (
   return byRequest;
 };
 
-const toRequestView = <File extends { id: string }>(
+const toRequestView = <File>(
   row: RequestRow,
   files: File[],
   now: Date,
@@ -254,39 +256,55 @@ const loadRequestForInstitution = async (
 
 const allOf = (conditions: SQL[]): SQL => sql`(${sql.join(conditions, sql` and `)})`;
 
+const callerRegistration = alias(competitionRegistrations, "caller");
+const callerMembership = alias(teamMemberships, "membership");
+
 // The id of the caller's own live registration on the team that holds the request's registration,
 // or null. Reads the anchor registration (competitionRegistrations) of the enclosing query, whose
 // team and competition it must share. The membership is read in the same statement, so a member
 // removed a moment ago is refused by this very read.
-const callerLiveTeamRegistrationId = (userId: string): SQL<string | null> => sql<string | null>`(
-  select caller.id
-  from competition_registrations caller
-  where caller.student_id = ${userId}
-    and caller.status <> 'cancelled'
-    and caller.team_id = ${competitionRegistrations.teamId}
-    and caller.competition_id = ${competitionRegistrations.competitionId}
-    and exists (
-      select 1
-      from team_memberships membership
-      where membership.team_id = ${competitionRegistrations.teamId}
-        and membership.user_id = ${userId}
-        and membership.status = 'active'
+// Mirrors isActiveTeamMember (team-membership-reads.ts) as a correlated subquery.
+const callerLiveTeamRegistrationId = (db: Database, userId: string): SQL<string | null> => {
+  const activeMembershipOnAnchorTeam = db
+    .select({ id: callerMembership.id })
+    .from(callerMembership)
+    .where(
+      and(
+        eq(callerMembership.teamId, competitionRegistrations.teamId),
+        eq(callerMembership.userId, userId),
+        eq(callerMembership.status, "active"),
+      ),
+    );
+  const liveRegistrationOnAnchorTeam = db
+    .select({ id: callerRegistration.id })
+    .from(callerRegistration)
+    .where(
+      and(
+        eq(callerRegistration.studentId, userId),
+        ne(callerRegistration.status, "cancelled"),
+        eq(callerRegistration.teamId, competitionRegistrations.teamId),
+        eq(callerRegistration.competitionId, competitionRegistrations.competitionId),
+        exists(activeMembershipOnAnchorTeam),
+      ),
     )
-  limit 1
-)`;
+    .limit(1);
+  return sql<string | null>`${liveRegistrationOnAnchorTeam}`;
+};
 
 // Who may act on a request, written once for every candidate read and write. The query must join
 // competitionDocumentRequests to competitionRegistrations on the request's registration (the
 // anchor row). Access holds on either rule:
-//   owner  the caller owns the anchor registration
+//   owner  the caller owns the anchor registration, which must be live for a once-per-team request
 //   team   the request is once-per-team, the anchor is a live team registration, and the caller
 //          holds a live registration and an active membership on that same team
 // The team is always read from the anchor row on the server. With `registrationId` set, the rule
 // that grants access must also be the one that reaches that registration.
-const requestAccessCondition = (userId: string, registrationId?: string): SQL => {
-  const callerTeamRegistrationId = callerLiveTeamRegistrationId(userId);
+const requestAccessCondition = (db: Database, userId: string, registrationId?: string): SQL => {
+  const callerTeamRegistrationId = callerLiveTeamRegistrationId(db, userId);
+  const anchorLiveWhenOncePerTeam = sql`(${ne(competitionDocumentRequests.scope, "once_per_team")} or ${ne(competitionRegistrations.status, "cancelled")})`;
   const ownerRule = allOf([
     eq(competitionRegistrations.studentId, userId),
+    anchorLiveWhenOncePerTeam,
     ...(registrationId ? [eq(competitionRegistrations.id, registrationId)] : []),
   ]);
   const teamRule = allOf([
@@ -301,10 +319,10 @@ const requestAccessCondition = (userId: string, registrationId?: string): SQL =>
 };
 
 // The caller's own registration through which access was granted.
-const callerRegistrationIdColumn = (userId: string): SQL<string> => sql<string>`(
+const callerRegistrationIdColumn = (db: Database, userId: string): SQL<string> => sql<string>`(
   case
     when ${competitionRegistrations.studentId} = ${userId} then ${competitionRegistrations.id}
-    else ${callerLiveTeamRegistrationId(userId)}
+    else ${callerLiveTeamRegistrationId(db, userId)}
   end
 )`;
 
@@ -329,7 +347,7 @@ const loadRequestForCandidate = async (
       competitionId: competitionRegistrations.competitionId,
       registrationStatus: competitionRegistrations.status,
       eventStartAt: competitions.eventStartAt,
-      callerRegistrationId: callerRegistrationIdColumn(userId),
+      callerRegistrationId: callerRegistrationIdColumn(db, userId),
     })
     .from(competitionDocumentRequests)
     .innerJoin(
@@ -337,7 +355,7 @@ const loadRequestForCandidate = async (
       eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
     )
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
-    .where(and(eq(competitionDocumentRequests.id, requestId), requestAccessCondition(userId)))
+    .where(and(eq(competitionDocumentRequests.id, requestId), requestAccessCondition(db, userId)))
     .limit(1);
 
   return found ?? null;
@@ -456,7 +474,7 @@ export const listDocumentRequestsForCandidate = async (
       eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
     )
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
-    .where(requestAccessCondition(userId))
+    .where(requestAccessCondition(db, userId))
     .orderBy(desc(competitionDocumentRequests.createdAt));
 
   const files = await loadFilesByRequestIds(
@@ -481,7 +499,7 @@ export const listDocumentRequestsForRegistration = async (
       eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
     )
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
-    .where(requestAccessCondition(userId, registrationId))
+    .where(requestAccessCondition(db, userId, registrationId))
     .orderBy(desc(competitionDocumentRequests.createdAt));
 
   const files = await loadFilesByRequestIds(
@@ -1227,8 +1245,28 @@ const assertAccountNotDeactivated = async (
     .where(eq(users.id, userId))
     .for("key share");
   if (account?.status === "deactivated") {
-    throw new AccessError("unauthenticated", 401, "Session role is invalid or stale");
+    throw staleSessionAccessError();
   }
+};
+
+// The request's own registration, read again inside the transaction: refused when it was cancelled after the access read.
+const lockAnchorRegistrationOrRefuse = async (
+  tx: TransactionClient,
+  registrationId: string,
+): Promise<{ teamId: string | null }> => {
+  const [registration] = await tx
+    .select({ status: competitionRegistrations.status, teamId: competitionRegistrations.teamId })
+    .from(competitionRegistrations)
+    .where(eq(competitionRegistrations.id, registrationId))
+    .for("share");
+  if (registration?.status === "cancelled") {
+    throw new RegistrationDocumentError(
+      "document_registration_cancelled",
+      409,
+      "Pendaftaran ini sudah dibatalkan.",
+    );
+  }
+  return { teamId: registration?.teamId ?? null };
 };
 
 // The access read ran before the object was inspected. Inside the transaction the caller's own
@@ -1429,69 +1467,62 @@ export const finalizeRequestDocumentUpload = async (
     );
   }
 
-  const row = await db.transaction(async (tx) => {
-    await assertAccountNotDeactivated(tx, userId);
+  const row = await db
+    .transaction(async (tx) => {
+      await assertAccountNotDeactivated(tx, userId);
 
-    const locked = await lockRequestRow(tx, requestId);
-    if (locked === null || !isOpenRequestStatus(locked.status)) {
-      throw new RegistrationDocumentError(
-        "document_request_wrong_status",
-        409,
-        "This request is closed and no longer accepts uploads",
-      );
-    }
+      const locked = await lockRequestRow(tx, requestId);
+      if (locked === null || !isOpenRequestStatus(locked.status)) {
+        throw new RegistrationDocumentError(
+          "document_request_wrong_status",
+          409,
+          "This request is closed and no longer accepts uploads",
+        );
+      }
 
-    const [registration] = await tx
-      .select({
-        status: competitionRegistrations.status,
-        teamId: competitionRegistrations.teamId,
-      })
-      .from(competitionRegistrations)
-      .where(eq(competitionRegistrations.id, locked.registrationId))
-      .for("share");
-    if (registration?.status === "cancelled") {
-      throw new RegistrationDocumentError(
-        "document_registration_cancelled",
-        409,
-        "Pendaftaran ini sudah dibatalkan.",
-      );
-    }
-
-    await assertCallerRegistrationStillActsOnRequest(
-      tx,
-      request.callerRegistrationId,
-      locked,
-      registration?.teamId ?? null,
-    );
-
-    const [file] = await tx
-      .insert(competitionDocumentRequestFiles)
-      .values({
-        requestId,
-        uploadedByUserId: userId,
-        r2Key: input.r2Key,
-        originalFileName: sanitizeFileName(input.originalFileName),
-        fileSizeBytes: head.sizeBytes,
-        contentType: detected,
-      })
-      .returning();
-    if (!file) throw new Error("document file insert returned no row");
-
-    // The first file moves the request from awaiting-an-upload to awaiting-a-verdict. A late
-    // upload still lands: submitted_at is recorded and compared against due_at at read time, so
-    // the reviewer sees it was late rather than the candidate being locked out.
-    await tx
-      .update(competitionDocumentRequests)
-      .set({ status: "submitted", submittedAt: now, updatedAt: now })
-      .where(
-        and(
-          eq(competitionDocumentRequests.id, requestId),
-          eq(competitionDocumentRequests.status, "requested"),
-        ),
+      const anchor = await lockAnchorRegistrationOrRefuse(tx, locked.registrationId);
+      await assertCallerRegistrationStillActsOnRequest(
+        tx,
+        request.callerRegistrationId,
+        locked,
+        anchor.teamId,
       );
 
-    return file;
-  });
+      const [file] = await tx
+        .insert(competitionDocumentRequestFiles)
+        .values({
+          requestId,
+          uploadedByUserId: userId,
+          r2Key: input.r2Key,
+          originalFileName: sanitizeFileName(input.originalFileName),
+          fileSizeBytes: head.sizeBytes,
+          contentType: detected,
+        })
+        .returning();
+      if (!file) throw new Error("document file insert returned no row");
+
+      // The first file moves the request from awaiting-an-upload to awaiting-a-verdict. A late
+      // upload still lands: submitted_at is recorded and compared against due_at at read time, so
+      // the reviewer sees it was late rather than the candidate being locked out.
+      await tx
+        .update(competitionDocumentRequests)
+        .set({ status: "submitted", submittedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(competitionDocumentRequests.id, requestId),
+            eq(competitionDocumentRequests.status, "requested"),
+          ),
+        );
+
+      return file;
+    })
+    // A refusal inside the transaction rolled it back, so the uploaded object goes as it does for the refusals before the transaction.
+    .catch(async (error: unknown) => {
+      if (error instanceof RegistrationDocumentError || error instanceof AccessError) {
+        await discardDeclaredObject(db, request, requestId, input.r2Key);
+      }
+      throw error;
+    });
 
   await sweepOrphanedRequestObjects(
     request.competitionId,
@@ -1514,6 +1545,8 @@ export const finalizeRequestDocumentUpload = async (
  * the subject can remove it afterwards. Purging a document that has outlived its purpose is a
  * platform-side retention concern, not something either party reaches into by hand.
  *
+ * The caller's place is read again inside the transaction, as in finalize.
+ *
  * The row is deleted before the object, so a storage failure leaves an orphan the sweep reclaims
  * rather than a row pointing at bytes that are already gone.
  */
@@ -1533,6 +1566,7 @@ export const deleteRequestDocumentFile = async (
       competitionId: competitionRegistrations.competitionId,
       registrationStatus: competitionRegistrations.status,
       eventStartAt: competitions.eventStartAt,
+      callerRegistrationId: callerRegistrationIdColumn(db, userId),
     })
     .from(competitionDocumentRequestFiles)
     .innerJoin(
@@ -1544,7 +1578,7 @@ export const deleteRequestDocumentFile = async (
       eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
     )
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
-    .where(and(eq(competitionDocumentRequestFiles.id, fileId), requestAccessCondition(userId)))
+    .where(and(eq(competitionDocumentRequestFiles.id, fileId), requestAccessCondition(db, userId)))
     .limit(1);
 
   if (!file) {
@@ -1579,6 +1613,14 @@ export const deleteRequestDocumentFile = async (
         "This document can no longer be removed",
       );
     }
+
+    const anchor = await lockAnchorRegistrationOrRefuse(tx, locked.registrationId);
+    await assertCallerRegistrationStillActsOnRequest(
+      tx,
+      file.callerRegistrationId,
+      locked,
+      anchor.teamId,
+    );
 
     await tx
       .delete(competitionDocumentRequestFiles)
@@ -1877,11 +1919,10 @@ export const notifyParticipantsOfAddedDocuments = async (
 };
 
 /**
- * Moves the open once_per_team requests of a team to the new captain's live registration row, so
- * they stay on a live row and one open request per title stays one per team. A request the host
- * already decided and every each_member request stay where they are. A request whose title the new
- * captain's row already holds open stays where it is, so the one-open-request-per-title index is
- * never hit.
+ * Moves the once_per_team requests of a team to the new captain's live registration row, whatever
+ * their status, so the team's documents and the host's verdicts stay on a live row the members can
+ * read. Each_member requests stay where they are. An open request whose title the new captain's
+ * row already holds open stays where it is, so the one-open-request-per-title index is never hit.
  */
 export const moveTeamDocumentRequestsToCaptain = async (
   tx: TransactionClient,
@@ -1891,7 +1932,11 @@ export const moveTeamDocumentRequestsToCaptain = async (
   const openStatuses: RegistrationDocumentRequestStatus[] = ["requested", "submitted"];
 
   const movable = await tx
-    .select({ id: competitionDocumentRequests.id, title: competitionDocumentRequests.title })
+    .select({
+      id: competitionDocumentRequests.id,
+      title: competitionDocumentRequests.title,
+      status: competitionDocumentRequests.status,
+    })
     .from(competitionDocumentRequests)
     .innerJoin(
       competitionRegistrations,
@@ -1903,7 +1948,6 @@ export const moveTeamDocumentRequestsToCaptain = async (
         ne(competitionRegistrations.status, "cancelled"),
         ne(competitionDocumentRequests.registrationId, newCaptainRegistrationId),
         eq(competitionDocumentRequests.scope, "once_per_team"),
-        inArray(competitionDocumentRequests.status, openStatuses),
       ),
     )
     .orderBy(asc(competitionDocumentRequests.createdAt));
@@ -1921,8 +1965,16 @@ export const moveTeamDocumentRequestsToCaptain = async (
   const takenTitles = new Set(heldByNewCaptain.map((request) => request.title));
 
   const idsToMove: string[] = [];
+  let skipped = 0;
   for (const request of movable) {
-    if (takenTitles.has(request.title)) continue;
+    if (!isOpenRequestStatus(request.status)) {
+      idsToMove.push(request.id);
+      continue;
+    }
+    if (takenTitles.has(request.title)) {
+      skipped += 1;
+      continue;
+    }
     takenTitles.add(request.title);
     idsToMove.push(request.id);
   }
@@ -1933,7 +1985,7 @@ export const moveTeamDocumentRequestsToCaptain = async (
       .set({ registrationId: newCaptainRegistrationId, updatedAt: new Date() })
       .where(inArray(competitionDocumentRequests.id, idsToMove));
   }
-  return { moved: idsToMove.length, skipped: movable.length - idsToMove.length };
+  return { moved: idsToMove.length, skipped };
 };
 
 /**

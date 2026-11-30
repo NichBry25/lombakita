@@ -12,6 +12,7 @@ import {
   assertSessionMatchesExpectedUser,
   assertSessionRole,
   normalizeSessionRole,
+  staleSessionAccessError,
   toAccessDeniedResponse,
   type AuthenticatedSession,
 } from "@/server/auth/access-core";
@@ -258,6 +259,28 @@ describe("normalizeSessionRole — Rollback Step 1.3 fail-clean behaviour", () =
 
   it("rejects unknown tokens", () => {
     expect(() => normalizeSessionRole("not_a_real_role")).toThrowError(AccessError);
+  });
+
+  it("one stale-session refusal for a bad role and a deactivated account", () => {
+    const refusal = staleSessionAccessError();
+    const refusalForBadRole = (() => {
+      try {
+        normalizeSessionRole("student");
+      } catch (error) {
+        return error;
+      }
+      return null;
+    })();
+
+    expect(refusal).toBeInstanceOf(AccessError);
+    expect(refusal.code).toBe("unauthenticated");
+    expect(refusal.status).toBe(401);
+    expect(refusal.message).toBe("Session role is invalid or stale");
+    expect(refusalForBadRole).toBeInstanceOf(AccessError);
+    const badRoleRefusal = refusalForBadRole as AccessError;
+    expect(badRoleRefusal.code).toBe(refusal.code);
+    expect(badRoleRefusal.status).toBe(refusal.status);
+    expect(badRoleRefusal.message).toBe(refusal.message);
   });
 
   it("rejects null / undefined / empty strings", () => {

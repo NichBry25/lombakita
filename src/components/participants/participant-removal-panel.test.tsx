@@ -256,6 +256,28 @@ describe("the removal dialog", () => {
     await waitFor(() => expect(within(dialog).queryByRole("status")).toBeNull());
   });
 
+  it("switching back to Hanya anggota ini clears the minimum refusal", async () => {
+    const REFUSAL =
+      "Tim akan kurang dari jumlah minimum anggota. Konfirmasi untuk menghapus seluruh tim.";
+    answer = () =>
+      new Response(
+        JSON.stringify({ error: { code: "team_removal_needs_whole_team", message: REFUSAL } }),
+        { status: 409 },
+      );
+    renderPanel(TEAM_MEMBER);
+    const dialog = openDialog();
+    typeReason(dialog, "Tidak hadir");
+    pressRemove(dialog);
+    await within(dialog).findByText(REFUSAL);
+
+    fireEvent.click(within(dialog).getByRole("combobox", { name: /Yang dihapus/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Hanya anggota ini" }));
+
+    await waitFor(() => expect(within(dialog).queryByText(REFUSAL)).toBeNull());
+    expect(within(dialog).queryByRole("status")).toBeNull();
+    expect(await within(dialog).findByRole("button", { name: "Hapus peserta" })).toBeTruthy();
+  });
+
   it("does not announce a button change when the host picks Seluruh tim", async () => {
     renderPanel(TEAM_MEMBER);
     const dialog = openDialog();

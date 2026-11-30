@@ -211,7 +211,10 @@ export default function GuidePage() {
             </li>
             <li>
               Daftar dokumen yang Anda perlukan dari peserta dapat diisi pada langkah Peserta.
-              Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus.
+              Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus. Sejak
+              pendaftaran ditutup sampai acara dimulai, Anda tidak dapat meminta dokumen baru,
+              tetapi peserta tetap dapat mengunggah dokumen yang diminta sebelum pendaftaran
+              ditutup.
             </li>
             <li>
               Anda dapat menghapus peserta dengan alasan sampai acara dimulai, dan membatalkan

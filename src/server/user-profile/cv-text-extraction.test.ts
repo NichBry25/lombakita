@@ -165,6 +165,24 @@ describe("extractCvText time limit on a PDF", () => {
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 
+  it("a page that finishes after the deadline and before the timer gives no text", async () => {
+    vi.useFakeTimers();
+    const destroy = vi.fn(async () => {});
+    const getTextContent = async () => {
+      vi.setSystemTime(Date.now() + 30_000);
+      return { items: [{ str: LONG_LINE }] };
+    };
+    const getPage = vi.fn(async () => ({ getTextContent }));
+    const proxy = { numPages: 2, getPage, loadingTask: { destroy } } as unknown as PdfProxy;
+    vi.mocked(getDocumentProxy).mockResolvedValueOnce(proxy);
+
+    const text = await extractCvText(PDF_BYTES);
+
+    expect(text).toBe("");
+    expect(getPage).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
   it("a PDF read within the limit returns its text and leaves no timer", async () => {
     vi.useFakeTimers();
     const { proxy, destroy } = fakePdfProxy(async () => ({ items: [{ str: LONG_LINE }] }));

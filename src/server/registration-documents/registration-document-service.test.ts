@@ -81,16 +81,24 @@ function createDbMock(opts: MockOptions) {
       Promise.resolve(result).then(resolve, reject);
   };
 
-  const selectChain = (result: unknown[]) => {
+  // The next `selects` entry is taken when the chain is awaited, as with the driver, so a subquery
+  // that is built and embedded in another query takes nothing.
+  const selectChain = () => {
+    let taken: Promise<unknown[]> | null = null;
+    const takeResult = (): Promise<unknown[]> => {
+      taken ??= Promise.resolve(selects.shift() ?? []);
+      return taken;
+    };
     const c: Record<string, unknown> = {};
     c.from = () => c;
     c.innerJoin = () => c;
     c.leftJoin = () => c;
     c.where = () => c;
     c.orderBy = () => c;
-    c.limit = () => Promise.resolve(result);
-    c.for = () => Promise.resolve(result);
-    thenable(c, result);
+    c.limit = () => c;
+    c.for = () => c;
+    c.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+      takeResult().then(resolve, reject);
     return c;
   };
   const updateChain = (result: unknown[]) => {
@@ -126,8 +134,8 @@ function createDbMock(opts: MockOptions) {
   };
 
   const db: Record<string, unknown> = {
-    select: () => selectChain(selects.shift() ?? []),
-    selectDistinct: () => selectChain(selects.shift() ?? []),
+    select: () => selectChain(),
+    selectDistinct: () => selectChain(),
     update: () => updateChain(updates.shift() ?? []),
     insert: () => insertChain(insertReturns.shift() ?? []),
     delete: (table: unknown) => deleteChain(table, deleteReturns.shift() ?? []),
@@ -753,12 +761,21 @@ describe("deleteRequestDocumentFile", () => {
       createdAt: NOW,
       registrationStatus: "confirmed",
       eventStartAt: null,
+      callerRegistrationId: "reg_a",
     },
+  ];
+
+  // The three reads inside the delete transaction: the locked request, its anchor registration and
+  // the caller's own registration.
+  const readsInsideTransaction = (status: string) => [
+    [{ status, registrationId: "reg_a", scope: "each_member" }],
+    [{ status: "confirmed", teamId: null }],
+    [{ id: "reg_a", status: "confirmed", teamId: null }],
   ];
 
   it("lets the candidate swap a file while the request is still open", async () => {
     const { db } = createDbMock({
-      selects: [fileRow("requested"), [{ status: "requested" }], [{ id: "file_2" }]],
+      selects: [fileRow("requested"), ...readsInsideTransaction("requested"), [{ id: "file_2" }]],
     });
     await expect(deleteRequestDocumentFile("u_a", "file_1", db, NOW)).resolves.toBeUndefined();
     expect(deleteObject).toHaveBeenCalledWith("registration-documents/comp_1/reg_a/req_1/f");
@@ -779,7 +796,7 @@ describe("deleteRequestDocumentFile", () => {
 
   it("returns the request to awaiting-upload when its last file is removed", async () => {
     const { db, updatedSets } = createDbMock({
-      selects: [fileRow("submitted"), [{ status: "submitted" }], []],
+      selects: [fileRow("submitted"), ...readsInsideTransaction("submitted"), []],
     });
     await deleteRequestDocumentFile("u_a", "file_1", db, NOW);
     expect(updatedSets[0]).toMatchObject({ status: "requested", submittedAt: null });
@@ -787,7 +804,7 @@ describe("deleteRequestDocumentFile", () => {
 
   it("leaves the request awaiting review while other files remain", async () => {
     const { db, updatedSets } = createDbMock({
-      selects: [fileRow("submitted"), [{ status: "submitted" }], [{ id: "file_2" }]],
+      selects: [fileRow("submitted"), ...readsInsideTransaction("submitted"), [{ id: "file_2" }]],
     });
     await deleteRequestDocumentFile("u_a", "file_1", db, NOW);
     expect(updatedSets).toHaveLength(0);

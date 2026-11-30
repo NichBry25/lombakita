@@ -68,6 +68,7 @@ interface ModalContextValue {
   closeModal: () => void;
   runTask: (task: () => ModalTaskResult | Promise<ModalTaskResult>) => Promise<void>;
   setMainActionLabel: (label: string) => void;
+  clearFailureMessage: () => void;
   config: ModalConfig | null;
   // Kept beside the config, not inside it: a new config object would move focus again.
   mainActionLabel: string | null;
@@ -106,6 +107,10 @@ export function ModalProvider({ children }: { children: ReactNode }) {
     setMainActionLabelState(label);
   }, []);
 
+  const clearFailureMessage = useCallback(() => {
+    setFailureMessage(null);
+  }, []);
+
   const runTask = useCallback(
     async (task: () => ModalTaskResult | Promise<ModalTaskResult>) => {
       if (isPendingRef.current) return;
@@ -139,6 +144,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
         closeModal,
         runTask,
         setMainActionLabel,
+        clearFailureMessage,
         config,
         mainActionLabel,
         isPending,
@@ -182,6 +188,17 @@ export function useModalMainActionLabel(): ModalContextValue["setMainActionLabel
     );
   }
   return ctx.setMainActionLabel;
+}
+
+// For a form inside a pop-up whose failure line stops applying once the user changes the choice it was about.
+export function useModalFailureClear(): ModalContextValue["clearFailureMessage"] {
+  const ctx = useContext(ModalContext);
+  if (!ctx) {
+    throw new Error(
+      "useModalFailureClear must be used inside <ModalProvider> (part of <UIPrimitivesProvider>)",
+    );
+  }
+  return ctx.clearFailureMessage;
 }
 
 export function useModalState(): ModalContextValue {

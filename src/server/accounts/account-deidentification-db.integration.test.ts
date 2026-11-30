@@ -89,6 +89,8 @@ const r2 = vi.hoisted(() => ({
   objects: [] as string[],
   listed: [] as string[],
   deleted: [] as string[],
+  /** When each listed object was last written, by key. An object with no entry lists as `null`. */
+  modifiedAt: {} as Record<string, Date>,
   /** Refuse every list whose prefix starts with this, to drive the 502 ordering proof. */
   failFrom: null as string | null,
   /** Awaited at the start of each header read, so a test can act between a finalize's two reads. */
@@ -107,7 +109,7 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
 
     return r2.objects
       .filter((key) => key.startsWith(prefix))
-      .map((key) => ({ key, lastModified: null }));
+      .map((key) => ({ key, lastModified: r2.modifiedAt[key] ?? null }));
   },
   deleteObject: async (key: string) => {
     r2.deleted.push(key);
@@ -239,6 +241,8 @@ const shimFor = (tx: Tx, hooks: Hooks = {}): AccountDb => {
 
       return tx.transaction(fn);
     },
+    // The storage stage's sweep of unconfirmed uploads reads file rows outside any transaction.
+    select: tx.select.bind(tx),
   } as unknown as AccountDb;
 };
 
@@ -1238,6 +1242,7 @@ beforeEach(() => {
   r2.objects = [];
   r2.listed = [];
   r2.deleted = [];
+  r2.modifiedAt = {};
   r2.failFrom = null;
   r2.beforeReadingObjectHead = null;
 
@@ -2717,9 +2722,15 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(r2.objects).toContain(t.teammateSubmissionKey);
         expect(await readSubmissionKey(tx, t.captainRegistration)).toBe(t.teammateSubmissionKey);
 
-        // Neither registration's prefix was listed: a team registration's document-request objects
-        // are reached by key, off the rows the transaction removes.
-        expect(r2.listed.some((prefix) => prefix.includes(t.captainRegistration))).toBe(false);
+        // Neither registration's own prefix was listed: a team registration's document-request
+        // objects are reached by key, off the rows the transaction removes. The only listing under
+        // the captain's registration is the sweep of the request the run writes, one level deeper.
+        expect(r2.listed.some((prefix) => prefix.endsWith(`/${t.captainRegistration}/`))).toBe(
+          false,
+        );
+        expect(r2.listed.some((prefix) => prefix.endsWith(`/${t.teammateRegistration}/`))).toBe(
+          false,
+        );
         expect(r2.listed.some((prefix) => prefix.includes(t.teammateRegistration))).toBe(false);
       });
     });
@@ -3200,6 +3211,62 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
               t.captainRequest,
             ),
           ).toBe(0);
+          expect(r2.deleted).toContain(r2Key);
+        });
+      });
+
+      it("a de-identified account that holds no registration loses the document file it uploaded", async () => {
+        await inRollback(async (tx) => {
+          const f = await buildFixture(tx);
+          await tx
+            .delete(competitionRegistrations)
+            .where(eq(competitionRegistrations.id, f.registration));
+          const request = await plantTeamRequest(tx, f.otherRegistration, {
+            status: "submitted",
+            submittedAt: new Date(),
+            scope: "each_member",
+          });
+          const uploadedKey = `registration-documents/${f.competition}/${f.otherRegistration}/${request}/target.pdf`;
+          await plantLegacyFile(tx, request, uploadedKey, f.target);
+
+          await run(tx, f.operator, f.target, {
+            confirmUsername: f.targetUsername,
+            reason: "permintaan pemilik",
+          });
+
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", request),
+          ).toBe(0);
+          expect(r2.deleted).toContain(uploadedKey);
+          const reopened = await readRequest(tx, request);
+          expect(reopened.status).toBe("requested");
+          expect(reopened.submittedAt).toBeNull();
+        });
+      });
+
+      it("the storage stage deletes an upload no file row names on a request the run writes", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const OLDER_THAN_THE_UPLOAD_LINK_MS = 10 * 60 * 1000;
+          const captainPrefix = `registration-documents/${t.competition}/${t.captainRegistration}/${t.captainRequest}/`;
+          const matePrefix = `registration-documents/${t.competition}/${t.teammateRegistration}/${t.memberRequest}/`;
+          const oldUnconfirmed = `${captainPrefix}old-unconfirmed.pdf`;
+          const youngUnconfirmed = `${captainPrefix}young-unconfirmed.pdf`;
+          const teammatesOldUnconfirmed = `${matePrefix}old-unconfirmed.pdf`;
+          const longAgo = new Date(Date.now() - OLDER_THAN_THE_UPLOAD_LINK_MS);
+          r2.objects.push(oldUnconfirmed, youngUnconfirmed, teammatesOldUnconfirmed);
+          r2.modifiedAt[oldUnconfirmed] = longAgo;
+          r2.modifiedAt[youngUnconfirmed] = new Date();
+          r2.modifiedAt[teammatesOldUnconfirmed] = longAgo;
+
+          await runOnCaptain(tx, t);
+
+          expect(r2.deleted).toContain(oldUnconfirmed);
+          expect(r2.objects).not.toContain(oldUnconfirmed);
+          expect(r2.deleted).not.toContain(youngUnconfirmed);
+          expect(r2.objects).toContain(youngUnconfirmed);
+          expect(r2.deleted).not.toContain(teammatesOldUnconfirmed);
+          expect(r2.objects).toContain(teammatesOldUnconfirmed);
         });
       });
     });

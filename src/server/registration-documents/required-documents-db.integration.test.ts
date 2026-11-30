@@ -37,6 +37,7 @@ import {
 } from "@/server/competitions/competition-required-documents-service";
 import { updateCompetitionDraft } from "@/server/competitions/competition-service";
 import {
+  cancelDocumentRequest,
   createDocumentRequest,
   createDocumentRequestsForRegistrations,
   deleteRequestDocumentFile,
@@ -365,6 +366,70 @@ const rowOf = (team: RegisteredTeam, userId: string): string => {
   return row;
 };
 
+const removeParticipantByHost = (
+  tx: Tx,
+  world: World,
+  registrationId: string,
+  newCaptainUserId: string | null,
+) =>
+  removeParticipant(
+    {
+      actorUserId: world.hostId,
+      institutionId: world.institutionId,
+      competitionId: world.competitionId,
+      registrationId,
+      reason: "Data tidak sesuai",
+      confirmWholeTeam: false,
+      newCaptainUserId,
+      now: new Date(),
+    },
+    asDb(tx),
+  );
+
+// Runs `injected` at the start of the next db.transaction call on `tx`, then runs that transaction
+// as usual. Returns the function that puts the real method back.
+const runBeforeNextTransaction = (tx: Tx, injected: () => Promise<unknown>): (() => void) => {
+  const realTransaction = tx.transaction.bind(tx);
+  const spy = vi
+    .spyOn(tx, "transaction")
+    .mockImplementationOnce(((callback: Parameters<Tx["transaction"]>[0]) =>
+      injected().then(() => realTransaction(callback))) as Tx["transaction"]);
+  return () => spy.mockRestore();
+};
+
+type TeamRequest = { id: string; registrationId: string };
+type CaptainFile = { id: string };
+
+// The refused caller can neither attach a file to the team request nor remove the captain's file.
+const expectRefusedCallerCannotTouchTeamFile = async (
+  tx: Tx,
+  world: World,
+  callerId: string,
+  teamRequest: TeamRequest,
+  captainFile: CaptainFile,
+): Promise<void> => {
+  const finalizeRefusal = await refusalOf(
+    finalizeRequestDocumentUpload(
+      callerId,
+      teamRequest.id,
+      {
+        r2Key: ownKey(world.competitionId, teamRequest.registrationId, teamRequest.id),
+        originalFileName: "dokumen.pdf",
+      },
+      asDb(tx),
+    ),
+  );
+  const deleteRefusal = await refusalOf(
+    deleteRequestDocumentFile(callerId, captainFile.id, asDb(tx)),
+  );
+  const rows = await fileRowsOf(tx, teamRequest.id);
+
+  expect(finalizeRefusal).toEqual({ code: "document_request_not_found", status: 404 });
+  expect(deleteRefusal).toEqual({ code: "document_request_file_not_found", status: 404 });
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.id).toBe(captainFile.id);
+};
+
 const adHocInput = (title: string, dueAt: Date): DocumentRequestInput => ({
   title,
   instructions: null,
@@ -579,6 +644,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       const teamRequest = await requestFor(tx, rowOf(team, team.captainId), SURAT);
       const secondMember = team.memberIds[0]!;
       const secondRow = rowOf(team, secondMember);
+      const captainFile = await uploadDocument(tx, team.captainId, teamRequest.id);
 
       await removeParticipant(
         {
@@ -602,6 +668,13 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       const allList = await listDocumentRequestsForCandidate(secondMember, asDb(tx));
       expect(ownList.map((request) => request.title)).not.toContain(SURAT);
       expect(allList.map((request) => request.title)).not.toContain(SURAT);
+      await expectRefusedCallerCannotTouchTeamFile(
+        tx,
+        world,
+        secondMember,
+        teamRequest,
+        captainFile,
+      );
     });
   });
 
@@ -612,6 +685,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       const team = await seedRegisteredTeam(tx, world, 3);
       const oldRequest = await requestFor(tx, rowOf(team, team.captainId), SURAT);
       const secondMember = team.memberIds[0]!;
+      const captainFile = await uploadDocument(tx, team.captainId, oldRequest.id);
 
       await cancelTeamRegistration(
         team.captainId,
@@ -633,20 +707,14 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       const prepareRefusal = await refusalOf(
         prepareRequestDocumentUpload(secondMember, oldRequest.id, PDF_DECLARATION, asDb(tx)),
       );
-      const finalizeRefusal = await refusalOf(
-        finalizeRequestDocumentUpload(
-          secondMember,
-          oldRequest.id,
-          {
-            r2Key: ownKey(world.competitionId, oldRequest.registrationId, oldRequest.id),
-            originalFileName: "dokumen.pdf",
-          },
-          asDb(tx),
-        ),
-      );
       expect(prepareRefusal).toEqual({ code: "document_request_not_found", status: 404 });
-      expect(finalizeRefusal).toEqual({ code: "document_request_not_found", status: 404 });
-      expect(await fileRowsOf(tx, oldRequest.id)).toHaveLength(0);
+      await expectRefusedCallerCannotTouchTeamFile(
+        tx,
+        world,
+        secondMember,
+        oldRequest,
+        captainFile,
+      );
 
       const ownList = await listDocumentRequestsForRegistration(
         secondMember,
@@ -666,6 +734,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       const team = await seedRegisteredTeam(tx, world, 3);
       const teamRequest = await requestFor(tx, rowOf(team, team.captainId), SURAT);
       const secondMember = team.memberIds[0]!;
+      const captainFile = await uploadDocument(tx, team.captainId, teamRequest.id);
       await tx
         .update(competitionRegistrations)
         .set({ status: "cancelled" })
@@ -676,6 +745,13 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       );
 
       expect(refusal).toEqual({ code: "document_request_not_found", status: 404 });
+      await expectRefusedCallerCannotTouchTeamFile(
+        tx,
+        world,
+        secondMember,
+        teamRequest,
+        captainFile,
+      );
     });
   });
 
@@ -687,6 +763,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       const otherTeam = await seedRegisteredTeam(tx, world, 2);
       const teamRequest = await requestFor(tx, rowOf(team, team.captainId), SURAT);
       const outsider = otherTeam.memberIds[0]!;
+      const captainFile = await uploadDocument(tx, team.captainId, teamRequest.id);
       await tx
         .insert(teamMemberships)
         .values({ teamId: team.teamId, userId: outsider, role: "member", status: "active" });
@@ -696,6 +773,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       );
 
       expect(refusal).toEqual({ code: "document_request_not_found", status: 404 });
+      await expectRefusedCallerCannotTouchTeamFile(tx, world, outsider, teamRequest, captainFile);
     });
   });
 
@@ -706,6 +784,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       const team = await seedRegisteredTeam(tx, world, 3);
       const teamRequest = await requestFor(tx, rowOf(team, team.captainId), SURAT);
       const secondMember = team.memberIds[0]!;
+      const captainFile = await uploadDocument(tx, team.captainId, teamRequest.id);
       await tx
         .update(teamMemberships)
         .set({ status: "removed" })
@@ -718,6 +797,13 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       );
 
       expect(refusal).toEqual({ code: "document_request_not_found", status: 404 });
+      await expectRefusedCallerCannotTouchTeamFile(
+        tx,
+        world,
+        secondMember,
+        teamRequest,
+        captainFile,
+      );
     });
   });
 
@@ -1180,6 +1266,39 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       expect(refusal).toEqual({ code: "document_registration_cancelled", status: 409 });
       expect(await fileRowsOf(tx, kartu.id)).toHaveLength(0);
       expect((await requestFor(tx, registrationId, KARTU)).status).toBe("requested");
+      expect(storage.deleteObject).toHaveBeenCalledWith(r2Key);
+    });
+  });
+
+  it("a finalize refuses a request withdrawn after its first read and discards the upload", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [eachMember(KARTU)]);
+      const { userId, registrationId } = await registerIndividual(tx, world, "solo");
+      const kartu = await requestFor(tx, registrationId, KARTU);
+      const { r2Key } = await prepareRequestDocumentUpload(
+        userId,
+        kartu.id,
+        PDF_DECLARATION,
+        asDb(tx),
+      );
+      storage.readObjectHead.mockImplementationOnce(async () => {
+        await cancelDocumentRequest(world.institutionId, world.hostId, kartu.id, asDb(tx));
+        return PDF_HEAD;
+      });
+
+      const refusal = await refusalOf(
+        finalizeRequestDocumentUpload(
+          userId,
+          kartu.id,
+          { r2Key, originalFileName: "dokumen.pdf" },
+          asDb(tx),
+        ),
+      );
+
+      expect(refusal).toEqual({ code: "document_request_wrong_status", status: 409 });
+      expect(await fileRowsOf(tx, kartu.id)).toHaveLength(0);
+      expect(storage.deleteObject).toHaveBeenCalledWith(r2Key);
     });
   });
 
@@ -1251,7 +1370,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
     });
   });
 
-  it("the captain move helper moves only open once-per-team requests", async () => {
+  it("the captain move helper moves every once-per-team request and no each-member one", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx);
       await putList(tx, world, [eachMember(KARTU), oncePerTeam(SURAT), oncePerTeam("Surat izin")]);
@@ -1270,9 +1389,11 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
 
       const outcome = await moveTeamDocumentRequestsToCaptain(tx, team.teamId, newCaptainRow);
 
-      expect(outcome).toEqual({ moved: 1, skipped: 0 });
+      expect(outcome).toEqual({ moved: 2, skipped: 0 });
       expect((await requestFor(tx, newCaptainRow, SURAT)).registrationId).toBe(newCaptainRow);
-      expect((await requestFor(tx, captainRow, "Surat izin")).status).toBe("accepted");
+      const decided = await requestFor(tx, newCaptainRow, "Surat izin");
+      expect(decided.registrationId).toBe(newCaptainRow);
+      expect(decided.status).toBe("accepted");
       const kartuRows = (await requestsOf(tx, [...team.rowByUserId.values()]))
         .filter((request) => request.title === KARTU)
         .map((request) => request.registrationId);
@@ -1384,6 +1505,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
       expect(refusal).toEqual({ code: "document_registration_cancelled", status: 409 });
       expect(await fileRowsOf(tx, teamRequest.id)).toHaveLength(0);
       expect((await requestFor(tx, captainRow, SURAT)).status).toBe("requested");
+      expect(storage.deleteObject).toHaveBeenCalledWith(r2Key);
     });
   });
 
@@ -1429,6 +1551,152 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
 
       expect(refusal).toEqual({ code: "document_registration_cancelled", status: 409 });
       expect(await fileRowsOf(tx, teamRequest.id)).toHaveLength(0);
+      const [moved] = await tx
+        .select({ registrationId: competitionDocumentRequests.registrationId })
+        .from(competitionDocumentRequests)
+        .where(eq(competitionDocumentRequests.id, teamRequest.id));
+      expect(moved!.registrationId).toBe(rowOf(team, secondMember));
+      expect(storage.deleteObject).toHaveBeenCalledWith(r2Key);
+    });
+  });
+
+  it("a captain of a team that withdrew no longer reads the team's requests", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [eachMember(KARTU), oncePerTeam(SURAT)]);
+      const team = await seedRegisteredTeam(tx, world, 3);
+      const captainRow = rowOf(team, team.captainId);
+      const teamRequest = await requestFor(tx, captainRow, SURAT);
+      const captainKartu = await requestFor(tx, captainRow, KARTU);
+      await uploadDocument(tx, team.captainId, teamRequest.id);
+      await reviewDocumentRequest(
+        world.institutionId,
+        world.hostId,
+        teamRequest.id,
+        { verdict: "accept", note: null },
+        asDb(tx),
+      );
+
+      await cancelTeamRegistration(
+        team.captainId,
+        world.competitionId,
+        team.teamId,
+        "Berubah rencana",
+        asDb(tx),
+      );
+
+      const allList = await listDocumentRequestsForCandidate(team.captainId, asDb(tx));
+      const ownList = await listDocumentRequestsForRegistration(
+        team.captainId,
+        captainRow,
+        asDb(tx),
+      );
+      const prepareRefusal = await refusalOf(
+        prepareRequestDocumentUpload(team.captainId, teamRequest.id, PDF_DECLARATION, asDb(tx)),
+      );
+      for (const list of [allList, ownList]) {
+        const ids = list.map((request) => request.id);
+        expect(ids).not.toContain(teamRequest.id);
+        expect(ids).toContain(captainKartu.id);
+      }
+      expect(prepareRefusal).toEqual({ code: "document_request_not_found", status: 404 });
+    });
+  });
+
+  it("a captain removal moves the team's decided requests to the new captain", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [oncePerTeam(SURAT), oncePerTeam("Surat izin")]);
+      const team = await seedRegisteredTeam(tx, world, 3);
+      const captainRow = rowOf(team, team.captainId);
+      const secondMember = team.memberIds[0]!;
+      const thirdMember = team.memberIds[1]!;
+      const secondRow = rowOf(team, secondMember);
+      const decided = await requestFor(tx, captainRow, "Surat izin");
+      await uploadDocument(tx, team.captainId, decided.id);
+      await reviewDocumentRequest(
+        world.institutionId,
+        world.hostId,
+        decided.id,
+        { verdict: "accept", note: null },
+        asDb(tx),
+      );
+
+      await removeParticipant(
+        {
+          actorUserId: world.hostId,
+          institutionId: world.institutionId,
+          competitionId: world.competitionId,
+          registrationId: captainRow,
+          reason: "Data tidak sesuai",
+          confirmWholeTeam: false,
+          newCaptainUserId: secondMember,
+          now: new Date(),
+        },
+        asDb(tx),
+      );
+
+      const movedRows = await requestsOf(tx, [secondRow]);
+      expect(movedRows.map((request) => request.title).sort()).toEqual(["Surat izin", SURAT]);
+      expect(movedRows.find((request) => request.title === "Surat izin")!.status).toBe("accepted");
+      for (const memberId of [secondMember, thirdMember]) {
+        const seen = await listDocumentRequestsForCandidate(memberId, asDb(tx));
+        const seenDecided = seen.find((request) => request.title === "Surat izin");
+        expect(seenDecided?.status).toBe("accepted");
+      }
+      const removedCaptainSees = await listDocumentRequestsForCandidate(team.captainId, asDb(tx));
+      const removedCaptainTitles = removedCaptainSees.map((request) => request.title);
+      expect(removedCaptainTitles).not.toContain(SURAT);
+      expect(removedCaptainTitles).not.toContain("Surat izin");
+    });
+  });
+
+  it("a delete refuses a member removed after its access read", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [oncePerTeam(SURAT)]);
+      const team = await seedRegisteredTeam(tx, world, 3);
+      const captainRow = rowOf(team, team.captainId);
+      const teamRequest = await requestFor(tx, captainRow, SURAT);
+      const secondMember = team.memberIds[0]!;
+      const captainFile = await uploadDocument(tx, team.captainId, teamRequest.id);
+      storage.deleteObject.mockClear();
+      const restoreTransaction = runBeforeNextTransaction(tx, () =>
+        removeParticipantByHost(tx, world, rowOf(team, secondMember), null),
+      );
+
+      const refusal = await refusalOf(
+        deleteRequestDocumentFile(secondMember, captainFile.id, asDb(tx)),
+      ).finally(restoreTransaction);
+
+      expect(refusal).toEqual({ code: "document_registration_cancelled", status: 409 });
+      expect(await fileRowsOf(tx, teamRequest.id)).toHaveLength(1);
+      expect(storage.deleteObject).not.toHaveBeenCalledWith(captainFile.r2Key);
+      expect((await requestFor(tx, captainRow, SURAT)).status).toBe("submitted");
+    });
+  });
+
+  it("a delete refuses a captain removed after its access read", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [oncePerTeam(SURAT)]);
+      const team = await seedRegisteredTeam(tx, world, 3);
+      const captainRow = rowOf(team, team.captainId);
+      const teamRequest = await requestFor(tx, captainRow, SURAT);
+      const secondMember = team.memberIds[0]!;
+      const captainFile = await uploadDocument(tx, team.captainId, teamRequest.id);
+      storage.deleteObject.mockClear();
+      const restoreTransaction = runBeforeNextTransaction(tx, () =>
+        removeParticipantByHost(tx, world, captainRow, secondMember),
+      );
+
+      const refusal = await refusalOf(
+        deleteRequestDocumentFile(team.captainId, captainFile.id, asDb(tx)),
+      ).finally(restoreTransaction);
+
+      expect(refusal).toEqual({ code: "document_registration_cancelled", status: 409 });
+      expect(await fileRowsOf(tx, teamRequest.id)).toHaveLength(1);
+      expect(storage.deleteObject).not.toHaveBeenCalledWith(captainFile.r2Key);
       const [moved] = await tx
         .select({ registrationId: competitionDocumentRequests.registrationId })
         .from(competitionDocumentRequests)

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui";
 import {
   useModal,
+  useModalFailureClear,
   useModalMainActionLabel,
   useModalTask,
   useToast,
@@ -87,6 +88,7 @@ function RemovalForm({
 }) {
   const runModalTask = useModalTask();
   const setMainActionLabel = useModalMainActionLabel();
+  const clearModalFailure = useModalFailureClear();
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState("member");
   const [switchedByRefusal, setSwitchedByRefusal] = useState(false);
@@ -107,6 +109,7 @@ function RemovalForm({
 
   const chooseScope = (nextScope: string) => {
     setSwitchedByRefusal(false);
+    clearModalFailure();
     setScope(nextScope);
   };
 
