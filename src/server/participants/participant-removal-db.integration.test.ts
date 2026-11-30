@@ -22,6 +22,7 @@ import {
   teamInvitations,
   teamMemberships,
   teams,
+  userProfiles,
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
@@ -56,8 +57,10 @@ import {
   ParticipantRemovalError,
 } from "@/server/participants/participant-removal-core";
 import {
+  PARTICIPANT_REMOVAL_LOG_PAGE_SIZE,
   getParticipantRemovalPanelData,
   isRemovedFromCompetition,
+  listParticipantRemovals,
   removeParticipant,
   undoParticipantRemoval,
 } from "@/server/participants/participant-removal-service";
@@ -1674,6 +1677,77 @@ describe.skipIf(skipWithoutDatabase)("removal and a proof submission are ordered
       proofLanded: false,
       proofCount: 0,
       registrationStatus: "cancelled",
+    });
+  });
+});
+
+// The staff read is not scoped to a competition, so each test empties the log inside its own
+// rolled-back transaction before it seeds.
+const clearRemovalLog = async (tx: Tx): Promise<void> => {
+  await tx.delete(competitionParticipantRemovals);
+};
+
+describe.skipIf(skipWithoutDatabase)("the staff log of removals", () => {
+  it("the staff log reads 100 rows a page, newest first", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      await clearRemovalLog(tx);
+      const rowCount = PARTICIPANT_REMOVAL_LOG_PAGE_SIZE + 1;
+      await tx.insert(competitionParticipantRemovals).values(
+        Array.from({ length: rowCount }, (_, index) => ({
+          removalGroupId: `group_${index}`,
+          competitionId: world.competitionId,
+          removedUserName: `Peserta ${index}`,
+          previousStatus: "confirmed" as const,
+          reason: REASON,
+          scope: "participant" as const,
+          removedAt: new Date(T0.getTime() + index * HOUR_MS),
+        })),
+      );
+
+      const first = await listParticipantRemovals({ page: 1 }, tx as never);
+      const second = await listParticipantRemovals({ page: 2 }, tx as never);
+
+      expect({
+        firstCount: first.removals.length,
+        firstNewest: first.removals[0]?.participantName,
+        firstHasMore: first.hasMore,
+        secondNames: second.removals.map((entry) => entry.participantName),
+        secondHasMore: second.hasMore,
+      }).toEqual({
+        firstCount: PARTICIPANT_REMOVAL_LOG_PAGE_SIZE,
+        firstNewest: "Peserta 100",
+        firstHasMore: true,
+        secondNames: ["Peserta 0"],
+        secondHasMore: false,
+      });
+    });
+  });
+
+  it("the staff log names the new captain of a hand-over", async () => {
+    await inRollback(async (tx) => {
+      const teamWorld = await seedWorld(tx, { mode: "team", minTeamSize: 2, maxTeamSize: 4 });
+      const team = await registerTeam(tx, teamWorld, 3);
+      const captainRow = team.rowIdByUser.get(team.captainId)!;
+      const budiId = team.memberIds[0]!;
+      await tx.insert(userProfiles).values({ userId: budiId, displayName: "Budi Santoso" });
+      const individualWorld = await seedWorld(tx, { mode: "individual" });
+      const person = await registerIndividual(tx, individualWorld, "person");
+      await clearRemovalLog(tx);
+
+      await removeParticipant(
+        removeRequest(teamWorld, captainRow, { newCaptainUserId: budiId }),
+        tx as never,
+      );
+      await removeParticipant(removeRequest(individualWorld, person.registrationId), tx as never);
+
+      const { removals } = await listParticipantRemovals({ page: 1 }, tx as never);
+      const newCaptainNameOf = (competitionId: string) =>
+        removals.find((entry) => entry.competitionId === competitionId)?.newCaptainName;
+      expect({
+        handOver: newCaptainNameOf(teamWorld.competitionId),
+        individual: newCaptainNameOf(individualWorld.competitionId),
+      }).toEqual({ handOver: "Budi Santoso", individual: null });
     });
   });
 });

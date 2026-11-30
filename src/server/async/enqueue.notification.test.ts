@@ -174,6 +174,7 @@ describe("enqueueSubmissionReceived", () => {
       uploaderUserId: "user_3",
       recipientUserId: "user_4",
       version: 2,
+      fileName: "karya.pdf",
     });
 
     expect(getAsyncQueue).toHaveBeenCalledWith(ASYNC_QUEUE_NAMES.notifications);
@@ -186,6 +187,7 @@ describe("enqueueSubmissionReceived", () => {
         uploaderUserId: "user_3",
         recipientUserId: "user_4",
         version: 2,
+        fileName: "karya.pdf",
       }),
       { jobId: "submission.received__sub_1__2__user_4" },
     );

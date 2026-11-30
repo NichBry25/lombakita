@@ -176,13 +176,57 @@ describe("the removal dialog", () => {
     expect(sent).toHaveLength(1);
 
     answer = () => new Response("{}");
-    pressRemove(dialog);
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Hapus seluruh tim" }));
 
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toEqual({
       url: ENDPOINT,
       body: { reason: "Tidak hadir", confirmWholeTeam: true },
     });
+  });
+
+  it("the button says Hapus seluruh tim once the dialog switches to the whole team", async () => {
+    answer = () =>
+      new Response(
+        JSON.stringify({
+          error: { code: "team_removal_needs_whole_team", message: "Hapus seluruh tim?" },
+        }),
+        { status: 409 },
+      );
+    renderPanel(TEAM_MEMBER);
+    const dialog = openDialog();
+    typeReason(dialog, "Tidak hadir");
+
+    pressRemove(dialog);
+
+    await within(dialog).findByText("Hapus seluruh tim?");
+    expect(await within(dialog).findByRole("button", { name: "Hapus seluruh tim" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Hapus peserta" })).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("combobox", { name: /Yang dihapus/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Hanya anggota ini" }));
+
+    expect(await within(dialog).findByRole("button", { name: "Hapus peserta" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Hapus seluruh tim" })).toBeNull();
+  });
+
+  it("the help line does not repeat Tim", () => {
+    renderPanel({ ...TEAM_MEMBER, teamName: "Tim Uji Lokal" });
+    const namedTim = openDialog();
+    expect(
+      within(namedTim).getByText(
+        "Tim Uji Lokal dibatalkan seluruhnya bila Anda memilih Seluruh tim.",
+      ),
+    ).toBeTruthy();
+    cleanup();
+
+    renderPanel({ ...TEAM_MEMBER, teamName: "Alpha" });
+    const namedAlpha = openDialog();
+    expect(
+      within(namedAlpha).getByText(
+        "Tim Alpha dibatalkan seluruhnya bila Anda memilih Seluruh tim.",
+      ),
+    ).toBeTruthy();
   });
 });
 

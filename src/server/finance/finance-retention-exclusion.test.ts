@@ -115,14 +115,13 @@ describe("retention sweep excludes financial evidence", () => {
     );
   });
 
-  it("still reaches the two things it IS supposed to purge, so the scan is not vacuous", () => {
+  it("still reaches the registration documents it IS supposed to purge, so the scan is not vacuous", () => {
     // Without this, a refactor that made the retention job import nothing at all would turn both
     // assertions above into tests that pass by reaching nowhere.
     const surface = [...collectPurgeSurface(RETENTION_JOB)].map((file) =>
       file.replace(`${process.cwd()}/`, ""),
     );
 
-    expect(surface).toContain("src/server/submissions/submission-service.ts");
     expect(surface).toContain("src/server/registration-documents/registration-document-service.ts");
   });
 

@@ -257,4 +257,32 @@ describe("readCvSections layouts", () => {
     expect(bio.length).toBeLessThanOrEqual(300);
     expect(bio.endsWith("kata")).toBe(true);
   });
+
+  it("reads certifications written one per line", () => {
+    const proposal = readCvSections(
+      [
+        "Sertifikasi",
+        "AWS Cloud Practitioner - Amazon, 2023",
+        "Google Data Analytics - Google, 2022",
+      ].join("\n"),
+    );
+
+    expect(proposal.certifications?.map((item) => item.name)).toEqual([
+      "AWS Cloud Practitioner",
+      "Google Data Analytics",
+    ]);
+    expect(proposal.certifications?.map((item) => item.issuer)).toEqual(["Amazon", "Google"]);
+    expect(proposal.certifications?.map((item) => item.issueDate)).toEqual([
+      "2023-01-01",
+      "2022-01-01",
+    ]);
+  });
+
+  it("leaves no stray space where an email was removed", () => {
+    const proposal = readCvSections(
+      ["Ringkasan", "Hubungi rina@example.com. Siap bekerja."].join("\n"),
+    );
+
+    expect(proposal.bio).toBe("Hubungi. Siap bekerja.");
+  });
 });

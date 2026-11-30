@@ -187,7 +187,9 @@ const removeEmailsAndPhones = (text: string): string => {
   const withoutPhones = withoutEmails.replace(PHONE_CANDIDATE_PATTERN, (candidate) =>
     isPhoneNumber(candidate) ? " " : candidate,
   );
-  return withoutPhones.replace(/\s{2,}/g, " ").trim();
+  const collapsed = withoutPhones.replace(/\s{2,}/g, " ").trim();
+  const removedSomething = withoutPhones !== text;
+  return removedSomething ? collapsed.replace(/ ([.,;:!?])/g, "$1") : collapsed;
 };
 
 const containsEmailOrPhone = (text: string): boolean => removeEmailsAndPhones(text) !== text;
@@ -530,6 +532,14 @@ const readEducation = (entryLines: string[]): CvEducationItem | null => {
 
 const CERTIFICATION_SEPARATORS: readonly Separator[] = [" - ", " | ", " oleh ", " by ", ", "];
 
+// A certifications list is usually one certificate per line, so a section with no blank line is
+// read line by line instead of by date ranges.
+const splitIntoCertificationEntries = (sectionLines: string[]): string[][] => {
+  const lines = trimBlankEdges(sectionLines);
+  if (lines.includes("")) return splitOnBlankLines(lines);
+  return lines.map((line) => [line]);
+};
+
 const readCertification = (entryLines: string[]): CvCertificationItem | null => {
   const { lines, point } = takeFirstDate(entryLines);
   const [firstLine] = lines;
@@ -689,7 +699,7 @@ export const readCvSections = (text: string): CvProposal => {
   if (skills.length > 0) proposal.skills = skills;
 
   const certifications = readValidItems(
-    splitIntoEntries(sections.certifications ?? []),
+    splitIntoCertificationEntries(sections.certifications ?? []),
     readCertification,
     parseCertificationInput,
   );

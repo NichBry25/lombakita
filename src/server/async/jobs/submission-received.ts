@@ -8,7 +8,6 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
   competitions,
-  competitionSubmissions,
   teams,
   userProfiles,
   users,
@@ -56,11 +55,12 @@ const wordTeamNoticeBody = (input: {
 // One job per recipient. Dual-channel (DEC-0076): the in-app row is written first and isolated,
 // then the email, which rethrows so BullMQ retries it. The inbox row lands whatever the email does.
 export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): Promise<void> => {
-  const { submissionId, registrationId, competitionId, uploaderUserId, recipientUserId } = job.data;
+  const { submissionId, registrationId, competitionId, uploaderUserId, recipientUserId, fileName } =
+    job.data;
 
   const db = getDb();
 
-  const [[recipient], [competition], [registration], [submission]] = await Promise.all([
+  const [[recipient], [competition], [registration]] = await Promise.all([
     db.select({ email: users.email }).from(users).where(eq(users.id, recipientUserId)).limit(1),
     db
       .select({ title: competitions.title })
@@ -75,21 +75,15 @@ export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): 
       .from(competitionRegistrations)
       .where(eq(competitionRegistrations.id, registrationId))
       .limit(1),
-    db
-      .select({ fileName: competitionSubmissions.fileName })
-      .from(competitionSubmissions)
-      .where(eq(competitionSubmissions.id, submissionId))
-      .limit(1),
   ]);
 
   const missing = [
     !recipient && "recipient_not_found",
     !competition && "competition_not_found",
     !registration && "registration_not_found",
-    !submission && "submission_not_found",
   ].find(Boolean);
 
-  if (!recipient || !competition || !registration || !submission) {
+  if (!recipient || !competition || !registration) {
     logger.warn("notification.failed", {
       event: "submission.received",
       reason: missing,
@@ -100,7 +94,7 @@ export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): 
     return;
   }
 
-  let body = wordIndividualNoticeBody(submission.fileName, competition.title);
+  let body = wordIndividualNoticeBody(fileName, competition.title);
 
   if (registration.registrationType === "team" && registration.teamId) {
     const { teamName, uploaderName } = await loadTeamNoticeNames(
@@ -122,7 +116,7 @@ export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): 
 
     body = wordTeamNoticeBody({
       teamName,
-      fileName: submission.fileName,
+      fileName,
       uploaderName,
       competitionTitle: competition.title,
     });

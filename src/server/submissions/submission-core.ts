@@ -24,7 +24,6 @@ import { SUBMISSIONS_MAX_FILE_SIZE_BYTES } from "@/server/submissions/submission
 // `submission_file_missing` — the record step ran against a key with no object behind it: the
 //   browser's PUT never completed, or the presigned URL expired before it did.
 export type SubmissionErrorCode =
-  | "submission_not_found"
   | "submission_window_closed"
   | "submission_registration_cancelled"
   | "submission_registration_not_found"
@@ -38,7 +37,6 @@ export type SubmissionErrorCode =
 
 // Default HTTP status per code. `SubmissionError` accepts a per-throw status override.
 const STATUS_BY_CODE: Record<SubmissionErrorCode, number> = {
-  submission_not_found: 404,
   submission_window_closed: 422,
   submission_registration_cancelled: 409,
   submission_registration_not_found: 404,

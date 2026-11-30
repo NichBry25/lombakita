@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { teamNamePhrase } from "@/lib/teams/team-name-phrase";
 
 // The host's removal of a participant: error codes, fixed texts and the pure input rules.
 
@@ -197,8 +198,8 @@ export const buildTeamCaptainChangedNotice = (input: {
   recipientIsNewCaptain: boolean;
 }): ParticipantRemovalNotice => ({
   inboxTitle: "Kapten tim berganti",
-  emailSubject: `Kapten tim ${input.teamName} berganti`,
+  emailSubject: `Kapten ${teamNamePhrase(input.teamName)} berganti`,
   body: input.recipientIsNewCaptain
-    ? `Anda sekarang kapten tim ${input.teamName} di ${input.competitionTitle}.`
-    : `Kapten tim ${input.teamName} sekarang ${input.newCaptainName}.`,
+    ? `Anda sekarang kapten ${teamNamePhrase(input.teamName)} di ${input.competitionTitle}.`
+    : `Kapten ${teamNamePhrase(input.teamName)} sekarang ${input.newCaptainName}.`,
 });

@@ -473,13 +473,13 @@ describe.skipIf(skipWithoutDatabase)("a captain passes the role (real database)"
       expect(await inboxOf(tx, world.captainId)).toEqual([
         expect.objectContaining({
           title: "Tawaran diterima",
-          body: `${world.names.B} sekarang kapten tim ${world.teamName}.`,
+          body: `${world.names.B} sekarang kapten ${world.teamName}.`,
         }),
       ]);
       expect(await inboxOf(tx, world.memberCId)).toEqual([
         expect.objectContaining({
           title: "Kapten tim berganti",
-          body: `Kapten tim ${world.teamName} sekarang ${world.names.B}.`,
+          body: `Kapten ${world.teamName} sekarang ${world.names.B}.`,
         }),
       ]);
       expect(await inboxOf(tx, world.memberBId)).toEqual([]);
@@ -773,7 +773,7 @@ describe.skipIf(skipWithoutDatabase)("a captain passes the role (real database)"
       expect(await inboxOf(tx, world.memberBId)).toEqual([
         expect.objectContaining({
           title: "Tawaran kapten",
-          body: `${world.names.A} menawarkan peran kapten tim ${world.teamName} di ${competition!.title}. Buka Kotak masuk untuk menerima atau menolak.`,
+          body: `${world.names.A} menawarkan peran kapten ${world.teamName} di ${competition!.title}. Buka Kotak masuk untuk menerima atau menolak.`,
         }),
       ]);
     });

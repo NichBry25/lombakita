@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Card, DetailList, EmptyState, Skeleton } from "@/components/ui";
+import { Button, Card, DetailList, EmptyState, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 
@@ -16,6 +16,7 @@ export type ParticipantRemovalLogItem = {
   teamName: string | null;
   participantName: string;
   hostName: string | null;
+  newCaptainName: string | null;
   reason: string;
   removedAt: string;
   undoneAt: string | null;
@@ -24,7 +25,9 @@ export type ParticipantRemovalLogItem = {
 type LogState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: ParticipantRemovalLogItem[] };
+  | { status: "ready"; items: ParticipantRemovalLogItem[]; hasMore: boolean; page: number };
+
+type LogPage = { removals: ParticipantRemovalLogItem[]; hasMore: boolean; page: number };
 
 const LOG_URL = "/api/platform-ops/participant-removals";
 const LOAD_FALLBACK = "Gagal memuat log penghapusan peserta.";
@@ -43,6 +46,7 @@ function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
     { label: "Penyelenggara", value: item.hostName ?? DELETED_ACCOUNT_NAME },
     { label: "Dihapus", value: SCOPE_LABELS[item.scope] },
     ...(item.teamName === null ? [] : [{ label: "Tim", value: item.teamName }]),
+    ...(item.newCaptainName === null ? [] : [{ label: "Kapten baru", value: item.newCaptainName }]),
     { label: "Alasan", value: item.reason },
     { label: "Waktu", value: <LocalDate value={item.removedAt} format="longDateTime" /> },
     ...(item.undoneAt === null
@@ -74,43 +78,67 @@ function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
 }
 
 // The staff Penghapusan tab: every host removal of a participant, newest first, with the host, the
-// reason and the undo time. It only reads.
+// reason and the undo time. It loads one page at a time and only reads.
 export function ParticipantRemovalQueue() {
   const { addToast } = useToast();
   const [log, setLog] = useState<LogState>({ status: "loading" });
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
 
-  const fetchLog = useCallback(async (): Promise<ParticipantRemovalLogItem[] | null> => {
-    try {
-      const response = await fetch(LOG_URL);
-      if (!response.ok) {
-        addToast({ type: "error", message: LOAD_FALLBACK });
+  const fetchPage = useCallback(
+    async (page: number): Promise<LogPage | null> => {
+      try {
+        const response = await fetch(`${LOG_URL}?page=${page}`);
+        if (!response.ok) {
+          addToast({ type: "error", message: LOAD_FALLBACK });
+          return null;
+        }
+        return (await response.json()) as LogPage;
+      } catch {
+        addToast({ type: "error", message: LOAD_NETWORK_MESSAGE });
         return null;
       }
-      const payload = (await response.json()) as { removals: ParticipantRemovalLogItem[] };
-      return payload.removals;
-    } catch {
-      addToast({ type: "error", message: LOAD_NETWORK_MESSAGE });
-      return null;
-    }
-  }, [addToast]);
+    },
+    [addToast],
+  );
 
-  const stateOf = (items: ParticipantRemovalLogItem[] | null): LogState =>
-    items === null ? { status: "failed" } : { status: "ready", items };
+  const stateOf = (loaded: LogPage | null): LogState =>
+    loaded === null
+      ? { status: "failed" }
+      : {
+          status: "ready",
+          items: loaded.removals,
+          hasMore: loaded.hasMore,
+          page: loaded.page,
+        };
 
   const reload = useCallback(async () => {
     setLog({ status: "loading" });
-    setLog(stateOf(await fetchLog()));
-  }, [fetchLog]);
+    setLog(stateOf(await fetchPage(1)));
+  }, [fetchPage]);
 
   useEffect(() => {
     let active = true;
-    void fetchLog().then((items) => {
-      if (active) setLog(stateOf(items));
+    void fetchPage(1).then((loaded) => {
+      if (active) setLog(stateOf(loaded));
     });
     return () => {
       active = false;
     };
-  }, [fetchLog]);
+  }, [fetchPage]);
+
+  const loadMore = async () => {
+    if (log.status !== "ready" || isLoadingMore) return;
+    setIsLoadingMore(true);
+    const next = await fetchPage(log.page + 1);
+    setIsLoadingMore(false);
+    if (next === null) return;
+    setLog({
+      status: "ready",
+      items: [...log.items, ...next.removals],
+      hasMore: next.hasMore,
+      page: next.page,
+    });
+  };
 
   if (log.status === "loading") {
     return (
@@ -155,6 +183,16 @@ export function ParticipantRemovalQueue() {
           <RemovalCard key={item.id} item={item} />
         ))}
       </ul>
+      {log.hasMore ? (
+        <Button
+          variant="outline"
+          loading={isLoadingMore}
+          keepFocusWhileLoading
+          onClick={() => void loadMore()}
+        >
+          Muat lebih banyak
+        </Button>
+      ) : null}
     </section>
   );
 }

@@ -106,6 +106,7 @@ const makeReceivedJob = (
       uploaderUserId: "stud_1",
       recipientUserId: "stud_2",
       version: 1,
+      fileName: "karya.pdf",
       ...overrides,
     },
   }) as unknown as SubmissionReceivedJob;
@@ -123,7 +124,6 @@ const makeResultJob = (overrides: Partial<ResultPublishedJob["data"]> = {}): Res
 const USER_ROW = { email: "user@test.com", displayName: "Andi" };
 const COMP_ROW = { title: "Hackathon 2026" };
 const REG_ROW = { registeredAt: new Date("2026-01-01T00:00:00.000Z") };
-const SUB_ROW = { fileName: "karya.pdf" };
 const INDIVIDUAL_ENTRY_REG_ROW = { registrationType: "individual", teamId: null };
 const TEAM_ENTRY_REG_ROW = { registrationType: "team", teamId: "team_1" };
 const TEAM_ROW = { name: "Tim Alpha" };
@@ -212,9 +212,7 @@ describe("processSubmissionReceivedJob", () => {
   afterEach(() => vi.clearAllMocks());
 
   it("writes the individual inbox row and sends the email on the happy path", async () => {
-    mockGetDb.mockReturnValue(
-      makeSelectMock([[USER_ROW], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW], [SUB_ROW]]),
-    );
+    mockGetDb.mockReturnValue(makeSelectMock([[USER_ROW], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW]]));
     mockSendSubmissionReceivedEmail.mockResolvedValue(undefined);
     const individualBody = 'Karyamu diterima: karya.pdf untuk kompetisi "Hackathon 2026".';
 
@@ -237,14 +235,7 @@ describe("processSubmissionReceivedJob", () => {
 
   it("names the team, the file and the uploader in the team inbox row, then sends the email", async () => {
     mockGetDb.mockReturnValue(
-      makeSelectMock([
-        [USER_ROW],
-        [COMP_ROW],
-        [TEAM_ENTRY_REG_ROW],
-        [SUB_ROW],
-        [TEAM_ROW],
-        [UPLOADER_ROW],
-      ]),
+      makeSelectMock([[USER_ROW], [COMP_ROW], [TEAM_ENTRY_REG_ROW], [TEAM_ROW], [UPLOADER_ROW]]),
     );
     mockSendSubmissionReceivedEmail.mockResolvedValue(undefined);
     const teamBody =
@@ -268,9 +259,7 @@ describe("processSubmissionReceivedJob", () => {
   });
 
   it("rethrows an email failure after the inbox row was written", async () => {
-    mockGetDb.mockReturnValue(
-      makeSelectMock([[USER_ROW], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW], [SUB_ROW]]),
-    );
+    mockGetDb.mockReturnValue(makeSelectMock([[USER_ROW], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW]]));
     mockSendSubmissionReceivedEmail.mockRejectedValue(new Error("resend_down"));
 
     await expect(processSubmissionReceivedJob(makeReceivedJob())).rejects.toThrow("resend_down");
@@ -279,13 +268,27 @@ describe("processSubmissionReceivedJob", () => {
   });
 
   it("exits cleanly (no throw) when the recipient row does not exist", async () => {
-    mockGetDb.mockReturnValue(
-      makeSelectMock([[], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW], [SUB_ROW]]),
-    );
+    mockGetDb.mockReturnValue(makeSelectMock([[], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW]]));
 
     await expect(processSubmissionReceivedJob(makeReceivedJob())).resolves.toBeUndefined();
     expect(mockWriteInboxNotificationSafely).not.toHaveBeenCalled();
     expect(mockSendSubmissionReceivedEmail).not.toHaveBeenCalled();
+  });
+
+  it("a late notice names the file of its own upload", async () => {
+    const db = makeSelectMock([[USER_ROW], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW]]);
+    mockGetDb.mockReturnValue(db);
+    mockSendSubmissionReceivedEmail.mockResolvedValue(undefined);
+
+    await processSubmissionReceivedJob(makeReceivedJob({ fileName: "karya-versi-1.pdf" }));
+
+    expect(mockWriteInboxNotificationSafely.mock.calls[0]![1]).toEqual(
+      expect.objectContaining({
+        body: 'Karyamu diterima: karya-versi-1.pdf untuk kompetisi "Hackathon 2026".',
+      }),
+    );
+    // The recipient, the competition and the registration are the only rows it reads.
+    expect(db.select).toHaveBeenCalledTimes(3);
   });
 });
 

@@ -4,7 +4,7 @@
 // real ones. fetch is the only stub: the route answers in the shape its service returns.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import {
   ParticipantRemovalQueue,
@@ -25,6 +25,7 @@ const REMOVAL: ParticipantRemovalLogItem = {
   teamName: null,
   participantName: "Rina Wulandari",
   hostName: "Budi Santoso",
+  newCaptainName: null,
   reason: "Karya bukan buatan sendiri",
   removedAt: "2027-01-04T03:00:00.000Z",
   undoneAt: null,
@@ -44,7 +45,7 @@ const UNDONE: ParticipantRemovalLogItem = {
 let answer: () => Response = () => new Response(JSON.stringify({ removals: [] }));
 
 const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
-  expect(String(input)).toBe(LOG_URL);
+  expect(String(input).startsWith(`${LOG_URL}?page=`)).toBe(true);
   return answer();
 });
 
@@ -98,5 +99,49 @@ describe("the staff Penghapusan tab", () => {
     expect(await screen.findByText("Log belum dapat dimuat")).toBeTruthy();
     await waitFor(() => expect(screen.getByText(LOAD_FALLBACK)).toBeTruthy());
     expect(screen.getByRole("button", { name: "Muat ulang" })).toBeTruthy();
+  });
+
+  it("loads the next page on Muat lebih banyak", async () => {
+    const answers = [
+      new Response(JSON.stringify({ removals: [REMOVAL], hasMore: true, page: 1 })),
+      new Response(JSON.stringify({ removals: [UNDONE], hasMore: false, page: 2 })),
+    ];
+    answer = () => answers.shift() as Response;
+    renderQueue();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Muat lebih banyak" }));
+
+    expect(await screen.findByRole("heading", { name: "Andi Pratama" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Rina Wulandari" })).toBeTruthy();
+    expect(String(mockFetch.mock.calls[1]![0]).endsWith("?page=2")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Muat lebih banyak" })).toBeNull();
+  });
+
+  it("keeps the list when the next page fails", async () => {
+    const answers = [
+      new Response(JSON.stringify({ removals: [REMOVAL], hasMore: true, page: 1 })),
+      new Response("{}", { status: 500 }),
+    ];
+    answer = () => answers.shift() as Response;
+    renderQueue();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Muat lebih banyak" }));
+
+    expect(await screen.findByText(LOAD_FALLBACK)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Rina Wulandari" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Muat lebih banyak" })).toBeTruthy();
+  });
+
+  it("shows the new captain", async () => {
+    const handOver: ParticipantRemovalLogItem = {
+      ...UNDONE,
+      newCaptainName: "Citra Dewi",
+    };
+    answer = () => new Response(JSON.stringify({ removals: [handOver, REMOVAL], hasMore: false }));
+    renderQueue();
+
+    expect(await screen.findByText("Kapten baru")).toBeTruthy();
+    expect(screen.getByText("Citra Dewi")).toBeTruthy();
+    expect(screen.getAllByText("Kapten baru")).toHaveLength(1);
   });
 });

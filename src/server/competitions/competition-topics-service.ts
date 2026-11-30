@@ -3,8 +3,10 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/competitions/competition-topics-service");
 
 import { asc, eq, sql } from "drizzle-orm";
+import { logger } from "@/lib/logger";
 import { getDb, type Database } from "@/server/db/client";
 import { competitionTopics, type CompetitionTopic } from "@/server/db/schema";
+import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
 import {
   assertCompetitionAccess,
   assertCompetitionNotFrozenForOrganizer,
@@ -114,6 +116,18 @@ export const setCompetitionTopicsForEditor = async (
     await tx.delete(competitionTopics).where(eq(competitionTopics.competitionId, competition.id));
     await insertCompetitionTopics(tx, competition.id, topics);
   });
+
+  if (competition.status === "published") {
+    enqueueCompetitionSearchSync({ competitionId: competition.id, action: "upsert" }).catch(
+      (error) => {
+        logger.error("competition.search-sync.enqueue-failed", {
+          competitionId: competition.id,
+          action: "upsert",
+          error: error instanceof Error ? error.message : String(error),
+        });
+      },
+    );
+  }
 
   return selectTopicsByCompetition(competition.id, db);
 };

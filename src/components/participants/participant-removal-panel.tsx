@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -12,8 +12,16 @@ import {
   FormTextareaWithLimit,
   SelectField,
 } from "@/components/ui";
-import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import {
+  useModal,
+  useModalMainActionLabel,
+  useModalTask,
+  useToast,
+  type ModalOutcome,
+} from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { teamNamePhrase } from "@/lib/teams/team-name-phrase";
+import { capitalizeFirst } from "@/lib/text/capitalize";
 
 export type ParticipantRemovalPanelState =
   | {
@@ -57,6 +65,9 @@ const NETWORK_MESSAGE = "Tindakan gagal karena gangguan koneksi.";
 const REMOVE_FALLBACK = "Peserta gagal dihapus. Muat ulang halaman lalu coba lagi.";
 const UNDO_FALLBACK = "Penghapusan gagal dibatalkan. Muat ulang halaman lalu coba lagi.";
 
+const REMOVE_ONE_LABEL = "Hapus peserta";
+const REMOVE_WHOLE_TEAM_LABEL = "Hapus seluruh tim";
+
 const SCOPE_OPTIONS = [
   { value: "member", label: "Hanya anggota ini" },
   { value: "team", label: "Seluruh tim" },
@@ -77,6 +88,7 @@ function RemovalForm({
   onSubmit: (body: RemovalBody) => Promise<RemovalAnswer>;
 }) {
   const runModalTask = useModalTask();
+  const setMainActionLabel = useModalMainActionLabel();
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState("member");
   const [newCaptainUserId, setNewCaptainUserId] = useState("");
@@ -89,6 +101,10 @@ function RemovalForm({
   const captainIsMissing = asksForNewCaptain && newCaptainUserId === "";
   const showsReasonError = hasTriedToSubmit && reasonIsInvalid;
   const showsCaptainError = hasTriedToSubmit && captainIsMissing;
+
+  useEffect(() => {
+    setMainActionLabel(removesWholeTeam ? REMOVE_WHOLE_TEAM_LABEL : REMOVE_ONE_LABEL);
+  }, [removesWholeTeam, setMainActionLabel]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -127,8 +143,8 @@ function RemovalForm({
             onChange={setScope}
           />
           <FormHelp>
-            {state.teamName === null ? "Tim ini" : `Tim ${state.teamName}`} dibatalkan seluruhnya
-            bila Anda memilih Seluruh tim.
+            {state.teamName === null ? "Tim ini" : capitalizeFirst(teamNamePhrase(state.teamName))}{" "}
+            dibatalkan seluruhnya bila Anda memilih Seluruh tim.
           </FormHelp>
         </FormField>
       ) : null}
@@ -237,7 +253,7 @@ function useParticipantRemovalDialogs({
       wide: true,
       formId: REMOVE_FORM_ID,
       body: <RemovalForm state={removable} onSubmit={sendRemoval} />,
-      actions: [{ label: "Batal" }, { label: "Hapus peserta", variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: REMOVE_ONE_LABEL, variant: "primary" }],
     });
   };
 

@@ -5,16 +5,14 @@ assertServerOnly("server/participants/participant-removal-service");
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { logger } from "@/lib/logger";
 import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import { foldPaymentEvents } from "@/lib/finance/payment-state";
 import { getDb, type Database } from "@/server/db/client";
+import { pgErrorCode } from "@/server/db/pg-error-code";
 import {
   competitionParticipantRemovals,
   competitionRegistrations,
   competitions,
-  financeManualPaymentProofAttempts,
-  financeManualPaymentProofs,
   financePaymentEvents,
   financePayments,
   institutionAuditLogs,
@@ -32,12 +30,14 @@ import {
   enqueueParticipantRemoved,
   enqueueTeamCaptainChanged,
 } from "@/server/async/enqueue";
+import { enqueueQuietly } from "@/server/async/enqueue-quietly";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { isCompetitionHost } from "@/server/competitions/competition-access";
 import {
   hasSubmittedPaymentProof,
   hasTransferAwaitingReviewOnPlace,
   hasUnverifiedChargeablePayment,
+  loadProofSenderUserIds,
   lockPaymentGroupAnchorRow,
   lockRegistrationRow,
   resolvePaymentGroupRegistrationIds,
@@ -82,15 +82,6 @@ export type UndoParticipantRemovalInput = {
 };
 
 const REMOVABLE_STATUSES: CompetitionRegistrationStatus[] = ["confirmed", "pending_payment"];
-
-const pgErrorCode = (error: unknown): string | undefined => {
-  if (typeof error !== "object" || error === null) return undefined;
-  const direct = (error as { code?: unknown }).code;
-  if (typeof direct === "string") return direct;
-  const cause = (error as { cause?: { code?: unknown } }).cause;
-  if (cause && typeof cause === "object" && typeof cause.code === "string") return cause.code;
-  return undefined;
-};
 
 /** Whether a host removed this person from the competition and the removal has not been undone. */
 export const isRemovedFromCompetition = async (
@@ -636,28 +627,8 @@ const loadPayersToTellAboutTheirTransfer = async (
     );
 
   const paymentIds = payments.map((payment) => payment.id);
-  const senders = await loadProofSenderUserIds(tx, paymentIds);
+  const senders = await loadProofSenderUserIds(paymentIds, tx);
   return new Set([...payments.map((payment) => payment.payerUserId), ...senders]);
-};
-
-// Any member of the team may send the proof, so the person whose money it was is the sender of a
-// proof or of an earlier attempt, not only the payer the payment names.
-const loadProofSenderUserIds = async (
-  tx: TransactionClient,
-  paymentIds: string[],
-): Promise<string[]> => {
-  if (paymentIds.length === 0) return [];
-
-  const proofSenders = await tx
-    .select({ userId: financeManualPaymentProofs.submittedByUserId })
-    .from(financeManualPaymentProofs)
-    .where(inArray(financeManualPaymentProofs.paymentId, paymentIds));
-  const attemptSenders = await tx
-    .select({ userId: financeManualPaymentProofAttempts.submittedByUserId })
-    .from(financeManualPaymentProofAttempts)
-    .where(inArray(financeManualPaymentProofAttempts.paymentId, paymentIds));
-
-  return [...proofSenders, ...attemptSenders].map((sender) => sender.userId);
 };
 
 type RemovalOutcome = {
@@ -757,16 +728,6 @@ const removeInsideTransaction = async (
   };
 };
 
-const enqueueQuietly = async (event: string, send: () => Promise<unknown>): Promise<void> => {
-  try {
-    await send();
-  } catch (error) {
-    logger.warn(`${event}.enqueue_failed`, {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-};
-
 const announceRemoval = async (outcome: RemovalOutcome): Promise<void> => {
   for (const removal of outcome.removals) {
     await enqueueQuietly("participant.removed", () =>
@@ -784,7 +745,7 @@ const announceRemoval = async (outcome: RemovalOutcome): Promise<void> => {
   for (const recipientUserId of recipientUserIds) {
     await enqueueQuietly("team.captain_changed", () =>
       enqueueTeamCaptainChanged({
-        removalGroupId: outcome.removalGroupId,
+        changeId: outcome.removalGroupId,
         teamId,
         recipientUserId,
         newCaptainUserId,
@@ -825,19 +786,28 @@ export type ParticipantRemovalLogEntry = {
   teamName: string | null;
   participantName: string;
   hostName: string | null;
+  newCaptainName: string | null;
   reason: string;
   removedAt: Date;
   undoneAt: Date | null;
 };
 
-/** The staff read of the log: every removal row, newest first. The caller gates the role. */
+export const PARTICIPANT_REMOVAL_LOG_PAGE_SIZE = 100;
+
+/**
+ * The staff read of the log, newest first, one page at a time. The caller gates the role. A page
+ * reads one row past its size so that hasMore needs no second count.
+ */
 export const listParticipantRemovals = async (
+  input: { page: number },
   db: Database = getDb(),
-): Promise<ParticipantRemovalLogEntry[]> => {
+): Promise<{ removals: ParticipantRemovalLogEntry[]; hasMore: boolean }> => {
   const host = alias(users, "removal_host");
   const hostProfile = alias(userProfiles, "removal_host_profile");
+  const newCaptain = alias(users, "removal_new_captain");
+  const newCaptainProfile = alias(userProfiles, "removal_new_captain_profile");
 
-  return db
+  const rows = await db
     .select({
       id: competitionParticipantRemovals.id,
       competitionId: competitions.id,
@@ -848,6 +818,9 @@ export const listParticipantRemovals = async (
       teamName: teams.name,
       participantName: competitionParticipantRemovals.removedUserName,
       hostName: sql<string | null>`coalesce(${hostProfile.displayName}, ${host.username})`,
+      newCaptainName: sql<
+        string | null
+      >`coalesce(${newCaptainProfile.displayName}, ${newCaptain.username})`,
       reason: competitionParticipantRemovals.reason,
       removedAt: competitionParticipantRemovals.removedAt,
       undoneAt: competitionParticipantRemovals.undoneAt,
@@ -858,7 +831,19 @@ export const listParticipantRemovals = async (
     .leftJoin(teams, eq(teams.id, competitionParticipantRemovals.teamId))
     .leftJoin(host, eq(host.id, competitionParticipantRemovals.removedByUserId))
     .leftJoin(hostProfile, eq(hostProfile.userId, host.id))
-    .orderBy(desc(competitionParticipantRemovals.removedAt));
+    .leftJoin(newCaptain, eq(newCaptain.id, competitionParticipantRemovals.newCaptainUserId))
+    .leftJoin(newCaptainProfile, eq(newCaptainProfile.userId, newCaptain.id))
+    .orderBy(
+      desc(competitionParticipantRemovals.removedAt),
+      desc(competitionParticipantRemovals.id),
+    )
+    .limit(PARTICIPANT_REMOVAL_LOG_PAGE_SIZE + 1)
+    .offset((input.page - 1) * PARTICIPANT_REMOVAL_LOG_PAGE_SIZE);
+
+  return {
+    removals: rows.slice(0, PARTICIPANT_REMOVAL_LOG_PAGE_SIZE),
+    hasMore: rows.length > PARTICIPANT_REMOVAL_LOG_PAGE_SIZE,
+  };
 };
 
 type RemovalLogRow = typeof competitionParticipantRemovals.$inferSelect;

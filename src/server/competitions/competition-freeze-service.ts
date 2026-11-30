@@ -273,7 +273,7 @@ const notFrozenError = (): CompetitionFreezeError =>
 
 /**
  * Staff lift a freeze. The competition returns at once, unless its registration close fell inside
- * the freeze while the event start and the participant confirmation moment are still ahead: then
+ * the freeze while the event start is still ahead: then
  * it waits off the list, closed to new registrations, until the organizer moves the close and
  * presses Tampilkan lagi. Each running manual payment deadline moves later by the length of the
  * freeze. Refused while the workspace is suspended, because a lift would reopen transfers to the

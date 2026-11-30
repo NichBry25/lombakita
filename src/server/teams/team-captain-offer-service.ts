@@ -3,9 +3,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/teams/team-captain-offer-service");
 
 import { and, eq, inArray, lte, notInArray, sql } from "drizzle-orm";
-import { logger } from "@/lib/logger";
 import { isRegistrationEndPast } from "@/lib/competitions/competition-timeline";
 import { getDb, type Database } from "@/server/db/client";
+import { pgErrorCode } from "@/server/db/pg-error-code";
 import {
   competitionRegistrations,
   competitions,
@@ -23,6 +23,7 @@ import {
   enqueueTeamCaptainOfferReceived,
 } from "@/server/async/enqueue";
 import type { TeamCaptainOfferAnswer } from "@/server/async/contracts";
+import { enqueueQuietly } from "@/server/async/enqueue-quietly";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import {
@@ -41,15 +42,6 @@ import {
 import { lockTeamRow, type LockedTeam } from "@/server/teams/team-row-lock";
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
-
-const pgErrorCode = (error: unknown): string | undefined => {
-  if (typeof error !== "object" || error === null) return undefined;
-  const direct = (error as { code?: unknown }).code;
-  if (typeof direct === "string") return direct;
-  const cause = (error as { cause?: { code?: unknown } }).cause;
-  if (cause && typeof cause === "object" && typeof cause.code === "string") return cause.code;
-  return undefined;
-};
 
 const OPEN_OFFER_UNIQUE_INDEX = "team_captain_offers_team_open_unique_idx";
 
@@ -296,16 +288,6 @@ export const readTeamCaptainHandOverState = async (
   };
 };
 
-const enqueueQuietly = async (event: string, send: () => Promise<unknown>): Promise<void> => {
-  try {
-    await send();
-  } catch (error) {
-    logger.warn(`${event}.enqueue_failed`, {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-};
-
 const announceAnswer = async (offerId: string, answer: TeamCaptainOfferAnswer): Promise<void> => {
   await enqueueQuietly("team.captain_offer_answered", () =>
     enqueueTeamCaptainOfferAnswered({ offerId, answer }),
@@ -482,6 +464,7 @@ export const withdrawCaptainOffer = async (
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<{ ok: true; status: "withdrawn" } | CaptainOfferRefusal> => {
+  // Open while the competition is frozen: a withdrawal leaves the captain as it is, and the freeze holds back only changes to who leads the team.
   const identity = await findOfferTeamIdentity(db, offerId, callerUserId, "from");
   if (identity.teamId !== teamId) throw toCaptainOfferError("captain_offer_not_found");
 
@@ -511,6 +494,7 @@ export const declineCaptainOffer = async (
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<{ ok: true; status: "declined" } | CaptainOfferRefusal> => {
+  // Open while the competition is frozen: a decline leaves the captain as it is, and the freeze holds back only changes to who leads the team.
   const identity = await findOfferTeamIdentity(db, offerId, userId, "to");
 
   const result = await db.transaction(async (tx) => {
@@ -664,7 +648,7 @@ export const acceptCaptainOffer = async (
   for (const recipientUserId of result.announceTo) {
     await enqueueQuietly("team.captain_changed", () =>
       enqueueTeamCaptainChanged({
-        removalGroupId: offerId,
+        changeId: offerId,
         teamId: result.teamId,
         recipientUserId,
         newCaptainUserId: userId,

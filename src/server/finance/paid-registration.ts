@@ -211,7 +211,12 @@ export const loadCompetitionPaymentGroupUserIds = async (
   return userIds;
 };
 
-const loadProofSenderUserIds = async (paymentIds: string[], db: Database): Promise<string[]> => {
+// Any member of the team may send the proof, so the person whose money it was is the sender of a
+// proof or of an earlier attempt, not only the payer the payment names.
+export const loadProofSenderUserIds = async (
+  paymentIds: string[],
+  db: Database | TransactionClient,
+): Promise<string[]> => {
   if (paymentIds.length === 0) return [];
 
   const proofSenders = await db
@@ -226,8 +231,8 @@ const loadProofSenderUserIds = async (paymentIds: string[], db: Database): Promi
   return [...proofSenders, ...attemptSenders].map((sender) => sender.userId);
 };
 
-// A teammate who joined while a paid team registered has no registration row of their own, so the
-// memberships are read as well as the rows. A competition cancelled or a team disbanded leaves the
+// A team that went back to forming keeps its cancelled rows, and a member who joined it since holds a
+// membership and no row, so the memberships are read as well as the rows. A competition cancelled or a team disbanded leaves the
 // memberships removed and the rows cancelled, so neither status is filtered here: the notice's own
 // recipient list is what bounds who is told.
 const loadTeamMemberUserIds = async (teamIds: string[], db: Database): Promise<string[]> => {

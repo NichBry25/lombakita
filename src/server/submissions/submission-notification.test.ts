@@ -142,6 +142,7 @@ describe("createOrReplaceSubmission — submission.received enqueue", () => {
       uploaderUserId: "stud_1",
       recipientUserId: "stud_1",
       version: 2,
+      fileName: "file.pdf",
     });
   });
 

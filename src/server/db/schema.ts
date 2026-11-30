@@ -1652,6 +1652,7 @@ export const teamCaptainOffers = pgTable(
       .on(table.teamId)
       .where(sql`${table.status} = 'open'`),
     index("team_captain_offers_to_user_id_idx").on(table.toUserId),
+    index("team_captain_offers_from_user_id_idx").on(table.fromUserId),
   ],
 );
 
@@ -1771,6 +1772,8 @@ export const competitionParticipantRemovals = pgTable(
       table.competitionId,
       table.removedUserId,
     ),
+    index("competition_participant_removals_removal_group_idx").on(table.removalGroupId),
+    index("competition_participant_removals_registration_idx").on(table.registrationId),
   ],
 );
 

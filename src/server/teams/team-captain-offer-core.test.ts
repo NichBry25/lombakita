@@ -136,14 +136,24 @@ describe("the notices", () => {
   it("tells the member about the offer and where to answer it", () => {
     expect(buildCaptainOfferReceivedNotice(input)).toEqual({
       inboxTitle: "Tawaran kapten",
-      emailSubject: "Tawaran menjadi kapten tim Tim Elang",
-      body: "Andi menawarkan peran kapten tim Tim Elang di Lomba Robot. Buka Kotak masuk untuk menerima atau menolak.",
+      emailSubject: "Tawaran menjadi kapten Tim Elang",
+      body: "Andi menawarkan peran kapten Tim Elang di Lomba Robot. Buka Kotak masuk untuk menerima atau menolak.",
     });
+  });
+
+  it("a team named Tim Uji Lokal reads once", () => {
+    expect(
+      buildCaptainOfferInboxBody({
+        captainName: "Citra Dewi",
+        teamName: "Tim Uji Lokal",
+        competitionTitle: "Uji Tim Berbayar Lokal",
+      }),
+    ).toBe("Citra Dewi menawarkan peran kapten Tim Uji Lokal di Uji Tim Berbayar Lokal.");
   });
 
   it("words the inbox item without the pointer to the inbox", () => {
     expect(buildCaptainOfferInboxBody(input)).toBe(
-      "Andi menawarkan peran kapten tim Tim Elang di Lomba Robot.",
+      "Andi menawarkan peran kapten Tim Elang di Lomba Robot.",
     );
   });
 
@@ -151,17 +161,17 @@ describe("the notices", () => {
     const base = { memberName: "Sari", teamName: "Tim Elang" };
     expect(buildCaptainOfferAnsweredNotice({ ...base, answer: "accepted" })).toEqual({
       inboxTitle: "Tawaran diterima",
-      emailSubject: "Sari menerima peran kapten tim Tim Elang",
-      body: "Sari sekarang kapten tim Tim Elang.",
+      emailSubject: "Sari menerima peran kapten Tim Elang",
+      body: "Sari sekarang kapten Tim Elang.",
     });
     expect(buildCaptainOfferAnsweredNotice({ ...base, answer: "declined" })).toEqual({
       inboxTitle: "Tawaran ditolak",
-      emailSubject: "Sari menolak peran kapten tim Tim Elang",
-      body: "Sari menolak tawaran menjadi kapten tim Tim Elang. Anda tetap kapten.",
+      emailSubject: "Sari menolak peran kapten Tim Elang",
+      body: "Sari menolak tawaran menjadi kapten Tim Elang. Anda tetap kapten.",
     });
     expect(buildCaptainOfferAnsweredNotice({ ...base, answer: "lapsed" })).toEqual({
       inboxTitle: "Tawaran kapten tidak berlaku",
-      emailSubject: "Tawaran kapten tim Tim Elang tidak berlaku",
+      emailSubject: "Tawaran kapten Tim Elang tidak berlaku",
       body: "Tawaran kapten untuk Sari tidak berlaku lagi karena Sari tidak lagi menjadi anggota aktif tim. Anda tetap kapten.",
     });
   });

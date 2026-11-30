@@ -92,6 +92,7 @@ export type SubmissionReceivedPayload = {
   uploaderUserId: string;
   recipientUserId: string;
   version: number;
+  fileName: string;
 };
 
 // Competition lifecycle fan-out events. The worker re-derives all
@@ -342,7 +343,7 @@ export type ParticipantRemovalUndonePayload = {
 
 // One job per recipient of a captain hand-over: the new captain and every other active member.
 export type TeamCaptainChangedPayload = {
-  removalGroupId: string;
+  changeId: string;
   teamId: string;
   recipientUserId: string;
   newCaptainUserId: string;

@@ -577,6 +577,7 @@ const enqueueSubmissionReceivedNotices = async (
         uploaderUserId: submission.submittedById,
         recipientUserId,
         version: submission.version,
+        fileName: submission.fileName,
       }),
     ),
   );

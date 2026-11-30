@@ -151,6 +151,17 @@ describe("the notices", () => {
     });
   });
 
+  it("a team named Tim Uji Lokal reads once", () => {
+    const notice = buildTeamCaptainChangedNotice({
+      teamName: "Tim Uji Lokal",
+      competitionTitle: "Uji Tim Berbayar Lokal",
+      newCaptainName: "Citra Dewi",
+      recipientIsNewCaptain: false,
+    });
+
+    expect(notice.emailSubject).toBe("Kapten Tim Uji Lokal berganti");
+  });
+
   it("tells the new captain and the other members apart", () => {
     const input = {
       teamName: "Tim Biru",
@@ -159,11 +170,11 @@ describe("the notices", () => {
     };
     expect(buildTeamCaptainChangedNotice({ ...input, recipientIsNewCaptain: true })).toEqual({
       inboxTitle: "Kapten tim berganti",
-      emailSubject: "Kapten tim Tim Biru berganti",
-      body: "Anda sekarang kapten tim Tim Biru di Lomba Desain.",
+      emailSubject: "Kapten Tim Biru berganti",
+      body: "Anda sekarang kapten Tim Biru di Lomba Desain.",
     });
     expect(buildTeamCaptainChangedNotice({ ...input, recipientIsNewCaptain: false }).body).toBe(
-      "Kapten tim Tim Biru sekarang Sari.",
+      "Kapten Tim Biru sekarang Sari.",
     );
   });
 

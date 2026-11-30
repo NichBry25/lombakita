@@ -398,7 +398,7 @@ const seedFrozenFixture = async (
 };
 
 // Frozen three days ago and lifted now, so its registration close, a day ago, fell inside the
-// freeze while its event start and participant confirmation are ahead, and the lift leaves it
+// freeze while its event start is ahead, and the lift leaves it
 // waiting.
 const seedWaitingFixture = async (
   sql: Sql,

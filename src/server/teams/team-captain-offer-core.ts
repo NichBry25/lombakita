@@ -3,6 +3,7 @@ import {
   CAPTAIN_OFFER_REFUSAL_MESSAGES,
   type CaptainOfferRefusalCode,
 } from "@/lib/teams/captain-offer-copy";
+import { teamNamePhrase } from "@/lib/teams/team-name-phrase";
 import { TeamError } from "@/server/teams/team-core";
 
 export type { CaptainOfferRefusalCode };
@@ -69,8 +70,8 @@ export const buildCaptainOfferReceivedNotice = (input: {
   competitionTitle: string;
 }): CaptainOfferNotice => ({
   inboxTitle: "Tawaran kapten",
-  emailSubject: `Tawaran menjadi kapten tim ${input.teamName}`,
-  body: `${input.captainName} menawarkan peran kapten tim ${input.teamName} di ${input.competitionTitle}. Buka Kotak masuk untuk menerima atau menolak.`,
+  emailSubject: `Tawaran menjadi kapten ${teamNamePhrase(input.teamName)}`,
+  body: `${input.captainName} menawarkan peran kapten ${teamNamePhrase(input.teamName)} di ${input.competitionTitle}. Buka Kotak masuk untuk menerima atau menolak.`,
 });
 
 export const buildCaptainOfferInboxBody = (input: {
@@ -78,7 +79,7 @@ export const buildCaptainOfferInboxBody = (input: {
   teamName: string;
   competitionTitle: string;
 }): string =>
-  `${input.captainName} menawarkan peran kapten tim ${input.teamName} di ${input.competitionTitle}.`;
+  `${input.captainName} menawarkan peran kapten ${teamNamePhrase(input.teamName)} di ${input.competitionTitle}.`;
 
 export const buildCaptainOfferAnsweredNotice = (input: {
   answer: "accepted" | "declined" | "lapsed";
@@ -88,20 +89,20 @@ export const buildCaptainOfferAnsweredNotice = (input: {
   if (input.answer === "accepted") {
     return {
       inboxTitle: "Tawaran diterima",
-      emailSubject: `${input.memberName} menerima peran kapten tim ${input.teamName}`,
-      body: `${input.memberName} sekarang kapten tim ${input.teamName}.`,
+      emailSubject: `${input.memberName} menerima peran kapten ${teamNamePhrase(input.teamName)}`,
+      body: `${input.memberName} sekarang kapten ${teamNamePhrase(input.teamName)}.`,
     };
   }
   if (input.answer === "declined") {
     return {
       inboxTitle: "Tawaran ditolak",
-      emailSubject: `${input.memberName} menolak peran kapten tim ${input.teamName}`,
-      body: `${input.memberName} menolak tawaran menjadi kapten tim ${input.teamName}. Anda tetap kapten.`,
+      emailSubject: `${input.memberName} menolak peran kapten ${teamNamePhrase(input.teamName)}`,
+      body: `${input.memberName} menolak tawaran menjadi kapten ${teamNamePhrase(input.teamName)}. Anda tetap kapten.`,
     };
   }
   return {
     inboxTitle: "Tawaran kapten tidak berlaku",
-    emailSubject: `Tawaran kapten tim ${input.teamName} tidak berlaku`,
+    emailSubject: `Tawaran kapten ${teamNamePhrase(input.teamName)} tidak berlaku`,
     body: `Tawaran kapten untuk ${input.memberName} tidak berlaku lagi karena ${input.memberName} tidak lagi menjadi anggota aktif tim. Anda tetap kapten.`,
   };
 };

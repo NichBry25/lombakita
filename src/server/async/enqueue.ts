@@ -163,6 +163,7 @@ export const enqueueSubmissionReceived = async (input: {
   uploaderUserId: string;
   recipientUserId: string;
   version: number;
+  fileName: string;
 }): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.submissionReceived>> => {
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.submissionReceived,
@@ -174,6 +175,7 @@ export const enqueueSubmissionReceived = async (input: {
       uploaderUserId: input.uploaderUserId,
       recipientUserId: input.recipientUserId,
       version: input.version,
+      fileName: input.fileName,
     },
   });
 };
@@ -564,14 +566,14 @@ export const enqueueParticipantRemovalUndone = async (
   });
 };
 
-// Idempotency key: the removal group and the recipient, one notice per member of the team.
-// Fire-and-forget, callers must catch errors.
+// Idempotency key: the change (a removal group or an offer) and the recipient, one notice per member
+// of the team. Fire-and-forget, callers must catch errors.
 export const enqueueTeamCaptainChanged = async (
   input: TeamCaptainChangedPayload,
 ): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.teamCaptainChanged>> => {
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.teamCaptainChanged,
-    idempotencyKey: `${input.removalGroupId}__${input.recipientUserId}`,
+    idempotencyKey: `${input.changeId}__${input.recipientUserId}`,
     payload: { ...input },
   });
 };

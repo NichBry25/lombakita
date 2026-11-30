@@ -76,7 +76,7 @@ describe("the inbox page", () => {
 
     expect({
       label: markup.includes("Tawaran kapten"),
-      body: markup.includes("Andi menawarkan peran kapten tim Tim Uji di Lomba Uji."),
+      body: markup.includes("Andi menawarkan peran kapten Tim Uji di Lomba Uji."),
       kind: markup.includes('data-kind="captain_offer"'),
     }).toEqual({ label: true, body: true, kind: true });
   });
