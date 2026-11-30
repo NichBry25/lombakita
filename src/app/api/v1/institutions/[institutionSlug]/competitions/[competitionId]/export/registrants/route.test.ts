@@ -64,7 +64,7 @@ describe("GET /api/v1/institutions/[institutionSlug]/competitions/[competitionId
       actorMembershipId: "mem_1",
     });
     exportRegistrantsAsCsv.mockResolvedValue(
-      "﻿registration_id,registration_type,team_name,is_captain,participant_name,participant_email,registration_status,internal_review_status,has_submission,submission_finalized,registered_at",
+      "﻿registration_id,registration_type,team_name,is_captain,participant_name,participant_email,registration_status,internal_review_status,has_submission,registered_at",
     );
 
     const res = await GET(makeGet(), makeParams());

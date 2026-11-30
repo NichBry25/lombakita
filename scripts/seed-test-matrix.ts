@@ -1843,7 +1843,7 @@ const main = async (): Promise<void> => {
         size: 184320,
         mime: "application/pdf",
         version: 2,
-        finalizedAt: d(-21),
+        submittedAt: d(-21),
       },
       {
         id: "seed-sub-b-done",
@@ -1854,19 +1854,19 @@ const main = async (): Promise<void> => {
         size: 92160,
         mime: "application/pdf",
         version: 1,
-        finalizedAt: d(-22),
+        submittedAt: d(-22),
       },
     ];
     for (const s of submissions) {
       await sql`
         INSERT INTO competition_submissions (id, registration_id, submitted_by_id, file_key,
-          file_name, file_size_bytes, file_mime_type, version, finalized_at, submitted_at)
+          file_name, file_size_bytes, file_mime_type, version, submitted_at)
         VALUES (${s.id}, ${s.reg}, ${s.by}, ${s.key}, ${s.name}, ${s.size}, ${s.mime},
-          ${s.version}, ${s.finalizedAt}, ${s.finalizedAt})
+          ${s.version}, ${s.submittedAt})
         ON CONFLICT (registration_id) DO UPDATE SET
           file_key = EXCLUDED.file_key, file_name = EXCLUDED.file_name,
           file_size_bytes = EXCLUDED.file_size_bytes, file_mime_type = EXCLUDED.file_mime_type,
-          version = EXCLUDED.version, finalized_at = EXCLUDED.finalized_at, updated_at = now()
+          version = EXCLUDED.version, updated_at = now()
       `;
     }
 
@@ -2080,9 +2080,9 @@ const main = async (): Promise<void> => {
       {
         id: "seed-notif-b1",
         user: "seed-user-cand-b",
-        type: "submission_finalized",
-        title: "Karya difinalisasi",
-        body: "Karya Anda untuk Seed Scientific Writing Festival telah difinalisasi.",
+        type: "submission_received",
+        title: "Karya diterima",
+        body: 'Karyamu diterima: karya-bela.pdf untuk kompetisi "Seed Scientific Writing Festival".',
         readAt: d(-21),
         createdAt: d(-22),
       },
@@ -2374,7 +2374,7 @@ const main = async (): Promise<void> => {
     `;
 
     // ------------------------------------------------- reset automation scratch
-    // The automated pass writes to a few rows (uploads a submission and finalizes it, raises and
+    // The automated pass writes to a few rows (uploads a submission, raises and
     // reviews a document request). Clearing them here is what makes the whole pipeline re-runnable
     // rather than one-shot. Only rows the automation creates are removed.
     await sql`DELETE FROM competition_submissions WHERE registration_id = 'seed-reg-a-inprog'`;
@@ -2386,7 +2386,7 @@ const main = async (): Promise<void> => {
       WHERE registration_id IN (SELECT id FROM competition_registrations WHERE id LIKE 'seed-reg-%')
         AND id NOT LIKE 'seed-docreq-%'
     `;
-    // Those writes also emit notifications (submission_finalized, registration_document_*), which
+    // Those writes also emit notifications (submission_received, registration_document_*), which
     // are rows in their own right and survive the deletes above. Left alone they accumulate one
     // per run and drift the unread-count assertion. Seeded notifications carry a `seed-notif-`
     // id; everything else against a seed account was produced by the automation.

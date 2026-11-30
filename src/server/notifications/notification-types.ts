@@ -12,7 +12,7 @@
 export const NOTIFICATION_TYPES = {
   registrationConfirmed: "registration_confirmed",
   registrationCancelled: "registration_cancelled",
-  submissionFinalized: "submission_finalized",
+  submissionReceived: "submission_received",
   resultPublished: "result_published",
   competitionEdited: "competition_edited",
   competitionCancelled: "competition_cancelled",

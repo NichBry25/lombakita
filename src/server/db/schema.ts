@@ -1600,9 +1600,8 @@ export const teamInvitations = pgTable(
 // Competition submission intake.
 // One submission row per registration — enforced by a UNIQUE constraint on registration_id at
 // the DB layer (not just application-layer). Replace semantics: a candidate may overwrite their
-// submission (incrementing `version`) until they finalize it; `finalized_at` non-null locks the
-// row. The finalized guard lives in the DB WHERE clause of the replace upsert and the finalize
-// UPDATE — a read-before-write check is not sufficient under concurrency.
+// submission (incrementing `version`) while the competition's entry window is open (event start
+// to event end). The window decides when an entry can change, and an entry is never purged.
 // Only file metadata is stored. The file itself lives in Cloudflare R2, addressed by `file_key`.
 // We do not verify the object exists in R2 — key-prefix validation (submissions/{registrationId}/)
 // is the MVP security boundary. Download (presigned GET) is deferred to a later step.
@@ -1623,7 +1622,6 @@ export const competitionSubmissions = pgTable(
     fileSizeBytes: bigint("file_size_bytes", { mode: "number" }),
     fileMimeType: text("file_mime_type"),
     version: integer("version").notNull().default(1),
-    finalizedAt: timestamp("finalized_at", { mode: "date", withTimezone: true }),
     submittedAt: timestamp("submitted_at", { mode: "date", withTimezone: true })
       .defaultNow()
       .notNull(),

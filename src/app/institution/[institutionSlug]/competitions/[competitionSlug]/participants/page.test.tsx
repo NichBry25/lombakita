@@ -95,7 +95,6 @@ beforeEach(() => {
       confirmed: 0,
       cancelled: 0,
       withSubmissions: 0,
-      withFinalizedSubmissions: 0,
     },
     pagination: { page: 1, totalPages: 1, totalCount: 0 },
   });

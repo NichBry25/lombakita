@@ -9,10 +9,6 @@ import { ASYNC_JOB_NAMES, type RetentionPurgePayload } from "@/server/async/cont
 import { getDb } from "@/server/db/client";
 import { purgeExpiredHostTrustRemovals } from "@/server/host-trust/removed-host-identity";
 import {
-  listCompetitionsDueForSubmissionPurge,
-  purgeUnfinalizedSubmissionsForCompetition,
-} from "@/server/submissions/submission-service";
-import {
   listCompetitionsDueForDocumentPurge,
   purgeDocumentsForCompetition,
 } from "@/server/registration-documents/registration-document-service";
@@ -76,19 +72,15 @@ const purgeExpiredTrustRemovalRecords = async (): Promise<void> => {
 };
 
 /**
- * The platform's retention sweep. Fires on a timer (never from a request) and reclaims, for every
- * competition past its grace window:
+ * The platform's retention sweep. Fires on a timer (never from a request) and reclaims
+ * participant verification documents of every competition past its grace window — students'
+ * identity documents, whose whole retention argument is that holding them after they stop being
+ * evidence is a liability. Competition submissions are never reclaimed: an entry is kept forever.
  *
- *   1. unfinalized competition submissions — abandoned draft uploads, never entered. A FINALIZED
- *      submission is never touched; it is the participant's entry and what a published result
- *      rests on.
- *   2. participant verification documents — students' identity documents, whose whole retention
- *      argument is that holding them after they stop being evidence is a liability.
+ * It is a no-op when nothing is due, so the daily run is cheap on an idle platform. Before the
+ * sweep, and before the storage check, it deletes the trust removal records older than 2 years.
  *
- * Both are no-ops when nothing is due, so the daily run is cheap on an idle platform. Before both,
- * and before the storage check, it deletes the trust removal records older than 2 years.
- *
- * Storage being unavailable skips the two sweeps above, not the run: retrying a purge against
+ * Storage being unavailable skips the document sweep, not the run: retrying a purge against
  * absent storage would spin the queue for no benefit, and retention is not so time-critical that
  * one missed day matters. The next run picks it up.
  */
@@ -102,16 +94,8 @@ export const processRetentionPurgeJob = async (job: RetentionPurgeJob): Promise<
     return;
   }
 
-  const [submissionsDue, documentsDue] = await Promise.all([
-    listCompetitionsDueForSubmissionPurge(),
-    listCompetitionsDueForDocumentPurge(),
-  ]);
+  const documentsDue = await listCompetitionsDueForDocumentPurge();
 
-  const submissions = await sweepDueCompetitions(
-    "unfinalized_submissions",
-    submissionsDue,
-    purgeUnfinalizedSubmissionsForCompetition,
-  );
   const documents = await sweepDueCompetitions(
     "registration_documents",
     documentsDue,
@@ -120,7 +104,6 @@ export const processRetentionPurgeJob = async (job: RetentionPurgeJob): Promise<
 
   logger.info("retention.purge.completed", {
     scheduledFor: job.data.scheduledFor,
-    submissions,
     documents,
   });
 };

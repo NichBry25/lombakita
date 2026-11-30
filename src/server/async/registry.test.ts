@@ -40,9 +40,9 @@ describe("async queue registration baseline", () => {
     expect(cancelledJob).toBeDefined();
     expect(cancelledJob?.queueName).toBe(ASYNC_QUEUE_NAMES.notifications);
 
-    const finalizedJob = getRegistrationByJobName(ASYNC_JOB_NAMES.submissionFinalized);
-    expect(finalizedJob).toBeDefined();
-    expect(finalizedJob?.queueName).toBe(ASYNC_QUEUE_NAMES.notifications);
+    const receivedJob = getRegistrationByJobName(ASYNC_JOB_NAMES.submissionReceived);
+    expect(receivedJob).toBeDefined();
+    expect(receivedJob?.queueName).toBe(ASYNC_QUEUE_NAMES.notifications);
 
     const competitionEditedJob = getRegistrationByJobName(ASYNC_JOB_NAMES.competitionEdited);
     expect(competitionEditedJob).toBeDefined();

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-// The submission shell while the competition is under staff review: the upload and finalize steps
-// are withheld and the file already sent stays shown. Rendered inside the real UIPrimitivesProvider
-// so the toast is the real one.
+// The submission shell: the upload step while the competition is under staff review, the absence of
+// any finalize step, and the closed state once the entry window ends. Rendered inside the real
+// UIPrimitivesProvider so the toast is the real one.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -14,55 +14,56 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const ENTRY_LOCKED_MESSAGE =
+  "Pengumpulan karya sudah ditutup. Karya terakhir yang Anda unggah adalah yang dinilai.";
+const WINDOW_CLOSED_MESSAGE = "Jendela submission belum dibuka atau sudah ditutup.";
+
 type ShellOverrides = {
-  uploadsPaused: boolean;
+  uploadsPaused?: boolean;
   registrationCancelled?: boolean;
-  finalizedAt?: string | null;
+  windowOpen?: boolean;
+  hasEntry?: boolean;
 };
 
 const renderShell = ({
-  uploadsPaused,
+  uploadsPaused = false,
   registrationCancelled = false,
-  finalizedAt = null,
-}: ShellOverrides) =>
+  windowOpen = true,
+  hasEntry = true,
+}: ShellOverrides = {}) =>
   render(
     <UIPrimitivesProvider>
       <SubmissionShell
         expectedUserId="user-1"
         competitionId="comp-1"
         registrationId="reg-1"
-        windowOpen
+        windowOpen={windowOpen}
         registrationCancelled={registrationCancelled}
         uploadsPaused={uploadsPaused}
-        initialSubmission={{
-          fileName: "karya.pdf",
-          fileKey: "entry-key-1",
-          version: 1,
-          finalizedAt,
-        }}
+        initialSubmission={
+          hasEntry ? { fileName: "karya.pdf", fileKey: "entry-key-1", version: 1 } : null
+        }
       />
     </UIPrimitivesProvider>,
   );
 
 describe("the submission shell while the competition is under staff review", () => {
-  it("pauses the upload and finalize steps while the competition is under review", () => {
+  it("pauses the upload step while the competition is under review", () => {
     renderShell({ uploadsPaused: true });
 
     expect(screen.getByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeTruthy();
     expect(screen.getByText("karya.pdf")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Unggah berkas" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Finalisasi submission" })).toBeNull();
   });
 
-  it("offers both steps when uploads are not paused", () => {
+  it("offers the upload step when uploads are not paused", () => {
     renderShell({ uploadsPaused: false });
 
     expect(screen.queryByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
     expect(screen.getByRole("button", { name: "Unggah berkas" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Finalisasi submission" })).toBeTruthy();
   });
 
-  it("names a finalize refused because the competition is under review", async () => {
+  it("names an upload refused because the competition is under review", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -73,22 +74,55 @@ describe("the submission shell while the competition is under staff review", () 
           }),
       ),
     );
-    renderShell({ uploadsPaused: false });
+    const { container } = renderShell({ uploadsPaused: false });
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["%PDF-1.4"], "karya-baru.pdf", { type: "application/pdf" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Finalisasi submission" }));
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Unggah berkas" }));
 
     const refusal = await screen.findByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE);
     expect(refusal.closest("[data-toast-type]")?.getAttribute("data-toast-type")).toBe("error");
   });
 
-  it("says nothing of the pause on a cancelled registration or a finalized entry", () => {
-    const cancelled = renderShell({ uploadsPaused: true, registrationCancelled: true });
+  it("says nothing of the pause on a cancelled registration", () => {
+    renderShell({ uploadsPaused: true, registrationCancelled: true });
 
     expect(screen.queryByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
-    cancelled.unmount();
+  });
+});
 
-    renderShell({ uploadsPaused: true, finalizedAt: "2026-11-20T03:00:00.000Z" });
+describe("the submission shell has no finalize step", () => {
+  const states: Array<[string, ShellOverrides]> = [
+    ["an open window with an entry", {}],
+    ["an open window without an entry", { hasEntry: false }],
+    ["a paused competition", { uploadsPaused: true }],
+    ["a cancelled registration", { registrationCancelled: true }],
+    ["a closed window with an entry", { windowOpen: false }],
+    ["a closed window without an entry", { windowOpen: false, hasEntry: false }],
+  ];
 
-    expect(screen.queryByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
+  it.each(states)("shows no finalize text and no finalize button for %s", (_label, overrides) => {
+    const { container } = renderShell(overrides);
+
+    expect(container.textContent).not.toMatch(/finalisasi/i);
+    expect(screen.queryByRole("button", { name: /finalisasi/i })).toBeNull();
+  });
+});
+
+describe("the submission shell once the entry window is closed", () => {
+  it("tells the participant the last upload is the one that is judged when an entry exists", () => {
+    renderShell({ windowOpen: false });
+
+    expect(screen.getByText(ENTRY_LOCKED_MESSAGE)).toBeTruthy();
+    expect(screen.getByText("karya.pdf")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Unggah berkas" })).toBeNull();
+  });
+
+  it("keeps the plain closed text when there is no entry", () => {
+    renderShell({ windowOpen: false, hasEntry: false });
+
+    expect(screen.getByText(WINDOW_CLOSED_MESSAGE)).toBeTruthy();
+    expect(screen.queryByText(ENTRY_LOCKED_MESSAGE)).toBeNull();
   });
 });

@@ -1,0 +1,1 @@
+ALTER TABLE "competition_submissions" DROP COLUMN "finalized_at";

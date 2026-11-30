@@ -15,7 +15,7 @@ import { processCompetitionSearchSyncJob } from "@/server/async/jobs/competition
 import { processResultPublishedJob } from "@/server/async/jobs/result-published";
 import { processRegistrationConfirmedJob } from "@/server/async/jobs/registration-confirmed";
 import { processRegistrationCancelledJob } from "@/server/async/jobs/registration-cancelled";
-import { processSubmissionFinalizedJob } from "@/server/async/jobs/submission-finalized";
+import { processSubmissionReceivedJob } from "@/server/async/jobs/submission-received";
 import { processCompetitionEditedJob } from "@/server/async/jobs/competition-edited";
 import { processCompetitionCancelledJob } from "@/server/async/jobs/competition-cancelled";
 import { processInstitutionInvitationDispatchJob } from "@/server/async/jobs/institution-invitation-dispatch";
@@ -64,7 +64,7 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(ASYNC_JOB_NAMES.resultPublished, processResultPublishedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.registrationConfirmed, processRegistrationConfirmedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.registrationCancelled, processRegistrationCancelledJob),
-  defineAsyncJob(ASYNC_JOB_NAMES.submissionFinalized, processSubmissionFinalizedJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.submissionReceived, processSubmissionReceivedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.competitionEdited, processCompetitionEditedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.competitionCancelled, processCompetitionCancelledJob),
   defineAsyncJob(

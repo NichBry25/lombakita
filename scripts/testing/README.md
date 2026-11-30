@@ -260,7 +260,7 @@ creation guard *does* filter on `active`) and could then never accept. Fixed 202
 now reactivates the retained row. If that block starts failing on a rerun again, suspect a
 regression there before suspecting the harness.
 
-The seed clears what the automation writes — the finalized submission, non-seed document requests,
+The seed clears what the automation writes — the uploaded submission, non-seed document requests,
 and the notifications those actions emit. Without that last one the unread-count assertion drifts
 upward by one per run.
 
@@ -274,7 +274,7 @@ upward by one per run.
 | `pages.mjs` | The gallery's page inventory, `PAGES` (`as` selects the session) |
 | `state-pages.mjs` | The gallery's states on top of `PAGES`, captured only by the four-width run |
 | `api-matrix.mjs` | Auth branches, ownership/IDOR, publish gates, ops guards, rate limiting |
-| `r2-flows.mjs` | Presign → real PUT → record/finalize → read back, plus the negative cases |
+| `r2-flows.mjs` | Presign → real PUT → record → read back, plus the negative cases |
 | `flows.mjs` | Clicks and typing, capturing how each state looks |
 | `gallery.mjs` | The design gallery |
 | `finding-classes.mjs` | What the audits can find, and how bad each finding is — pinned to the audits by test |

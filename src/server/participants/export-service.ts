@@ -66,7 +66,7 @@ const ownsCompetition = async (
 //
 // Columns: registration_id, registration_type, team_name, is_captain,
 //          participant_name, participant_email, registration_status,
-//          internal_review_status, has_submission, submission_finalized, registered_at
+//          internal_review_status, has_submission, registered_at
 //
 // Includes all statuses (confirmed + cancelled). Each team member gets their own row.
 // internal_notes is intentionally excluded.
@@ -99,7 +99,6 @@ export const exportRegistrantsAsCsv = async (
       participantUsername: participantUser.username,
       participantEmail: participantUser.email,
       submissionRegistrationId: competitionSubmissions.registrationId,
-      submissionFinalizedAt: competitionSubmissions.finalizedAt,
     })
     .from(competitionRegistrations)
     .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
@@ -122,7 +121,6 @@ export const exportRegistrantsAsCsv = async (
     "registration_status",
     "internal_review_status",
     "has_submission",
-    "submission_finalized",
     "registered_at",
   ]);
 
@@ -131,7 +129,6 @@ export const exportRegistrantsAsCsv = async (
     const isCaptain =
       r.registrationType === "team" && r.teamId != null ? r.studentId === r.captainId : null;
     const hasSubmission = r.submissionRegistrationId != null;
-    const finalized = hasSubmission ? r.submissionFinalizedAt != null : null;
 
     return buildRow([
       r.registrationId,
@@ -143,7 +140,6 @@ export const exportRegistrantsAsCsv = async (
       r.registrationStatus,
       r.internalReviewStatus,
       hasSubmission ? "true" : "false",
-      finalized == null ? "" : finalized ? "true" : "false",
       r.registeredAt,
     ]);
   });
@@ -156,9 +152,7 @@ export const exportRegistrantsAsCsv = async (
 // ─── Submissions export ───────────────────────────────────────────────────────
 //
 // Columns: registration_id, participant_name, file_name, file_size_bytes,
-//          version, finalized, submitted_at
-//
-// Includes all submissions regardless of finalization status.
+//          version, submitted_at
 
 export const exportSubmissionsAsCsv = async (
   institutionId: string,
@@ -181,7 +175,6 @@ export const exportSubmissionsAsCsv = async (
       fileName: competitionSubmissions.fileName,
       fileSizeBytes: competitionSubmissions.fileSizeBytes,
       version: competitionSubmissions.version,
-      finalizedAt: competitionSubmissions.finalizedAt,
       submittedAt: competitionSubmissions.submittedAt,
     })
     .from(competitionSubmissions)
@@ -200,7 +193,6 @@ export const exportSubmissionsAsCsv = async (
     "file_name",
     "file_size_bytes",
     "version",
-    "finalized",
     "submitted_at",
   ]);
 
@@ -211,7 +203,6 @@ export const exportSubmissionsAsCsv = async (
       r.fileName,
       r.fileSizeBytes ?? "",
       r.version,
-      r.finalizedAt != null ? "true" : "false",
       r.submittedAt,
     ]),
   );

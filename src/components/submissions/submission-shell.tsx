@@ -17,10 +17,7 @@ type ClientSubmission = {
   fileName: string;
   fileKey: string;
   version: number;
-  finalizedAt: string | null;
 } | null;
-
-type SubmissionStep = "upload" | "finalize";
 
 type SubmissionShellProps = {
   expectedUserId: string;
@@ -43,8 +40,6 @@ const SUBMISSION_ERROR_COPY: Partial<Record<string, string>> = {
   submission_registration_cancelled: "Pendaftaran dibatalkan, jadi submission ditutup.",
   submission_window_closed: "Jendela submission belum dibuka atau sudah ditutup.",
   submission_file_missing: "Berkas belum selesai terunggah. Unggah ulang berkas Anda.",
-  submission_finalized: "Submission sudah difinalisasi dan tidak dapat diubah.",
-  submission_not_found: "Unggah berkas terlebih dahulu sebelum finalisasi.",
   submission_upload_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
   competition_frozen: UPLOADS_PAUSED_FOR_REVIEW_MESSAGE,
 };
@@ -62,7 +57,9 @@ const RECORD_ERROR_COPY: Partial<Record<string, string>> = {
 
 const UPLOAD_URL_FALLBACK = "Gagal menyiapkan unggahan. Coba lagi.";
 const RECORD_FALLBACK = "Gagal menyimpan berkas. Coba lagi.";
-const FINALIZE_FALLBACK = "Gagal memfinalisasi submission. Coba lagi.";
+const ENTRY_LOCKED_MESSAGE =
+  "Pengumpulan karya sudah ditutup. Karya terakhir yang Anda unggah adalah yang dinilai.";
+const WINDOW_CLOSED_MESSAGE = "Jendela submission belum dibuka atau sudah ditutup.";
 
 const baseUrl = (competitionId: string, registrationId: string): string =>
   `/api/v1/competitions/${competitionId}/registrations/${registrationId}/submission`;
@@ -74,7 +71,6 @@ const toClientSubmission = (raw: unknown): ClientSubmission => {
     fileName: String(r.fileName ?? ""),
     fileKey: String(r.fileKey ?? ""),
     version: typeof r.version === "number" ? r.version : Number(r.version ?? 1),
-    finalizedAt: r.finalizedAt ? String(r.finalizedAt) : null,
   };
 };
 
@@ -89,10 +85,7 @@ export const SubmissionShell = ({
 }: SubmissionShellProps) => {
   const [submission, setSubmission] = useState<ClientSubmission>(initialSubmission);
   const { addToast } = useToast();
-  // Three independent steps share this component; tracking which one is running keeps the
-  // spinner on the pressed step while the other steps stay locked.
-  const [pendingStep, setPendingStep] = useState<SubmissionStep | null>(null);
-  const loading = pendingStep !== null;
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     if (registrationCancelled) {
@@ -104,7 +97,6 @@ export const SubmissionShell = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
-  const finalized = Boolean(submission?.finalizedAt);
   const url = baseUrl(competitionId, registrationId);
   const fileInputId = `submission-file-${registrationId}`;
 
@@ -134,9 +126,9 @@ export const SubmissionShell = ({
   // Presign, PUT the bytes to R2, then record the metadata. The server confirms the stored file
   // against its own bytes in that last step, so a file the browser accepted can still be refused.
   const uploadFile = async () => {
-    if (!selectedFile || loading) return;
+    if (!selectedFile || uploading) return;
 
-    setPendingStep("upload");
+    setUploading(true);
     try {
       const presign = await sessionFetch(expectedUserId, `${url}/upload-url`, {
         method: "POST",
@@ -186,34 +178,18 @@ export const SubmissionShell = ({
     } catch {
       addToast({ type: "error", message: "Gangguan koneksi. Coba lagi." });
     } finally {
-      setPendingStep(null);
-    }
-  };
-
-  const finalizeSubmission = async () => {
-    setPendingStep("finalize");
-    try {
-      const res = await sessionFetch(expectedUserId, `${url}/finalize`, { method: "POST" });
-      if (!res.ok) {
-        await surfaceError(res, SUBMISSION_ERROR_COPY, FINALIZE_FALLBACK);
-        return;
-      }
-      const body = (await res.json()) as { submission: unknown };
-      setSubmission(toClientSubmission(body.submission));
-      addToast({ type: "success", message: "Submission difinalisasi." });
-    } catch {
-      addToast({ type: "error", message: "Gangguan koneksi. Coba lagi." });
-    } finally {
-      setPendingStep(null);
+      setUploading(false);
     }
   };
 
   return (
     <div className="submission-shell">
       {!registrationCancelled && !windowOpen ? (
-        <Feedback tone="warning">Jendela submission belum dibuka atau sudah ditutup.</Feedback>
+        <Feedback tone="warning">
+          {submission ? ENTRY_LOCKED_MESSAGE : WINDOW_CLOSED_MESSAGE}
+        </Feedback>
       ) : null}
-      {uploadsPaused && !registrationCancelled && !finalized ? (
+      {uploadsPaused && !registrationCancelled ? (
         <Feedback tone="info">{UPLOADS_PAUSED_FOR_REVIEW_MESSAGE}</Feedback>
       ) : null}
       <section className="content-section submission-status">
@@ -232,20 +208,15 @@ export const SubmissionShell = ({
               <dt>Versi</dt>
               <dd className="data-text">{submission.version}</dd>
             </div>
-            <div>
-              <dt>Final</dt>
-              <dd>{finalized ? "Ya (terkunci)" : "Belum"}</dd>
-            </div>
           </dl>
         ) : (
           <p className="muted-copy">Belum ada submission.</p>
         )}
       </section>
 
-      {!finalized && !registrationCancelled && windowOpen && !uploadsPaused ? (
+      {!registrationCancelled && windowOpen && !uploadsPaused ? (
         <section className="content-section submission-step">
           <div className="submission-step-heading">
-            <span className="submission-step-number data-text">01</span>
             <div>
               <h2>{submission ? "Ganti berkas" : "Unggah karya Anda"}</h2>
             </div>
@@ -285,41 +256,20 @@ export const SubmissionShell = ({
 
           {submission ? (
             <p className="muted-copy">
-              Mengunggah berkas baru akan menggantikan berkas sebelumnya sampai Anda memfinalisasi.
+              Mengunggah berkas baru akan menggantikan berkas sebelumnya sampai pengumpulan karya
+              ditutup.
             </p>
           ) : null}
 
           <Button
             type="button"
             onClick={() => void uploadFile()}
-            loading={pendingStep === "upload"}
+            loading={uploading}
             disabled={!selectedFile}
             variant="primary"
             size="md"
           >
             Unggah berkas
-          </Button>
-        </section>
-      ) : null}
-
-      {submission && !finalized && !registrationCancelled && !uploadsPaused ? (
-        <section className="content-section submission-step submission-finalize">
-          <div className="submission-step-heading">
-            <span className="submission-step-number data-text">02</span>
-            <div>
-              <h2>Finalisasi</h2>
-            </div>
-          </div>
-          <p className="muted-copy">Setelah difinalisasi, submission tidak dapat diubah.</p>
-          <Button
-            type="button"
-            onClick={finalizeSubmission}
-            loading={pendingStep === "finalize"}
-            disabled={loading}
-            variant="primary"
-            size="md"
-          >
-            Finalisasi submission
           </Button>
         </section>
       ) : null}

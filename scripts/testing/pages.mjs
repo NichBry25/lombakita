@@ -195,10 +195,10 @@ export const PAGES = [
     label: "Registration detail — open document request",
   },
   {
-    id: "33-registration-detail-finalized",
+    id: "33-registration-detail-entry",
     as: "candA",
     path: "/candidate-dashboard/registrations/seed-reg-a-done",
-    label: "Registration detail — finalized submission",
+    label: "Registration detail — uploaded entry",
   },
   // The manual payment lane in each of the three states a candidate can be in. Three pages rather
   // than one because the panel renders differently in each and a single sample would audit only the

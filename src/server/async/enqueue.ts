@@ -149,22 +149,26 @@ export const enqueueRegistrationCancelled = async (input: {
   });
 };
 
-// Idempotency key: registrationId — one finalization email per submission (UNIQUE on registrationId).
-// Fire-and-forget — callers must catch errors.
-export const enqueueSubmissionFinalized = async (input: {
+// Idempotency key: submissionId + version + recipient — every upload or replace (a new version)
+// notifies each recipient once. Fire-and-forget — callers must catch errors.
+export const enqueueSubmissionReceived = async (input: {
   submissionId: string;
   registrationId: string;
-  studentId: string;
   competitionId: string;
-}): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.submissionFinalized>> => {
+  uploaderUserId: string;
+  recipientUserId: string;
+  version: number;
+}): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.submissionReceived>> => {
   return enqueueAsyncJob({
-    jobName: ASYNC_JOB_NAMES.submissionFinalized,
-    idempotencyKey: input.registrationId,
+    jobName: ASYNC_JOB_NAMES.submissionReceived,
+    idempotencyKey: `${input.submissionId}__${input.version}__${input.recipientUserId}`,
     payload: {
       submissionId: input.submissionId,
       registrationId: input.registrationId,
-      studentId: input.studentId,
       competitionId: input.competitionId,
+      uploaderUserId: input.uploaderUserId,
+      recipientUserId: input.recipientUserId,
+      version: input.version,
     },
   });
 };

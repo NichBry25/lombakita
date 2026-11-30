@@ -1,7 +1,7 @@
 // Reads across four table groups:
 //   1. competitions + competitionRegistrations — main data and institution ownership verification
 //   2. teams + teamMemberships + users + userProfiles — participant identity and team info
-//   3. competitionSubmissions — submission presence and finalization state
+//   3. competitionSubmissions — submission presence
 //   4. teamInvitations: the teammates of a registered free team who have not joined, never an address
 // Access invariant: competitions.institution_id must equal institutionId before any data is returned.
 // Cross-institution competitionId (IDOR) collapses to an empty result — same no-leak pattern as
@@ -45,9 +45,7 @@ const resolveLimit = (raw: number | undefined): number => {
 
 export type SubmissionView = {
   exists: boolean;
-  finalized: boolean;
   submittedAt: string | null;
-  finalizedAt: string | null;
 };
 
 export type ParticipantRecord = {
@@ -89,7 +87,6 @@ export type ParticipantCounts = {
   confirmed: number;
   cancelled: number;
   withSubmissions: number;
-  withFinalizedSubmissions: number;
 };
 
 export type ParticipantListResult = {
@@ -111,7 +108,6 @@ const EMPTY_COUNTS: ParticipantCounts = {
   confirmed: 0,
   cancelled: 0,
   withSubmissions: 0,
-  withFinalizedSubmissions: 0,
 };
 
 const EMPTY_RESULT: ParticipantListResult = {
@@ -226,7 +222,6 @@ export const listCompetitionParticipants = async (
             teamName: teams.name,
             captainDisplayName: captainProfile.displayName,
             submissionRegistrationId: competitionSubmissions.registrationId,
-            submissionFinalizedAt: competitionSubmissions.finalizedAt,
             submissionSubmittedAt: competitionSubmissions.submittedAt,
           })
           .from(competitionRegistrations)
@@ -260,7 +255,6 @@ export const listCompetitionParticipants = async (
         confirmed: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'confirmed')::int`,
         cancelled: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'cancelled')::int`,
         withSubmissions: sql<number>`COUNT(DISTINCT ${competitionSubmissions.registrationId})::int`,
-        withFinalizedSubmissions: sql<number>`COUNT(DISTINCT CASE WHEN ${competitionSubmissions.finalizedAt} IS NOT NULL THEN ${competitionSubmissions.registrationId} END)::int`,
       })
       .from(competitionRegistrations)
       .leftJoin(
@@ -324,9 +318,7 @@ export const listCompetitionParticipants = async (
       row.submissionRegistrationId != null
         ? {
             exists: true,
-            finalized: row.submissionFinalizedAt != null,
             submittedAt: toISOOrNull(row.submissionSubmittedAt),
-            finalizedAt: toISOOrNull(row.submissionFinalizedAt),
           }
         : null;
 
@@ -384,7 +376,6 @@ export const listCompetitionParticipants = async (
       confirmed: countsRow?.confirmed ?? 0,
       cancelled: countsRow?.cancelled ?? 0,
       withSubmissions: countsRow?.withSubmissions ?? 0,
-      withFinalizedSubmissions: countsRow?.withFinalizedSubmissions ?? 0,
     },
   };
 };

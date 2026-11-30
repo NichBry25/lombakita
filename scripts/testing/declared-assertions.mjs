@@ -25,8 +25,6 @@ export const R2_FLOWS_ASSERTIONS = [
   "R2-06",
   "R2-07",
   "R2-08",
-  "R2-09",
-  "R2-10",
   "R2-11",
   "R2-12",
   "DOC-01",

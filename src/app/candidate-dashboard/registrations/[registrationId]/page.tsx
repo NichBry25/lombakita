@@ -125,9 +125,6 @@ export default async function SubmissionPage({
                 fileName: view.submission.fileName,
                 fileKey: view.submission.fileKey,
                 version: view.submission.version,
-                finalizedAt: view.submission.finalizedAt
-                  ? view.submission.finalizedAt.toISOString()
-                  : null,
               }
             : null
         }

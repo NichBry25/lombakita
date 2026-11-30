@@ -432,7 +432,6 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
     fileKey: `submissions/${f.competition}/${f.registration}/entry.pdf`,
     fileName: "entry-rina.pdf",
     fileMimeType: "application/pdf",
-    finalizedAt: new Date(),
   });
 
   await tx.insert(competitionDocumentRequests).values({
@@ -814,7 +813,6 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
       fileKey: teammateSubmissionKey,
       fileName: "mate.pdf",
       fileMimeType: "application/pdf",
-      finalizedAt: new Date(),
     },
     {
       id: randomUUID(),
@@ -823,7 +821,6 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
       fileKey: captainSubmissionKey,
       fileName: "captain.pdf",
       fileMimeType: "application/pdf",
-      finalizedAt: new Date(),
     },
   ]);
 
@@ -3040,7 +3037,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
                   fileKey: lateSubmission,
                   fileName: "entry.pdf",
                   fileMimeType: "application/pdf",
-                  finalizedAt: new Date(),
                 });
               },
             },

@@ -10,7 +10,6 @@ export type OrganiserSubmissionView = {
   fileName: string;
   fileSizeBytes: number | null;
   version: number;
-  finalized: boolean;
   submittedAt: string;
   canRenderInline: boolean;
 };
@@ -25,9 +24,8 @@ type PanelProps = {
 /**
  * The submitted work, on one participant's review page.
  *
- * A file that is not finalized is still shown and still openable — the participant may replace it
- * until they finalize, so what a reviewer sees is the current version, labelled as such. Hiding an
- * unfinalized entry would leave a reviewer unable to check work that is in fact ready.
+ * The file shown is the current version: the participant may replace it until the entry window
+ * closes, and the last upload is the one that counts.
  */
 export function OrganiserSubmissionPanel({
   institutionSlug,
@@ -76,11 +74,8 @@ export function OrganiserSubmissionPanel({
             <div className="record-row-main">
               <div className="section-heading">
                 <p className="record-row-title">{submission.fileName}</p>
-                <span
-                  className="status-badge"
-                  data-status={submission.finalized ? "open" : "awaiting"}
-                >
-                  {submission.finalized ? "Finalisasi" : "Belum final"}
+                <span className="status-badge" data-status="open">
+                  Diunggah
                 </span>
               </div>
 
@@ -93,12 +88,6 @@ export function OrganiserSubmissionPanel({
                   <LocalDate value={submission.submittedAt} format="longDateTime" />
                 </span>
               </span>
-
-              {submission.finalized ? null : (
-                <span className="record-meta">
-                  Peserta masih dapat mengganti berkas ini sampai mereka memfinalisasi.
-                </span>
-              )}
             </div>
 
             <div className="record-actions">

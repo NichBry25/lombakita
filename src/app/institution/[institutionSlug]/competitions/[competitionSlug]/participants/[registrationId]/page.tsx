@@ -88,7 +88,6 @@ export default async function RegistrationReviewPage({ params }: Props) {
                 fileName: submission.fileName,
                 fileSizeBytes: submission.fileSizeBytes,
                 version: submission.version,
-                finalized: submission.finalized,
                 submittedAt: submission.submittedAt,
                 canRenderInline: submission.canRenderInline,
               }

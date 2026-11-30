@@ -189,7 +189,6 @@ import { SubmissionError } from "@/server/submissions/submission-core";
 import { buildSubmissionRegistrationPrefix } from "@/server/submissions/submission-constants";
 import {
   createOrReplaceSubmission,
-  finalizeSubmission,
   generateSubmissionUploadUrl,
 } from "@/server/submissions/submission-service";
 import {
@@ -1017,7 +1016,6 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
         entryAt,
       );
       expect(saved.version).toBe(1);
-      expect(saved.finalizedAt).toBeNull();
       await freezeCompetitionOnReport(
         tx,
         staffId,
@@ -1048,11 +1046,6 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
           actionAt,
         ),
       );
-      // finalizeSubmission takes no clock.
-      const finalizeError = await refusalOf(
-        finalizeSubmission(competitionId, registration.id, candidateId, tx),
-      );
-
       expectRefusal(grantError, SubmissionError, "competition_frozen", 409);
       expect(storage.presign).not.toHaveBeenCalled();
       expectRefusal(saveError, SubmissionError, "competition_frozen", 409);
@@ -1062,8 +1055,6 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
         .where(eq(schema.competitionSubmissions.registrationId, registration.id));
       expect(row?.fileKey).toBe(grant.fileKey);
       expect(row?.version).toBe(1);
-      expectRefusal(finalizeError, SubmissionError, "competition_frozen", 409);
-      expect(row?.finalizedAt).toBeNull();
     });
   }, 300_000);
 

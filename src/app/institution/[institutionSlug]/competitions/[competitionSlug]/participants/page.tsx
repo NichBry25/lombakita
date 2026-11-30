@@ -68,7 +68,7 @@ const registrationStatusTone = (status: ParticipantRecord["status"]): string => 
 
 const describeSubmission = (submission: ParticipantRecord["submission"]): string => {
   if (submission === null) return "Tidak ada";
-  return submission.finalized ? "Finalisasi" : "Diunggah";
+  return "Diunggah";
 };
 
 const PARTICIPANT_COLUMNS: readonly TableColumn[] = [
@@ -328,10 +328,6 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         <div className="summary-stat">
           <span>Ada submission</span>
           <strong className="data-text">{result.counts.withSubmissions}</strong>
-        </div>
-        <div className="summary-stat">
-          <span>Finalisasi</span>
-          <strong className="data-text">{result.counts.withFinalizedSubmissions}</strong>
         </div>
       </section>
 

@@ -1,13 +1,12 @@
 /**
- * DOCVERIF-T4, SUBMISSION-T1, RECRUITER-DOC-T1 — live proof that the retention purges and the
- * orphan sweeps actually delete bytes from R2, and that they leave behind exactly what they are
- * supposed to leave behind.
+ * DOCVERIF-T4, RECRUITER-DOC-T1 — live proof that the retention purge and the orphan sweep
+ * actually delete bytes from R2, and that they leave behind exactly what they are supposed to
+ * leave behind.
  *
- * Everything these three debt items cover is unit-tested with `listObjects` and `deleteObject`
+ * Everything these two debt items cover is unit-tested with `listObjects` and `deleteObject`
  * mocked, which means the tests assert the SHAPE of the call and nothing about the outcome. A purge
- * that lists the wrong prefix, or deletes nothing, or deletes the finalized entry it exists to
- * protect, passes that suite. The only assertion that settles it is reading the bucket back
- * afterwards, which is what this script does.
+ * that lists the wrong prefix, or deletes nothing, passes that suite. The only assertion that
+ * settles it is reading the bucket back afterwards, which is what this script does.
  *
  * The load-bearing claim in each part is the one a row-driven implementation would get wrong:
  *
@@ -15,9 +14,6 @@
  *     finalized — one no row has ever referenced — goes with the rest. The request row SURVIVES
  *     its files, because "was this participant verified, by whom, when" must stay answerable after
  *     the ID card is gone.
- *   Submissions (DEC-0126): a FINALIZED submission is never purged at any age. The keep-set is
- *     built from finalized rows and everything else under the prefix is deleted, so a forgotten
- *     object is reclaimed while the participant's entry is untouched.
  *   Recruiter verification (DEC-0111): the orphan sweep is age-guarded, so an upload still inside
  *     its presign window survives and is not deleted out from under a user mid-upload.
  *
@@ -32,7 +28,7 @@
 import { createChecker, finish, oneRow, openPool } from "../lib/live-harness";
 import { randomUUID } from "crypto";
 
-// Comfortably past both 90-day grace windows, so a competition seeded with this event_end_at is
+// Comfortably past the 90-day grace window, so a competition seeded with this event_end_at is
 // unambiguously due rather than sitting on the boundary.
 const LONG_PAST_DAYS = 200;
 // ISO strings rather than Date objects: these are interpolated into tagged-template SQL, and
@@ -71,10 +67,6 @@ const main = async (): Promise<void> => {
     await import("@/server/registration-documents/registration-document-core");
   const { listCompetitionsDueForDocumentPurge, purgeDocumentsForCompetition } =
     await import("@/server/registration-documents/registration-document-service");
-  const { buildSubmissionCompetitionPrefix, buildSubmissionRegistrationPrefix } =
-    await import("@/server/submissions/submission-constants");
-  const { listCompetitionsDueForSubmissionPurge, purgeUnfinalizedSubmissionsForCompetition } =
-    await import("@/server/submissions/submission-service");
   const { sweepOrphanedSubmissionObjects } =
     await import("@/server/recruiter-verification/recruiter-verification-service");
 
@@ -299,91 +291,7 @@ const main = async (): Promise<void> => {
     `DOC-R11  in-grace competition's object untouched (got ${controlKeys.length})`,
   );
 
-  // ---- part B: unfinalized submission purge (SUBMISSION-T1) ------------------------------------
-
-  console.log(
-    `\n[submissions] purge reclaims abandoned uploads and never touches a finalized entry`,
-  );
-
-  const agedSubComp = await seedCompetition("retsub-aged", daysAgo(LONG_PAST_DAYS));
-  const finalized = await seedRegistration(agedSubComp.competitionId);
-  const draft = await seedRegistration(agedSubComp.competitionId);
-  const finalizedRegistration = finalized.registrationId;
-  const draftRegistration = draft.registrationId;
-
-  const finalizedKey = await putObject(
-    `${buildSubmissionRegistrationPrefix(agedSubComp.competitionId, finalizedRegistration)}${randomUUID()}`,
-  );
-  await client`
-    INSERT INTO competition_submissions (registration_id, submitted_by_id, file_key, file_name, file_size_bytes, finalized_at)
-    VALUES (${finalizedRegistration}, ${finalized.candidateId}, ${finalizedKey}, 'entry.pdf', ${pdfBytes().length}, ${daysAgo(LONG_PAST_DAYS + 1)})
-  `;
-
-  const draftKey = await putObject(
-    `${buildSubmissionRegistrationPrefix(agedSubComp.competitionId, draftRegistration)}${randomUUID()}`,
-  );
-  await client`
-    INSERT INTO competition_submissions (registration_id, submitted_by_id, file_key, file_name, file_size_bytes)
-    VALUES (${draftRegistration}, ${draft.candidateId}, ${draftKey}, 'draft.pdf', ${pdfBytes().length})
-  `;
-
-  // An object under the competition prefix that no row references at all.
-  const subOrphanKey = await putObject(
-    `${buildSubmissionRegistrationPrefix(agedSubComp.competitionId, draftRegistration)}${randomUUID()}`,
-  );
-
-  const subsDue = await listCompetitionsDueForSubmissionPurge(90, db);
-  check(
-    subsDue.includes(agedSubComp.competitionId),
-    "SUB-R01  aged competition is due for submission purge",
-  );
-
-  const subKeysBefore = await keysUnder(
-    buildSubmissionCompetitionPrefix(agedSubComp.competitionId),
-  );
-  check(
-    subKeysBefore.length === 3,
-    `SUB-R02  3 objects before purge (got ${subKeysBefore.length})`,
-  );
-
-  const subOutcome = await purgeUnfinalizedSubmissionsForCompetition(agedSubComp.competitionId, db);
-  check(
-    subOutcome.finalizedKept === 1,
-    `SUB-R03  1 finalized submission kept (got ${subOutcome.finalizedKept})`,
-  );
-  check(
-    subOutcome.objectsDeleted === 2,
-    `SUB-R04  2 objects deleted — the draft and the orphan (got ${subOutcome.objectsDeleted})`,
-  );
-  check(
-    subOutcome.rowsDeleted === 1,
-    `SUB-R05  1 unfinalized row deleted (got ${subOutcome.rowsDeleted})`,
-  );
-
-  const subKeysAfter = await keysUnder(buildSubmissionCompetitionPrefix(agedSubComp.competitionId));
-  check(
-    subKeysAfter.length === 1 && subKeysAfter[0] === finalizedKey,
-    `SUB-R06  ONLY the finalized object remains in the bucket — read back from R2 (got ${subKeysAfter.length}: ${subKeysAfter.join(", ")})`,
-  );
-  check(!subKeysAfter.includes(subOrphanKey), "SUB-R07  the never-referenced object was reclaimed");
-
-  const finalizedRow = oneRow(
-    await client<{ n: number }[]>`
-      SELECT COUNT(*)::int AS n FROM competition_submissions WHERE registration_id = ${finalizedRegistration}
-    `,
-    "finalized row count",
-  );
-  check(finalizedRow.n === 1, "SUB-R08  finalized submission row survives at any age (DEC-0126)");
-
-  const draftRow = oneRow(
-    await client<{ n: number }[]>`
-      SELECT COUNT(*)::int AS n FROM competition_submissions WHERE registration_id = ${draftRegistration}
-    `,
-    "draft row count",
-  );
-  check(draftRow.n === 0, "SUB-R09  unfinalized row goes with its bytes (SUBMISSION-D4)");
-
-  // ---- part C: recruiter-verification orphan sweep (RECRUITER-DOC-T1) --------------------------
+  // ---- part B: recruiter-verification orphan sweep (RECRUITER-DOC-T1) --------------------------
 
   console.log(
     `\n[recruiter verification] orphan sweep deletes abandoned uploads and respects the presign window`,
@@ -466,7 +374,6 @@ const main = async (): Promise<void> => {
     agedDocComp.competitionId,
     recentDocComp.competitionId,
     nullEndDocComp.competitionId,
-    agedSubComp.competitionId,
   ];
   await client`DELETE FROM competitions WHERE id = ANY(${allCompetitionIds})`;
   await client`DELETE FROM institutions WHERE id = ANY(${createdInstitutionIds})`;

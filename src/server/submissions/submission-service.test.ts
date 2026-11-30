@@ -31,6 +31,9 @@ vi.mock("@/server/storage/r2.client", () => ({
   deleteObject: mockDeleteObject,
   listObjects: mockListObjects,
 }));
+vi.mock("@/server/async/enqueue", () => ({
+  enqueueSubmissionReceived: vi.fn().mockResolvedValue({}),
+}));
 vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",
@@ -49,12 +52,9 @@ import { SubmissionError } from "./submission-core";
 import { SUBMISSIONS_MAX_FILE_SIZE_BYTES } from "./submission-constants";
 import {
   createOrReplaceSubmission,
-  finalizeSubmission,
   generateSubmissionUploadUrl,
   getSubmission,
   getSubmissionViewForRegistration,
-  listCompetitionsDueForSubmissionPurge,
-  purgeUnfinalizedSubmissionsForCompetition,
   resolveSubmissionAccess,
   sweepOrphanedObjectsForRegistration,
 } from "./submission-service";
@@ -134,7 +134,6 @@ const submissionRecord = {
   fileSizeBytes: 1024,
   fileMimeType: "application/pdf",
   version: 1,
-  finalizedAt: null,
   submittedAt: NOW_IN_WINDOW,
   updatedAt: NOW_IN_WINDOW,
 };
@@ -293,15 +292,6 @@ describe("createOrReplaceSubmission", () => {
     );
   });
 
-  it("rejects when the upsert matches a finalized row (0 rows → 422 submission_finalized)", async () => {
-    const { db } = createDbMock([[individualRegRow], [], []]);
-    await expectCode(
-      createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, NOW_IN_WINDOW),
-      "submission_finalized",
-      422,
-    );
-  });
-
   it("creates a submission at version 1 on the happy path", async () => {
     const { db } = createDbMock([[individualRegRow], [], [{ ...submissionRecord, version: 1 }]]);
     const result = await createOrReplaceSubmission(
@@ -315,7 +305,7 @@ describe("createOrReplaceSubmission", () => {
     expect(result.version).toBe(1);
   });
 
-  it("replaces with the finalized-guard upsert (setWhere) and increments version via SQL", async () => {
+  it("replaces inside the window with no finalized check and increments version via SQL", async () => {
     const { db, calls } = createDbMock([
       [individualRegRow],
       [],
@@ -330,8 +320,8 @@ describe("createOrReplaceSubmission", () => {
       NOW_IN_WINDOW,
     );
     expect(result.version).toBe(2);
-    // The finalized guard lives in the DB WHERE of the conflict update, not a read-before-write.
-    expect(calls.upsert?.setWhere).toBeDefined();
+    // The entry window is the only time rule: the conflict update carries no row-level guard.
+    expect(calls.upsert?.setWhere).toBeUndefined();
     // version increment is expressed as SQL in the conflict-update set clause.
     expect((calls.upsert?.set as Record<string, unknown>)?.version).toBeDefined();
   });
@@ -466,35 +456,6 @@ describe("createOrReplaceSubmission", () => {
     await createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, NOW_IN_WINDOW);
 
     expect(mockDeleteObject).not.toHaveBeenCalled();
-  });
-});
-
-describe("finalizeSubmission", () => {
-  afterEach(() => vi.clearAllMocks());
-
-  it("finalizes the submission on the happy path", async () => {
-    const finalized = { ...submissionRecord, finalizedAt: NOW_IN_WINDOW };
-    const { db } = createDbMock([[individualRegRow], [submissionRecord], [finalized]]);
-    const result = await finalizeSubmission("comp_1", "reg_1", "stud_1", db);
-    expect(result.finalizedAt).not.toBeNull();
-  });
-
-  it("throws submission_not_found when there is no submission to finalize", async () => {
-    const { db } = createDbMock([[individualRegRow], []]);
-    await expectCode(
-      finalizeSubmission("comp_1", "reg_1", "stud_1", db),
-      "submission_not_found",
-      404,
-    );
-  });
-
-  it("rejects an already-finalized submission (0-row update → 409 submission_finalized)", async () => {
-    const { db } = createDbMock([[individualRegRow], [submissionRecord], []]);
-    await expectCode(
-      finalizeSubmission("comp_1", "reg_1", "stud_1", db),
-      "submission_finalized",
-      409,
-    );
   });
 });
 
@@ -663,104 +624,6 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
 
     expect(mockListObjects).not.toHaveBeenCalled();
-  });
-});
-
-describe("purgeUnfinalizedSubmissionsForCompetition", () => {
-  const FINALIZED = {
-    registrationId: "reg_final",
-    fileKey: "submissions/comp_1/reg_final/KEEP",
-    finalizedAt: NOW_IN_WINDOW,
-  };
-  const DRAFT = {
-    registrationId: "reg_draft",
-    fileKey: "submissions/comp_1/reg_draft/DROP",
-    finalizedAt: null,
-  };
-
-  beforeEach(() => {
-    mockIsR2Available.mockReturnValue(true);
-    mockDeleteObject.mockResolvedValue(undefined);
-  });
-  afterEach(() => vi.clearAllMocks());
-
-  // The load-bearing guarantee: a finalized entry is the participant's work and the basis of any
-  // published result. It must survive the purge untouched, bytes and row alike.
-  it("keeps a finalized submission's object and row, and drops an unfinalized one", async () => {
-    mockListObjects.mockResolvedValue([
-      { key: FINALIZED.fileKey, lastModified: NOW_IN_WINDOW },
-      { key: DRAFT.fileKey, lastModified: NOW_IN_WINDOW },
-    ]);
-    const { db } = createDbMock([[FINALIZED, DRAFT], [{ registrationId: "reg_draft" }]]);
-
-    const outcome = await purgeUnfinalizedSubmissionsForCompetition("comp_1", db);
-
-    expect(mockDeleteObject).toHaveBeenCalledExactlyOnceWith(DRAFT.fileKey);
-    expect(outcome).toEqual({ objectsDeleted: 1, rowsDeleted: 1, finalizedKept: 1 });
-  });
-
-  // Deleting from the prefix rather than from the rows is what reaches an upload the database
-  // never recorded — the case a row-driven purge can never find.
-  it("deletes an object no surviving row references", async () => {
-    mockListObjects.mockResolvedValue([
-      { key: FINALIZED.fileKey, lastModified: NOW_IN_WINDOW },
-      { key: "submissions/comp_1/reg_x/FORGOTTEN", lastModified: NOW_IN_WINDOW },
-    ]);
-    const { db } = createDbMock([[FINALIZED]]);
-
-    const outcome = await purgeUnfinalizedSubmissionsForCompetition("comp_1", db);
-
-    expect(mockDeleteObject).toHaveBeenCalledExactlyOnceWith("submissions/comp_1/reg_x/FORGOTTEN");
-    expect(outcome.rowsDeleted).toBe(0);
-  });
-
-  it("lists exactly one prefix — the competition's", async () => {
-    mockListObjects.mockResolvedValue([]);
-    const { db } = createDbMock([[]]);
-
-    await purgeUnfinalizedSubmissionsForCompetition("comp_1", db);
-
-    expect(mockListObjects).toHaveBeenCalledExactlyOnceWith("submissions/comp_1/");
-  });
-
-  it("touches nothing when every submission is finalized", async () => {
-    mockListObjects.mockResolvedValue([{ key: FINALIZED.fileKey, lastModified: NOW_IN_WINDOW }]);
-    const { db } = createDbMock([[FINALIZED]]);
-
-    const outcome = await purgeUnfinalizedSubmissionsForCompetition("comp_1", db);
-
-    expect(mockDeleteObject).not.toHaveBeenCalled();
-    expect(outcome).toEqual({ objectsDeleted: 0, rowsDeleted: 0, finalizedKept: 1 });
-  });
-
-  it("refuses rather than half-purging when storage is unavailable", async () => {
-    mockIsR2Available.mockReturnValue(false);
-    const { db } = createDbMock([[DRAFT]]);
-
-    await expectCode(
-      purgeUnfinalizedSubmissionsForCompetition("comp_1", db),
-      "submission_upload_unavailable",
-      503,
-    );
-    expect(mockListObjects).not.toHaveBeenCalled();
-  });
-});
-
-describe("listCompetitionsDueForSubmissionPurge", () => {
-  afterEach(() => vi.clearAllMocks());
-
-  it("returns the distinct competition ids the query matched", async () => {
-    const { db } = createDbMock([[{ competitionId: "comp_1" }, { competitionId: "comp_2" }]]);
-    const due = await listCompetitionsDueForSubmissionPurge(90, db, NOW_IN_WINDOW);
-    expect(due).toEqual(["comp_1", "comp_2"]);
-  });
-
-  // The three conditions that bound what gets deleted live in the WHERE clause, which this mock
-  // ignores. They are asserted against the compiled SQL in submission-purge-predicate.test.ts;
-  // driving them against real rows is still owed at 6.4-UAT.
-  it("returns empty when nothing matched", async () => {
-    const { db } = createDbMock([[]]);
-    expect(await listCompetitionsDueForSubmissionPurge(90, db, NOW_IN_WINDOW)).toEqual([]);
   });
 });
 

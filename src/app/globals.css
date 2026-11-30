@@ -6136,17 +6136,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-4);
 }
 
-.submission-step-number {
-  display: inline-grid;
-  width: var(--touch-target);
-  height: var(--touch-target);
-  flex: none;
-  place-items: center;
-  border-radius: var(--radius-circle);
-  background: var(--color-brand-surface);
-  color: var(--brand-lime);
-}
-
 .submission-url {
   overflow-wrap: anywhere;
   padding: var(--space-3);
@@ -6154,10 +6143,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--color-inset);
   color: var(--color-ink-soft);
   font-size: var(--text-meta);
-}
-
-.submission-finalize {
-  border-color: var(--color-warning-border);
 }
 
 .eligibility-status-card {

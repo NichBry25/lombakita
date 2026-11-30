@@ -17,7 +17,7 @@ export const ASYNC_JOB_NAMES = {
   resultPublished: "result.published",
   registrationConfirmed: "registration.confirmed",
   registrationCancelled: "registration.cancelled",
-  submissionFinalized: "submission.finalized",
+  submissionReceived: "submission.received",
   competitionEdited: "competition.edited",
   competitionCancelled: "competition.cancelled",
   institutionInvitationDispatch: "institution.invitation.dispatch",
@@ -76,11 +76,15 @@ export type RegistrationCancelledPayload = {
   registrationType: "individual" | "team";
 };
 
-export type SubmissionFinalizedPayload = {
+// One job per recipient: an individual entry notifies the uploader, a team entry notifies every
+// active member. `version` is part of the idempotency key so each upload or replace notifies again.
+export type SubmissionReceivedPayload = {
   submissionId: string;
   registrationId: string;
-  studentId: string;
   competitionId: string;
+  uploaderUserId: string;
+  recipientUserId: string;
+  version: number;
 };
 
 // Competition lifecycle fan-out events. The worker re-derives all
@@ -336,7 +340,7 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.resultPublished]: ResultPublishedPayload;
   [ASYNC_JOB_NAMES.registrationConfirmed]: RegistrationConfirmedPayload;
   [ASYNC_JOB_NAMES.registrationCancelled]: RegistrationCancelledPayload;
-  [ASYNC_JOB_NAMES.submissionFinalized]: SubmissionFinalizedPayload;
+  [ASYNC_JOB_NAMES.submissionReceived]: SubmissionReceivedPayload;
   [ASYNC_JOB_NAMES.competitionEdited]: CompetitionEditedPayload;
   [ASYNC_JOB_NAMES.competitionCancelled]: CompetitionCancelledPayload;
   [ASYNC_JOB_NAMES.institutionInvitationDispatch]: InstitutionInvitationDispatchPayload;
@@ -365,7 +369,7 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.resultPublished]: ASYNC_QUEUE_NAMES.results,
   [ASYNC_JOB_NAMES.registrationConfirmed]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.registrationCancelled]: ASYNC_QUEUE_NAMES.notifications,
-  [ASYNC_JOB_NAMES.submissionFinalized]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.submissionReceived]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionEdited]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionCancelled]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.institutionInvitationDispatch]: ASYNC_QUEUE_NAMES.notifications,

@@ -107,41 +107,38 @@ export const sendRegistrationCancelledEmail = async (options: {
   });
 };
 
-export const sendSubmissionFinalizedEmail = async (options: {
+export const sendSubmissionReceivedEmail = async (options: {
   toEmail: string;
   recipientId: string;
   competitionTitle: string;
-  finalizedAt: Date;
+  body: string;
 }): Promise<void> => {
-  const delivery = resolveNotificationDelivery("submission_finalized", options.toEmail);
+  const delivery = resolveNotificationDelivery("submission_received", options.toEmail);
 
   if (!delivery) {
     return;
   }
 
   const { apiKey, from } = delivery;
-  const dateFormatted = formatWib(options.finalizedAt, "longDateTime");
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Pengiriman kamu telah dikunci — ${options.competitionTitle}`,
+    subject: `Karya diterima - ${options.competitionTitle}`,
     text: [
-      `Pengiriman kamu untuk kompetisi "${options.competitionTitle}" telah dikunci pada ${dateFormatted}.`,
+      options.body,
       "",
-      "Pengiriman yang telah dikunci tidak dapat diubah.",
-      "",
-      `Pantau perkembangan kompetisi kamu di ${resolveBaseUrl()}.`,
+      `Lihat pendaftaranmu di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
     ].join("\n"),
   });
 
   if (error) {
-    throwEmailSendFailure("submission_finalized", error);
+    throwEmailSendFailure("submission_received", error);
   }
 
   logger.info("notification.sent", {
-    event: "submission.finalized",
+    event: "submission.received",
     recipientId: options.recipientId,
   });
 };

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { SUBMISSIONS_MAX_FILE_SIZE_BYTES } from "@/server/submissions/submission-constants";
 
 // Competition submission intake error codes.
-// Each maps to a specific failure in the upload-url / record / finalize / read chain.
+// Each maps to a specific failure in the upload-url / record / read chain.
 //
 // `submission_invalid_payload` — body/metadata is malformed (non-object, blank fileName, wrong
 //   field types, or file size over the ceiling). Body-level 400.
@@ -26,7 +26,6 @@ import { SUBMISSIONS_MAX_FILE_SIZE_BYTES } from "@/server/submissions/submission
 export type SubmissionErrorCode =
   | "submission_not_found"
   | "submission_window_closed"
-  | "submission_finalized"
   | "submission_registration_cancelled"
   | "submission_registration_not_found"
   | "submission_upload_unavailable"
@@ -37,14 +36,10 @@ export type SubmissionErrorCode =
   | "submission_access_denied"
   | "competition_frozen";
 
-// Default HTTP status per code. The `submission_finalized` default is 409 (conflict — the row is
-// locked); the PUT replace path overrides it to 422 at the throw site to match the contract,
-// which is why `SubmissionError` accepts a per-throw status override. Same-code/different-status
-// divergence across routes follows the accepted 2.4-D1 precedent.
+// Default HTTP status per code. `SubmissionError` accepts a per-throw status override.
 const STATUS_BY_CODE: Record<SubmissionErrorCode, number> = {
   submission_not_found: 404,
   submission_window_closed: 422,
-  submission_finalized: 409,
   submission_registration_cancelled: 409,
   submission_registration_not_found: 404,
   submission_upload_unavailable: 503,

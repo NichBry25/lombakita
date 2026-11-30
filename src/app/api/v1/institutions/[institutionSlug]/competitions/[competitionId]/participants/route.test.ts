@@ -30,7 +30,6 @@ const emptyResult = {
     confirmed: 0,
     cancelled: 0,
     withSubmissions: 0,
-    withFinalizedSubmissions: 0,
   },
 };
 
@@ -52,7 +51,6 @@ const someResult = {
     confirmed: 1,
     cancelled: 0,
     withSubmissions: 0,
-    withFinalizedSubmissions: 0,
   },
 };
 
