@@ -8,6 +8,7 @@ import {
   isFreeOrThrowawayEmailDomain,
   isNeverOrganizationEmailDomain,
   organizationDomainOf,
+  registrableDomainOf,
 } from "./email-domain";
 import {
   PERSONAL_EMAIL_DOMAINS,
@@ -180,7 +181,7 @@ describe("email domains", () => {
     expect(new Set(disposableEmailDomains).size).toBe(disposableEmailDomains.length);
   });
 
-  it("reads the organization's registered domain under a listed second-level suffix", () => {
+  it("reads the organization's registered domain under a second-level suffix", () => {
     expect(organizationDomainOf("a1.univ.ac.id")).toBe("univ.ac.id");
     expect(organizationDomainOf("univ.ac.id")).toBe("univ.ac.id");
   });
@@ -190,13 +191,71 @@ describe("email domains", () => {
     expect(organizationDomainOf("acme.example")).toBe("acme.example");
   });
 
-  it("puts every organization under an unlisted second-level suffix in one domain", () => {
-    expect(organizationDomainOf("fakultas.univ.edu.vn")).toBe("edu.vn");
-    expect(organizationDomainOf("kampus.edu.vn")).toBe("edu.vn");
+  it("keeps two organizations under one second-level suffix apart", () => {
+    expect(organizationDomainOf("fakultas.univ.edu.vn")).toBe("univ.edu.vn");
+    expect(organizationDomainOf("kampus.edu.vn")).toBe("kampus.edu.vn");
   });
 
-  it("returns a listed second-level suffix that stands alone as itself", () => {
+  it("keeps two organizations under a suffix that only the public suffix list knows apart", () => {
+    expect(organizationDomainOf("a.eu.org")).toBe("a.eu.org");
+    expect(organizationDomainOf("b.eu.org")).toBe("b.eu.org");
+    expect(organizationDomainOf("m.a.eu.org")).toBe("a.eu.org");
+    expect(organizationDomainOf("x.pe.kr")).toBe("x.pe.kr");
+    expect(organizationDomainOf("y.pe.kr")).toBe("y.pe.kr");
+  });
+
+  it("treats the private suffixes of the list as suffixes", () => {
+    expect(organizationDomainOf("alpha.github.io")).toBe("alpha.github.io");
+    expect(organizationDomainOf("beta.github.io")).toBe("beta.github.io");
+    expect(organizationDomainOf("www.alpha.github.io")).toBe("alpha.github.io");
+  });
+
+  it("returns a public suffix that stands alone as itself", () => {
     expect(organizationDomainOf("ac.id")).toBe("ac.id");
+    expect(organizationDomainOf("eu.org")).toBe("eu.org");
+    expect(organizationDomainOf("co.id")).toBe("co.id");
+  });
+
+  it.each([
+    "ac.id",
+    "co.id",
+    "or.id",
+    "go.id",
+    "sch.id",
+    "net.id",
+    "web.id",
+    "my.id",
+    "biz.id",
+    "mil.id",
+    "ponpes.id",
+    "desa.id",
+    "co.uk",
+    "ac.uk",
+    "org.uk",
+    "gov.uk",
+    "com.au",
+    "net.au",
+    "org.au",
+    "edu.au",
+    "co.jp",
+    "ac.jp",
+    "com.sg",
+    "edu.sg",
+    "com.my",
+    "edu.my",
+  ])(
+    "reads an organization under the former hand-listed suffix %s as the name in front of it",
+    (suffix) => {
+      expect(registrableDomainOf(suffix)).toBeNull();
+      expect(organizationDomainOf(`mail.acme.${suffix}`)).toBe(`acme.${suffix}`);
+      expect(organizationDomainOf(`other.${suffix}`)).toBe(`other.${suffix}`);
+    },
+  );
+
+  it("has no registrable domain for a host that is itself a public suffix", () => {
+    expect(registrableDomainOf("eu.org")).toBeNull();
+    expect(registrableDomainOf("co.id")).toBeNull();
+    expect(registrableDomainOf("m.a.eu.org")).toBe("a.eu.org");
   });
 
   it("reads the organization domain of an address under co.id", () => {

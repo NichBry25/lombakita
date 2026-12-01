@@ -2,6 +2,7 @@ import {
   DOMAIN_LABEL_PATTERN,
   isNeverOrganizationEmailDomain,
   organizationDomainOf,
+  registrableDomainOf,
 } from "@/server/host-trust/email-domain";
 
 // Second-level names that many organizations share under one country suffix. A domain whose
@@ -64,6 +65,8 @@ export const normalizedWebsiteHostOf = (url: string): string | null => {
 };
 
 export const tickOrganizationDomainOf = (domain: string): string | null => {
+  if (registrableDomainOf(domain) === null) return null;
+
   const organizationDomain = organizationDomainOf(domain);
   const labels = organizationDomain.split(".");
   const firstLabel = labels[0] ?? "";

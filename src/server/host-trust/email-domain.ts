@@ -1,3 +1,4 @@
+import { getDomain } from "tldts";
 import { isPersonalEmailDomain } from "@/server/institution-verification/verification-requirements";
 // Throwaway domains: disposable_email_blocklist.conf of https://github.com/disposable-email-domains/disposable-email-domains (CC0) at commit 9cf2bee345b0276e1b65cee7484beb51e5c715b1, refreshed by hand.
 import disposableEmailDomains from "./disposable-email-domains.json";
@@ -6,38 +7,6 @@ const THROWAWAY_EMAIL_DOMAINS: ReadonlySet<string> = new Set(disposableEmailDoma
 
 export const DOMAIN_LABEL_PATTERN = /^[a-z0-9-]+$/;
 const PRINTABLE_ASCII_PATTERN = /^[\x20-\x7E]*$/;
-
-// Second-level suffixes under which an organization registers its own name, so its domain is the
-// label in front of the suffix. Under an unlisted suffix every organization shares one domain, which
-// counts more tries together and never trusts more.
-const SECOND_LEVEL_SUFFIXES: ReadonlySet<string> = new Set([
-  "ac.id",
-  "co.id",
-  "or.id",
-  "go.id",
-  "sch.id",
-  "net.id",
-  "web.id",
-  "my.id",
-  "biz.id",
-  "mil.id",
-  "ponpes.id",
-  "desa.id",
-  "co.uk",
-  "ac.uk",
-  "org.uk",
-  "gov.uk",
-  "com.au",
-  "net.au",
-  "org.au",
-  "edu.au",
-  "co.jp",
-  "ac.jp",
-  "com.sg",
-  "edu.sg",
-  "com.my",
-  "edu.my",
-]);
 
 const isListedDomain = (domain: string): boolean =>
   isPersonalEmailDomain(domain) || THROWAWAY_EMAIL_DOMAINS.has(domain);
@@ -91,11 +60,13 @@ const endsInUnreachableLabel = (domain: string): boolean => {
 export const isNeverOrganizationEmailDomain = (domain: string): boolean =>
   isFreeOrThrowawayEmailDomain(domain) || endsInUnreachableLabel(domain);
 
+// The domain one registrant owns, from the public suffix list. Private suffixes count as suffixes,
+// because every name under eu.org or github.io belongs to a different registrant. A domain that is
+// itself a suffix has no registrant, so it is null.
+export const registrableDomainOf = (domain: string): string | null =>
+  getDomain(domain, { allowPrivateDomains: true });
+
 // The domain whose code tries count together for one organization, read from a domain that
-// extractEmailDomain returned. Under an unlisted second-level suffix it is the suffix itself.
-export const organizationDomainOf = (domain: string): string => {
-  const labels = domain.split(".");
-  const lastTwoLabels = labels.slice(-2).join(".");
-  if (SECOND_LEVEL_SUFFIXES.has(lastTwoLabels)) return labels.slice(-3).join(".");
-  return lastTwoLabels;
-};
+// extractEmailDomain returned. A domain that is itself a public suffix is returned unchanged.
+export const organizationDomainOf = (domain: string): string =>
+  registrableDomainOf(domain) ?? domain;

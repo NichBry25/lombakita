@@ -696,6 +696,38 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
+    it("Path A does not tick a workspace of an owner on eu.org whose website is another eu.org site", async () => {
+      await inRollback(async (tx) => {
+        const ownerId = await signUpParticipant(tx, `pemilik.${freshPart()}@c.eu.org`);
+        await markRoleAsVerified(ownerId, "recruiter", null, tx);
+        await confirmOrganizationEmail(tx, ownerId, organizationEmailFor("m.a.eu.org"));
+        const workspace = await createWorkspace(tx, ownerId);
+        await saveWebsite(tx, ownerId, workspace.slug, "https://b.eu.org");
+        const before = await snapshotOf(tx, workspace.institutionId);
+
+        const answer = await pressPathA(tx, ownerId, workspace.slug);
+
+        expectRefusal(answer, 422, "institution_tick_domain_mismatch");
+        expect(await snapshotOf(tx, workspace.institutionId)).toEqual(before);
+      });
+    });
+
+    it("Path A ticks a workspace of an owner on eu.org whose website is the same eu.org site", async () => {
+      await inRollback(async (tx) => {
+        const ownerId = await signUpParticipant(tx, `pemilik.${freshPart()}@c.eu.org`);
+        await markRoleAsVerified(ownerId, "recruiter", null, tx);
+        await confirmOrganizationEmail(tx, ownerId, organizationEmailFor("m.a.eu.org"));
+        const workspace = await createWorkspace(tx, ownerId);
+        await saveWebsite(tx, ownerId, workspace.slug, "https://www.a.eu.org");
+
+        const answer = await pressPathA(tx, ownerId, workspace.slug);
+
+        expect(answer.status).toBe(200);
+        const row = await readWorkspace(tx, workspace.institutionId);
+        expect(row.tickDomain).toBe("a.eu.org");
+      });
+    });
+
     it("Path A refuses an owner whose trust staff removed", async () => {
       await inRollback(async (tx) => {
         const owner = await buildTickOwner(tx);
