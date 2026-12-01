@@ -16,8 +16,9 @@ const WITHDRAW_FALLBACK = "Permintaan gagal ditarik. Coba lagi.";
 const CONFIRM_BODY =
   "Staf tidak akan memeriksa draf ini lagi. Setelah ditarik, draf bisa diubah dan dikirim untuk diperiksa lagi.";
 
-// The host takes back the check they sent, so the draft can be edited again. Both shells that show a
-// pending check render it, so the confirm, the request and the words are written once.
+// An owner or staff member of the workspace takes back the pending check on this draft, whoever
+// opened it, so the draft can be edited again. Both shells that show a pending check render it, so
+// the confirm, the request and the words are written once.
 export const WithdrawHostCheckButton = ({
   institutionSlug,
   competitionId,

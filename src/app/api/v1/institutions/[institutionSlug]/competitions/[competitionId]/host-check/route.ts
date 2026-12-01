@@ -17,7 +17,8 @@ export async function DELETE(
 ): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
-    // Rule 16: the withdraw acts on the check the calling account opened.
+    // Rule 16: the withdraw acts for the calling account, an owner or staff member of the
+    // workspace, on the pending check of this draft, whoever opened it.
     assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId } = await context.params;
     await assertCompetitionInInstitution(institutionSlug.trim().toLowerCase(), competitionId);
