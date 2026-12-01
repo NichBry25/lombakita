@@ -29,20 +29,24 @@ export const liveDraftOfCheck = (db: Database) =>
     .from(competitions)
     .where(and(eq(competitions.id, recruiterVerificationSubmissions.competitionId), isLiveDraft));
 
-// Waits for every edit of the competition that is writing and holds the row until the transaction
-// ends. A host check that opens takes this lock after its insert, so an edit that already holds it
-// commits before the check becomes visible to staff, and an edit that starts later reads the check.
+// Waits for every edit of a live draft that is writing and holds the row until the transaction
+// ends. The check insert already holds FOR KEY SHARE on the row through its foreign key, and FOR
+// UPDATE would conflict with that share held by a second press, so two presses would wait on each
+// other. FOR NO KEY UPDATE conflicts only with another NO KEY UPDATE, so they queue. A host check
+// that opens takes this lock after its insert, so an edit that already holds it commits before the
+// check becomes visible to staff, and an edit that starts later reads the check. A published or
+// deleted row is never locked, because no check can lock it.
 export const lockCompetitionRow = async (tx: Database, competitionId: string): Promise<void> => {
   await tx
     .select({ id: competitions.id })
     .from(competitions)
-    .where(eq(competitions.id, competitionId))
-    .for("update");
+    .where(and(eq(competitions.id, competitionId), isLiveDraft))
+    .for("no key update");
 };
 
 // Refuses a write to a draft whose host check is pending_review. Call it inside the transaction
 // that writes, before the write, because the lock it takes is what orders the write against a check
-// that opens at the same moment. A published or deleted competition is never locked by a check.
+// that opens at the same moment. A published or deleted competition is neither locked nor refused.
 export const assertNoPendingHostCheck = async (
   tx: Database,
   competitionId: string,

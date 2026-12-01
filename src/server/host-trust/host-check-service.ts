@@ -1,4 +1,16 @@
-import { and, desc, eq, inArray, isNotNull, isNull, notExists, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   assertCompetitionAccess,
   MEMBER_ROLES,
@@ -208,11 +220,13 @@ const readTitleOfDraftTheActorRuns = async (
   return draft?.title ?? null;
 };
 
-// The check that already waits on this draft, opened by any account. A second owner or staff member
-// who presses publish is answered with it, so one draft never holds two pending checks.
+// The check that already waits on this draft, opened by any account and other than exceptCheckId.
+// A second owner or staff member who presses publish is answered with it, so one draft never holds
+// two pending checks.
 const readPendingCheckOnLiveDraft = async (
   tx: Database,
   competitionId: string,
+  exceptCheckId: string | null,
 ): Promise<OpenedHostCheck | null> => {
   const [pending] = await tx
     .select({
@@ -225,8 +239,13 @@ const readPendingCheckOnLiveDraft = async (
       and(
         eq(recruiterVerificationSubmissions.competitionId, competitionId),
         eq(recruiterVerificationSubmissions.status, "pending_review"),
+        exceptCheckId === null ? undefined : ne(recruiterVerificationSubmissions.id, exceptCheckId),
         isLiveDraft,
       ),
+    )
+    .orderBy(
+      asc(recruiterVerificationSubmissions.submittedAt),
+      asc(recruiterVerificationSubmissions.id),
     )
     .limit(1);
   if (!pending) return null;
@@ -250,6 +269,25 @@ const refuseOpenCheckOnOtherDraft = async (
   );
 };
 
+// Two presses at the same moment both read no pending check before their insert, and the unique
+// index is per account. The lock taken after the insert serialises them, so a check that is visible
+// here other than this transaction's own committed first and wins: this row is deleted and the
+// winner is returned. Its submitted_at is the start of its transaction, so it does not tell which
+// committed first.
+const keepOnlyOneCheckOnDraft = async (
+  tx: Database,
+  competitionId: string,
+  ownCheck: OpenedHostCheck,
+): Promise<OpenedHostCheck> => {
+  const winner = await readPendingCheckOnLiveDraft(tx, competitionId, ownCheck.id);
+  if (!winner) return ownCheck;
+
+  await tx
+    .delete(recruiterVerificationSubmissions)
+    .where(eq(recruiterVerificationSubmissions.id, ownCheck.id));
+  return winner;
+};
+
 // One transaction, so a refusal anywhere in it also rolls back the closes before it.
 const openHostCheck = async (
   actorUserId: string,
@@ -261,14 +299,15 @@ const openHostCheck = async (
     await closeOpenRequestsWithoutDraft(tx, actorUserId);
     await closeOpenChecksWithoutLiveDraft(tx, actorUserId);
 
-    const alreadyPending = await readPendingCheckOnLiveDraft(tx, competitionId);
+    const alreadyPending = await readPendingCheckOnLiveDraft(tx, competitionId, null);
     if (alreadyPending) return alreadyPending;
 
     const opened = await insertOpenHostCheck(tx, actorUserId, competitionId, contact);
     if (opened) {
-      // After the insert, so this wait never holds the row while the insert waits on a staff decision.
+      // After the insert: a staff decision and an account erasure take the check row before the
+      // competition row, so a lock taken before the insert would close a cycle with them.
       await lockCompetitionRow(tx, competitionId);
-      return opened;
+      return keepOnlyOneCheckOnDraft(tx, competitionId, opened);
     }
 
     // The insert met the one open row this account may hold, read after the conflict.

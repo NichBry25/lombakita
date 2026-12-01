@@ -1526,7 +1526,11 @@ const settle = <T>(work: Promise<T>): Promise<Settled<T>> =>
 
 // Planted directly and committed: an untrusted host with participant details, its workspace and one
 // complete draft. Two connections cannot share a rolled-back transaction.
-const seedRaceDraft = async (): Promise<{ hostId: string; competitionId: string }> => {
+const seedRaceDraft = async (): Promise<{
+  hostId: string;
+  institutionId: string;
+  competitionId: string;
+}> => {
   const raceDb = raceDatabase();
   const id = nextRaceSeedId();
   const username = `${RACE_MARKER}_host_${id}`;
@@ -1583,7 +1587,62 @@ const seedRaceDraft = async (): Promise<{ hostId: string; competitionId: string 
   await raceDb
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
-  return { hostId: host!.id, competitionId: competition!.id };
+  return { hostId: host!.id, institutionId: institution!.id, competitionId: competition!.id };
+};
+
+// Planted directly and committed: a second untrusted staff member of the workspace, with
+// participant details, so two members can press publish on one draft.
+const seedRaceStaffMember = async (institutionId: string): Promise<string> => {
+  const raceDb = raceDatabase();
+  const username = `${RACE_MARKER}_staff_${nextRaceSeedId()}`;
+  const [staff] = await raceDb
+    .insert(schema.users)
+    .values({
+      email: `${username}@example.test`,
+      username,
+      role: "recruiter",
+      candidateVerifiedAt: new Date(),
+      recruiterVerifiedAt: new Date(),
+      recruiterVerificationTier: "minimal",
+    })
+    .returning({ id: schema.users.id });
+  await raceDb.insert(schema.candidateProfiles).values({
+    userId: staff!.id,
+    fullName: "Sari Wulandari",
+    phoneNumber: "0812345679",
+    occupation: "college_student",
+    dateOfBirth: "2000-02-15",
+  });
+  await raceDb.insert(schema.institutionMemberships).values({
+    institutionId,
+    userId: staff!.id,
+    membershipRole: "institution_staff",
+    status: "active",
+  });
+  return staff!.id;
+};
+
+type RaceCheckRow = { id: string; user_id: string; status: string };
+
+const readChecksOnDraft = async (competitionId: string): Promise<RaceCheckRow[]> =>
+  raceClient!<RaceCheckRow[]>`
+    select id, user_id, status from recruiter_verification_submissions
+    where competition_id = ${competitionId}`;
+
+const PRESS_REPEATS = 25;
+
+// True while another connection holds a row lock on the competition that conflicts with FOR NO KEY
+// UPDATE, which is the lock the guard takes. FOR KEY SHARE, which the insert of a child row holds
+// through its foreign key, does not conflict with it.
+const noKeyUpdateLockIsHeldOn = async (competitionId: string): Promise<boolean> => {
+  try {
+    await raceClient!`
+      select id from competitions where id = ${competitionId} for no key update nowait`;
+    return false;
+  } catch (error) {
+    if ((error as { code?: string }).code === "55P03") return true;
+    throw error;
+  }
 };
 
 const countOpenHostChecksOf = async (userId: string): Promise<number> => {
@@ -1598,7 +1657,7 @@ describe.skipIf(skipWithoutDatabase)(
   "the publish press under two presses at once (committed rows)",
   () => {
     beforeAll(async () => {
-      raceClient = postgres(TEST_DATABASE_URL!, { max: 2 });
+      raceClient = postgres(TEST_DATABASE_URL!, { max: 4 });
       await sweepRaceRows();
       process.on("SIGINT", purgeRaceRowsOnSignal);
       process.on("SIGTERM", purgeRaceRowsOnSignal);
@@ -1643,6 +1702,127 @@ describe.skipIf(skipWithoutDatabase)(
       expect(hostCheckIds[0]).toEqual(expect.any(String));
       expect(hostCheckIds[1]).toBe(hostCheckIds[0]);
       expect(await countOpenHostChecksOf(hostId)).toBe(1);
+    }, 60_000);
+
+    it(`gives two members pressing at once on one draft one pending check and no failed press, ${PRESS_REPEATS} times`, async () => {
+      for (let repeat = 0; repeat < PRESS_REPEATS; repeat++) {
+        try {
+          const { hostId, institutionId, competitionId } = await seedRaceDraft();
+          const staffId = await seedRaceStaffMember(institutionId);
+          const raceDb = raceDatabase();
+
+          const settled = await Promise.all([
+            settle(publishOrOpenHostCheck(hostId, competitionId, raceDb)),
+            settle(publishOrOpenHostCheck(staffId, competitionId, raceDb)),
+          ]);
+
+          const failures = settled.flatMap((outcome) => (outcome.ok ? [] : [outcome.error]));
+          expect(failures, `repeat ${repeat}`).toEqual([]);
+          const opened = settled.map((outcome) =>
+            outcome.ok && outcome.value.outcome === "host_check_opened"
+              ? outcome.value.hostCheck.id
+              : null,
+          );
+          expect(opened[0], `repeat ${repeat}`).toEqual(expect.any(String));
+          expect(opened[1], `repeat ${repeat}`).toBe(opened[0]);
+
+          const checks = await readChecksOnDraft(competitionId);
+          expect(
+            checks.map((check) => check.status),
+            `repeat ${repeat}`,
+          ).toEqual(["pending_review"]);
+          expect(checks[0]!.id, `repeat ${repeat}`).toBe(opened[0]);
+          expect(await countOpenHostChecksOf(checks[0]!.user_id), `repeat ${repeat}`).toBe(1);
+          const loserId = checks[0]!.user_id === hostId ? staffId : hostId;
+          expect(await countOpenHostChecksOf(loserId), `repeat ${repeat}`).toBe(0);
+        } finally {
+          await sweepRaceRows();
+        }
+      }
+    }, 300_000);
+
+    it(`leaves a draft either edited with its check pending or refused with its check pending when an edit and a press start together, ${PRESS_REPEATS} times`, async () => {
+      for (let repeat = 0; repeat < PRESS_REPEATS; repeat++) {
+        try {
+          const { hostId, competitionId } = await seedRaceDraft();
+          const raceDb = raceDatabase();
+          const before = await draftSnapshotOf(raceDb, competitionId);
+          const newTitle = `Judul baru ${repeat}`;
+
+          const [edit, press] = await Promise.all([
+            settle(updateCompetitionDraft(hostId, competitionId, { title: newTitle }, raceDb)),
+            settle(publishOrOpenHostCheck(hostId, competitionId, raceDb)),
+          ]);
+
+          expect(press.ok, `repeat ${repeat}`).toBe(true);
+          const checks = await readChecksOnDraft(competitionId);
+          expect(
+            checks.map((check) => check.status),
+            `repeat ${repeat}`,
+          ).toEqual(["pending_review"]);
+          const after = await draftSnapshotOf(raceDb, competitionId);
+          if (edit.ok) {
+            expect(after.competition?.title, `repeat ${repeat}`).toBe(newTitle);
+            continue;
+          }
+          expect(edit.error, `repeat ${repeat}`).toMatchObject({
+            code: "competition_host_check_pending",
+            httpStatus: 409,
+          });
+          expect(after, `repeat ${repeat}`).toEqual(before);
+        } finally {
+          await sweepRaceRows();
+        }
+      }
+    }, 300_000);
+
+    it("takes no row lock on a published competition and still takes one and refuses on a draft", async () => {
+      const published = await seedRaceDraft();
+      await raceClient!`update competitions set status = 'published' where id = ${published.competitionId}`;
+      const draft = await seedRaceDraft();
+      const documents = {
+        documents: [{ title: "Surat pernyataan", note: null, scope: "each_member" }],
+      };
+      const raceDb = raceDatabase();
+
+      const lockHeldOnPublished = await raceDb.transaction(async (tx) => {
+        await setCompetitionRequiredDocumentsForEditor(
+          published.hostId,
+          published.competitionId,
+          documents,
+          tx as unknown as Database,
+        );
+        return noKeyUpdateLockIsHeldOn(published.competitionId);
+      });
+      const lockHeldOnDraft = await raceDb.transaction(async (tx) => {
+        await setCompetitionRequiredDocumentsForEditor(
+          draft.hostId,
+          draft.competitionId,
+          documents,
+          tx as unknown as Database,
+        );
+        return noKeyUpdateLockIsHeldOn(draft.competitionId);
+      });
+      const publishedRows = await raceClient!<{ count: string }[]>`
+        select count(*) as count from competition_required_documents
+        where competition_id = ${published.competitionId}`;
+
+      expect(Number(publishedRows[0]!.count)).toBe(1);
+      expect(lockHeldOnPublished).toBe(false);
+      expect(lockHeldOnDraft).toBe(true);
+
+      const pressed = await publishOrOpenHostCheck(draft.hostId, draft.competitionId, raceDb);
+      expect(pressed.outcome).toBe("host_check_opened");
+      const refused = setCompetitionRequiredDocumentsForEditor(
+        draft.hostId,
+        draft.competitionId,
+        { documents: [] },
+        raceDb,
+      );
+      await expect(refused).rejects.toMatchObject({
+        code: "competition_host_check_pending",
+        httpStatus: 409,
+      });
     }, 60_000);
   },
 );
