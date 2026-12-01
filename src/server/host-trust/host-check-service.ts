@@ -356,6 +356,14 @@ export const publishOrOpenHostCheck = async (
   return { outcome: "host_check_opened", hostCheck };
 };
 
+// The audit row of a withdraw takes FOR KEY SHARE on the actor's users row through its foreign key,
+// and a staff decision takes the host's users row FOR UPDATE before it takes the check row. A withdraw
+// by the host that already held the check row would wait on staff while staff wait on it. Taking the
+// share first moves that wait ahead of the check row.
+const lockActorUsersRowShared = async (tx: Database, actorUserId: string): Promise<void> => {
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, actorUserId)).for("key share");
+};
+
 // An owner or staff member of the draft's institution takes back the pending check on this draft, so
 // the draft can be edited again. The draft belongs to the workspace and the lock stops all of them,
 // so the compare-and-set matches the pending check of this competition whoever opened it. The check
@@ -369,6 +377,7 @@ export const withdrawHostCheck = async (
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
 
   await db.transaction(async (tx) => {
+    await lockActorUsersRowShared(tx, actorUserId);
     const [withdrawn] = await tx
       .update(recruiterVerificationSubmissions)
       .set({
