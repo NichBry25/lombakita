@@ -25,15 +25,16 @@ const VIEW = "src/server/finance/candidate-payment-view.ts";
 const VIEW_TEST = "src/server/finance/candidate-payment-qris-db.integration.test.ts";
 const GATE = '  if (!viewerCanSendProof) return { kind: "hidden" };\n';
 const GATE_REMOVED = "  void viewerCanSendProof;\n";
-const TEAMMATE_CASE_REACHED = /× .*hides it from a teammate who is not the payer/;
+const TEAMMATE_CASE_REACHED = /× .*hides it from a teammate once another member's proof exists/;
 
 export const probes = [
   {
     name: "qris payer gate: uploadable gate REMOVED from the QRIS state",
     klass: "D",
     harmfulMove:
-      "a teammate who is not the payer, given a signed link to the organiser's QRIS by the " +
-      "candidate payment view. The detector reads the value the view returns for that teammate",
+      "a teammate who can no longer send a proof, because another member's proof exists, given a " +
+      "signed link to the organiser's QRIS by the candidate payment view. The detector reads the " +
+      "value the view returns for that teammate",
     files: [VIEW],
     appliedMarkers: [GATE_REMOVED],
     mutate: () => substituteOnce(VIEW, GATE, GATE_REMOVED),

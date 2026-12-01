@@ -272,37 +272,22 @@ export const probes = [
       "no row of it is deleted — so its files outlive the account they belong to, kept by a scope " +
       "narrower than the authorization it stands for",
     files: [SERVICE],
-    // The scope reverted to the solo set, which is the shape this guard replaced. The marker is the
-    // reverted clause against the subquery it narrows, an adjacency the unmutated file does not hold.
+    // The registrations the delete reaches narrowed to the ones held alone: the delete's call to
+    // documentFilesTheTargetReaches takes the solo subset instead of every registration the target
+    // holds. The marker is the narrowing filter inside that call, which the unmutated file does not hold.
     appliedMarkers: [
-      "                .where(inArray(competitionDocumentRequests.registrationId, soloRegistrationIds)),",
+      "documentFilesTheTargetReaches(accountId, facts.registrations.filter((r) => r.teamId === null))",
     ],
     mutate: () =>
       substituteOnce(
         SERVICE,
         [
-          "          .delete(competitionDocumentRequestFiles)",
-          "          .where(",
-          "            inArray(",
-          "              competitionDocumentRequestFiles.requestId,",
-          "              tx",
-          "                .select({ id: competitionDocumentRequests.id })",
-          "                .from(competitionDocumentRequests)",
-          "                .where(inArray(competitionDocumentRequests.registrationId, registrationIds)),",
-          "            ),",
-          "          )",
+          "    .delete(competitionDocumentRequestFiles)",
+          "    .where(documentFilesTheTargetReaches(accountId, facts.registrations))",
         ].join("\n"),
         [
-          "          .delete(competitionDocumentRequestFiles)",
-          "          .where(",
-          "            inArray(",
-          "              competitionDocumentRequestFiles.requestId,",
-          "              tx",
-          "                .select({ id: competitionDocumentRequests.id })",
-          "                .from(competitionDocumentRequests)",
-          "                .where(inArray(competitionDocumentRequests.registrationId, soloRegistrationIds)),",
-          "            ),",
-          "          )",
+          "    .delete(competitionDocumentRequestFiles)",
+          "    .where(documentFilesTheTargetReaches(accountId, facts.registrations.filter((r) => r.teamId === null)))",
         ].join("\n"),
       ),
     // Post-state, like the two scope probes above: nothing refuses here, and what the suite observes
