@@ -1235,7 +1235,7 @@ const lockRequestRow = async (
 // Locks the caller's account row against the de-identification of that account, which takes the
 // same row for update first. A finalize that began before the account was de-identified is refused
 // with the refusal a deactivated session already gets.
-const assertAccountNotDeactivated = async (
+export const assertAccountNotDeactivated = async (
   tx: TransactionClient,
   userId: string,
 ): Promise<void> => {
