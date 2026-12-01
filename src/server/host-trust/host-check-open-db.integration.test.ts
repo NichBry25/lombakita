@@ -71,6 +71,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
     enqueueCompetitionCancelled: vi.fn(async () => ({})),
     enqueueRegistrationConfirmed: vi.fn(async () => ({})),
     enqueueInstitutionInvitationDispatch: vi.fn(async () => ({})),
+    enqueueRecruiterVerificationRejected: vi.fn(async () => ({})),
   };
 });
 
@@ -126,6 +127,8 @@ import {
   readHostCheckStateForActor,
   withdrawHostCheck,
 } from "./host-check-service";
+import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
+import { decideHostCheck } from "./host-check-decision-service";
 import { raiseEligibleHostInTransaction } from "./host-trust-service";
 import { WITHDRAWN_BY_HOST_CLOSE_REASON } from "./host-check-drafts";
 import { DELETE as withdrawRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/host-check/route";
@@ -1505,9 +1508,14 @@ const nextRaceSeedId = (): string => `${Date.now().toString(36)}${raceSeedCounte
 
 // Deletes every row any run of this file committed, matched by marker, so it also removes what a
 // crashed run left behind. Drafts and memberships go with their workspace, and host checks and
-// participant details with their account, by the foreign keys.
+// participant details with their account, by the foreign keys. The platform ops audit rows of a
+// staff decision go first, because that table restricts the deletion of an account it names.
 const sweepRaceRows = async (): Promise<void> => {
   if (!raceClient) return;
+  await raceClient`
+    delete from platform_ops_audit_logs
+    where actor_user_id in (select id from users where username like ${`${RACE_MARKER}_%`})
+      or target_user_id in (select id from users where username like ${`${RACE_MARKER}_%`})`;
   await raceClient`delete from institutions where slug like ${`${RACE_MARKER}-%`}`;
   await raceClient`delete from users where username like ${`${RACE_MARKER}_%`}`;
 };
@@ -1653,11 +1661,89 @@ const countOpenHostChecksOf = async (userId: string): Promise<number> => {
   return Number(rows[0]!.count);
 };
 
+const POSTGRES_DEADLOCK_CODE = "40P01";
+
+// The messages of every outcome that Postgres aborted as a deadlock victim, so a failing assertion
+// prints what the database said.
+const deadlockMessagesOf = (outcomes: Array<Settled<unknown> | null>): string[] =>
+  outcomes.flatMap((outcome) => {
+    if (outcome === null || outcome.ok) return [];
+    const driverError = findPostgresDriverError(outcome.error);
+    if (driverError?.code !== POSTGRES_DEADLOCK_CODE) return [];
+    return [`${driverError.code}: ${(driverError as { message?: string }).message}`];
+  });
+
+// Waits until some backend waits on a lock that the backend holderPid holds, so a forced order is
+// proved to have reached the wait it names before the holder moves on.
+const waitUntilBlockedBy = async (holderPid: number, waiter: string): Promise<void> => {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const blocked = await raceClient!<{ count: string }[]>`
+      select count(*) as count from pg_stat_activity
+      where datname = current_database() and ${holderPid}::int = any (pg_blocking_pids(pid))`;
+    if (Number(blocked[0]!.count) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`${waiter}: no backend waited on backend ${holderPid} within 10 seconds`);
+};
+
+// Planted directly and committed: a platform_ops account, so the real staff decision can run.
+const seedRaceOperator = async (): Promise<string> => {
+  const username = `${RACE_MARKER}_ops_${nextRaceSeedId()}`;
+  const [operator] = await raceDatabase()
+    .insert(schema.users)
+    .values({
+      email: `${username}@example.test`,
+      username,
+      role: "platform_ops",
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: schema.users.id });
+  return operator!.id;
+};
+
+// The real press opens the check on a fresh draft. The host's email is confirmed after the press,
+// because a confirmed email would trust the host at once, and a staff decision refuses a check of
+// an address the account never proved.
+const seedRaceDraftWithPendingCheck = async () => {
+  const seeded = await seedRaceDraft();
+  const pressed = await publishOrOpenHostCheck(seeded.hostId, seeded.competitionId, raceDatabase());
+  if (pressed.outcome !== "host_check_opened") throw new Error("the press opened no host check");
+  await raceClient!`update users set email_verified = now() where id = ${seeded.hostId}`;
+  return { ...seeded, checkId: pressed.hostCheck.id };
+};
+
+type RaceCheckClosure = { status: string; guideline_item: string | null };
+
+const readCheckClosure = async (checkId: string): Promise<RaceCheckClosure> => {
+  const rows = await raceClient!<RaceCheckClosure[]>`
+    select status, guideline_item from recruiter_verification_submissions where id = ${checkId}`;
+  return rows[0]!;
+};
+
+const readSlugOf = async (competitionId: string): Promise<string> => {
+  const rows = await raceClient!<{ slug: string }[]>`
+    select slug from competitions where id = ${competitionId}`;
+  return rows[0]!.slug;
+};
+
+// The type of postgres.js drops the template-tag call signature from a transaction handle, though
+// the handle runs queries.
+const taggedSqlOf = (transaction: postgres.TransactionSql): postgres.Sql =>
+  transaction as unknown as postgres.Sql;
+
+const SEEDED_SLUG = "race-draft";
+const TURN_DOWN_INPUT = {
+  decision: "turn_down",
+  guidelineItem: "kontak-nyata",
+  note: "Nomor kontak tidak aktif.",
+} as const;
+
 describe.skipIf(skipWithoutDatabase)(
   "the publish press under two presses at once (committed rows)",
   () => {
     beforeAll(async () => {
-      raceClient = postgres(TEST_DATABASE_URL!, { max: 4 });
+      raceClient = postgres(TEST_DATABASE_URL!, { max: 6 });
       await sweepRaceRows();
       process.on("SIGINT", purgeRaceRowsOnSignal);
       process.on("SIGTERM", purgeRaceRowsOnSignal);
@@ -1741,7 +1827,7 @@ describe.skipIf(skipWithoutDatabase)(
       }
     }, 300_000);
 
-    it(`leaves a draft either edited with its check pending or refused with its check pending when an edit and a press start together, ${PRESS_REPEATS} times`, async () => {
+    it(`smoke: an edit and a press that start together fail neither and leave the check pending, ${PRESS_REPEATS} times`, async () => {
       for (let repeat = 0; repeat < PRESS_REPEATS; repeat++) {
         try {
           const { hostId, competitionId } = await seedRaceDraft();
@@ -1824,6 +1910,209 @@ describe.skipIf(skipWithoutDatabase)(
         httpStatus: 409,
       });
     }, 60_000);
+
+    it("refuses a slug edit that meets a check being inserted and deadlocks neither side (forced order)", async () => {
+      const { hostId, competitionId } = await seedRaceDraft();
+      const raceDb = raceDatabase();
+      const before = await draftSnapshotOf(raceDb, competitionId);
+      const started: { edit?: Promise<Settled<unknown>> } = {};
+
+      // Connection 1 plays a press: its check insert holds FOR KEY SHARE on the competition row
+      // through the foreign key. The slug edit starts while it holds that share, and only then does
+      // connection 1 take the FOR NO KEY UPDATE lock that a press takes after its insert.
+      const press = await settle(
+        raceClient!.begin(async (pressHandle) => {
+          const pressTx = taggedSqlOf(pressHandle);
+          const [backend] = await pressTx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+          await pressTx`
+            insert into recruiter_verification_submissions
+              (user_id, competition_id, full_name, mobile_number, status)
+            values (${hostId}, ${competitionId}, 'Rina Pratama', '0812345678', 'pending_review')`;
+          started.edit = settle(
+            updateCompetitionDraft(hostId, competitionId, { slug: "race-draft-edited" }, raceDb),
+          );
+          await waitUntilBlockedBy(backend!.pid, "the slug edit");
+          await pressTx`select id from competitions where id = ${competitionId} for no key update`;
+        }),
+      );
+      const edit = (await started.edit) ?? null;
+
+      expect(deadlockMessagesOf([press, edit])).toEqual([]);
+      expect(press.ok, "the press side").toBe(true);
+      expect(edit?.ok, "the edit side").toBe(false);
+      expect(edit && !edit.ok ? edit.error : null).toMatchObject({
+        code: "competition_host_check_pending",
+        httpStatus: 409,
+      });
+      expect((await readChecksOnDraft(competitionId)).map((check) => check.status)).toEqual([
+        "pending_review",
+      ]);
+      expect(await readSlugOf(competitionId)).toBe(SEEDED_SLUG);
+      expect(await draftSnapshotOf(raceDb, competitionId)).toEqual(before);
+    }, 60_000);
+
+    it(`ends a slug edit and a real press that start together without a deadlock, ${PRESS_REPEATS} times`, async () => {
+      for (let repeat = 0; repeat < PRESS_REPEATS; repeat++) {
+        try {
+          const { hostId, competitionId } = await seedRaceDraft();
+          const raceDb = raceDatabase();
+          const newSlug = `race-draft-${repeat}`;
+
+          const [edit, press] = await Promise.all([
+            settle(updateCompetitionDraft(hostId, competitionId, { slug: newSlug }, raceDb)),
+            settle(publishOrOpenHostCheck(hostId, competitionId, raceDb)),
+          ]);
+
+          expect(deadlockMessagesOf([edit, press]), `repeat ${repeat}`).toEqual([]);
+          expect(press.ok, `repeat ${repeat}`).toBe(true);
+          expect(
+            (await readChecksOnDraft(competitionId)).map((check) => check.status),
+            `repeat ${repeat}`,
+          ).toEqual(["pending_review"]);
+          if (edit.ok) {
+            expect(await readSlugOf(competitionId), `repeat ${repeat}`).toBe(newSlug);
+            continue;
+          }
+          expect(edit.error, `repeat ${repeat}`).toMatchObject({
+            code: "competition_host_check_pending",
+            httpStatus: 409,
+          });
+          expect(await readSlugOf(competitionId), `repeat ${repeat}`).toBe(SEEDED_SLUG);
+        } finally {
+          await sweepRaceRows();
+        }
+      }
+    }, 300_000);
+
+    it("makes a press wait for an edit that holds the draft, then leaves the check pending and the edit stored (edit first)", async () => {
+      const { hostId, competitionId } = await seedRaceDraft();
+      const raceDb = raceDatabase();
+      const started: { press?: Promise<Settled<{ outcome: string }>> } = {};
+
+      const edit = await settle(
+        raceDb.transaction(async (editTx) => {
+          const [backend] = await editTx.execute<{ pid: number }>(
+            sql`select pg_backend_pid() as pid`,
+          );
+          await updateCompetitionDraft(
+            hostId,
+            competitionId,
+            { title: "Judul yang disimpan lebih dulu" },
+            editTx as unknown as Database,
+          );
+          started.press = settle(publishOrOpenHostCheck(hostId, competitionId, raceDb));
+          await waitUntilBlockedBy(backend!.pid, "the press");
+        }),
+      );
+      const press = (await started.press) ?? null;
+
+      expect(deadlockMessagesOf([edit, press])).toEqual([]);
+      expect(edit.ok, "the edit side").toBe(true);
+      expect(press?.ok, "the press side").toBe(true);
+      expect(press && press.ok ? press.value.outcome : null).toBe("host_check_opened");
+      expect((await readChecksOnDraft(competitionId)).map((check) => check.status)).toEqual([
+        "pending_review",
+      ]);
+      const after = await draftSnapshotOf(raceDb, competitionId);
+      expect(after.competition?.title).toBe("Judul yang disimpan lebih dulu");
+    }, 60_000);
+
+    it("refuses an edit after the press committed its check and leaves the row and its children as they were (check first)", async () => {
+      const { hostId, competitionId } = await seedRaceDraft();
+      const raceDb = raceDatabase();
+      const before = await draftSnapshotOf(raceDb, competitionId);
+
+      const pressed = await publishOrOpenHostCheck(hostId, competitionId, raceDb);
+      const edit = await settle(
+        updateCompetitionDraft(hostId, competitionId, { title: "Judul yang ditolak" }, raceDb),
+      );
+
+      expect(pressed.outcome).toBe("host_check_opened");
+      expect(edit.ok).toBe(false);
+      expect(edit.ok ? null : edit.error).toMatchObject({
+        code: "competition_host_check_pending",
+        httpStatus: 409,
+      });
+      expect(await draftSnapshotOf(raceDb, competitionId)).toEqual(before);
+    }, 60_000);
+
+    it("settles a withdraw by the opener and a staff decision that holds the host's account row with one winner and no deadlock (forced order)", async () => {
+      const { hostId, competitionId, checkId } = await seedRaceDraftWithPendingCheck();
+      const operatorId = await seedRaceOperator();
+      const raceDb = raceDatabase();
+      const started: { withdraw?: Promise<Settled<void>> } = {};
+
+      // Connection 1 plays the staff decision: it takes the host's account row FOR UPDATE, then
+      // closes the check after the withdraw has started and is waiting.
+      const staff = await settle(
+        raceClient!.begin(async (staffHandle) => {
+          const staffTx = taggedSqlOf(staffHandle);
+          const [backend] = await staffTx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+          await staffTx`select id from users where id = ${hostId} for update`;
+          started.withdraw = settle(withdrawHostCheck(hostId, competitionId, raceDb));
+          await waitUntilBlockedBy(backend!.pid, "the withdraw");
+          const closed = await staffTx`
+            update recruiter_verification_submissions
+            set status = 'rejected', reviewer_user_id = ${operatorId}, reviewed_at = now(),
+              guideline_item = ${TURN_DOWN_INPUT.guidelineItem},
+              rejection_reason = ${TURN_DOWN_INPUT.note}, resubmission_allowed = false
+            where id = ${checkId} and status = 'pending_review'
+            returning id`;
+          return closed.length;
+        }),
+      );
+      const withdraw = (await started.withdraw) ?? null;
+
+      expect(deadlockMessagesOf([staff, withdraw]), "the deadlock victims").toEqual([]);
+      expect(staff.ok, "the staff side").toBe(true);
+      const staffWon = staff.ok && staff.value === 1;
+      const withdrawWon = withdraw?.ok === true;
+      expect(staffWon !== withdrawWon, "exactly one side wins").toBe(true);
+      if (!withdrawWon) {
+        expect(withdraw && !withdraw.ok ? withdraw.error : null).toMatchObject({
+          code: "host_check_not_pending",
+          httpStatus: 409,
+        });
+      }
+      const closure = await readCheckClosure(checkId);
+      expect(closure.status).toBe("rejected");
+      expect(closure.guideline_item !== null).toBe(staffWon);
+    }, 60_000);
+
+    it(`gives one winner and the other side its refusal when the staff decision and the opener's withdraw start together, ${PRESS_REPEATS} times`, async () => {
+      for (let repeat = 0; repeat < PRESS_REPEATS; repeat++) {
+        try {
+          const { hostId, competitionId, checkId } = await seedRaceDraftWithPendingCheck();
+          const operatorId = await seedRaceOperator();
+          const raceDb = raceDatabase();
+
+          const [decision, withdraw] = await Promise.all([
+            settle(decideHostCheck(operatorId, checkId, TURN_DOWN_INPUT, raceDb)),
+            settle(withdrawHostCheck(hostId, competitionId, raceDb)),
+          ]);
+
+          expect(deadlockMessagesOf([decision, withdraw]), `repeat ${repeat}`).toEqual([]);
+          expect(decision.ok !== withdraw.ok, `repeat ${repeat}: exactly one side wins`).toBe(true);
+          if (!decision.ok) {
+            expect(decision.error, `repeat ${repeat}`).toMatchObject({
+              code: "host_check_already_decided",
+              status: 409,
+            });
+          }
+          if (!withdraw.ok) {
+            expect(withdraw.error, `repeat ${repeat}`).toMatchObject({
+              code: "host_check_not_pending",
+              httpStatus: 409,
+            });
+          }
+          const closure = await readCheckClosure(checkId);
+          expect(closure.status, `repeat ${repeat}`).toBe("rejected");
+          expect(closure.guideline_item !== null, `repeat ${repeat}`).toBe(decision.ok);
+        } finally {
+          await sweepRaceRows();
+        }
+      }
+    }, 300_000);
   },
 );
 
@@ -2269,6 +2558,75 @@ describe.skipIf(skipWithoutDatabase)(
         expect(hostBefore).toEqual(NEEDED_READINESS);
         expect(await readinessOf(tx, host, draft)).toEqual(hostBefore);
         expect(await readinessOf(tx, staff, draft)).toEqual(staffBefore);
+      });
+    });
+
+    it("reads no pending state for any member once the draft with the pending check is published", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft } = await openCheckOnPublishableDraft(tx);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+        // Planted directly: the publish that follows an approval, which this file does not drive.
+        await tx
+          .update(schema.competitions)
+          .set({ status: "published" })
+          .where(eq(schema.competitions.id, draft));
+
+        for (const member of [host, staff]) {
+          expect(await readinessOf(tx, member, draft)).toEqual({ canPublish: false, blockers: [] });
+          const asked = await readHostCheckStateForActor(
+            member,
+            { id: draft, institutionId: workspace.institutionId },
+            tx,
+          );
+          expect(asked.state).not.toBe("pending");
+        }
+      });
+    });
+
+    it("reads no pending state for any member once the draft with the pending check is deleted", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft } = await openCheckOnPublishableDraft(tx);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+        await softDeleteCompetitionDraft(host, draft, tx);
+
+        for (const member of [host, staff]) {
+          await expect(readinessOf(tx, member, draft)).rejects.toMatchObject({
+            code: "competition_not_found",
+            httpStatus: 404,
+          });
+          const asked = await readHostCheckStateForActor(
+            member,
+            { id: draft, institutionId: workspace.institutionId },
+            tx,
+          );
+          expect(asked.state).not.toBe("pending");
+        }
+      });
+    });
+
+    it("reads forbidden for a staff member who left the workspace and for an institution_member, and no pending state when asked directly", async () => {
+      await inRollback(async (tx) => {
+        const { workspace, draft } = await openCheckOnPublishableDraft(tx);
+        const departed = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, departed, "institution_staff");
+        await plantMembershipEnded(tx, workspace.institutionId, departed);
+        const plainMember = await signUpHost(tx, "tia.host@acme.example");
+        await plantMembership(tx, workspace.institutionId, plainMember, "institution_member");
+
+        for (const reader of [departed, plainMember]) {
+          expect(await readinessOf(tx, reader, draft)).toEqual({
+            canPublish: false,
+            blockers: ["forbidden"],
+          });
+          const asked = await readHostCheckStateForActor(
+            reader,
+            { id: draft, institutionId: workspace.institutionId },
+            tx,
+          );
+          expect(asked.state).not.toBe("pending");
+        }
       });
     });
   },
