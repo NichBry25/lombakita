@@ -1,4 +1,4 @@
-import { PERSONAL_EMAIL_DOMAINS } from "@/server/institution-verification/verification-requirements";
+import { isPersonalEmailDomain } from "@/server/institution-verification/verification-requirements";
 // Throwaway domains: disposable_email_blocklist.conf of https://github.com/disposable-email-domains/disposable-email-domains (CC0) at commit 9cf2bee345b0276e1b65cee7484beb51e5c715b1, refreshed by hand.
 import disposableEmailDomains from "./disposable-email-domains.json";
 
@@ -40,7 +40,7 @@ const SECOND_LEVEL_SUFFIXES: ReadonlySet<string> = new Set([
 ]);
 
 const isListedDomain = (domain: string): boolean =>
-  PERSONAL_EMAIL_DOMAINS.has(domain) || THROWAWAY_EMAIL_DOMAINS.has(domain);
+  isPersonalEmailDomain(domain) || THROWAWAY_EMAIL_DOMAINS.has(domain);
 
 const parentDomainsOf = (domain: string): string[] => {
   const labels = domain.split(".");

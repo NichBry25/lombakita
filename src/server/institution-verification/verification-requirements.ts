@@ -48,7 +48,7 @@ export const validateSubmissionDocuments = (
 
 // Known personal-provider email domains. Used to derive the email_domain_flag for university
 // and campus_organization submissions: true = institutional domain, false = personal provider.
-// The host trust rules read the same set.
+// Read through isPersonalEmailDomain, which also covers the country variants of the big brands.
 export const PERSONAL_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   "gmail.com",
   "googlemail.com",
@@ -93,6 +93,36 @@ export const PERSONAL_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   "rediffmail.com",
 ]);
 
+const PERSONAL_PROVIDER_BRAND_LABELS: ReadonlySet<string> = new Set([
+  "yahoo",
+  "hotmail",
+  "outlook",
+  "live",
+  "msn",
+]);
+const COUNTRY_CODE_PATTERN = /^[a-z]{2}$/;
+
+// These brands run a free mailbox under every country, so a listed set can never name them all.
+// What follows the brand label must be com, a country code, or com or co and a country code.
+const isPersonalProviderBrandVariant = (domain: string): boolean => {
+  const [brandLabel = "", ...restLabels] = domain.split(".");
+  if (!PERSONAL_PROVIDER_BRAND_LABELS.has(brandLabel)) return false;
+
+  const [first = "", second] = restLabels;
+  if (restLabels.length === 1) return first === "com" || COUNTRY_CODE_PATTERN.test(first);
+  if (restLabels.length === 2) {
+    return (first === "com" || first === "co") && COUNTRY_CODE_PATTERN.test(second ?? "");
+  }
+  return false;
+};
+
+export const isPersonalEmailDomain = (domain: string): boolean => {
+  const normalizedDomain = domain.toLowerCase();
+  return (
+    PERSONAL_EMAIL_DOMAINS.has(normalizedDomain) || isPersonalProviderBrandVariant(normalizedDomain)
+  );
+};
+
 // Derives the email_domain_flag for university/campus_organization submissions.
 // Returns null for all other institution types (flag is not applicable).
 // true = institutional domain, false = known personal-provider domain.
@@ -103,5 +133,5 @@ export const deriveEmailDomainFlag = (
   if (targetType !== "university" && targetType !== "campus_organization") return null;
   const domain = email.split("@")[1]?.toLowerCase();
   if (!domain) return null;
-  return !PERSONAL_EMAIL_DOMAINS.has(domain);
+  return !isPersonalEmailDomain(domain);
 };

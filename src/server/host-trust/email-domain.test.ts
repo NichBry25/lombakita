@@ -9,7 +9,10 @@ import {
   isNeverOrganizationEmailDomain,
   organizationDomainOf,
 } from "./email-domain";
-import { PERSONAL_EMAIL_DOMAINS } from "@/server/institution-verification/verification-requirements";
+import {
+  PERSONAL_EMAIL_DOMAINS,
+  isPersonalEmailDomain,
+} from "@/server/institution-verification/verification-requirements";
 
 const EXPECTED_FREE_PROVIDERS = [
   "gmail.com",
@@ -104,6 +107,32 @@ describe("email domains", () => {
   it("treats a subdomain of a free provider as free", () => {
     expect(isFreeOrThrowawayEmailDomain("mx.gmail.com")).toBe(true);
     expect(isFreeOrThrowawayEmailDomain("a.b.yahoo.co.id")).toBe(true);
+  });
+
+  it.each([
+    "yahoo.fr",
+    "yahoo.com.sg",
+    "yahoo.com.au",
+    "hotmail.co.uk",
+    "hotmail.fr",
+    "live.co.uk",
+    "outlook.de",
+    "msn.com",
+    "mail.yahoo.fr",
+  ])("treats %s, a free mailbox of a brand variant, as free", (domain) => {
+    expect(isFreeOrThrowawayEmailDomain(domain)).toBe(true);
+  });
+
+  it.each(["yahoo.org", "yahoo-corp.com", "hotmail.example.com", "live.nl.example.org", "acme.fr"])(
+    "does not treat %s as free",
+    (domain) => {
+      expect(isFreeOrThrowawayEmailDomain(domain)).toBe(false);
+    },
+  );
+
+  it("reads outlook.edu.pl as throwaway from the vendored list and not as a free brand variant", () => {
+    expect(isPersonalEmailDomain("outlook.edu.pl")).toBe(false);
+    expect(isFreeOrThrowawayEmailDomain("outlook.edu.pl")).toBe(true);
   });
 
   it("treats a vendored throwaway domain and its subdomains as throwaway", () => {
