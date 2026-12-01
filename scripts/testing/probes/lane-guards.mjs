@@ -85,18 +85,21 @@ const PUBLISHED_TO_DRAFT_REFUSAL_MOVED =
 
 const LOCK_THEN_WAIT_CHECK = [
   "            await acquireCompetitionParticipationLock(tx, competition.id);",
-  "            await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);",
+  "            if (movedClose !== null)",
+  "              await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);",
   "",
 ].join("\n");
 
 const WAIT_CHECK_WITHOUT_LOCK = [
   "            // probe: the participation lock is not taken in the close-move transaction",
-  "            await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);",
+  "            if (movedClose !== null)",
+  "              await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);",
   "",
 ].join("\n");
 
 const WAIT_CHECK_THEN_LOCK = [
-  "            await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);",
+  "            if (movedClose !== null)",
+  "              await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);",
   "            await acquireCompetitionParticipationLock(tx, competition.id);",
   "",
 ].join("\n");

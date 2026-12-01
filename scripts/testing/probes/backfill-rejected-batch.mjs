@@ -190,8 +190,14 @@ const publishedCompetitionCount = async () => {
   const sql = postgres(process.env.DATABASE_URL, { max: 1, prepare: false, idle_timeout: 5 });
 
   try {
+    // The same population as publishedCompetitionsFilter in src/server/search/competition-index-documents.ts,
+    // which is what the rebuild indexes: a frozen, soft-deleted or date-check-waiting competition is not in it.
     const [row] = await sql`
-      SELECT count(*)::int AS total FROM competitions WHERE status = 'published'`;
+      SELECT count(*)::int AS total FROM competitions
+      WHERE status = 'published'
+        AND deleted_at IS NULL
+        AND frozen_at IS NULL
+        AND date_check_required_at IS NULL`;
 
     return row.total;
   } finally {

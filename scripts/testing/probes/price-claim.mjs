@@ -72,8 +72,14 @@ const GUARD_CALL = "    await assertSeededPricesMatchDescriptions(sql);\n";
 const GUARD_CALL_REMOVED = "    // probe: the price-claim check removed\n";
 const GUARD_CALL_MOVED = "    // probe: the price-claim check moved above the write it checks\n";
 
-/** The write the check exists to be after, and the position that makes it vacuous. */
-const COMPETITIONS_WRITE = "    for (const c of comps) {\n";
+/**
+ * The write the check exists to be after, and the position that makes it vacuous.
+ *
+ * The seed holds two loops over `comps`, and only this one writes the competitions rows, so the
+ * loop's own first statement is part of the anchor to keep it to one match.
+ */
+const COMPETITIONS_WRITE =
+  "    for (const c of comps) {\n      const minEntries = c.minEntries ?? null;\n";
 
 /** Printed by the seed once it is past every write, so a run carrying it reached the check. */
 const REACHED_THE_END = "Seed complete.";
