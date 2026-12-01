@@ -78,6 +78,20 @@ export const tickOrganizationDomainOf = (domain: string): string | null => {
   return organizationDomain;
 };
 
+const tickOrganizationDomainOfWebsite = (websiteUrl: string): string | null => {
+  const host = websiteHostOf(websiteUrl);
+  return host === null ? null : tickOrganizationDomainOf(host);
+};
+
+// A tick on the domain path rests on the organization domain of the website. A change of website
+// keeps it only when both websites name an organization domain and it is the same one. A website
+// with none, such as a public suffix, has nothing to compare, so two of them never match.
+export const websitesNameOneTickDomain = (firstUrl: string, secondUrl: string): boolean => {
+  const firstDomain = tickOrganizationDomainOfWebsite(firstUrl);
+  if (firstDomain === null) return false;
+  return firstDomain === tickOrganizationDomainOfWebsite(secondUrl);
+};
+
 export const matchedTickDomain = (emailDomain: string, websiteUrl: string): string | null => {
   const emailOrganizationDomain = tickOrganizationDomainOf(emailDomain);
   if (emailOrganizationDomain === null) return null;

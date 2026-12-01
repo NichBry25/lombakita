@@ -7,7 +7,34 @@ import {
   normalizedWebsiteHostOf,
   tickOrganizationDomainOf,
   websiteHostOf,
+  websitesNameOneTickDomain,
 } from "./tick-domain";
+
+describe("websitesNameOneTickDomain", () => {
+  it("is true for two hosts of one organization domain", () => {
+    expect(
+      websitesNameOneTickDomain("https://www.acme.example", "https://students.acme.example"),
+    ).toBe(true);
+  });
+
+  it("is false for two different organization domains", () => {
+    expect(websitesNameOneTickDomain("https://acme.example", "https://other.example")).toBe(false);
+  });
+
+  it("is false when both websites are public suffixes, which have no organization domain to compare", () => {
+    expect(websitesNameOneTickDomain("https://eu.org", "https://github.io")).toBe(false);
+    expect(websitesNameOneTickDomain("https://eu.org", "https://eu.org")).toBe(false);
+  });
+
+  it("is false when only one website has an organization domain", () => {
+    expect(websitesNameOneTickDomain("https://eu.org", "https://acme.example")).toBe(false);
+    expect(websitesNameOneTickDomain("https://acme.example", "https://eu.org")).toBe(false);
+  });
+
+  it("is false when a website is not a web address", () => {
+    expect(websitesNameOneTickDomain("https://acme.example", "ftp://acme.example")).toBe(false);
+  });
+});
 
 describe("tickOrganizationDomainOf", () => {
   it.each([...REFUSED_FIRST_LABELS])("returns null for the generic first label %s", (label) => {

@@ -27,8 +27,7 @@ import {
 } from "@/server/institution-workspace/institution-core";
 import {
   normalizedWebsiteHostOf,
-  tickOrganizationDomainOf,
-  websiteHostOf,
+  websitesNameOneTickDomain,
 } from "@/server/institution-verification/tick-domain";
 import {
   removeTickAutomatically,
@@ -875,15 +874,9 @@ const lockInstitutionTickState = async (
   return locked;
 };
 
-const tickOrganizationDomainOfWebsite = (websiteUrl: string): string | null => {
-  const host = websiteHostOf(websiteUrl);
-  return host === null ? null : tickOrganizationDomainOf(host);
-};
-
-// A first website on a verified workspace keeps the tick. After that, the website changes when the
-// organization changes: by organization domain on a Path A tick, whose tick rests on that domain,
-// and by host on every other path, because the organization domain is null under an unlisted
-// suffix and would keep the tick through any change.
+// A first website on a verified workspace keeps the tick, and so does the same host. A different
+// host removes the tick on every path, except that a Path A tick, which rests on the organization
+// domain, survives a move inside one organization domain.
 const websiteChangeRemovesTick = (
   locked: LockedTickState,
   newWebsiteUrl: string | null,
@@ -892,13 +885,11 @@ const websiteChangeRemovesTick = (
   if (locked.verificationStatus !== "verified" || oldWebsiteUrl === null) return false;
   if (newWebsiteUrl === null) return true;
 
-  if (locked.tickPath === "domain") {
-    return (
-      tickOrganizationDomainOfWebsite(newWebsiteUrl) !==
-      tickOrganizationDomainOfWebsite(oldWebsiteUrl)
-    );
+  if (normalizedWebsiteHostOf(newWebsiteUrl) === normalizedWebsiteHostOf(oldWebsiteUrl)) {
+    return false;
   }
-  return normalizedWebsiteHostOf(newWebsiteUrl) !== normalizedWebsiteHostOf(oldWebsiteUrl);
+  if (locked.tickPath === "domain") return !websitesNameOneTickDomain(oldWebsiteUrl, newWebsiteUrl);
+  return true;
 };
 
 export const updateInstitutionProfileForOwnerBySlug = async (
