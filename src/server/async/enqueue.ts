@@ -2,6 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/async/enqueue");
 
+import { createHash } from "node:crypto";
 import {
   ASYNC_JOB_NAMES,
   ASYNC_JOB_QUEUE_BY_NAME,
@@ -389,10 +390,16 @@ export const enqueueInstitutionTickNotice = async (input: {
   });
 };
 
+// The ids of the request and of the recipient are two UUIDs, which with the timestamp exceed the
+// job id length limit of sanitizeIdempotencyKey. A digest of the pair keeps both in the key.
+const buildRequestRecipientDigest = (requestId: string, userId: string): string =>
+  createHash("sha256").update(`${requestId}:${userId}`).digest("hex").slice(0, 32);
+
 // Participant document verification — a named participant is asked for a named document. Keyed by
-// request id plus the request timestamp, so raising a fresh request against the same participant
-// months later notifies again while a true double-enqueue of one request dedups. Fire-and-forget
-// from the create path: an enqueue failure must never fail the organizer's HTTP call.
+// request id and recipient plus the request timestamp, so every member told about one team request
+// gets their own job, raising a fresh request against the same participant months later notifies
+// again, and a true double-enqueue of one request to one person dedups. Fire-and-forget from the
+// create path: an enqueue failure must never fail the organizer's HTTP call.
 export const enqueueRegistrationDocumentRequested = async (input: {
   requestId: string;
   userId: string;
@@ -405,7 +412,7 @@ export const enqueueRegistrationDocumentRequested = async (input: {
 }): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.registrationDocumentRequested>> => {
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.registrationDocumentRequested,
-    idempotencyKey: `${input.requestId}__${input.epoch}`,
+    idempotencyKey: `${buildRequestRecipientDigest(input.requestId, input.userId)}__${input.epoch}`,
     payload: {
       requestId: input.requestId,
       userId: input.userId,
@@ -420,7 +427,8 @@ export const enqueueRegistrationDocumentRequested = async (input: {
 };
 
 // A registration row was asked for the documents of the host's list when it was created. Keyed by
-// the registration row: a row is created once, so a true double-enqueue dedups. Fire-and-forget
+// the registration row and the recipient, because the captain's row also tells the other members
+// of the team: a row is asked once, so a true double-enqueue to one person dedups. Fire-and-forget
 // from the registration paths: an enqueue failure must never fail a registration that committed.
 export const enqueueRegistrationDocumentsRequested = async (input: {
   registrationId: string;
@@ -432,7 +440,7 @@ export const enqueueRegistrationDocumentsRequested = async (input: {
 }): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.registrationDocumentsRequested>> => {
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.registrationDocumentsRequested,
-    idempotencyKey: input.registrationId,
+    idempotencyKey: `${input.registrationId}__${input.userId}`,
     payload: {
       registrationId: input.registrationId,
       userId: input.userId,

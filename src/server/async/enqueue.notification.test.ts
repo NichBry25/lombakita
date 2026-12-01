@@ -20,6 +20,8 @@ import {
   enqueueRecruiterVerificationRejected,
   enqueueHostTrustRemoved,
   enqueueCompetitionFreezeNotice,
+  enqueueRegistrationDocumentRequested,
+  enqueueRegistrationDocumentsRequested,
 } from "@/server/async/enqueue";
 
 const makeQueue = () => ({
@@ -396,5 +398,111 @@ describe("the manual lane's idempotency identities", () => {
 
     expect(queue.getJob).toHaveBeenCalledWith("payment.outcome__pay_1__verified__2");
     expect(result.duplicate).toBe(true);
+  });
+});
+
+describe("the document notices of a team request", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const REQUEST_ID = "6f1c2d3e-0000-4000-8000-000000000001";
+  const FIRST_USER_ID = "6f1c2d3e-0000-4000-8000-0000000000a1";
+  const SECOND_USER_ID = "6f1c2d3e-0000-4000-8000-0000000000a2";
+
+  const requestedFor = (userId: string, epoch: number) => ({
+    requestId: REQUEST_ID,
+    userId,
+    competitionTitle: "Seed Coding League",
+    institutionName: "Seed Academy",
+    title: "Surat tugas",
+    instructions: null,
+    dueAtIso: "2027-01-01T00:00:00.000Z",
+    epoch,
+  });
+
+  const listedFor = (userId: string) => ({
+    registrationId: REQUEST_ID,
+    userId,
+    competitionTitle: "Seed Coding League",
+    institutionName: "Seed Academy",
+    titles: ["Surat tugas"],
+    dueAtIso: "2027-01-01T00:00:00.000Z",
+  });
+
+  const jobIdOf = async (
+    enqueue: () => Promise<unknown>,
+    queue: ReturnType<typeof makeQueue>,
+  ): Promise<string> => {
+    await enqueue();
+    const [jobId] = queue.getJob.mock.calls[0] as unknown as [string];
+    return jobId;
+  };
+
+  it("gives two members of one request two different job ids", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+
+    const first = await jobIdOf(
+      () => enqueueRegistrationDocumentRequested(requestedFor(FIRST_USER_ID, 1_764_000_000_000)),
+      queue,
+    );
+    queue.getJob.mockClear();
+    const second = await jobIdOf(
+      () => enqueueRegistrationDocumentRequested(requestedFor(SECOND_USER_ID, 1_764_000_000_000)),
+      queue,
+    );
+
+    expect(first).not.toBe(second);
+  });
+
+  it("keeps the timestamp in the job id of the request notice within the length limit", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+
+    const earlier = await jobIdOf(
+      () => enqueueRegistrationDocumentRequested(requestedFor(FIRST_USER_ID, 1_764_000_000_000)),
+      queue,
+    );
+    queue.getJob.mockClear();
+    const later = await jobIdOf(
+      () => enqueueRegistrationDocumentRequested(requestedFor(FIRST_USER_ID, 1_764_000_000_999)),
+      queue,
+    );
+
+    expect(earlier).not.toBe(later);
+    expect(earlier.endsWith("__1764000000000")).toBe(true);
+  });
+
+  it("still collapses a retry of one request to one person", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+
+    const first = await jobIdOf(
+      () => enqueueRegistrationDocumentRequested(requestedFor(FIRST_USER_ID, 1_764_000_000_000)),
+      queue,
+    );
+    queue.getJob.mockClear();
+    const retry = await jobIdOf(
+      () => enqueueRegistrationDocumentRequested(requestedFor(FIRST_USER_ID, 1_764_000_000_000)),
+      queue,
+    );
+
+    expect(retry).toBe(first);
+  });
+
+  it("gives two people told by one registration row two different job ids", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+
+    const first = await jobIdOf(
+      () => enqueueRegistrationDocumentsRequested(listedFor(FIRST_USER_ID)),
+      queue,
+    );
+    queue.getJob.mockClear();
+    const second = await jobIdOf(
+      () => enqueueRegistrationDocumentsRequested(listedFor(SECOND_USER_ID)),
+      queue,
+    );
+
+    expect(first).not.toBe(second);
   });
 });

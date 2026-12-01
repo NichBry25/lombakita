@@ -37,6 +37,7 @@ import {
   type RegistrationDocumentRequestStatus,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { listActiveMemberIdsByTeamId } from "@/server/teams/team-membership-reads";
 import { AccessError, staleSessionAccessError } from "@/server/auth/access-core";
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import {
@@ -634,6 +635,71 @@ const applyTeamScopeToTargets = async (
   return [...byId.values()];
 };
 
+type AskedRowToNotify = {
+  studentId: string;
+  teamId: string | null;
+  scope: CompetitionDocumentScope;
+};
+
+// A once_per_team request sits on the captain's row, but any member may upload it, so every
+// active member is told. An each_member request tells the student of its own row.
+const loadNoticeRecipientsResolver = async (
+  db: Database,
+  askedRows: AskedRowToNotify[],
+): Promise<(askedRow: AskedRowToNotify) => string[]> => {
+  const wholeTeamIds = askedRows.flatMap((row) =>
+    row.scope === "once_per_team" && row.teamId !== null ? [row.teamId] : [],
+  );
+  const activeMemberIdsByTeamId = await listActiveMemberIdsByTeamId(db, [...new Set(wholeTeamIds)]);
+
+  return (askedRow) => {
+    if (askedRow.scope !== "once_per_team" || askedRow.teamId === null) {
+      return [askedRow.studentId];
+    }
+    return activeMemberIdsByTeamId.get(askedRow.teamId) ?? [];
+  };
+};
+
+// Fire-and-forget: a failure of the member read or of an enqueue is logged and never reaches the
+// organizer, whose rows are already committed.
+const notifyRecipientsOfCreatedRequests = async (
+  db: Database,
+  context: CompetitionContext,
+  input: DocumentRequestInput,
+  createdRows: Array<{ requestId: string; askedRow: AskedRowToNotify }>,
+  now: Date,
+): Promise<void> => {
+  try {
+    const resolveRecipients = await loadNoticeRecipientsResolver(
+      db,
+      createdRows.map((row) => row.askedRow),
+    );
+    for (const { requestId, askedRow } of createdRows) {
+      for (const userId of resolveRecipients(askedRow)) {
+        enqueueRegistrationDocumentRequested({
+          requestId,
+          userId,
+          competitionTitle: context.title,
+          institutionName: context.institutionName,
+          title: input.title,
+          instructions: input.instructions,
+          dueAtIso: input.dueAt.toISOString(),
+          epoch: now.getTime(),
+        }).catch((error: unknown) => {
+          logger.warn("registration.document.requested.enqueue_failed", {
+            requestId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+      }
+    }
+  } catch (error) {
+    logger.warn("registration.document.requested.enqueue_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
 /**
  * Creates one document request per named participant.
  *
@@ -697,6 +763,8 @@ export const createDocumentRequestsForRegistrations = async (
   const targets = [...candidateByRegistration.keys()].sort();
   if (targets.length === 0) return outcome;
 
+  const scopeByRegistration = new Map<string, CompetitionDocumentScope>();
+
   await db.transaction(async (tx) => {
     await assertAskingNotPausedUntilStart(tx, competitionId, now);
 
@@ -723,6 +791,8 @@ export const createDocumentRequestsForRegistrations = async (
       const askedForWholeTeam =
         input.teamScope === "once_per_team" && Boolean(teamIdByRegistration.get(registrationId));
 
+      const scope = askedForWholeTeam ? "once_per_team" : "each_member";
+
       const [inserted] = await tx
         .insert(competitionDocumentRequests)
         .values({
@@ -731,12 +801,13 @@ export const createDocumentRequestsForRegistrations = async (
           instructions: input.instructions,
           dueAt: input.dueAt,
           status: "requested",
-          scope: askedForWholeTeam ? "once_per_team" : "each_member",
+          scope,
           requestedByUserId: actorUserId,
         })
         .returning({ id: competitionDocumentRequests.id });
 
       if (!inserted) throw new Error("document request insert returned no row");
+      scopeByRegistration.set(registrationId, scope);
 
       await tx.insert(institutionAuditLogs).values({
         institutionId,
@@ -755,26 +826,14 @@ export const createDocumentRequestsForRegistrations = async (
     }
   });
 
-  const epoch = now.getTime();
-  for (const created of outcome.created) {
-    const userId = candidateByRegistration.get(created.registrationId);
-    if (!userId) continue;
-    enqueueRegistrationDocumentRequested({
-      requestId: created.requestId,
-      userId,
-      competitionTitle: context.title,
-      institutionName: context.institutionName,
-      title: input.title,
-      instructions: input.instructions,
-      dueAtIso: input.dueAt.toISOString(),
-      epoch,
-    }).catch((error: unknown) => {
-      logger.warn("registration.document.requested.enqueue_failed", {
-        requestId: created.requestId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
-  }
+  const createdRows = outcome.created.flatMap((created) => {
+    const studentId = candidateByRegistration.get(created.registrationId);
+    const scope = scopeByRegistration.get(created.registrationId);
+    if (!studentId || !scope) return [];
+    const teamId = teamIdByRegistration.get(created.registrationId) ?? null;
+    return [{ requestId: created.requestId, askedRow: { studentId, teamId, scope } }];
+  });
+  await notifyRecipientsOfCreatedRequests(db, context, input, createdRows, now);
 
   return outcome;
 };
@@ -1671,7 +1730,13 @@ export type RegistrationRowToAsk = {
 export type AskedRegistration = {
   registrationId: string;
   userId: string;
-  requests: Array<{ requestId: string; title: string; instructions: string | null }>;
+  teamId: string | null;
+  requests: Array<{
+    requestId: string;
+    title: string;
+    instructions: string | null;
+    scope: CompetitionDocumentScope;
+  }>;
 };
 
 export type AskRequiredDocumentsResult = {
@@ -1794,6 +1859,7 @@ export const askRequiredDocumentsForRegistrations = async (
       id: competitionDocumentRequests.id,
       registrationId: competitionDocumentRequests.registrationId,
       title: competitionDocumentRequests.title,
+      scope: competitionDocumentRequests.scope,
     });
 
   const insertedKeys = new Set(
@@ -1813,9 +1879,10 @@ export const askRequiredDocumentsForRegistrations = async (
         requestId: request.id,
         title: request.title,
         instructions: documents.find((document) => document.title === request.title)?.note ?? null,
+        scope: request.scope,
       }));
     if (requests.length > 0)
-      asked.push({ registrationId: row.id, userId: row.studentId, requests });
+      asked.push({ registrationId: row.id, userId: row.studentId, teamId: row.teamId, requests });
   }
   return { asked, skippedRegistrations: skippedRegistrationIds.size, dueAt };
 };
@@ -1831,6 +1898,38 @@ const loadCompetitionNoticeContext = async (
     .where(eq(competitions.id, competitionId))
     .limit(1);
   return row ?? null;
+};
+
+const listAskedRowsToNotify = (asked: AskedRegistration): AskedRowToNotify[] =>
+  asked.requests.map((request) => ({
+    studentId: asked.userId,
+    teamId: asked.teamId,
+    scope: request.scope,
+  }));
+
+// One notice per person however many rows they are told about: a team member is on their own row
+// and on the captain's row, which carries the once_per_team documents. The notice is keyed to the
+// person's own row when that row was asked, so a retry of the same asking collapses.
+const collectTitlesByRecipient = (
+  askedRegistrations: AskedRegistration[],
+  resolveRecipients: (askedRow: AskedRowToNotify) => string[],
+): Map<string, { registrationId: string; titles: string[] }> => {
+  const noticeByUserId = new Map<string, { registrationId: string; titles: string[] }>();
+  for (const asked of askedRegistrations) {
+    for (const request of asked.requests) {
+      const askedRow = { studentId: asked.userId, teamId: asked.teamId, scope: request.scope };
+      for (const userId of resolveRecipients(askedRow)) {
+        const notice = noticeByUserId.get(userId) ?? {
+          registrationId: asked.registrationId,
+          titles: [],
+        };
+        if (asked.userId === userId) notice.registrationId = asked.registrationId;
+        if (!notice.titles.includes(request.title)) notice.titles.push(request.title);
+        noticeByUserId.set(userId, notice);
+      }
+    }
+  }
+  return noticeByUserId;
 };
 
 const logNoticeEnqueueFailure = (event: string, key: string, error: unknown): void => {
@@ -1854,18 +1953,23 @@ export const notifyRegistrantsOfRequiredDocuments = async (
   try {
     const context = await loadCompetitionNoticeContext(competitionId, db);
     if (!context) return;
-    for (const asked of result.asked) {
+    const resolveRecipients = await loadNoticeRecipientsResolver(
+      db,
+      result.asked.flatMap(listAskedRowsToNotify),
+    );
+    const noticeByUserId = collectTitlesByRecipient(result.asked, resolveRecipients);
+    for (const [userId, notice] of noticeByUserId) {
       enqueueRegistrationDocumentsRequested({
-        registrationId: asked.registrationId,
-        userId: asked.userId,
+        registrationId: notice.registrationId,
+        userId,
         competitionTitle: context.title,
         institutionName: context.institutionName,
-        titles: asked.requests.map((request) => request.title),
+        titles: notice.titles,
         dueAtIso,
       }).catch((error: unknown) => {
         logNoticeEnqueueFailure(
           "registration.documents.requested.enqueue_failed",
-          asked.registrationId,
+          notice.registrationId,
           error,
         );
       });
@@ -1894,24 +1998,31 @@ export const notifyParticipantsOfAddedDocuments = async (
   try {
     const context = await loadCompetitionNoticeContext(competitionId, db);
     if (!context) return;
+    const resolveRecipients = await loadNoticeRecipientsResolver(
+      db,
+      result.asked.flatMap(listAskedRowsToNotify),
+    );
     for (const asked of result.asked) {
       for (const request of asked.requests) {
-        enqueueRegistrationDocumentRequested({
-          requestId: request.requestId,
-          userId: asked.userId,
-          competitionTitle: context.title,
-          institutionName: context.institutionName,
-          title: request.title,
-          instructions: request.instructions,
-          dueAtIso,
-          epoch: now.getTime(),
-        }).catch((error: unknown) => {
-          logNoticeEnqueueFailure(
-            "registration.document.requested.enqueue_failed",
-            request.requestId,
-            error,
-          );
-        });
+        const askedRow = { studentId: asked.userId, teamId: asked.teamId, scope: request.scope };
+        for (const userId of resolveRecipients(askedRow)) {
+          enqueueRegistrationDocumentRequested({
+            requestId: request.requestId,
+            userId,
+            competitionTitle: context.title,
+            institutionName: context.institutionName,
+            title: request.title,
+            instructions: request.instructions,
+            dueAtIso,
+            epoch: now.getTime(),
+          }).catch((error: unknown) => {
+            logNoticeEnqueueFailure(
+              "registration.document.requested.enqueue_failed",
+              request.requestId,
+              error,
+            );
+          });
+        }
       }
     }
   } catch (error) {
