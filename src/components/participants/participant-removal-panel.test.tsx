@@ -210,23 +210,83 @@ describe("the removal dialog", () => {
     expect(within(dialog).queryByRole("button", { name: "Hapus seluruh tim" })).toBeNull();
   });
 
-  it("the help line does not repeat Tim", () => {
+  it("the help line names the team after Tim:", () => {
+    const HELP_TAIL = "Tim ini dibatalkan seluruhnya bila Anda memilih Seluruh tim.";
     renderPanel({ ...TEAM_MEMBER, teamName: "Tim Uji Lokal" });
-    const namedTim = openDialog();
-    expect(
-      within(namedTim).getByText(
-        "Tim Uji Lokal dibatalkan seluruhnya bila Anda memilih Seluruh tim.",
-      ),
-    ).toBeTruthy();
+    const namedTim = within(openDialog()).getByText("Tim Uji Lokal");
+    expect(namedTim.className).toContain("team-name");
+    expect(namedTim.parentElement?.textContent).toBe(`Tim: Tim Uji Lokal. ${HELP_TAIL}`);
     cleanup();
 
     renderPanel({ ...TEAM_MEMBER, teamName: "Alpha" });
-    const namedAlpha = openDialog();
-    expect(
-      within(namedAlpha).getByText(
-        "Tim Alpha dibatalkan seluruhnya bila Anda memilih Seluruh tim.",
-      ),
-    ).toBeTruthy();
+    const namedAlpha = within(openDialog()).getByText("Alpha");
+    expect(namedAlpha.className).toContain("team-name");
+    expect(namedAlpha.parentElement?.textContent).toBe(`Tim: Alpha. ${HELP_TAIL}`);
+    cleanup();
+
+    renderPanel({ ...TEAM_MEMBER, teamName: null });
+    const unnamed = within(openDialog()).getByText(HELP_TAIL);
+    expect(unnamed.textContent).toBe(HELP_TAIL);
+    expect(unnamed.querySelector(".team-name")).toBeNull();
+  });
+
+  it("tells a screen reader that the button changed after the minimum refusal", async () => {
+    const ANNOUNCEMENT =
+      "Tombol di bawah sekarang berbunyi Hapus seluruh tim. Tekan sekali lagi untuk menghapus seluruh tim.";
+    answer = () =>
+      new Response(
+        JSON.stringify({
+          error: { code: "team_removal_needs_whole_team", message: "Hapus seluruh tim?" },
+        }),
+        { status: 409 },
+      );
+    renderPanel(TEAM_MEMBER);
+    const dialog = openDialog();
+    typeReason(dialog, "Tidak hadir");
+    expect(within(dialog).queryByRole("status")).toBeNull();
+
+    pressRemove(dialog);
+
+    const announcement = await within(dialog).findByRole("status");
+    expect(announcement.textContent).toBe(ANNOUNCEMENT);
+
+    fireEvent.click(within(dialog).getByRole("combobox", { name: /Yang dihapus/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Hanya anggota ini" }));
+
+    await waitFor(() => expect(within(dialog).queryByRole("status")).toBeNull());
+  });
+
+  it("switching back to Hanya anggota ini clears the minimum refusal", async () => {
+    const REFUSAL =
+      "Tim akan kurang dari jumlah minimum anggota. Konfirmasi untuk menghapus seluruh tim.";
+    answer = () =>
+      new Response(
+        JSON.stringify({ error: { code: "team_removal_needs_whole_team", message: REFUSAL } }),
+        { status: 409 },
+      );
+    renderPanel(TEAM_MEMBER);
+    const dialog = openDialog();
+    typeReason(dialog, "Tidak hadir");
+    pressRemove(dialog);
+    await within(dialog).findByText(REFUSAL);
+
+    fireEvent.click(within(dialog).getByRole("combobox", { name: /Yang dihapus/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Hanya anggota ini" }));
+
+    await waitFor(() => expect(within(dialog).queryByText(REFUSAL)).toBeNull());
+    expect(within(dialog).queryByRole("status")).toBeNull();
+    expect(await within(dialog).findByRole("button", { name: "Hapus peserta" })).toBeTruthy();
+  });
+
+  it("does not announce a button change when the host picks Seluruh tim", async () => {
+    renderPanel(TEAM_MEMBER);
+    const dialog = openDialog();
+
+    fireEvent.click(within(dialog).getByRole("combobox", { name: /Yang dihapus/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Seluruh tim" }));
+
+    expect(await within(dialog).findByRole("button", { name: "Hapus seluruh tim" })).toBeTruthy();
+    expect(within(dialog).queryByRole("status")).toBeNull();
   });
 });
 

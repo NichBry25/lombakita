@@ -32,7 +32,7 @@ type LogPage = { removals: ParticipantRemovalLogItem[]; hasMore: boolean; page: 
 const LOG_URL = "/api/platform-ops/participant-removals";
 const LOAD_FALLBACK = "Gagal memuat log penghapusan peserta.";
 const LOAD_NETWORK_MESSAGE = "Gagal memuat log karena gangguan koneksi.";
-const EMPTY_MESSAGE = "Belum ada penghapusan peserta.";
+const EMPTY_MESSAGE = "Belum ada penghapusan peserta di kompetisi ini.";
 const DELETED_ACCOUNT_NAME = "Akun dihapus";
 
 const SCOPE_LABELS: Record<ParticipantRemovalLogItem["scope"], string> = {
@@ -62,10 +62,7 @@ function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
   return (
     <Card as="li" className="content-section stack-md">
       <div className="section-heading">
-        <div>
-          <h3>{item.participantName}</h3>
-          <p className="muted-copy">{item.competitionTitle}</p>
-        </div>
+        <h3>{item.participantName}</h3>
         {item.undoneAt === null ? null : (
           <span className="status-badge" data-status="closed">
             Dibatalkan
@@ -77,9 +74,9 @@ function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
   );
 }
 
-// The staff Penghapusan tab: every host removal of a participant, newest first, with the host, the
-// reason and the undo time. It loads one page at a time and only reads.
-export function ParticipantRemovalQueue() {
+// The log of one competition's host removals, newest first, with the host, the reason and the undo
+// time. It loads one page at a time and only reads.
+export function CompetitionRemovalLog({ competitionId }: { competitionId: string }) {
   const { addToast } = useToast();
   const [log, setLog] = useState<LogState>({ status: "loading" });
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -87,7 +84,9 @@ export function ParticipantRemovalQueue() {
   const fetchPage = useCallback(
     async (page: number): Promise<LogPage | null> => {
       try {
-        const response = await fetch(`${LOG_URL}?page=${page}`);
+        const response = await fetch(
+          `${LOG_URL}?competitionId=${encodeURIComponent(competitionId)}&page=${page}`,
+        );
         if (!response.ok) {
           addToast({ type: "error", message: LOAD_FALLBACK });
           return null;
@@ -98,7 +97,7 @@ export function ParticipantRemovalQueue() {
         return null;
       }
     },
-    [addToast],
+    [addToast, competitionId],
   );
 
   const stateOf = (loaded: LogPage | null): LogState =>

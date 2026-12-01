@@ -673,12 +673,6 @@ export const PAGES = [
     label: "Staff queue, Laporan tab: an open report, an overdue freeze and a fraud cascade",
   },
   {
-    id: "86c-admin-host-checks-penghapusan",
-    as: "ops",
-    path: "/admin/host-checks?tab=penghapusan",
-    label: "Staff queue, Penghapusan tab: the log of host removals of participants",
-  },
-  {
     id: "86b-admin-fee-rules",
     as: "ops",
     path: "/admin/fee-rules",

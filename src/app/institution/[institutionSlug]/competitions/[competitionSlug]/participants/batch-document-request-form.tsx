@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Button,
   CheckboxField,
+  Feedback,
   FormInput,
   FormLabel,
   FormLabelText,
@@ -12,7 +13,10 @@ import {
   SelectField,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents/document-request-error-copy";
+import {
+  DOCUMENT_ASKING_PAUSED_NOTICE,
+  resolveDocumentRequestErrorMessage,
+} from "@/lib/registration-documents/document-request-error-copy";
 
 export type BatchTarget = {
   registrationId: string;
@@ -54,12 +58,14 @@ export function BatchDocumentRequestForm({
   targets,
   allEligibleIds,
   maxBatchSize,
+  askingPausedUntilStart,
 }: {
   institutionSlug: string;
   competitionId: string;
   targets: BatchTarget[];
   allEligibleIds: string[];
   maxBatchSize: number;
+  askingPausedUntilStart: boolean;
 }) {
   const router = useRouter();
   const { addToast } = useToast();
@@ -182,6 +188,17 @@ export function BatchDocumentRequestForm({
   };
 
   if (targets.length === 0) return null;
+
+  if (askingPausedUntilStart) {
+    return (
+      <section className="content-section" aria-label="Minta dokumen dari beberapa peserta">
+        <div className="section-heading">
+          <h2>Minta dokumen</h2>
+        </div>
+        <Feedback tone="info">{DOCUMENT_ASKING_PAUSED_NOTICE}</Feedback>
+      </section>
+    );
+  }
 
   return (
     <section className="content-section" aria-label="Minta dokumen dari beberapa peserta">

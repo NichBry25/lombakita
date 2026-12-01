@@ -16,7 +16,9 @@ const {
   mockAssertInstitutionNotSuspended,
   mockListUnmetDocumentRegistrations,
   mockGetParticipantRemovalPanelData,
+  mockBatchDocumentRequestForm,
 } = vi.hoisted(() => ({
+  mockBatchDocumentRequestForm: vi.fn(),
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
   mockGetCompetitionIdentity: vi.fn(),
@@ -57,7 +59,12 @@ vi.mock("@/components/participants/participant-removal-panel", () => ({
   ),
 }));
 vi.mock("./filter-form", () => ({ ParticipantsFilterForm: () => null }));
-vi.mock("./batch-document-request-form", () => ({ BatchDocumentRequestForm: () => null }));
+vi.mock("./batch-document-request-form", () => ({
+  BatchDocumentRequestForm: (props: Record<string, unknown>) => {
+    mockBatchDocumentRequestForm(props);
+    return null;
+  },
+}));
 vi.mock("./participant-team-members", () => ({ ParticipantTeamMembers: () => null }));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui")>()),
@@ -295,5 +302,33 @@ describe("the organizer participants page unmet documents", () => {
     const html = await renderPage();
 
     expect(html).not.toContain("Dokumen belum terpenuhi");
+  });
+});
+
+describe("the organizer participants page batch document section", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const DAY_MS = 24 * HOUR_MS;
+
+  const askingPausedPropAfterRender = async (registrationEndAt: Date): Promise<unknown> => {
+    mockGetCompetitionIdentity.mockResolvedValue({
+      id: "comp-1",
+      title: "Lomba Puisi 2027",
+      registrationEndAt,
+      eventStartAt: new Date(Date.now() + 2 * DAY_MS),
+    });
+    mockBatchDocumentRequestForm.mockClear();
+
+    await renderPage();
+
+    const props = mockBatchDocumentRequestForm.mock.calls[0]?.[0] as Record<string, unknown>;
+    return props.askingPausedUntilStart;
+  };
+
+  it("tells the batch section that asking is paused in the window", async () => {
+    const paused = await askingPausedPropAfterRender(new Date(Date.now() - HOUR_MS));
+    const open = await askingPausedPropAfterRender(new Date(Date.now() + DAY_MS));
+
+    expect(paused).toBe(true);
+    expect(open).toBe(false);
   });
 });

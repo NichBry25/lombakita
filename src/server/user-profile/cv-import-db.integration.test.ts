@@ -287,4 +287,51 @@ describe.skipIf(skipWithoutDatabase)("recordResume", () => {
       expect(rows).toEqual([]);
     });
   });
+
+  it("an imported skill of 121 characters is refused and nothing is saved", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      const skillRows = () =>
+        tx.select().from(schema.profileSkills).where(eq(schema.profileSkills.userId, userId));
+
+      const refusal = await importCvSections(userId, { skills: [{ name: "x".repeat(121) }] }, tx)
+        .then(() => null)
+        .catch((error: unknown) => error);
+
+      expect(refusal).toBeInstanceOf(ProfileCollectionError);
+      expect((refusal as ProfileCollectionError).code).toBe("profile_collection_invalid_value");
+      expect(await skillRows()).toHaveLength(0);
+
+      await importCvSections(userId, { skills: [{ name: "x".repeat(120) }] }, tx);
+
+      const saved = await skillRows();
+      expect(saved).toHaveLength(1);
+      expect(saved[0]?.name).toBe("x".repeat(120));
+    });
+  });
+
+  it("an experience with no organisation and a certification with no issuer are saved", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+
+      await importCvSections(
+        userId,
+        { experiences: [{ title: "Barista" }], certifications: [{ name: "Kursus Dasar" }] },
+        tx,
+      );
+
+      const experiences = await tx
+        .select()
+        .from(schema.profileExperiences)
+        .where(eq(schema.profileExperiences.userId, userId));
+      const certifications = await tx
+        .select()
+        .from(schema.profileCertifications)
+        .where(eq(schema.profileCertifications.userId, userId));
+      expect(experiences).toHaveLength(1);
+      expect(experiences[0]?.organizationName).toBeNull();
+      expect(certifications).toHaveLength(1);
+      expect(certifications[0]?.issuer).toBeNull();
+    });
+  });
 });

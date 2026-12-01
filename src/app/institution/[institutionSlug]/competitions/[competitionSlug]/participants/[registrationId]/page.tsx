@@ -4,7 +4,8 @@ import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
 import { CompetitionError } from "@/server/competitions/competition-core";
-import { getCompetitionIdByInstitutionAndSlug } from "@/server/competitions/competition-service";
+import { getCompetitionIdentityByInstitutionAndSlug } from "@/server/competitions/competition-service";
+import { isDocumentAskingPausedUntilStart } from "@/server/registration-documents/registration-document-core";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getRegistrationReview } from "@/server/participants/review-service";
 import { getParticipantRemovalPanelData } from "@/server/participants/participant-removal-service";
@@ -48,12 +49,14 @@ export default async function RegistrationReviewPage({ params }: Props) {
   }
 
   let competitionId: string;
+  let registrationEndAt: Date | null;
+  let eventStartAt: Date | null;
   try {
-    competitionId = await getCompetitionIdByInstitutionAndSlug(
-      institutionSlug,
-      competitionSlug,
-      db,
-    );
+    ({
+      id: competitionId,
+      registrationEndAt = null,
+      eventStartAt = null,
+    } = await getCompetitionIdentityByInstitutionAndSlug(institutionSlug, competitionSlug, db));
   } catch (error) {
     if (isRedirectError(error)) throw error;
     if (error instanceof CompetitionError) notFound();
@@ -122,6 +125,11 @@ export default async function RegistrationReviewPage({ params }: Props) {
         competitionId={competitionId}
         registrationId={registrationId}
         isTeam={review.registrationType === "team"}
+        askingPausedUntilStart={isDocumentAskingPausedUntilStart(
+          registrationEndAt,
+          eventStartAt,
+          new Date(),
+        )}
         requests={documentRequests.map((request) => ({
           id: request.id,
           title: request.title,
@@ -138,6 +146,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
             originalFileName: file.originalFileName,
             fileSizeBytes: file.fileSizeBytes,
             createdAt: file.createdAt.toISOString(),
+            uploaderName: file.uploaderName,
           })),
         }))}
       />

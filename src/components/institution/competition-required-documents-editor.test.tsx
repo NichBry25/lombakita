@@ -25,6 +25,7 @@ const storedDocuments = (takesTeams: boolean, overrides: Record<string, unknown>
   ],
   takesTeams,
   listClosed: false,
+  addingPausedUntilStart: false,
   ...overrides,
 });
 
@@ -178,6 +179,62 @@ describe("CompetitionRequiredDocumentsEditor", () => {
       await screen.findByText("Daftar dokumen tidak dapat diubah setelah acara dimulai."),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Tambah dokumen" })).toBeNull();
+  });
+
+  it("says no document can be added in the window", async () => {
+    const pausedNotice =
+      "Pendaftaran sudah ditutup, jadi dokumen baru tidak dapat ditambahkan. Peserta tetap dapat mengunggah dokumen yang sudah diminta sampai acara dimulai.";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => okJson(storedDocuments(false, { addingPausedUntilStart: true }))),
+    );
+    const paused = renderEditor();
+
+    expect(await screen.findByText(pausedNotice)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tambah dokumen" })).toBeNull();
+    paused.unmount();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => okJson(storedDocuments(false))),
+    );
+    renderEditor();
+
+    expect(await screen.findByRole("button", { name: "Tambah dokumen" })).toBeTruthy();
+    expect(screen.queryByText(pausedNotice)).toBeNull();
+  });
+
+  it("shows the window refusal on save", async () => {
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input;
+      if (init?.method === "PUT") {
+        return new Response(
+          JSON.stringify({ error: { code: "competition_document_add_closed_until_start" } }),
+          { status: 409 },
+        );
+      }
+      return okJson(storedDocuments(false));
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const reportPart = vi.fn<ReportCompetitionEditorPart>();
+    const lastReportedPart = () => {
+      const reports = reportPart.mock.calls.filter(([key]) => key === "documents");
+      return reports[reports.length - 1]?.[1];
+    };
+
+    renderEditor(reportPart);
+    await screen.findByLabelText(/Nama dokumen/);
+
+    let result: CompetitionPartSaveResult | undefined;
+    await act(async () => {
+      result = await lastReportedPart()?.save();
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      errorMessage:
+        "Dokumen baru tidak dapat ditambahkan sejak pendaftaran ditutup sampai acara dimulai.",
+    });
   });
 
   it("shows the load failure in place of the list", async () => {

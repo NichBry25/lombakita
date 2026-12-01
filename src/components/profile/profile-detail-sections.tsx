@@ -89,13 +89,11 @@ function ExperienceList({ items }: { items: ExperienceEntry[] }) {
     <ul className="pf-timeline">
       {items.map((entry) => {
         const range = experienceRange(entry);
+        const subLine = [entry.organizationName, entry.location].filter(Boolean).join(" · ");
         return (
           <li key={entry.id} className="pf-timeline-item">
             <p className="pf-entry-title">{entry.title}</p>
-            <p className="pf-entry-sub">
-              {entry.organizationName}
-              {entry.location ? ` · ${entry.location}` : ""}
-            </p>
+            {subLine !== "" && <p className="pf-entry-sub">{subLine}</p>}
             {range && <p className="pf-entry-meta">{range}</p>}
             {entry.description && <p className="pf-entry-body">{entry.description}</p>}
           </li>
@@ -144,7 +142,7 @@ function CertificationList({ items }: { items: CertificationEntry[] }) {
         return (
           <li key={entry.id} className="pf-timeline-item">
             <p className="pf-entry-title">{entry.name}</p>
-            <p className="pf-entry-sub">{entry.issuer}</p>
+            {entry.issuer !== null && <p className="pf-entry-sub">{entry.issuer}</p>}
             {dates && <p className="pf-entry-meta">{dates}</p>}
             {entry.credentialId && (
               <p className="pf-entry-meta">ID kredensial: {entry.credentialId}</p>

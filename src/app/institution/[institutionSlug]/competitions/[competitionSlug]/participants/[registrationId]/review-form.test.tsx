@@ -70,3 +70,22 @@ describe("ReviewForm refusals", () => {
     });
   });
 });
+
+describe("ReviewForm team line", () => {
+  it("the team line shows the team name in the accent class", () => {
+    render(
+      <ReviewForm
+        apiPath="/api/v1/institutions/lk-univ/competitions/comp-1/registrations/reg-1/review"
+        initialStatus={REVIEW_STATUS_ORDER[0]!}
+        initialNotes={null}
+        registrationType="team"
+        teamName="Tim Uji"
+        activeMemberCount={null}
+      />,
+    );
+
+    const name = screen.getByText("Tim Uji");
+    expect(name.className).toContain("team-name");
+    expect(name.parentElement?.textContent).toContain("Tim: Tim Uji");
+  });
+});

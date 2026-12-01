@@ -31,6 +31,7 @@ export type RegistrationDocumentErrorCode =
   | "document_uploads_closed"
   | "document_registration_cancelled"
   | "document_due_after_event_start"
+  | "document_request_closed_until_start"
   | "competition_frozen";
 
 export class RegistrationDocumentError extends Error {
@@ -127,6 +128,17 @@ export const isRequestClosedByEventStart = (
   const startedAlready = now.getTime() >= eventStartAt.getTime();
   const askedBeforeStart = requestCreatedAt.getTime() < eventStartAt.getTime();
   return startedAlready && askedBeforeStart;
+};
+
+// Asking for a new document pauses from the registration close until the event start.
+export const isDocumentAskingPausedUntilStart = (
+  registrationEndAt: Date | null,
+  eventStartAt: Date | null,
+  now: Date,
+): boolean => {
+  if (registrationEndAt === null || eventStartAt === null) return false;
+  const time = now.getTime();
+  return time >= registrationEndAt.getTime() && time < eventStartAt.getTime();
 };
 
 // How a request to a team member's registration spreads over the team: one request per member, or

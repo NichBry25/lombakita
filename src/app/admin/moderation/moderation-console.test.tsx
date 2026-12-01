@@ -21,6 +21,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { ParticipantRemovalLogItem } from "@/components/admin/competition-removal-log";
 import { ModerationConsole } from "./moderation-console";
 
 type ConsoleUser = {
@@ -81,12 +82,52 @@ const institutionFixture = (overrides: Partial<ConsoleInstitution> = {}): Consol
   ...overrides,
 });
 
+type ConsoleCompetition = {
+  id: string;
+  title: string;
+  slug: string;
+  institutionSlug: string;
+  institutionName: string;
+};
+
+const competitionFixture = (overrides: Partial<ConsoleCompetition> = {}): ConsoleCompetition => ({
+  id: "comp_1",
+  title: "Seed Design Sprint",
+  slug: "seed-closing",
+  institutionSlug: "seed-academy",
+  institutionName: "Seed Academy",
+  ...overrides,
+});
+
+const removalFixture = (
+  competitionId: string,
+  participantName: string,
+): ParticipantRemovalLogItem => ({
+  id: `rem_${competitionId}`,
+  competitionId,
+  competitionTitle: "Seed Design Sprint",
+  institutionSlug: "seed-academy",
+  competitionSlug: "seed-closing",
+  scope: "participant",
+  teamName: null,
+  participantName,
+  hostName: "Budi Santoso",
+  newCaptainName: null,
+  reason: "Karya bukan buatan sendiri",
+  removedAt: "2027-01-04T03:00:00.000Z",
+  undoneAt: null,
+});
+
 type SentRequest = { url: string; method: string; body: unknown };
 
 const sent: SentRequest[] = [];
 let lookedUpUser: ConsoleUser = userFixture();
 let lookedUpInstitution: ConsoleInstitution = institutionFixture();
 let lookupResponse: (() => Response) | null = null;
+let competitionLookupResponse: (url: string) => Response = () =>
+  jsonResponse({ competition: competitionFixture() });
+let removalLogResponse: (url: string) => Response = () =>
+  jsonResponse({ removals: [], hasMore: false, page: 1 });
 let actionResponse: () => Response = () => jsonResponse({});
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -114,6 +155,14 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     return jsonResponse({ institution: lookedUpInstitution });
   }
 
+  if (url.startsWith("/api/platform-ops/competitions/lookup")) {
+    return competitionLookupResponse(url);
+  }
+
+  if (url.startsWith("/api/platform-ops/participant-removals")) {
+    return removalLogResponse(url);
+  }
+
   if (url.startsWith("/api/platform-ops/notes")) {
     return jsonResponse({ notes: [] });
   }
@@ -129,6 +178,8 @@ afterEach(() => {
   lookedUpUser = userFixture();
   lookedUpInstitution = institutionFixture();
   lookupResponse = null;
+  competitionLookupResponse = () => jsonResponse({ competition: competitionFixture() });
+  removalLogResponse = () => jsonResponse({ removals: [], hasMore: false, page: 1 });
   actionResponse = () => jsonResponse({});
 });
 
@@ -137,6 +188,20 @@ const userPanel = (): HTMLElement =>
 
 const institutionPanel = (): HTMLElement =>
   screen.getByRole("heading", { name: "Institusi" }).closest("section") as HTMLElement;
+
+const competitionPanel = (): HTMLElement =>
+  screen.getByRole("heading", { name: "Kompetisi" }).closest("section") as HTMLElement;
+
+const searchCompetition = (institutionSlug: string, competitionSlug: string) => {
+  const panel = within(competitionPanel());
+  fireEvent.change(panel.getByLabelText("Cari kompetisi berdasarkan slug institusi"), {
+    target: { value: institutionSlug },
+  });
+  fireEvent.change(panel.getByLabelText("Cari kompetisi berdasarkan slug kompetisi"), {
+    target: { value: competitionSlug },
+  });
+  fireEvent.click(panel.getByRole("button", { name: "Cari" }));
+};
 
 const renderConsole = () =>
   render(
@@ -792,5 +857,83 @@ describe("raising a host whose trust staff removed", () => {
 
     expect(screen.getByRole("button", { name: "Hapus data akun" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Naikkan ke tingkat penuh" })).toBeNull();
+  });
+});
+
+describe("the competition panel", () => {
+  it("finds a competition by its two slugs and shows its removals", async () => {
+    removalLogResponse = () =>
+      jsonResponse({
+        removals: [removalFixture("comp_1", "Rina Wulandari")],
+        hasMore: false,
+        page: 1,
+      });
+    renderConsole();
+
+    searchCompetition("seed-academy", "seed-closing");
+
+    expect(await screen.findByRole("heading", { name: "Rina Wulandari" })).toBeTruthy();
+    expect(
+      requestTo(
+        "/api/platform-ops/competitions/lookup?institution=seed-academy&competition=seed-closing",
+      ),
+    ).toBeDefined();
+    expect(
+      requestTo("/api/platform-ops/participant-removals?competitionId=comp_1&page=1"),
+    ).toBeDefined();
+    expect(screen.getAllByText("Seed Design Sprint")).toHaveLength(1);
+    expect(screen.getByText(/Seed Academy/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Penghapusan peserta" })).toBeTruthy();
+  });
+
+  it("says so when no competition matches", async () => {
+    competitionLookupResponse = () =>
+      jsonResponse(
+        { error: { code: "competition_not_found", message: "No competition matches those slugs" } },
+        404,
+      );
+    renderConsole();
+
+    searchCompetition("seed-academy", "nope");
+
+    await waitFor(() => {
+      expect(screen.getByText("Tidak ada kompetisi dengan slug itu.")).toBeTruthy();
+    });
+    expect(
+      sent.some((request) => request.url.startsWith("/api/platform-ops/participant-removals")),
+    ).toBe(false);
+  });
+
+  it("a second search replaces the first competition's log", async () => {
+    competitionLookupResponse = (url) =>
+      url.includes("competition=second")
+        ? jsonResponse({
+            competition: competitionFixture({
+              id: "comp_2",
+              title: "Second Sprint",
+              slug: "second",
+            }),
+          })
+        : jsonResponse({ competition: competitionFixture() });
+    removalLogResponse = (url) =>
+      url.includes("competitionId=comp_2")
+        ? jsonResponse({
+            removals: [removalFixture("comp_2", "Andi Pratama")],
+            hasMore: false,
+            page: 1,
+          })
+        : jsonResponse({
+            removals: [removalFixture("comp_1", "Rina Wulandari")],
+            hasMore: false,
+            page: 1,
+          });
+    renderConsole();
+
+    searchCompetition("seed-academy", "seed-closing");
+    await screen.findByRole("heading", { name: "Rina Wulandari" });
+    searchCompetition("seed-academy", "second");
+
+    expect(await screen.findByRole("heading", { name: "Andi Pratama" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Rina Wulandari" })).toBeNull();
   });
 });

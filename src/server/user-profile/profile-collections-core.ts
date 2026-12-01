@@ -14,7 +14,7 @@
 export type ExperienceEntry = {
   id: string;
   title: string;
-  organizationName: string;
+  organizationName: string | null;
   location: string | null;
   startDate: string | null;
   endDate: string | null;
@@ -40,7 +40,7 @@ export type SkillEntry = {
 export type CertificationEntry = {
   id: string;
   name: string;
-  issuer: string;
+  issuer: string | null;
   issueDate: string | null;
   expiryDate: string | null;
   credentialId: string | null;
@@ -98,7 +98,7 @@ export const emptyProfileCollections = (): ProfileCollections => ({
 
 export type ExperienceInput = {
   title: string;
-  organizationName: string;
+  organizationName: string | null;
   location: string | null;
   startDate: Date | null;
   endDate: Date | null;
@@ -121,7 +121,7 @@ export type SkillInput = {
 
 export type CertificationInput = {
   name: string;
-  issuer: string;
+  issuer: string | null;
   issueDate: Date | null;
   expiryDate: Date | null;
   credentialId: string | null;
@@ -142,7 +142,7 @@ export const MAX_ENTRIES_PER_COLLECTION = 50;
 export const MAX_SHORT_TEXT = 120;
 export const MAX_ORG_TEXT = 160;
 export const MAX_DESCRIPTION = 1000;
-export const MAX_SKILL_NAME = 60;
+export const MAX_SKILL_NAME = 120;
 export const MAX_URL_LENGTH = 500;
 const YEAR_MIN = 1950;
 const YEAR_MAX = 2040;
@@ -277,7 +277,7 @@ export const parseExperienceInput = (payload: unknown): ExperienceInput => {
   }
   return {
     title: parseRequiredText("title", payload.title, MAX_SHORT_TEXT),
-    organizationName: parseRequiredText("organizationName", payload.organizationName, MAX_ORG_TEXT),
+    organizationName: parseOptionalText("organizationName", payload.organizationName, MAX_ORG_TEXT),
     location: parseOptionalText("location", payload.location, MAX_SHORT_TEXT),
     startDate,
     endDate,
@@ -340,7 +340,7 @@ export const parseCertificationInput = (payload: unknown): CertificationInput =>
   }
   return {
     name: parseRequiredText("name", payload.name, MAX_SHORT_TEXT),
-    issuer: parseRequiredText("issuer", payload.issuer, MAX_SHORT_TEXT),
+    issuer: parseOptionalText("issuer", payload.issuer, MAX_SHORT_TEXT),
     issueDate,
     expiryDate,
     credentialId: parseOptionalText("credentialId", payload.credentialId, MAX_SHORT_TEXT),

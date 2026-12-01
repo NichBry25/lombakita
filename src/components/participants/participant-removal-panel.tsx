@@ -14,14 +14,13 @@ import {
 } from "@/components/ui";
 import {
   useModal,
+  useModalFailureClear,
   useModalMainActionLabel,
   useModalTask,
   useToast,
   type ModalOutcome,
 } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { teamNamePhrase } from "@/lib/teams/team-name-phrase";
-import { capitalizeFirst } from "@/lib/text/capitalize";
 
 export type ParticipantRemovalPanelState =
   | {
@@ -89,8 +88,10 @@ function RemovalForm({
 }) {
   const runModalTask = useModalTask();
   const setMainActionLabel = useModalMainActionLabel();
+  const clearModalFailure = useModalFailureClear();
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState("member");
+  const [switchedByRefusal, setSwitchedByRefusal] = useState(false);
   const [newCaptainUserId, setNewCaptainUserId] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
 
@@ -106,6 +107,12 @@ function RemovalForm({
     setMainActionLabel(removesWholeTeam ? REMOVE_WHOLE_TEAM_LABEL : REMOVE_ONE_LABEL);
   }, [removesWholeTeam, setMainActionLabel]);
 
+  const chooseScope = (nextScope: string) => {
+    setSwitchedByRefusal(false);
+    clearModalFailure();
+    setScope(nextScope);
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setHasTriedToSubmit(true);
@@ -117,7 +124,10 @@ function RemovalForm({
     void runModalTask(async () => {
       const answer = await onSubmit(body);
       // The host's choice is changed for them and the button waits for a second press.
-      if (answer.code === NEEDS_WHOLE_TEAM_CODE) setScope("team");
+      if (answer.code === NEEDS_WHOLE_TEAM_CODE) {
+        setScope("team");
+        setSwitchedByRefusal(true);
+      }
       return answer.outcome;
     });
   };
@@ -130,23 +140,35 @@ function RemovalForm({
       </p>
 
       {state.isTeamMember ? (
-        <FormField>
-          <FormLabel htmlFor={SCOPE_FIELD_ID} required>
-            Yang dihapus
-          </FormLabel>
-          <SelectField
-            id={SCOPE_FIELD_ID}
-            label="Yang dihapus"
-            required
-            options={SCOPE_OPTIONS}
-            value={scope}
-            onChange={setScope}
-          />
-          <FormHelp>
-            {state.teamName === null ? "Tim ini" : capitalizeFirst(teamNamePhrase(state.teamName))}{" "}
-            dibatalkan seluruhnya bila Anda memilih Seluruh tim.
-          </FormHelp>
-        </FormField>
+        <>
+          <FormField>
+            <FormLabel htmlFor={SCOPE_FIELD_ID} required>
+              Yang dihapus
+            </FormLabel>
+            <SelectField
+              id={SCOPE_FIELD_ID}
+              label="Yang dihapus"
+              required
+              options={SCOPE_OPTIONS}
+              value={scope}
+              onChange={chooseScope}
+            />
+            <FormHelp>
+              {state.teamName === null ? null : (
+                <>
+                  Tim: <span className="team-name">{state.teamName}</span>.{" "}
+                </>
+              )}
+              Tim ini dibatalkan seluruhnya bila Anda memilih Seluruh tim.
+            </FormHelp>
+          </FormField>
+          {switchedByRefusal && removesWholeTeam ? (
+            <Feedback tone="info">
+              Tombol di bawah sekarang berbunyi Hapus seluruh tim. Tekan sekali lagi untuk menghapus
+              seluruh tim.
+            </Feedback>
+          ) : null}
+        </>
       ) : null}
 
       {asksForNewCaptain ? (

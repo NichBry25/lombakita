@@ -68,6 +68,9 @@ export const assertSessionMatchesExpectedUser = (
   }
 };
 
+export const staleSessionAccessError = (): AccessError =>
+  new AccessError("unauthenticated", 401, "Session role is invalid or stale");
+
 // A session role that is missing, empty, or carries a
 // legacy/unknown token (e.g. "student", "institution_admin", "institution_staff" from
 // older JWTs) is rejected — NOT silently coerced to a default role. AUTH_SECRET rotation
@@ -79,7 +82,7 @@ export const normalizeSessionRole = (value: string | undefined | null): AppRole 
     return value;
   }
 
-  throw new AccessError("unauthenticated", 401, "Session role is invalid or stale");
+  throw staleSessionAccessError();
 };
 
 export const assertAuthenticatedSession = (session: Session | null): AuthenticatedSession => {

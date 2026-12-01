@@ -33,6 +33,8 @@ const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_document_locked:
     "Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus. Muat ulang halaman lalu coba lagi.",
   competition_document_list_closed: "Daftar dokumen tidak dapat diubah setelah acara dimulai.",
+  competition_document_add_closed_until_start:
+    "Dokumen baru tidak dapat ditambahkan sejak pendaftaran ditutup sampai acara dimulai.",
 };
 
 const SAVE_FALLBACK = "Gagal menyimpan daftar dokumen. Coba lagi.";
@@ -62,6 +64,7 @@ type DocumentsResponse = {
   }>;
   takesTeams: boolean;
   listClosed: boolean;
+  addingPausedUntilStart: boolean;
 };
 
 const emptyRow = (): DocumentRow => ({
@@ -100,6 +103,7 @@ export const CompetitionRequiredDocumentsEditor = ({
   const [savedRows, setSavedRows] = useState<DocumentRow[]>([]);
   const [takesTeams, setTakesTeams] = useState(false);
   const [listClosed, setListClosed] = useState(false);
+  const [addingPausedUntilStart, setAddingPausedUntilStart] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
 
@@ -126,6 +130,7 @@ export const CompetitionRequiredDocumentsEditor = ({
       setSavedRows(loadedRows);
       setTakesTeams(loaded.takesTeams);
       setListClosed(loaded.listClosed);
+      setAddingPausedUntilStart(loaded.addingPausedUntilStart);
       setHasLoaded(true);
     } catch {
       addToast({ type: "error", message: "Gagal memuat daftar dokumen." });
@@ -205,6 +210,12 @@ export const CompetitionRequiredDocumentsEditor = ({
               Daftar dokumen tidak dapat diubah setelah acara dimulai.
             </Feedback>
           ) : null}
+          {!listClosed && addingPausedUntilStart ? (
+            <Feedback tone="info">
+              Pendaftaran sudah ditutup, jadi dokumen baru tidak dapat ditambahkan. Peserta tetap
+              dapat mengunggah dokumen yang sudah diminta sampai acara dimulai.
+            </Feedback>
+          ) : null}
 
           <ul className="stack-md">
             {rows.map((row, index) => {
@@ -274,7 +285,7 @@ export const CompetitionRequiredDocumentsEditor = ({
             })}
           </ul>
 
-          {listClosed ? null : (
+          {listClosed || addingPausedUntilStart ? null : (
             <div className="cluster">
               <IconButton
                 type="button"

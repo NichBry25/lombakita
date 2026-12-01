@@ -10,9 +10,9 @@ import {
 } from "@/server/registration-documents/registration-document-core";
 import { deleteRequestDocumentFile } from "@/server/registration-documents/registration-document-service";
 
-// Removes one of the candidate's own attached files — to swap a bad photo while the request is
-// open, or to withdraw the document once the verdict is in and the file has served its purpose.
-// Refused after a closing rejection, where the file is the evidence the refusal rests on.
+// Removes one attached file from a request the caller may act on: their own, or a once-per-team
+// request of their live team, whoever uploaded the file. Refused after a closing rejection, where
+// the file is the evidence the refusal rests on.
 //
 // Acts on the caller's OWN data, so Rule #16's cross-session guard applies.
 export async function DELETE(

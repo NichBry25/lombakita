@@ -167,11 +167,17 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
   institutionSlug: string,
   competitionSlug: string,
   db: Database = getDb(),
-): Promise<{ id: string; title: string; eventStartAt: Date | null }> => {
+): Promise<{
+  id: string;
+  title: string;
+  registrationEndAt: Date | null;
+  eventStartAt: Date | null;
+}> => {
   const [row] = await db
     .select({
       id: competitions.id,
       title: competitions.title,
+      registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
     })
     .from(competitions)

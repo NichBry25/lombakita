@@ -11,6 +11,7 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { CompetitionRemovalLog } from "@/components/admin/competition-removal-log";
 import { getAppRoleLabel } from "@/lib/access/role-labels";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { INSTITUTION_VERIFICATION_STATUS_LABELS } from "@/lib/institutions/verification-status-labels";
@@ -30,6 +31,14 @@ type UserResult = {
   suspendedAt: string | null;
   suspensionReason: string | null;
   createdAt: string;
+};
+
+type CompetitionResult = {
+  id: string;
+  title: string;
+  slug: string;
+  institutionSlug: string;
+  institutionName: string;
 };
 
 type InstitutionResult = {
@@ -83,6 +92,8 @@ const OPERATOR_ACTION_ERROR_COPY: Partial<Record<string, string>> = {
     "Pengguna ini tidak sedang ditangguhkan. Muat ulang halaman untuk melihat status terbaru.",
   slug_required: "Masukkan nama institusi terlebih dahulu.",
   institution_not_found: "Tidak ada institusi yang cocok dengan pencarian itu.",
+  competition_slugs_required: "Masukkan slug institusi dan slug kompetisi.",
+  competition_not_found: "Tidak ada kompetisi dengan slug itu.",
   institution_already_suspended:
     "Institusi ini sudah ditangguhkan. Muat ulang halaman untuk melihat status terbaru.",
   institution_not_suspended:
@@ -104,6 +115,7 @@ const HOST_TRUST_REMOVAL_FALLBACK = "Status tepercaya gagal dicabut. Coba lagi."
 const DEIDENTIFY_FALLBACK = "Data akun gagal dihapus. Muat ulang halaman lalu periksa statusnya.";
 const USER_LOOKUP_FALLBACK = "Pencarian pengguna gagal. Coba lagi.";
 const INSTITUTION_LOOKUP_FALLBACK = "Pencarian institusi gagal. Coba lagi.";
+const COMPETITION_LOOKUP_FALLBACK = "Pencarian kompetisi gagal. Coba lagi.";
 
 const USER_ACTION_FALLBACK: Record<"suspend" | "unsuspend", string> = {
   suspend: "Pengguna gagal ditangguhkan. Coba lagi.",
@@ -838,11 +850,85 @@ function InstitutionPanel() {
   );
 }
 
+function CompetitionPanel() {
+  const { addToast } = useToast();
+  const [institutionSlug, setInstitutionSlug] = useState("");
+  const [competitionSlug, setCompetitionSlug] = useState("");
+  const [result, setResult] = useState<CompetitionResult | null>(null);
+  const [searching, setSearching] = useState(false);
+
+  const lookup = async () => {
+    setResult(null);
+    setSearching(true);
+    try {
+      const res = await fetch(
+        `/api/platform-ops/competitions/lookup?institution=${encodeURIComponent(institutionSlug)}&competition=${encodeURIComponent(competitionSlug)}`,
+      );
+      if (!res.ok) {
+        addToast({ type: "error", message: await readError(res, COMPETITION_LOOKUP_FALLBACK) });
+        return;
+      }
+      const data = await res.json();
+      setResult(data.competition);
+    } catch {
+      addToast({ type: "error", message: "Kesalahan jaringan." });
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <section className="content-section moderation-panel">
+      <div className="section-heading">
+        <div>
+          <h2>Kompetisi</h2>
+        </div>
+      </div>
+      <div className="moderation-lookup-form">
+        <FormLabel htmlFor="competition-lookup-institution" required>
+          Slug institusi
+        </FormLabel>
+        <FormInput
+          id="competition-lookup-institution"
+          value={institutionSlug}
+          onChange={(e) => setInstitutionSlug(e.target.value)}
+          placeholder="nama-institusi"
+          aria-label="Cari kompetisi berdasarkan slug institusi"
+        />
+        <FormLabel htmlFor="competition-lookup-slug" required>
+          Slug kompetisi
+        </FormLabel>
+        <FormInput
+          id="competition-lookup-slug"
+          value={competitionSlug}
+          onChange={(e) => setCompetitionSlug(e.target.value)}
+          placeholder="nama-kompetisi"
+          aria-label="Cari kompetisi berdasarkan slug kompetisi"
+        />
+        <Button size="sm" loading={searching} onClick={() => void lookup()}>
+          Cari
+        </Button>
+      </div>
+
+      {result && (
+        <div className="moderation-result">
+          <div>
+            <strong>{result.title}</strong> · {result.institutionName}
+          </div>
+          <h3>Penghapusan peserta</h3>
+          <CompetitionRemovalLog key={result.id} competitionId={result.id} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function ModerationConsole({ initialEmail }: { initialEmail?: string }) {
   return (
     <div className="moderation-console">
       <UserPanel initialEmail={initialEmail} />
       <InstitutionPanel />
+      <CompetitionPanel />
     </div>
   );
 }

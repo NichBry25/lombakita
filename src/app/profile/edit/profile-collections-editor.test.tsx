@@ -111,3 +111,44 @@ describe("deleting a saved profile entry", () => {
     expect(findTrash()).not.toBeNull();
   });
 });
+
+describe("adding an experience without an organisation", () => {
+  const labelOf = (field: HTMLElement) =>
+    document.querySelector(`label[for="${field.id}"]`) as HTMLElement;
+
+  it("an experience saved with Organisasi empty sends no organisation", async () => {
+    const savedEntry = {
+      id: "exp-2",
+      title: "Barista",
+      organizationName: null,
+      location: null,
+      startDate: null,
+      endDate: null,
+      isCurrent: false,
+      description: null,
+    };
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ entry: savedEntry }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderEditor();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah pengalaman" }));
+    fireEvent.change(screen.getByLabelText(/Jabatan/), { target: { value: "Barista" } });
+    const organisationLabel = labelOf(screen.getByLabelText(/Organisasi/));
+    const locationLabel = labelOf(screen.getByLabelText(/Lokasi/));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(body.title).toBe("Barista");
+    expect(body.organizationName).toBeNull();
+    expect(organisationLabel.querySelector(".form-label-optional")?.textContent).toBe(
+      locationLabel.querySelector(".form-label-optional")?.textContent,
+    );
+    expect(organisationLabel.querySelector(".form-label-optional")).not.toBeNull();
+  });
+});

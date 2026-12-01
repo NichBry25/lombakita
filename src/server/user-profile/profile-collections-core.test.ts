@@ -20,11 +20,14 @@ describe("parseExperienceInput", () => {
     expect(input.startDate).toBeNull();
   });
 
-  it("requires title and organizationName", () => {
+  it("requires title", () => {
     expect(() => parseExperienceInput({ organizationName: "Acme" })).toThrow(
       ProfileCollectionError,
     );
-    expect(() => parseExperienceInput({ title: "Engineer" })).toThrow(ProfileCollectionError);
+    expect(parseExperienceInput({ title: "Barista" }).organizationName).toBeNull();
+    expect(
+      parseExperienceInput({ title: "Barista", organizationName: "  " }).organizationName,
+    ).toBeNull();
   });
 
   it("parses a YYYY-MM-DD start date to a Date", () => {
@@ -92,14 +95,30 @@ describe("parseSkillInput", () => {
 });
 
 describe("parseCertificationInput", () => {
-  it("requires name and issuer", () => {
-    expect(() => parseCertificationInput({ name: "AWS" })).toThrow(ProfileCollectionError);
+  it("requires name", () => {
+    expect(() => parseCertificationInput({ issuer: "Amazon" })).toThrow(ProfileCollectionError);
+    expect(parseCertificationInput({ name: "AWS" }).issuer).toBeNull();
   });
 
   it("rejects an invalid credential URL", () => {
     expect(() =>
       parseCertificationInput({ name: "AWS", issuer: "Amazon", credentialUrl: "not-a-url" }),
     ).toThrow(ProfileCollectionError);
+  });
+});
+
+describe("parseSkillInput", () => {
+  it("accepts a skill of 120 characters and refuses 121", () => {
+    expect(parseSkillInput({ name: "x".repeat(120) }).name).toHaveLength(120);
+
+    let refusal: unknown;
+    try {
+      parseSkillInput({ name: "x".repeat(121) });
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toBeInstanceOf(ProfileCollectionError);
+    expect((refusal as ProfileCollectionError).code).toBe("profile_collection_invalid_value");
   });
 });
 

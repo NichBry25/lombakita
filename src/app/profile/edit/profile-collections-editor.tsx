@@ -320,7 +320,7 @@ const emptyExperienceDraft = (): ExperienceDraft => ({
 
 const experienceDraftFrom = (entry: ExperienceEntry): ExperienceDraft => ({
   title: entry.title,
-  organizationName: entry.organizationName,
+  organizationName: entry.organizationName ?? "",
   location: entry.location ?? "",
   start: toMonthInput(entry.startDate),
   end: toMonthInput(entry.endDate),
@@ -330,7 +330,7 @@ const experienceDraftFrom = (entry: ExperienceEntry): ExperienceDraft => ({
 
 const experienceDraftToPayload = (d: ExperienceDraft) => ({
   title: d.title,
-  organizationName: d.organizationName,
+  organizationName: d.organizationName || null,
   location: d.location || null,
   startDate: fromMonthInput(d.start),
   endDate: d.isCurrent ? null : fromMonthInput(d.end),
@@ -362,7 +362,7 @@ function ExperienceForm({
         />
       </FormField>
       <FormField>
-        <FormLabel htmlFor={`${uid}-org`} required>
+        <FormLabel htmlFor={`${uid}-org`} optional>
           Organisasi
         </FormLabel>
         <FormInput
@@ -744,7 +744,7 @@ const emptyCertificationDraft = (): CertificationDraft => ({
 
 const certificationDraftFrom = (entry: CertificationEntry): CertificationDraft => ({
   name: entry.name,
-  issuer: entry.issuer,
+  issuer: entry.issuer ?? "",
   issueDate: toMonthInput(entry.issueDate),
   expiryDate: toMonthInput(entry.expiryDate),
   credentialId: entry.credentialId ?? "",
@@ -753,7 +753,7 @@ const certificationDraftFrom = (entry: CertificationEntry): CertificationDraft =
 
 const certificationDraftToPayload = (d: CertificationDraft) => ({
   name: d.name,
-  issuer: d.issuer,
+  issuer: d.issuer || null,
   issueDate: fromMonthInput(d.issueDate),
   expiryDate: fromMonthInput(d.expiryDate),
   credentialId: d.credentialId || null,
@@ -784,7 +784,7 @@ function CertificationForm({
         />
       </FormField>
       <FormField>
-        <FormLabel htmlFor={`${uid}-issuer`} required>
+        <FormLabel htmlFor={`${uid}-issuer`} optional>
           Penerbit
         </FormLabel>
         <FormInput

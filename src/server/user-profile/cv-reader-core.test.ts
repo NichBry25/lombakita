@@ -168,7 +168,7 @@ describe("readCvSections", () => {
     expect(readCvSections("Nama Saya\nSaya suka membaca buku dan menulis kode.")).toEqual({});
   });
 
-  it("drops what the parsers refuse", () => {
+  it("keeps what the profile now accepts", () => {
     const longSkill = "x".repeat(61);
     const sixtySkills = Array.from({ length: 60 }, (_, index) => `Skill${index}`).join(", ");
     const proposal = readCvSections(
@@ -185,10 +185,26 @@ describe("readCvSections", () => {
       ].join("\n"),
     );
 
-    expect(proposal.experiences).toBeUndefined();
-    expect(proposal.certifications).toBeUndefined();
-    expect(proposal.skills?.map((skill) => skill.name)).toEqual(["Python"]);
+    expect(proposal.experiences).toHaveLength(1);
+    expect(proposal.experiences?.[0]).toMatchObject({ title: "Barista", organizationName: null });
+    expect(proposal.certifications).toHaveLength(1);
+    expect(proposal.certifications?.[0]).toMatchObject({
+      name: "Kursus Dasar Tanpa Penerbit",
+      issuer: null,
+    });
+    expect(proposal.skills?.map((skill) => skill.name)).toEqual(["Python", longSkill]);
+    expect(readCvSections(`Skills\nPython, ${"x".repeat(121)}`).skills).toEqual([
+      { name: "Python" },
+    ]);
     expect(readCvSections(`Skills\n${sixtySkills}`).skills).toHaveLength(50);
+  });
+
+  it("a certification line holding only a phone number or an email is dropped", () => {
+    const proposal = readCvSections(
+      ["Sertifikasi", "0812 3456 7890", "bela@seed.lombakita.local"].join("\n"),
+    );
+
+    expect(proposal.certifications).toBeUndefined();
   });
 
   it("never proposes a name, a phone or an email", () => {

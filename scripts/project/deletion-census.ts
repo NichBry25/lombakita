@@ -375,6 +375,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competition_document_request_files.content_type",
     reason: "a MIME type the upload declared; it names a format, not a person",
   },
+  {
+    column: "competition_document_request_files.uploaded_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // competition_document_requests
   {
     column: "competition_document_requests.id",
@@ -1788,7 +1792,6 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
   ...[
     "accounts",
     "candidate_profiles",
-    "competition_document_request_files",
     "competition_registrations",
     "competition_results",
     "competition_reviews",
@@ -1824,6 +1827,14 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
   })),
 
   // ---- rows that survive, and the personal columns still on them -------------------------------
+  {
+    store: "competition_document_request_files",
+    survival: "detached",
+    reason:
+      "a file another member uploaded to a team request keeps its row when its uploader is " +
+      "deleted, because `uploaded_by_user_id` is SET NULL; what survives is the file name and the " +
+      "object key on somebody else's registration",
+  },
   {
     store: "competition_document_requests",
     survival: "detached",

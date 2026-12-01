@@ -92,10 +92,10 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 1.5 and the effective date as published", () => {
+  it("states version 1.6 and the effective date as published", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain("<span>Versi 1.5</span>");
+    expect(html).toContain("<span>Versi 1.6</span>");
     expect(html).toContain("<span>Berlaku sejak 1 Desember 2026</span>");
   });
 
@@ -143,14 +143,14 @@ describe("TermsPage", () => {
     );
   });
 
-  it("§8 says the host can set a document list, team documents come from each member or the captain, and uploads close at the start", () => {
+  it("§8 says the host can set a document list, any team member acts on a team document, and uploads close at the start", () => {
     const html = renderToStaticMarkup(TermsPage());
 
     expect(html).toContain(
       "Penyelenggara dapat menetapkan daftar dokumen yang diminta saat Anda mendaftar. Pada " +
         "pendaftaran tim, sebuah dokumen dapat diminta dari setiap anggota atau satu kali untuk " +
-        "seluruh tim, dan dokumen tim diunggah oleh kapten. Unggahan dokumen ditutup saat acara " +
-        "dimulai.",
+        "seluruh tim. Setiap anggota tim dapat mengunggah, mengganti, atau menghapus dokumen " +
+        "tim. Unggahan dokumen ditutup saat acara dimulai.",
     );
   });
 

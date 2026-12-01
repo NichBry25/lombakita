@@ -65,7 +65,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 1.5</span>");
+    expect(html).toContain("<span>Versi 1.6</span>");
     expect(html).toContain("<span>Berlaku sejak 1 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 1 Desember 2026</span>");
   });
@@ -76,10 +76,19 @@ describe("PrivacyPage", () => {
     expect(html).toContain(
       "CV yang Anda unggah tampil di profil publik Anda, kecuali Anda menyembunyikannya. Saat " +
         "Anda mengunggah CV, program di server Lombakita membaca teksnya untuk mengisi profil " +
-        "Anda. Isinya tidak dikirim ke pihak lain dan tidak dibaca oleh model AI. Tidak ada yang " +
-        "tersimpan di profil sebelum Anda menekan Simpan.",
+        "Anda.",
     );
+    expect(html).not.toContain("tidak dibaca oleh model AI");
     expect(html).not.toContain("CV Anda bersifat tertutup");
+  });
+
+  it("says teammates act on team files and the host sees the uploader", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "Berkas dokumen tim dapat dilihat, diganti, dan dihapus oleh setiap anggota tim. Nama " +
+        "anggota yang mengunggah dokumen ditampilkan kepada penyelenggara.",
+    );
   });
 
   it("never renders an NPWP, by name or by shape", () => {

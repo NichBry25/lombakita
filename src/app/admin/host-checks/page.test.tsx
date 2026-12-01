@@ -21,10 +21,6 @@ vi.mock("@/components/admin/report-queue", () => ({
   ReportQueue: () => <p>ReportQueue stub</p>,
 }));
 
-vi.mock("@/components/admin/participant-removal-queue", () => ({
-  ParticipantRemovalQueue: () => <p>ParticipantRemovalQueue stub</p>,
-}));
-
 type SearchParams = { tab?: string | string[] };
 
 const renderPage = async (searchParams: SearchParams) => {
@@ -77,12 +73,12 @@ describe("the staff queue page", () => {
     expect(screen.queryByText("Belum ada laporan")).toBeNull();
   });
 
-  it("opens the Penghapusan tab with the log of removals", async () => {
+  it("an old Penghapusan link opens the default tab", async () => {
     await renderPage({ tab: "penghapusan" });
 
-    expect(isSelected("Penghapusan")).toBe("true");
-    expect(isSelected("Laporan")).toBe("false");
-    expect(screen.getByText("ParticipantRemovalQueue stub")).toBeTruthy();
-    expect(screen.queryByText("ReportQueue stub")).toBeNull();
+    expect(isSelected("Pemeriksaan penyelenggara")).toBe("true");
+    expect(screen.queryByRole("tab", { name: "Penghapusan" })).toBeNull();
+    const tabNames = screen.getAllByRole("tab").map((tab) => tab.textContent);
+    expect(tabNames).toEqual(["Pemeriksaan penyelenggara", "Centang", "Laporan"]);
   });
 });

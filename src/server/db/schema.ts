@@ -356,7 +356,7 @@ export const profileExperiences = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
-    organizationName: text("organization_name").notNull(),
+    organizationName: text("organization_name"),
     location: text("location"),
     // Month-granularity in practice (stored as first-of-month). Nullable: "dates optional" UX and
     // the legacy backfill (old recruiter fields carried no dates) both need a null-start entry.
@@ -436,7 +436,7 @@ export const profileCertifications = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    issuer: text("issuer").notNull(),
+    issuer: text("issuer"),
     issueDate: date("issue_date", { mode: "date" }),
     expiryDate: date("expiry_date", { mode: "date" }),
     credentialId: text("credential_id"),
@@ -1412,6 +1412,9 @@ export const competitionDocumentRequests = pgTable(
     instructions: text("instructions"),
     dueAt: timestamp("due_at", { mode: "date", withTimezone: true }).notNull(),
     status: registrationDocumentRequestStatusEnum("status").notNull().default("requested"),
+    // "once_per_team" marks a request that belongs to the whole team and sits on the captain's
+    // registration row; every member of the team may act on it.
+    scope: competitionDocumentScopeEnum("scope").notNull().default("each_member"),
     requestedByUserId: text("requested_by_user_id"),
     // Stamped when the first file finalizes. Compared against due_at to mark a late response;
     // a late upload is still accepted, because nothing about a request blocks the candidate.
@@ -1475,6 +1478,9 @@ export const competitionDocumentRequestFiles = pgTable(
     originalFileName: text("original_file_name").notNull(),
     fileSizeBytes: bigint("file_size_bytes", { mode: "number" }).notNull(),
     contentType: text("content_type").notNull(),
+    // Null for a file uploaded before uploaders were recorded, and after the uploader's account
+    // is deleted.
+    uploadedByUserId: text("uploaded_by_user_id"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -1483,7 +1489,13 @@ export const competitionDocumentRequestFiles = pgTable(
       foreignColumns: [competitionDocumentRequests.id],
       name: "competition_document_request_files_request_id_fk",
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.uploadedByUserId],
+      foreignColumns: [users.id],
+      name: "competition_document_request_files_uploaded_by_fk",
+    }).onDelete("set null"),
     index("competition_document_request_files_request_id_idx").on(table.requestId),
+    index("competition_document_request_files_uploaded_by_idx").on(table.uploadedByUserId),
   ],
 );
 

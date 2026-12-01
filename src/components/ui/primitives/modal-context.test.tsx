@@ -1,6 +1,12 @@
 import { renderHook, act, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ModalProvider, useModal, useModalMainActionLabel, useModalState } from "./modal-context";
+import {
+  ModalProvider,
+  useModal,
+  useModalFailureClear,
+  useModalMainActionLabel,
+  useModalState,
+} from "./modal-context";
 import { UIPrimitivesProvider } from "./index";
 import type { ReactNode } from "react";
 
@@ -156,6 +162,32 @@ describe("useModalState — runTask", () => {
     });
 
     expect(result.current.state.failureMessage).toBe("Gagal lagi.");
+  });
+
+  it("useModalFailureClear empties the failure line and keeps the pop-up open", async () => {
+    const rendered = renderHook(
+      () => ({
+        modal: useModal(),
+        state: useModalState(),
+        clearFailure: useModalFailureClear(),
+      }),
+      { wrapper },
+    );
+    const openedConfig = { title: "T", body: "B", actions: [] };
+    act(() => {
+      rendered.result.current.modal.openModal(openedConfig);
+    });
+    await act(async () => {
+      await rendered.result.current.state.runTask(async () => ({ ok: false, message: "Gagal" }));
+    });
+    expect(rendered.result.current.state.failureMessage).toBe("Gagal");
+
+    act(() => {
+      rendered.result.current.clearFailure();
+    });
+
+    expect(rendered.result.current.state.failureMessage).toBeNull();
+    expect(rendered.result.current.state.config).toBe(openedConfig);
   });
 
   it("ignores a second press while the first task is still running", async () => {

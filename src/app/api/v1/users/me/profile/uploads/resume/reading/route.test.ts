@@ -173,3 +173,11 @@ describe("POST users/me/profile/uploads/resume/upload-url — which files are ac
     });
   });
 });
+
+describe("the reading route limits", () => {
+  it("the reading route allows 60 seconds", async () => {
+    const routeModule = await import("./route");
+
+    expect(routeModule.maxDuration).toBe(60);
+  });
+});

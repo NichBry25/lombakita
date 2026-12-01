@@ -89,8 +89,12 @@ const r2 = vi.hoisted(() => ({
   objects: [] as string[],
   listed: [] as string[],
   deleted: [] as string[],
+  /** When each listed object was last written, by key. An object with no entry lists as `null`. */
+  modifiedAt: {} as Record<string, Date>,
   /** Refuse every list whose prefix starts with this, to drive the 502 ordering proof. */
   failFrom: null as string | null,
+  /** Awaited at the start of each header read, so a test can act between a finalize's two reads. */
+  beforeReadingObjectHead: null as (() => Promise<void>) | null,
 }));
 
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
@@ -105,7 +109,7 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
 
     return r2.objects
       .filter((key) => key.startsWith(prefix))
-      .map((key) => ({ key, lastModified: null }));
+      .map((key) => ({ key, lastModified: r2.modifiedAt[key] ?? null }));
   },
   deleteObject: async (key: string) => {
     r2.deleted.push(key);
@@ -114,6 +118,14 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
     if (at !== -1) r2.objects.splice(at, 1);
   },
   headObject: async () => ({ sizeBytes: 2048, contentType: "image/jpeg" }),
+  generatePresignedPutUrl: async () => "https://r2.test/put",
+  readObjectHead: async () => {
+    const hook = r2.beforeReadingObjectHead;
+    r2.beforeReadingObjectHead = null;
+    if (hook !== null) await hook();
+
+    return new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a]);
+  },
 }));
 
 const enqueueSpies = vi.hoisted(() => ({
@@ -123,6 +135,11 @@ const enqueueSpies = vi.hoisted(() => ({
   enqueueCompetitionSearchSync: vi.fn(),
   enqueueInstitutionInvitationDispatch: vi.fn(),
   enqueueParticipantRemoved: vi.fn(),
+  enqueueRegistrationDocumentRequested: vi.fn(),
+  enqueueRegistrationDocumentReviewed: vi.fn(),
+  enqueueTeamCaptainOfferReceived: vi.fn(),
+  enqueueTeamCaptainOfferAnswered: vi.fn(),
+  enqueueTeamCaptainChanged: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
@@ -134,6 +151,7 @@ import {
   deidentificationObjectPrefixes,
   deidentifyAccount,
   DeidentificationError,
+  selectDocumentRequestIdsDeidentificationWrites,
 } from "./account-deidentification-service";
 import type { Database } from "@/server/db/client";
 import {
@@ -152,6 +170,15 @@ import {
   acceptInstitutionInvitationForUser,
   createInstitutionInvitation,
 } from "@/server/institution-invitations/invitation-service";
+import { AccessError } from "@/server/auth/access-core";
+import { changeTeamCaptain } from "@/server/teams/team-captain-change";
+import {
+  createDocumentRequest,
+  finalizeRequestDocumentUpload,
+  prepareRequestDocumentUpload,
+  reviewDocumentRequest,
+} from "@/server/registration-documents/registration-document-service";
+import { acceptCaptainOffer, offerCaptainRole } from "@/server/teams/team-captain-offer-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import {
   submitManualPaymentProof,
@@ -214,6 +241,8 @@ const shimFor = (tx: Tx, hooks: Hooks = {}): AccountDb => {
 
       return tx.transaction(fn);
     },
+    // The storage stage's sweep of unconfirmed uploads reads file rows outside any transaction.
+    select: tx.select.bind(tx),
   } as unknown as AccountDb;
 };
 
@@ -750,8 +779,8 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
   const teammateRegistration = randomUUID();
   const captainSubmissionKey = `submissions/${competition}/${teammateRegistration}/captain.pdf`;
   const teammateSubmissionKey = `submissions/${competition}/${captainRegistration}/mate.pdf`;
-  // A document request on each registration, so the two directions the captain-only upload rule
-  // turns into two different answers are both present in the fixture.
+  // A document request on each registration, so a file under the target's own registration and one
+  // under the teammate's are both present in the fixture.
   const captainRequest = randomUUID();
   const memberRequest = randomUUID();
   const captainDocumentKey = `registration-documents/${competition}/${captainRegistration}/${captainRequest}/scan.pdf`;
@@ -876,6 +905,8 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
     f,
     teammate,
     teammateUsername,
+    competition,
+    team,
     captainRegistration,
     teammateRegistration,
     captainSubmissionKey,
@@ -1211,7 +1242,9 @@ beforeEach(() => {
   r2.objects = [];
   r2.listed = [];
   r2.deleted = [];
+  r2.modifiedAt = {};
   r2.failFrom = null;
+  r2.beforeReadingObjectHead = null;
 
   for (const spy of Object.values(enqueueSpies)) {
     spy.mockReset();
@@ -2689,9 +2722,15 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(r2.objects).toContain(t.teammateSubmissionKey);
         expect(await readSubmissionKey(tx, t.captainRegistration)).toBe(t.teammateSubmissionKey);
 
-        // Neither registration's prefix was listed: a team registration's document-request objects
-        // are reached by key, off the rows the transaction removes.
-        expect(r2.listed.some((prefix) => prefix.includes(t.captainRegistration))).toBe(false);
+        // Neither registration's own prefix was listed: a team registration's document-request
+        // objects are reached by key, off the rows the transaction removes. The only listing under
+        // the captain's registration is the sweep of the request the run writes, one level deeper.
+        expect(r2.listed.some((prefix) => prefix.endsWith(`/${t.captainRegistration}/`))).toBe(
+          false,
+        );
+        expect(r2.listed.some((prefix) => prefix.endsWith(`/${t.teammateRegistration}/`))).toBe(
+          false,
+        );
         expect(r2.listed.some((prefix) => prefix.includes(t.teammateRegistration))).toBe(false);
       });
     });
@@ -2705,8 +2744,8 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           reason: "permintaan pemilik",
         });
 
-        // The target captained this registration, and the service admits an upload to that account
-        // alone — so the file filed against it is the target's, team or no team.
+        // The file records no uploader and its key lies under the prefix of the target's own
+        // registration, so it is the target's, team or no team.
         expect(r2.deleted).toContain(t.captainDocumentKey);
         expect(r2.objects).not.toContain(t.captainDocumentKey);
         expect(
@@ -2724,13 +2763,511 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           reason: "permintaan pemilik",
         });
 
-        // The teammate captains this one. The target is on the team and holds no registration here,
-        // and the file is the teammate's own upload, so it is not the target's to remove.
+        // The file records no uploader and its key lies under the prefix of the teammate's
+        // registration, not the target's, so it is not the target's to remove.
         expect(r2.deleted).not.toContain(t.memberDocumentKey);
         expect(r2.objects).toContain(t.memberDocumentKey);
         expect(
           await countRows(tx, "competition_document_request_files", "request_id", t.memberRequest),
         ).toBe(1);
+      });
+    });
+
+    describe("document requests of a team", () => {
+      type SharedFixture = Awaited<ReturnType<typeof buildSharedRegistrationFixture>>;
+
+      const asDatabase = (tx: Tx): Database => tx as unknown as Database;
+
+      const PDF_DECLARATION = {
+        originalFileName: "scan.pdf",
+        contentType: "application/pdf",
+        fileSizeBytes: 512,
+      };
+
+      const plantTeamRequest = async (
+        tx: Tx,
+        registrationId: string,
+        overrides: Partial<typeof competitionDocumentRequests.$inferInsert> = {},
+      ): Promise<string> => {
+        const id = randomUUID();
+        await tx.insert(competitionDocumentRequests).values({
+          id,
+          registrationId,
+          title: `Surat ${id.slice(0, 6)}`,
+          dueAt: new Date(Date.now() + 7 * DAY_MS),
+          status: "requested",
+          scope: "once_per_team",
+          ...overrides,
+        });
+
+        return id;
+      };
+
+      const uploadThroughService = async (
+        tx: Tx,
+        userId: string,
+        requestId: string,
+      ): Promise<string> => {
+        const { r2Key } = await prepareRequestDocumentUpload(
+          userId,
+          requestId,
+          PDF_DECLARATION,
+          asDatabase(tx),
+        );
+        r2.objects.push(r2Key);
+        await finalizeRequestDocumentUpload(
+          userId,
+          requestId,
+          { r2Key, originalFileName: PDF_DECLARATION.originalFileName },
+          asDatabase(tx),
+        );
+
+        return r2Key;
+      };
+
+      const readRequest = async (tx: Tx, requestId: string) => {
+        const [row] = await tx
+          .select()
+          .from(competitionDocumentRequests)
+          .where(eq(competitionDocumentRequests.id, requestId));
+
+        return row!;
+      };
+
+      const runOnCaptain = (tx: Tx, t: SharedFixture) =>
+        run(tx, t.f.operator, t.f.target, {
+          confirmUsername: t.f.targetUsername,
+          reason: "permintaan pemilik",
+        });
+
+      const plantLegacyFile = async (
+        tx: Tx,
+        requestId: string,
+        r2Key: string,
+        uploadedByUserId: string | null,
+      ): Promise<void> => {
+        await tx.insert(competitionDocumentRequestFiles).values({
+          id: randomUUID(),
+          requestId,
+          r2Key,
+          originalFileName: "lama.pdf",
+          fileSizeBytes: 512,
+          contentType: "application/pdf",
+          uploadedByUserId,
+        });
+        r2.objects.push(r2Key);
+      };
+
+      it("a member's upload on the captain's team request stays when the captain is de-identified", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await plantTeamRequest(tx, t.captainRegistration);
+          const memberKey = await uploadThroughService(tx, t.teammate, teamRequest);
+
+          await runOnCaptain(tx, t);
+
+          expect(r2.deleted).not.toContain(memberKey);
+          expect(r2.objects).toContain(memberKey);
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", teamRequest),
+          ).toBe(1);
+          const request = await readRequest(tx, teamRequest);
+          expect(request.status).toBe("submitted");
+          expect(request.scope).toBe("once_per_team");
+          expect(request.registrationId).toBe(t.captainRegistration);
+        });
+      });
+
+      it("the captain's own upload on a team request goes and the request waits again", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await plantTeamRequest(tx, t.captainRegistration);
+          const captainKey = await uploadThroughService(tx, t.f.target, teamRequest);
+
+          await runOnCaptain(tx, t);
+
+          expect(r2.deleted).toContain(captainKey);
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", teamRequest),
+          ).toBe(0);
+          const request = await readRequest(tx, teamRequest);
+          expect(request.status).toBe("requested");
+          expect(request.submittedAt).toBeNull();
+        });
+      });
+
+      const buildMovedLegacyRequest = async (tx: Tx, t: SharedFixture) => {
+        const request = await plantTeamRequest(tx, t.captainRegistration, { status: "submitted" });
+        const legacyKey = `registration-documents/${t.competition}/${t.captainRegistration}/${request}/legacy.pdf`;
+        await plantLegacyFile(tx, request, legacyKey, null);
+
+        const outcome = await changeTeamCaptain(tx as never, {
+          teamId: t.team,
+          fromUserId: t.f.target,
+          toUserId: t.teammate,
+          newCaptainRegistrationId: t.teammateRegistration,
+        });
+        expect(outcome).toBe("changed");
+        expect((await readRequest(tx, request)).registrationId).toBe(t.teammateRegistration);
+
+        return { request, legacyKey };
+      };
+
+      it("a former captain's legacy file on a request moved to the target's row stays", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const { request, legacyKey } = await buildMovedLegacyRequest(tx, t);
+
+          await run(tx, t.f.operator, t.teammate, {
+            confirmUsername: t.teammateUsername,
+            reason: "permintaan pemilik",
+          });
+
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", request),
+          ).toBe(1);
+          expect(r2.deleted).not.toContain(legacyKey);
+        });
+      });
+
+      it("a former captain's legacy file on a moved request goes with the former captain", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const { request, legacyKey } = await buildMovedLegacyRequest(tx, t);
+
+          await runOnCaptain(tx, t);
+
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", request),
+          ).toBe(0);
+          expect(r2.deleted).toContain(legacyKey);
+          const moved = await readRequest(tx, request);
+          expect(moved.registrationId).toBe(t.teammateRegistration);
+          expect(moved.status).toBe("requested");
+          expect(moved.submittedAt).toBeNull();
+        });
+      });
+
+      it("a team request keeps the host's note when the captain is de-identified", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await plantTeamRequest(tx, t.captainRegistration, {
+            status: "rejected",
+            reviewNote: "Tidak terbaca",
+          });
+          const eachMemberRequest = await plantTeamRequest(tx, t.captainRegistration, {
+            status: "rejected",
+            reviewNote: "Buram",
+            scope: "each_member",
+          });
+
+          await runOnCaptain(tx, t);
+
+          expect((await readRequest(tx, teamRequest)).reviewNote).toBe("Tidak terbaca");
+          expect((await readRequest(tx, eachMemberRequest)).reviewNote).toBeNull();
+        });
+      });
+
+      it("the de-identification writes only the requests it locked", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const requestHoldingOnlyMemberFile = await plantTeamRequest(tx, t.captainRegistration, {
+            status: "submitted",
+          });
+          await plantLegacyFile(
+            tx,
+            requestHoldingOnlyMemberFile,
+            `registration-documents/${t.competition}/${t.teammateRegistration}/${requestHoldingOnlyMemberFile}/mate.pdf`,
+            t.teammate,
+          );
+          const teamRequestWithCaptainFile = await plantTeamRequest(tx, t.captainRegistration, {
+            status: "submitted",
+          });
+          await plantLegacyFile(
+            tx,
+            teamRequestWithCaptainFile,
+            `registration-documents/${t.competition}/${t.captainRegistration}/${teamRequestWithCaptainFile}/captain.pdf`,
+            t.f.target,
+          );
+          const before = await readRequest(tx, requestHoldingOnlyMemberFile);
+
+          const selected = await selectDocumentRequestIdsDeidentificationWrites(
+            tx as never,
+            t.f.target,
+            [
+              {
+                registrationId: t.captainRegistration,
+                competitionId: t.competition,
+                teamId: t.team,
+              },
+            ],
+          );
+
+          expect(selected).toEqual([t.captainRequest, teamRequestWithCaptainFile].sort());
+          expect(selected).not.toContain(requestHoldingOnlyMemberFile);
+
+          await runOnCaptain(tx, t);
+
+          const after = await readRequest(tx, requestHoldingOnlyMemberFile);
+          expect(after.updatedAt.getTime()).toBe(before.updatedAt.getTime());
+          expect(after.status).toBe("submitted");
+        });
+      });
+
+      const runOnMember = (tx: Tx, t: SharedFixture) =>
+        run(tx, t.f.operator, t.teammate, {
+          confirmUsername: t.teammateUsername,
+          reason: "permintaan pemilik",
+        });
+
+      const askTheTeamOnTheCaptainRow = async (tx: Tx, t: SharedFixture): Promise<string> => {
+        const asked = await createDocumentRequest(
+          t.f.institution,
+          t.competition,
+          t.f.bystander,
+          t.captainRegistration,
+          {
+            title: "Surat tim",
+            instructions: null,
+            dueAt: new Date(Date.now() + 7 * DAY_MS),
+            teamScope: "once_per_team",
+          },
+          asDatabase(tx),
+        );
+
+        return asked.requestId;
+      };
+
+      const readReopenedCount = async (tx: Tx, targetUserId: string): Promise<unknown> => {
+        const audit = await tx
+          .select()
+          .from(platformOpsAuditLogs)
+          .where(eq(platformOpsAuditLogs.targetUserId, targetUserId));
+        expect(audit.length).toBe(1);
+
+        return (audit[0]!.metadata as { documentRequestsReopened?: number })
+          .documentRequestsReopened;
+      };
+
+      it("a member's upload on the captain's team request goes when the member is de-identified", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await askTheTeamOnTheCaptainRow(tx, t);
+          const memberKey = await uploadThroughService(tx, t.teammate, teamRequest);
+
+          await runOnMember(tx, t);
+
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", teamRequest),
+          ).toBe(0);
+          expect(r2.deleted).toContain(memberKey);
+          expect(r2.objects).not.toContain(memberKey);
+          const request = await readRequest(tx, teamRequest);
+          expect(request.registrationId).toBe(t.captainRegistration);
+          expect(request.status).toBe("requested");
+          expect(request.submittedAt).toBeNull();
+          expect(await readReopenedCount(tx, t.teammate)).toBe(1);
+        });
+      });
+
+      it("the captain's file on the same request stays when the member is de-identified", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await askTheTeamOnTheCaptainRow(tx, t);
+          const captainKey = await uploadThroughService(tx, t.f.target, teamRequest);
+          const memberKey = await uploadThroughService(tx, t.teammate, teamRequest);
+
+          await runOnMember(tx, t);
+
+          const remaining = await tx
+            .select()
+            .from(competitionDocumentRequestFiles)
+            .where(eq(competitionDocumentRequestFiles.requestId, teamRequest));
+          expect(remaining.map((file) => file.r2Key)).toEqual([captainKey]);
+          expect(r2.deleted).not.toContain(captainKey);
+          expect(r2.deleted).toContain(memberKey);
+          expect((await readRequest(tx, teamRequest)).status).toBe("submitted");
+        });
+      });
+
+      it("an accepted team request keeps its verdict when the uploader is de-identified", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await askTheTeamOnTheCaptainRow(tx, t);
+          const memberKey = await uploadThroughService(tx, t.teammate, teamRequest);
+          await reviewDocumentRequest(
+            t.f.institution,
+            t.f.bystander,
+            teamRequest,
+            { verdict: "accept", note: null },
+            asDatabase(tx),
+          );
+
+          await runOnMember(tx, t);
+
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", teamRequest),
+          ).toBe(0);
+          expect(r2.deleted).toContain(memberKey);
+          expect((await readRequest(tx, teamRequest)).status).toBe("accepted");
+        });
+      });
+
+      it("a former captain's legacy file moved by a captain offer goes with the former captain", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const request = await plantTeamRequest(tx, t.captainRegistration, {
+            status: "submitted",
+          });
+          const legacyKey = `registration-documents/${t.competition}/${t.captainRegistration}/${request}/legacy.pdf`;
+          await plantLegacyFile(tx, request, legacyKey, null);
+          const offer = await offerCaptainRole(t.f.target, t.team, t.teammate, asDatabase(tx));
+          if (!offer.ok) throw new Error("the captain offer was refused");
+          const accepted = await acceptCaptainOffer(offer.offerId, t.teammate, asDatabase(tx));
+          expect(accepted.ok).toBe(true);
+
+          await runOnCaptain(tx, t);
+
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", request),
+          ).toBe(0);
+          expect(r2.deleted).toContain(legacyKey);
+          const moved = await readRequest(tx, request);
+          expect(moved.registrationId).toBe(t.teammateRegistration);
+          expect(moved.status).toBe("requested");
+          expect(moved.submittedAt).toBeNull();
+        });
+      });
+
+      it("the request holding a member's upload on the captain's row is in the lock set", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await askTheTeamOnTheCaptainRow(tx, t);
+          await uploadThroughService(tx, t.teammate, teamRequest);
+
+          const selected = await selectDocumentRequestIdsDeidentificationWrites(
+            tx as never,
+            t.teammate,
+            [
+              {
+                registrationId: t.teammateRegistration,
+                competitionId: t.competition,
+                teamId: t.team,
+              },
+            ],
+          );
+
+          expect(selected).toContain(teamRequest);
+          expect(selected).not.toContain(t.captainRequest);
+        });
+      });
+
+      it("the audit row counts every request the run reopened", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const teamRequest = await askTheTeamOnTheCaptainRow(tx, t);
+          await uploadThroughService(tx, t.teammate, teamRequest);
+          const ownRequest = await plantTeamRequest(tx, t.teammateRegistration, {
+            scope: "each_member",
+          });
+          await uploadThroughService(tx, t.teammate, ownRequest);
+
+          await runOnMember(tx, t);
+
+          expect(await readReopenedCount(tx, t.teammate)).toBe(2);
+        });
+      });
+
+      it("a finalize refuses an account de-identified during the upload", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const { r2Key } = await prepareRequestDocumentUpload(
+            t.f.target,
+            t.captainRequest,
+            PDF_DECLARATION,
+            asDatabase(tx),
+          );
+          r2.beforeReadingObjectHead = async () => {
+            await runOnCaptain(tx, t);
+          };
+
+          const refusal = await rejection(
+            finalizeRequestDocumentUpload(
+              t.f.target,
+              t.captainRequest,
+              { r2Key, originalFileName: PDF_DECLARATION.originalFileName },
+              asDatabase(tx),
+            ),
+          );
+
+          expect(refusal).toBeInstanceOf(AccessError);
+          expect((refusal as AccessError).code).toBe("unauthenticated");
+          expect((refusal as AccessError).status).toBe(401);
+          expect(
+            await countRows(
+              tx,
+              "competition_document_request_files",
+              "request_id",
+              t.captainRequest,
+            ),
+          ).toBe(0);
+          expect(r2.deleted).toContain(r2Key);
+        });
+      });
+
+      it("a de-identified account that holds no registration loses the document file it uploaded", async () => {
+        await inRollback(async (tx) => {
+          const f = await buildFixture(tx);
+          await tx
+            .delete(competitionRegistrations)
+            .where(eq(competitionRegistrations.id, f.registration));
+          const request = await plantTeamRequest(tx, f.otherRegistration, {
+            status: "submitted",
+            submittedAt: new Date(),
+            scope: "each_member",
+          });
+          const uploadedKey = `registration-documents/${f.competition}/${f.otherRegistration}/${request}/target.pdf`;
+          await plantLegacyFile(tx, request, uploadedKey, f.target);
+
+          await run(tx, f.operator, f.target, {
+            confirmUsername: f.targetUsername,
+            reason: "permintaan pemilik",
+          });
+
+          expect(
+            await countRows(tx, "competition_document_request_files", "request_id", request),
+          ).toBe(0);
+          expect(r2.deleted).toContain(uploadedKey);
+          const reopened = await readRequest(tx, request);
+          expect(reopened.status).toBe("requested");
+          expect(reopened.submittedAt).toBeNull();
+        });
+      });
+
+      it("the storage stage deletes an upload no file row names on a request the run writes", async () => {
+        await inRollback(async (tx) => {
+          const t = await buildSharedRegistrationFixture(tx);
+          const OLDER_THAN_THE_UPLOAD_LINK_MS = 10 * 60 * 1000;
+          const captainPrefix = `registration-documents/${t.competition}/${t.captainRegistration}/${t.captainRequest}/`;
+          const matePrefix = `registration-documents/${t.competition}/${t.teammateRegistration}/${t.memberRequest}/`;
+          const oldUnconfirmed = `${captainPrefix}old-unconfirmed.pdf`;
+          const youngUnconfirmed = `${captainPrefix}young-unconfirmed.pdf`;
+          const teammatesOldUnconfirmed = `${matePrefix}old-unconfirmed.pdf`;
+          const longAgo = new Date(Date.now() - OLDER_THAN_THE_UPLOAD_LINK_MS);
+          r2.objects.push(oldUnconfirmed, youngUnconfirmed, teammatesOldUnconfirmed);
+          r2.modifiedAt[oldUnconfirmed] = longAgo;
+          r2.modifiedAt[youngUnconfirmed] = new Date();
+          r2.modifiedAt[teammatesOldUnconfirmed] = longAgo;
+
+          await runOnCaptain(tx, t);
+
+          expect(r2.deleted).toContain(oldUnconfirmed);
+          expect(r2.objects).not.toContain(oldUnconfirmed);
+          expect(r2.deleted).not.toContain(youngUnconfirmed);
+          expect(r2.objects).toContain(youngUnconfirmed);
+          expect(r2.deleted).not.toContain(teammatesOldUnconfirmed);
+          expect(r2.objects).toContain(teammatesOldUnconfirmed);
+        });
       });
     });
 

@@ -1,6 +1,6 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
-import { institutions, users } from "@/server/db/schema";
+import { competitions, institutions, users } from "@/server/db/schema";
 import type { InstitutionVerificationStatus } from "@/server/db/schema";
 import type { AppRole } from "@/lib/access/roles";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
@@ -36,6 +36,14 @@ export type InstitutionLookupResult = {
   ownerEmail: string | null;
   ownerName: string | null;
   createdAt: Date;
+};
+
+export type CompetitionLookupResult = {
+  id: string;
+  title: string;
+  slug: string;
+  institutionSlug: string;
+  institutionName: string;
 };
 
 // Support lookup by email (case-insensitive). Returns null when no account matches.
@@ -151,6 +159,29 @@ export const lookupInstitutionBySlugOrName = async (
     .where(
       sql`lower(${institutions.slug}) = lower(${query}) OR lower(${institutions.displayName}) = lower(${query})`,
     )
+    .limit(1);
+
+  return row ?? null;
+};
+
+// Support lookup of one competition by its institution slug and its own slug. It filters no
+// status, so the log of a closed or frozen competition stays reachable.
+export const lookupCompetitionBySlugs = async (
+  institutionSlug: string,
+  competitionSlug: string,
+  db: Database = getDb(),
+): Promise<CompetitionLookupResult | null> => {
+  const [row] = await db
+    .select({
+      id: competitions.id,
+      title: competitions.title,
+      slug: competitions.slug,
+      institutionSlug: institutions.slug,
+      institutionName: institutions.displayName,
+    })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(and(eq(institutions.slug, institutionSlug), eq(competitions.slug, competitionSlug)))
     .limit(1);
 
   return row ?? null;

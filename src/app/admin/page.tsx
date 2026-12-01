@@ -12,7 +12,7 @@ const ADMIN_LINKS = [
   {
     href: "/admin/moderation",
     label: "Moderasi",
-    description: "Cari akun atau institusi dan tangani dukungan internal.",
+    description: "Cari akun, institusi, atau kompetisi dan tangani dukungan internal.",
     icon: "users" as const,
   },
   {

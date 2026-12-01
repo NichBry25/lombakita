@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strToU8, zipSync, type UnzipFileFilter } from "fflate";
 
 const { inflatedEntries } = vi.hoisted(() => ({ inflatedEntries: [] as string[] }));
@@ -22,10 +22,21 @@ vi.mock("fflate", async (importOriginal) => {
   };
 });
 
+// Delegates to the real reader unless a test queues a fake document for one call.
+vi.mock("unpdf", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("unpdf")>();
+  return { ...actual, getDocumentProxy: vi.fn(actual.getDocumentProxy) };
+});
+
+import { getDocumentProxy } from "unpdf";
 import { extractCvText } from "@/server/user-profile/cv-text-extraction";
 
 beforeEach(() => {
   inflatedEntries.length = 0;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const LONG_LINE = "Universitas Indonesia, Teknik Informatika, 2018 sampai 2022";
@@ -106,5 +117,81 @@ describe("extractCvText", () => {
 
   it("returns empty for a document with under 40 characters of text", async () => {
     expect(await extractCvText(buildDocx(documentXml(["Halo"])))).toBe("");
+  });
+});
+
+type PdfProxy = Awaited<ReturnType<typeof getDocumentProxy>>;
+
+const fakePdfProxy = (getTextContent: () => Promise<{ items: Array<{ str: string }> }>) => {
+  const destroy = vi.fn(async () => {});
+  const proxy = {
+    numPages: 1,
+    getPage: async () => ({ getTextContent }),
+    loadingTask: { destroy },
+  } as unknown as PdfProxy;
+  return { proxy, destroy };
+};
+
+describe("extractCvText time limit on a PDF", () => {
+  const PDF_BYTES = buildPdf(["PENDIDIKAN", LONG_LINE]);
+
+  it("gives up reading a PDF after 30 seconds", async () => {
+    vi.useFakeTimers();
+    const { proxy, destroy } = fakePdfProxy(() => new Promise(() => {}));
+    vi.mocked(getDocumentProxy).mockResolvedValueOnce(proxy);
+
+    const reading = extractCvText(PDF_BYTES);
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(await reading).toBe("");
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up when the PDF never opens and destroys it once it opens", async () => {
+    vi.useFakeTimers();
+    const { proxy, destroy } = fakePdfProxy(async () => ({ items: [{ str: LONG_LINE }] }));
+    vi.mocked(getDocumentProxy).mockImplementationOnce(
+      () => new Promise<PdfProxy>((resolve) => setTimeout(() => resolve(proxy), 40_000)),
+    );
+
+    const reading = extractCvText(PDF_BYTES);
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(await reading).toBe("");
+    expect(destroy).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("a page that finishes after the deadline and before the timer gives no text", async () => {
+    vi.useFakeTimers();
+    const destroy = vi.fn(async () => {});
+    const getTextContent = async () => {
+      vi.setSystemTime(Date.now() + 30_000);
+      return { items: [{ str: LONG_LINE }] };
+    };
+    const getPage = vi.fn(async () => ({ getTextContent }));
+    const proxy = { numPages: 2, getPage, loadingTask: { destroy } } as unknown as PdfProxy;
+    vi.mocked(getDocumentProxy).mockResolvedValueOnce(proxy);
+
+    const text = await extractCvText(PDF_BYTES);
+
+    expect(text).toBe("");
+    expect(getPage).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("a PDF read within the limit returns its text and leaves no timer", async () => {
+    vi.useFakeTimers();
+    const { proxy, destroy } = fakePdfProxy(async () => ({ items: [{ str: LONG_LINE }] }));
+    vi.mocked(getDocumentProxy).mockResolvedValueOnce(proxy);
+
+    const text = await extractCvText(PDF_BYTES);
+
+    expect(text).toBe(LONG_LINE);
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

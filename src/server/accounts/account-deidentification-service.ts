@@ -1,4 +1,19 @@
-import { and, count, eq, gt, inArray, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import { getDb, type Database } from "@/server/db/client";
@@ -87,6 +102,7 @@ import {
   deidentifiedUsername,
 } from "@/server/accounts/deidentified-identity";
 import { recordRemovedHostIdentity } from "@/server/host-trust/removed-host-identity";
+import { sweepOrphanedRequestObjects } from "@/server/registration-documents/registration-document-service";
 import { deriveInstitutionSlugBase } from "@/server/institution-workspace/institution-core";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -117,9 +133,11 @@ assertServerOnly("server/accounts/account-deidentification-service");
 //
 // WHAT CAN SURVIVE, stated rather than implied, and recorded as open debt in
 // `docs/operations/account-deletion-procedure.md`: an object uploaded through a presigned URL that
-// was minted before this operation ran, and a registration created between the rehearsal and the
-// commit. The second is why the prefix list comes from the rehearsal's read rather than the
-// pre-read's — the narrower gap, not a closed one.
+// was minted before this operation ran, a registration created between the rehearsal and the
+// commit, and a document file attached between the rehearsal and the commit, whose row the commit
+// removes while its object stays because the files stage deletes the keys the rehearsal read. The
+// second is why the prefix list comes from the rehearsal's read rather than the pre-read's — the
+// narrower gap, not a closed one.
 //
 // THE FIRST IS BOUNDED BY THE URL'S OWN EXPIRY, and nothing here shortens it. A presigned PUT is
 // valid until the moment it was signed to expire, so a URL minted a second before this action ran
@@ -260,10 +278,12 @@ type WriteOutcome = {
   // same reason as the registrations: the store is cleaned after the transaction closes, and the
   // rows that named these objects no longer do.
   submissionKeys: string[];
-  // The same, for the document-request files this run deleted under a registration the target
-  // CAPTAINS — a registration the action keeps out of the prefix list, so its objects have to be
-  // named individually.
+  // The same, for the document-request files this run deleted that sit on a team registration the
+  // target holds, or that the target uploaded to a team request on another member's registration.
+  // The action keeps both out of the prefix list, so their objects have to be named individually.
   documentKeys: string[];
+  // The requests this run locked, each with the key prefix parts the storage stage sweeps for objects no file row names.
+  documentRequestsWritten: { requestId: string; competitionId: string; registrationId: string }[];
   // The QRIS objects a finance snapshot still quotes, which the storage stage must not remove.
   retainedKeys: string[];
 };
@@ -758,8 +778,9 @@ const prefixUpTo = (template: string, placeholder: string): string => {
  * included.
  *
  * `registration-documents/` under a TEAM registration is absent for the reason the submission prefix
- * is: its objects are named by key from the rows the writing transaction removes, not listed here.
- * The rows themselves are removed for every registration the target captains, team or solo.
+ * is: a teammate may have uploaded to it, so its objects are named by key from the rows the writing
+ * transaction removes, not listed here. The rows removed are the target's own uploads and the files
+ * under the target's key prefixes that record no uploader, for team and solo registrations alike.
  *
  * `payment-proofs/` is absent for a different reason and must also stay absent. Those objects sit
  * behind rows DEC-0133 forbids deleting — the ledger is append-only and a payment proof is evidence
@@ -780,8 +801,8 @@ export const deidentificationObjectPrefixes = (target: {
 
   for (const registration of target.registrations) {
     // Only a registration the target holds alone, because a team registration's document-request
-    // objects are deleted by KEY instead — the transaction reads them off the rows it removes, and
-    // naming the same objects here as well would delete and count them twice.
+    // objects are deleted by KEY instead — the transaction reads the keys of the files it removes,
+    // and naming the same objects here as well would delete and count them twice.
     if (registration.teamId !== null) {
       continue;
     }
@@ -1055,43 +1076,36 @@ const runDeidentificationWrites = async (
       .where(eq(competitionSubmissions.submittedById, accountId))
   ).map((row) => row.fileKey);
 
-  // The document-request objects under a TEAM registration the target holds, read before the rows
-  // that name them are deleted and carried out for the same reason as the submission keys. Only the
-  // team ones: a solo registration's prefix is listed by the storage stage, and naming its objects
-  // here as well would delete and count the same object twice.
-  //
-  // THE REACH IS THE REGISTRATION, and that is the whole of what makes it safe. Every registration in
-  // `facts.registrations` is selected by `student_id`, so the target is the account it is held
-  // through — which is NOT the same claim as being the team's captain: `teams.captain_id` is the
-  // column that records the captain, and no read here consults it. What makes the reach safe is the
-  // second half: attaching a file to a request is open to the registration's own account ALONE.
-  // `registration-document-service.ts` gates the presign and the finalize on
-  // `loadRequestForCandidate`, whose predicate is `eq(competitionRegistrations.studentId, userId)`
-  // (:254), and gates the candidate-side delete on the same predicate inline (:1119) — so a teammate
-  // under a team registration has neither uploaded there nor anything there to lose.
-  const captainTeamRegistrationIds = facts.registrations
-    .filter((registration) => registration.teamId !== null)
-    .map((registration) => registration.registrationId);
+  // Every request this transaction writes, locked once and in id order before any of them is
+  // written. The set is read here and the lock taken here, so the file delete, the reset of a
+  // request that lost its last file and the review-note scrub below all stay inside it.
+  const documentRequestIdsWritten = await selectDocumentRequestIdsDeidentificationWrites(
+    tx,
+    accountId,
+    facts.registrations,
+  );
+  await lockDocumentRequestsInIdOrder(tx, documentRequestIdsWritten);
+  const documentRequestsWritten = await readDocumentRequestKeyPrefixParts(
+    tx,
+    documentRequestIdsWritten,
+  );
 
-  const documentKeys =
-    captainTeamRegistrationIds.length === 0
-      ? []
-      : (
-          await tx
-            .select({ r2Key: competitionDocumentRequestFiles.r2Key })
-            .from(competitionDocumentRequestFiles)
-            .where(
-              inArray(
-                competitionDocumentRequestFiles.requestId,
-                tx
-                  .select({ id: competitionDocumentRequests.id })
-                  .from(competitionDocumentRequests)
-                  .where(
-                    inArray(competitionDocumentRequests.registrationId, captainTeamRegistrationIds),
-                  ),
-              ),
-            )
-        ).map((row) => row.r2Key);
+  // The document-request objects this run deletes by key, read before the rows that name them are
+  // deleted and carried out for the same reason as the submission keys: the files on a team
+  // registration the target holds, and the files the target uploaded to a team request that sits on
+  // another member's registration. A registration the target holds alone is left out: its prefix is
+  // listed by the storage stage, and naming its objects here as well would delete and count the same
+  // object twice.
+  //
+  // The reach is `documentFilesTheTargetReaches`: the files the target uploaded, and the files
+  // that record no uploader under the key prefix of a registration the target holds. A file a
+  // teammate uploaded to a request on the target's registration is not reached.
+  const documentKeys = (
+    await tx
+      .select({ r2Key: competitionDocumentRequestFiles.r2Key })
+      .from(competitionDocumentRequestFiles)
+      .where(documentFilesDeletedByKey(tx, accountId, facts.registrations, soloRegistrationIds))
+  ).map((row) => row.r2Key);
 
   // Objects this action must leave where they are, because a ledger row that outlives the account
   // still names them.
@@ -1340,23 +1354,25 @@ const runDeidentificationWrites = async (
       .returning({ id: platformOpsNotes.id }),
   );
 
-  // The rows go for every registration the target holds, team or solo alike; the objects are reached
-  // two different ways and the split below is between those ways rather than between the rows.
-  await deleteFrom("competition_document_request_files", () =>
-    registrationIds.length === 0
-      ? Promise.resolve([])
-      : tx
-          .delete(competitionDocumentRequestFiles)
-          .where(
-            inArray(
-              competitionDocumentRequestFiles.requestId,
-              tx
-                .select({ id: competitionDocumentRequests.id })
-                .from(competitionDocumentRequests)
-                .where(inArray(competitionDocumentRequests.registrationId, registrationIds)),
-            ),
-          )
-          .returning({ id: competitionDocumentRequestFiles.id }),
+  // The rows go for every registration the target holds, team or solo alike, by the same reach as
+  // the key read above; the objects are reached two different ways and the split is between those
+  // ways rather than between the rows.
+  const deletedDocumentFiles = await tx
+    .delete(competitionDocumentRequestFiles)
+    .where(documentFilesTheTargetReaches(accountId, facts.registrations))
+    .returning({
+      id: competitionDocumentRequestFiles.id,
+      requestId: competitionDocumentRequestFiles.requestId,
+    });
+  rowsDeleted["competition_document_request_files"] = deletedDocumentFiles.length;
+
+  // A locked request that was awaiting a verdict and lost its last file waits for an upload again,
+  // as when a member removes the last file.
+  const requestIdsThatLostAFile = deletedDocumentFiles.map((file) => file.requestId);
+  const documentRequestsReopened = await resetSubmittedRequestsWithoutFiles(
+    tx,
+    documentRequestIdsWritten,
+    requestIdsThatLostAFile,
   );
 
   // The profile shell survives: it hangs off the account row other people's records do not point
@@ -1422,14 +1438,22 @@ const runDeidentificationWrites = async (
   );
 
   // `title` and `instructions` are the organiser's words to whoever holds the registration, so
-  // they stay; only the reviewer's note about this person is theirs.
+  // they stay; only the reviewer's note about this person is theirs. A note on a team request is
+  // about the team's document and the teammates still hold it, so only each-member requests are
+  // scrubbed, and only the ones locked above.
   await scrubIn("competition_document_requests", () =>
-    registrationIds.length === 0
+    registrationIds.length === 0 || documentRequestIdsWritten.length === 0
       ? Promise.resolve([])
       : tx
           .update(competitionDocumentRequests)
           .set({ reviewNote: null, updatedAt: sql`now()` })
-          .where(inArray(competitionDocumentRequests.registrationId, registrationIds))
+          .where(
+            and(
+              inArray(competitionDocumentRequests.registrationId, registrationIds),
+              eq(competitionDocumentRequests.scope, "each_member"),
+              inArray(competitionDocumentRequests.id, documentRequestIdsWritten),
+            ),
+          )
           .returning({ id: competitionDocumentRequests.id }),
   );
 
@@ -1603,6 +1627,7 @@ const runDeidentificationWrites = async (
       rowsScrubbed,
       soleOwnedInstitutionIds,
       clearedOrganizerContacts,
+      documentRequestsReopened,
     },
   });
 
@@ -1614,12 +1639,159 @@ const runDeidentificationWrites = async (
     registrations: facts.registrations,
     submissionKeys,
     documentKeys,
+    documentRequestsWritten,
     retainedKeys,
   };
 };
 
 // ---------------------------------------------------------------------------------------------
 // Stage driver.
+
+// The document-request files a de-identification deletes, by two arms:
+//   uploader  the target uploaded the file, wherever the request sits: on a registration the target
+//             holds, or on a team request that sits on another member's registration
+//   legacy    the file records no uploader and its key lies under the key prefix of a registration
+//             the target holds
+// A file records no uploader when it was uploaded before uploaders were recorded, or when its
+// uploader's account was hard-deleted. One uploaded before uploaders were recorded was finalized
+// under the key prefix of its uploader's registration, so that prefix names its uploader even after
+// a team request moved to another registration. `starts_with` and never LIKE, because an underscore
+// is a LIKE wildcard. A file a teammate uploaded to a request on the target's registration is in
+// neither arm.
+const documentFilesTheTargetReaches = (
+  accountId: string,
+  registrations: readonly TargetRegistration[],
+): SQL => {
+  const uploaderArm = eq(competitionDocumentRequestFiles.uploadedByUserId, accountId);
+  if (registrations.length === 0) return uploaderArm;
+
+  const keyPrefixTemplate = prefixUpTo(R2_PREFIX_REGISTRATION_DOCUMENTS, "{registrationId}/");
+  const keyPrefixMatches = registrations.map(
+    (registration) =>
+      sql`starts_with(${competitionDocumentRequestFiles.r2Key}, ${fillRegistrationPrefix(keyPrefixTemplate, registration)})`,
+  );
+  const legacyArm = sql`(${isNull(competitionDocumentRequestFiles.uploadedByUserId)} and (${sql.join(keyPrefixMatches, sql` or `)}))`;
+
+  return sql`(${uploaderArm} or ${legacyArm})`;
+};
+
+// The files above whose objects are deleted by key: every one except a file on a request of a
+// registration the target holds alone, whose objects the storage stage lists by prefix.
+const documentFilesDeletedByKey = (
+  tx: OperatorActorTransaction,
+  accountId: string,
+  registrations: readonly TargetRegistration[],
+  soloRegistrationIds: readonly string[],
+): SQL => {
+  const reached = documentFilesTheTargetReaches(accountId, registrations);
+  if (soloRegistrationIds.length === 0) return reached;
+
+  const soloRequestIds = tx
+    .select({ id: competitionDocumentRequests.id })
+    .from(competitionDocumentRequests)
+    .where(inArray(competitionDocumentRequests.registrationId, [...soloRegistrationIds]));
+  return sql`(${reached} and ${notInArray(competitionDocumentRequestFiles.requestId, soloRequestIds)})`;
+};
+
+// The ids of every document request a de-identification of this account writes: the requests
+// holding a file the reach above deletes (the reset can only touch these) and the each-member
+// requests on the target's registrations (the review-note scrub). Sorted, so the lock is taken in
+// one order.
+export const selectDocumentRequestIdsDeidentificationWrites = async (
+  tx: OperatorActorTransaction,
+  accountId: string,
+  registrations: readonly TargetRegistration[],
+): Promise<string[]> => {
+  const registrationIds = registrations.map((registration) => registration.registrationId);
+  const holdingReachedFile = await tx
+    .selectDistinct({ id: competitionDocumentRequestFiles.requestId })
+    .from(competitionDocumentRequestFiles)
+    .where(documentFilesTheTargetReaches(accountId, registrations));
+  const eachMemberOnTargetRegistrations =
+    registrationIds.length === 0
+      ? []
+      : await tx
+          .select({ id: competitionDocumentRequests.id })
+          .from(competitionDocumentRequests)
+          .where(
+            and(
+              inArray(competitionDocumentRequests.registrationId, registrationIds),
+              eq(competitionDocumentRequests.scope, "each_member"),
+            ),
+          );
+
+  const ids = new Set(
+    [...holdingReachedFile, ...eachMemberOnTargetRegistrations].map((row) => row.id),
+  );
+  return [...ids].sort();
+};
+
+const readDocumentRequestKeyPrefixParts = async (
+  tx: OperatorActorTransaction,
+  requestIds: readonly string[],
+): Promise<WriteOutcome["documentRequestsWritten"]> => {
+  if (requestIds.length === 0) return [];
+
+  return tx
+    .select({
+      requestId: competitionDocumentRequests.id,
+      registrationId: competitionDocumentRequests.registrationId,
+      competitionId: competitionRegistrations.competitionId,
+    })
+    .from(competitionDocumentRequests)
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
+    )
+    .where(inArray(competitionDocumentRequests.id, [...requestIds]));
+};
+
+// Takes the rows of the given requests for update, ordered by id, so a member's finalize or delete
+// (which locks one request row) and this transaction never wait on each other in a cycle.
+const lockDocumentRequestsInIdOrder = async (
+  tx: OperatorActorTransaction,
+  requestIds: readonly string[],
+): Promise<void> => {
+  if (requestIds.length === 0) return;
+
+  await tx
+    .select({ id: competitionDocumentRequests.id })
+    .from(competitionDocumentRequests)
+    .where(inArray(competitionDocumentRequests.id, [...requestIds]))
+    .orderBy(asc(competitionDocumentRequests.id))
+    .for("update");
+};
+
+// A locked request that lost a file and now holds none returns from awaiting a verdict to awaiting
+// an upload. Only requests in the locked set are written.
+const resetSubmittedRequestsWithoutFiles = async (
+  tx: OperatorActorTransaction,
+  lockedRequestIds: readonly string[],
+  requestIdsThatLostAFile: readonly string[],
+): Promise<number> => {
+  const candidateIds = [...new Set(requestIdsThatLostAFile)].filter((id) =>
+    lockedRequestIds.includes(id),
+  );
+  if (candidateIds.length === 0) return 0;
+
+  const reopened = await tx
+    .update(competitionDocumentRequests)
+    .set({ status: "requested", submittedAt: null, updatedAt: sql`now()` })
+    .where(
+      and(
+        inArray(competitionDocumentRequests.id, candidateIds),
+        eq(competitionDocumentRequests.status, "submitted"),
+        notExists(
+          tx
+            .select({ id: competitionDocumentRequestFiles.id })
+            .from(competitionDocumentRequestFiles)
+            .where(eq(competitionDocumentRequestFiles.requestId, competitionDocumentRequests.id)),
+        ),
+      ),
+    )
+    .returning({ id: competitionDocumentRequests.id });
+  return reopened.length;
+};
 
 /**
  * Run the writes, either committing them or discarding them.
@@ -1806,6 +1978,17 @@ export const deidentifyAccount = async (
       "deidentify_storage_failed",
       502,
       `Sebagian berkas gagal dihapus (${deleted} berkas sudah terhapus). Jalankan lagi untuk menyelesaikan.`,
+    );
+  }
+
+  // Uploads sent and never confirmed on the requests this run writes, past the sweep's age limit. A younger object may be a teammate's upload still being confirmed, so it stays. A file row the commit removes still names its object here, so only objects no row names go.
+  for (const request of rehearsal.documentRequestsWritten) {
+    await sweepOrphanedRequestObjects(
+      request.competitionId,
+      request.registrationId,
+      request.requestId,
+      { respectAge: true },
+      db,
     );
   }
 

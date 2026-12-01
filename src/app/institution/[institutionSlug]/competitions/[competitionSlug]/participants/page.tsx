@@ -23,7 +23,10 @@ import {
   listRegistrationIdsEligibleForDocumentRequest,
   listUnmetDocumentRegistrations,
 } from "@/server/registration-documents/registration-document-service";
-import { MAX_BATCH_REGISTRATIONS } from "@/server/registration-documents/registration-document-core";
+import {
+  MAX_BATCH_REGISTRATIONS,
+  isDocumentAskingPausedUntilStart,
+} from "@/server/registration-documents/registration-document-core";
 import {
   DOCUMENT_REQUEST_STATUS_LABELS,
   DOCUMENT_REQUEST_STATUS_TONES,
@@ -138,11 +141,13 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
 
   let competitionId: string;
   let competitionTitle: string;
+  let registrationEndAt: Date | null;
   let eventStartAt: Date | null;
   try {
     ({
       id: competitionId,
       title: competitionTitle,
+      registrationEndAt = null,
       eventStartAt = null,
     } = await getCompetitionIdentityByInstitutionAndSlug(institutionSlug, competitionSlug, db));
   } catch (error) {
@@ -189,6 +194,11 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     listUnmetDocumentRegistrations(institutionId, competitionId, db),
   ]);
   const eventHasStarted = hasCompetitionStarted(eventStartAt);
+  const askingPausedUntilStart = isDocumentAskingPausedUntilStart(
+    registrationEndAt,
+    eventStartAt,
+    new Date(),
+  );
   const removableStates = await loadRemovableStates(
     { institutionId, competitionId, now: new Date() },
     unmetDocumentEntries.flatMap((entry) => entry.members.map((member) => member.registrationId)),
@@ -378,6 +388,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         targets={batchTargets}
         allEligibleIds={eligibleRegistrationIds}
         maxBatchSize={MAX_BATCH_REGISTRATIONS}
+        askingPausedUntilStart={askingPausedUntilStart}
       />
 
       {/* The one node that is already on the page when the filter changes, so a screen reader hears

@@ -8,7 +8,7 @@
 // deletes what it wrote by marker.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, and, eq } from "drizzle-orm";
+import { TransactionRollbackError, and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
@@ -452,7 +452,12 @@ describe.skipIf(skipWithoutDatabase)("a captain passes the role (real database)"
       const onB = await tx
         .select({ registrationId: competitionDocumentRequests.registrationId })
         .from(competitionDocumentRequests)
-        .where(eq(competitionDocumentRequests.title, "Surat tugas"));
+        .where(
+          and(
+            eq(competitionDocumentRequests.title, "Surat tugas"),
+            inArray(competitionDocumentRequests.registrationId, [aRegistration, bRegistration]),
+          ),
+        );
       expect(onB.map((row) => row.registrationId)).toEqual([bRegistration]);
 
       expect(enqueueSpies.enqueueTeamCaptainOfferAnswered).toHaveBeenCalledWith({
