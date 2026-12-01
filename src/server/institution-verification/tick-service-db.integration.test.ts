@@ -696,6 +696,38 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
+    it("Path A does not tick a workspace of an owner on eu.org whose website is another eu.org site", async () => {
+      await inRollback(async (tx) => {
+        const ownerId = await signUpParticipant(tx, `pemilik.${freshPart()}@c.eu.org`);
+        await markRoleAsVerified(ownerId, "recruiter", null, tx);
+        await confirmOrganizationEmail(tx, ownerId, organizationEmailFor("m.a.eu.org"));
+        const workspace = await createWorkspace(tx, ownerId);
+        await saveWebsite(tx, ownerId, workspace.slug, "https://b.eu.org");
+        const before = await snapshotOf(tx, workspace.institutionId);
+
+        const answer = await pressPathA(tx, ownerId, workspace.slug);
+
+        expectRefusal(answer, 422, "institution_tick_domain_mismatch");
+        expect(await snapshotOf(tx, workspace.institutionId)).toEqual(before);
+      });
+    });
+
+    it("Path A ticks a workspace of an owner on eu.org whose website is the same eu.org site", async () => {
+      await inRollback(async (tx) => {
+        const ownerId = await signUpParticipant(tx, `pemilik.${freshPart()}@c.eu.org`);
+        await markRoleAsVerified(ownerId, "recruiter", null, tx);
+        await confirmOrganizationEmail(tx, ownerId, organizationEmailFor("m.a.eu.org"));
+        const workspace = await createWorkspace(tx, ownerId);
+        await saveWebsite(tx, ownerId, workspace.slug, "https://www.a.eu.org");
+
+        const answer = await pressPathA(tx, ownerId, workspace.slug);
+
+        expect(answer.status).toBe(200);
+        const row = await readWorkspace(tx, workspace.institutionId);
+        expect(row.tickDomain).toBe("a.eu.org");
+      });
+    });
+
     it("Path A refuses an owner whose trust staff removed", async () => {
       await inRollback(async (tx) => {
         const owner = await buildTickOwner(tx);
@@ -798,6 +830,99 @@ describe.skipIf(skipWithoutDatabase)(
         const keptRow = await readWorkspace(tx, kept.institutionId);
         expect(keptRow.verificationStatus).toBe("verified");
         expect(keptRow.tickPath).toBe("documents");
+      });
+    });
+
+    // Planted directly: the tick service no longer grants a tick on a public suffix, so a tick
+    // granted under the old rule is the one state this file cannot reach through it.
+    const plantLegacyTickWebsite = async (
+      tx: Database,
+      institutionId: string,
+      websiteUrl: string,
+    ): Promise<void> => {
+      await tx
+        .update(schema.institutions)
+        .set({ websiteUrl })
+        .where(eq(schema.institutions.id, institutionId));
+    };
+
+    it("removes a legacy tick when the website moves from one public suffix to another, and only after acknowledgement", async () => {
+      await inRollback(async (tx) => {
+        const owner = await buildTickOwner(tx);
+        await pressPathA(tx, owner.ownerId, owner.slug);
+        await plantLegacyTickWebsite(tx, owner.institutionId, "https://eu.org");
+
+        await expect(
+          updateInstitutionProfileForOwnerBySlug(
+            owner.ownerId,
+            owner.slug,
+            { websiteUrl: "https://github.io" },
+            tx,
+          ),
+        ).rejects.toMatchObject({ code: "institution_tick_removal_unconfirmed" });
+        const unchanged = await readWorkspace(tx, owner.institutionId);
+        expect(unchanged.websiteUrl).toBe("https://eu.org");
+        expect(unchanged.verificationStatus).toBe("verified");
+
+        await updateInstitutionProfileForOwnerBySlug(
+          owner.ownerId,
+          owner.slug,
+          { websiteUrl: "https://github.io", acknowledgeTickRemoval: true },
+          tx,
+        );
+
+        const removed = await readWorkspace(tx, owner.institutionId);
+        expect(removed.websiteUrl).toBe("https://github.io");
+        expect(removed.verificationStatus).toBe("pending_verification");
+        expect(removed.tickPath).toBeNull();
+      });
+    });
+
+    it("keeps a legacy tick when the form saves the same public suffix website again", async () => {
+      await inRollback(async (tx) => {
+        const owner = await buildTickOwner(tx);
+        await pressPathA(tx, owner.ownerId, owner.slug);
+        await plantLegacyTickWebsite(tx, owner.institutionId, "https://eu.org");
+
+        await updateInstitutionProfileForOwnerBySlug(
+          owner.ownerId,
+          owner.slug,
+          { websiteUrl: "https://eu.org", about: "Profil yang diperbarui." },
+          tx,
+        );
+
+        const kept = await readWorkspace(tx, owner.institutionId);
+        expect(kept.verificationStatus).toBe("verified");
+        expect(kept.tickPath).toBe("domain");
+      });
+    });
+
+    it("keeps a domain tick inside one organization domain and removes it for another", async () => {
+      await inRollback(async (tx) => {
+        const inside = await buildTickOwner(tx, { website: "https://www.acme.example" });
+        await pressPathA(tx, inside.ownerId, inside.slug);
+
+        await updateInstitutionProfileForOwnerBySlug(
+          inside.ownerId,
+          inside.slug,
+          { websiteUrl: "https://students.acme.example" },
+          tx,
+        );
+
+        const kept = await readWorkspace(tx, inside.institutionId);
+        expect(kept.verificationStatus).toBe("verified");
+        expect(kept.tickPath).toBe("domain");
+
+        await updateInstitutionProfileForOwnerBySlug(
+          inside.ownerId,
+          inside.slug,
+          { websiteUrl: "https://other.example", acknowledgeTickRemoval: true },
+          tx,
+        );
+
+        const removed = await readWorkspace(tx, inside.institutionId);
+        expect(removed.verificationStatus).toBe("pending_verification");
+        expect(removed.tickPath).toBeNull();
       });
     });
 

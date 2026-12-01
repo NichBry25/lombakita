@@ -61,6 +61,9 @@ vi.mock("@/server/async/enqueue", () => ({
 vi.mock("@/server/competitions/competition-participation-lock", () => ({
   acquireCompetitionParticipationLock: vi.fn(),
 }));
+// The guard reads the host check rows, which these stand-in transactions do not hold. Its own tests
+// drive it against a real database.
+vi.mock("@/server/host-trust/host-check-drafts", () => ({ assertNoPendingHostCheck: vi.fn() }));
 vi.mock("@/server/teams/team-invitation-expiry", () => ({ moveOpenTeamInvitationsToClose }));
 const { disbandEveryTeamOfCompetition, markCompetitionRegistrationsPublicationClosed } = vi.hoisted(
   () => ({
@@ -236,7 +239,10 @@ describe("updateCompetitionDraft — draft path unchanged", () => {
       competition: baseCompetition({ status: "draft" }),
       membershipRole: "institution_owner",
     });
-    const db = { update: () => updateChain([updated]) } as unknown as Database;
+    const tx = { update: () => updateChain([updated]) };
+    const db = {
+      transaction: (callback: (transaction: typeof tx) => unknown) => callback(tx),
+    } as unknown as Database;
 
     const result = await updateCompetitionDraft("u_1", "comp_1", { title: "Judul Baru" }, db);
     expect(result.title).toBe("Judul Baru");

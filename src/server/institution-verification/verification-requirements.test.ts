@@ -7,6 +7,7 @@ import {
   deriveEmailDomainFlag,
   getMissingDocuments,
   getRequiredDocumentsForType,
+  isPersonalEmailDomain,
   PERSONAL_EMAIL_DOMAINS,
   validateSubmissionDocuments,
 } from "./verification-requirements";
@@ -141,6 +142,45 @@ describe("deriveEmailDomainFlag", () => {
   it("covers all entries in PERSONAL_EMAIL_DOMAINS", () => {
     for (const domain of PERSONAL_EMAIL_DOMAINS) {
       expect(deriveEmailDomainFlag("university", `test@${domain}`)).toBe(false);
+    }
+  });
+
+  it("returns false for a free mailbox of a brand variant", () => {
+    expect(deriveEmailDomainFlag("university", "user@yahoo.fr")).toBe(false);
+    expect(deriveEmailDomainFlag("campus_organization", "user@hotmail.co.uk")).toBe(false);
+  });
+});
+
+describe("isPersonalEmailDomain", () => {
+  it.each([
+    "yahoo.fr",
+    "yahoo.com.sg",
+    "yahoo.com.au",
+    "hotmail.co.uk",
+    "hotmail.fr",
+    "live.co.uk",
+    "outlook.de",
+    "msn.com",
+    "Yahoo.FR",
+  ])("says %s is a personal mailbox domain", (domain) => {
+    expect(isPersonalEmailDomain(domain)).toBe(true);
+  });
+
+  it.each([
+    "outlook.edu.pl",
+    "yahoo.org",
+    "yahoo-corp.com",
+    "hotmail.example.com",
+    "live.nl.example.org",
+    "acme.fr",
+    "ui.ac.id",
+  ])("says %s is not a personal mailbox domain", (domain) => {
+    expect(isPersonalEmailDomain(domain)).toBe(false);
+  });
+
+  it("keeps every listed domain personal", () => {
+    for (const domain of PERSONAL_EMAIL_DOMAINS) {
+      expect(isPersonalEmailDomain(domain)).toBe(true);
     }
   });
 });

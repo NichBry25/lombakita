@@ -1021,6 +1021,20 @@ describe.skipIf(skipWithoutDatabase)("a removal and the minimum of participants"
     });
   });
 
+  it("a removal after the close of a competition with a minimum of 0 succeeds and records no confirmation", async () => {
+    await inRollback(async (tx) => {
+      const { world, first } = await seedClosedCompetitionWithTwoEntries(tx, 0);
+
+      await removeParticipant(removeRequest(world, first.registrationId), tx as never);
+
+      const competition = await readCompetition(tx, world.competitionId);
+      expect({
+        confirmedAt: competition.participationConfirmedAt,
+        entries: await countCompetitionParticipantEntries(world.competitionId, tx as never),
+      }).toEqual({ confirmedAt: null, entries: 1 });
+    });
+  });
+
   it("a removal before the close records no confirmation", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx, { mode: "individual" });

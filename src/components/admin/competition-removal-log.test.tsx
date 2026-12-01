@@ -4,7 +4,7 @@
 // real ones. fetch is the only stub: the route answers in the shape its service returns.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { CompetitionRemovalLog, type ParticipantRemovalLogItem } from "./competition-removal-log";
 
@@ -170,5 +170,92 @@ describe("the removal log of one competition", () => {
 
     await screen.findByText(EMPTY_MESSAGE);
     expect(String(mockFetch.mock.calls[0]![0])).toContain("competitionId=a%20b");
+  });
+});
+
+const NEWEST: ParticipantRemovalLogItem = {
+  ...REMOVAL,
+  id: "rem_3",
+  participantName: "Citra Dewi",
+};
+
+const heldResponse = () => {
+  let release: (response: Response) => void = () => {};
+  const held = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+};
+
+describe("the removal log when the list changes between requests", () => {
+  it("shows a row once when the next page repeats the last row of the page before", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const answers = [
+      new Response(JSON.stringify({ removals: [REMOVAL, UNDONE], hasMore: true, page: 1 })),
+      new Response(JSON.stringify({ removals: [UNDONE, NEWEST], hasMore: false, page: 2 })),
+    ];
+    answer = () => answers.shift() as Response;
+    renderQueue();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Muat lebih banyak" }));
+
+    expect(await screen.findByRole("heading", { name: "Citra Dewi" })).toBeTruthy();
+    const shownNames = screen
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent);
+    const duplicateKeyWarnings = consoleError.mock.calls.filter((call) =>
+      String(call[0]).includes("same key"),
+    );
+    consoleError.mockRestore();
+    expect({ shownNames, duplicateKeyWarnings }).toEqual({
+      shownNames: ["Rina Wulandari", "Andi Pratama", "Citra Dewi"],
+      duplicateKeyWarnings: [],
+    });
+  });
+
+  it("ignores a next page that arrives after the competition changed", async () => {
+    answer = () => new Response(JSON.stringify({ removals: [REMOVAL], hasMore: true, page: 1 }));
+    const { rerender } = renderQueue();
+    const button = await screen.findByRole("button", { name: "Muat lebih banyak" });
+    const staleNextPage = heldResponse();
+    mockFetch.mockImplementationOnce(() => staleNextPage.held);
+    fireEvent.click(button);
+
+    answer = () => new Response(JSON.stringify({ removals: [NEWEST], hasMore: false, page: 1 }));
+    rerender(logOf("comp_b"));
+    await screen.findByRole("heading", { name: "Citra Dewi" });
+    await act(async () => {
+      staleNextPage.release(
+        new Response(JSON.stringify({ removals: [UNDONE], hasMore: false, page: 2 })),
+      );
+    });
+
+    const shownNames = screen
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent);
+    expect(shownNames).toEqual(["Citra Dewi"]);
+  });
+
+  it("ignores a reload that finishes after the competition changed", async () => {
+    answer = () => new Response("{}", { status: 500 });
+    const { rerender } = renderQueue();
+    const reloadButton = await screen.findByRole("button", { name: "Muat ulang" });
+    const staleReload = heldResponse();
+    mockFetch.mockImplementationOnce(() => staleReload.held);
+    fireEvent.click(reloadButton);
+
+    answer = () => new Response(JSON.stringify({ removals: [NEWEST], hasMore: false, page: 1 }));
+    rerender(logOf("comp_b"));
+    await screen.findByRole("heading", { name: "Citra Dewi" });
+    await act(async () => {
+      staleReload.release(
+        new Response(JSON.stringify({ removals: [REMOVAL], hasMore: false, page: 1 })),
+      );
+    });
+
+    const shownNames = screen
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent);
+    expect(shownNames).toEqual(["Citra Dewi"]);
   });
 });

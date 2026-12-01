@@ -15,6 +15,7 @@ import {
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { isMinorUnitAmount, isSupportedCurrency } from "@/lib/finance/money";
 import { isValidPaymentWindowDays } from "@/lib/finance/payment-window";
 import { requireFeeRuleInForce } from "@/server/finance/fee-rule-service";
@@ -136,6 +137,7 @@ export const setCompetitionFee = async (
   // cancellation, and a proof upload or refile.
   const { lockedStatus, notify } = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
+    await assertNoPendingHostCheck(tx, competitionId);
     await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
 
     const status = await loadCompetitionStatus(competitionId, tx);
@@ -254,6 +256,7 @@ export const setCompetitionPaymentWindow = async (
 
   const notify = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
+    await assertNoPendingHostCheck(tx, competitionId);
     await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
 
     const pricing = await loadCompetitionPricing(competitionId, tx);

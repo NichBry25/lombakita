@@ -2,6 +2,7 @@ import {
   DOMAIN_LABEL_PATTERN,
   isNeverOrganizationEmailDomain,
   organizationDomainOf,
+  registrableDomainOf,
 } from "@/server/host-trust/email-domain";
 
 // Second-level names that many organizations share under one country suffix. A domain whose
@@ -64,6 +65,8 @@ export const normalizedWebsiteHostOf = (url: string): string | null => {
 };
 
 export const tickOrganizationDomainOf = (domain: string): string | null => {
+  if (registrableDomainOf(domain) === null) return null;
+
   const organizationDomain = organizationDomainOf(domain);
   const labels = organizationDomain.split(".");
   const firstLabel = labels[0] ?? "";
@@ -73,6 +76,20 @@ export const tickOrganizationDomainOf = (domain: string): string | null => {
   if (ALL_DIGITS_PATTERN.test(lastLabel)) return null;
   if (isNeverOrganizationEmailDomain(domain)) return null;
   return organizationDomain;
+};
+
+const tickOrganizationDomainOfWebsite = (websiteUrl: string): string | null => {
+  const host = websiteHostOf(websiteUrl);
+  return host === null ? null : tickOrganizationDomainOf(host);
+};
+
+// A tick on the domain path rests on the organization domain of the website. A change of website
+// keeps it only when both websites name an organization domain and it is the same one. A website
+// with none, such as a public suffix, has nothing to compare, so two of them never match.
+export const websitesNameOneTickDomain = (firstUrl: string, secondUrl: string): boolean => {
+  const firstDomain = tickOrganizationDomainOfWebsite(firstUrl);
+  if (firstDomain === null) return false;
+  return firstDomain === tickOrganizationDomainOfWebsite(secondUrl);
 };
 
 export const matchedTickDomain = (emailDomain: string, websiteUrl: string): string | null => {

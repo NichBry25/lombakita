@@ -71,6 +71,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
     enqueueCompetitionCancelled: vi.fn(async () => ({})),
     enqueueRegistrationConfirmed: vi.fn(async () => ({})),
     enqueueInstitutionInvitationDispatch: vi.fn(async () => ({})),
+    enqueueRecruiterVerificationRejected: vi.fn(async () => ({})),
   };
 });
 
@@ -110,10 +111,27 @@ import {
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import {
+  setCompetitionFee,
+  setCompetitionPaymentWindow,
+} from "@/server/competitions/competition-fee-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { setCompetitionPrizesForEditor } from "@/server/competitions/competition-prizes-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
+import { setCompetitionRequiredDocumentsForEditor } from "@/server/competitions/competition-required-documents-service";
+import { setCompetitionRoundsForEditor } from "@/server/competitions/competition-rounds-service";
+import { setCompetitionTopicsForEditor } from "@/server/competitions/competition-topics-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
-import { publishOrOpenHostCheck } from "./host-check-service";
+import {
+  publishOrOpenHostCheck,
+  readHostCheckStateForActor,
+  withdrawHostCheck,
+} from "./host-check-service";
+import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
+import { decideHostCheck } from "./host-check-decision-service";
+import { raiseEligibleHostInTransaction } from "./host-trust-service";
+import { WITHDRAWN_BY_HOST_CLOSE_REASON } from "./host-check-drafts";
+import { DELETE as withdrawRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/host-check/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 
@@ -1490,9 +1508,14 @@ const nextRaceSeedId = (): string => `${Date.now().toString(36)}${raceSeedCounte
 
 // Deletes every row any run of this file committed, matched by marker, so it also removes what a
 // crashed run left behind. Drafts and memberships go with their workspace, and host checks and
-// participant details with their account, by the foreign keys.
+// participant details with their account, by the foreign keys. The platform ops audit rows of a
+// staff decision go first, because that table restricts the deletion of an account it names.
 const sweepRaceRows = async (): Promise<void> => {
   if (!raceClient) return;
+  await raceClient`
+    delete from platform_ops_audit_logs
+    where actor_user_id in (select id from users where username like ${`${RACE_MARKER}_%`})
+      or target_user_id in (select id from users where username like ${`${RACE_MARKER}_%`})`;
   await raceClient`delete from institutions where slug like ${`${RACE_MARKER}-%`}`;
   await raceClient`delete from users where username like ${`${RACE_MARKER}_%`}`;
 };
@@ -1511,7 +1534,11 @@ const settle = <T>(work: Promise<T>): Promise<Settled<T>> =>
 
 // Planted directly and committed: an untrusted host with participant details, its workspace and one
 // complete draft. Two connections cannot share a rolled-back transaction.
-const seedRaceDraft = async (): Promise<{ hostId: string; competitionId: string }> => {
+const seedRaceDraft = async (): Promise<{
+  hostId: string;
+  institutionId: string;
+  competitionId: string;
+}> => {
   const raceDb = raceDatabase();
   const id = nextRaceSeedId();
   const username = `${RACE_MARKER}_host_${id}`;
@@ -1568,7 +1595,62 @@ const seedRaceDraft = async (): Promise<{ hostId: string; competitionId: string 
   await raceDb
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
-  return { hostId: host!.id, competitionId: competition!.id };
+  return { hostId: host!.id, institutionId: institution!.id, competitionId: competition!.id };
+};
+
+// Planted directly and committed: a second untrusted staff member of the workspace, with
+// participant details, so two members can press publish on one draft.
+const seedRaceStaffMember = async (institutionId: string): Promise<string> => {
+  const raceDb = raceDatabase();
+  const username = `${RACE_MARKER}_staff_${nextRaceSeedId()}`;
+  const [staff] = await raceDb
+    .insert(schema.users)
+    .values({
+      email: `${username}@example.test`,
+      username,
+      role: "recruiter",
+      candidateVerifiedAt: new Date(),
+      recruiterVerifiedAt: new Date(),
+      recruiterVerificationTier: "minimal",
+    })
+    .returning({ id: schema.users.id });
+  await raceDb.insert(schema.candidateProfiles).values({
+    userId: staff!.id,
+    fullName: "Sari Wulandari",
+    phoneNumber: "0812345679",
+    occupation: "college_student",
+    dateOfBirth: "2000-02-15",
+  });
+  await raceDb.insert(schema.institutionMemberships).values({
+    institutionId,
+    userId: staff!.id,
+    membershipRole: "institution_staff",
+    status: "active",
+  });
+  return staff!.id;
+};
+
+type RaceCheckRow = { id: string; user_id: string; status: string };
+
+const readChecksOnDraft = async (competitionId: string): Promise<RaceCheckRow[]> =>
+  raceClient!<RaceCheckRow[]>`
+    select id, user_id, status from recruiter_verification_submissions
+    where competition_id = ${competitionId}`;
+
+const PRESS_REPEATS = 25;
+
+// True while another connection holds a row lock on the competition that conflicts with FOR NO KEY
+// UPDATE, which is the lock the guard takes. FOR KEY SHARE, which the insert of a child row holds
+// through its foreign key, does not conflict with it.
+const noKeyUpdateLockIsHeldOn = async (competitionId: string): Promise<boolean> => {
+  try {
+    await raceClient!`
+      select id from competitions where id = ${competitionId} for no key update nowait`;
+    return false;
+  } catch (error) {
+    if ((error as { code?: string }).code === "55P03") return true;
+    throw error;
+  }
 };
 
 const countOpenHostChecksOf = async (userId: string): Promise<number> => {
@@ -1579,11 +1661,89 @@ const countOpenHostChecksOf = async (userId: string): Promise<number> => {
   return Number(rows[0]!.count);
 };
 
+const POSTGRES_DEADLOCK_CODE = "40P01";
+
+// The messages of every outcome that Postgres aborted as a deadlock victim, so a failing assertion
+// prints what the database said.
+const deadlockMessagesOf = (outcomes: Array<Settled<unknown> | null>): string[] =>
+  outcomes.flatMap((outcome) => {
+    if (outcome === null || outcome.ok) return [];
+    const driverError = findPostgresDriverError(outcome.error);
+    if (driverError?.code !== POSTGRES_DEADLOCK_CODE) return [];
+    return [`${driverError.code}: ${(driverError as { message?: string }).message}`];
+  });
+
+// Waits until some backend waits on a lock that the backend holderPid holds, so a forced order is
+// proved to have reached the wait it names before the holder moves on.
+const waitUntilBlockedBy = async (holderPid: number, waiter: string): Promise<void> => {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const blocked = await raceClient!<{ count: string }[]>`
+      select count(*) as count from pg_stat_activity
+      where datname = current_database() and ${holderPid}::int = any (pg_blocking_pids(pid))`;
+    if (Number(blocked[0]!.count) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`${waiter}: no backend waited on backend ${holderPid} within 10 seconds`);
+};
+
+// Planted directly and committed: a platform_ops account, so the real staff decision can run.
+const seedRaceOperator = async (): Promise<string> => {
+  const username = `${RACE_MARKER}_ops_${nextRaceSeedId()}`;
+  const [operator] = await raceDatabase()
+    .insert(schema.users)
+    .values({
+      email: `${username}@example.test`,
+      username,
+      role: "platform_ops",
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: schema.users.id });
+  return operator!.id;
+};
+
+// The real press opens the check on a fresh draft. The host's email is confirmed after the press,
+// because a confirmed email would trust the host at once, and a staff decision refuses a check of
+// an address the account never proved.
+const seedRaceDraftWithPendingCheck = async () => {
+  const seeded = await seedRaceDraft();
+  const pressed = await publishOrOpenHostCheck(seeded.hostId, seeded.competitionId, raceDatabase());
+  if (pressed.outcome !== "host_check_opened") throw new Error("the press opened no host check");
+  await raceClient!`update users set email_verified = now() where id = ${seeded.hostId}`;
+  return { ...seeded, checkId: pressed.hostCheck.id };
+};
+
+type RaceCheckClosure = { status: string; guideline_item: string | null };
+
+const readCheckClosure = async (checkId: string): Promise<RaceCheckClosure> => {
+  const rows = await raceClient!<RaceCheckClosure[]>`
+    select status, guideline_item from recruiter_verification_submissions where id = ${checkId}`;
+  return rows[0]!;
+};
+
+const readSlugOf = async (competitionId: string): Promise<string> => {
+  const rows = await raceClient!<{ slug: string }[]>`
+    select slug from competitions where id = ${competitionId}`;
+  return rows[0]!.slug;
+};
+
+// The type of postgres.js drops the template-tag call signature from a transaction handle, though
+// the handle runs queries.
+const taggedSqlOf = (transaction: postgres.TransactionSql): postgres.Sql =>
+  transaction as unknown as postgres.Sql;
+
+const SEEDED_SLUG = "race-draft";
+const TURN_DOWN_INPUT = {
+  decision: "turn_down",
+  guidelineItem: "kontak-nyata",
+  note: "Nomor kontak tidak aktif.",
+} as const;
+
 describe.skipIf(skipWithoutDatabase)(
   "the publish press under two presses at once (committed rows)",
   () => {
     beforeAll(async () => {
-      raceClient = postgres(TEST_DATABASE_URL!, { max: 2 });
+      raceClient = postgres(TEST_DATABASE_URL!, { max: 6 });
       await sweepRaceRows();
       process.on("SIGINT", purgeRaceRowsOnSignal);
       process.on("SIGTERM", purgeRaceRowsOnSignal);
@@ -1629,5 +1789,845 @@ describe.skipIf(skipWithoutDatabase)(
       expect(hostCheckIds[1]).toBe(hostCheckIds[0]);
       expect(await countOpenHostChecksOf(hostId)).toBe(1);
     }, 60_000);
+
+    it(`gives two members pressing at once on one draft one pending check and no failed press, ${PRESS_REPEATS} times`, async () => {
+      for (let repeat = 0; repeat < PRESS_REPEATS; repeat++) {
+        try {
+          const { hostId, institutionId, competitionId } = await seedRaceDraft();
+          const staffId = await seedRaceStaffMember(institutionId);
+          const raceDb = raceDatabase();
+
+          const settled = await Promise.all([
+            settle(publishOrOpenHostCheck(hostId, competitionId, raceDb)),
+            settle(publishOrOpenHostCheck(staffId, competitionId, raceDb)),
+          ]);
+
+          const failures = settled.flatMap((outcome) => (outcome.ok ? [] : [outcome.error]));
+          expect(failures, `repeat ${repeat}`).toEqual([]);
+          const opened = settled.map((outcome) =>
+            outcome.ok && outcome.value.outcome === "host_check_opened"
+              ? outcome.value.hostCheck.id
+              : null,
+          );
+          expect(opened[0], `repeat ${repeat}`).toEqual(expect.any(String));
+          expect(opened[1], `repeat ${repeat}`).toBe(opened[0]);
+
+          const checks = await readChecksOnDraft(competitionId);
+          expect(
+            checks.map((check) => check.status),
+            `repeat ${repeat}`,
+          ).toEqual(["pending_review"]);
+          expect(checks[0]!.id, `repeat ${repeat}`).toBe(opened[0]);
+          expect(await countOpenHostChecksOf(checks[0]!.user_id), `repeat ${repeat}`).toBe(1);
+          const loserId = checks[0]!.user_id === hostId ? staffId : hostId;
+          expect(await countOpenHostChecksOf(loserId), `repeat ${repeat}`).toBe(0);
+        } finally {
+          await sweepRaceRows();
+        }
+      }
+    }, 300_000);
+
+    it(`smoke: an edit and a press that start together fail neither and leave the check pending, ${PRESS_REPEATS} times`, async () => {
+      for (let repeat = 0; repeat < PRESS_REPEATS; repeat++) {
+        try {
+          const { hostId, competitionId } = await seedRaceDraft();
+          const raceDb = raceDatabase();
+          const before = await draftSnapshotOf(raceDb, competitionId);
+          const newTitle = `Judul baru ${repeat}`;
+
+          const [edit, press] = await Promise.all([
+            settle(updateCompetitionDraft(hostId, competitionId, { title: newTitle }, raceDb)),
+            settle(publishOrOpenHostCheck(hostId, competitionId, raceDb)),
+          ]);
+
+          expect(press.ok, `repeat ${repeat}`).toBe(true);
+          const checks = await readChecksOnDraft(competitionId);
+          expect(
+            checks.map((check) => check.status),
+            `repeat ${repeat}`,
+          ).toEqual(["pending_review"]);
+          const after = await draftSnapshotOf(raceDb, competitionId);
+          if (edit.ok) {
+            expect(after.competition?.title, `repeat ${repeat}`).toBe(newTitle);
+            continue;
+          }
+          expect(edit.error, `repeat ${repeat}`).toMatchObject({
+            code: "competition_host_check_pending",
+            httpStatus: 409,
+          });
+          expect(after, `repeat ${repeat}`).toEqual(before);
+        } finally {
+          await sweepRaceRows();
+        }
+      }
+    }, 300_000);
+
+    it("takes no row lock on a published competition and still takes one and refuses on a draft", async () => {
+      const published = await seedRaceDraft();
+      await raceClient!`update competitions set status = 'published' where id = ${published.competitionId}`;
+      const draft = await seedRaceDraft();
+      const documents = {
+        documents: [{ title: "Surat pernyataan", note: null, scope: "each_member" }],
+      };
+      const raceDb = raceDatabase();
+
+      const lockHeldOnPublished = await raceDb.transaction(async (tx) => {
+        await setCompetitionRequiredDocumentsForEditor(
+          published.hostId,
+          published.competitionId,
+          documents,
+          tx as unknown as Database,
+        );
+        return noKeyUpdateLockIsHeldOn(published.competitionId);
+      });
+      const lockHeldOnDraft = await raceDb.transaction(async (tx) => {
+        await setCompetitionRequiredDocumentsForEditor(
+          draft.hostId,
+          draft.competitionId,
+          documents,
+          tx as unknown as Database,
+        );
+        return noKeyUpdateLockIsHeldOn(draft.competitionId);
+      });
+      const publishedRows = await raceClient!<{ count: string }[]>`
+        select count(*) as count from competition_required_documents
+        where competition_id = ${published.competitionId}`;
+
+      expect(Number(publishedRows[0]!.count)).toBe(1);
+      expect(lockHeldOnPublished).toBe(false);
+      expect(lockHeldOnDraft).toBe(true);
+
+      const pressed = await publishOrOpenHostCheck(draft.hostId, draft.competitionId, raceDb);
+      expect(pressed.outcome).toBe("host_check_opened");
+      const refused = setCompetitionRequiredDocumentsForEditor(
+        draft.hostId,
+        draft.competitionId,
+        { documents: [] },
+        raceDb,
+      );
+      await expect(refused).rejects.toMatchObject({
+        code: "competition_host_check_pending",
+        httpStatus: 409,
+      });
+    }, 60_000);
+
+    it("refuses a slug edit that meets a check being inserted and deadlocks neither side (forced order)", async () => {
+      const { hostId, competitionId } = await seedRaceDraft();
+      const raceDb = raceDatabase();
+      const before = await draftSnapshotOf(raceDb, competitionId);
+      const started: { edit?: Promise<Settled<unknown>> } = {};
+
+      // Connection 1 plays a press: its check insert holds FOR KEY SHARE on the competition row
+      // through the foreign key. The slug edit starts while it holds that share, and only then does
+      // connection 1 take the FOR NO KEY UPDATE lock that a press takes after its insert.
+      const press = await settle(
+        raceClient!.begin(async (pressHandle) => {
+          const pressTx = taggedSqlOf(pressHandle);
+          const [backend] = await pressTx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+          await pressTx`
+            insert into recruiter_verification_submissions
+              (user_id, competition_id, full_name, mobile_number, status)
+            values (${hostId}, ${competitionId}, 'Rina Pratama', '0812345678', 'pending_review')`;
+          started.edit = settle(
+            updateCompetitionDraft(hostId, competitionId, { slug: "race-draft-edited" }, raceDb),
+          );
+          await waitUntilBlockedBy(backend!.pid, "the slug edit");
+          await pressTx`select id from competitions where id = ${competitionId} for no key update`;
+        }),
+      );
+      const edit = (await started.edit) ?? null;
+
+      expect(deadlockMessagesOf([press, edit])).toEqual([]);
+      expect(press.ok, "the press side").toBe(true);
+      expect(edit?.ok, "the edit side").toBe(false);
+      expect(edit && !edit.ok ? edit.error : null).toMatchObject({
+        code: "competition_host_check_pending",
+        httpStatus: 409,
+      });
+      expect((await readChecksOnDraft(competitionId)).map((check) => check.status)).toEqual([
+        "pending_review",
+      ]);
+      expect(await readSlugOf(competitionId)).toBe(SEEDED_SLUG);
+      expect(await draftSnapshotOf(raceDb, competitionId)).toEqual(before);
+    }, 60_000);
+
+    it(`ends a slug edit and a real press that start together without a deadlock, ${PRESS_REPEATS} times`, async () => {
+      for (let repeat = 0; repeat < PRESS_REPEATS; repeat++) {
+        try {
+          const { hostId, competitionId } = await seedRaceDraft();
+          const raceDb = raceDatabase();
+          const newSlug = `race-draft-${repeat}`;
+
+          const [edit, press] = await Promise.all([
+            settle(updateCompetitionDraft(hostId, competitionId, { slug: newSlug }, raceDb)),
+            settle(publishOrOpenHostCheck(hostId, competitionId, raceDb)),
+          ]);
+
+          expect(deadlockMessagesOf([edit, press]), `repeat ${repeat}`).toEqual([]);
+          expect(press.ok, `repeat ${repeat}`).toBe(true);
+          expect(
+            (await readChecksOnDraft(competitionId)).map((check) => check.status),
+            `repeat ${repeat}`,
+          ).toEqual(["pending_review"]);
+          if (edit.ok) {
+            expect(await readSlugOf(competitionId), `repeat ${repeat}`).toBe(newSlug);
+            continue;
+          }
+          expect(edit.error, `repeat ${repeat}`).toMatchObject({
+            code: "competition_host_check_pending",
+            httpStatus: 409,
+          });
+          expect(await readSlugOf(competitionId), `repeat ${repeat}`).toBe(SEEDED_SLUG);
+        } finally {
+          await sweepRaceRows();
+        }
+      }
+    }, 300_000);
+
+    it("makes a press wait for an edit that holds the draft, then leaves the check pending and the edit stored (edit first)", async () => {
+      const { hostId, competitionId } = await seedRaceDraft();
+      const raceDb = raceDatabase();
+      const started: { press?: Promise<Settled<{ outcome: string }>> } = {};
+
+      const edit = await settle(
+        raceDb.transaction(async (editTx) => {
+          const [backend] = await editTx.execute<{ pid: number }>(
+            sql`select pg_backend_pid() as pid`,
+          );
+          await updateCompetitionDraft(
+            hostId,
+            competitionId,
+            { title: "Judul yang disimpan lebih dulu" },
+            editTx as unknown as Database,
+          );
+          started.press = settle(publishOrOpenHostCheck(hostId, competitionId, raceDb));
+          await waitUntilBlockedBy(backend!.pid, "the press");
+        }),
+      );
+      const press = (await started.press) ?? null;
+
+      expect(deadlockMessagesOf([edit, press])).toEqual([]);
+      expect(edit.ok, "the edit side").toBe(true);
+      expect(press?.ok, "the press side").toBe(true);
+      expect(press && press.ok ? press.value.outcome : null).toBe("host_check_opened");
+      expect((await readChecksOnDraft(competitionId)).map((check) => check.status)).toEqual([
+        "pending_review",
+      ]);
+      const after = await draftSnapshotOf(raceDb, competitionId);
+      expect(after.competition?.title).toBe("Judul yang disimpan lebih dulu");
+    }, 60_000);
+
+    it("refuses an edit after the press committed its check and leaves the row and its children as they were (check first)", async () => {
+      const { hostId, competitionId } = await seedRaceDraft();
+      const raceDb = raceDatabase();
+      const before = await draftSnapshotOf(raceDb, competitionId);
+
+      const pressed = await publishOrOpenHostCheck(hostId, competitionId, raceDb);
+      const edit = await settle(
+        updateCompetitionDraft(hostId, competitionId, { title: "Judul yang ditolak" }, raceDb),
+      );
+
+      expect(pressed.outcome).toBe("host_check_opened");
+      expect(edit.ok).toBe(false);
+      expect(edit.ok ? null : edit.error).toMatchObject({
+        code: "competition_host_check_pending",
+        httpStatus: 409,
+      });
+      expect(await draftSnapshotOf(raceDb, competitionId)).toEqual(before);
+    }, 60_000);
+
+    it("settles a withdraw by the opener and a staff decision that holds the host's account row with one winner and no deadlock (forced order)", async () => {
+      const { hostId, competitionId, checkId } = await seedRaceDraftWithPendingCheck();
+      const operatorId = await seedRaceOperator();
+      const raceDb = raceDatabase();
+      const started: { withdraw?: Promise<Settled<void>> } = {};
+
+      // Connection 1 plays the staff decision: it takes the host's account row FOR UPDATE, then
+      // closes the check after the withdraw has started and is waiting.
+      const staff = await settle(
+        raceClient!.begin(async (staffHandle) => {
+          const staffTx = taggedSqlOf(staffHandle);
+          const [backend] = await staffTx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+          await staffTx`select id from users where id = ${hostId} for update`;
+          started.withdraw = settle(withdrawHostCheck(hostId, competitionId, raceDb));
+          await waitUntilBlockedBy(backend!.pid, "the withdraw");
+          const closed = await staffTx`
+            update recruiter_verification_submissions
+            set status = 'rejected', reviewer_user_id = ${operatorId}, reviewed_at = now(),
+              guideline_item = ${TURN_DOWN_INPUT.guidelineItem},
+              rejection_reason = ${TURN_DOWN_INPUT.note}, resubmission_allowed = false
+            where id = ${checkId} and status = 'pending_review'
+            returning id`;
+          return closed.length;
+        }),
+      );
+      const withdraw = (await started.withdraw) ?? null;
+
+      expect(deadlockMessagesOf([staff, withdraw]), "the deadlock victims").toEqual([]);
+      expect(staff.ok, "the staff side").toBe(true);
+      const staffWon = staff.ok && staff.value === 1;
+      const withdrawWon = withdraw?.ok === true;
+      expect(staffWon !== withdrawWon, "exactly one side wins").toBe(true);
+      if (!withdrawWon) {
+        expect(withdraw && !withdraw.ok ? withdraw.error : null).toMatchObject({
+          code: "host_check_not_pending",
+          httpStatus: 409,
+        });
+      }
+      const closure = await readCheckClosure(checkId);
+      expect(closure.status).toBe("rejected");
+      expect(closure.guideline_item !== null).toBe(staffWon);
+    }, 60_000);
+
+    it(`gives one winner and the other side its refusal when the staff decision and the opener's withdraw start together, ${PRESS_REPEATS} times`, async () => {
+      for (let repeat = 0; repeat < PRESS_REPEATS; repeat++) {
+        try {
+          const { hostId, competitionId, checkId } = await seedRaceDraftWithPendingCheck();
+          const operatorId = await seedRaceOperator();
+          const raceDb = raceDatabase();
+
+          const [decision, withdraw] = await Promise.all([
+            settle(decideHostCheck(operatorId, checkId, TURN_DOWN_INPUT, raceDb)),
+            settle(withdrawHostCheck(hostId, competitionId, raceDb)),
+          ]);
+
+          expect(deadlockMessagesOf([decision, withdraw]), `repeat ${repeat}`).toEqual([]);
+          expect(decision.ok !== withdraw.ok, `repeat ${repeat}: exactly one side wins`).toBe(true);
+          if (!decision.ok) {
+            expect(decision.error, `repeat ${repeat}`).toMatchObject({
+              code: "host_check_already_decided",
+              status: 409,
+            });
+          }
+          if (!withdraw.ok) {
+            expect(withdraw.error, `repeat ${repeat}`).toMatchObject({
+              code: "host_check_not_pending",
+              httpStatus: 409,
+            });
+          }
+          const closure = await readCheckClosure(checkId);
+          expect(closure.status, `repeat ${repeat}`).toBe("rejected");
+          expect(closure.guideline_item !== null, `repeat ${repeat}`).toBe(decision.ok);
+        } finally {
+          await sweepRaceRows();
+        }
+      }
+    }, 300_000);
+  },
+);
+
+const draftSnapshotOf = async (tx: Database, competitionId: string) => {
+  const [competition] = await tx
+    .select()
+    .from(schema.competitions)
+    .where(eq(schema.competitions.id, competitionId));
+  const topics = await tx
+    .select()
+    .from(schema.competitionTopics)
+    .where(eq(schema.competitionTopics.competitionId, competitionId))
+    .orderBy(asc(schema.competitionTopics.position));
+  const rounds = await tx
+    .select()
+    .from(schema.competitionRounds)
+    .where(eq(schema.competitionRounds.competitionId, competitionId))
+    .orderBy(asc(schema.competitionRounds.sortOrder));
+  const prizes = await tx
+    .select()
+    .from(schema.competitionPrizes)
+    .where(eq(schema.competitionPrizes.competitionId, competitionId))
+    .orderBy(asc(schema.competitionPrizes.sortOrder));
+  const documents = await tx
+    .select()
+    .from(schema.competitionRequiredDocuments)
+    .where(eq(schema.competitionRequiredDocuments.competitionId, competitionId))
+    .orderBy(asc(schema.competitionRequiredDocuments.position));
+  return { competition, topics, rounds, prizes, documents };
+};
+
+type GuardedDraftWrite = {
+  name: string;
+  // Runs after the host check opened and before the snapshot, for a state the write needs and the
+  // press could not have.
+  prepare?: (tx: Database, competitionId: string) => Promise<void>;
+  write: (tx: Database, hostId: string, competitionId: string) => Promise<unknown>;
+};
+
+// Every service entry that writes the competition row or a child of it while the competition is a
+// draft, each with a value that differs from what the publishable draft holds.
+const GUARDED_DRAFT_WRITES: GuardedDraftWrite[] = [
+  {
+    name: "updateCompetitionDraft",
+    write: (tx, hostId, competitionId) =>
+      updateCompetitionDraft(hostId, competitionId, { title: "Judul yang diperbarui" }, tx),
+  },
+  {
+    name: "setCompetitionEligibilityForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionEligibilityForEditor(
+        hostId,
+        competitionId,
+        { eligibilityNote: "Terbuka untuk semua peserta.", audience: ["umum"] },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionOrganizerContactForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionOrganizerContactForEditor(
+        hostId,
+        competitionId,
+        { kind: "whatsapp", value: "081211112222" },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionTopicsForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionTopicsForEditor(hostId, competitionId, { topics: ["essay"] }, tx),
+  },
+  {
+    name: "setCompetitionRoundsForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionRoundsForEditor(
+        hostId,
+        competitionId,
+        { rounds: [{ title: "Babak penyisihan" }] },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionPrizesForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionPrizesForEditor(
+        hostId,
+        competitionId,
+        { prizes: [{ title: "Juara 1", isCertificate: true }] },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionRequiredDocumentsForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionRequiredDocumentsForEditor(
+        hostId,
+        competitionId,
+        { documents: [{ title: "Surat pernyataan", note: null, scope: "each_member" }] },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionFee",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionFee(
+        hostId,
+        competitionId,
+        { feeAmount: null, feeCurrency: null, paymentWindowDays: 12 },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionPaymentWindow",
+    // A paid draft cannot open a host check, so the price is set after the check opened.
+    prepare: plantPaidPrice,
+    write: (tx, hostId, competitionId) =>
+      setCompetitionPaymentWindow(hostId, competitionId, 12, tx),
+  },
+];
+
+const openCheckOnPublishableDraft = async (tx: Database) => {
+  const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+  const workspace = await ownWorkspace(tx, host);
+  const draft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
+  const pressed = await pressOn(tx, host, workspace, draft);
+  expect(pressed.status).toBe(202);
+  return { host, workspace, draft, hostCheckId: pressed.body.hostCheck!.id };
+};
+
+describe.skipIf(skipWithoutDatabase)("a draft under a pending host check (rolled back)", () => {
+  it.each(GUARDED_DRAFT_WRITES)(
+    "$name is refused while the host check is pending, leaves the draft as it was, and writes once the check is withdrawn",
+    async ({ prepare, write }) => {
+      await inRollback(async (tx) => {
+        const { host, draft } = await openCheckOnPublishableDraft(tx);
+        await prepare?.(tx, draft);
+        const before = await draftSnapshotOf(tx, draft);
+
+        await expect(write(tx, host, draft)).rejects.toMatchObject({
+          code: "competition_host_check_pending",
+          httpStatus: 409,
+        });
+        expect(await draftSnapshotOf(tx, draft)).toEqual(before);
+
+        await withdrawHostCheck(host, draft, tx);
+        await write(tx, host, draft);
+
+        expect(await draftSnapshotOf(tx, draft)).not.toEqual(before);
+      });
+    },
+  );
+
+  it("refuses with a Bahasa Indonesia sentence that says the draft is locked and the request can be withdrawn", async () => {
+    await inRollback(async (tx) => {
+      const { host, draft } = await openCheckOnPublishableDraft(tx);
+
+      await expect(
+        updateCompetitionDraft(host, draft, { title: "Judul yang diperbarui" }, tx),
+      ).rejects.toThrow(
+        "Draf terkunci selama pemeriksaan berjalan, tarik permintaan pemeriksaan untuk mengubahnya.",
+      );
+    });
+  });
+
+  it("lets the host delete the draft, and leaves the closing of the check to the next press", async () => {
+    await inRollback(async (tx) => {
+      const { host, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+
+      await softDeleteCompetitionDraft(host, draft, tx);
+
+      const [row] = await tx
+        .select({ deletedAt: schema.competitions.deletedAt })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, draft));
+      expect(row?.deletedAt).toEqual(expect.any(Date));
+      expect((await hostCheckRowOf(tx, hostCheckId)).status).toBe("pending_review");
+    });
+  });
+
+  it("does not lock another draft of the same host", async () => {
+    await inRollback(async (tx) => {
+      const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, host);
+      const firstDraft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
+      const secondDraft = await createPublishableDraft(tx, host, workspace.slug, SECOND_TITLE);
+      await pressOn(tx, host, workspace, firstDraft);
+
+      await updateCompetitionDraft(host, secondDraft, { title: "Judul yang diperbarui" }, tx);
+
+      const [row] = await tx
+        .select({ title: schema.competitions.title })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, secondDraft));
+      expect(row?.title).toBe("Judul yang diperbarui");
+    });
+  });
+});
+
+const withdrawThroughRoute = async (
+  tx: Database,
+  actorUserId: string,
+  institutionSlug: string,
+  competitionId: string,
+): Promise<{ status: number; body: { withdrawn?: boolean; error?: { code: string } } }> => {
+  routeState.transaction = tx;
+  routeState.actorUserId = actorUserId;
+  const request = new Request(
+    `http://localhost/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/host-check`,
+    { method: "DELETE", headers: { [SESSION_USER_HEADER]: actorUserId } },
+  );
+  const response = await withdrawRoute(request, {
+    params: Promise.resolve({ institutionSlug, competitionId }),
+  });
+  return { status: response.status, body: await response.json() };
+};
+
+const withdrawAuditRowsOf = (tx: Database, institutionId: string) =>
+  tx
+    .select({
+      actorUserId: schema.institutionAuditLogs.actorUserId,
+      action: schema.institutionAuditLogs.action,
+      metadata: schema.institutionAuditLogs.metadata,
+    })
+    .from(schema.institutionAuditLogs)
+    .where(
+      and(
+        eq(schema.institutionAuditLogs.institutionId, institutionId),
+        eq(schema.institutionAuditLogs.action, "host_check.withdrawn"),
+      ),
+    );
+
+describe.skipIf(skipWithoutDatabase)(
+  "the host withdraws a pending host check (rolled back)",
+  () => {
+    it("closes the check as rejected with no guideline item and writes the audit row", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+
+        const withdrawn = await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        expect(withdrawn).toEqual({ status: 200, body: { withdrawn: true } });
+        expect(await hostCheckRowOf(tx, hostCheckId)).toEqual(
+          expectedClosedCheck(WITHDRAWN_BY_HOST_CLOSE_REASON),
+        );
+        expect(await withdrawAuditRowsOf(tx, workspace.institutionId)).toEqual([
+          {
+            actorUserId: host,
+            action: "host_check.withdrawn",
+            metadata: { competitionId: draft, hostCheckId, openedByUserId: host },
+          },
+        ]);
+        expect(await openHostChecksOf(tx, host)).toEqual([]);
+      });
+    });
+
+    it("refuses a second withdraw with 409 and writes no second audit row", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft } = await openCheckOnPublishableDraft(tx);
+        await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        const second = await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        expect(second.status).toBe(409);
+        expect(second.body.error?.code).toBe("host_check_not_pending");
+        expect(await withdrawAuditRowsOf(tx, workspace.institutionId)).toHaveLength(1);
+      });
+    });
+
+    it("refuses an account outside the workspace and leaves the check pending", async () => {
+      await inRollback(async (tx) => {
+        const { workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+        const outsider = await signUpHost(tx, "tia.host@acme.example");
+
+        const byOutsider = await withdrawThroughRoute(tx, outsider, workspace.slug, draft);
+
+        expect(byOutsider.status).toBe(403);
+        expect((await hostCheckRowOf(tx, hostCheckId)).status).toBe("pending_review");
+        expect(await withdrawAuditRowsOf(tx, workspace.institutionId)).toEqual([]);
+      });
+    });
+
+    it("lets another staff member of the workspace withdraw, names both accounts in the audit row and frees the opener's slot", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+
+        const byStaff = await withdrawThroughRoute(tx, staff, workspace.slug, draft);
+
+        expect(byStaff).toEqual({ status: 200, body: { withdrawn: true } });
+        expect(await hostCheckRowOf(tx, hostCheckId)).toEqual(
+          expectedClosedCheck(WITHDRAWN_BY_HOST_CLOSE_REASON),
+        );
+        expect(await withdrawAuditRowsOf(tx, workspace.institutionId)).toEqual([
+          {
+            actorUserId: staff,
+            action: "host_check.withdrawn",
+            metadata: { competitionId: draft, hostCheckId, openedByUserId: host },
+          },
+        ]);
+        expect(await openHostChecksOf(tx, host)).toEqual([]);
+
+        const nextPress = await pressOn(tx, host, workspace, draft);
+
+        expect(nextPress.status).toBe(202);
+        expect(nextPress.body.hostCheck?.id).not.toBe(hostCheckId);
+      });
+    });
+
+    it("answers a press by a second member of the workspace with the check already waiting on the draft and inserts no second row", async () => {
+      await inRollback(async (tx) => {
+        const { workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+
+        const byStaff = await pressOn(tx, staff, workspace, draft);
+
+        expect(byStaff.status).toBe(202);
+        expect(byStaff.body.hostCheck?.id).toBe(hostCheckId);
+        const rowsOnDraft = await tx
+          .select({ id: schema.recruiterVerificationSubmissions.id })
+          .from(schema.recruiterVerificationSubmissions)
+          .where(eq(schema.recruiterVerificationSubmissions.competitionId, draft));
+        expect(rowsOnDraft).toEqual([{ id: hostCheckId }]);
+        expect(await openHostChecksOf(tx, staff)).toEqual([]);
+      });
+    });
+
+    it("opens a new host check on the next press and frees the slot", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+        await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        const pressed = await pressOn(tx, host, workspace, draft);
+
+        expect(pressed.status).toBe(202);
+        expect(pressed.body.hostCheck?.id).not.toBe(hostCheckId);
+        expect(await openHostChecksOf(tx, host)).toEqual([expectedOpenCheck(draft)]);
+        expect((await hostCheckRowOf(tx, hostCheckId)).status).toBe("rejected");
+      });
+    });
+
+    it("reads the host check as needed after a withdraw, and never as turned down", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft } = await openCheckOnPublishableDraft(tx);
+        await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        expect(await readinessOf(tx, host, draft)).toEqual(NEEDED_READINESS);
+      });
+    });
+
+    it("lets the host edit the draft again after the withdraw, through the route and the service", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft } = await openCheckOnPublishableDraft(tx);
+        await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        await updateCompetitionDraft(host, draft, { title: "Judul yang diperbarui" }, tx);
+
+        const [row] = await tx
+          .select({ title: schema.competitions.title })
+          .from(schema.competitions)
+          .where(eq(schema.competitions.id, draft));
+        expect(row?.title).toBe("Judul yang diperbarui");
+      });
+    });
+  },
+);
+
+const PENDING_READINESS = {
+  canPublish: true,
+  blockers: [],
+  hostCheck: { state: "pending" },
+};
+
+describe.skipIf(skipWithoutDatabase)(
+  "the readout of a pending host check on a draft (rolled back)",
+  () => {
+    it("reads pending for the account that opened the check", async () => {
+      await inRollback(async (tx) => {
+        const { host, draft } = await openCheckOnPublishableDraft(tx);
+
+        expect(await readinessOf(tx, host, draft)).toEqual(PENDING_READINESS);
+      });
+    });
+
+    it("reads pending for an opener whose trust arrived after the press", async () => {
+      await inRollback(async (tx) => {
+        const { host, draft } = await openCheckOnPublishableDraft(tx);
+
+        expect(await raiseEligibleHostInTransaction(tx, host)).toBe(true);
+
+        expect(await tierOf(tx, host)).toBe("elevated");
+        expect(await readinessOf(tx, host, draft)).toEqual(PENDING_READINESS);
+      });
+    });
+
+    it("reads pending for a staff member who did not open the check, whatever the member's own trust", async () => {
+      await inRollback(async (tx) => {
+        const { workspace, draft } = await openCheckOnPublishableDraft(tx);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+        expect(await readinessOf(tx, staff, draft)).toEqual(PENDING_READINESS);
+
+        expect(await raiseEligibleHostInTransaction(tx, staff)).toBe(true);
+
+        expect(await readinessOf(tx, staff, draft)).toEqual(PENDING_READINESS);
+      });
+    });
+
+    it("gives an account outside the workspace nothing of the draft, and no pending state when asked directly", async () => {
+      await inRollback(async (tx) => {
+        const { workspace, draft } = await openCheckOnPublishableDraft(tx);
+        const outsider = await signUpHost(tx, "tia.host@acme.example");
+
+        expect(await readinessOf(tx, outsider, draft)).toEqual({
+          canPublish: false,
+          blockers: ["forbidden"],
+        });
+        const asked = await readHostCheckStateForActor(
+          outsider,
+          { id: draft, institutionId: workspace.institutionId },
+          tx,
+        );
+        expect(asked.state).not.toBe("pending");
+      });
+    });
+
+    it("reads again after a withdraw what it read before the press, for the opener and for a co-editor", async () => {
+      await inRollback(async (tx) => {
+        const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+        const workspace = await ownWorkspace(tx, host);
+        const draft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+        const hostBefore = await readinessOf(tx, host, draft);
+        const staffBefore = await readinessOf(tx, staff, draft);
+        await pressOn(tx, host, workspace, draft);
+        expect(await readinessOf(tx, staff, draft)).toEqual(PENDING_READINESS);
+
+        await withdrawHostCheck(staff, draft, tx);
+
+        expect(hostBefore).toEqual(NEEDED_READINESS);
+        expect(await readinessOf(tx, host, draft)).toEqual(hostBefore);
+        expect(await readinessOf(tx, staff, draft)).toEqual(staffBefore);
+      });
+    });
+
+    it("reads no pending state for any member once the draft with the pending check is published", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft } = await openCheckOnPublishableDraft(tx);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+        // Planted directly: the publish that follows an approval, which this file does not drive.
+        await tx
+          .update(schema.competitions)
+          .set({ status: "published" })
+          .where(eq(schema.competitions.id, draft));
+
+        for (const member of [host, staff]) {
+          expect(await readinessOf(tx, member, draft)).toEqual({ canPublish: false, blockers: [] });
+          const asked = await readHostCheckStateForActor(
+            member,
+            { id: draft, institutionId: workspace.institutionId },
+            tx,
+          );
+          expect(asked.state).not.toBe("pending");
+        }
+      });
+    });
+
+    it("reads no pending state for any member once the draft with the pending check is deleted", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft } = await openCheckOnPublishableDraft(tx);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+        await softDeleteCompetitionDraft(host, draft, tx);
+
+        for (const member of [host, staff]) {
+          await expect(readinessOf(tx, member, draft)).rejects.toMatchObject({
+            code: "competition_not_found",
+            httpStatus: 404,
+          });
+          const asked = await readHostCheckStateForActor(
+            member,
+            { id: draft, institutionId: workspace.institutionId },
+            tx,
+          );
+          expect(asked.state).not.toBe("pending");
+        }
+      });
+    });
+
+    it("reads forbidden for a staff member who left the workspace and for an institution_member, and no pending state when asked directly", async () => {
+      await inRollback(async (tx) => {
+        const { workspace, draft } = await openCheckOnPublishableDraft(tx);
+        const departed = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, departed, "institution_staff");
+        await plantMembershipEnded(tx, workspace.institutionId, departed);
+        const plainMember = await signUpHost(tx, "tia.host@acme.example");
+        await plantMembership(tx, workspace.institutionId, plainMember, "institution_member");
+
+        for (const reader of [departed, plainMember]) {
+          expect(await readinessOf(tx, reader, draft)).toEqual({
+            canPublish: false,
+            blockers: ["forbidden"],
+          });
+          const asked = await readHostCheckStateForActor(
+            reader,
+            { id: draft, institutionId: workspace.institutionId },
+            tx,
+          );
+          expect(asked.state).not.toBe("pending");
+        }
+      });
+    });
   },
 );

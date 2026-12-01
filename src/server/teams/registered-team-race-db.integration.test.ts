@@ -995,13 +995,15 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
       },
     ).then(async ([run]) => [await run] as const);
 
+    // The save takes the draft's row lock before it reads the status, so it waits out the publish
+    // and reads the published status itself.
     expect({
       ok: outcome.ok,
       code: outcome.ok ? undefined : errorCodeOf(outcome.error),
       row: await competitionRowOf(competitionId),
     }).toEqual({
       ok: false,
-      code: "competition_changed_during_edit",
+      code: "competition_fee_locked_after_publish",
       row: { ...before, status: "published" },
     });
   });

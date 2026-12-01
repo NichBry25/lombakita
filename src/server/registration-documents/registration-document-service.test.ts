@@ -33,6 +33,7 @@ import {
 } from "@/server/registration-documents/registration-document-core";
 import { allowedSourceStatesForVerdict } from "@/lib/registration-documents/request-status";
 import {
+  assertAskingNotPausedUntilStart,
   createDocumentRequest,
   createDocumentRequestsForRegistrations,
   deleteRequestDocumentFile,
@@ -154,7 +155,9 @@ const COMPETITION_CONTEXT = [
   },
 ];
 
-const DATES_OUTSIDE_THE_PAUSE = [{ registrationEndAt: null, eventStartAt: null }];
+const DATES_OUTSIDE_THE_PAUSE = [
+  { status: "published", registrationEndAt: null, eventStartAt: null },
+];
 
 const catchError = async (fn: () => Promise<unknown>): Promise<RegistrationDocumentError> => {
   try {
@@ -347,6 +350,91 @@ describe("createDocumentRequestsForRegistrations", () => {
 
     const audit = insertedValues.find((row) => row.action === "document_request.created");
     expect(audit).toMatchObject({ institutionId: "inst_1", actorUserId: "actor_1" });
+  });
+});
+
+describe("the pause on asking, between the registration close and the event start", () => {
+  const CLOSE = new Date("2026-02-01T00:00:00.000Z");
+  const START = new Date("2026-02-10T00:00:00.000Z");
+  const INSIDE_THE_WINDOW = new Date("2026-02-05T00:00:00.000Z");
+
+  const askInsideTheWindow = (competitionRow: unknown[]) => {
+    const { db, insertedValues } = createDbMock({
+      selects: [
+        COMPETITION_CONTEXT,
+        [{ id: "reg_a", studentId: "u_a" }],
+        competitionRow,
+        [],
+        [],
+        [],
+      ],
+      insertReturns: [[{ id: "req_a" }], []],
+    });
+    const outcome = createDocumentRequestsForRegistrations(
+      "inst_1",
+      "comp_1",
+      "actor_1",
+      ["reg_a"],
+      INPUT,
+      db,
+      INSIDE_THE_WINDOW,
+    );
+    return { outcome, insertedValues };
+  };
+
+  it("refuses a batch ask for a published competition inside the window", async () => {
+    const { outcome, insertedValues } = askInsideTheWindow([
+      { status: "published", registrationEndAt: CLOSE, eventStartAt: START },
+    ]);
+
+    const refusal = await catchError(() => outcome);
+
+    expect({ code: refusal.code, status: refusal.httpStatus, written: insertedValues }).toEqual({
+      code: "document_request_closed_until_start",
+      status: 409,
+      written: [],
+    });
+  });
+
+  it("does not pause an archived competition inside the window", async () => {
+    const { outcome } = askInsideTheWindow([
+      { status: "archived", registrationEndAt: CLOSE, eventStartAt: START },
+    ]);
+
+    await expect(outcome).resolves.toMatchObject({ skipped: [] });
+  });
+
+  it("refuses a batch ask when the competition row is gone, and writes nothing", async () => {
+    const { outcome, insertedValues } = askInsideTheWindow([]);
+
+    const refusal = await catchError(() => outcome);
+
+    expect({ code: refusal.code, status: refusal.httpStatus, written: insertedValues }).toEqual({
+      code: "document_request_not_found",
+      status: 404,
+      written: [],
+    });
+  });
+
+  it("answers the same through assertAskingNotPausedUntilStart", async () => {
+    const check = (competitionRow: unknown[]) => {
+      const { db } = createDbMock({ selects: [competitionRow] });
+      return assertAskingNotPausedUntilStart(db, "comp_1", INSIDE_THE_WINDOW);
+    };
+
+    const published = await catchError(() =>
+      check([{ status: "published", registrationEndAt: CLOSE, eventStartAt: START }]),
+    );
+    const missing = await catchError(() => check([]));
+    const archived = await check([
+      { status: "archived", registrationEndAt: CLOSE, eventStartAt: START },
+    ]);
+
+    expect({ published: published.code, missing: missing.code, archived }).toEqual({
+      published: "document_request_closed_until_start",
+      missing: "document_request_not_found",
+      archived: undefined,
+    });
   });
 });
 

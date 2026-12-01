@@ -35,6 +35,7 @@ import {
   resolvePublishReasonHref,
   resolvePublishRefusalToastText,
 } from "@/components/institution/competition-publish-messages";
+import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
   getCompetitionCancellationReasonLabel,
@@ -772,6 +773,15 @@ export const InstitutionCompetitionDetailShell = ({
                   {publishControl.label}
                 </Button>
               )}
+              {publishControl.withdrawable ? (
+                <WithdrawHostCheckButton
+                  institutionSlug={institutionSlug}
+                  competitionId={competitionId}
+                  expectedUserId={expectedUserId}
+                  disabled={isSubmitting}
+                  onWithdrawn={() => void load()}
+                />
+              ) : null}
               <Button variant="outline" onClick={confirmDelete} disabled={isSubmitting}>
                 Hapus
               </Button>

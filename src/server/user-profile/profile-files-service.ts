@@ -3,10 +3,11 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/user-profile/profile-files-service");
 
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import { profileCertifications, userProfiles } from "@/server/db/schema";
 import {
+  deleteObject,
   generatePresignedGetUrl,
   generatePresignedPutUrl,
   isR2Available,
@@ -77,18 +78,20 @@ const assertKeyPrefix = (key: string, prefix: string): void => {
 };
 
 // Ensures a user_profiles row exists before setting a file column (a fresh account may not have
-// one yet), then applies the column updates.
+// one yet), then applies the column updates. `updateOverrides` replace a column's value only when
+// the row already exists, and may read the stored row.
 const upsertProfileColumns = async (
   userId: string,
   columns: Partial<typeof userProfiles.$inferInsert>,
   db: Database,
+  updateOverrides: Partial<Record<keyof typeof userProfiles.$inferInsert, SQL>> = {},
 ): Promise<void> => {
   await db
     .insert(userProfiles)
     .values({ userId, ...columns })
     .onConflictDoUpdate({
       target: userProfiles.userId,
-      set: { ...columns, updatedAt: new Date() },
+      set: { ...columns, ...updateOverrides, updatedAt: new Date() },
     });
 };
 
@@ -188,6 +191,29 @@ const assertStoredResumeMatchesDeclaredType = async (
   assertResumeBytesMatchMime(head, metadata.mimeType);
 };
 
+const readStoredResumeKey = async (userId: string, db: Database): Promise<string | null> => {
+  const [profile] = await db
+    .select({ resumeR2Key: userProfiles.resumeR2Key })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .limit(1);
+  return profile?.resumeR2Key ?? null;
+};
+
+// A failed delete leaves an orphan object and must not fail an upload that is already recorded.
+const deleteReplacedResumeObject = async (oldKey: string): Promise<void> => {
+  try {
+    await deleteObject(oldKey);
+  } catch (error) {
+    logger.warn("profile.resume.replaced-object-delete.failed", {
+      key: oldKey,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
+// A first upload is public. A replacement keeps the public or private status the owner set on the
+// CV it replaces, and the replaced object is deleted once the new row is written.
 export const recordResume = async (
   userId: string,
   metadata: ProfileFileMetadata,
@@ -195,6 +221,7 @@ export const recordResume = async (
 ): Promise<void> => {
   assertKeyPrefix(metadata.fileKey, `${PROFILE_FILE_RULES.resume.prefix}/${userId}/`);
   await assertStoredResumeMatchesDeclaredType(metadata);
+  const replacedKey = await readStoredResumeKey(userId, db);
   await upsertProfileColumns(
     userId,
     {
@@ -206,7 +233,13 @@ export const recordResume = async (
       resumePublic: true,
     },
     db,
+    {
+      resumePublic: sql`CASE WHEN ${userProfiles.resumeR2Key} IS NULL THEN true ELSE ${userProfiles.resumePublic} END`,
+    },
   );
+  if (replacedKey !== null && replacedKey !== metadata.fileKey) {
+    await deleteReplacedResumeObject(replacedKey);
+  }
 };
 
 export const deleteResume = async (userId: string, db: Database = getDb()): Promise<void> => {

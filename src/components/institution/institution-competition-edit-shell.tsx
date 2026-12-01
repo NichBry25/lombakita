@@ -35,6 +35,7 @@ import {
   usePageTransition,
 } from "@/components/ui";
 import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
+import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
 import { useModal, useToast } from "@/components/ui/primitives";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import {
@@ -97,6 +98,10 @@ import {
   type PublishLockedField,
 } from "@/lib/competitions/publish-locks";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import {
+  HOST_CHECK_PENDING_LOCK_MESSAGE,
+  HOST_CHECK_PENDING_LOCK_NOTE,
+} from "@/lib/competitions/host-check-copy";
 import type { CompetitionLocation } from "@/server/db/schema";
 
 type CompetitionStatus = "draft" | "published";
@@ -987,6 +992,18 @@ export const InstitutionCompetitionEditShell = ({
     tabRow.scrollLeft = activeTab.offsetLeft - (tabRow.clientWidth - activeTab.offsetWidth) / 2;
   }, [activeStep]);
 
+  // The lock refusal arrives when a check opened somewhere else after this page loaded. The reload
+  // brings the lock and the withdraw control onto the page.
+  const showHostCheckLockRefusal = () => {
+    openModal({
+      title: "Draf terkunci",
+      alert: true,
+      body: <p>{HOST_CHECK_PENDING_LOCK_MESSAGE}</p>,
+      actions: [{ label: "Mengerti", variant: "primary" }],
+    });
+    void load().catch(endThrownReload);
+  };
+
   // Sends the main fields, or nothing for a published form without changes. A refusal shows its own
   // toast or modal. A request that throws escapes to saveCurrentStep.
   const saveMainFields = async (): Promise<MainFieldsSaveOutcome> => {
@@ -1061,6 +1078,10 @@ export const InstitutionCompetitionEditShell = ({
     if (!response.ok) {
       const { code, blockedFields } = await extractError(response);
       const message = errorMessageFor(code, REFUSAL_COPY.save, REFUSAL_FALLBACK.save);
+      if (code === "competition_host_check_pending") {
+        showHostCheckLockRefusal();
+        return { status: "failed" };
+      }
       // A close that waits for a transfer is not a publish lock, so the modal says what to do
       // instead of naming locked fields and the unpublish route.
       if (code === "competition_close_waits_for_transfer_review") {
@@ -1120,6 +1141,11 @@ export const InstitutionCompetitionEditShell = ({
       if (!part?.isDirty) continue;
       const result = await part.save();
       if (!result.ok) {
+        // The editors resolve the refusal code to this shared sentence, so the sentence marks it.
+        if (result.errorMessage === HOST_CHECK_PENDING_LOCK_MESSAGE) {
+          showHostCheckLockRefusal();
+          return false;
+        }
         addToast({ type: "error", message: describePartSaveFailure(key, result.errorMessage) });
         return false;
       }
@@ -1371,6 +1397,8 @@ export const InstitutionCompetitionEditShell = ({
   const isPublished = competition.status === "published";
   const isCancelled = Boolean(competition.cancelledAt);
   const isFrozen = Boolean(competition.frozenAt);
+  // Staff read the draft as it stands, so it stays as it is until the host withdraws the check.
+  const isHostCheckPending = isDraft && publishControl.withdrawable;
   const modeLockReason = PUBLISH_LOCK_REASONS.mode;
   const registrationEndFloor = isPublished ? savedSnapshot?.regEnd : regStart;
   const eventStartFloor = isPublished ? savedSnapshot?.evtStart : regEnd;
@@ -1598,30 +1626,42 @@ export const InstitutionCompetitionEditShell = ({
         label="Simpan dan keluar"
         onClick={onSaveAndExit}
         loading={pendingStepAction === "exit"}
-        disabled={isSubmitting}
+        disabled={isSubmitting || isHostCheckPending}
       />
     );
+  const withdrawHostCheckButton = publishControl.withdrawable ? (
+    <WithdrawHostCheckButton
+      institutionSlug={institutionSlug}
+      competitionId={competitionId}
+      expectedUserId={expectedUserId}
+      disabled={isSubmitting}
+      onWithdrawn={() => void load().catch(endThrownReload)}
+    />
+  ) : null;
   const draftStepBarEnd =
     activeStep === COMPETITION_STEP_COUNT ? (
-      publishIsBlocked ? (
-        <BarNote>{reviewBarNote}</BarNote>
-      ) : (
-        <Button
-          type="button"
-          onClick={onPublishAndOpenManagement}
-          loading={isPublishing}
-          disabled={isSubmitting || !publishControl.pressable}
-          aria-describedby={publishControl.note === null ? undefined : "publish-host-check-note"}
-        >
-          {publishControl.label}
-        </Button>
-      )
+      <>
+        {publishIsBlocked ? (
+          <BarNote>{reviewBarNote}</BarNote>
+        ) : (
+          <Button
+            type="button"
+            onClick={onPublishAndOpenManagement}
+            loading={isPublishing}
+            disabled={isSubmitting || !publishControl.pressable}
+            aria-describedby={publishControl.note === null ? undefined : "publish-host-check-note"}
+          >
+            {publishControl.label}
+          </Button>
+        )}
+        {withdrawHostCheckButton}
+      </>
     ) : (
       <Button
         type="button"
         onClick={onNextStep}
         loading={pendingStepAction === "next"}
-        disabled={isSubmitting}
+        disabled={isSubmitting || isHostCheckPending}
       >
         Lanjut
       </Button>
@@ -1676,6 +1716,7 @@ export const InstitutionCompetitionEditShell = ({
           type="button"
           onClick={() => onSaveSection()}
           loading={isSubmitting}
+          disabled={isHostCheckPending}
           leadingIcon={<Icon name="save" />}
         >
           Simpan
@@ -1693,6 +1734,7 @@ export const InstitutionCompetitionEditShell = ({
         >
           {publishControl.label}
         </Button>
+        {withdrawHostCheckButton}
       </div>
     </FormActionBar>
   );
@@ -1713,6 +1755,11 @@ export const InstitutionCompetitionEditShell = ({
       {isFrozen ? (
         <Feedback tone="warning" id="competition-frozen-note">
           {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
+        </Feedback>
+      ) : null}
+      {isHostCheckPending ? (
+        <Feedback tone="info" id="competition-host-check-lock-note">
+          {HOST_CHECK_PENDING_LOCK_NOTE}
         </Feedback>
       ) : null}
       {isDraftStep ? (
@@ -1776,7 +1823,7 @@ export const InstitutionCompetitionEditShell = ({
           <fieldset
             className="competition-edit-form-fields"
             role="none"
-            disabled={isSubmitting || isFrozen}
+            disabled={isSubmitting || isFrozen || isHostCheckPending}
           >
             {showsStep(1) ? (
               <section className="content-section">
@@ -2133,7 +2180,7 @@ export const InstitutionCompetitionEditShell = ({
           <fieldset
             className="competition-editor-parts"
             role="none"
-            disabled={!isEditable || isSubmitting || isFrozen}
+            disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
           >
             {editorPartsNode}
           </fieldset>

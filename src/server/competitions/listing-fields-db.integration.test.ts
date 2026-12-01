@@ -337,14 +337,22 @@ const withWriteBeforeEligibilityUpdate = (tx: Tx, writeBeforeUpdate: () => Promi
       },
     });
 
-  return new Proxy(tx, {
-    get(target, property) {
-      const value: unknown = Reflect.get(target, property, target);
-      if (typeof value !== "function") return value;
-      if (property !== "update") return value.bind(target);
-      return (...args: unknown[]) => delayExecution(Reflect.apply(value, target, args));
-    },
-  });
+  // The save writes inside a transaction, so the transaction it opens delays its UPDATE the same way.
+  const wrap = (target: Tx): Tx =>
+    new Proxy(target, {
+      get(owner, property) {
+        const value: unknown = Reflect.get(owner, property, owner);
+        if (typeof value !== "function") return value;
+        if (property === "transaction") {
+          return (callback: (inner: Tx) => Promise<unknown>, ...rest: unknown[]) =>
+            Reflect.apply(value, owner, [(inner: Tx) => callback(wrap(inner)), ...rest]);
+        }
+        if (property !== "update") return value.bind(owner);
+        return (...args: unknown[]) => delayExecution(Reflect.apply(value, owner, args));
+      },
+    });
+
+  return wrap(tx);
 };
 
 const publishVia = async (tx: Tx, seed: Seed): Promise<RouteAnswer> => {

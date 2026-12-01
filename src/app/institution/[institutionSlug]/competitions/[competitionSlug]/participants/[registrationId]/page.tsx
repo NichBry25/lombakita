@@ -49,11 +49,13 @@ export default async function RegistrationReviewPage({ params }: Props) {
   }
 
   let competitionId: string;
+  let competitionStatus: string;
   let registrationEndAt: Date | null;
   let eventStartAt: Date | null;
   try {
     ({
       id: competitionId,
+      status: competitionStatus,
       registrationEndAt = null,
       eventStartAt = null,
     } = await getCompetitionIdentityByInstitutionAndSlug(institutionSlug, competitionSlug, db));
@@ -126,8 +128,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
         registrationId={registrationId}
         isTeam={review.registrationType === "team"}
         askingPausedUntilStart={isDocumentAskingPausedUntilStart(
-          registrationEndAt,
-          eventStartAt,
+          { status: competitionStatus, registrationEndAt, eventStartAt },
           new Date(),
         )}
         requests={documentRequests.map((request) => ({

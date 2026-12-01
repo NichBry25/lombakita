@@ -16,6 +16,7 @@ import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
 import type { CompetitionPublishBlockerCode } from "@/server/competitions/competition-publish-readiness";
 import {
   HOST_CHECK_SENT_TOAST_TEXT,
+  HOST_CHECK_WITHDRAWN_TOAST_TEXT,
   PUBLISH_REFUSAL_FALLBACK_TEXT,
   describePublishControl,
   getPublishBlockerReason,
@@ -213,7 +214,13 @@ describe("publish refusal toasts", () => {
 
 describe("the publish control for a host check", () => {
   it("keeps Terbitkan when no host check is needed or the answer is unknown", () => {
-    const publishNow = { label: "Terbitkan", pressable: true, note: null, tone: "info" };
+    const publishNow = {
+      label: "Terbitkan",
+      pressable: true,
+      note: null,
+      tone: "info",
+      withdrawable: false,
+    };
 
     expect(describePublishControl(undefined)).toEqual(publishNow);
     expect(describePublishControl({ state: "not_needed" })).toEqual(publishNow);
@@ -225,6 +232,7 @@ describe("the publish control for a host check", () => {
       pressable: true,
       note: `Kompetisi pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`,
       tone: "info",
+      withdrawable: false,
     });
   });
 
@@ -234,15 +242,17 @@ describe("the publish control for a host check", () => {
       pressable: true,
       note: "Kompetisi Anda diperiksa staf dulu sebelum tayang. Perkiraan 1x24 jam pada hari kerja.",
       tone: "info",
+      withdrawable: false,
     });
   });
 
-  it("shuts the control while this draft waits", () => {
+  it("shuts the control while this draft waits, and offers the withdraw", () => {
     expect(describePublishControl({ state: "pending" })).toEqual({
       label: "Sedang diperiksa",
       pressable: false,
       note: `Staf Lombakita sedang memeriksa kompetisi ini. ${WAIT_SENTENCE}`,
       tone: "info",
+      withdrawable: true,
     });
   });
 
@@ -254,12 +264,14 @@ describe("the publish control for a host check", () => {
       pressable: false,
       note: TITLED_OTHER_DRAFT_SENTENCE,
       tone: "info",
+      withdrawable: false,
     });
     expect(describePublishControl({ state: "pending_other_draft" })).toEqual({
       label: "Kirim untuk diperiksa",
       pressable: false,
       note: UNTITLED_OTHER_DRAFT_SENTENCE,
       tone: "info",
+      withdrawable: false,
     });
   });
 
@@ -269,6 +281,7 @@ describe("the publish control for a host check", () => {
       pressable: true,
       note: `Belum dapat tayang. Pedoman: ${KONTAK_TEXT} Catatan staf: Nomor kontak tidak aktif. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
       tone: "warning",
+      withdrawable: false,
     };
 
     expect(
@@ -303,5 +316,9 @@ describe("the publish control for a host check", () => {
     expect(HOST_CHECK_SENT_TOAST_TEXT).toBe(
       "Kompetisi dikirim untuk diperiksa. Perkiraan 1x24 jam pada hari kerja.",
     );
+  });
+
+  it("says a withdrawn host check frees the draft for editing", () => {
+    expect(HOST_CHECK_WITHDRAWN_TOAST_TEXT).toBe("Permintaan ditarik. Draf bisa diubah lagi.");
   });
 });

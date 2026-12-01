@@ -11,6 +11,7 @@ import {
   assertPublicFieldsUnchangedByRemovedHost,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   parseCompetitionRoundsInput,
   type CompetitionRoundInput,
@@ -93,6 +94,7 @@ export const setCompetitionRoundsForEditor = async (
   await assertRoundsUnchangedByRemovedHost(actorUserId, competition, rounds, db);
 
   await db.transaction(async (tx) => {
+    await assertNoPendingHostCheck(tx, competition.id);
     await tx.delete(competitionRounds).where(eq(competitionRounds.competitionId, competition.id));
     if (rounds.length > 0) {
       await tx.insert(competitionRounds).values(

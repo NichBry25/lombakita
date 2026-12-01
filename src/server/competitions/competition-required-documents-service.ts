@@ -17,6 +17,8 @@ import {
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import { CompetitionError } from "@/server/competitions/competition-core";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   CompetitionRequiredDocumentsError,
   parseCompetitionRequiredDocumentsInput,
@@ -103,13 +105,7 @@ const toEditorView = async (
     documents: stored.map((document) => ({ ...document, isLocked: lockedIds.has(document.id) })),
     takesTeams: competitionTakesTeams(competition),
     listClosed: eventHasStarted(competition, now),
-    addingPausedUntilStart:
-      competition.status === "published" &&
-      isDocumentAskingPausedUntilStart(
-        competition.registrationEndAt,
-        competition.eventStartAt,
-        now,
-      ),
+    addingPausedUntilStart: isDocumentAskingPausedUntilStart(competition, now),
   };
 };
 
@@ -219,10 +215,8 @@ const assertNoDocumentAddedWhileAskingPaused = async (
     .where(eq(competitions.id, competitionId))
     .limit(1);
 
-  if (!current || current.status !== "published") return;
-  if (!isDocumentAskingPausedUntilStart(current.registrationEndAt, current.eventStartAt, now)) {
-    return;
-  }
+  if (!current) throw new CompetitionError("competition_not_found", 404, "Competition not found");
+  if (!isDocumentAskingPausedUntilStart(current, now)) return;
   throw new CompetitionRequiredDocumentsError(
     "competition_document_add_closed_until_start",
     "Dokumen baru tidak dapat ditambahkan sejak pendaftaran ditutup sampai acara dimulai.",
@@ -308,6 +302,7 @@ export const setCompetitionRequiredDocumentsForEditor = async (
 
   const asked = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
+    await assertNoPendingHostCheck(tx, competition.id);
 
     const stored = await selectStoredDocuments(competition.id, tx);
     assertEveryIdBelongsToCompetition(stored, documents);

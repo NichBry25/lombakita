@@ -387,6 +387,18 @@ describe.skipIf(skipWithoutDatabase)("host trust (real database)", () => {
       });
     });
 
+    it("does not trust a host whose sign-in email is on a country variant of a free provider", async () => {
+      await inRollback(async (tx) => {
+        const userId = await signUpHost(tx, "rina.free@yahoo.fr");
+
+        expect(await resolveAutomaticTrustSource(tx, userId)).toBeNull();
+        expect(await trustHostInTransaction(tx, userId)).toBeNull();
+
+        expect(await tierOf(tx, userId)).toBe("minimal");
+        expect(await organizationEmailRowsOf(tx, userId)).toEqual([]);
+      });
+    });
+
     it("does not trust a host whose sign-in email is under .local, as every seed account's is", async () => {
       await inRollback(async (tx) => {
         const userId = await signUpLegacyHost(tx, "budi.host@seed.lombakita.local");

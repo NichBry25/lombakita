@@ -15,6 +15,7 @@ import {
   assertCompetitionNotFrozenForOrganizer,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   isValidEmailAddress,
   isValidMobileNumber,
@@ -187,13 +188,16 @@ export const setCompetitionOrganizerContactForEditor = async (
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   assertCompetitionNotFrozenForOrganizer(competition);
   const contact = parseOrganizerContactInput(payload);
-  await db
-    .update(competitions)
-    .set({
-      organizerContactKind: contact.kind,
-      organizerContactValue: contact.value,
-      updatedAt: sql`now()`,
-    })
-    .where(eq(competitions.id, competition.id));
+  await db.transaction(async (tx) => {
+    await assertNoPendingHostCheck(tx, competition.id);
+    await tx
+      .update(competitions)
+      .set({
+        organizerContactKind: contact.kind,
+        organizerContactValue: contact.value,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(competitions.id, competition.id));
+  });
   return contact;
 };

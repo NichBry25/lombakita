@@ -12,6 +12,7 @@ import {
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { isCompetitionAudience, normalizeAudience } from "@/lib/competitions/audiences";
 import {
   COMPETITION_AUDIENCE_CANNOT_BE_EMPTIED_REASON,
@@ -187,20 +188,26 @@ export const setCompetitionEligibilityForEditor = async (
     db,
   );
 
-  const [saved] = await db
-    .update(competitions)
-    .set({
-      eligibilityNote,
-      ...(audience !== undefined && { audience }),
-      updatedAt: sql`now()`,
-    })
-    .where(
-      and(
-        eq(competitions.id, competition.id),
-        isEmptyingAudience ? audienceMayBeEmptied : undefined,
-      ),
-    )
-    .returning({ eligibilityNote: competitions.eligibilityNote, audience: competitions.audience });
+  const [saved] = await db.transaction(async (tx) => {
+    await assertNoPendingHostCheck(tx, competition.id);
+    return tx
+      .update(competitions)
+      .set({
+        eligibilityNote,
+        ...(audience !== undefined && { audience }),
+        updatedAt: sql`now()`,
+      })
+      .where(
+        and(
+          eq(competitions.id, competition.id),
+          isEmptyingAudience ? audienceMayBeEmptied : undefined,
+        ),
+      )
+      .returning({
+        eligibilityNote: competitions.eligibilityNote,
+        audience: competitions.audience,
+      });
+  });
 
   if (!saved) {
     throw await buildRefusalForUnsavedEligibility(competition.id, isEmptyingAudience, db);

@@ -50,8 +50,10 @@ export type ReviewEligibility =
 
 // Rating needs a confirmed registration row of the caller's own (an individual, a captain, or a team
 // member, each holds their own row). It opens at the earlier of the published_at of that row's
-// published result and the competition's result_announcement_at, and a cancelled competition takes
-// no rating. One query reads the competition, the row and its published result together.
+// published result and the competition's result_announcement_at. A cancelled competition takes no
+// rating from anyone, asked before the registration because the cancellation cancels every
+// registration and a former participant would otherwise read as a non-participant. One query reads
+// the competition, the row and its published result together.
 export const resolveReviewEligibility = async (
   userId: string,
   competitionId: string,
@@ -84,8 +86,9 @@ export const resolveReviewEligibility = async (
     .where(eq(competitions.id, competitionId))
     .limit(1);
 
-  if (!row || row.registrationId === null) return "not_participant";
+  if (!row) return "not_participant";
   if (row.cancelledAt !== null) return "competition_cancelled";
+  if (row.registrationId === null) return "not_participant";
 
   const openingMoments = [row.resultPublishedAt, row.resultAnnouncementAt].filter(
     (moment): moment is Date => moment !== null,

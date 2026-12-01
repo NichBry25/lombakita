@@ -311,10 +311,22 @@ const refusalOf = async (
   return null;
 };
 
+type RequestNotice = { requestId: string; userId: string; title: string };
+type ListNotice = { registrationId: string; userId: string; titles: string[] };
+
+const requestNotices = (): RequestNotice[] =>
+  spies.enqueueRegistrationDocumentRequested.mock.calls.map(
+    ([payload]) => payload as RequestNotice,
+  );
+
+const listNotices = (): ListNotice[] =>
+  spies.enqueueRegistrationDocumentsRequested.mock.calls.map(([payload]) => payload as ListNotice);
+
 type RegisteredTeam = {
   teamId: string;
   captainId: string;
   memberIds: string[];
+  removedMemberIds: string[];
   rowByUserId: Map<string, string>;
 };
 
@@ -322,11 +334,16 @@ const seedRegisteredTeam = async (
   tx: Tx,
   world: World,
   memberCount: number,
+  removedMemberCount = 0,
 ): Promise<RegisteredTeam> => {
   const captainId = await seedUser(tx, "captain");
   const memberIds: string[] = [];
   for (let index = 1; index < memberCount; index += 1) {
     memberIds.push(await seedUser(tx, `member${index}`));
+  }
+  const removedMemberIds: string[] = [];
+  for (let index = 0; index < removedMemberCount; index += 1) {
+    removedMemberIds.push(await seedUser(tx, `removed${index}`));
   }
   const [team] = await tx
     .insert(teams)
@@ -345,6 +362,12 @@ const seedRegisteredTeam = async (
       role: "member" as const,
       status: "active" as const,
     })),
+    ...removedMemberIds.map((userId) => ({
+      teamId: team!.id,
+      userId,
+      role: "member" as const,
+      status: "removed" as const,
+    })),
   ]);
   const registered = await submitTeamRegistration(
     captainId,
@@ -356,6 +379,7 @@ const seedRegisteredTeam = async (
     teamId: team!.id,
     captainId,
     memberIds,
+    removedMemberIds,
     rowByUserId: new Map(registered.registrations.map((row) => [row.studentId, row.id])),
   };
 };
@@ -494,6 +518,97 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
         .where(eq(competitionRegistrations.studentId, fourthId));
       const fourthRequests = await requestsOf(tx, [fourthRow!.id]);
       expect(fourthRequests.map((request) => request.title)).toEqual([KARTU]);
+    });
+  });
+
+  it("a once_per_team document the host asks is announced to every active member once", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await seedRegisteredTeam(tx, world, 3, 1);
+      const activeUserIds = [team.captainId, ...team.memberIds].sort();
+      const teamRows = [...team.rowByUserId.values()];
+      const due = new Date(world.eventStartAt.getTime() - DAY_MS);
+
+      const teamOutcome = await createDocumentRequestsForRegistrations(
+        world.institutionId,
+        world.competitionId,
+        world.hostId,
+        teamRows,
+        { ...adHocInput(SURAT, due), teamScope: "once_per_team" },
+        asDb(tx),
+      );
+
+      expect(teamOutcome.created).toHaveLength(1);
+      const teamNotices = requestNotices();
+      expect(teamNotices.map((notice) => notice.requestId)).toEqual(
+        activeUserIds.map(() => teamOutcome.created[0]!.requestId),
+      );
+      expect(teamNotices.map((notice) => notice.userId).sort()).toEqual(activeUserIds);
+      expect(teamNotices.map((notice) => notice.userId)).not.toContain(team.removedMemberIds[0]);
+
+      spies.enqueueRegistrationDocumentRequested.mockClear();
+      const askedMember = team.memberIds[0]!;
+      const ownOutcome = await createDocumentRequestsForRegistrations(
+        world.institutionId,
+        world.competitionId,
+        world.hostId,
+        [rowOf(team, askedMember)],
+        adHocInput(KARTU, due),
+        asDb(tx),
+      );
+
+      expect(requestNotices()).toEqual([
+        expect.objectContaining({
+          requestId: ownOutcome.created[0]!.requestId,
+          userId: askedMember,
+        }),
+      ]);
+    });
+  });
+
+  it("the required documents of a team registering are announced to every active member once", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [eachMember(KARTU), oncePerTeam(SURAT)]);
+
+      const team = await seedRegisteredTeam(tx, world, 3, 1);
+
+      const notices = listNotices();
+      const activeUserIds = [team.captainId, ...team.memberIds].sort();
+      expect(notices.map((notice) => notice.userId).sort()).toEqual(activeUserIds);
+      for (const notice of notices) {
+        expect([...notice.titles].sort()).toEqual([KARTU, SURAT].sort());
+      }
+    });
+  });
+
+  it("a document the host adds to the list is announced to every active member once", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [eachMember(KARTU)]);
+      const team = await seedRegisteredTeam(tx, world, 3, 1);
+      const activeUserIds = [team.captainId, ...team.memberIds].sort();
+      const stored = await storedList(tx, world.competitionId);
+      const keptDocuments = stored.map(({ id, title, note, scope }) => ({
+        id,
+        title,
+        note,
+        scope,
+      }));
+      spies.enqueueRegistrationDocumentRequested.mockClear();
+
+      await putList(tx, world, [...keptDocuments, oncePerTeam(SURAT), eachMember("Pas foto")]);
+
+      const notices = requestNotices();
+      const teamRequest = await requestFor(tx, rowOf(team, team.captainId), SURAT);
+      const teamNotices = notices.filter((notice) => notice.requestId === teamRequest.id);
+      expect(teamNotices.map((notice) => notice.userId).sort()).toEqual(activeUserIds);
+      const photoNotices = notices.filter((notice) => notice.title === "Pas foto");
+      expect(photoNotices.map((notice) => notice.userId).sort()).toEqual(activeUserIds);
+      expect(new Set(photoNotices.map((notice) => notice.requestId)).size).toBe(
+        activeUserIds.length,
+      );
+      expect(notices).toHaveLength(teamNotices.length + photoNotices.length);
     });
   });
 
@@ -2096,6 +2211,33 @@ describe.skipIf(skipWithoutDatabase)(
         expect(atStart.addingPausedUntilStart).toBe(false);
         expect(atStart.listClosed).toBe(true);
         expect(asDraft.addingPausedUntilStart).toBe(false);
+      });
+    });
+
+    // Hand-built: the status is set to archived by a direct update.
+    it("an archived competition is not paused by the window, in the editor view and the save", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const close = await registrationCloseOf(tx, world.competitionId);
+        const inTheWindow = new Date(close.getTime() + MINUTE_MS);
+        await tx
+          .update(competitions)
+          .set({ status: "archived" })
+          .where(eq(competitions.id, world.competitionId));
+
+        const view = await getCompetitionRequiredDocumentsForEditor(
+          world.hostId,
+          world.competitionId,
+          asDb(tx),
+          inTheWindow,
+        );
+        await putList(tx, world, [eachMember(SURAT_IZIN)], inTheWindow);
+
+        const rows = await storedList(tx, world.competitionId);
+        expect({
+          paused: view.addingPausedUntilStart,
+          stored: rows.map((row) => row.title),
+        }).toEqual({ paused: false, stored: [SURAT_IZIN] });
       });
     });
 

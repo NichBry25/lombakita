@@ -104,7 +104,7 @@ export default function GuidePage() {
           <h3>Untuk penyelenggara</h3>
           <ol className="document-list prose-list">
             <li>Gunakan akun yang sama untuk membuka ruang kerja penyelenggara.</li>
-            <li>Konfirmasi Email organisasi jika Anda memilikinya. Langkah ini boleh dilewati.</li>
+            <li>Konfirmasi email organisasi jika Anda memilikinya. Langkah ini boleh dilewati.</li>
             <li>Buat ruang kerja.</li>
             <li>
               Buat draf kompetisi dalam lima langkah, lalu tekan <strong>Terbitkan</strong>.
@@ -133,7 +133,7 @@ export default function GuidePage() {
               Anda dapat mendaftar sebagai individu atau sebagai tim, sesuai ketentuan
               penyelenggara. Untuk tim, kapten membuat tim, mengundang anggota, lalu mendaftarkan
               tim tersebut. Kapten dapat menyerahkan peran kapten kepada anggota tim sampai
-              pendaftaran ditutup. Anggota itu menjadi kapten setelah menerima tawaran di Kotak
+              pendaftaran ditutup. Anggota itu menjadi kapten setelah menerima tawaran di kotak
               masuk.
             </li>
             <li>
@@ -170,7 +170,7 @@ export default function GuidePage() {
             <li>
               Unggah karya Anda di halaman pendaftaran. Anda dapat menggantinya sampai batas
               pengumpulan berakhir. Karya yang ada saat itu adalah karya yang dinilai, dan setiap
-              unggahan dikonfirmasi lewat Kotak masuk dan email.
+              unggahan dikonfirmasi lewat kotak masuk dan email.
             </li>
             <li>
               Jika penyelenggara menetapkan jumlah peserta minimum, kompetisi hanya dipastikan
@@ -184,7 +184,7 @@ export default function GuidePage() {
             </li>
             <li>
               Hasil lomba yang sudah diumumkan tampil di Dasbor kandidat. Kabar tentang pendaftaran
-              Anda dikirim ke Kotak masuk dan email Anda.
+              Anda dikirim ke kotak masuk dan email Anda.
             </li>
             <li>Ulasan dapat diberikan oleh peserta terkonfirmasi setelah hasil diumumkan.</li>
           </ul>
@@ -233,7 +233,7 @@ export default function GuidePage() {
             langsung terpercaya jika memenuhi salah satu ketentuan berikut:
           </p>
           <ol className="document-list prose-list">
-            <li>Anda mengonfirmasi Email organisasi pada domain organisasi.</li>
+            <li>Anda mengonfirmasi email organisasi pada domain organisasi.</li>
             <li>Email akun Anda sudah terkonfirmasi dan berada pada domain organisasi.</li>
             <li>
               Ruang kerja Anda mendapat <a href="#centang">centang</a> lewat media sosial atau
@@ -242,11 +242,11 @@ export default function GuidePage() {
           </ol>
           <ul className="document-list bullet-list">
             <li>
-              Jika Email organisasi atau email akun Anda memakai layanan gratis seperti Gmail,
+              Jika email organisasi atau email akun Anda memakai layanan gratis seperti Gmail,
               Yahoo, atau Outlook, atau email sekali pakai, kompetisi pertama Anda diperiksa secara
               manual oleh staf Lombakita.
             </li>
-            <li>Satu Email organisasi hanya dapat dipakai untuk satu akun.</li>
+            <li>Satu email organisasi hanya dapat dipakai untuk satu akun.</li>
             <li>
               Selama akun Anda belum terpercaya, kompetisi yang Anda terbitkan dikirim ke staf
               Lombakita untuk diperiksa terlebih dahulu.
@@ -293,7 +293,6 @@ export default function GuidePage() {
               yang sama.
             </li>
             <li>Satu akun dapat memiliki paling banyak 3 ruang kerja.</li>
-            <li>Nama ruang kerja terpisah dari nama pengguna Anda.</li>
             <li>Pemilik ruang kerja dapat mengundang pemilik, staf, dan anggota lain.</li>
             <li>
               Setiap ruang kerja yang tidak ditangguhkan memiliki halaman publik yang dapat muncul
@@ -318,7 +317,7 @@ export default function GuidePage() {
           </p>
           <ol className="document-list prose-list">
             <li>
-              Email organisasi: centang langsung diberikan jika domain Email organisasi pemilik sama
+              Email organisasi: centang langsung diberikan jika domain email organisasi pemilik sama
               dengan domain situs web resmi ruang kerja.
             </li>
             <li>
@@ -337,7 +336,7 @@ export default function GuidePage() {
               perubahan disimpan.
             </li>
             <li>
-              Untuk centang melalui Email organisasi, staf dapat memeriksa nama ruang kerja sebelum
+              Untuk centang melalui email organisasi, staf dapat memeriksa nama ruang kerja sebelum
               kompetisi berbayar pertamanya tayang, saat ada laporan, atau saat ada keluhan dari
               organisasi yang namanya dipakai.
             </li>
@@ -371,7 +370,6 @@ export default function GuidePage() {
               Pilih alasan Penipuan, Informasi palsu, Konten tidak pantas, atau Lainnya. Alasan
               Lainnya wajib disertai catatan.
             </li>
-            <li>Penyelenggara tidak dapat melaporkan kompetisinya sendiri.</li>
             <li>
               Laporan dibaca oleh staf Lombakita, dan penyelenggara tidak diberi tahu identitas
               pelapor.

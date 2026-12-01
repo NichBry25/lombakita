@@ -78,7 +78,8 @@ export const confirmParticipationIfMinimumMet = async (
   now: Date,
 ): Promise<void> => {
   const { minimumParticipantEntries, registrationEndAt } = competition;
-  if (minimumParticipantEntries === null || registrationEndAt === null) return;
+  if (minimumParticipantEntries === null || minimumParticipantEntries < 1) return;
+  if (registrationEndAt === null) return;
   if (now.getTime() < registrationEndAt.getTime()) return;
   if (competition.participationConfirmedAt !== null) return;
 

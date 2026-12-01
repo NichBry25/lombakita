@@ -48,6 +48,7 @@ import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competiti
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
 import { moveOpenDocumentDueDatesToNewEventStart } from "@/server/registration-documents/registration-document-service";
@@ -170,6 +171,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
 ): Promise<{
   id: string;
   title: string;
+  status: CompetitionRow["status"];
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
 }> => {
@@ -177,6 +179,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
     .select({
       id: competitions.id,
       title: competitions.title,
+      status: competitions.status,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
     })
@@ -390,6 +393,11 @@ export const getCompetitionForReader = async (
   const { competition } = await assertCompetitionRead(actorUserId, actorRole, competitionId, db);
   return competition;
 };
+
+// True when the patch writes a slug that differs from the stored one. The unique index on
+// (institution_id, slug) makes such an UPDATE a key update, which needs FOR UPDATE on the row.
+const patchChangesSlug = (patch: CompetitionPatchInput, stored: { slug: string }): boolean =>
+  patch.slug !== undefined && patch.slug !== stored.slug;
 
 // Maps the simple (non-normalized) patch columns onto an update record. Shared by the draft and
 // published edit paths. Team-size normalization is layered on top by the draft path only.
@@ -977,21 +985,20 @@ export const updateCompetitionDraft = async (
   }
 
   const movedClose = closeMovedByPatch(patch, competition);
+  const lockStrength = patchChangesSlug(patch, competition) ? "key_update" : "no_key_update";
   // The app clock, which every reader of an invite's expiry compares with.
   const now = new Date();
   try {
     // Open team invites expire at the close, so a moved close moves them in the same transaction,
     // under the lock an invite and an accept take. A write that matched no row moves no invite.
-    const [row] =
-      movedClose === null
-        ? await writeDraftCompetitionUpdates(db, competitionId, updates)
-        : await db.transaction(async (tx) => {
-            await acquireCompetitionParticipationLock(tx, competitionId);
-            const rows = await writeDraftCompetitionUpdates(tx, competitionId, updates);
-            if (rows.length === 0) return rows;
-            await moveOpenTeamInvitationsToClose(tx, competitionId, movedClose, now);
-            return rows;
-          });
+    const [row] = await db.transaction(async (tx) => {
+      if (movedClose !== null) await acquireCompetitionParticipationLock(tx, competitionId);
+      await assertNoPendingHostCheck(tx, competitionId, lockStrength);
+      const rows = await writeDraftCompetitionUpdates(tx, competitionId, updates);
+      if (rows.length === 0 || movedClose === null) return rows;
+      await moveOpenTeamInvitationsToClose(tx, competitionId, movedClose, now);
+      return rows;
+    });
     if (!row) {
       throw new CompetitionError(
         "competition_changed_during_edit",

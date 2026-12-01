@@ -8,8 +8,12 @@ import {
   isFreeOrThrowawayEmailDomain,
   isNeverOrganizationEmailDomain,
   organizationDomainOf,
+  registrableDomainOf,
 } from "./email-domain";
-import { PERSONAL_EMAIL_DOMAINS } from "@/server/institution-verification/verification-requirements";
+import {
+  PERSONAL_EMAIL_DOMAINS,
+  isPersonalEmailDomain,
+} from "@/server/institution-verification/verification-requirements";
 
 const EXPECTED_FREE_PROVIDERS = [
   "gmail.com",
@@ -106,6 +110,32 @@ describe("email domains", () => {
     expect(isFreeOrThrowawayEmailDomain("a.b.yahoo.co.id")).toBe(true);
   });
 
+  it.each([
+    "yahoo.fr",
+    "yahoo.com.sg",
+    "yahoo.com.au",
+    "hotmail.co.uk",
+    "hotmail.fr",
+    "live.co.uk",
+    "outlook.de",
+    "msn.com",
+    "mail.yahoo.fr",
+  ])("treats %s, a free mailbox of a brand variant, as free", (domain) => {
+    expect(isFreeOrThrowawayEmailDomain(domain)).toBe(true);
+  });
+
+  it.each(["yahoo.org", "yahoo-corp.com", "hotmail.example.com", "live.nl.example.org", "acme.fr"])(
+    "does not treat %s as free",
+    (domain) => {
+      expect(isFreeOrThrowawayEmailDomain(domain)).toBe(false);
+    },
+  );
+
+  it("reads outlook.edu.pl as throwaway from the vendored list and not as a free brand variant", () => {
+    expect(isPersonalEmailDomain("outlook.edu.pl")).toBe(false);
+    expect(isFreeOrThrowawayEmailDomain("outlook.edu.pl")).toBe(true);
+  });
+
   it("treats a vendored throwaway domain and its subdomains as throwaway", () => {
     const [firstThrowawayDomain] = disposableEmailDomains;
     if (!firstThrowawayDomain) throw new Error("The vendored list is empty");
@@ -151,7 +181,7 @@ describe("email domains", () => {
     expect(new Set(disposableEmailDomains).size).toBe(disposableEmailDomains.length);
   });
 
-  it("reads the organization's registered domain under a listed second-level suffix", () => {
+  it("reads the organization's registered domain under a second-level suffix", () => {
     expect(organizationDomainOf("a1.univ.ac.id")).toBe("univ.ac.id");
     expect(organizationDomainOf("univ.ac.id")).toBe("univ.ac.id");
   });
@@ -161,13 +191,71 @@ describe("email domains", () => {
     expect(organizationDomainOf("acme.example")).toBe("acme.example");
   });
 
-  it("puts every organization under an unlisted second-level suffix in one domain", () => {
-    expect(organizationDomainOf("fakultas.univ.edu.vn")).toBe("edu.vn");
-    expect(organizationDomainOf("kampus.edu.vn")).toBe("edu.vn");
+  it("keeps two organizations under one second-level suffix apart", () => {
+    expect(organizationDomainOf("fakultas.univ.edu.vn")).toBe("univ.edu.vn");
+    expect(organizationDomainOf("kampus.edu.vn")).toBe("kampus.edu.vn");
   });
 
-  it("returns a listed second-level suffix that stands alone as itself", () => {
+  it("keeps two organizations under a suffix that only the public suffix list knows apart", () => {
+    expect(organizationDomainOf("a.eu.org")).toBe("a.eu.org");
+    expect(organizationDomainOf("b.eu.org")).toBe("b.eu.org");
+    expect(organizationDomainOf("m.a.eu.org")).toBe("a.eu.org");
+    expect(organizationDomainOf("x.pe.kr")).toBe("x.pe.kr");
+    expect(organizationDomainOf("y.pe.kr")).toBe("y.pe.kr");
+  });
+
+  it("treats the private suffixes of the list as suffixes", () => {
+    expect(organizationDomainOf("alpha.github.io")).toBe("alpha.github.io");
+    expect(organizationDomainOf("beta.github.io")).toBe("beta.github.io");
+    expect(organizationDomainOf("www.alpha.github.io")).toBe("alpha.github.io");
+  });
+
+  it("returns a public suffix that stands alone as itself", () => {
     expect(organizationDomainOf("ac.id")).toBe("ac.id");
+    expect(organizationDomainOf("eu.org")).toBe("eu.org");
+    expect(organizationDomainOf("co.id")).toBe("co.id");
+  });
+
+  it.each([
+    "ac.id",
+    "co.id",
+    "or.id",
+    "go.id",
+    "sch.id",
+    "net.id",
+    "web.id",
+    "my.id",
+    "biz.id",
+    "mil.id",
+    "ponpes.id",
+    "desa.id",
+    "co.uk",
+    "ac.uk",
+    "org.uk",
+    "gov.uk",
+    "com.au",
+    "net.au",
+    "org.au",
+    "edu.au",
+    "co.jp",
+    "ac.jp",
+    "com.sg",
+    "edu.sg",
+    "com.my",
+    "edu.my",
+  ])(
+    "reads an organization under the former hand-listed suffix %s as the name in front of it",
+    (suffix) => {
+      expect(registrableDomainOf(suffix)).toBeNull();
+      expect(organizationDomainOf(`mail.acme.${suffix}`)).toBe(`acme.${suffix}`);
+      expect(organizationDomainOf(`other.${suffix}`)).toBe(`other.${suffix}`);
+    },
+  );
+
+  it("has no registrable domain for a host that is itself a public suffix", () => {
+    expect(registrableDomainOf("eu.org")).toBeNull();
+    expect(registrableDomainOf("co.id")).toBeNull();
+    expect(registrableDomainOf("m.a.eu.org")).toBe("a.eu.org");
   });
 
   it("reads the organization domain of an address under co.id", () => {

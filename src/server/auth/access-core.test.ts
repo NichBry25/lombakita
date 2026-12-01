@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import type { Session } from "next-auth";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,10 +14,22 @@ import {
   assertSessionMatchesExpectedUser,
   assertSessionRole,
   normalizeSessionRole,
-  staleSessionAccessError,
   toAccessDeniedResponse,
   type AuthenticatedSession,
 } from "@/server/auth/access-core";
+import { assertAccountNotDeactivated } from "@/server/registration-documents/registration-document-service";
+
+type TransactionArgument = Parameters<typeof assertAccountNotDeactivated>[0];
+
+// Answers the one account-status read the guard makes, the way the database would.
+const transactionReadingAccountStatus = (status: string): TransactionArgument =>
+  ({
+    select: () => ({
+      from: () => ({
+        where: () => ({ for: () => Promise.resolve([{ status }]) }),
+      }),
+    }),
+  }) as unknown as TransactionArgument;
 
 const buildSession = (overrides?: Partial<Session>): Session => {
   return {
@@ -261,8 +275,7 @@ describe("normalizeSessionRole — Rollback Step 1.3 fail-clean behaviour", () =
     expect(() => normalizeSessionRole("not_a_real_role")).toThrowError(AccessError);
   });
 
-  it("one stale-session refusal for a bad role and a deactivated account", () => {
-    const refusal = staleSessionAccessError();
+  it("one stale-session refusal for a bad role and a deactivated account", async () => {
     const refusalForBadRole = (() => {
       try {
         normalizeSessionRole("student");
@@ -271,16 +284,26 @@ describe("normalizeSessionRole — Rollback Step 1.3 fail-clean behaviour", () =
       }
       return null;
     })();
+    const refusalForDeactivatedAccount = await assertAccountNotDeactivated(
+      transactionReadingAccountStatus("deactivated"),
+      "user_gone",
+    ).catch((error: unknown) => error);
 
-    expect(refusal).toBeInstanceOf(AccessError);
-    expect(refusal.code).toBe("unauthenticated");
-    expect(refusal.status).toBe(401);
-    expect(refusal.message).toBe("Session role is invalid or stale");
     expect(refusalForBadRole).toBeInstanceOf(AccessError);
+    expect(refusalForDeactivatedAccount).toBeInstanceOf(AccessError);
     const badRoleRefusal = refusalForBadRole as AccessError;
-    expect(badRoleRefusal.code).toBe(refusal.code);
-    expect(badRoleRefusal.status).toBe(refusal.status);
-    expect(badRoleRefusal.message).toBe(refusal.message);
+    const deactivatedRefusal = refusalForDeactivatedAccount as AccessError;
+    expect(deactivatedRefusal.code).toBe("unauthenticated");
+    expect(deactivatedRefusal.status).toBe(401);
+    expect(deactivatedRefusal.code).toBe(badRoleRefusal.code);
+    expect(deactivatedRefusal.status).toBe(badRoleRefusal.status);
+    expect(deactivatedRefusal.message).toBe(badRoleRefusal.message);
+  });
+
+  it("lets an account that is not deactivated through", async () => {
+    await expect(
+      assertAccountNotDeactivated(transactionReadingAccountStatus("active"), "user_live"),
+    ).resolves.toBeUndefined();
   });
 
   it("rejects null / undefined / empty strings", () => {

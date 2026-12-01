@@ -23,6 +23,9 @@ import {
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import type { Database } from "@/server/db/client";
+import type { AuthenticatedSession } from "@/server/auth/access-core";
+import { PUT as putMyReview } from "@/app/api/v1/competitions/[competitionId]/reviews/me/route";
+import { cancelActiveRegistrationsOfCancelledCompetition } from "@/server/competitions/competition-participation-service";
 import {
   cancelRegistration,
   createIndividualRegistration,
@@ -51,7 +54,31 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   ...enqueueSpies,
 }));
 
+// The rating route reads the pooled connection and the session cookie, and this process has
+// neither. Both are staged per request and reset before each test.
+const routeState = vi.hoisted(() => ({
+  transaction: null as Database | null,
+  actorUserId: null as string | null,
+}));
+
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return { ...actual, getDb: () => routeState.transaction ?? actual.getDb() };
+});
+
+vi.mock("@/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  requireSessionRole: async () => {
+    if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
+    return {
+      user: { id: routeState.actorUserId, role: "candidate" },
+    } as unknown as AuthenticatedSession;
+  },
+}));
+
 beforeEach(() => {
+  routeState.transaction = null;
+  routeState.actorUserId = null;
   for (const spy of Object.values(enqueueSpies)) {
     spy.mockReset();
     spy.mockResolvedValue({});
@@ -223,11 +250,34 @@ const publishResultOf = async (tx: Tx, world: World, registrationId: string): Pr
   return published.publishedAt;
 };
 
+// A cancelled competition keeps no live registration, so the registrations are cancelled by the
+// same function the cancellation services call.
 const cancelCompetitionForFraud = async (tx: Tx, world: World): Promise<void> => {
+  const cancelledAt = new Date();
   await tx
     .update(competitions)
-    .set({ cancelledAt: new Date(), cancellationReason: "fraud" })
+    .set({ cancelledAt, cancellationReason: "fraud" })
     .where(eq(competitions.id, world.competitionId));
+  await cancelActiveRegistrationsOfCancelledCompetition(tx, world.competitionId, cancelledAt);
+};
+
+const putRatingThroughRoute = async (
+  tx: Tx,
+  userId: string,
+  competitionId: string,
+): Promise<{ status: number; code: string | null }> => {
+  routeState.transaction = tx as unknown as Database;
+  routeState.actorUserId = userId;
+  const response = await putMyReview(
+    new Request(`http://localhost/api/v1/competitions/${competitionId}/reviews/me`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", "x-expected-user-id": userId },
+      body: JSON.stringify(RATING),
+    }),
+    { params: Promise.resolve({ competitionId }) },
+  );
+  const payload = (await response.json()) as { error?: { code?: string } };
+  return { status: response.status, code: payload.error?.code ?? null };
 };
 
 const countReviews = async (tx: Tx, world: World): Promise<number> => {
@@ -345,6 +395,50 @@ describe.skipIf(skipWithoutDatabase)("who may rate a competition (real database)
       }).toEqual({
         eligibility: "competition_cancelled",
         refusal: "review_competition_cancelled",
+        reviewRows: 0,
+      });
+    });
+  });
+
+  it("a former participant and a person who never registered both hear the competition was cancelled", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      const { candidate: former } = await registerIndividual(tx, world, "former");
+      const stranger = await seedCandidate(tx, "stranger");
+      await cancelCompetitionForFraud(tx, world);
+      const now = new Date();
+
+      const registrationStatuses = (
+        await tx
+          .select({ status: competitionRegistrations.status })
+          .from(competitionRegistrations)
+          .where(eq(competitionRegistrations.competitionId, world.competitionId))
+      ).map((row) => row.status);
+      const seen = {
+        registrationStatuses,
+        formerEligibility: await resolveReviewEligibility(
+          former.id,
+          world.competitionId,
+          now,
+          tx as never,
+        ),
+        strangerEligibility: await resolveReviewEligibility(
+          stranger.id,
+          world.competitionId,
+          now,
+          tx as never,
+        ),
+        formerRoute: await putRatingThroughRoute(tx, former.id, world.competitionId),
+        strangerRoute: await putRatingThroughRoute(tx, stranger.id, world.competitionId),
+        reviewRows: await countReviews(tx, world),
+      };
+
+      expect(seen).toEqual({
+        registrationStatuses: ["cancelled"],
+        formerEligibility: "competition_cancelled",
+        strangerEligibility: "competition_cancelled",
+        formerRoute: { status: 403, code: "review_competition_cancelled" },
+        strangerRoute: { status: 403, code: "review_competition_cancelled" },
         reviewRows: 0,
       });
     });

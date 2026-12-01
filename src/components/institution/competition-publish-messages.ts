@@ -98,6 +98,9 @@ const SEND_FOR_CHECK_LABEL = "Kirim untuk diperiksa";
 /** The toast after a press that opened a host check instead of publishing. */
 export const HOST_CHECK_SENT_TOAST_TEXT = `Kompetisi dikirim untuk diperiksa. ${HOST_CHECK_WAIT}`;
 
+/** The toast after the host withdrew a pending host check. */
+export const HOST_CHECK_WITHDRAWN_TOAST_TEXT = "Permintaan ditarik. Draf bisa diubah lagi.";
+
 // The title of the other draft comes only from the server, which gives it only while the caller
 // still runs that draft's institution.
 const pendingOtherDraftSentence = (competitionTitle: string | undefined): string =>
@@ -116,6 +119,8 @@ export type PublishControl = {
   pressable: boolean;
   note: string | null;
   tone: "info" | "warning";
+  // True while the caller's own check on this draft waits for staff, so the request can be withdrawn.
+  withdrawable: boolean;
 };
 
 const PUBLISH_NOW_CONTROL: PublishControl = {
@@ -123,6 +128,7 @@ const PUBLISH_NOW_CONTROL: PublishControl = {
   pressable: true,
   note: null,
   tone: "info",
+  withdrawable: false,
 };
 
 /** What the publish button says, whether it can be pressed, and the sentence beside it. */
@@ -140,6 +146,7 @@ export const describePublishControl = (hostCheck: HostCheckReadout | undefined):
           ? `Kompetisi Anda diperiksa staf dulu sebelum tayang. ${HOST_CHECK_WAIT}`
           : `Kompetisi pertama Anda diperiksa staf sebelum tayang. ${HOST_CHECK_WAIT}`,
         tone: "info",
+        withdrawable: false,
       };
     case "pending":
       return {
@@ -147,6 +154,7 @@ export const describePublishControl = (hostCheck: HostCheckReadout | undefined):
         pressable: false,
         note: `Staf Lombakita sedang memeriksa kompetisi ini. ${HOST_CHECK_WAIT}`,
         tone: "info",
+        withdrawable: true,
       };
     case "pending_other_draft":
       return {
@@ -154,6 +162,7 @@ export const describePublishControl = (hostCheck: HostCheckReadout | undefined):
         pressable: false,
         note: pendingOtherDraftSentence(hostCheck.competitionTitle),
         tone: "info",
+        withdrawable: false,
       };
     case "turned_down":
       return {
@@ -161,6 +170,7 @@ export const describePublishControl = (hostCheck: HostCheckReadout | undefined):
         pressable: true,
         note: turnedDownSentence(hostCheck.guidelineItem ?? "", hostCheck.note ?? ""),
         tone: "warning",
+        withdrawable: false,
       };
   }
 };
