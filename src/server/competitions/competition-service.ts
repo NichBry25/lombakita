@@ -48,6 +48,7 @@ import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competiti
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
 import { moveOpenDocumentDueDatesToNewEventStart } from "@/server/registration-documents/registration-document-service";
@@ -984,16 +985,14 @@ export const updateCompetitionDraft = async (
   try {
     // Open team invites expire at the close, so a moved close moves them in the same transaction,
     // under the lock an invite and an accept take. A write that matched no row moves no invite.
-    const [row] =
-      movedClose === null
-        ? await writeDraftCompetitionUpdates(db, competitionId, updates)
-        : await db.transaction(async (tx) => {
-            await acquireCompetitionParticipationLock(tx, competitionId);
-            const rows = await writeDraftCompetitionUpdates(tx, competitionId, updates);
-            if (rows.length === 0) return rows;
-            await moveOpenTeamInvitationsToClose(tx, competitionId, movedClose, now);
-            return rows;
-          });
+    const [row] = await db.transaction(async (tx) => {
+      if (movedClose !== null) await acquireCompetitionParticipationLock(tx, competitionId);
+      await assertNoPendingHostCheck(tx, competitionId);
+      const rows = await writeDraftCompetitionUpdates(tx, competitionId, updates);
+      if (rows.length === 0 || movedClose === null) return rows;
+      await moveOpenTeamInvitationsToClose(tx, competitionId, movedClose, now);
+      return rows;
+    });
     if (!row) {
       throw new CompetitionError(
         "competition_changed_during_edit",

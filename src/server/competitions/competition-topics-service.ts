@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { getDb, type Database } from "@/server/db/client";
 import { competitionTopics, type CompetitionTopic } from "@/server/db/schema";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   assertCompetitionAccess,
   assertCompetitionNotFrozenForOrganizer,
@@ -113,6 +114,7 @@ export const setCompetitionTopicsForEditor = async (
   await assertTopicsUnchangedByRemovedHost(actorUserId, competition, topics, db);
 
   await db.transaction(async (tx) => {
+    await assertNoPendingHostCheck(tx, competition.id);
     await tx.delete(competitionTopics).where(eq(competitionTopics.competitionId, competition.id));
     await insertCompetitionTopics(tx, competition.id, topics);
   });

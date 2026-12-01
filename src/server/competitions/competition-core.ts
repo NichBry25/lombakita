@@ -73,6 +73,10 @@ type CompetitionErrorCode =
   | "host_check_pending_other_draft"
   // A host check copies a name and a phone number, and the account has neither.
   | "host_check_contact_missing"
+  // Staff are reviewing this draft, so it is read only until the host withdraws the request.
+  | "competition_host_check_pending"
+  // The host check is not pending any more, so there is nothing to withdraw.
+  | "host_check_not_pending"
   | "institution_suspended"
   | "competition_slug_taken"
   | "competition_delete_not_allowed"

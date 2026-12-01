@@ -13,6 +13,7 @@ import {
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   parseCompetitionPrizesInput,
   type CompetitionPrizeInput,
@@ -112,6 +113,7 @@ export const setCompetitionPrizesForEditor = async (
 
   await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
+    await assertNoPendingHostCheck(tx, competition.id);
     await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
     await assertDraftAndHoldCompetitionRow(competition.id, tx);
     await assertNoActiveRegistrations(competition.id, tx);

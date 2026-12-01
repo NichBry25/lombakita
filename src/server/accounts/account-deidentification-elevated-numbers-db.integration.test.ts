@@ -234,15 +234,16 @@ const buildScenario = async (
 
   const hostNumber = newNationalNumber();
   const unrelatedNumber = newNationalNumber();
+  // The contacts come first: a draft whose host check is pending refuses an edit.
+  await setContactThroughEditor(tx, host, ownCompetition, "whatsapp", hostNumber);
+  await setContactThroughEditor(tx, otherHost, otherCompetition, "phone", hostNumber);
+  await setContactThroughEditor(tx, otherHost, unrelatedCompetition, "phone", unrelatedNumber);
+
   await fileSignup(tx, host, operatorId, status, typedAsSignup(hostNumber), ownCompetition);
 
   if (raiseToElevated) {
     await elevateRecruiterTier(operatorId, host.id, asDatabase(tx));
   }
-
-  await setContactThroughEditor(tx, host, ownCompetition, "whatsapp", hostNumber);
-  await setContactThroughEditor(tx, otherHost, otherCompetition, "phone", hostNumber);
-  await setContactThroughEditor(tx, otherHost, unrelatedCompetition, "phone", unrelatedNumber);
 
   return {
     operatorId,

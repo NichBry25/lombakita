@@ -43,6 +43,10 @@ vi.mock("@/server/async/enqueue", () => ({
   enqueueCompetitionCancelled,
 }));
 
+// The guard reads the host check rows, which these stand-in transactions do not hold. Its own tests
+// drive it against a real database.
+vi.mock("@/server/host-trust/host-check-drafts", () => ({ assertNoPendingHostCheck: vi.fn() }));
+
 vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",
@@ -391,7 +395,7 @@ describe("F5 — updateCompetitionDraft secondary floor (Step 6.5b)", () => {
       minTeamSize: 3,
       maxTeamSize: 4,
     });
-    const db = {
+    const tx = {
       update: vi.fn().mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -399,6 +403,9 @@ describe("F5 — updateCompetitionDraft secondary floor (Step 6.5b)", () => {
           }),
         }),
       }),
+    };
+    const db = {
+      transaction: (callback: (transaction: typeof tx) => unknown) => callback(tx),
     } as unknown as Database;
     assertCompetitionAccess.mockResolvedValue({
       competition: baseCompetition({

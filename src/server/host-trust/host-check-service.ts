@@ -11,6 +11,7 @@ import {
   candidateProfiles,
   competitions,
   hostOrganizationEmails,
+  institutionAuditLogs,
   institutionMemberships,
   institutions,
   recruiterVerificationSubmissions,
@@ -20,7 +21,9 @@ import {
   GONE_DRAFT_CLOSE_REASON,
   isLiveDraft,
   liveDraftOfCheck,
+  lockCompetitionRow,
   runsInstitutionOfCompetition,
+  WITHDRAWN_BY_HOST_CLOSE_REASON,
 } from "@/server/host-trust/host-check-drafts";
 import {
   trustHostInTransaction,
@@ -234,7 +237,11 @@ const openHostCheck = async (
     await closeOpenChecksWithoutLiveDraft(tx, actorUserId);
 
     const opened = await insertOpenHostCheck(tx, actorUserId, competitionId, contact);
-    if (opened) return opened;
+    if (opened) {
+      // After the insert, so this wait never holds the row while the insert waits on a staff decision.
+      await lockCompetitionRow(tx, competitionId);
+      return opened;
+    }
 
     // The insert met the one open row this account may hold, read after the conflict.
     const existing = await readOpenHostCheck(tx, actorUserId);
@@ -280,6 +287,51 @@ export const publishOrOpenHostCheck = async (
 
   const hostCheck = await openHostCheck(actorUserId, competitionId, db);
   return { outcome: "host_check_opened", hostCheck };
+};
+
+// The host takes back the check they opened on this draft, so the draft can be edited again. The
+// check closes as rejected with no guideline item, so it never reads as a staff turn-down, and the
+// one open check the account may hold is free for the next press. Only the account that opened the
+// check matches the compare-and-set, so any other caller reads the same refusal as a closed check.
+export const withdrawHostCheck = async (
+  actorUserId: string,
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<void> => {
+  const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+
+  await db.transaction(async (tx) => {
+    const [withdrawn] = await tx
+      .update(recruiterVerificationSubmissions)
+      .set({
+        status: "rejected",
+        rejectionReason: WITHDRAWN_BY_HOST_CLOSE_REASON,
+        resubmissionAllowed: false,
+        reviewedAt: sql`now()`,
+      })
+      .where(
+        and(
+          eq(recruiterVerificationSubmissions.userId, actorUserId),
+          eq(recruiterVerificationSubmissions.competitionId, competition.id),
+          eq(recruiterVerificationSubmissions.status, "pending_review"),
+        ),
+      )
+      .returning({ id: recruiterVerificationSubmissions.id });
+    if (!withdrawn) {
+      throw new CompetitionError(
+        "host_check_not_pending",
+        409,
+        "Permintaan pemeriksaan ini sudah tidak menunggu keputusan.",
+      );
+    }
+
+    await tx.insert(institutionAuditLogs).values({
+      institutionId: competition.institutionId,
+      actorUserId,
+      action: "host_check.withdrawn",
+      metadata: { competitionId: competition.id, hostCheckId: withdrawn.id },
+    });
+  });
 };
 
 const readOpenHostCheckOnLiveDraft = async (

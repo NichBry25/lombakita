@@ -14,6 +14,9 @@ vi.mock("@/server/competitions/competition-access", async () => ({
   )),
   assertCompetitionAccess,
 }));
+// The guard reads the host check rows, which this stand-in transaction does not hold. Its own tests
+// drive it against a real database.
+vi.mock("@/server/host-trust/host-check-drafts", () => ({ assertNoPendingHostCheck: vi.fn() }));
 vi.mock("@/server/competitions/competition-participation-lock", () => ({
   acquireCompetitionParticipationLock: vi.fn(),
 }));

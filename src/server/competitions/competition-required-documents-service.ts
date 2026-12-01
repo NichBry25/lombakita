@@ -18,6 +18,7 @@ import {
 } from "@/server/competitions/competition-access";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   CompetitionRequiredDocumentsError,
   parseCompetitionRequiredDocumentsInput,
@@ -301,6 +302,7 @@ export const setCompetitionRequiredDocumentsForEditor = async (
 
   const asked = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
+    await assertNoPendingHostCheck(tx, competition.id);
 
     const stored = await selectStoredDocuments(competition.id, tx);
     assertEveryIdBelongsToCompetition(stored, documents);

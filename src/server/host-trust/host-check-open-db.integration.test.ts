@@ -110,10 +110,20 @@ import {
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import {
+  setCompetitionFee,
+  setCompetitionPaymentWindow,
+} from "@/server/competitions/competition-fee-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { setCompetitionPrizesForEditor } from "@/server/competitions/competition-prizes-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
+import { setCompetitionRequiredDocumentsForEditor } from "@/server/competitions/competition-required-documents-service";
+import { setCompetitionRoundsForEditor } from "@/server/competitions/competition-rounds-service";
+import { setCompetitionTopicsForEditor } from "@/server/competitions/competition-topics-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
-import { publishOrOpenHostCheck } from "./host-check-service";
+import { publishOrOpenHostCheck, withdrawHostCheck } from "./host-check-service";
+import { WITHDRAWN_BY_HOST_CLOSE_REASON } from "./host-check-drafts";
+import { DELETE as withdrawRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/host-check/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 
@@ -1629,5 +1639,329 @@ describe.skipIf(skipWithoutDatabase)(
       expect(hostCheckIds[1]).toBe(hostCheckIds[0]);
       expect(await countOpenHostChecksOf(hostId)).toBe(1);
     }, 60_000);
+  },
+);
+
+const draftSnapshotOf = async (tx: Database, competitionId: string) => {
+  const [competition] = await tx
+    .select()
+    .from(schema.competitions)
+    .where(eq(schema.competitions.id, competitionId));
+  const topics = await tx
+    .select()
+    .from(schema.competitionTopics)
+    .where(eq(schema.competitionTopics.competitionId, competitionId))
+    .orderBy(asc(schema.competitionTopics.position));
+  const rounds = await tx
+    .select()
+    .from(schema.competitionRounds)
+    .where(eq(schema.competitionRounds.competitionId, competitionId))
+    .orderBy(asc(schema.competitionRounds.sortOrder));
+  const prizes = await tx
+    .select()
+    .from(schema.competitionPrizes)
+    .where(eq(schema.competitionPrizes.competitionId, competitionId))
+    .orderBy(asc(schema.competitionPrizes.sortOrder));
+  const documents = await tx
+    .select()
+    .from(schema.competitionRequiredDocuments)
+    .where(eq(schema.competitionRequiredDocuments.competitionId, competitionId))
+    .orderBy(asc(schema.competitionRequiredDocuments.position));
+  return { competition, topics, rounds, prizes, documents };
+};
+
+type GuardedDraftWrite = {
+  name: string;
+  // Runs after the host check opened and before the snapshot, for a state the write needs and the
+  // press could not have.
+  prepare?: (tx: Database, competitionId: string) => Promise<void>;
+  write: (tx: Database, hostId: string, competitionId: string) => Promise<unknown>;
+};
+
+// Every service entry that writes the competition row or a child of it while the competition is a
+// draft, each with a value that differs from what the publishable draft holds.
+const GUARDED_DRAFT_WRITES: GuardedDraftWrite[] = [
+  {
+    name: "updateCompetitionDraft",
+    write: (tx, hostId, competitionId) =>
+      updateCompetitionDraft(hostId, competitionId, { title: "Judul yang diperbarui" }, tx),
+  },
+  {
+    name: "setCompetitionEligibilityForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionEligibilityForEditor(
+        hostId,
+        competitionId,
+        { eligibilityNote: "Terbuka untuk semua peserta.", audience: ["umum"] },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionOrganizerContactForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionOrganizerContactForEditor(
+        hostId,
+        competitionId,
+        { kind: "whatsapp", value: "081211112222" },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionTopicsForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionTopicsForEditor(hostId, competitionId, { topics: ["essay"] }, tx),
+  },
+  {
+    name: "setCompetitionRoundsForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionRoundsForEditor(
+        hostId,
+        competitionId,
+        { rounds: [{ title: "Babak penyisihan" }] },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionPrizesForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionPrizesForEditor(
+        hostId,
+        competitionId,
+        { prizes: [{ title: "Juara 1", isCertificate: true }] },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionRequiredDocumentsForEditor",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionRequiredDocumentsForEditor(
+        hostId,
+        competitionId,
+        { documents: [{ title: "Surat pernyataan", note: null, scope: "each_member" }] },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionFee",
+    write: (tx, hostId, competitionId) =>
+      setCompetitionFee(
+        hostId,
+        competitionId,
+        { feeAmount: null, feeCurrency: null, paymentWindowDays: 12 },
+        tx,
+      ),
+  },
+  {
+    name: "setCompetitionPaymentWindow",
+    // A paid draft cannot open a host check, so the price is set after the check opened.
+    prepare: plantPaidPrice,
+    write: (tx, hostId, competitionId) =>
+      setCompetitionPaymentWindow(hostId, competitionId, 12, tx),
+  },
+];
+
+const openCheckOnPublishableDraft = async (tx: Database) => {
+  const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+  const workspace = await ownWorkspace(tx, host);
+  const draft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
+  const pressed = await pressOn(tx, host, workspace, draft);
+  expect(pressed.status).toBe(202);
+  return { host, workspace, draft, hostCheckId: pressed.body.hostCheck!.id };
+};
+
+describe.skipIf(skipWithoutDatabase)("a draft under a pending host check (rolled back)", () => {
+  it.each(GUARDED_DRAFT_WRITES)(
+    "$name is refused while the host check is pending, leaves the draft as it was, and writes once the check is withdrawn",
+    async ({ prepare, write }) => {
+      await inRollback(async (tx) => {
+        const { host, draft } = await openCheckOnPublishableDraft(tx);
+        await prepare?.(tx, draft);
+        const before = await draftSnapshotOf(tx, draft);
+
+        await expect(write(tx, host, draft)).rejects.toMatchObject({
+          code: "competition_host_check_pending",
+          httpStatus: 409,
+        });
+        expect(await draftSnapshotOf(tx, draft)).toEqual(before);
+
+        await withdrawHostCheck(host, draft, tx);
+        await write(tx, host, draft);
+
+        expect(await draftSnapshotOf(tx, draft)).not.toEqual(before);
+      });
+    },
+  );
+
+  it("refuses with a Bahasa Indonesia sentence that says the draft is locked and the request can be withdrawn", async () => {
+    await inRollback(async (tx) => {
+      const { host, draft } = await openCheckOnPublishableDraft(tx);
+
+      await expect(
+        updateCompetitionDraft(host, draft, { title: "Judul yang diperbarui" }, tx),
+      ).rejects.toThrow(
+        "Draf terkunci selama pemeriksaan berjalan, tarik permintaan pemeriksaan untuk mengubahnya.",
+      );
+    });
+  });
+
+  it("lets the host delete the draft, and leaves the closing of the check to the next press", async () => {
+    await inRollback(async (tx) => {
+      const { host, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+
+      await softDeleteCompetitionDraft(host, draft, tx);
+
+      const [row] = await tx
+        .select({ deletedAt: schema.competitions.deletedAt })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, draft));
+      expect(row?.deletedAt).toEqual(expect.any(Date));
+      expect((await hostCheckRowOf(tx, hostCheckId)).status).toBe("pending_review");
+    });
+  });
+
+  it("does not lock another draft of the same host", async () => {
+    await inRollback(async (tx) => {
+      const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, host);
+      const firstDraft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
+      const secondDraft = await createPublishableDraft(tx, host, workspace.slug, SECOND_TITLE);
+      await pressOn(tx, host, workspace, firstDraft);
+
+      await updateCompetitionDraft(host, secondDraft, { title: "Judul yang diperbarui" }, tx);
+
+      const [row] = await tx
+        .select({ title: schema.competitions.title })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, secondDraft));
+      expect(row?.title).toBe("Judul yang diperbarui");
+    });
+  });
+});
+
+const withdrawThroughRoute = async (
+  tx: Database,
+  actorUserId: string,
+  institutionSlug: string,
+  competitionId: string,
+): Promise<{ status: number; body: { withdrawn?: boolean; error?: { code: string } } }> => {
+  routeState.transaction = tx;
+  routeState.actorUserId = actorUserId;
+  const request = new Request(
+    `http://localhost/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/host-check`,
+    { method: "DELETE", headers: { [SESSION_USER_HEADER]: actorUserId } },
+  );
+  const response = await withdrawRoute(request, {
+    params: Promise.resolve({ institutionSlug, competitionId }),
+  });
+  return { status: response.status, body: await response.json() };
+};
+
+const withdrawAuditRowsOf = (tx: Database, institutionId: string) =>
+  tx
+    .select({
+      actorUserId: schema.institutionAuditLogs.actorUserId,
+      action: schema.institutionAuditLogs.action,
+      metadata: schema.institutionAuditLogs.metadata,
+    })
+    .from(schema.institutionAuditLogs)
+    .where(
+      and(
+        eq(schema.institutionAuditLogs.institutionId, institutionId),
+        eq(schema.institutionAuditLogs.action, "host_check.withdrawn"),
+      ),
+    );
+
+describe.skipIf(skipWithoutDatabase)(
+  "the host withdraws a pending host check (rolled back)",
+  () => {
+    it("closes the check as rejected with no guideline item and writes the audit row", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+
+        const withdrawn = await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        expect(withdrawn).toEqual({ status: 200, body: { withdrawn: true } });
+        expect(await hostCheckRowOf(tx, hostCheckId)).toEqual(
+          expectedClosedCheck(WITHDRAWN_BY_HOST_CLOSE_REASON),
+        );
+        expect(await withdrawAuditRowsOf(tx, workspace.institutionId)).toEqual([
+          {
+            actorUserId: host,
+            action: "host_check.withdrawn",
+            metadata: { competitionId: draft, hostCheckId },
+          },
+        ]);
+        expect(await openHostChecksOf(tx, host)).toEqual([]);
+      });
+    });
+
+    it("refuses a second withdraw with 409 and writes no second audit row", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft } = await openCheckOnPublishableDraft(tx);
+        await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        const second = await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        expect(second.status).toBe(409);
+        expect(second.body.error?.code).toBe("host_check_not_pending");
+        expect(await withdrawAuditRowsOf(tx, workspace.institutionId)).toHaveLength(1);
+      });
+    });
+
+    it("refuses another staff member of the workspace and an account outside it, and leaves the check pending", async () => {
+      await inRollback(async (tx) => {
+        const { workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+        const outsider = await signUpHost(tx, "tia.host@acme.example");
+
+        const byStaff = await withdrawThroughRoute(tx, staff, workspace.slug, draft);
+        const byOutsider = await withdrawThroughRoute(tx, outsider, workspace.slug, draft);
+
+        expect(byStaff.status).toBe(409);
+        expect(byStaff.body.error?.code).toBe("host_check_not_pending");
+        expect(byOutsider.status).toBe(403);
+        expect((await hostCheckRowOf(tx, hostCheckId)).status).toBe("pending_review");
+        expect(await withdrawAuditRowsOf(tx, workspace.institutionId)).toEqual([]);
+      });
+    });
+
+    it("opens a new host check on the next press and frees the slot", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+        await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        const pressed = await pressOn(tx, host, workspace, draft);
+
+        expect(pressed.status).toBe(202);
+        expect(pressed.body.hostCheck?.id).not.toBe(hostCheckId);
+        expect(await openHostChecksOf(tx, host)).toEqual([expectedOpenCheck(draft)]);
+        expect((await hostCheckRowOf(tx, hostCheckId)).status).toBe("rejected");
+      });
+    });
+
+    it("reads the host check as needed after a withdraw, and never as turned down", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft } = await openCheckOnPublishableDraft(tx);
+        await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        expect(await readinessOf(tx, host, draft)).toEqual(NEEDED_READINESS);
+      });
+    });
+
+    it("lets the host edit the draft again after the withdraw, through the route and the service", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft } = await openCheckOnPublishableDraft(tx);
+        await withdrawThroughRoute(tx, host, workspace.slug, draft);
+
+        await updateCompetitionDraft(host, draft, { title: "Judul yang diperbarui" }, tx);
+
+        const [row] = await tx
+          .select({ title: schema.competitions.title })
+          .from(schema.competitions)
+          .where(eq(schema.competitions.id, draft));
+        expect(row?.title).toBe("Judul yang diperbarui");
+      });
+    });
   },
 );

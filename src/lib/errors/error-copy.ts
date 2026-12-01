@@ -1,3 +1,4 @@
+import { HOST_CHECK_PENDING_LOCK_MESSAGE } from "@/lib/competitions/host-check-copy";
 import { SESSION_MISMATCH_CODE, SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 
 // What a surface says when a request was refused. The server's own message is written for a log, so a
@@ -12,6 +13,7 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
   mfa_enrolment_required: "Aktifkan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
   mfa_challenge_required: "Selesaikan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
   rate_limited: "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+  competition_host_check_pending: HOST_CHECK_PENDING_LOCK_MESSAGE,
 };
 
 export const NETWORK_ERROR_MESSAGE = "Gagal mengirim permintaan karena gangguan koneksi.";
