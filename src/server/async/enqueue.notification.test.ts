@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ASYNC_JOB_NAMES, ASYNC_QUEUE_NAMES } from "@/server/async/contracts";
 
@@ -504,5 +505,27 @@ describe("the document notices of a team request", () => {
     );
 
     expect(first).not.toBe(second);
+  });
+
+  it("keys the registration row notice by a digest of the row and the recipient, the same for the same member twice", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+    const digest = createHash("sha256")
+      .update(`${REQUEST_ID}:${FIRST_USER_ID}`)
+      .digest("hex")
+      .slice(0, 32);
+
+    const first = await jobIdOf(
+      () => enqueueRegistrationDocumentsRequested(listedFor(FIRST_USER_ID)),
+      queue,
+    );
+    queue.getJob.mockClear();
+    const again = await jobIdOf(
+      () => enqueueRegistrationDocumentsRequested(listedFor(FIRST_USER_ID)),
+      queue,
+    );
+
+    expect(first).toBe(`registration.documents_requested__${digest}`);
+    expect(again).toBe(first);
   });
 });

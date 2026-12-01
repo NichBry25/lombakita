@@ -440,7 +440,7 @@ export const enqueueRegistrationDocumentsRequested = async (input: {
 }): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.registrationDocumentsRequested>> => {
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.registrationDocumentsRequested,
-    idempotencyKey: `${input.registrationId}__${input.userId}`,
+    idempotencyKey: buildRequestRecipientDigest(input.registrationId, input.userId),
     payload: {
       registrationId: input.registrationId,
       userId: input.userId,
