@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Card, DetailList, EmptyState, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
@@ -25,7 +25,15 @@ export type ParticipantRemovalLogItem = {
 type LogState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: ParticipantRemovalLogItem[]; hasMore: boolean; page: number };
+  | {
+      status: "ready";
+      items: ParticipantRemovalLogItem[];
+      hasMore: boolean;
+      page: number;
+      isLoadingMore: boolean;
+    };
+
+type ReadyLogState = Extract<LogState, { status: "ready" }>;
 
 type LogPage = { removals: ParticipantRemovalLogItem[]; hasMore: boolean; page: number };
 
@@ -74,12 +82,38 @@ function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
   );
 }
 
+const stateOfFirstPage = (loaded: LogPage | null): LogState =>
+  loaded === null
+    ? { status: "failed" }
+    : {
+        status: "ready",
+        items: loaded.removals,
+        hasMore: loaded.hasMore,
+        page: loaded.page,
+        isLoadingMore: false,
+      };
+
+// The list is newest first and paged by number, so a removal made between two page loads pushes the
+// last shown row onto the next page. A row already shown keeps its place and is shown once.
+const mergeRemovalsById = (
+  shown: ParticipantRemovalLogItem[],
+  loaded: ParticipantRemovalLogItem[],
+): ParticipantRemovalLogItem[] => {
+  const shownIds = new Set(shown.map((item) => item.id));
+  return [...shown, ...loaded.filter((item) => !shownIds.has(item.id))];
+};
+
 // The log of one competition's host removals, newest first, with the host, the reason and the undo
 // time. It loads one page at a time and only reads.
 export function CompetitionRemovalLog({ competitionId }: { competitionId: string }) {
   const { addToast } = useToast();
   const [log, setLog] = useState<LogState>({ status: "loading" });
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const latestRequestId = useRef(0);
+
+  const startRequest = (): number => {
+    latestRequestId.current += 1;
+    return latestRequestId.current;
+  };
 
   const fetchPage = useCallback(
     async (page: number): Promise<LogPage | null> => {
@@ -100,42 +134,44 @@ export function CompetitionRemovalLog({ competitionId }: { competitionId: string
     [addToast, competitionId],
   );
 
-  const stateOf = (loaded: LogPage | null): LogState =>
-    loaded === null
-      ? { status: "failed" }
-      : {
-          status: "ready",
-          items: loaded.removals,
-          hasMore: loaded.hasMore,
-          page: loaded.page,
-        };
-
-  const reload = useCallback(async () => {
+  // Every request takes the next id, and only the newest request may change the list: a slower
+  // earlier response must not overwrite or extend what a later request replaced.
+  const reload = async () => {
+    const requestId = startRequest();
     setLog({ status: "loading" });
-    setLog(stateOf(await fetchPage(1)));
-  }, [fetchPage]);
+    const loaded = await fetchPage(1);
+    if (requestId !== latestRequestId.current) return;
+    setLog(stateOfFirstPage(loaded));
+  };
 
   useEffect(() => {
-    let active = true;
+    latestRequestId.current += 1;
+    const requestId = latestRequestId.current;
     void fetchPage(1).then((loaded) => {
-      if (active) setLog(stateOf(loaded));
+      if (requestId === latestRequestId.current) setLog(stateOfFirstPage(loaded));
     });
     return () => {
-      active = false;
+      latestRequestId.current += 1;
     };
   }, [fetchPage]);
 
   const loadMore = async () => {
-    if (log.status !== "ready" || isLoadingMore) return;
-    setIsLoadingMore(true);
+    if (log.status !== "ready" || log.isLoadingMore) return;
+    const requestId = startRequest();
+    setLog({ ...log, isLoadingMore: true });
     const next = await fetchPage(log.page + 1);
-    setIsLoadingMore(false);
-    if (next === null) return;
-    setLog({
-      status: "ready",
-      items: [...log.items, ...next.removals],
-      hasMore: next.hasMore,
-      page: next.page,
+    if (requestId !== latestRequestId.current) return;
+
+    setLog((current: LogState) => {
+      if (current.status !== "ready") return current;
+      const stillShown: ReadyLogState = { ...current, isLoadingMore: false };
+      if (next === null) return stillShown;
+      return {
+        ...stillShown,
+        items: mergeRemovalsById(current.items, next.removals),
+        hasMore: next.hasMore,
+        page: next.page,
+      };
     });
   };
 
@@ -185,7 +221,7 @@ export function CompetitionRemovalLog({ competitionId }: { competitionId: string
       {log.hasMore ? (
         <Button
           variant="outline"
-          loading={isLoadingMore}
+          loading={log.isLoadingMore}
           keepFocusWhileLoading
           onClick={() => void loadMore()}
         >
