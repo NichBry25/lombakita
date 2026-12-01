@@ -121,7 +121,12 @@ import { setCompetitionRequiredDocumentsForEditor } from "@/server/competitions/
 import { setCompetitionRoundsForEditor } from "@/server/competitions/competition-rounds-service";
 import { setCompetitionTopicsForEditor } from "@/server/competitions/competition-topics-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
-import { publishOrOpenHostCheck, withdrawHostCheck } from "./host-check-service";
+import {
+  publishOrOpenHostCheck,
+  readHostCheckStateForActor,
+  withdrawHostCheck,
+} from "./host-check-service";
+import { raiseEligibleHostInTransaction } from "./host-trust-service";
 import { WITHDRAWN_BY_HOST_CLOSE_REASON } from "./host-check-drafts";
 import { DELETE as withdrawRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/host-check/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
@@ -1888,7 +1893,7 @@ describe.skipIf(skipWithoutDatabase)(
           {
             actorUserId: host,
             action: "host_check.withdrawn",
-            metadata: { competitionId: draft, hostCheckId },
+            metadata: { competitionId: draft, hostCheckId, openedByUserId: host },
           },
         ]);
         expect(await openHostChecksOf(tx, host)).toEqual([]);
@@ -1908,21 +1913,63 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("refuses another staff member of the workspace and an account outside it, and leaves the check pending", async () => {
+    it("refuses an account outside the workspace and leaves the check pending", async () => {
+      await inRollback(async (tx) => {
+        const { workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+        const outsider = await signUpHost(tx, "tia.host@acme.example");
+
+        const byOutsider = await withdrawThroughRoute(tx, outsider, workspace.slug, draft);
+
+        expect(byOutsider.status).toBe(403);
+        expect((await hostCheckRowOf(tx, hostCheckId)).status).toBe("pending_review");
+        expect(await withdrawAuditRowsOf(tx, workspace.institutionId)).toEqual([]);
+      });
+    });
+
+    it("lets another staff member of the workspace withdraw, names both accounts in the audit row and frees the opener's slot", async () => {
+      await inRollback(async (tx) => {
+        const { host, workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+
+        const byStaff = await withdrawThroughRoute(tx, staff, workspace.slug, draft);
+
+        expect(byStaff).toEqual({ status: 200, body: { withdrawn: true } });
+        expect(await hostCheckRowOf(tx, hostCheckId)).toEqual(
+          expectedClosedCheck(WITHDRAWN_BY_HOST_CLOSE_REASON),
+        );
+        expect(await withdrawAuditRowsOf(tx, workspace.institutionId)).toEqual([
+          {
+            actorUserId: staff,
+            action: "host_check.withdrawn",
+            metadata: { competitionId: draft, hostCheckId, openedByUserId: host },
+          },
+        ]);
+        expect(await openHostChecksOf(tx, host)).toEqual([]);
+
+        const nextPress = await pressOn(tx, host, workspace, draft);
+
+        expect(nextPress.status).toBe(202);
+        expect(nextPress.body.hostCheck?.id).not.toBe(hostCheckId);
+      });
+    });
+
+    it("answers a press by a second member of the workspace with the check already waiting on the draft and inserts no second row", async () => {
       await inRollback(async (tx) => {
         const { workspace, draft, hostCheckId } = await openCheckOnPublishableDraft(tx);
         const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
         await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
-        const outsider = await signUpHost(tx, "tia.host@acme.example");
 
-        const byStaff = await withdrawThroughRoute(tx, staff, workspace.slug, draft);
-        const byOutsider = await withdrawThroughRoute(tx, outsider, workspace.slug, draft);
+        const byStaff = await pressOn(tx, staff, workspace, draft);
 
-        expect(byStaff.status).toBe(409);
-        expect(byStaff.body.error?.code).toBe("host_check_not_pending");
-        expect(byOutsider.status).toBe(403);
-        expect((await hostCheckRowOf(tx, hostCheckId)).status).toBe("pending_review");
-        expect(await withdrawAuditRowsOf(tx, workspace.institutionId)).toEqual([]);
+        expect(byStaff.status).toBe(202);
+        expect(byStaff.body.hostCheck?.id).toBe(hostCheckId);
+        const rowsOnDraft = await tx
+          .select({ id: schema.recruiterVerificationSubmissions.id })
+          .from(schema.recruiterVerificationSubmissions)
+          .where(eq(schema.recruiterVerificationSubmissions.competitionId, draft));
+        expect(rowsOnDraft).toEqual([{ id: hostCheckId }]);
+        expect(await openHostChecksOf(tx, staff)).toEqual([]);
       });
     });
 
@@ -1961,6 +2008,87 @@ describe.skipIf(skipWithoutDatabase)(
           .from(schema.competitions)
           .where(eq(schema.competitions.id, draft));
         expect(row?.title).toBe("Judul yang diperbarui");
+      });
+    });
+  },
+);
+
+const PENDING_READINESS = {
+  canPublish: true,
+  blockers: [],
+  hostCheck: { state: "pending" },
+};
+
+describe.skipIf(skipWithoutDatabase)(
+  "the readout of a pending host check on a draft (rolled back)",
+  () => {
+    it("reads pending for the account that opened the check", async () => {
+      await inRollback(async (tx) => {
+        const { host, draft } = await openCheckOnPublishableDraft(tx);
+
+        expect(await readinessOf(tx, host, draft)).toEqual(PENDING_READINESS);
+      });
+    });
+
+    it("reads pending for an opener whose trust arrived after the press", async () => {
+      await inRollback(async (tx) => {
+        const { host, draft } = await openCheckOnPublishableDraft(tx);
+
+        expect(await raiseEligibleHostInTransaction(tx, host)).toBe(true);
+
+        expect(await tierOf(tx, host)).toBe("elevated");
+        expect(await readinessOf(tx, host, draft)).toEqual(PENDING_READINESS);
+      });
+    });
+
+    it("reads pending for a staff member who did not open the check, whatever the member's own trust", async () => {
+      await inRollback(async (tx) => {
+        const { workspace, draft } = await openCheckOnPublishableDraft(tx);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+        expect(await readinessOf(tx, staff, draft)).toEqual(PENDING_READINESS);
+
+        expect(await raiseEligibleHostInTransaction(tx, staff)).toBe(true);
+
+        expect(await readinessOf(tx, staff, draft)).toEqual(PENDING_READINESS);
+      });
+    });
+
+    it("gives an account outside the workspace nothing of the draft, and no pending state when asked directly", async () => {
+      await inRollback(async (tx) => {
+        const { workspace, draft } = await openCheckOnPublishableDraft(tx);
+        const outsider = await signUpHost(tx, "tia.host@acme.example");
+
+        expect(await readinessOf(tx, outsider, draft)).toEqual({
+          canPublish: false,
+          blockers: ["forbidden"],
+        });
+        const asked = await readHostCheckStateForActor(
+          outsider,
+          { id: draft, institutionId: workspace.institutionId },
+          tx,
+        );
+        expect(asked.state).not.toBe("pending");
+      });
+    });
+
+    it("reads again after a withdraw what it read before the press, for the opener and for a co-editor", async () => {
+      await inRollback(async (tx) => {
+        const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+        const workspace = await ownWorkspace(tx, host);
+        const draft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
+        const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+        await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+        const hostBefore = await readinessOf(tx, host, draft);
+        const staffBefore = await readinessOf(tx, staff, draft);
+        await pressOn(tx, host, workspace, draft);
+        expect(await readinessOf(tx, staff, draft)).toEqual(PENDING_READINESS);
+
+        await withdrawHostCheck(staff, draft, tx);
+
+        expect(hostBefore).toEqual(NEEDED_READINESS);
+        expect(await readinessOf(tx, host, draft)).toEqual(hostBefore);
+        expect(await readinessOf(tx, staff, draft)).toEqual(staffBefore);
       });
     });
   },

@@ -208,6 +208,31 @@ const readTitleOfDraftTheActorRuns = async (
   return draft?.title ?? null;
 };
 
+// The check that already waits on this draft, opened by any account. A second owner or staff member
+// who presses publish is answered with it, so one draft never holds two pending checks.
+const readPendingCheckOnLiveDraft = async (
+  tx: Database,
+  competitionId: string,
+): Promise<OpenedHostCheck | null> => {
+  const [pending] = await tx
+    .select({
+      id: recruiterVerificationSubmissions.id,
+      submittedAt: recruiterVerificationSubmissions.submittedAt,
+    })
+    .from(recruiterVerificationSubmissions)
+    .innerJoin(competitions, eq(competitions.id, recruiterVerificationSubmissions.competitionId))
+    .where(
+      and(
+        eq(recruiterVerificationSubmissions.competitionId, competitionId),
+        eq(recruiterVerificationSubmissions.status, "pending_review"),
+        isLiveDraft,
+      ),
+    )
+    .limit(1);
+  if (!pending) return null;
+  return { id: pending.id, status: "pending_review", submittedAt: pending.submittedAt };
+};
+
 const refuseOpenCheckOnOtherDraft = async (
   tx: Database,
   actorUserId: string,
@@ -235,6 +260,9 @@ const openHostCheck = async (
     const contact = await readHostCheckContactOrRefuse(tx, actorUserId);
     await closeOpenRequestsWithoutDraft(tx, actorUserId);
     await closeOpenChecksWithoutLiveDraft(tx, actorUserId);
+
+    const alreadyPending = await readPendingCheckOnLiveDraft(tx, competitionId);
+    if (alreadyPending) return alreadyPending;
 
     const opened = await insertOpenHostCheck(tx, actorUserId, competitionId, contact);
     if (opened) {
@@ -289,10 +317,11 @@ export const publishOrOpenHostCheck = async (
   return { outcome: "host_check_opened", hostCheck };
 };
 
-// The host takes back the check they opened on this draft, so the draft can be edited again. The
-// check closes as rejected with no guideline item, so it never reads as a staff turn-down, and the
-// one open check the account may hold is free for the next press. Only the account that opened the
-// check matches the compare-and-set, so any other caller reads the same refusal as a closed check.
+// An owner or staff member of the draft's institution takes back the pending check on this draft, so
+// the draft can be edited again. The draft belongs to the workspace and the lock stops all of them,
+// so the compare-and-set matches the pending check of this competition whoever opened it. The check
+// closes as rejected with no guideline item, so it never reads as a staff turn-down, and the one open
+// check its opener may hold is free for the next press. The audit row names both accounts.
 export const withdrawHostCheck = async (
   actorUserId: string,
   competitionId: string,
@@ -311,12 +340,14 @@ export const withdrawHostCheck = async (
       })
       .where(
         and(
-          eq(recruiterVerificationSubmissions.userId, actorUserId),
           eq(recruiterVerificationSubmissions.competitionId, competition.id),
           eq(recruiterVerificationSubmissions.status, "pending_review"),
         ),
       )
-      .returning({ id: recruiterVerificationSubmissions.id });
+      .returning({
+        id: recruiterVerificationSubmissions.id,
+        openedByUserId: recruiterVerificationSubmissions.userId,
+      });
     if (!withdrawn) {
       throw new CompetitionError(
         "host_check_not_pending",
@@ -329,7 +360,11 @@ export const withdrawHostCheck = async (
       institutionId: competition.institutionId,
       actorUserId,
       action: "host_check.withdrawn",
-      metadata: { competitionId: competition.id, hostCheckId: withdrawn.id },
+      metadata: {
+        competitionId: competition.id,
+        hostCheckId: withdrawn.id,
+        openedByUserId: withdrawn.openedByUserId,
+      },
     });
   });
 };
@@ -388,11 +423,39 @@ const readNewestStaffDecision = async (db: Database, userId: string) => {
   return decision ?? null;
 };
 
+// The check that locks this draft, whoever opened it. It is read for an actor who runs the draft's
+// institution as owner or staff, because the lock stops all of them and any of them may withdraw.
+const readsPendingCheckOnThisDraft = async (
+  db: Database,
+  actorUserId: string,
+  competitionId: string,
+): Promise<boolean> => {
+  const [pending] = await db
+    .select({ id: recruiterVerificationSubmissions.id })
+    .from(recruiterVerificationSubmissions)
+    .innerJoin(competitions, eq(competitions.id, recruiterVerificationSubmissions.competitionId))
+    .innerJoin(institutionMemberships, runsInstitutionOfCompetition(actorUserId))
+    .where(
+      and(
+        eq(recruiterVerificationSubmissions.competitionId, competitionId),
+        eq(recruiterVerificationSubmissions.status, "pending_review"),
+        isLiveDraft,
+      ),
+    )
+    .limit(1);
+  return pending !== undefined;
+};
+
+// A pending check on this draft is read before the trust shortcuts, because the server refuses every
+// write to the draft while it waits, whoever opened it and whatever the reader's trust is now.
 export const readHostCheckStateForActor = async (
   actorUserId: string,
   competition: Pick<CompetitionRow, "id" | "institutionId">,
   db: Database = getDb(),
 ): Promise<HostCheckReadout> => {
+  if (await readsPendingCheckOnThisDraft(db, actorUserId, competition.id)) {
+    return { state: "pending" };
+  }
   if (await isPublishTrustSatisfied(actorUserId, competition.institutionId, db)) {
     return { state: "not_needed" };
   }
