@@ -25,7 +25,11 @@ vi.mock("@/server/storage/r2.client", () => ({
 import { importCvSections } from "@/server/user-profile/cv-import-service";
 import { ProfileCollectionError } from "@/server/user-profile/profile-collections-core";
 import { ProfileFileError } from "@/server/user-profile/profile-files-core";
-import { recordResume } from "@/server/user-profile/profile-files-service";
+import {
+  deleteResume,
+  recordResume,
+  setResumeVisibility,
+} from "@/server/user-profile/profile-files-service";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -236,7 +240,23 @@ describe.skipIf(skipWithoutDatabase)("recordResume", () => {
     });
   });
 
-  it("makes a replacement resume public again after the owner hid the first", async () => {
+  const readResumeRow = async (tx: Database, userId: string) => {
+    const [profile] = await tx
+      .select({
+        resumePublic: schema.userProfiles.resumePublic,
+        resumeR2Key: schema.userProfiles.resumeR2Key,
+      })
+      .from(schema.userProfiles)
+      .where(eq(schema.userProfiles.userId, userId));
+    return profile;
+  };
+
+  const replacementMetadataFor = (userId: string) => ({
+    ...metadataFor(userId),
+    fileKey: `resumes/${userId}/replacement-file`,
+  });
+
+  it("keeps a replacement resume hidden when the owner hid the first", async () => {
     await inRollback(async (tx) => {
       const userId = await createAccount(tx);
       await recordResume(userId, metadataFor(userId), tx);
@@ -245,13 +265,68 @@ describe.skipIf(skipWithoutDatabase)("recordResume", () => {
         .set({ resumePublic: false })
         .where(eq(schema.userProfiles.userId, userId));
 
+      await recordResume(userId, replacementMetadataFor(userId), tx);
+
+      const profile = await readResumeRow(tx, userId);
+      expect(profile?.resumePublic).toBe(false);
+      expect(profile?.resumeR2Key).toBe(replacementMetadataFor(userId).fileKey);
+    });
+  });
+
+  it("keeps a replacement of a public resume public", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
       await recordResume(userId, metadataFor(userId), tx);
 
-      const [profile] = await tx
-        .select({ resumePublic: schema.userProfiles.resumePublic })
-        .from(schema.userProfiles)
-        .where(eq(schema.userProfiles.userId, userId));
+      await recordResume(userId, replacementMetadataFor(userId), tx);
+
+      const profile = await readResumeRow(tx, userId);
       expect(profile?.resumePublic).toBe(true);
+    });
+  });
+
+  it("makes an upload public after the resume was deleted, even when the deleted one was hidden", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await recordResume(userId, metadataFor(userId), tx);
+      await setResumeVisibility(userId, false, tx);
+      await deleteResume(userId, tx);
+
+      await recordResume(userId, replacementMetadataFor(userId), tx);
+
+      const profile = await readResumeRow(tx, userId);
+      expect(profile?.resumePublic).toBe(true);
+    });
+  });
+
+  it("deletes the replaced object once, and never on a first upload or a same-key upload", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      deleteObject.mockClear();
+
+      await recordResume(userId, metadataFor(userId), tx);
+      await recordResume(userId, metadataFor(userId), tx);
+      expect(deleteObject).not.toHaveBeenCalled();
+
+      await recordResume(userId, replacementMetadataFor(userId), tx);
+
+      expect(deleteObject).toHaveBeenCalledTimes(1);
+      expect(deleteObject).toHaveBeenCalledWith(metadataFor(userId).fileKey);
+    });
+  });
+
+  it("records the new file when deleting the replaced object fails", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await recordResume(userId, metadataFor(userId), tx);
+      deleteObject.mockClear();
+      deleteObject.mockRejectedValue(new Error("R2 is down"));
+
+      await recordResume(userId, replacementMetadataFor(userId), tx);
+
+      expect(deleteObject).toHaveBeenCalledWith(metadataFor(userId).fileKey);
+      const profile = await readResumeRow(tx, userId);
+      expect(profile?.resumeR2Key).toBe(replacementMetadataFor(userId).fileKey);
     });
   });
 
