@@ -2099,6 +2099,33 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
+    // Hand-built: the status is set to archived by a direct update.
+    it("an archived competition is not paused by the window, in the editor view and the save", async () => {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const close = await registrationCloseOf(tx, world.competitionId);
+        const inTheWindow = new Date(close.getTime() + MINUTE_MS);
+        await tx
+          .update(competitions)
+          .set({ status: "archived" })
+          .where(eq(competitions.id, world.competitionId));
+
+        const view = await getCompetitionRequiredDocumentsForEditor(
+          world.hostId,
+          world.competitionId,
+          asDb(tx),
+          inTheWindow,
+        );
+        await putList(tx, world, [eachMember(SURAT_IZIN)], inTheWindow);
+
+        const rows = await storedList(tx, world.competitionId);
+        expect({
+          paused: view.addingPausedUntilStart,
+          stored: rows.map((row) => row.title),
+        }).toEqual({ paused: false, stored: [SURAT_IZIN] });
+      });
+    });
+
     it("a participant uploads a request asked before the close, in the window", async () => {
       await inRollback(async (tx) => {
         const world = await seedWorld(tx);

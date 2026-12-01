@@ -7,6 +7,7 @@ import {
   RegistrationDocumentError,
   buildCompetitionObjectPrefix,
   buildRequestObjectPrefix,
+  isDocumentAskingPausedUntilStart,
   parseBatchDocumentRequestInput,
   parseDeadlineExtensionInput,
   parseDocumentFileFinalizeInput,
@@ -290,5 +291,47 @@ describe("object key layout", () => {
   it("keeps two competitions in disjoint subtrees", () => {
     expect(buildCompetitionObjectPrefix("comp_1")).not.toBe(buildCompetitionObjectPrefix("comp_2"));
     expect(buildRequestObjectPrefix("comp_2", "reg_1", "req_2")).not.toContain("comp_1");
+  });
+});
+
+describe("isDocumentAskingPausedUntilStart", () => {
+  const registrationEndAt = new Date("2026-03-01T00:00:00.000Z");
+  const eventStartAt = new Date("2026-03-10T00:00:00.000Z");
+  const insideTheWindow = new Date("2026-03-05T00:00:00.000Z");
+  const published = { status: "published", registrationEndAt, eventStartAt };
+
+  it("pauses a published competition from the close until the start", () => {
+    expect({
+      beforeClose: isDocumentAskingPausedUntilStart(
+        published,
+        new Date(registrationEndAt.getTime() - 1),
+      ),
+      atClose: isDocumentAskingPausedUntilStart(published, registrationEndAt),
+      insideTheWindow: isDocumentAskingPausedUntilStart(published, insideTheWindow),
+      atStart: isDocumentAskingPausedUntilStart(published, eventStartAt),
+    }).toEqual({ beforeClose: false, atClose: true, insideTheWindow: true, atStart: false });
+  });
+
+  it("never pauses an archived or a draft competition, even inside the window", () => {
+    expect({
+      archived: isDocumentAskingPausedUntilStart(
+        { ...published, status: "archived" },
+        insideTheWindow,
+      ),
+      draft: isDocumentAskingPausedUntilStart({ ...published, status: "draft" }, insideTheWindow),
+    }).toEqual({ archived: false, draft: false });
+  });
+
+  it("does not pause a competition missing either date", () => {
+    expect({
+      noClose: isDocumentAskingPausedUntilStart(
+        { ...published, registrationEndAt: null },
+        insideTheWindow,
+      ),
+      noStart: isDocumentAskingPausedUntilStart(
+        { ...published, eventStartAt: null },
+        insideTheWindow,
+      ),
+    }).toEqual({ noClose: false, noStart: false });
   });
 });

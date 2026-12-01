@@ -574,13 +574,14 @@ const assertDueDateNotAfterEventStart = (
   }
 };
 
-const assertAskingNotPausedUntilStart = async (
+export const assertAskingNotPausedUntilStart = async (
   tx: TransactionClient,
   competitionId: string,
   now: Date,
 ): Promise<void> => {
-  const [dates] = await tx
+  const [competition] = await tx
     .select({
+      status: competitions.status,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
     })
@@ -588,8 +589,8 @@ const assertAskingNotPausedUntilStart = async (
     .where(eq(competitions.id, competitionId))
     .limit(1);
 
-  if (!dates) return;
-  if (!isDocumentAskingPausedUntilStart(dates.registrationEndAt, dates.eventStartAt, now)) return;
+  if (!competition) return notFound();
+  if (!isDocumentAskingPausedUntilStart(competition, now)) return;
   throw new RegistrationDocumentError(
     "document_request_closed_until_start",
     409,

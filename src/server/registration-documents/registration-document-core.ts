@@ -130,12 +130,21 @@ export const isRequestClosedByEventStart = (
   return startedAlready && askedBeforeStart;
 };
 
-// Asking for a new document pauses from the registration close until the event start.
+export type DocumentAskingPauseInput = {
+  status: string;
+  registrationEndAt: Date | null;
+  eventStartAt: Date | null;
+};
+
+// Asking for a new document pauses from the registration close until the event start. The window
+// applies to a published competition only: a draft or archived one is refused by its own status
+// rules, so the window never answers for it.
 export const isDocumentAskingPausedUntilStart = (
-  registrationEndAt: Date | null,
-  eventStartAt: Date | null,
+  competition: DocumentAskingPauseInput,
   now: Date,
 ): boolean => {
+  const { status, registrationEndAt, eventStartAt } = competition;
+  if (status !== "published") return false;
   if (registrationEndAt === null || eventStartAt === null) return false;
   const time = now.getTime();
   return time >= registrationEndAt.getTime() && time < eventStartAt.getTime();

@@ -309,10 +309,14 @@ describe("the organizer participants page batch document section", () => {
   const HOUR_MS = 60 * 60 * 1000;
   const DAY_MS = 24 * HOUR_MS;
 
-  const askingPausedPropAfterRender = async (registrationEndAt: Date): Promise<unknown> => {
+  const askingPausedPropAfterRender = async (
+    registrationEndAt: Date,
+    status = "published",
+  ): Promise<unknown> => {
     mockGetCompetitionIdentity.mockResolvedValue({
       id: "comp-1",
       title: "Lomba Puisi 2027",
+      status,
       registrationEndAt,
       eventStartAt: new Date(Date.now() + 2 * DAY_MS),
     });
@@ -330,5 +334,14 @@ describe("the organizer participants page batch document section", () => {
 
     expect(paused).toBe(true);
     expect(open).toBe(false);
+  });
+
+  it("does not tell the batch section that asking is paused for an archived competition in the window", async () => {
+    const archivedInTheWindow = await askingPausedPropAfterRender(
+      new Date(Date.now() - HOUR_MS),
+      "archived",
+    );
+
+    expect(archivedInTheWindow).toBe(false);
   });
 });

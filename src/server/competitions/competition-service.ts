@@ -170,6 +170,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
 ): Promise<{
   id: string;
   title: string;
+  status: CompetitionRow["status"];
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
 }> => {
@@ -177,6 +178,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
     .select({
       id: competitions.id,
       title: competitions.title,
+      status: competitions.status,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
     })

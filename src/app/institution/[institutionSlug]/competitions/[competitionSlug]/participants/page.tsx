@@ -141,12 +141,14 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
 
   let competitionId: string;
   let competitionTitle: string;
+  let competitionStatus: string;
   let registrationEndAt: Date | null;
   let eventStartAt: Date | null;
   try {
     ({
       id: competitionId,
       title: competitionTitle,
+      status: competitionStatus,
       registrationEndAt = null,
       eventStartAt = null,
     } = await getCompetitionIdentityByInstitutionAndSlug(institutionSlug, competitionSlug, db));
@@ -195,8 +197,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   ]);
   const eventHasStarted = hasCompetitionStarted(eventStartAt);
   const askingPausedUntilStart = isDocumentAskingPausedUntilStart(
-    registrationEndAt,
-    eventStartAt,
+    { status: competitionStatus, registrationEndAt, eventStartAt },
     new Date(),
   );
   const removableStates = await loadRemovableStates(
