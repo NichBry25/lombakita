@@ -757,14 +757,14 @@ const repostProbes: Probe[] = [
   }),
   probe(["repost_claims.claimant_user_id"], async (sql, fx) => {
     const id = randomUUID();
-    await sql`insert into repost_claims (id, competition_id, claimant_user_id, method)
-      values (${id}, ${fx.competition}, ${fx.subject}, 'staff_check')`;
+    await sql`insert into repost_claims (id, competition_id, claimant_user_id, method, claim_action)
+      values (${id}, ${fx.competition}, ${fx.subject}, 'staff_check', 'move')`;
     return { table: "repost_claims", identity: { id } };
   }),
   probe(["repost_claims.decided_by_user_id"], async (sql, fx) => {
     const id = randomUUID();
-    await sql`insert into repost_claims (id, competition_id, claimant_user_id, method, status, decided_by_user_id, decided_at)
-      values (${id}, ${fx.competition}, ${fx.bystander}, 'staff_check', 'refused', ${fx.subject}, now())`;
+    await sql`insert into repost_claims (id, competition_id, claimant_user_id, method, claim_action, status, decided_by_user_id, decided_at)
+      values (${id}, ${fx.competition}, ${fx.bystander}, 'staff_check', 'move', 'refused', ${fx.subject}, now())`;
     return { table: "repost_claims", identity: { id } };
   }),
   probe(["repost_takedown_requests.decided_by_user_id"], async (sql, fx) => {

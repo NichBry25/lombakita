@@ -790,26 +790,45 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
     });
   });
 
-  it("a repost has at most one approved claim and one pending claim per claimant", async () => {
+  it("a repost has at most one approved claim and one open claim per claimant", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const firstClaimant = await plantUser(tx);
       const secondClaimant = await plantUser(tx);
+      const thirdClaimant = await plantUser(tx);
       const competition = await insertRow(tx, "competitions", draftRepost(institutionId));
       const claim = (claimantId: string, extra: Row = {}): Row => ({
         competition_id: competition.id,
         claimant_user_id: claimantId,
         method: "staff_check",
+        claim_action: "move",
         ...extra,
       });
+      const claimWithoutAction: Row = {
+        competition_id: competition.id,
+        claimant_user_id: thirdClaimant,
+        method: "staff_check",
+      };
       await insertRow(tx, "repost_claims", claim(firstClaimant, { status: "approved" }));
       await insertRow(tx, "repost_claims", claim(secondClaimant, { status: "pending" }));
+      await insertRow(tx, "repost_claims", claim(thirdClaimant, { status: "refused" }));
 
+      const withoutAction = await refusalOf(tx, (nested) =>
+        insertRow(nested, "repost_claims", claimWithoutAction),
+      );
       const secondApproved = await refusalOf(tx, (nested) =>
         insertRow(nested, "repost_claims", claim(secondClaimant, { status: "approved" })),
       );
       const secondPending = await refusalOf(tx, (nested) =>
         insertRow(nested, "repost_claims", claim(secondClaimant, { status: "pending" })),
+      );
+      const disputedBesidePending = await refusalOf(tx, (nested) =>
+        insertRow(nested, "repost_claims", claim(secondClaimant, { status: "disputed" })),
+      );
+      const pendingAfterRefused = await insertRow(
+        tx,
+        "repost_claims",
+        claim(thirdClaimant, { status: "pending" }),
       );
       const withoutProof = await refusalOf(tx, (nested) =>
         insertRow(
@@ -819,12 +838,17 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         ),
       );
 
+      expect(withoutAction.code).toBe(NOT_NULL_VIOLATION);
+      expect(withoutAction.message).toContain("claim_action");
       expect(secondApproved.code).toBe(UNIQUE_VIOLATION);
       expect(secondApproved.constraint).toBe("repost_claims_competition_approved_unique_idx");
       expect(secondPending.code).toBe(UNIQUE_VIOLATION);
-      expect(secondPending.constraint).toBe(
-        "repost_claims_competition_claimant_pending_unique_idx",
+      expect(secondPending.constraint).toBe("repost_claims_competition_claimant_open_unique_idx");
+      expect(disputedBesidePending.code).toBe(UNIQUE_VIOLATION);
+      expect(disputedBesidePending.constraint).toBe(
+        "repost_claims_competition_claimant_open_unique_idx",
       );
+      expect(pendingAfterRefused.status).toBe("pending");
       expect(withoutProof.code).toBe(CHECK_VIOLATION);
       expect(withoutProof.constraint).toBe("repost_claims_proof_value_chk");
     });

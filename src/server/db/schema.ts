@@ -922,6 +922,8 @@ export const repostClaimMethodEnum = pgEnum("repost_claim_method", [
   "staff_check",
 ]);
 
+export const repostClaimActionEnum = pgEnum("repost_claim_action", ["move", "take_down"]);
+
 export const repostClaimStatusEnum = pgEnum("repost_claim_status", [
   "pending",
   "approved",
@@ -1311,7 +1313,8 @@ export const repostClaims = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     method: repostClaimMethodEnum("method").notNull(),
-    // The Instagram handle or the email address that passed.
+    claimAction: repostClaimActionEnum("claim_action").notNull(),
+    // The matched organization domain or the Instagram handle, never an email address.
     proofValue: text("proof_value"),
     status: repostClaimStatusEnum("status").notNull().default("pending"),
     targetInstitutionId: text("target_institution_id").references(() => institutions.id, {
@@ -1337,9 +1340,9 @@ export const repostClaims = pgTable(
     uniqueIndex("repost_claims_competition_approved_unique_idx")
       .on(table.competitionId)
       .where(sql`${table.status} = 'approved'`),
-    uniqueIndex("repost_claims_competition_claimant_pending_unique_idx")
+    uniqueIndex("repost_claims_competition_claimant_open_unique_idx")
       .on(table.competitionId, table.claimantUserId)
-      .where(sql`${table.status} = 'pending'`),
+      .where(sql`${table.status} in ('pending', 'disputed')`),
   ],
 );
 
