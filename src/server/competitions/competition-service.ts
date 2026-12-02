@@ -47,6 +47,7 @@ import {
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
+import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
@@ -114,6 +115,28 @@ export const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
   //   "Key (institution_id, slug)=(...) already exists."
   const detail = e.detail?.toLowerCase() ?? "";
   return detail.includes("(institution_id, slug)") || detail.includes("(slug)");
+};
+
+const slugHeldByAnotherCompetitionError = (): CompetitionError =>
+  new CompetitionError(
+    "competition_slug_taken",
+    409,
+    "slug is already used by another competition in this institution",
+    { fields: ["slug"] },
+  );
+
+// An old address that points at a moved competition has no unique index behind it, so the slug of
+// an edit is read against it here.
+const assertSlugChangeNotHeldByRedirect = async (
+  competition: { institutionId: string; slug: string },
+  patch: CompetitionPatchInput,
+  db: Database,
+): Promise<void> => {
+  const newSlug = patch.slug;
+  if (newSlug === undefined || newSlug === competition.slug) return;
+  if (await isCompetitionAddressTaken(db, competition.institutionId, newSlug)) {
+    throw slugHeldByAnotherCompetitionError();
+  }
 };
 
 export const buildSlugCandidate = (base: string, attempt: number): string => {
@@ -289,6 +312,10 @@ export const createCompetitionDraft = async (
 
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
     const candidate = buildSlugCandidate(baseSlug, attempt);
+    if (await isCompetitionAddressTaken(db, institutionId, candidate)) {
+      if (input.slug) throw slugHeldByAnotherCompetitionError();
+      continue;
+    }
     try {
       return await db.transaction(async (tx) => {
         const [row] = await tx
@@ -807,6 +834,8 @@ const updatePublishedCompetition = async (
     return competition;
   }
 
+  await assertSlugChangeNotHeldByRedirect(competition, patch, db);
+
   // The app clock, which every reader of an invite's expiry compares with.
   const now = new Date();
   let updated: CompetitionRow;
@@ -989,6 +1018,8 @@ export const updateCompetitionDraft = async (
   if (Object.keys(updates).length === 1) {
     return competition;
   }
+
+  await assertSlugChangeNotHeldByRedirect(competition, patch, db);
 
   const movedClose = closeMovedByPatch(patch, competition);
   const lockStrength = patchChangesSlug(patch, competition) ? "key_update" : "no_key_update";

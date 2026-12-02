@@ -26,16 +26,22 @@ export const MANUAL_REPOST_AUDIT_ACTIONS = {
   imagesReordered: "repost.images_reordered",
 } as const;
 
+export const hostTrustRemovedError = (): RepostError =>
+  new RepostError("host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba.");
+
 /**
- * Refuses a poster whose email is not confirmed or whose host trust staff removed. Both are read
+ * Refuses an account whose email is not confirmed or whose host trust staff removed. Both are read
  * from the database, never from the session token, so a change made after sign-in takes effect on
- * the next write.
+ * the next write. The poster of a manual repost and the claimant of any repost pass through it.
  */
-export const assertPosterMayPost = async (posterUserId: string, db: Database): Promise<void> => {
+export const assertAccountMayActOnReposts = async (
+  accountUserId: string,
+  db: Database,
+): Promise<void> => {
   const [account] = await db
     .select({ emailVerified: users.emailVerified })
     .from(users)
-    .where(eq(users.id, posterUserId))
+    .where(eq(users.id, accountUserId))
     .limit(1);
   if (!account || account.emailVerified === null) {
     throw new RepostError(
@@ -44,9 +50,7 @@ export const assertPosterMayPost = async (posterUserId: string, db: Database): P
       "Konfirmasi email kamu dulu sebelum menambahkan lomba.",
     );
   }
-  if (await isHostTrustRemoved(posterUserId, db)) {
-    throw new RepostError("host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba.");
-  }
+  if (await isHostTrustRemoved(accountUserId, db)) throw hostTrustRemovedError();
 };
 
 export const fieldLockedError = (fields: string[]): RepostError =>
@@ -94,7 +98,7 @@ export const runManualRepostMutation = <T>(
   mutate: (mutation: ManualMutation) => Promise<T>,
 ): Promise<T> =>
   withDatabaseRefusalsMapped(async () => {
-    await assertPosterMayPost(poster.userId, db);
+    await assertAccountMayActOnReposts(poster.userId, db);
     return db.transaction(async (tx) => {
       const repost = await loadRepostForUpdate(tx, competitionId);
       if (repost.channel !== "manual_repost") {

@@ -80,6 +80,7 @@ import {
   R2_PREFIX_PROFILE_CERTIFICATIONS,
   R2_PREFIX_RECRUITER_VERIFICATION,
   R2_PREFIX_REGISTRATION_DOCUMENTS,
+  R2_PREFIX_REPOST_CLAIMS,
   R2_PREFIX_RESUMES,
   R2_PREFIX_VERIFICATION,
 } from "@/server/storage/r2-key-prefixes";
@@ -797,6 +798,7 @@ export const deidentificationObjectPrefixes = (target: {
     fillUserPrefix(R2_PREFIX_RESUMES, target.userId),
     fillUserPrefix(R2_PREFIX_PROFILE_CERTIFICATIONS, target.userId),
     fillUserPrefix(prefixUpTo(R2_PREFIX_RECRUITER_VERIFICATION, "{userId}/"), target.userId),
+    fillUserPrefix(prefixUpTo(R2_PREFIX_REPOST_CLAIMS, "{userId}/"), target.userId),
   ];
 
   for (const registration of target.registrations) {

@@ -51,6 +51,7 @@ import {
   R2_PREFIX_PROFILE_CERTIFICATIONS,
   R2_PREFIX_RECRUITER_VERIFICATION,
   R2_PREFIX_REGISTRATION_DOCUMENTS,
+  R2_PREFIX_REPOST_CLAIMS,
   R2_PREFIX_REPOST_POSTERS,
   R2_PREFIX_RESUMES,
   R2_PREFIX_SUBMISSIONS,
@@ -1750,6 +1751,15 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
       "the user id in the prefix, or the key on each document row — closure rows, and the " +
       "submissionId segment is not recorded anywhere else once they are gone",
     reason: "identity documents a recruiter uploaded to verify; the most sensitive objects here",
+  },
+  {
+    prefix: R2_PREFIX_REPOST_CLAIMS,
+    reachedByDeletion: true,
+    scope: "user",
+    module: "src/server/reposts/repost-claim-service.ts",
+    keyColumns: ["repost_claims.document_r2_keys"],
+    reachedBy: "the user id in the prefix; the claim rows name the exact keys in document_r2_keys",
+    reason: "claim proof documents, keyed by the claimant",
   },
   {
     prefix: R2_PREFIX_SUBMISSIONS,

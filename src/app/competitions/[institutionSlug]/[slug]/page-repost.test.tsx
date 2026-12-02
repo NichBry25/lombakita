@@ -165,6 +165,7 @@ const REPOST: PublicRepostDetail = {
   guidebookUrl: null,
   location: "online",
   locationCity: null,
+  claimedAt: null,
   images: [{ id: "image-1", position: 0, previewUrl: "https://files.test/poster.png" }],
   contacts: [{ id: "contact-1", name: "Sari Panitia", phone: "081234567890", roleLabel: "Humas" }],
   categories: [CATEGORY],
@@ -312,6 +313,37 @@ describe("the takedown request of a repost page", () => {
     expect(html).toContain(
       'data-contacts="[{&quot;id&quot;:&quot;contact-1&quot;,&quot;name&quot;:&quot;Sari Panitia&quot;,&quot;roleLabel&quot;:&quot;Humas&quot;}]"',
     );
+  });
+});
+
+describe("the claim link of a repost page", () => {
+  const houseCompetition = {
+    ...COMPETITION,
+    organizer: { ...COMPETITION.organizer, isHouseWorkspace: true },
+  };
+
+  it("renders Ini lomba saya to a signed-out reader of a repost in the house workspace", async () => {
+    mocks.competition.mockResolvedValue(houseCompetition);
+
+    const html = await renderPage(null);
+
+    expect(anchorTagsNamed(html, "Ini lomba saya")).toHaveLength(1);
+    expect(html).toContain('href="/klaim/competition-1"');
+  });
+
+  it("renders Ini lomba saya on a claimed repost that sits in a workspace", async () => {
+    mocks.repostDetail.mockResolvedValue({ ...REPOST, claimedAt: new Date("2026-12-02") });
+
+    const html = await renderPage(null);
+
+    expect(anchorTagsNamed(html, "Ini lomba saya")).toHaveLength(1);
+  });
+
+  it("renders no claim link on a repost a workspace posted under its own name", async () => {
+    const html = await renderPage(null);
+
+    expect(html).not.toContain("Ini lomba saya");
+    expect(html).not.toContain("/klaim/");
   });
 });
 

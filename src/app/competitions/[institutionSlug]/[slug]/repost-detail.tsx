@@ -286,6 +286,11 @@ function ReportAction({
   );
 }
 
+// A repost a trusted workspace posted under its own name is already run by its organiser, so it has
+// no claim to make. A claimed one stays claimable, because a second claim is stored as disputed.
+const isClaimable = (competition: PublicCompetitionDetail, repost: PublicRepostDetail): boolean =>
+  competition.organizer.isHouseWorkspace || repost.claimedAt !== null;
+
 // The request form lists contacts by name and role only. The numbers stay out of the client props.
 const contactsOfRequestFormOf = (contacts: PublicRepostDetail["contacts"]) =>
   contacts.map(({ id, name, roleLabel }) => ({ id, name, roleLabel }));
@@ -393,6 +398,16 @@ export function RepostDetail({
                 competitionId={competition.id}
                 contacts={contactsOfRequestFormOf(repost.contacts)}
               />
+              {isClaimable(competition, repost) ? (
+                <ButtonLink
+                  href={`/klaim/${competition.id}`}
+                  variant="link"
+                  size="sm"
+                  leadingIcon={<Icon name="check-circle" size="sm" />}
+                >
+                  Ini lomba saya
+                </ButtonLink>
+              ) : null}
             </div>
           </div>
         </aside>

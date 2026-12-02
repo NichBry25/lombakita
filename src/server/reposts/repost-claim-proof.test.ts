@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import {
+  isSharedPublicSuffix,
+  organizationEmailMatch,
+  organizationEmailPassesAtOnce,
+  suffixLabelsOf,
+} from "@/server/reposts/repost-claim-proof";
+
+const CLAIMANT_ID = "claimant-1";
+const POSTER_ID = "poster-1";
+
+const passingInput = {
+  channel: "staff_repost" as const,
+  websiteUrl: "https://himti.org",
+  claimantUserId: CLAIMANT_ID,
+  createdByUserId: POSTER_ID,
+  emailDomain: "himti.org",
+};
+
+describe("organizationEmailPassesAtOnce", () => {
+  it("passes on the exact organiser domain", () => {
+    expect(organizationEmailPassesAtOnce(passingInput)).toBe("himti.org");
+  });
+
+  it("pending for a subdomain site against a university email", () => {
+    const input = {
+      ...passingInput,
+      websiteUrl: "https://himti.cs.ui.ac.id",
+      emailDomain: "ui.ac.id",
+    };
+
+    expect(organizationEmailPassesAtOnce(input)).toBeNull();
+    expect(organizationEmailMatch("ui.ac.id", "https://himti.cs.ui.ac.id")).toBe("ui.ac.id");
+  });
+
+  it("pending for a manual repost", () => {
+    const input = { ...passingInput, channel: "manual_repost" as const };
+
+    expect(organizationEmailPassesAtOnce(input)).toBeNull();
+  });
+
+  it("pending for the poster", () => {
+    const input = { ...passingInput, claimantUserId: POSTER_ID };
+
+    expect(organizationEmailPassesAtOnce(input)).toBeNull();
+  });
+
+  it("pending for a website with a path", () => {
+    const input = { ...passingInput, websiteUrl: "https://himti.org/acara" };
+
+    expect(organizationEmailPassesAtOnce(input)).toBeNull();
+  });
+
+  it("pending for a shared suffix", () => {
+    const sharedSuffixSites = ["himti.edu.sg", "himti.desa.id", "himti.or.id"];
+
+    for (const host of sharedSuffixSites) {
+      const input = { ...passingInput, websiteUrl: `https://${host}`, emailDomain: host };
+      expect(organizationEmailPassesAtOnce(input)).toBeNull();
+    }
+  });
+
+  it("pending when the repost names no website", () => {
+    const input = { ...passingInput, websiteUrl: null };
+
+    expect(organizationEmailPassesAtOnce(input)).toBeNull();
+  });
+
+  it("passes for a website written with www and a single slash", () => {
+    const input = { ...passingInput, websiteUrl: "https://www.himti.org/" };
+
+    expect(organizationEmailPassesAtOnce(input)).toBe("himti.org");
+  });
+});
+
+describe("the public suffix of a domain", () => {
+  it("reads the labels after the registrable name", () => {
+    expect(suffixLabelsOf("himti.cs.ui.ac.id")).toEqual(["ac", "id"]);
+    expect(suffixLabelsOf("himti.org")).toEqual(["org"]);
+  });
+
+  it("reads no labels from a domain that is itself a suffix", () => {
+    expect(suffixLabelsOf("ac.id")).toEqual([]);
+  });
+
+  it("marks the academic, government and or.id suffixes as shared and an ordinary one as not", () => {
+    expect(isSharedPublicSuffix("ui.ac.id")).toBe(true);
+    expect(isSharedPublicSuffix("himti.go.id")).toBe(true);
+    expect(isSharedPublicSuffix("himti.or.id")).toBe(true);
+    expect(isSharedPublicSuffix("himti.org")).toBe(false);
+    expect(isSharedPublicSuffix("himti.co.id")).toBe(false);
+  });
+});

@@ -5,6 +5,7 @@ assertServerOnly("server/reposts/repost-write-steps");
 import { and, asc, eq } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
 import {
   buildSlugCandidate,
   deriveSlugBaseFromTitle,
@@ -52,22 +53,26 @@ export const requestSearchSync = (competitionId: string, action: "upsert" | "rem
 };
 
 // The driver error arrives wrapped, with the database's own error as its cause.
-const isSlugCollision = (error: unknown): boolean =>
+export const isSlugCollision = (error: unknown): boolean =>
   isCompetitionSlugUniqueViolation(error) ||
   (error instanceof Error && isCompetitionSlugUniqueViolation(error.cause));
 
 /**
- * Runs one attempt per slug candidate of the title and moves to the next candidate when the slug is
- * taken. Each attempt is one transaction, so a collision leaves nothing behind.
+ * Runs one attempt per slug candidate of the title and moves to the next candidate when the address
+ * is taken in the workspace, by a competition or by an old address that redirects. Each attempt is
+ * one transaction, so a unique violation leaves nothing behind and moves on to the next candidate.
  */
 export const createDraftWithFreeSlug = async <T>(
   title: string,
+  institutionId: string,
+  db: Database,
   attempt: (slug: string) => Promise<T>,
 ): Promise<T> => {
   const baseSlug = deriveSlugBaseFromTitle(title);
 
   for (let candidate = 0; candidate < MAX_SLUG_ATTEMPTS; candidate += 1) {
     const slug = buildSlugCandidate(baseSlug, candidate);
+    if (await isCompetitionAddressTaken(db, institutionId, slug)) continue;
     try {
       return await attempt(slug);
     } catch (error) {

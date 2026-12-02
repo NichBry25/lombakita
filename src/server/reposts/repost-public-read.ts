@@ -76,6 +76,8 @@ export type PublicRepostDetail = {
   guidebookUrl: string | null;
   location: CompetitionLocation | null;
   locationCity: string | null;
+  // Set once an organiser claimed the repost and it moved into their workspace.
+  claimedAt: Date | null;
   images: RepostImageView[];
   contacts: RepostContactView[];
   categories: RepostCategoryView[];
@@ -95,6 +97,7 @@ const selectRepostColumns = (db: Database, competitionId: string) =>
       guidebookUrl: competitions.guidebookUrl,
       location: competitions.location,
       locationCity: competitions.locationCity,
+      claimedAt: competitions.claimedAt,
     })
     .from(competitions)
     .where(eq(competitions.id, competitionId));

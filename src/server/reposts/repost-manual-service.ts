@@ -19,7 +19,7 @@ import { RepostError } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
 import { listRepostImages } from "@/server/reposts/repost-image-service";
 import {
-  assertPosterMayPost,
+  assertAccountMayActOnReposts,
   fieldLockedError,
   isLockedByContactRemoval,
   MANUAL_REPOST_AUDIT_ACTIONS,
@@ -163,7 +163,7 @@ export const createManualRepostDraft = async (
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<RepostRow> => {
-  await assertPosterMayPost(poster.userId, db);
+  await assertAccountMayActOnReposts(poster.userId, db);
   const target = await resolveDraftTarget(poster.userId, postAsInstitutionId, db);
   let savedInput = input;
   if (target.lockedOrganizerName !== null) {
@@ -171,7 +171,7 @@ export const createManualRepostDraft = async (
     savedInput = { ...input, organizerDisplayName: target.lockedOrganizerName };
   }
 
-  return createDraftWithFreeSlug(input.title ?? "", (slug) =>
+  return createDraftWithFreeSlug(input.title ?? "", target.institutionId, db, (slug) =>
     withDatabaseRefusalsMapped(() =>
       db.transaction(async (tx) => {
         const empty = await insertEmptyManualDraft(

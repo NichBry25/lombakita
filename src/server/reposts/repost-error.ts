@@ -25,7 +25,15 @@ export type RepostErrorCode =
   | "repost_request_not_open"
   | "repost_contact_changed"
   | "repost_not_restorable"
-  | "repost_not_taken_down";
+  | "repost_not_taken_down"
+  | "repost_not_hosted"
+  | "repost_not_claimable"
+  | "repost_claim_method_unavailable"
+  | "repost_claim_email_mismatch"
+  | "repost_claim_target_invalid"
+  | "repost_claim_open_exists"
+  | "repost_claim_not_open"
+  | "repost_claim_document_limit";
 
 export type RepostErrorDetails = {
   fields?: string[];
@@ -36,7 +44,7 @@ export type RepostErrorDetails = {
 export class RepostError extends Error {
   constructor(
     public readonly code: RepostErrorCode,
-    public readonly httpStatus: 400 | 403 | 404 | 409 | 503,
+    public readonly httpStatus: 400 | 403 | 404 | 409 | 422 | 503,
     message: string,
     public readonly details?: RepostErrorDetails,
   ) {

@@ -40,6 +40,7 @@ export const RESERVED_WORDS: readonly string[] = [
   "api",
   "static",
   "repost",
+  "klaim",
   "tambah-lomba",
   // Live top-level App Router segments added per the same-commit convention above.
   "invitations",

@@ -55,7 +55,7 @@ type ImageRow = typeof competitionRepostImages.$inferSelect;
 export const repostImageKeyPrefix = (competitionId: string): string =>
   R2_PREFIX_REPOST_POSTERS.replace("{competitionId}", competitionId);
 
-const storageUnavailableError = (): RepostError =>
+export const storageUnavailableError = (): RepostError =>
   new RepostError(
     "repost_storage_unavailable",
     503,

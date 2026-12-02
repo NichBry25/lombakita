@@ -5,7 +5,7 @@ import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
 import { RepostError } from "@/server/reposts/repost-error";
-import { assertPosterMayPost } from "@/server/reposts/repost-manual-mutation";
+import { assertAccountMayActOnReposts } from "@/server/reposts/repost-manual-mutation";
 import { listPostAsWorkspaces } from "@/server/reposts/repost-manual-service";
 
 const REPOST_API_PATH = "/api/v1/reposts";
@@ -13,7 +13,7 @@ const LIST_HREF = "/repost";
 
 const loadPosterRefusalMessage = async (userId: string): Promise<string | null> => {
   try {
-    await assertPosterMayPost(userId, getDb());
+    await assertAccountMayActOnReposts(userId, getDb());
     return null;
   } catch (error) {
     if (error instanceof RepostError) return error.message;

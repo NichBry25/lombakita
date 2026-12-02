@@ -93,6 +93,7 @@ describe("deidentificationObjectPrefixes", () => {
       `resumes/${USER}/`,
       `profile-certifications/${USER}/`,
       `recruiter-verification/${USER}/`,
+      `repost-claims/${USER}/`,
     ]);
   });
 
@@ -165,6 +166,7 @@ describe("deidentificationObjectPrefixes", () => {
       `resumes/${USER}/`,
       `profile-certifications/${USER}/`,
       `recruiter-verification/${USER}/`,
+      `repost-claims/${USER}/`,
       `institution-logos/${INSTITUTION}/`,
       `institution-banners/${INSTITUTION}/`,
       `payment-instructions/${INSTITUTION}/`,

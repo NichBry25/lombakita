@@ -16,7 +16,7 @@ import type { RepostRow } from "@/server/reposts/repost-fields";
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   roleGuard: vi.fn(),
-  assertPosterMayPost: vi.fn(),
+  assertAccountMayActOnReposts: vi.fn(),
   listPostAsWorkspaces: vi.fn(),
   getManualRepostDetail: vi.fn(),
   getStaffRepostDetail: vi.fn(),
@@ -37,7 +37,7 @@ vi.mock("@/server/auth/page-guard", async (importOriginal) => ({
 }));
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
 vi.mock("@/server/reposts/repost-manual-mutation", () => ({
-  assertPosterMayPost: mocks.assertPosterMayPost,
+  assertAccountMayActOnReposts: mocks.assertAccountMayActOnReposts,
 }));
 vi.mock("@/server/reposts/repost-manual-service", () => ({
   listPostAsWorkspaces: mocks.listPostAsWorkspaces,
@@ -130,7 +130,7 @@ const editPageParams = (competitionId = COMPETITION_ID) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.session.mockResolvedValue({ user: { id: POSTER_ID, role: "candidate" } });
-  mocks.assertPosterMayPost.mockResolvedValue(undefined);
+  mocks.assertAccountMayActOnReposts.mockResolvedValue(undefined);
   mocks.listPostAsWorkspaces.mockResolvedValue([
     { institutionId: "workspace-1", displayName: WORKSPACE_NAME },
   ]);
@@ -144,11 +144,11 @@ describe("the new poster page", () => {
     await expect(NewManualRepostPage()).rejects.toMatchObject({
       digest: expect.stringContaining("/auth/login?callbackUrl=%2Frepost%2Fbaru"),
     });
-    expect(mocks.assertPosterMayPost).not.toHaveBeenCalled();
+    expect(mocks.assertAccountMayActOnReposts).not.toHaveBeenCalled();
   });
 
   it("shows the refusal message and no form to an account with an unconfirmed email", async () => {
-    mocks.assertPosterMayPost.mockRejectedValue(
+    mocks.assertAccountMayActOnReposts.mockRejectedValue(
       new RepostError("repost_email_not_confirmed", 403, NOT_CONFIRMED_MESSAGE),
     );
 

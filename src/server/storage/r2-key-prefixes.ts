@@ -50,3 +50,6 @@ export const R2_PREFIX_VERIFICATION = "verification/{institutionId}/{submissionI
 
 /** The images of a repost. Writer: `src/server/reposts/repost-image-service.ts`. */
 export const R2_PREFIX_REPOST_POSTERS = "repost-posters/{competitionId}/";
+
+/** The documents a claimant attached to a claim. Writer: `src/server/reposts/repost-claim-service.ts`. */
+export const R2_PREFIX_REPOST_CLAIMS = "repost-claims/{userId}/{claimId}/";
