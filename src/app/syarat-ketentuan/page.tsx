@@ -172,7 +172,7 @@ export default function TermsPage() {
           <p>
             Uangnya ada pada penyelenggara, bukan pada Lombakita. Jika Anda merasa ada kekeliruan,
             hubungi penyelenggara kompetisi. Bila penyelenggara tidak dapat dihubungi, hubungi kami
-            melalui jalur pada bagian 15.
+            melalui jalur pada bagian 16.
           </p>
           <p>
             Jika penyelenggara menghapus Anda dari kompetisi setelah Anda membayar, uangnya tetap
@@ -203,7 +203,7 @@ export default function TermsPage() {
             Uang pendaftaran ada pada penyelenggara, bukan pada Lombakita, sehingga penyelesaiannya
             ditangani bersama penyelenggara melalui tim operasional kami. Kami menyampaikan apa
             adanya: saat ini belum ada proses pengembalian dana otomatis di dalam aplikasi, jadi
-            penyelesaian dilakukan per kasus. Hubungi kami melalui jalur pada bagian 15.
+            penyelesaian dilakukan per kasus. Hubungi kami melalui jalur pada bagian 16.
           </p>
           <p>
             Jika penyelenggara menetapkan jumlah peserta minimum, kompetisi hanya dipastikan
@@ -403,13 +403,38 @@ export default function TermsPage() {
           <p>
             Uang pendaftaran yang sudah ditransfer ada pada penyelenggara, bukan pada Lombakita.
             Peserta yang sudah membayar kami minta menyimpan bukti transfer, melaporkan transfer itu
-            ke banknya, dan menghubungi kami melalui jalur pada bagian 15 jika butuh bantuan. Bagian
+            ke banknya, dan menghubungi kami melalui jalur pada bagian 16 jika butuh bantuan. Bagian
             6 tidak berlaku pada pembatalan ini, karena bukan peserta yang membatalkan.
           </p>
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">15. Perubahan ketentuan dan cara menghubungi kami</h2>
+          <h2 className="section-title">15. Info lomba dari pihak lain</h2>
+          <p>
+            Lombakita menampilkan info lomba yang diselenggarakan dan dikelola pihak lain. Info ini
+            disalin dari unggahan publik penyelenggara, dengan nama penyelenggara dan sumbernya,
+            tanpa menambah atau mengurangi klaim penyelenggara.
+          </p>
+          <p>
+            Lombakita tidak mengelola pendaftaran, pembayaran, penjurian atau hasil lomba tersebut,
+            dan tidak memungut biaya dari penyelenggara.
+          </p>
+          <p>
+            Info bisa tidak akurat atau berubah sewaktu-waktu di pihak penyelenggara. Lombakita
+            tidak bertanggung jawab atas perubahan yang dibuat penyelenggara di pihaknya. Pengguna
+            wajib memeriksa tautan resmi penyelenggara.
+          </p>
+          <p>
+            Penyelenggara dapat meminta penurunan lewat formulir di halaman lomba, dan dapat
+            mengklaim listing tersebut.
+          </p>
+          <p>
+            Pengguna yang membagikan info lomba wajib menyalin info dari unggahan asli apa adanya.
+          </p>
+        </section>
+
+        <section className="stack-md document-clause">
+          <h2 className="section-title">16. Perubahan ketentuan dan cara menghubungi kami</h2>
           <p>
             Ketentuan ini dapat berubah seiring perubahan produk. Versi dan tanggal berlaku
             tercantum di bagian atas halaman ini.

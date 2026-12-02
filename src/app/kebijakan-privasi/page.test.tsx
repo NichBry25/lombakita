@@ -65,7 +65,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 1.6</span>");
+    expect(html).toContain("<span>Versi 1.7</span>");
     expect(html).toContain("<span>Berlaku sejak 1 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 1 Desember 2026</span>");
   });
@@ -284,11 +284,36 @@ describe("PrivacyPage", () => {
       expect(html).not.toContain("pemilik atau staf");
     });
 
-    it("numbers the policy change clause 13", () => {
+    it("numbers the policy change clause 14", () => {
       const html = renderPage();
 
-      expect(html).toContain(">13. Perubahan kebijakan<");
-      expect(html).not.toContain(">11. Perubahan kebijakan<");
+      expect(html).toContain(">14. Perubahan kebijakan<");
+      expect(html).not.toContain(">13. Perubahan kebijakan<");
+    });
+
+    it("lists what is kept about competition info from other organisers", () => {
+      const html = renderPage();
+
+      expect(html).toContain(">13. Info lomba dari pihak lain<");
+      expect(html).toContain(
+        "Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat ditampilkan ulang.",
+      );
+      expect(html).toContain(
+        "Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan tersebut.",
+      );
+      expect(html).toContain(
+        "Dokumen yang diunggah untuk klaim listing disimpan sampai akun pengunggah dihapus.",
+      );
+      expect(html).toContain(
+        "Akun yang membagikan info lomba tidak ditampilkan ke publik, tetapi tercatat untuk tim Lombakita.",
+      );
+    });
+
+    it("does not mention poster images sent to an AI service", () => {
+      const html = renderPage();
+
+      expect(html).not.toContain("penyedia layanan AI");
+      expect(html).not.toContain("Gambar poster");
     });
   });
 

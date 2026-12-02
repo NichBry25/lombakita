@@ -357,7 +357,29 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">13. Perubahan kebijakan</h2>
+          <h2 className="section-title">13. Info lomba dari pihak lain</h2>
+          <ul className="document-list">
+            <li>
+              Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat
+              ditampilkan ulang. Narahubung dapat meminta kontaknya dihapus lewat formulir
+              penurunan.
+            </li>
+            <li>
+              Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan
+              tersebut.
+            </li>
+            <li>
+              Dokumen yang diunggah untuk klaim listing disimpan sampai akun pengunggah dihapus.
+            </li>
+            <li>
+              Akun yang membagikan info lomba tidak ditampilkan ke publik, tetapi tercatat untuk tim
+              Lombakita.
+            </li>
+          </ul>
+        </section>
+
+        <section className="stack-md document-clause">
+          <h2 className="section-title">14. Perubahan kebijakan</h2>
           <p>
             Kebijakan ini dapat berubah seiring perubahan produk. Versi dan tanggal berlaku
             tercantum di bagian atas halaman ini. Ketentuan penggunaan layanan ada pada halaman{" "}

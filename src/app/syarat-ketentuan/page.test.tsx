@@ -92,10 +92,10 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 1.6 and the effective date as published", () => {
+  it("states version 1.7 and the effective date as published", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain("<span>Versi 1.6</span>");
+    expect(html).toContain("<span>Versi 1.7</span>");
     expect(html).toContain("<span>Berlaku sejak 1 Desember 2026</span>");
   });
 
@@ -213,16 +213,31 @@ describe("TermsPage", () => {
     expect(html).toContain(
       "Uang pendaftaran yang sudah ditransfer ada pada penyelenggara, bukan pada Lombakita. " +
         "Peserta yang sudah membayar kami minta menyimpan bukti transfer, melaporkan transfer " +
-        "itu ke banknya, dan menghubungi kami melalui jalur pada bagian 15 jika butuh bantuan. " +
+        "itu ke banknya, dan menghubungi kami melalui jalur pada bagian 16 jika butuh bantuan. " +
         "Bagian 6 tidak berlaku pada pembatalan ini, karena bukan peserta yang membatalkan.",
     );
   });
 
-  it("numbers the closing clause 15 and points to it", () => {
+  it("numbers the closing clause 16 and points to it", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain(">15. Perubahan ketentuan");
-    expect(html).not.toContain(">12. Perubahan ketentuan");
-    expect(html).not.toContain("bagian 12");
+    expect(html).toContain(">16. Perubahan ketentuan");
+    expect(html).not.toContain(">15. Perubahan ketentuan");
+    expect(html).not.toContain("bagian 15");
+  });
+
+  it("states what Lombakita does with competition info from other organisers", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain(">15. Info lomba dari pihak lain<");
+    expect(html).toContain(
+      "Lombakita menampilkan info lomba yang diselenggarakan dan dikelola pihak lain.",
+    );
+    expect(html).toContain(
+      "Penyelenggara dapat meminta penurunan lewat formulir di halaman lomba, dan dapat mengklaim listing tersebut.",
+    );
+    expect(html).toContain(
+      "Pengguna yang membagikan info lomba wajib menyalin info dari unggahan asli apa adanya.",
+    );
   });
 });
