@@ -1105,7 +1105,11 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       });
 
       const wholeEmail = await refusalOf(tx, async (nested) =>
-        insertRow(nested, "repost_claims", await claimOf("a@b.id", "organization_email")),
+        insertRow(
+          nested,
+          "repost_claims",
+          await claimOf("a@seed.lombakita.local", "organization_email"),
+        ),
       );
       const handle = await insertRow(
         tx,
