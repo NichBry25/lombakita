@@ -38,7 +38,7 @@ const makeSelectDb = (
   extras: { actorRow?: SelectRows[number] | null; relationshipReads?: SelectRows[] } = {},
 ) => {
   const actorRow = extras.actorRow === undefined ? operatorActorRow(OPS_ACTOR_ID) : extras.actorRow;
-  const competitionRows = row ? [{ institutionId: "inst_1", ...row }] : [];
+  const competitionRows = row ? [{ institutionId: "inst_1", channel: "hosted", ...row }] : [];
   const updateChain = {
     set: vi.fn().mockReturnThis(),
     where: vi.fn().mockResolvedValue(undefined),

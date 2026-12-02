@@ -12,7 +12,9 @@ import { CompetitionError } from "@/server/competitions/competition-core";
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
 import {
   assertCompetitionAccess,
+  assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
+  competitionNotHostedError,
   PUBLIC_COMPETITION_COLUMNS,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
@@ -93,7 +95,15 @@ export const confirmParticipationIfMinimumMet = async (
 };
 
 export const getCompetitionParticipationSummary = async (
-  competition: CompetitionRow,
+  competition: Pick<
+    CompetitionRow,
+    | "id"
+    | "minimumParticipantEntries"
+    | "registrationEndAt"
+    | "participationConfirmedAt"
+    | "eventStartAt"
+    | "cancelledAt"
+  >,
   db: DbOrTx = getDb(),
   now: Date = new Date(),
 ): Promise<CompetitionParticipationSummary> => {
@@ -221,6 +231,7 @@ export const cancelCompetitionForInsufficientParticipation = async (
     await acquireCompetitionParticipationLock(tx, competitionId);
     const decisionAt = now ?? new Date();
     const competition = await loadCompetitionForParticipationDecision(competitionId, tx);
+    assertCompetitionIsHosted(competition, competitionNotHostedError);
     assertCompetitionNotFrozenForOrganizer(competition);
     await requireParticipationDecision(competition, tx, decisionAt);
 
@@ -302,6 +313,7 @@ export const confirmCompetitionWillProceed = async (
     await acquireCompetitionParticipationLock(tx, competitionId);
     const decisionAt = now ?? new Date();
     const currentCompetition = await loadCompetitionForParticipationDecision(competitionId, tx);
+    assertCompetitionIsHosted(currentCompetition, competitionNotHostedError);
     assertCompetitionNotFrozenForOrganizer(currentCompetition);
     await requireParticipationDecision(currentCompetition, tx, decisionAt);
 

@@ -2,6 +2,7 @@ import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { AccessError } from "@/server/auth/access-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionChannelEnum,
   competitionRegistrations,
   competitions,
   institutionMemberships,
@@ -26,6 +27,8 @@ assertServerOnly("server/competitions/competition-access");
 // Publishing and unpublishing require "member".
 export type CompetitionAccessLevel = "member" | "admin";
 
+export type CompetitionChannel = (typeof competitionChannelEnum.enumValues)[number];
+
 // Output projection for every public competition response. fee_amount, fee_currency, and
 // is_featured are intentionally excluded — the fee fields are schema-present but API-blocked
 // until payments activate in Phase 7, and is_featured is ops-managed rather than public. All
@@ -40,6 +43,7 @@ export const PUBLIC_COMPETITION_COLUMNS = {
   title: competitions.title,
   description: competitions.description,
   status: competitions.status,
+  channel: competitions.channel,
   mode: competitions.mode,
   location: competitions.location,
   minTeamSize: competitions.minTeamSize,
@@ -73,6 +77,7 @@ export type CompetitionRow = {
   title: string;
   description: string;
   status: CompetitionStatus;
+  channel: CompetitionChannel;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
   minTeamSize: number | null;
@@ -94,6 +99,18 @@ export type CompetitionRow = {
   dateCheckRequiredAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+};
+
+export type CompetitionRowForResponse = Omit<CompetitionRow, "createdByUserId"> & {
+  createdByUserId?: string | null;
+};
+
+// A repost's poster is created_by_user_id, and the poster id reaches platform_ops only.
+export const withoutPosterIdOfRepost = (row: CompetitionRow): CompetitionRowForResponse => {
+  if (row.channel === "hosted") return row;
+  const response: CompetitionRowForResponse = { ...row };
+  delete response.createdByUserId;
+  return response;
 };
 
 export type CompetitionAccessResult = {
@@ -501,6 +518,30 @@ export const assertCompetitionNotFrozenForOrganizer = (competition: {
       "competition_frozen",
       COMPETITION_FREEZE_REFUSAL_MESSAGES.competition_frozen,
     );
+  }
+};
+
+const COMPETITION_NOT_HOSTED_MESSAGE =
+  "This competition is a repost, so the hosted flow does not apply to it";
+
+export type CompetitionNotHostedRefusal = (
+  code: "competition_not_hosted",
+  message: string,
+) => Error;
+
+export const competitionNotHostedError = (
+  code: "competition_not_hosted",
+  message: string,
+): CompetitionError => new CompetitionError(code, 409, message);
+
+// The pure assert reads a row the caller already holds, so it adds no read. channel never changes
+// after the row exists, so a row read before a lock is as good as one read under it.
+export const assertCompetitionIsHosted = (
+  competition: { channel: CompetitionChannel },
+  refuse: CompetitionNotHostedRefusal,
+): void => {
+  if (competition.channel !== "hosted") {
+    throw refuse("competition_not_hosted", COMPETITION_NOT_HOSTED_MESSAGE);
   }
 };
 

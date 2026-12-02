@@ -17,6 +17,10 @@ import {
   parseCompetitionReviewInput,
 } from "@/server/competitions/competition-reviews-core";
 import {
+  assertCompetitionIsHosted,
+  type CompetitionChannel,
+} from "@/server/competitions/competition-access";
+import {
   OperatorActorError,
   recordOperatorAuditEntry,
   resolvePlatformOpsActor,
@@ -48,20 +52,22 @@ export type ReviewEligibility =
   | "competition_cancelled"
   | "not_open_yet";
 
-// Rating needs a confirmed registration row of the caller's own (an individual, a captain, or a team
-// member, each holds their own row). It opens at the earlier of the published_at of that row's
-// published result and the competition's result_announcement_at. A cancelled competition takes no
-// rating from anyone, asked before the registration because the cancellation cancels every
-// registration and a former participant would otherwise read as a non-participant. One query reads
-// the competition, the row and its published result together.
-export const resolveReviewEligibility = async (
+type ReviewEligibilityFacts = {
+  channel: CompetitionChannel;
+  cancelledAt: Date | null;
+  resultAnnouncementAt: Date | null;
+  registrationId: string | null;
+  resultPublishedAt: Date | null;
+};
+
+const readReviewEligibilityFacts = async (
   userId: string,
   competitionId: string,
-  now: Date,
-  db: Database = getDb(),
-): Promise<ReviewEligibility> => {
+  db: Database,
+): Promise<ReviewEligibilityFacts | undefined> => {
   const [row] = await db
     .select({
+      channel: competitions.channel,
       cancelledAt: competitions.cancelledAt,
       resultAnnouncementAt: competitions.resultAnnouncementAt,
       registrationId: competitionRegistrations.id,
@@ -86,6 +92,19 @@ export const resolveReviewEligibility = async (
     .where(eq(competitions.id, competitionId))
     .limit(1);
 
+  return row;
+};
+
+// Rating needs a confirmed registration row of the caller's own (an individual, a captain, or a team
+// member, each holds their own row). It opens at the earlier of the published_at of that row's
+// published result and the competition's result_announcement_at. A cancelled competition takes no
+// rating from anyone, asked before the registration because the cancellation cancels every
+// registration and a former participant would otherwise read as a non-participant. One query reads
+// the competition, the row and its published result together.
+const eligibilityOfFacts = (
+  row: ReviewEligibilityFacts | undefined,
+  now: Date,
+): ReviewEligibility => {
   if (!row) return "not_participant";
   if (row.cancelledAt !== null) return "competition_cancelled";
   if (row.registrationId === null) return "not_participant";
@@ -95,6 +114,16 @@ export const resolveReviewEligibility = async (
   );
   const isOpen = openingMoments.some((moment) => moment.getTime() <= now.getTime());
   return isOpen ? "eligible" : "not_open_yet";
+};
+
+export const resolveReviewEligibility = async (
+  userId: string,
+  competitionId: string,
+  now: Date,
+  db: Database = getDb(),
+): Promise<ReviewEligibility> => {
+  const facts = await readReviewEligibilityFacts(userId, competitionId, db);
+  return eligibilityOfFacts(facts, now);
 };
 
 export const getMyReview = async (
@@ -151,7 +180,14 @@ export const upsertMyReview = async (
 ): Promise<CompetitionReviewRecord> => {
   const input = parseCompetitionReviewInput(payload);
 
-  const eligibility = await resolveReviewEligibility(userId, competitionId, now, db);
+  const facts = await readReviewEligibilityFacts(userId, competitionId, db);
+  if (facts) {
+    assertCompetitionIsHosted(
+      facts,
+      (code, message) => new CompetitionReviewError(code, message, 409),
+    );
+  }
+  const eligibility = eligibilityOfFacts(facts, now);
   if (eligibility !== "eligible") {
     const refusal = REVIEW_REFUSALS[eligibility];
     throw new CompetitionReviewError(refusal.code, refusal.message, 403);

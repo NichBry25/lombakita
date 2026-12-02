@@ -52,6 +52,7 @@ describe("setCompetitionRequiredDocumentsForEditor", () => {
     assertCompetitionAccess.mockResolvedValue({
       competition: {
         id: "comp_1",
+        channel: "hosted",
         status: "published",
         mode: "individual",
         frozenAt: null,

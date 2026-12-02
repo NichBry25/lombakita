@@ -43,7 +43,7 @@ import {
   writeTickTransition,
   type TickNameState,
 } from "./tick-transition";
-import { VerificationError } from "./verification-core";
+import { assertInstitutionIsNotHouseWorkspace, VerificationError } from "./verification-core";
 
 assertServerOnly("server/institution-verification/name-check-service");
 
@@ -208,6 +208,7 @@ const readCheckedInstitution = async (tx: TransactionClient, institutionId: stri
       tickPath: institutions.tickPath,
       tickDomain: institutions.tickDomain,
       nameProofDueAt: institutions.nameProofDueAt,
+      isHouseWorkspace: institutions.isHouseWorkspace,
     })
     .from(institutions)
     .where(eq(institutions.id, institutionId))
@@ -324,6 +325,7 @@ const decideNameCheckInTransaction = async (
 ): Promise<{ result: NameCheckResult; dueAt: string | undefined }> => {
   const actor = await resolvePlatformOpsActor(tx, staffUserId);
   const row = await readCheckedInstitution(tx, institutionId);
+  assertInstitutionIsNotHouseWorkspace(row);
   await assertOperatorHasNoInstitutionRelationship(tx, actor, institutionId);
   refuseUnlessOrganizationEmailTick(row);
   refuseProofGuards(input, reason, row.nameProofDueAt !== null);

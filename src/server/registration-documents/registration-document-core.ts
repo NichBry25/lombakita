@@ -32,7 +32,8 @@ export type RegistrationDocumentErrorCode =
   | "document_registration_cancelled"
   | "document_due_after_event_start"
   | "document_request_closed_until_start"
-  | "competition_frozen";
+  | "competition_frozen"
+  | "competition_not_hosted";
 
 export class RegistrationDocumentError extends Error {
   constructor(

@@ -21,6 +21,7 @@ import {
 } from "@/server/platform-ops/operator-actor";
 import { assertOperatorIsNotPayer } from "@/server/finance/operator-payer-conflict";
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
+import { assertCompetitionIsHosted } from "@/server/competitions/competition-access";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   hasCompetitionPaymentInFlight,
@@ -58,6 +59,7 @@ export type OpsPaymentErrorCode =
   | "ops_reason_required"
   | "ops_competition_not_found"
   | "ops_competition_not_published"
+  | "competition_not_hosted"
   | "ops_competition_payment_in_flight"
   | "ops_competition_concurrently_modified";
 
@@ -132,6 +134,7 @@ export const cancelCompetitionAsOps = async (
       .select({
         id: competitions.id,
         institutionId: competitions.institutionId,
+        channel: competitions.channel,
         status: competitions.status,
       })
       .from(competitions)
@@ -141,6 +144,10 @@ export const cancelCompetitionAsOps = async (
     if (!competition) {
       throw new OpsPaymentError("ops_competition_not_found", "Kompetisi tidak ditemukan", 404);
     }
+    assertCompetitionIsHosted(
+      competition,
+      (code, message) => new OpsPaymentError(code, message, 409),
+    );
 
     await assertOperatorHasNoInstitutionRelationship(
       tx,

@@ -116,6 +116,8 @@ type CompetitionErrorCode =
   | "competition_participation_not_configured"
   // Staff froze the competition, so its organizer side is view only until the lift.
   | "competition_frozen"
+  // A repost runs none of the hosted flow.
+  | "competition_not_hosted"
   | "competition_not_waiting_for_date_check"
   | "competition_dates_still_passed"
   | "competition_participation_decision_unavailable";

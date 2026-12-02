@@ -47,6 +47,7 @@ const findNewestDraftOf = async (db: Database, userId: string) => {
     .where(
       and(
         eq(competitions.createdByUserId, userId),
+        eq(competitions.channel, "hosted"),
         eq(competitions.status, "draft"),
         isNull(competitions.deletedAt),
       ),

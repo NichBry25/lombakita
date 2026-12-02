@@ -39,7 +39,11 @@ import {
 import { logger } from "@/lib/logger";
 import { listActiveMemberIdsByTeamId } from "@/server/teams/team-membership-reads";
 import { AccessError, staleSessionAccessError } from "@/server/auth/access-core";
-import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
+import {
+  assertCompetitionIsHosted,
+  assertCompetitionNotFrozen,
+  type CompetitionChannel,
+} from "@/server/competitions/competition-access";
 import {
   enqueueRegistrationDocumentRequested,
   enqueueRegistrationDocumentReviewed,
@@ -522,7 +526,12 @@ export type BatchRequestOutcome = {
   skipped: Array<{ registrationId: string; reason: "already_open" | "not_in_competition" }>;
 };
 
-type CompetitionContext = { title: string; institutionName: string; eventStartAt: Date | null };
+type CompetitionContext = {
+  title: string;
+  institutionName: string;
+  eventStartAt: Date | null;
+  channel: CompetitionChannel;
+};
 
 const loadCompetitionContext = async (
   institutionId: string,
@@ -534,6 +543,7 @@ const loadCompetitionContext = async (
       title: competitions.title,
       displayName: institutions.displayName,
       eventStartAt: competitions.eventStartAt,
+      channel: competitions.channel,
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
@@ -545,6 +555,7 @@ const loadCompetitionContext = async (
     title: row.title,
     institutionName: row.displayName,
     eventStartAt: row.eventStartAt,
+    channel: row.channel,
   };
 };
 
@@ -722,6 +733,10 @@ export const createDocumentRequestsForRegistrations = async (
 ): Promise<BatchRequestOutcome> => {
   const context = await loadCompetitionContext(institutionId, competitionId, db);
   if (!context) return notFound();
+  assertCompetitionIsHosted(
+    context,
+    (code, message) => new RegistrationDocumentError(code, 409, message),
+  );
   await assertCompetitionNotFrozen(
     db,
     competitionId,

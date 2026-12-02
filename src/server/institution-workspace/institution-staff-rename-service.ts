@@ -7,7 +7,10 @@ import {
   OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
 } from "@/server/institution-verification/operator-institution-conflict";
 import { writeTickTransition } from "@/server/institution-verification/tick-transition";
-import { VerificationError } from "@/server/institution-verification/verification-core";
+import {
+  assertInstitutionIsNotHouseWorkspace,
+  VerificationError,
+} from "@/server/institution-verification/verification-core";
 import {
   InstitutionWorkspaceInputError,
   parseInstitutionWorkspaceSettingsPatch,
@@ -49,6 +52,7 @@ type InstitutionBeforeRename = {
   verificationStatus: string;
   tickPath: string | null;
   tickDomain: string | null;
+  isHouseWorkspace: boolean;
 };
 
 type RenameOutcome = {
@@ -72,6 +76,7 @@ const readInstitutionBeforeRename = async (
       verificationStatus: institutions.verificationStatus,
       tickPath: institutions.tickPath,
       tickDomain: institutions.tickDomain,
+      isHouseWorkspace: institutions.isHouseWorkspace,
     })
     .from(institutions)
     .where(eq(institutions.id, institutionId))
@@ -135,6 +140,7 @@ const renameInstitutionInTransaction = async (
 ): Promise<RenameOutcome> => {
   const actor = await resolvePlatformOpsActor(tx, staffUserId);
   const row = await readInstitutionBeforeRename(tx, institutionId);
+  assertInstitutionIsNotHouseWorkspace(row);
   await assertOperatorHasNoInstitutionRelationship(
     tx,
     actor,

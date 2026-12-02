@@ -7,8 +7,10 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitionPrizes, competitions } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
+  assertCompetitionIsHosted,
   assertCompetitionNotFrozen,
   competitionFrozenError,
+  competitionNotHostedError,
   hasActiveRegistrationsForCompetition,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
@@ -109,6 +111,7 @@ export const setCompetitionPrizesForEditor = async (
   db: Database = getDb(),
 ): Promise<CompetitionPrizeRecord[]> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
   const prizes: CompetitionPrizeInput[] = parseCompetitionPrizesInput(payload);
 
   await db.transaction(async (tx) => {

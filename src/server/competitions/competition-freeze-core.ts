@@ -9,6 +9,7 @@ export const COMPETITION_CANCELLED_FOR_FRAUD_EVENT = "platform_ops_competition_c
 
 export type CompetitionFreezeErrorCode =
   | "competition_not_found"
+  | "competition_not_hosted"
   | "competition_not_freezable"
   | "competition_already_frozen"
   | "competition_not_frozen"

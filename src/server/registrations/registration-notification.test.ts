@@ -107,9 +107,25 @@ describe("createIndividualRegistration — notification enqueue", () => {
     enqueueRegistrationConfirmed.mockResolvedValue({});
     const db = makeDb(
       [
-        [{ id: "comp_1", status: "published", mode: "individual", registrationEndAt: FUTURE }],
+        [
+          {
+            id: "comp_1",
+            channel: "hosted",
+            status: "published",
+            mode: "individual",
+            registrationEndAt: FUTURE,
+          },
+        ],
         [], // no existing registration
-        [{ id: "comp_1", status: "published", mode: "individual", registrationEndAt: FUTURE }],
+        [
+          {
+            id: "comp_1",
+            channel: "hosted",
+            status: "published",
+            mode: "individual",
+            registrationEndAt: FUTURE,
+          },
+        ],
       ],
       { insertReturn: [confirmedReg] },
     );
@@ -125,7 +141,15 @@ describe("createIndividualRegistration — notification enqueue", () => {
 
   it("does NOT call enqueueRegistrationConfirmed when duplicate registration exists", async () => {
     const db = makeDb([
-      [{ id: "comp_1", status: "published", mode: "individual", registrationEndAt: FUTURE }],
+      [
+        {
+          id: "comp_1",
+          channel: "hosted",
+          status: "published",
+          mode: "individual",
+          registrationEndAt: FUTURE,
+        },
+      ],
       [{ id: "reg_existing", status: "confirmed" }],
     ]);
     mockGetDb.mockReturnValue(db);
@@ -141,9 +165,25 @@ describe("createIndividualRegistration — notification enqueue", () => {
     enqueueRegistrationConfirmed.mockRejectedValue(new Error("redis_down"));
     const db = makeDb(
       [
-        [{ id: "comp_1", status: "published", mode: "individual", registrationEndAt: FUTURE }],
+        [
+          {
+            id: "comp_1",
+            channel: "hosted",
+            status: "published",
+            mode: "individual",
+            registrationEndAt: FUTURE,
+          },
+        ],
         [],
-        [{ id: "comp_1", status: "published", mode: "individual", registrationEndAt: FUTURE }],
+        [
+          {
+            id: "comp_1",
+            channel: "hosted",
+            status: "published",
+            mode: "individual",
+            registrationEndAt: FUTURE,
+          },
+        ],
       ],
       { insertReturn: [confirmedReg] },
     );

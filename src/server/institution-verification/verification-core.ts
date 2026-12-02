@@ -31,7 +31,8 @@ type VerificationErrorCode =
   | "institution_name_check_not_applicable"
   | "institution_name_check_reason_required"
   | "institution_name_proof_running"
-  | "institution_name_check_reason_invalid";
+  | "institution_name_check_reason_invalid"
+  | "house_workspace_locked";
 
 export class VerificationError extends Error {
   constructor(
@@ -43,6 +44,20 @@ export class VerificationError extends Error {
     super(message);
   }
 }
+
+// The platform's own listings workspace is never ticked, renamed, re-slugged or name-checked by
+// staff. Suspending it stays allowed.
+export const assertInstitutionIsNotHouseWorkspace = (institution: {
+  isHouseWorkspace: boolean;
+}): void => {
+  if (institution.isHouseWorkspace) {
+    throw new VerificationError(
+      "house_workspace_locked",
+      409,
+      "The platform's own listings workspace cannot be changed this way",
+    );
+  }
+};
 
 // The error envelope of a refusal. details is sent only when the refusal carries it, as the closure
 // refusals carry their cause.

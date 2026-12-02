@@ -23,6 +23,7 @@ export type RegistrationErrorCode =
   | "registration_wrong_status"
   | "registration_team_row_use_team_flow"
   | "competition_frozen"
+  | "competition_not_hosted"
   | "competition_registration_paused"
   // Candidate cancellation policy gates.
   | "cancellation_reason_required"
@@ -46,6 +47,7 @@ const STATUS_BY_CODE: Record<RegistrationErrorCode, number> = {
   registration_wrong_status: 409,
   registration_team_row_use_team_flow: 409,
   competition_frozen: 409,
+  competition_not_hosted: 409,
   competition_registration_paused: 409,
   cancellation_reason_required: 422,
   cancellation_reason_too_long: 422,

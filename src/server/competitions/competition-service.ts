@@ -58,6 +58,7 @@ import {
   assertCompetitionAccess,
   assertCompetitionHasAudience,
   assertCompetitionHasOrganizerContact,
+  assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
   assertCompetitionRead,
   assertInstitutionNameChecked,
@@ -65,10 +66,13 @@ import {
   assertInstitutionVerified,
   assertPublicFieldsUnchangedByRemovedHost,
   assertUnpublishNotByRemovedHost,
+  competitionNotHostedError,
   hasActiveRegistrationsForCompetition,
   MEMBER_ROLES,
   PUBLIC_COMPETITION_COLUMNS,
+  withoutPosterIdOfRepost,
   type CompetitionRow,
+  type CompetitionRowForResponse,
 } from "@/server/competitions/competition-access";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import {
@@ -350,7 +354,7 @@ export const listCompetitionsForMember = async (
   actorUserId: string,
   filters: CompetitionListFilters,
   db: Database = getDb(),
-): Promise<{ competitions: CompetitionRow[]; total: number; page: number }> => {
+): Promise<{ competitions: CompetitionRowForResponse[]; total: number; page: number }> => {
   const { institutionId } = await requireInstitutionMembershipBySlug(
     actorUserId,
     filters.institutionSlug,
@@ -381,7 +385,7 @@ export const listCompetitionsForMember = async (
     .from(competitions)
     .where(where);
 
-  return { competitions: rows, total: countRow?.count ?? 0, page };
+  return { competitions: rows.map(withoutPosterIdOfRepost), total: countRow?.count ?? 0, page };
 };
 
 export const getCompetitionForReader = async (
@@ -389,9 +393,10 @@ export const getCompetitionForReader = async (
   actorRole: string,
   competitionId: string,
   db: Database = getDb(),
-): Promise<CompetitionRow> => {
+): Promise<CompetitionRowForResponse> => {
   const { competition } = await assertCompetitionRead(actorUserId, actorRole, competitionId, db);
-  return competition;
+  if (actorRole === "platform_ops") return competition;
+  return withoutPosterIdOfRepost(competition);
 };
 
 // True when the patch writes a slug that differs from the stored one. The unique index on
@@ -896,6 +901,7 @@ export const updateCompetitionDraft = async (
   db: Database = getDb(),
 ): Promise<CompetitionRow> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
 
   // Published competitions are edited in place through the classifier, which judges each change by
   // its field and direction.
@@ -1029,6 +1035,7 @@ export const softDeleteCompetitionDraft = async (
   db: Database = getDb(),
 ): Promise<void> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
 
   if (competition.status !== "draft") {
     throw new CompetitionError(
@@ -1044,7 +1051,7 @@ export const softDeleteCompetitionDraft = async (
     .where(eq(competitions.id, competitionId));
 };
 
-export type StatusTransitionResult = { competition: CompetitionRow };
+export type StatusTransitionResult = { competition: CompetitionRowForResponse };
 
 export const transitionCompetitionStatus = async (
   actorUserId: string,
@@ -1197,11 +1204,11 @@ export const transitionCompetitionStatus = async (
     });
   });
 
-  return { competition: row };
+  return { competition: withoutPosterIdOfRepost(row) };
 };
 
 export type UnpublishCompetitionResult = {
-  competition: CompetitionRow;
+  competition: CompetitionRowForResponse;
   cancelledCount: number;
 };
 
@@ -1218,7 +1225,13 @@ export const unpublishCompetition = async (
   db: Database = getDb(),
   now?: Date,
 ): Promise<UnpublishCompetitionResult> => {
-  await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  const { competition: accessedCompetition } = await assertCompetitionAccess(
+    actorUserId,
+    competitionId,
+    "member",
+    db,
+  );
+  assertCompetitionIsHosted(accessedCompetition, competitionNotHostedError);
   await assertUnpublishNotByRemovedHost(actorUserId, db);
 
   const result = await db.transaction(async (tx) => {
@@ -1361,5 +1374,8 @@ export const unpublishCompetition = async (
     },
   );
 
-  return { competition: result.competition, cancelledCount: result.cancelledCount };
+  return {
+    competition: withoutPosterIdOfRepost(result.competition),
+    cancelledCount: result.cancelledCount,
+  };
 };

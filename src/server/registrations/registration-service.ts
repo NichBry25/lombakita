@@ -16,9 +16,11 @@ import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/se
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
+  assertCompetitionIsHosted,
   assertCompetitionTakesNewParticipantsUnderLock,
   assertInstitutionNotSuspended,
   isCompetitionHost,
+  type CompetitionChannel,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
@@ -78,6 +80,7 @@ export const getStudentRegistration = async (
 type CompetitionGuardSnapshot = {
   id: string;
   institutionId: string;
+  channel: CompetitionChannel;
   status: "draft" | "published" | "archived";
   mode: "individual" | "team" | "both" | null;
   registrationEndAt: Date | null;
@@ -99,6 +102,7 @@ const loadCompetitionForRegistration = async (
     .select({
       id: competitions.id,
       institutionId: competitions.institutionId,
+      channel: competitions.channel,
       status: competitions.status,
       mode: competitions.mode,
       registrationEndAt: competitions.registrationEndAt,
@@ -338,6 +342,10 @@ export const createIndividualRegistration = async (
       if (!lockedCompetition) {
         throw new RegistrationError("competition_not_found", "Competition not found");
       }
+      assertCompetitionIsHosted(
+        lockedCompetition,
+        (code, message) => new RegistrationError(code, message),
+      );
       assertCompetitionAcceptsIndividualRegistration(lockedCompetition, mutationAt);
       await assertInstitutionTakesNewRegistrations(lockedCompetition.institutionId, tx);
       if (await isRemovedFromCompetition(tx, studentId, competitionId)) {

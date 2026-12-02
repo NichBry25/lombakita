@@ -14,6 +14,7 @@ type CompetitionReviewErrorCode =
   | "review_invalid_value"
   | "review_not_eligible"
   | "review_competition_cancelled"
+  | "competition_not_hosted"
   | "review_not_open"
   | "review_not_found";
 

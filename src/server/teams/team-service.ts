@@ -38,9 +38,11 @@ import {
 } from "@/server/async/enqueue";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
+  assertCompetitionIsHosted,
   assertCompetitionTakesNewParticipantsUnderLock,
   assertInstitutionNotSuspended,
   isCompetitionHost,
+  type CompetitionChannel,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
@@ -91,6 +93,7 @@ const TEAM_COLUMNS = {
 type CompetitionTeamSnapshot = {
   id: string;
   institutionId: string;
+  channel: CompetitionChannel;
   title: string;
   status: "draft" | "published" | "archived";
   mode: "individual" | "team" | "both" | null;
@@ -106,6 +109,7 @@ const loadCompetitionForTeams = async (
     .select({
       id: competitions.id,
       institutionId: competitions.institutionId,
+      channel: competitions.channel,
       title: competitions.title,
       status: competitions.status,
       mode: competitions.mode,
@@ -326,6 +330,10 @@ export const createTeam = async (
         tx as unknown as Database,
       );
       const lockedOpenCompetition = assertCompetitionTeamPlayable(lockedCompetition, now);
+      assertCompetitionIsHosted(
+        lockedOpenCompetition,
+        (code, message) => new TeamError(code, message),
+      );
       await assertInstitutionTakesNewTeamRegistrations(lockedOpenCompetition.institutionId, tx);
       await assertNotCompetitionHost(tx, userId, competition.id);
       await assertNotRemovedByHost(tx, userId, competition.id);

@@ -13,8 +13,11 @@ import {
 } from "drizzle-orm";
 import {
   assertCompetitionAccess,
+  assertCompetitionIsHosted,
+  competitionNotHostedError,
   MEMBER_ROLES,
   type CompetitionRow,
+  type CompetitionRowForResponse,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { transitionCompetitionStatus } from "@/server/competitions/competition-service";
@@ -66,7 +69,7 @@ export type HostCheckReadout = {
 export type OpenedHostCheck = { id: string; status: "pending_review"; submittedAt: Date };
 
 export type PublishPressResult =
-  | { outcome: "published"; competition: CompetitionRow }
+  | { outcome: "published"; competition: CompetitionRowForResponse }
   | { outcome: "host_check_opened"; hostCheck: OpenedHostCheck };
 
 export type HostStatusName = "trusted" | "pending" | "trust_removed" | "not_trusted";
@@ -337,7 +340,13 @@ export const publishOrOpenHostCheck = async (
   competitionId: string,
   db: Database = getDb(),
 ): Promise<PublishPressResult> => {
-  await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  const { competition: accessedCompetition } = await assertCompetitionAccess(
+    actorUserId,
+    competitionId,
+    "member",
+    db,
+  );
+  assertCompetitionIsHosted(accessedCompetition, competitionNotHostedError);
   await db.transaction((tx) => trustHostInTransaction(tx, actorUserId));
 
   try {
