@@ -21,8 +21,10 @@ import {
   anApprovedClaimExists,
   approveClaimInTransaction,
   assertRepostStillOpenToClaims,
+  claimNotFoundError,
   claimNotOpenError,
   markClaimDisputed,
+  readRepostRow,
   repostNotFoundError,
   requireUsableClaimTarget,
   targetSlugUnavailableError,
@@ -132,24 +134,12 @@ const documentLimitError = (): RepostError =>
     `Maksimal ${CLAIM_DOCUMENT_RULES.maxDocuments} dokumen per klaim.`,
   );
 
-const claimNotFoundError = (): RepostError =>
-  new RepostError("repost_not_found", 404, "Klaim tidak ditemukan.");
-
 /** Answers not found before any database call when the id in the address is not shaped as an id. */
 export const assertClaimIdShaped = (claimId: string): void => {
   if (!isRepostIdShaped(claimId)) throw claimNotFoundError();
 };
 
 // ── Reading what a claim may be filed on ─────────────────────────────────────────────────────
-
-const readRepostRow = async (db: Reader, competitionId: string): Promise<RepostRow | undefined> => {
-  const [row] = await db
-    .select()
-    .from(competitions)
-    .where(eq(competitions.id, competitionId))
-    .limit(1);
-  return row;
-};
 
 const lockRepostRow = async (
   tx: TransactionClient,

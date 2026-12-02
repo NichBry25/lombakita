@@ -613,14 +613,17 @@ export const enqueueTeamCaptainOfferAnswered = async (
 };
 
 // Keyed by the recipient, the competition, the kind and the decision time, so each decision tells
-// each recipient once. Fire-and-forget from the takedown and claim decisions; callers must catch
-// errors.
+// each recipient once. Two UUIDs, a kind and a time exceed the job id length limit of
+// sanitizeIdempotencyKey, so a digest of them keeps every part in the key. Fire-and-forget from the
+// takedown and claim decisions; callers must catch errors.
 export const enqueueRepostNotice = async (
   input: RepostNoticePayload,
 ): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.repostNotice>> => {
+  const keyParts = [input.recipientUserId, input.competitionId, input.kind, String(input.epoch)];
+  const digest = createHash("sha256").update(keyParts.join(":")).digest("hex").slice(0, 32);
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.repostNotice,
-    idempotencyKey: `${input.recipientUserId}__${input.competitionId}__${input.kind}__${input.epoch}`,
+    idempotencyKey: digest,
     payload: { ...input },
   });
 };

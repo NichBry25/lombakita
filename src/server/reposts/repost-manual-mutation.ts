@@ -29,6 +29,20 @@ export const MANUAL_REPOST_AUDIT_ACTIONS = {
 export const hostTrustRemovedError = (): RepostError =>
   new RepostError("host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba.");
 
+const assertAccountEmailConfirmed = async (accountUserId: string, db: Database): Promise<void> => {
+  const [account] = await db
+    .select({ emailVerified: users.emailVerified })
+    .from(users)
+    .where(eq(users.id, accountUserId))
+    .limit(1);
+  if (account && account.emailVerified !== null) return;
+  throw new RepostError(
+    "repost_email_not_confirmed",
+    403,
+    "Konfirmasi email kamu dulu sebelum menambahkan lomba.",
+  );
+};
+
 /**
  * Refuses an account whose email is not confirmed or whose host trust staff removed. Both are read
  * from the database, never from the session token, so a change made after sign-in takes effect on
@@ -38,18 +52,7 @@ export const assertAccountMayActOnReposts = async (
   accountUserId: string,
   db: Database,
 ): Promise<void> => {
-  const [account] = await db
-    .select({ emailVerified: users.emailVerified })
-    .from(users)
-    .where(eq(users.id, accountUserId))
-    .limit(1);
-  if (!account || account.emailVerified === null) {
-    throw new RepostError(
-      "repost_email_not_confirmed",
-      403,
-      "Konfirmasi email kamu dulu sebelum menambahkan lomba.",
-    );
-  }
+  await assertAccountEmailConfirmed(accountUserId, db);
   if (await isHostTrustRemoved(accountUserId, db)) throw hostTrustRemovedError();
 };
 
@@ -87,6 +90,14 @@ export type ManualMutation = {
   repost: RepostRow;
 };
 
+export type ManualMutationOptions = {
+  // False for the writes that take a repost down or discard a draft, which a poster whose host
+  // trust staff removed may still do. The confirmed email is checked either way.
+  requireHostTrust: boolean;
+};
+
+const REQUIRE_HOST_TRUST: ManualMutationOptions = { requireHostTrust: true };
+
 // Every poster write runs here: the poster is confirmed as allowed to post, the row is locked, a row
 // of another channel reads as not found, and canEditRepost has the last word before the change. The
 // transaction keeps the default isolation, because the deferred check of the cabang refuses to run
@@ -96,9 +107,14 @@ export const runManualRepostMutation = <T>(
   competitionId: string,
   db: Database,
   mutate: (mutation: ManualMutation) => Promise<T>,
+  options: ManualMutationOptions = REQUIRE_HOST_TRUST,
 ): Promise<T> =>
   withDatabaseRefusalsMapped(async () => {
-    await assertAccountMayActOnReposts(poster.userId, db);
+    if (options.requireHostTrust) {
+      await assertAccountMayActOnReposts(poster.userId, db);
+    } else {
+      await assertAccountEmailConfirmed(poster.userId, db);
+    }
     return db.transaction(async (tx) => {
       const repost = await loadRepostForUpdate(tx, competitionId);
       if (repost.channel !== "manual_repost") {

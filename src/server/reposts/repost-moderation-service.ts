@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-moderation-service");
 
-import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -11,7 +11,6 @@ import {
   competitionRepostImages,
   competitions,
   institutions,
-  repostClaims,
   repostContacts,
   repostTakedownRequests,
 } from "@/server/db/schema";
@@ -24,6 +23,7 @@ import {
   resolvePlatformOpsActor,
   type ResolvedPlatformOpsActor,
 } from "@/server/platform-ops/operator-actor";
+import { isTakenDownByClaim } from "@/server/reposts/repost-claim-approval";
 import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
@@ -41,7 +41,10 @@ import {
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
 import { enqueueTakedownNotice, posterOf } from "@/server/reposts/repost-notice-enqueue";
-import { loadRepostForUpdate } from "@/server/reposts/repost-store";
+import {
+  assertRepostWorkspaceNotSuspended,
+  loadRepostForUpdate,
+} from "@/server/reposts/repost-store";
 import { requestSearchSync } from "@/server/reposts/repost-write-steps";
 
 export const REPOST_MODERATION_AUDIT_EVENTS = {
@@ -588,34 +591,11 @@ export const releaseRepostLinks = async (
   });
 };
 
-const CLAIM_STATUSES_THAT_ALLOW_RESTORE = ["approved", "overturned"] as const;
-
-/** The given competitions that an approved or overturned take_down claim took down. */
-const findCompetitionIdsTakenDownByClaim = async (
-  tx: Pick<Database, "select">,
-  competitionIds: readonly string[],
-): Promise<Set<string>> => {
-  if (competitionIds.length === 0) return new Set();
-  const rows = await tx
-    .select({ competitionId: repostClaims.competitionId })
-    .from(repostClaims)
-    .where(
-      and(
-        inArray(repostClaims.competitionId, [...competitionIds]),
-        eq(repostClaims.claimAction, "take_down"),
-        inArray(repostClaims.status, [...CLAIM_STATUSES_THAT_ALLOW_RESTORE]),
-      ),
-    );
-  return new Set(rows.map((row) => row.competitionId));
-};
-
 // A takedown on a request is final. A takedown by staff, or by a take_down claim, can be undone.
-const isRestorable = async (tx: TransactionClient, repost: RepostRow): Promise<boolean> => {
+const isRestorable = (repost: RepostRow): boolean => {
   if (repost.takenDownAt === null) return false;
   if (repost.takenDownKind === "staff") return true;
-  if (repost.takenDownKind !== "organizer_request") return false;
-  const takenDownByClaim = await findCompetitionIdsTakenDownByClaim(tx, [repost.id]);
-  return takenDownByClaim.has(repost.id);
+  return isTakenDownByClaim(repost);
 };
 
 /**
@@ -630,9 +610,10 @@ export const restoreRepost = async (
 ): Promise<void> => {
   await runModeration(actorUserId, competitionId, db, async (context) => {
     const { tx, repost } = context;
-    if (!(await isRestorable(tx, repost))) {
+    if (!isRestorable(repost)) {
       throw new RepostError("repost_not_restorable", 409, "Repost ini tidak bisa dipulihkan.");
     }
+    await assertRepostWorkspaceNotSuspended(tx, repost);
     await assertRepostLinksFree(
       tx,
       repost.id,
@@ -751,6 +732,9 @@ const selectTakenDownReposts = async (tx: TransactionClient): Promise<TakedownQu
       channel: competitions.channel,
       takenDownKind: competitions.takenDownKind,
       takenDownAt: competitions.takenDownAt,
+      takenDownByUserId: competitions.takenDownByUserId,
+      claimedAt: competitions.claimedAt,
+      claimedByUserId: competitions.claimedByUserId,
       linksReleasedAt: competitions.linksReleasedAt,
     })
     .from(competitions)
@@ -762,20 +746,18 @@ const selectTakenDownReposts = async (tx: TransactionClient): Promise<TakedownQu
       ),
     )
     .orderBy(desc(competitions.takenDownAt), desc(competitions.id));
-  const takenDownByClaim = await findCompetitionIdsTakenDownByClaim(
-    tx,
-    rows.map((row) => row.competitionId),
-  );
   return rows.flatMap((row) =>
     row.takenDownAt === null || row.takenDownKind === null || row.channel === "hosted"
       ? []
       : [
           {
-            ...row,
+            competitionId: row.competitionId,
+            title: row.title,
+            channel: row.channel,
             takenDownAt: row.takenDownAt,
             takenDownKind: row.takenDownKind,
-            takenDownByClaim:
-              row.takenDownKind === "organizer_request" && takenDownByClaim.has(row.competitionId),
+            linksReleasedAt: row.linksReleasedAt,
+            takenDownByClaim: isTakenDownByClaim(row),
           },
         ],
   );

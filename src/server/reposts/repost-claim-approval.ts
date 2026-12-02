@@ -24,6 +24,7 @@ import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import { hostTrustRemovedError } from "@/server/reposts/repost-manual-mutation";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
+import { assertRepostWorkspaceNotSuspended } from "@/server/reposts/repost-store";
 
 export type ClaimApprovalOutcome = "moved" | "taken_down" | "disputed";
 
@@ -52,6 +53,17 @@ export const claimNotOpenError = (): RepostError =>
 export const claimNotFoundError = (): RepostError =>
   new RepostError("repost_not_found", 404, "Klaim tidak ditemukan.");
 
+/** The competition row, or a not-found refusal when it does not exist. */
+export const readRepostRow = async (tx: Reader, competitionId: string): Promise<RepostRow> => {
+  const [repost] = await tx
+    .select()
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  if (!repost) throw repostNotFoundError();
+  return repost;
+};
+
 const readOpenClaim = async (tx: TransactionClient, claimId: string): Promise<ClaimRow> => {
   const [claim] = await tx.select().from(repostClaims).where(eq(repostClaims.id, claimId)).limit(1);
   if (!claim) throw claimNotFoundError();
@@ -68,32 +80,35 @@ const assertClaimantStillTrusted = async (tx: TransactionClient, userId: string)
   if (account !== undefined && account.hostTrustRemovedAt !== null) throw hostTrustRemovedError();
 };
 
-const hasApprovedTakeDownClaim = async (tx: Reader, competitionId: string): Promise<boolean> => {
-  const [row] = await tx
-    .select({ id: repostClaims.id })
-    .from(repostClaims)
-    .where(
-      and(
-        eq(repostClaims.competitionId, competitionId),
-        eq(repostClaims.status, "approved"),
-        eq(repostClaims.claimAction, "take_down"),
-      ),
-    )
-    .limit(1);
-  return row !== undefined;
+type TakedownColumns = Pick<
+  RepostRow,
+  "takenDownAt" | "takenDownKind" | "takenDownByUserId" | "claimedAt" | "claimedByUserId"
+>;
+
+/**
+ * True when a take_down claim wrote the takedown the row carries. The claim stamps the takedown and
+ * the claim columns with the same time and the claimant, which no staff or poster takedown does.
+ */
+export const isTakenDownByClaim = (repost: TakedownColumns): boolean => {
+  const { takenDownAt, claimedAt, takenDownByUserId, claimedByUserId } = repost;
+  if (takenDownAt === null || claimedAt === null) return false;
+  if (repost.takenDownKind !== "organizer_request") return false;
+  if (takenDownByUserId === null || takenDownByUserId !== claimedByUserId) return false;
+  return takenDownAt.getTime() === claimedAt.getTime();
 };
 
 /**
- * Refuses a repost that is deleted, or taken down other than through an approved take_down claim.
- * A repost an approved claim took down still takes claims, and they are stored as disputed.
+ * Refuses a repost that is deleted, in a suspended workspace, or taken down other than by a take_down
+ * claim. A repost a claim took down still takes claims, and they are stored as disputed.
  */
 export const assertRepostStillOpenToClaims = async (
   tx: Reader,
-  repost: Pick<RepostRow, "id" | "deletedAt" | "takenDownAt">,
+  repost: Pick<RepostRow, "deletedAt" | "institutionId"> & TakedownColumns,
 ): Promise<void> => {
   if (repost.deletedAt !== null) throw repostNotFoundError();
+  await assertRepostWorkspaceNotSuspended(tx, repost);
   if (repost.takenDownAt === null) return;
-  if (!(await hasApprovedTakeDownClaim(tx, repost.id))) throw repostNotFoundError();
+  if (!isTakenDownByClaim(repost)) throw repostNotFoundError();
 };
 
 /** The id of the workspace when the claimant runs it and it may take a moved repost, else a refusal. */
@@ -136,8 +151,17 @@ export const anApprovedClaimExists = async (
   return approved !== undefined;
 };
 
+const OPEN_CLAIM_STATUSES: ClaimRow["status"][] = ["pending", "disputed"];
+
+// The compare-and-set on status makes a claim that was decided meanwhile, by a refusal of the account
+// deletion for one, refuse here and roll the whole decision back.
 export const markClaimDisputed = async (tx: TransactionClient, claimId: string): Promise<void> => {
-  await tx.update(repostClaims).set({ status: "disputed" }).where(eq(repostClaims.id, claimId));
+  const [disputed] = await tx
+    .update(repostClaims)
+    .set({ status: "disputed" })
+    .where(and(eq(repostClaims.id, claimId), inArray(repostClaims.status, OPEN_CLAIM_STATUSES)))
+    .returning({ id: repostClaims.id });
+  if (!disputed) throw claimNotOpenError();
 };
 
 const markClaimApproved = async (
@@ -146,10 +170,12 @@ const markClaimApproved = async (
   decidedByUserId: string | null,
   now: Date,
 ): Promise<void> => {
-  await tx
+  const [approved] = await tx
     .update(repostClaims)
     .set({ status: "approved", decidedAt: now, decidedByUserId })
-    .where(eq(repostClaims.id, claimId));
+    .where(and(eq(repostClaims.id, claimId), inArray(repostClaims.status, OPEN_CLAIM_STATUSES)))
+    .returning({ id: repostClaims.id });
+  if (!approved) throw claimNotOpenError();
 };
 
 const disputeOtherPendingClaims = async (
@@ -213,6 +239,45 @@ const recordOldAddressRedirect = async (
     });
 };
 
+type ClaimColumns = { claimedAt: Date | null; claimedByUserId: string | null };
+
+// A repost that stays in its workspace keeps its address and writes no redirect to itself.
+const relocateRepost = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  targetInstitutionId: string,
+  claimColumns: ClaimColumns,
+  now: Date,
+): Promise<void> => {
+  if (repost.institutionId === targetInstitutionId) {
+    await tx
+      .update(competitions)
+      .set({ ...claimColumns, updatedAt: now })
+      .where(eq(competitions.id, repost.id));
+    return;
+  }
+  const slug = await pickSlugInTarget(tx, repost, targetInstitutionId);
+  await recordOldAddressRedirect(tx, repost);
+  await tx
+    .update(competitions)
+    .set({ institutionId: targetInstitutionId, slug, ...claimColumns, updatedAt: now })
+    .where(eq(competitions.id, repost.id));
+};
+
+const writeClaimAuditRow = async (
+  tx: TransactionClient,
+  institutionId: string,
+  repostId: string,
+  claim: ClaimRow,
+): Promise<void> => {
+  await tx.insert(institutionAuditLogs).values({
+    institutionId,
+    actorUserId: claim.claimantUserId,
+    action: CLAIM_AUDIT_ACTION,
+    metadata: { competitionId: repostId, claimId: claim.id },
+  });
+};
+
 const moveRepostToTarget = async (
   tx: TransactionClient,
   repost: RepostRow,
@@ -220,30 +285,30 @@ const moveRepostToTarget = async (
   targetInstitutionId: string,
   now: Date,
 ): Promise<void> => {
-  const slug = await pickSlugInTarget(tx, repost, targetInstitutionId);
-  await recordOldAddressRedirect(tx, repost);
-  await tx
-    .update(competitions)
-    .set({
-      institutionId: targetInstitutionId,
-      slug,
-      claimedAt: now,
-      claimedByUserId: claim.claimantUserId,
-      updatedAt: now,
-    })
-    .where(eq(competitions.id, repost.id));
-  await tx.insert(institutionAuditLogs).values({
-    institutionId: targetInstitutionId,
-    actorUserId: claim.claimantUserId,
-    action: CLAIM_AUDIT_ACTION,
-    metadata: { competitionId: repost.id, claimId: claim.id },
-  });
+  const claimColumns = { claimedAt: now, claimedByUserId: claim.claimantUserId };
+  await relocateRepost(tx, repost, targetInstitutionId, claimColumns, now);
+  await writeClaimAuditRow(tx, targetInstitutionId, repost.id, claim);
 };
 
+/**
+ * Puts a moved repost back into the house workspace with a free address there and a redirect from the
+ * address it had, and clears the claim columns the move set.
+ */
+export const moveRepostBackToHouseWorkspace = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  houseInstitutionId: string,
+  now: Date,
+): Promise<void> => {
+  const noClaim = { claimedAt: null, claimedByUserId: null };
+  await relocateRepost(tx, repost, houseInstitutionId, noClaim, now);
+};
+
+// The claim columns carry the claimant too, so the row alone says who took it down and why.
 const takeRepostDownForOrganizer = async (
   tx: TransactionClient,
-  repostId: string,
-  claimantUserId: string,
+  repost: RepostRow,
+  claim: ClaimRow,
   now: Date,
 ): Promise<void> => {
   await tx
@@ -252,24 +317,14 @@ const takeRepostDownForOrganizer = async (
       takenDownAt: now,
       takenDownKind: "organizer_request",
       takenDownReason: ORGANIZER_TAKEDOWN_REASON,
-      takenDownByUserId: claimantUserId,
+      takenDownByUserId: claim.claimantUserId,
+      claimedAt: now,
+      claimedByUserId: claim.claimantUserId,
       updatedAt: now,
     })
-    .where(eq(competitions.id, repostId));
-  await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repostId));
-};
-
-const readCompetitionOfClaim = async (
-  tx: TransactionClient,
-  competitionId: string,
-): Promise<RepostRow> => {
-  const [repost] = await tx
-    .select()
-    .from(competitions)
-    .where(eq(competitions.id, competitionId))
-    .limit(1);
-  if (!repost) throw repostNotFoundError();
-  return repost;
+    .where(eq(competitions.id, repost.id));
+  await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+  await writeClaimAuditRow(tx, repost.institutionId, repost.id, claim);
 };
 
 /**
@@ -287,7 +342,7 @@ export const approveClaimInTransaction = async (
 ): Promise<ClaimApprovalOutcome> => {
   const claim = await readOpenClaim(tx, claimId);
   await assertClaimantStillTrusted(tx, claim.claimantUserId);
-  const repost = await readCompetitionOfClaim(tx, claim.competitionId);
+  const repost = await readRepostRow(tx, claim.competitionId);
   await assertRepostStillOpenToClaims(tx, repost);
   const targetInstitutionId =
     claim.claimAction === "move"
@@ -302,7 +357,7 @@ export const approveClaimInTransaction = async (
   await markClaimApproved(tx, claim.id, decidedByUserId, now);
   await disputeOtherPendingClaims(tx, repost.id, claim.id);
   if (targetInstitutionId === null) {
-    await takeRepostDownForOrganizer(tx, repost.id, claim.claimantUserId, now);
+    await takeRepostDownForOrganizer(tx, repost, claim, now);
     return "taken_down";
   }
   await moveRepostToTarget(tx, repost, claim, targetInstitutionId, now);

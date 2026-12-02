@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
-import { institutions } from "@/server/db/schema";
+import { competitionAddressRedirects, institutions } from "@/server/db/schema";
 import { enqueueTickNoticeAfterCommit } from "@/server/institution-verification/name-check-service";
 import {
   assertOperatorHasNoInstitutionRelationship,
@@ -87,6 +87,17 @@ const readInstitutionBeforeRename = async (
   return row;
 };
 
+// The old slug is free to be taken by another workspace, and a redirect left on it would send that
+// workspace's visitors to a competition of this one.
+const deleteRedirectsFromOldSlug = async (
+  tx: TransactionClient,
+  oldInstitutionSlug: string,
+): Promise<void> => {
+  await tx
+    .delete(competitionAddressRedirects)
+    .where(eq(competitionAddressRedirects.oldInstitutionSlug, oldInstitutionSlug));
+};
+
 const trimmedReasonOrRefuse = (reason: string): string => {
   const trimmed = reason.trim();
   if (trimmed.length === 0 || trimmed.length > MAX_REASON_LENGTH) {
@@ -162,6 +173,7 @@ const renameInstitutionInTransaction = async (
 
   updates.updatedAt = sql`now()`;
   await writeWorkspaceSettingsRow(tx, institutionId, updates);
+  if (updates.slug !== undefined) await deleteRedirectsFromOldSlug(tx, row.slug);
 
   await markNameCheckedOnPathATick(tx, row, institutionId, actor.userId, reason);
 

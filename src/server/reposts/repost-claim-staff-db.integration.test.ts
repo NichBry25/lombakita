@@ -78,7 +78,7 @@ vi.mock("@/server/redis/rate-limit", () => ({
   },
 }));
 
-import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { enqueueCompetitionSearchSync, enqueueRepostNotice } from "@/server/async/enqueue";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
 import { POST as claimUploadRoute } from "@/app/api/v1/reposts/[competitionId]/claims/[claimId]/document-upload-url/route";
 import { POST as claimAttachRoute } from "@/app/api/v1/reposts/[competitionId]/claims/[claimId]/documents/route";
@@ -96,7 +96,6 @@ import { POST as decideTakedownRoute } from "@/app/api/platform-ops/reposts/take
 import { GET as claimQueueRoute } from "@/app/api/platform-ops/reposts/claims/route";
 import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { GET as documentRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/documents/[documentIndex]/route";
-import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
 import { CLAIM_STAFF_AUDIT_EVENTS } from "@/server/reposts/repost-claim-staff-service";
 import { findRedirectTarget } from "@/server/reposts/repost-public-read";
 
@@ -353,6 +352,27 @@ const readDocument = async (claimId: string, documentIndex: string): Promise<Rep
 
 const restore = async (competitionId: string): Promise<Reply> =>
   reply(await restoreRoute(jsonRequest("POST"), paramsOf(competitionId)));
+
+const requestWholeTakedown = async (competitionId: string): Promise<Reply> =>
+  reply(
+    await requestTakedownRoute(
+      jsonRequest(
+        "POST",
+        { requesterEmail: REQUESTER_EMAIL, reason: REQUEST_REASON, scope: "whole_listing" },
+        { "x-forwarded-for": REQUESTER_IP },
+      ),
+      paramsOf(competitionId),
+    ),
+  );
+
+// The staff session is staged by the caller.
+const decideTakedown = async (requestId: string): Promise<Reply> =>
+  reply(
+    await decideTakedownRoute(
+      jsonRequest("POST", { action: "take_down", note: STAFF_NOTE, releaseLinks: false }),
+      { params: Promise.resolve({ requestId }) },
+    ),
+  );
 
 const storePdf = (fileKey: string): void => {
   routeState.storedObjects.set(fileKey, { sizeBytes: 2000, contentType: "application/pdf" });
@@ -804,10 +824,11 @@ describeDb("the decision of a dispute (real database)", () => {
     });
   });
 
-  it("overturn a take down, then restore", async () => {
+  it("overturn a take down by a move dispute moves the repost and tells the claimant it moved", async () => {
     await inRollback(async (tx) => {
       const competitionId = await createStaffRepost(tx);
       const house = await houseWorkspaceOf(tx);
+      const before = await rowOf(tx, competitionId);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
       const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
@@ -821,6 +842,8 @@ describeDb("the decision of a dispute (real database)", () => {
       expect(disputed.body.outcome).toBe("disputed");
       const staff = await seedStaff(tx);
       actAs(staff, "platform_ops");
+      vi.mocked(enqueueCompetitionSearchSync).mockClear();
+      vi.mocked(enqueueRepostNotice).mockClear();
 
       const overturned = await decideClaim(disputed.body.claimId, {
         action: "overturn",
@@ -830,29 +853,256 @@ describeDb("the decision of a dispute (real database)", () => {
       expect(overturned.status).toBe(200);
       expect((await claimRowOf(tx, takenDown.body.claimId)).status).toBe("overturned");
       expect((await claimRowOf(tx, disputed.body.claimId)).status).toBe("approved");
-      const stillDown = await rowOf(tx, competitionId);
-      expect(stillDown.takenDownAt).not.toBeNull();
-      expect(stillDown.takenDownKind).toBe("organizer_request");
-      expect(stillDown.institutionId).toBe(house.id);
+      const moved = await rowOf(tx, competitionId);
+      expect(moved.takenDownAt).toBeNull();
+      expect(moved.takenDownKind).toBeNull();
+      expect(moved.takenDownByUserId).toBeNull();
+      expect(moved.institutionId).toBe(second.workspaceId);
+      expect(moved.claimedByUserId).toBe(second.user.id);
       expect(await contactCountOf(tx, competitionId)).toBe(0);
+      const redirect = await findRedirectTarget(house.slug, before.slug, tx);
+      expect(redirect).toEqual({
+        institutionSlug: await workspaceSlugOf(tx, second.workspaceId),
+        competitionSlug: moved.slug,
+      });
+      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+        competitionId,
+        action: "upsert",
+      });
+      expect(enqueueRepostNotice).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipientUserId: second.user.id,
+          competitionId,
+          kind: "claimant_approved_move",
+        }),
+      );
+      const restoreOfLiveRepost = await restore(competitionId);
+      expect(restoreOfLiveRepost.status).toBe(409);
+      expect(restoreOfLiveRepost.body.error.code).toBe("repost_not_restorable");
+    });
+  });
 
+  it("overturn a take down by a take down dispute leaves the repost down in the second claimant's name", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const first = await seedClaimant(tx, "pertama");
+      actAs(first.user);
+      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      expect(takenDown.body.outcome).toBe("taken_down");
+      const second = await seedClaimant(tx, "kedua");
+      actAs(second.user);
+      const disputed = await fileClaim(competitionId, takeDownClaimBody("staff_check"));
+      expect(disputed.body.outcome).toBe("disputed");
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const overturned = await decideClaim(disputed.body.claimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(overturned.status).toBe(200);
+      const down = await rowOf(tx, competitionId);
+      expect(down.takenDownKind).toBe("organizer_request");
+      expect(down.takenDownByUserId).toBe(second.user.id);
+      expect(down.claimedByUserId).toBe(second.user.id);
+      expect(down.takenDownAt?.getTime()).toBe(down.claimedAt?.getTime());
+    });
+  });
+
+  it("overturn a move by a take down dispute puts the repost back in the house workspace, claimed and taken down, with a redirect from the first claimant's address", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const house = await houseWorkspaceOf(tx);
+      const before = await rowOf(tx, competitionId);
+      const first = await seedClaimant(tx, "pertama");
+      actAs(first.user);
+      const moved = await fileClaim(
+        competitionId,
+        moveClaimBody("organization_email", first.workspaceId),
+      );
+      expect(moved.body.outcome).toBe("moved");
+      const second = await seedClaimant(tx, "kedua");
+      actAs(second.user);
+      const disputed = await fileClaim(competitionId, takeDownClaimBody("staff_check"));
+      expect(disputed.body.outcome).toBe("disputed");
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
       vi.mocked(enqueueCompetitionSearchSync).mockClear();
+
+      const overturned = await decideClaim(disputed.body.claimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(overturned.status).toBe(200);
+      expect((await claimRowOf(tx, moved.body.claimId)).status).toBe("overturned");
+      expect((await claimRowOf(tx, disputed.body.claimId)).status).toBe("approved");
+      const down = await rowOf(tx, competitionId);
+      expect(down.institutionId).toBe(house.id);
+      expect(down.takenDownKind).toBe("organizer_request");
+      expect(down.takenDownByUserId).toBe(second.user.id);
+      expect(down.claimedByUserId).toBe(second.user.id);
+      expect(down.takenDownAt?.getTime()).toBe(down.claimedAt?.getTime());
+      const target = { institutionSlug: house.slug, competitionSlug: down.slug };
+      const firstAddress = await findRedirectTarget(
+        await workspaceSlugOf(tx, first.workspaceId),
+        before.slug,
+        tx,
+      );
+      expect(firstAddress).toEqual(target);
+      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+        competitionId,
+        action: "remove",
+      });
+      const audit = await auditRowsOf(tx, CLAIM_STAFF_AUDIT_EVENTS.overturned, competitionId);
+      expect(audit).toHaveLength(1);
+      expect(audit[0]?.metadata).toMatchObject({ previousInstitutionId: first.workspaceId });
+    });
+  });
+
+  it("overturn after a staff takedown of a moved repost answers repost_claim_restore_first", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      const requested = await requestWholeTakedown(dispute.competitionId);
+      expect(requested.status).toBe(201);
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+      const decided = await decideTakedown(requested.body.id);
+      expect(decided.status).toBe(200);
+
+      const refused = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_claim_restore_first");
+      expect((await claimRowOf(tx, dispute.firstClaimId)).status).toBe("approved");
+      expect((await claimRowOf(tx, dispute.secondClaimId)).status).toBe("disputed");
+      expect((await rowOf(tx, dispute.competitionId)).institutionId).toBe(
+        dispute.first.workspaceId,
+      );
+    });
+  });
+
+  it("a take down claim, a restore and a request takedown leave the repost down for good and closed to claims", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const claimant = await seedClaimant(tx, "pertama");
+      actAs(claimant.user);
+      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      expect(takenDown.body.outcome).toBe("taken_down");
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
       const restored = await restore(competitionId);
 
       expect(restored.status).toBe(200);
       const live = await rowOf(tx, competitionId);
       expect(live.takenDownAt).toBeNull();
-      expect(live.takenDownKind).toBeNull();
-      expect(await contactCountOf(tx, competitionId)).toBe(0);
-      const listed = await listPublicCompetitions(
-        { institutionSlug: house.slug, q: BASE_TITLE, status: "all" },
-        tx,
-      );
-      expect(listed.data.map((item) => item.id)).toContain(competitionId);
-      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+      expect(live.claimedByUserId).toBe(claimant.user.id);
+
+      const requested = await requestWholeTakedown(competitionId);
+      expect(requested.status).toBe(201);
+      const decided = await decideTakedown(requested.body.id);
+      expect(decided.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownKind).toBe("organizer_request");
+
+      const refusedRestore = await restore(competitionId);
+      const newcomer = await seedClaimant(tx, "baru");
+      actAs(newcomer.user);
+      const refusedClaim = await fileClaim(
         competitionId,
-        action: "upsert",
+        moveClaimBody("staff_check", newcomer.workspaceId),
+      );
+
+      expect(refusedRestore.status).toBe(409);
+      expect(refusedRestore.body.error.code).toBe("repost_not_restorable");
+      expect(refusedClaim.status).toBe(404);
+      expect(refusedClaim.body.error.code).toBe("repost_not_found");
+    });
+  });
+
+  it("an approved take down claim leaves claim columns and takedown columns that agree, and an audit row", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const house = await houseWorkspaceOf(tx);
+      const claimant = await seedClaimant(tx, "pertama");
+      actAs(claimant.user);
+      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      expect(takenDown.body.outcome).toBe("taken_down");
+
+      const down = await rowOf(tx, competitionId);
+
+      expect(down.claimedByUserId).toBe(claimant.user.id);
+      expect(down.takenDownByUserId).toBe(claimant.user.id);
+      expect(down.takenDownAt?.getTime()).toBe(down.claimedAt?.getTime());
+      const audit = await tx
+        .select()
+        .from(schema.institutionAuditLogs)
+        .where(
+          and(
+            eq(schema.institutionAuditLogs.institutionId, house.id),
+            eq(schema.institutionAuditLogs.action, "repost.claimed"),
+            sql`${schema.institutionAuditLogs.metadata}->>'competitionId' = ${competitionId}`,
+          ),
+        );
+      expect(audit).toHaveLength(1);
+      expect(audit[0]?.metadata).toEqual({ competitionId, claimId: takenDown.body.claimId });
+    });
+  });
+
+  it("a claim, an approval and a request refuse a repost in a suspended workspace", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      // Planted directly: the suspension screen is not a route of this step.
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, dispute.first.workspaceId));
+      const newcomer = await seedClaimant(tx, "baru");
+      actAs(newcomer.user);
+      const refusedClaim = await fileClaim(
+        dispute.competitionId,
+        moveClaimBody("staff_check", newcomer.workspaceId),
+      );
+      const refusedRequest = await requestWholeTakedown(dispute.competitionId);
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const refusedApproval = await decideClaim(dispute.secondClaimId, {
+        action: "approve",
+        note: null,
       });
+
+      expect(refusedClaim.status).toBe(404);
+      expect(refusedRequest.status).toBe(404);
+      expect(refusedApproval.status).toBe(404);
+      expect((await claimRowOf(tx, dispute.secondClaimId)).status).toBe("disputed");
+    });
+  });
+
+  it("restore refuses a repost in a suspended workspace", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const house = await houseWorkspaceOf(tx);
+      const claimant = await seedClaimant(tx, "pertama");
+      actAs(claimant.user);
+      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      expect(takenDown.body.outcome).toBe("taken_down");
+      // Planted directly: the suspension screen is not a route of this step.
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, house.id));
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const refused = await restore(competitionId);
+
+      expect(refused.status).toBe(404);
+      expect((await rowOf(tx, competitionId)).takenDownAt).not.toBeNull();
     });
   });
 

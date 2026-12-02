@@ -49,6 +49,8 @@ import {
 
 const POSTER_TAKEDOWN_REASON = "Diturunkan oleh pengunggah.";
 
+const WITHOUT_HOST_TRUST_CHECK = { requireHostTrust: false } as const;
+
 // Facts of the source that only platform_ops change once the repost is live, because a claim
 // compares an organiser against them.
 const FIELDS_LOCKED_AFTER_PUBLISH: readonly string[] = [
@@ -273,6 +275,18 @@ export const updateManualRepost = (
     return saved;
   });
 
+// A draft saved as a workspace stays that workspace's, so its trust is read again at publish: the
+// poster's tier or the workspace may have changed since the draft was made.
+const assertMayPostAsWorkspaceOfDraft = async (
+  poster: RepostEditor,
+  repost: RepostRow,
+  db: Database,
+): Promise<void> => {
+  if (await isHouseWorkspaceId(db, repost.institutionId)) return;
+  if (await isPublishTrustSatisfied(poster.userId, repost.institutionId, db)) return;
+  throw postAsRefusedError();
+};
+
 /** Publishes a complete draft. There is no staff check and no daily limit. */
 export const publishManualRepost = (
   poster: RepostEditor,
@@ -281,6 +295,7 @@ export const publishManualRepost = (
   now: Date = new Date(),
 ): Promise<RepostRow> =>
   runManualRepostMutation(poster, competitionId, db, async (mutation) => {
+    await assertMayPostAsWorkspaceOfDraft(poster, mutation.repost, db);
     const published = await publishRepostDraft(mutation.tx, mutation.repost, now);
     await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.published);
     requestSearchSync(published.id, "upsert");
@@ -307,6 +322,24 @@ const takedownKindFor = async (
   return openRequest ? "organizer_request" : "poster";
 };
 
+// The takedown answers every request that waits on the repost, as the staff takedown does.
+const closeEveryOpenRequestAnsweredByTakedown = async (
+  tx: TransactionClient,
+  competitionId: string,
+  posterUserId: string,
+  now: Date,
+): Promise<void> => {
+  await tx
+    .update(repostTakedownRequests)
+    .set({ status: "done", decidedByUserId: posterUserId, decidedAt: now })
+    .where(
+      and(
+        eq(repostTakedownRequests.competitionId, competitionId),
+        eq(repostTakedownRequests.status, "open"),
+      ),
+    );
+};
+
 /** Takes a published, unclaimed repost down as its poster and deletes the contacts it listed. */
 export const takedownManualRepost = (
   poster: RepostEditor,
@@ -314,43 +347,50 @@ export const takedownManualRepost = (
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<RepostRow> =>
-  runManualRepostMutation(poster, competitionId, db, async (mutation) => {
-    const { tx, repost } = mutation;
-    if (repost.status !== "published") {
-      throw new RepostError(
-        "repost_not_published",
-        409,
-        "Hanya repost yang tayang bisa diturunkan.",
-      );
-    }
-    assertRepostNotTakenDown(repost);
+  runManualRepostMutation(
+    poster,
+    competitionId,
+    db,
+    async (mutation) => {
+      const { tx, repost } = mutation;
+      if (repost.status !== "published") {
+        throw new RepostError(
+          "repost_not_published",
+          409,
+          "Hanya repost yang tayang bisa diturunkan.",
+        );
+      }
+      assertRepostNotTakenDown(repost);
 
-    const kind = await takedownKindFor(tx, repost.id);
-    const [taken] = await tx
-      .update(competitions)
-      .set({
-        takenDownAt: now,
-        takenDownKind: kind,
-        takenDownReason: POSTER_TAKEDOWN_REASON,
-        takenDownByUserId: poster.userId,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(competitions.id, repost.id),
-          isNull(competitions.takenDownAt),
-          isNull(competitions.claimedAt),
-        ),
-      )
-      .returning();
-    if (!taken)
-      throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
+      const kind = await takedownKindFor(tx, repost.id);
+      const [taken] = await tx
+        .update(competitions)
+        .set({
+          takenDownAt: now,
+          takenDownKind: kind,
+          takenDownReason: POSTER_TAKEDOWN_REASON,
+          takenDownByUserId: poster.userId,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(competitions.id, repost.id),
+            isNull(competitions.takenDownAt),
+            isNull(competitions.claimedAt),
+          ),
+        )
+        .returning();
+      if (!taken)
+        throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
 
-    await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
-    await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.takenDown, { kind });
-    requestSearchSync(taken.id, "remove");
-    return taken;
-  });
+      await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+      await closeEveryOpenRequestAnsweredByTakedown(tx, repost.id, poster.userId, now);
+      await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.takenDown, { kind });
+      requestSearchSync(taken.id, "remove");
+      return taken;
+    },
+    WITHOUT_HOST_TRUST_CHECK,
+  );
 
 /** Deletes a draft. A published repost is taken down and never deleted. */
 export const deleteManualRepostDraft = (
@@ -359,19 +399,25 @@ export const deleteManualRepostDraft = (
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<void> =>
-  runManualRepostMutation(poster, competitionId, db, async (mutation) => {
-    const { tx, repost } = mutation;
-    if (repost.status !== "draft") {
-      throw new RepostError("repost_not_draft", 409, "Hanya draf yang bisa dihapus.");
-    }
+  runManualRepostMutation(
+    poster,
+    competitionId,
+    db,
+    async (mutation) => {
+      const { tx, repost } = mutation;
+      if (repost.status !== "draft") {
+        throw new RepostError("repost_not_draft", 409, "Hanya draf yang bisa dihapus.");
+      }
 
-    await tx
-      .update(competitions)
-      .set({ deletedAt: now, updatedAt: now })
-      .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")));
-    await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
-    await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.draftDeleted);
-  });
+      await tx
+        .update(competitions)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")));
+      await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+      await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.draftDeleted);
+    },
+    WITHOUT_HOST_TRUST_CHECK,
+  );
 
 /** What the poster posted and nobody has claimed, drafts first and the newest change first. */
 export const listMyManualReposts = (

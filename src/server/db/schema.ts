@@ -1277,8 +1277,8 @@ export const competitions = pgTable(
   ],
 );
 
-// A person named on a repost as someone to ask. They are not users, so a takedown removes them
-// and an account deletion never does.
+// A person named on a repost as someone to ask. They are not users, so a takedown removes them,
+// and the de-identification removes those of the reposts it takes down.
 export const repostContacts = pgTable(
   "repost_contacts",
   {

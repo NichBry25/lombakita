@@ -8,14 +8,14 @@ import { getDb, type Database } from "@/server/db/client";
 import { repostContacts, repostTakedownRequests } from "@/server/db/schema";
 import { isBody, readText } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
-import { loadRepost } from "@/server/reposts/repost-store";
+import { assertRepostWorkspaceNotSuspended, loadRepost } from "@/server/reposts/repost-store";
 
 const MAX_REQUESTER_EMAIL_LENGTH = 254;
 const MAX_REQUEST_REASON_LENGTH = 1000;
 
 type TakedownScope = "whole_listing" | "own_contact_only";
 
-type ParsedTakedownRequest = {
+export type ParsedTakedownRequest = {
   requesterEmail: string;
   reason: string;
   scope: TakedownScope;
@@ -71,6 +71,33 @@ const notFoundError = (): RepostError =>
 const assertRepostIsLive = async (db: Database, competitionId: string): Promise<void> => {
   const repost = await loadRepost(db, competitionId);
   if (repost.status !== "published" || repost.takenDownAt !== null) throw notFoundError();
+  await assertRepostWorkspaceNotSuspended(db, repost);
+};
+
+const openRequestExistsError = (): RepostError =>
+  new RepostError(
+    "repost_takedown_request_open",
+    409,
+    "Permintaanmu untuk lomba ini masih diproses.",
+  );
+
+const assertNoOpenRequestFromEmail = async (
+  db: Database,
+  competitionId: string,
+  requesterEmail: string,
+): Promise<void> => {
+  const [open] = await db
+    .select({ id: repostTakedownRequests.id })
+    .from(repostTakedownRequests)
+    .where(
+      and(
+        eq(repostTakedownRequests.competitionId, competitionId),
+        eq(repostTakedownRequests.requesterEmail, requesterEmail),
+        eq(repostTakedownRequests.status, "open"),
+      ),
+    )
+    .limit(1);
+  if (open) throw openRequestExistsError();
 };
 
 const assertContactBelongsToRepost = async (
@@ -101,17 +128,27 @@ const assertContactBelongsToRepost = async (
 };
 
 /**
- * Stores one open takedown request on a live repost. Nobody is signed in, so the requester is only
- * an email address and the request is never tied to an account or to an internet address.
+ * Reads the body of a request and refuses it unless it is well formed and the repost is live. Writes
+ * nothing, so a caller can count the request against a bound only once it is worth counting.
  */
-export const createTakedownRequest = async (
+export const readTakedownRequestOnLiveRepost = async (
   competitionId: string,
   input: unknown,
   db: Database = getDb(),
-  now: Date = new Date(),
-): Promise<{ id: string }> => {
+): Promise<ParsedTakedownRequest> => {
   const request = parseTakedownRequest(input);
   await assertRepostIsLive(db, competitionId);
+  return request;
+};
+
+/** Stores a request that `readTakedownRequestOnLiveRepost` accepted, unless its sender has one open. */
+export const storeTakedownRequest = async (
+  competitionId: string,
+  request: ParsedTakedownRequest,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<{ id: string }> => {
+  await assertNoOpenRequestFromEmail(db, competitionId, request.requesterEmail);
   const contactId =
     request.scope === "own_contact_only"
       ? await assertContactBelongsToRepost(db, competitionId, request.contactId)

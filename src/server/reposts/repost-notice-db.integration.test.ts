@@ -27,6 +27,7 @@ const routeState = vi.hoisted(() => ({
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
   windowCounts: new Map<string, number>(),
   sentEmails: [] as { toEmail: string; title: string; body: string; audience: string }[],
+  sentReminderEmails: [] as { toEmail: string; title: string }[],
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -48,6 +49,9 @@ vi.mock("@/server/notifications/notification-email", async (importOriginal) => (
     audience: string;
   }) => {
     routeState.sentEmails.push(options);
+  },
+  sendSavedListingReminderEmail: async (options: { toEmail: string; title: string }) => {
+    routeState.sentReminderEmails.push(options);
   },
 }));
 
@@ -93,6 +97,10 @@ vi.mock("@/server/redis/rate-limit", () => ({
 
 import { enqueueRepostNotice } from "@/server/async/enqueue";
 import { processRepostNoticeJob, type RepostNoticeJob } from "@/server/async/jobs/repost-notice";
+import {
+  processSavedListingReminderJob,
+  type SavedListingReminderJob,
+} from "@/server/async/jobs/saved-listing-reminder";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
 import { POST as requestTakedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown-requests/route";
 import { POST as posterTakedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown/route";
@@ -149,6 +157,7 @@ beforeEach(() => {
   routeState.storedObjects.clear();
   routeState.windowCounts.clear();
   routeState.sentEmails.length = 0;
+  routeState.sentReminderEmails.length = 0;
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -502,6 +511,54 @@ describeDb("the notices of a takedown (real database)", () => {
 
       expect(taken.status).toBe(200);
       expect(noticeCalls()).toEqual([]);
+    });
+  });
+});
+
+// ── Saved listing reminders ──────────────────────────────────────────────────────────────────
+
+const reminderJobFor = (userId: string, competitionId: string): SavedListingReminderJob =>
+  ({
+    id: `reminder-${freshPart()}`,
+    data: {
+      userId,
+      competitionId,
+      deadlineKind: "registration_close",
+      reminderKind: "three_days",
+      closeAt: new Date(Date.now() + 3 * DAY_MS).toISOString(),
+    },
+  }) as unknown as SavedListingReminderJob;
+
+const reminderInboxRowsOf = (tx: Database, userId: string) =>
+  tx
+    .select()
+    .from(schema.notifications)
+    .where(
+      and(
+        eq(schema.notifications.userId, userId),
+        eq(schema.notifications.type, "saved_listing_reminder"),
+      ),
+    );
+
+describeDb("the saved listing reminder of a repost (real database)", () => {
+  it("tells the saver of a live repost and tells nobody once the repost is taken down", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await createManualRepost(tx);
+      const saver = await seedUser(tx, "penyimpan");
+
+      await processSavedListingReminderJob(reminderJobFor(saver.id, competitionId));
+
+      expect(routeState.sentReminderEmails).toHaveLength(1);
+      expect(await reminderInboxRowsOf(tx, saver.id)).toHaveLength(1);
+
+      await actAsNewStaff(tx);
+      const taken = await takedownForReports(competitionId);
+      expect(taken.status).toBe(200);
+
+      await processSavedListingReminderJob(reminderJobFor(saver.id, competitionId));
+
+      expect(routeState.sentReminderEmails).toHaveLength(1);
+      expect(await reminderInboxRowsOf(tx, saver.id)).toHaveLength(1);
     });
   });
 });

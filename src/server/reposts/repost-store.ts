@@ -44,6 +44,20 @@ export const loadRepostForUpdate = async (
   return row;
 };
 
+/** A not-found refusal when the workspace the repost sits in is suspended. */
+export const assertRepostWorkspaceNotSuspended = async (
+  db: Pick<Database, "select">,
+  repost: Pick<RepostRow, "institutionId">,
+): Promise<void> => {
+  const [workspace] = await db
+    .select({ suspendedAt: institutions.suspendedAt })
+    .from(institutions)
+    .where(eq(institutions.id, repost.institutionId))
+    .limit(1);
+  if (workspace === undefined || workspace.suspendedAt === null) return;
+  throw new RepostError("repost_not_found", 404, REPOST_NOT_FOUND_MESSAGE);
+};
+
 export const assertEditorMayEditRepost = async (
   db: RepostDb,
   editor: RepostEditor,

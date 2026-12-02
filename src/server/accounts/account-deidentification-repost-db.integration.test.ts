@@ -81,6 +81,7 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
 import { deidentifyAccount } from "@/server/accounts/account-deidentification-service";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
+import { POST as requestTakedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown-requests/route";
 import { POST as claimUploadRoute } from "@/app/api/v1/reposts/[competitionId]/claims/[claimId]/document-upload-url/route";
 import { POST as claimAttachRoute } from "@/app/api/v1/reposts/[competitionId]/claims/[claimId]/documents/route";
 import { POST as manualCreateRoute } from "@/app/api/v1/reposts/route";
@@ -96,6 +97,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const ORGANIZER_DOMAIN = "himti.org";
 const WORKSPACE_TAKEDOWN_REASON = "Pemilik ruang kerja menghapus akunnya.";
 const DELETION_REASON = "Permintaan penghapusan akun dari pemilik akun.";
+const REQUESTER_EMAIL = "penyelenggara.nyata@contoh.test";
+const REQUEST_REASON = "Kami penyelenggara asli dan tidak mengizinkan unggahan ulang ini.";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -232,6 +235,7 @@ const redirectRowsNaming = (tx: Database, institutionSlug: string) =>
 
 type ReplyBody = {
   claimId: string;
+  id: string;
   outcome: string;
   fileKey: string;
   repost: { id: string };
@@ -271,6 +275,49 @@ const fileClaim = async (competitionId: string, body: Body): Promise<Reply> =>
   reply(await claimRoute(jsonRequest("POST", body), paramsOf(competitionId)));
 
 const takeDownClaimBody = (method: string): Body => ({ method, claimAction: "take_down" });
+
+const moveClaimBody = (method: string, targetInstitutionId: string): Body => ({
+  method,
+  claimAction: "move",
+  targetInstitutionId,
+});
+
+const requestWholeListingTakedown = async (competitionId: string): Promise<Reply> =>
+  reply(
+    await requestTakedownRoute(
+      jsonRequest("POST", {
+        requesterEmail: REQUESTER_EMAIL,
+        reason: REQUEST_REASON,
+        scope: "whole_listing",
+      }),
+      paramsOf(competitionId),
+    ),
+  );
+
+const takedownRequestRowOf = async (tx: Database, requestId: string) => {
+  const [row] = await tx
+    .select()
+    .from(schema.repostTakedownRequests)
+    .where(eq(schema.repostTakedownRequests.id, requestId));
+  if (!row) throw new Error("No takedown request row");
+  return row;
+};
+
+const deletionCountersOf = async (tx: Database, ownerId: string) => {
+  const [audit] = await tx
+    .select()
+    .from(schema.platformOpsAuditLogs)
+    .where(
+      and(
+        eq(schema.platformOpsAuditLogs.targetUserId, ownerId),
+        sql`${schema.platformOpsAuditLogs.metadata} ? 'rowsScrubbed'`,
+      ),
+    );
+  return audit?.metadata as {
+    rowsDeleted: Record<string, number>;
+    rowsScrubbed: Record<string, number>;
+  };
+};
 
 // The claimant's session is staged by the caller. The object is stored in the bucket, as the upload
 // would have left it.
@@ -508,6 +555,38 @@ describeDb("the de-identification of a sole owner (real database)", () => {
     });
   });
 
+  it("closes the open takedown request and refuses the open claim of another account on a repost it takes down", async () => {
+    await inRollback(async (tx) => {
+      const operator = await seedUser(tx, "operator", { role: "platform_ops" });
+      const owner = await seedUser(tx, "pemilik", { isElevated: true });
+      const claimant = await seedUser(tx, "penuntut");
+      const workspace = await seedWorkspaceOwnedBy(tx, [owner]);
+      await seedOrganizationEmail(tx, owner.id);
+      const repostId = await createStaffRepost(tx);
+      actAs(owner);
+      const moved = await fileClaim(repostId, moveClaimBody("organization_email", workspace.id));
+      expect(moved.body.outcome).toBe("moved");
+      const requested = await requestWholeListingTakedown(repostId);
+      expect(requested.status).toBe(201);
+      actAs(claimant);
+      const claim = await fileClaim(repostId, takeDownClaimBody("staff_check"));
+      expect(claim.body.outcome).toBe("disputed");
+
+      await deleteAccount(tx, operator, owner);
+
+      const closedRequest = await takedownRequestRowOf(tx, requested.body.id);
+      expect(closedRequest.status).toBe("done");
+      expect(closedRequest.decidedByUserId).toBe(operator.id);
+      expect(closedRequest.decidedAt).not.toBeNull();
+      const refusedClaim = await claimRowOf(tx, claim.body.claimId);
+      expect(refusedClaim.status).toBe("refused");
+      expect(refusedClaim.decidedByUserId).toBe(operator.id);
+      const counters = await deletionCountersOf(tx, owner.id);
+      expect(counters.rowsScrubbed.repost_takedown_requests).toBe(1);
+      expect(counters.rowsScrubbed.repost_claims_refused_on_taken_down_reposts).toBe(1);
+    });
+  });
+
   it("leaves no redirect row naming the slug the workspace had before its rename", async () => {
     await inRollback(async (tx) => {
       const operator = await seedUser(tx, "operator", { role: "platform_ops" });
@@ -552,6 +631,9 @@ describeDb("the de-identification of a sole owner (real database)", () => {
         expect(await contactCountOf(tx, competitionId)).toBe(1);
       }
       expect(await redirectRowsNaming(tx, sharedWorkspace.slug)).toHaveLength(1);
+      const counters = await deletionCountersOf(tx, leaving.id);
+      expect(counters.rowsScrubbed.repost_takedown_requests).toBe(0);
+      expect(counters.rowsScrubbed.repost_claims_refused_on_taken_down_reposts).toBe(0);
     });
   });
 });

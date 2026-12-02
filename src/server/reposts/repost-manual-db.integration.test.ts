@@ -614,6 +614,29 @@ describeDb("posting as a workspace (real database)", () => {
     });
   });
 
+  it("publishing a workspace draft is refused once the workspace is no longer trusted", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pemilik", { isElevated: true });
+      routeState.actorUserId = poster.id;
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, poster.id, "institution_owner");
+      const { competitionId } = await createBaseDraftWithImages(
+        lombaFields({ postAsInstitutionId: workspaceId, organizerDisplayName: WORKSPACE_NAME }),
+      );
+      // Planted directly: an account is suspended through a screen this step does not touch.
+      await tx
+        .update(schema.users)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.users.id, poster.id));
+
+      const refused = await publishRepost(competitionId);
+
+      expect(refused.status).toBe(403);
+      expect(refused.body.error.code).toBe("repost_post_as_refused");
+      expect((await rowOf(tx, competitionId)).status).toBe("draft");
+    });
+  });
+
   it("workspace staff edit a workspace post", async () => {
     await inRollback(async (tx) => {
       const owner = await seedUser(tx, "pemilik", { isElevated: true });
@@ -797,6 +820,102 @@ describeDb("what the poster may change (real database)", () => {
       const row = await rowOf(tx, competitionId);
       expect(row.takenDownKind).toBe("organizer_request");
       expect(row.takenDownReason).toBe(TAKEDOWN_REASON);
+    });
+  });
+
+  it("the poster's takedown closes every open request of the repost and leaves a decided one", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      const reason = "Kami penyelenggara dan meminta lomba ini diturunkan.";
+      // Planted directly: the public request form is a later step.
+      const planted = await tx
+        .insert(schema.repostTakedownRequests)
+        .values([
+          {
+            competitionId,
+            requesterEmail: "satu@example.test",
+            reason,
+            scope: "whole_listing",
+            status: "open",
+          },
+          {
+            competitionId,
+            requesterEmail: "dua@example.test",
+            reason,
+            scope: "whole_listing",
+            status: "open",
+          },
+          {
+            competitionId,
+            requesterEmail: "tiga@example.test",
+            reason,
+            scope: "whole_listing",
+            status: "dismissed",
+          },
+        ])
+        .returning({ id: schema.repostTakedownRequests.id });
+
+      const taken = await takedownRepost(competitionId);
+
+      expect(taken.status).toBe(200);
+      const rows = await tx
+        .select()
+        .from(schema.repostTakedownRequests)
+        .where(eq(schema.repostTakedownRequests.competitionId, competitionId));
+      expect(planted).toHaveLength(3);
+      const byEmail = new Map(rows.map((row) => [row.requesterEmail, row]));
+      expect(byEmail.get("satu@example.test")?.status).toBe("done");
+      expect(byEmail.get("satu@example.test")?.decidedByUserId).toBe(poster.id);
+      expect(byEmail.get("dua@example.test")?.status).toBe("done");
+      expect(byEmail.get("tiga@example.test")?.status).toBe("dismissed");
+    });
+  });
+
+  it("an account whose host trust was removed may still take a post down or delete a draft", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      const draftId = await createBaseDraft();
+      // Planted directly: staff remove host trust through a screen this step does not touch.
+      await tx
+        .update(schema.users)
+        .set({ hostTrustRemovedAt: new Date() })
+        .where(eq(schema.users.id, poster.id));
+
+      const refusedEdit = await patchRepost(competitionId, { description: "Setelah dicabut." });
+      const taken = await takedownRepost(competitionId);
+      const deleted = await deleteRepost(draftId);
+
+      expect(refusedEdit.status).toBe(403);
+      expect(refusedEdit.body.error.code).toBe("host_trust_removed");
+      expect(taken.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownAt).not.toBeNull();
+      expect(deleted.status).toBe(200);
+      expect((await rowOf(tx, draftId)).deletedAt).not.toBeNull();
+    });
+  });
+
+  it("an account whose email is no longer confirmed is still refused a takedown and a draft delete", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      const draftId = await createBaseDraft();
+      // Planted directly: no route un-confirms an email.
+      await tx
+        .update(schema.users)
+        .set({ emailVerified: null })
+        .where(eq(schema.users.id, poster.id));
+
+      const taken = await takedownRepost(competitionId);
+      const deleted = await deleteRepost(draftId);
+
+      for (const refused of [taken, deleted]) {
+        expect(refused.status).toBe(403);
+        expect(refused.body.error.code).toBe("repost_email_not_confirmed");
+      }
+      expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
+      expect((await rowOf(tx, draftId)).deletedAt).toBeNull();
     });
   });
 

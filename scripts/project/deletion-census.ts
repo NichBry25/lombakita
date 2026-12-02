@@ -2239,8 +2239,9 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     survival: "detached",
     reason:
       "child of `competitions`, which survives; nothing reaches it. These are people named on a " +
-      "listing who are not users: a takedown of the listing removes them and an account deletion " +
-      "never does. `name`, `phone` and `role_label` stay with the listing",
+      "listing who are not users: a takedown of the listing removes them, and the " +
+      "de-identification deletes the contacts of every repost it takes down in a workspace the " +
+      "account owned alone. Every other `name`, `phone` and `role_label` stays with the listing",
   },
   {
     store: "repost_takedown_requests",

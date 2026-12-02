@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-write-steps");
 
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
 import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
@@ -110,15 +110,51 @@ export const loadRepostContacts = async (
     .where(eq(repostContacts.competitionId, competitionId))
     .orderBy(asc(repostContacts.sortOrder));
 
+const contactIdentityOf = (contact: RepostContactInput): string =>
+  JSON.stringify([contact.name, contact.phone, contact.roleLabel]);
+
+// A contact whose name, phone and role are unchanged keeps its row, so a takedown request that names
+// it still points at it after the poster saves.
 const replaceContacts = async (
   tx: TransactionClient,
   competitionId: string,
   contacts: readonly RepostContactInput[],
 ): Promise<void> => {
-  await tx.delete(repostContacts).where(eq(repostContacts.competitionId, competitionId));
-  if (contacts.length === 0) return;
+  const stored = await tx
+    .select({
+      id: repostContacts.id,
+      name: repostContacts.name,
+      phone: repostContacts.phone,
+      roleLabel: repostContacts.roleLabel,
+    })
+    .from(repostContacts)
+    .where(eq(repostContacts.competitionId, competitionId))
+    .orderBy(asc(repostContacts.sortOrder));
+  const unmatchedIdsByIdentity = new Map<string, string[]>();
+  for (const row of stored) {
+    const identity = contactIdentityOf(row);
+    unmatchedIdsByIdentity.set(identity, [...(unmatchedIdsByIdentity.get(identity) ?? []), row.id]);
+  }
+
+  const keptIds = new Set<string>();
+  const newContacts: { contact: RepostContactInput; sortOrder: number }[] = [];
+  for (const [sortOrder, contact] of contacts.entries()) {
+    const matchedId = unmatchedIdsByIdentity.get(contactIdentityOf(contact))?.shift();
+    if (matchedId === undefined) {
+      newContacts.push({ contact, sortOrder });
+      continue;
+    }
+    keptIds.add(matchedId);
+    await tx.update(repostContacts).set({ sortOrder }).where(eq(repostContacts.id, matchedId));
+  }
+
+  const removedIds = stored.map((row) => row.id).filter((id) => !keptIds.has(id));
+  if (removedIds.length > 0) {
+    await tx.delete(repostContacts).where(inArray(repostContacts.id, removedIds));
+  }
+  if (newContacts.length === 0) return;
   await tx.insert(repostContacts).values(
-    contacts.map((contact, sortOrder) => ({
+    newContacts.map(({ contact, sortOrder }) => ({
       competitionId,
       name: contact.name,
       phone: contact.phone,

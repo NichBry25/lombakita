@@ -2,8 +2,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/async/jobs/saved-listing-reminder");
 
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Job } from "bullmq";
+import { buildPublicVisibilityCondition } from "@/server/competitions/competition-public-service";
 import { getDb, type Database } from "@/server/db/client";
 import { competitionCategories, competitions, institutions, users } from "@/server/db/schema";
 import { formatWib } from "@/lib/dates/date-format";
@@ -103,7 +104,7 @@ const readListingFacts = async (
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
-    .where(eq(competitions.id, competitionId))
+    .where(and(eq(competitions.id, competitionId), buildPublicVisibilityCondition()))
     .limit(1);
 
   if (!row) return null;
@@ -146,6 +147,7 @@ const readCabangCloses = async (
 
 // Tells an account that a close of a listing it saved is near. The title of the listing and the cabang
 // that close at the time are read when the job runs, so a title edited after the sweep is the one told.
+// A listing taken down, unpublished, deleted or in a suspended workspace since the sweep is not told.
 export const processSavedListingReminderJob = async (
   job: SavedListingReminderJob,
 ): Promise<void> => {
@@ -168,7 +170,7 @@ export const processSavedListingReminderJob = async (
   const listing = await readListingFacts(db, competitionId);
 
   if (!listing) {
-    logReminderNotSent(job, "competition_not_found");
+    logReminderNotSent(job, "competition_not_visible");
     return;
   }
 

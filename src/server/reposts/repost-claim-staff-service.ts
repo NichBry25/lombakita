@@ -22,7 +22,9 @@ import {
   approveClaimInTransaction,
   claimNotFoundError,
   claimNotOpenError,
-  requireUsableClaimTarget,
+  isTakenDownByClaim,
+  moveRepostBackToHouseWorkspace,
+  readRepostRow,
   targetSlugUnavailableError,
   type ClaimApprovalOutcome,
 } from "@/server/reposts/repost-claim-approval";
@@ -60,7 +62,8 @@ import {
   writeAuditRow,
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
-import { loadRepostForUpdate } from "@/server/reposts/repost-store";
+import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
+import { loadHouseWorkspaceId, loadRepostForUpdate } from "@/server/reposts/repost-store";
 import {
   isSlugCollision,
   requestSearchSync,
@@ -239,16 +242,6 @@ const readClaimOfCompetition = async (
     .limit(1);
   if (!claim) throw claimNotFoundError();
   return claim;
-};
-
-const readRepostRow = async (tx: TransactionClient, competitionId: string): Promise<RepostRow> => {
-  const [repost] = await tx
-    .select()
-    .from(competitions)
-    .where(eq(competitions.id, competitionId))
-    .limit(1);
-  if (!repost) throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
-  return repost;
 };
 
 // Refuses an operator tied to the workspace the repost is in, to the target of any claim the action
@@ -451,38 +444,83 @@ export const keepFirstClaim = (
     return refusedResult(context, note);
   });
 
-// The first claim moved the repost: the claim it left on the row is cleared, and the dispute then
-// goes through the checks of an approval, which moves the repost again or takes it down.
-const approveDisputeAfterMove = async (
-  context: ClaimContext,
+const restoreFirstError = (): RepostError =>
+  new RepostError(
+    "repost_claim_restore_first",
+    409,
+    "Pulihkan repost ini dulu sebelum membatalkan klaim pertama.",
+  );
+
+// A takedown that is not the first claim's own is final or staff's to restore. The overturn would
+// otherwise clear it or fail half way.
+const assertNoTakedownOtherThanClaim = (repost: RepostRow): void => {
+  if (repost.takenDownAt !== null && !isTakenDownByClaim(repost)) throw restoreFirstError();
+};
+
+// Runs the approval of the dispute on a row the first claim no longer marks, so the dispute is
+// approved by the same checks, move, takedown and notice rules as any other approval.
+const approveDisputeOnClearedRow = async (
+  { tx, claim, actor }: ClaimContext,
   now: Date,
 ): Promise<{ searchSync: SearchSyncAction | null }> => {
-  const { tx, repost, claim, actor } = context;
-  await tx
-    .update(competitions)
-    .set({ claimedAt: null, claimedByUserId: null, updatedAt: now })
-    .where(eq(competitions.id, repost.id));
   const outcome = await approveClaimInTransaction(tx, claim.id, actor.userId, now);
   return { searchSync: searchSyncAfterApproval(outcome) };
 };
 
-// The first claim took the repost down: the dispute is approved and nothing moves. The repost stays
-// down for staff to restore or release.
+const clearClaimColumns = async (
+  tx: TransactionClient,
+  repostId: string,
+  now: Date,
+): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({ claimedAt: null, claimedByUserId: null, updatedAt: now })
+    .where(eq(competitions.id, repostId));
+};
+
+// The first claim moved the repost. A move dispute moves it again from the first claimant's
+// workspace. A take_down dispute first brings it back to the house workspace, so the takedown does
+// not leave it standing in the workspace of the claimant who lost.
+const approveDisputeAfterMove = async (
+  context: ClaimContext,
+  now: Date,
+): Promise<{ searchSync: SearchSyncAction | null }> => {
+  const { tx, repost, claim } = context;
+  if (claim.claimAction === "take_down") {
+    const houseInstitutionId = await loadHouseWorkspaceId(tx);
+    await moveRepostBackToHouseWorkspace(tx, repost, houseInstitutionId, now);
+  } else {
+    await clearClaimColumns(tx, repost.id, now);
+  }
+  return approveDisputeOnClearedRow(context, now);
+};
+
+// The first claim took the repost down. The takedown, the link release and the claim are cleared, a
+// move dispute needs its links free as a restore does, and the dispute is then approved.
 const approveDisputeAfterTakeDown = async (
   context: ClaimContext,
   now: Date,
 ): Promise<{ searchSync: SearchSyncAction | null }> => {
-  const { tx, actor, claim } = context;
+  const { tx, repost, claim } = context;
+  await tx
+    .update(competitions)
+    .set({
+      takenDownAt: null,
+      takenDownKind: null,
+      takenDownReason: null,
+      takenDownByUserId: null,
+      linksReleasedAt: null,
+      linksReleasedByUserId: null,
+      claimedAt: null,
+      claimedByUserId: null,
+      updatedAt: now,
+    })
+    .where(eq(competitions.id, repost.id));
   if (claim.claimAction === "move") {
-    await requireUsableClaimTarget(tx, claim.claimantUserId, claim.targetInstitutionId);
+    const linkKeys = [repost.originalPostUrlKey, repost.registrationUrlKey];
+    await assertRepostLinksFree(tx, repost.id, linkKeys, "listings_only");
   }
-  const [approved] = await tx
-    .update(repostClaims)
-    .set({ status: "approved", decidedAt: now, decidedByUserId: actor.userId })
-    .where(and(eq(repostClaims.id, claim.id), eq(repostClaims.status, "disputed")))
-    .returning({ id: repostClaims.id });
-  if (!approved) throw claimNotOpenError();
-  return { searchSync: null };
+  return approveDisputeOnClearedRow(context, now);
 };
 
 const applyOverturnCorrections = async (
@@ -517,6 +555,7 @@ export const overturnFirstClaim = (
   runClaimDecision(actorUserId, disputedClaimId, db, async (context) => {
     const approvedClaim = await readApprovedClaimOfDispute(context);
     await assertOperatorIsNotTiedToClaims(context, [context.claim, approvedClaim]);
+    assertNoTakedownOtherThanClaim(context.repost);
     const previousInstitutionId = context.repost.institutionId;
 
     await setClaimDecision(context, approvedClaim.id, ["approved"], "overturned", now);

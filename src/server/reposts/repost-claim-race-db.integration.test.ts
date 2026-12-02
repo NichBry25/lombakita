@@ -29,9 +29,11 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 
 import * as schema from "@/server/db/schema";
 import { fileRepostClaim } from "@/server/reposts/repost-claim-service";
+import { approveClaimAsStaff } from "@/server/reposts/repost-claim-staff-service";
 
 const MARKER = "claimrace";
 const REPEATS = 25;
+const REFUSAL_REPEATS = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ORGANIZER_DOMAIN = "himti.org";
 const BARRIER_TIMEOUT_MS = 5_000;
@@ -97,10 +99,12 @@ const settle = <T>(work: Promise<T>): Promise<Settled<T>> =>
     (error) => ({ ok: false as const, error }),
   );
 
-// Holds the row lock of one competition on the barrier connection and always gives it back. The
-// racers are awaited in the same `finally`, so none wakes up during teardown.
-const withCompetitionRowHeld = async <T>(
-  competitionId: string,
+// Runs one statement on the barrier connection, keeps its transaction open so the row lock it took is
+// held, and always commits it at the end. The racers are awaited in the same `finally`, so none wakes
+// up during teardown.
+const withBarrierStatementHeld = async <T>(
+  lockingStatement: string,
+  parameters: string[],
   body: () => Promise<T>,
 ): Promise<T> => {
   let markAcquired!: () => void;
@@ -109,7 +113,7 @@ const withCompetitionRowHeld = async <T>(
   const released = new Promise<void>((resolve) => (allowRelease = resolve));
 
   const holding = barrier.sql.begin(async (tx) => {
-    await tx.unsafe("select id from competitions where id = $1 for update", [competitionId]);
+    await tx.unsafe(lockingStatement, parameters);
     markAcquired();
     await released;
   });
@@ -129,6 +133,25 @@ const withCompetitionRowHeld = async <T>(
   }
 };
 
+const withCompetitionRowHeld = <T>(competitionId: string, body: () => Promise<T>): Promise<T> =>
+  withBarrierStatementHeld(
+    "select id from competitions where id = $1 for update",
+    [competitionId],
+    body,
+  );
+
+// The claim is refused on the barrier connection and that decision is left uncommitted.
+const withClaimRefusalUncommitted = <T>(
+  claimId: string,
+  staffUserId: string,
+  body: () => Promise<T>,
+): Promise<T> =>
+  withBarrierStatementHeld(
+    "update repost_claims set status = 'refused', decided_at = now(), decided_by_user_id = $2 where id = $1",
+    [claimId, staffUserId],
+    body,
+  );
+
 // ── Seeding and purging ──────────────────────────────────────────────────────────────────────
 
 const houseWorkspaceId = async (): Promise<string> => {
@@ -137,7 +160,10 @@ const houseWorkspaceId = async (): Promise<string> => {
   return rows[0]!.id;
 };
 
-const seedUser = async (label: string): Promise<string> => {
+const seedUser = async (
+  label: string,
+  role: "candidate" | "platform_ops" = "candidate",
+): Promise<string> => {
   const id = randomUUID().slice(0, 8);
   const now = new Date();
   const [row] = await control.db
@@ -145,7 +171,7 @@ const seedUser = async (label: string): Promise<string> => {
     .values({
       email: `${MARKER}_${label}_${id}@example.test`,
       username: `${MARKER}_${label}_${id}`,
-      role: "candidate",
+      role,
       emailVerified: now,
       candidateVerifiedAt: now,
     })
@@ -373,6 +399,49 @@ describe.skipIf(skipWithoutDatabase)("one approved claim per repost, under real 
       const disputed = await control.sql<{ id: string }[]>`
         select id from repost_claims where competition_id = ${competitionId} and status = 'disputed'`;
       expect(disputed).toHaveLength(1);
+
+      await purgeMarkedRows();
+    }
+  }, 180_000);
+
+  it(`leaves a claim refused meanwhile refused and the repost unmoved when staff approve it, ${REFUSAL_REPEATS} times`, async () => {
+    const houseId = await houseWorkspaceId();
+
+    for (let repeat = 0; repeat < REFUSAL_REPEATS; repeat += 1) {
+      const posterId = await seedUser("poster");
+      const staffId = await seedUser("staf", "platform_ops");
+      const claimant = await seedClaimant("penuntut");
+      const competitionId = await plantPublishedStaffRepost(houseId, posterId);
+      const filed = await fileRepostClaim(
+        { userId: claimant.userId },
+        competitionId,
+        { ...moveInput(claimant), method: "staff_check" },
+        control.db as never,
+      );
+      expect(filed.outcome).toBe("pending");
+
+      const [approval] = await withClaimRefusalUncommitted(filed.claimId, staffId, async () => {
+        const approving = settle(
+          approveClaimAsStaff(staffId, filed.claimId, null, racerA.db as never),
+        );
+        await awaitBlockedBy(racerAPid, barrierPid, "the approval");
+        return [approving];
+      }).then((racers) => Promise.all(racers));
+
+      expect(approval?.ok).toBe(false);
+      expect(approval?.ok === false ? (approval.error as { code?: string }).code : null).toBe(
+        "repost_claim_not_open",
+      );
+
+      const [claim] = await control.sql<{ status: string; decided_by_user_id: string | null }[]>`
+        select status, decided_by_user_id from repost_claims where id = ${filed.claimId}`;
+      expect(claim).toEqual({ status: "refused", decided_by_user_id: staffId });
+
+      const [row] = await control.sql<
+        { institution_id: string; claimed_by_user_id: string | null }[]
+      >`
+        select institution_id, claimed_by_user_id from competitions where id = ${competitionId}`;
+      expect(row).toEqual({ institution_id: houseId, claimed_by_user_id: null });
 
       await purgeMarkedRows();
     }

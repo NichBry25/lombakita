@@ -23,6 +23,7 @@ import {
   enqueueCompetitionFreezeNotice,
   enqueueRegistrationDocumentRequested,
   enqueueRegistrationDocumentsRequested,
+  enqueueRepostNotice,
 } from "@/server/async/enqueue";
 
 const makeQueue = () => ({
@@ -526,6 +527,53 @@ describe("the document notices of a team request", () => {
     );
 
     expect(first).toBe(`registration.documents_requested__${digest}`);
+    expect(again).toBe(first);
+  });
+});
+
+describe("enqueueRepostNotice", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const RECIPIENT_ID = "3f1c2a9e-7b4d-4e0a-9c55-2d6b8a1f0e11";
+  const COMPETITION_ID = "9a7d3c1b-5e2f-4b86-8d40-1c9e6f2a7b33";
+  const EPOCH = 1_764_000_000_000;
+
+  const jobIdOf = async (
+    kind: "claimant_disputed" | "claimant_approved_move",
+    queue: ReturnType<typeof makeQueue>,
+  ): Promise<string> => {
+    await enqueueRepostNotice({
+      recipientUserId: RECIPIENT_ID,
+      competitionId: COMPETITION_ID,
+      kind,
+      epoch: EPOCH,
+    });
+    const [jobId] = queue.getJob.mock.calls.at(-1) as unknown as [string];
+    return jobId;
+  };
+
+  it("gives two kinds for one recipient and one competition two job ids", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+
+    const disputed = await jobIdOf("claimant_disputed", queue);
+    const approved = await jobIdOf("claimant_approved_move", queue);
+
+    expect(disputed).not.toBe(approved);
+  });
+
+  it("keys the notice by a digest of the recipient, the competition, the kind and the time", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+    const digest = createHash("sha256")
+      .update([RECIPIENT_ID, COMPETITION_ID, "claimant_disputed", String(EPOCH)].join(":"))
+      .digest("hex")
+      .slice(0, 32);
+
+    const first = await jobIdOf("claimant_disputed", queue);
+    const again = await jobIdOf("claimant_disputed", queue);
+
+    expect(first).toBe(`repost.notice__${digest}`);
     expect(again).toBe(first);
   });
 });

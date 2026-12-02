@@ -55,6 +55,7 @@ import {
   type RecruiterVerificationTier,
   repostClaims,
   repostContacts,
+  repostTakedownRequests,
   sessions,
   teamCaptainOffers,
   teamInvitations,
@@ -1043,6 +1044,47 @@ const takeDownRepostsOfSuspendedWorkspaces = (
     )
     .returning({ id: competitions.id });
 
+// A request on a repost the deletion took down is answered by that takedown, so staff are not asked.
+const closeOpenTakedownRequestsOfReposts = async (
+  tx: OperatorActorTransaction,
+  competitionIds: readonly string[],
+  operatorUserId: string,
+): Promise<{ id: string }[]> => {
+  if (competitionIds.length === 0) return [];
+
+  return tx
+    .update(repostTakedownRequests)
+    .set({ status: "done", decidedByUserId: operatorUserId, decidedAt: sql`now()` })
+    .where(
+      and(
+        inArray(repostTakedownRequests.competitionId, [...competitionIds]),
+        eq(repostTakedownRequests.status, "open"),
+      ),
+    )
+    .returning({ id: repostTakedownRequests.id });
+};
+
+// A claim of another account on a repost the deletion took down waits on a workspace that is gone.
+// The status condition makes a claim an approval decided meanwhile stay as that decision left it.
+const refuseOpenClaimsOnReposts = async (
+  tx: OperatorActorTransaction,
+  competitionIds: readonly string[],
+  operatorUserId: string,
+): Promise<{ id: string }[]> => {
+  if (competitionIds.length === 0) return [];
+
+  return tx
+    .update(repostClaims)
+    .set({ status: "refused", decidedAt: sql`now()`, decidedByUserId: operatorUserId })
+    .where(
+      and(
+        inArray(repostClaims.competitionId, [...competitionIds]),
+        inArray(repostClaims.status, ["pending", "disputed"]),
+      ),
+    )
+    .returning({ id: repostClaims.id });
+};
+
 const deleteContactsOfReposts = async (
   tx: OperatorActorTransaction,
   competitionIds: readonly string[],
@@ -1663,6 +1705,14 @@ const runDeidentificationWrites = async (
 
     await deleteFrom("repost_contacts", () => deleteContactsOfReposts(tx, takenDownRepostIds));
 
+    await scrubIn("repost_takedown_requests", () =>
+      closeOpenTakedownRequestsOfReposts(tx, takenDownRepostIds, actor.userId),
+    );
+
+    await scrubIn("repost_claims_refused_on_taken_down_reposts", () =>
+      refuseOpenClaimsOnReposts(tx, takenDownRepostIds, actor.userId),
+    );
+
     await deleteFrom("institution_social_links", () =>
       tx
         .delete(institutionSocialLinks)
@@ -1724,6 +1774,8 @@ const runDeidentificationWrites = async (
     rowsScrubbed.institutions = 0;
     rowsScrubbed.competitions_reposts_taken_down = 0;
     rowsDeleted.repost_contacts = 0;
+    rowsScrubbed.repost_takedown_requests = 0;
+    rowsScrubbed.repost_claims_refused_on_taken_down_reposts = 0;
     rowsDeleted.institution_social_links = 0;
     rowsDeleted.institution_payment_instructions = 0;
     rowsScrubbed.institution_verification_documents = 0;

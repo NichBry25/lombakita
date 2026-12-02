@@ -251,7 +251,7 @@ describe("processSavedListingReminderJob", () => {
     expect(sendEmailMock).not.toHaveBeenCalled();
   });
 
-  it("logs and sends nothing when the listing is missing", async () => {
+  it("logs and sends nothing when the listing is missing or no longer visible", async () => {
     stageReads([[USER_ROW], []]);
 
     await processSavedListingReminderJob(reminderJob());
@@ -260,7 +260,7 @@ describe("processSavedListingReminderJob", () => {
       "notification.failed",
       expect.objectContaining({
         event: "saved.listing.reminder",
-        reason: "competition_not_found",
+        reason: "competition_not_visible",
         competitionId: "c_1",
       }),
     );

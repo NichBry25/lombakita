@@ -10,6 +10,7 @@ import {
   type RepostPoster,
 } from "@/components/reposts/repost-form";
 import { STALE_CATEGORY_CLOSE_MESSAGE } from "@/components/reposts/repost-category-card";
+import { toRefusal } from "@/components/reposts/repost-form-refusal";
 import {
   EMPTY_REPOST_FORM_VALUES,
   emptyCategory,
@@ -600,5 +601,18 @@ describe("the notice of the limits of a repost", () => {
     const followsNotice = notice.compareDocumentPosition(saveButton);
     expect(followsNotice & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(notice.nextElementSibling?.contains(saveButton)).toBe(true);
+  });
+});
+
+describe("the refusal a forbidden save shows", () => {
+  it("speaks to a poster and to staff alike", async () => {
+    const response = new Response(
+      JSON.stringify({ error: { code: "forbidden", message: "Anda tidak punya akses." } }),
+      { status: 403 },
+    );
+
+    const refusal = await toRefusal(response, "Gagal menyimpan.");
+
+    expect(refusal.message).toBe("Kamu tidak punya akses untuk mengubah repost ini.");
   });
 });

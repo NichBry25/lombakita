@@ -9,7 +9,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { getRedirectError } from "next/dist/client/components/redirect";
 import { RepostForm } from "@/components/reposts/repost-form";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
-import { Feedback } from "@/components/ui";
+import { Feedback, FormPageSkeleton } from "@/components/ui";
 import { RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 
@@ -51,6 +51,10 @@ import NewManualRepostPage from "./baru/page";
 import EditManualRepostPage from "./[competitionId]/page";
 import NewStaffRepostPage from "../admin/reposts/baru/page";
 import EditStaffRepostPage from "../admin/reposts/[competitionId]/page";
+import NewPosterLoading from "./baru/loading";
+import EditPosterLoading from "./[competitionId]/loading";
+import NewStaffLoading from "../admin/reposts/baru/loading";
+import EditStaffLoading from "../admin/reposts/[competitionId]/loading";
 
 const COMPETITION_ID = "11111111-1111-4111-8111-111111111111";
 const POSTER_ID = "poster-1";
@@ -269,6 +273,24 @@ describe("the edit poster page", () => {
     const [notice] = elementsOfType(tree, RepostLockedNotice);
     expect(notice?.props).toMatchObject({ message, listHref: "/repost" });
     expect(elementsOfType(tree, RepostForm)).toHaveLength(0);
+  });
+});
+
+describe("the poster form loading screens", () => {
+  it("the new page shows the form skeleton the staff new page shows", () => {
+    const poster = NewPosterLoading();
+    const staff = NewStaffLoading();
+
+    expect(poster.type).toBe(FormPageSkeleton);
+    expect(poster.props).toEqual(staff.props);
+  });
+
+  it("the edit page shows the form skeleton the staff edit page shows", () => {
+    const poster = EditPosterLoading();
+    const staff = EditStaffLoading();
+
+    expect(poster.type).toBe(FormPageSkeleton);
+    expect(poster.props).toEqual(staff.props);
   });
 });
 

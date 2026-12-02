@@ -571,6 +571,63 @@ describe.skipIf(skipWithoutDatabase)("the staff rename (real database)", () => {
     });
   });
 
+  it("a staff re-slug removes the redirects that name the old slug and keeps the others", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const owner = await buildTickOwner(tx);
+      const otherSlug = `ruang-lain-${freshPart()}`;
+      // Planted directly: a repost draft, and no route in this step leaves a redirect from a
+      // workspace address. The redirect table accepts only rows of a repost.
+      const [movedRepost] = await tx
+        .insert(schema.competitions)
+        .values({
+          institutionId: owner.institutionId,
+          createdByUserId: staffId,
+          slug: `repost-${freshPart()}`,
+          title: "Repost Uji Alamat",
+          channel: "staff_repost",
+          status: "draft",
+        })
+        .returning({ id: schema.competitions.id });
+      if (!movedRepost) throw new Error("No repost row");
+      const movedCompetitionId = movedRepost.id;
+      await tx.insert(schema.competitionAddressRedirects).values([
+        {
+          oldInstitutionSlug: owner.slug,
+          oldCompetitionSlug: "alamat-lama",
+          competitionId: movedCompetitionId,
+        },
+        {
+          oldInstitutionSlug: otherSlug,
+          oldCompetitionSlug: "alamat-lain",
+          competitionId: movedCompetitionId,
+        },
+      ]);
+      const redirectsNaming = (slug: string) =>
+        tx
+          .select()
+          .from(schema.competitionAddressRedirects)
+          .where(eq(schema.competitionAddressRedirects.oldInstitutionSlug, slug));
+
+      const renamedOnly = await patchIdentity(tx, staffId, owner.institutionId, {
+        displayName: freshName(),
+        reason: RENAME_REASON,
+      });
+
+      expect(renamedOnly.status).toBe(200);
+      expect(await redirectsNaming(owner.slug)).toHaveLength(1);
+
+      const reslugged = await patchIdentity(tx, staffId, owner.institutionId, {
+        slug: freshSlug(),
+        reason: RENAME_REASON,
+      });
+
+      expect(reslugged.status).toBe(200);
+      expect(await redirectsNaming(owner.slug)).toHaveLength(0);
+      expect(await redirectsNaming(otherSlug)).toHaveLength(1);
+    });
+  });
+
   it("a staff rename of a Path A workspace ends its name proof and marks the name checked", async () => {
     await inRollback(async (tx) => {
       const firstStaff = await seedStaff(tx);

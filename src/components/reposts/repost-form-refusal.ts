@@ -17,7 +17,7 @@ export type Refusal = {
 const REQUIRED_FIELD_MESSAGE = "Wajib diisi.";
 
 const REFUSAL_COPY: Partial<Record<string, string>> = {
-  forbidden: "Hanya staf platform yang dapat mengelola repost.",
+  forbidden: "Kamu tidak punya akses untuk mengubah repost ini.",
   repost_not_found: "Repost tidak ditemukan.",
   repost_storage_unavailable: "Unggahan gambar sedang tidak tersedia. Coba lagi nanti.",
 };
