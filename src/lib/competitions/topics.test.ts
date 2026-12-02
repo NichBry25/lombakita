@@ -29,13 +29,17 @@ const TOPIC_COLUMN: ReadonlyArray<readonly [string, string]> = [
   ["photography", "Fotografi"],
   ["film", "Film"],
   ["presentation", "Presentasi"],
+  ["religious", "Keagamaan"],
+  ["language_speech", "Bahasa & pidato"],
+  ["fine_arts", "Seni rupa"],
+  ["creative_writing", "Penulisan kreatif"],
   ["other", "Lainnya"],
 ];
 
 describe("competition topics", () => {
-  it("lists the 25 topics in the developer's order", () => {
+  it("lists the 29 topics in the developer's order", () => {
     expect(COMPETITION_TOPIC_VALUES).toEqual(TOPIC_COLUMN.map(([token]) => token));
-    expect(COMPETITION_TOPIC_VALUES).toHaveLength(25);
+    expect(COMPETITION_TOPIC_VALUES).toHaveLength(29);
 
     for (const [token, label] of TOPIC_COLUMN) {
       expect(COMPETITION_TOPIC_LABELS[token as keyof typeof COMPETITION_TOPIC_LABELS]).toBe(label);

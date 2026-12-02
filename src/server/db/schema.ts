@@ -172,6 +172,10 @@ export const competitionTopicEnum = pgEnum("competition_topic", [
   "photography",
   "film",
   "presentation",
+  "religious",
+  "language_speech",
+  "fine_arts",
+  "creative_writing",
   "other",
 ]);
 
@@ -191,6 +195,7 @@ export const competitionAudienceEnum = pgEnum("competition_audience", [
   "sma_smk",
   "smp",
   "sd",
+  "tk",
 ]);
 
 export type CompetitionLocation = (typeof competitionLocationEnum.enumValues)[number];
@@ -937,6 +942,11 @@ export const savedListingReminderKindEnum = pgEnum("saved_listing_reminder_kind"
   "one_day",
 ]);
 
+export const savedListingDeadlineKindEnum = pgEnum("saved_listing_deadline_kind", [
+  "registration_close",
+  "submission_deadline",
+]);
+
 // Competition domain model.
 // Slug uniqueness is institution-scoped — UNIQUE (institution_id, slug). Two institutions may
 // reuse the same human-readable slug (e.g. "hackathon-2026") without collision.
@@ -961,6 +971,8 @@ export const competitions = pgTable(
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
     status: competitionStatusEnum("status").notNull().default("draft"),
+    // mode, min_team_size and max_team_size are retired on reposts (they live on the cabang,
+    // competitions_repost_cabang_columns_retired_chk) and keep their meaning on hosted competitions.
     mode: competitionModeEnum("mode"),
     location: competitionLocationEnum("location"),
     minTeamSize: integer("min_team_size"),
@@ -1020,7 +1032,8 @@ export const competitions = pgTable(
     eligibilityNote: text("eligibility_note"),
     // Descriptive audience label, stored in the fixed display order without duplicates. Empty is
     // NULL and never an empty array. Never read to authorize anything (DEC-0106), and deliberately
-    // absent from the registration-facing CompetitionRow.
+    // absent from the registration-facing CompetitionRow. Retired on reposts: a repost's audience
+    // lives on the cabang (competitions_repost_cabang_columns_retired_chk).
     audience: competitionAudienceEnum("audience").array(),
     isFeatured: boolean("is_featured").notNull().default(false),
     featuredOrder: integer("featured_order"),
@@ -1050,16 +1063,18 @@ export const competitions = pgTable(
     registrationUrl: text("registration_url"),
     registrationUrlKey: text("registration_url_key"),
     guidebookUrl: text("guidebook_url"),
+    // Retired on reposts: the images live in competition_repost_images.
     posterR2Key: text("poster_r2_key"),
     locationCity: text("location_city"),
     // False when the post gave a date only (stored as 23:59 WIB), true when it gave a clock time.
     // It decides the time of the saved-listing reminders.
     registrationEndHasTime: boolean("registration_end_has_time"),
+    // The four columns below are retired on reposts: the fee lives on the cabang and its fee waves,
+    // the prize on the cabang (competitions_repost_cabang_columns_retired_chk).
     repostFeeState: repostFeeStateEnum("repost_fee_state"),
     repostFeeBasis: repostFeeBasisEnum("repost_fee_basis"),
     // Whole rupiah. A repost leaves fee_amount and fee_currency NULL.
     repostFeeAmount: bigint("repost_fee_amount", { mode: "number" }),
-    // Same shape as competition_prizes.cash_amount. First place is a competition_prizes row.
     prizeTotalAmount: numeric("prize_total_amount", { precision: 12, scale: 2 }),
     claimedAt: timestamp("claimed_at", { mode: "date", withTimezone: true }),
     claimedByUserId: text("claimed_by_user_id").references(() => users.id, {
@@ -1120,9 +1135,10 @@ export const competitions = pgTable(
       "competitions_minimum_participation_non_negative_chk",
       sql`${table.minimumParticipantEntries} IS NULL OR ${table.minimumParticipantEntries} >= 0`,
     ),
+    // A repost's close is its latest cabang close, which a post may print after the event start.
     check(
       "competitions_registration_end_before_event_start_chk",
-      sql`${table.registrationEndAt} IS NULL OR ${table.eventStartAt} IS NULL OR ${table.registrationEndAt} < ${table.eventStartAt}`,
+      sql`${table.channel} <> 'hosted' OR ${table.registrationEndAt} IS NULL OR ${table.eventStartAt} IS NULL OR ${table.registrationEndAt} < ${table.eventStartAt}`,
     ),
     check(
       "competitions_cancellation_state_chk",
@@ -1169,14 +1185,19 @@ export const competitions = pgTable(
       "competitions_repost_no_hosted_states_chk",
       sql`${table.channel} = 'hosted' OR (${table.minimumParticipantEntries} IS NULL AND ${table.participationConfirmedAt} IS NULL AND ${table.allowCancellation} = false AND ${table.cancelledAt} IS NULL AND ${table.frozenAt} IS NULL AND ${table.dateCheckRequiredAt} IS NULL)`,
     ),
-    // A draft repost may hold any of these NULL. Topics are checked by the publishing service.
+    // A draft repost may hold any of these NULL. What a published repost needs from its cabang is
+    // checked at commit by repost_categories_require_complete.
     check(
       "competitions_repost_published_required_chk",
-      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR (${table.organizerDisplayName} IS NOT NULL AND ${table.sourcePlatform} IS NOT NULL AND ${table.sourceAccount} IS NOT NULL AND ${table.sourceTakenOn} IS NOT NULL AND ${table.registrationUrl} IS NOT NULL AND ${table.registrationUrlKey} IS NOT NULL AND ${table.registrationEndAt} IS NOT NULL AND ${table.registrationEndHasTime} IS NOT NULL AND ${table.posterR2Key} IS NOT NULL AND ${table.repostFeeState} IS NOT NULL AND ${table.mode} IS NOT NULL AND ${table.location} IS NOT NULL AND ${table.audience} IS NOT NULL)`,
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR (${table.sourcePlatform} IS NOT NULL AND ${table.sourceAccount} IS NOT NULL AND ${table.sourceTakenOn} IS NOT NULL AND ${table.registrationUrl} IS NOT NULL AND ${table.registrationUrlKey} IS NOT NULL AND ${table.registrationEndAt} IS NOT NULL AND ${table.registrationEndHasTime} IS NOT NULL)`,
     ),
     check(
       "competitions_published_repost_not_blank_chk",
-      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR (btrim(${table.organizerDisplayName}) <> '' AND btrim(${table.sourceAccount}) <> '' AND btrim(${table.registrationUrl}) <> '' AND btrim(${table.registrationUrlKey}) <> '' AND btrim(${table.posterR2Key}) <> '' AND cardinality(${table.audience}) > 0)`,
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ((${table.organizerDisplayName} IS NULL OR btrim(${table.organizerDisplayName}) <> '') AND btrim(${table.sourceAccount}) <> '' AND btrim(${table.registrationUrl}) <> '' AND btrim(${table.registrationUrlKey}) <> '')`,
+    ),
+    check(
+      "competitions_repost_cabang_columns_retired_chk",
+      sql`${table.channel} = 'hosted' OR (${table.mode} IS NULL AND ${table.minTeamSize} IS NULL AND ${table.maxTeamSize} IS NULL AND ${table.audience} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL)`,
     ),
     // A WhatsApp broadcast has no public link.
     check(
@@ -1185,7 +1206,7 @@ export const competitions = pgTable(
     ),
     check(
       "competitions_repost_published_city_chk",
-      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ${table.location} = 'online' OR ${table.locationCity} IS NOT NULL`,
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ${table.locationCity} IS NULL OR (${table.location} IS NOT NULL AND ${table.location} IN ('offline', 'hybrid'))`,
     ),
     check(
       "competitions_source_platform_other_chk",
@@ -1379,7 +1400,8 @@ export const repostClaims = pgTable(
   ],
 );
 
-// close_at is the registration_end_at the reminder was sent for, so a moved close arms it again.
+// close_at is the deadline time the reminder was sent for, so a moved deadline arms it again.
+// There is no cabang column: cabang that share one deadline time send one reminder.
 export const savedListingReminders = pgTable(
   "saved_listing_reminders",
   {
@@ -1389,6 +1411,9 @@ export const savedListingReminders = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    deadlineKind: savedListingDeadlineKindEnum("deadline_kind")
+      .notNull()
+      .default("registration_close"),
     reminderKind: savedListingReminderKindEnum("reminder_kind").notNull(),
     closeAt: timestamp("close_at", { mode: "date", withTimezone: true }).notNull(),
     sentAt: timestamp("sent_at", { mode: "date", withTimezone: true }).notNull(),
@@ -1396,7 +1421,13 @@ export const savedListingReminders = pgTable(
   (table) => [
     primaryKey({
       name: "saved_listing_reminders_pk",
-      columns: [table.competitionId, table.userId, table.reminderKind, table.closeAt],
+      columns: [
+        table.competitionId,
+        table.userId,
+        table.deadlineKind,
+        table.reminderKind,
+        table.closeAt,
+      ],
     }),
     index("saved_listing_reminders_user_id_idx").on(table.userId),
   ],
@@ -1526,6 +1557,170 @@ export const competitionTopics = pgTable(
     ),
     index("competition_topics_topic_idx").on(table.topic),
     check("competition_topics_position_chk", sql`${table.position} BETWEEN 0 AND 4`),
+  ],
+);
+
+// One cabang lomba of a repost (1 to 20 per repost). A hosted competition never holds one
+// (hosted_not_repost). A draft repost's cabang may hold any nullable column NULL; what a published
+// repost needs from its cabang is checked at commit by repost_categories_require_complete.
+export const competitionCategories = pgTable(
+  "competition_categories",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    title: text("title").notNull(),
+    // False is a date-only close stored as 23:59 WIB, true a stated clock time.
+    registrationEndAt: timestamp("registration_end_at", { mode: "date", withTimezone: true }),
+    registrationEndHasTime: boolean("registration_end_has_time"),
+    // Read by the reminders, never by a filter.
+    submissionDeadlineAt: timestamp("submission_deadline_at", { mode: "date", withTimezone: true }),
+    submissionDeadlineHasTime: boolean("submission_deadline_has_time"),
+    // Stored in the fixed display order. Empty is NULL.
+    audience: competitionAudienceEnum("audience").array(),
+    mode: competitionModeEnum("mode"),
+    minTeamSize: integer("min_team_size"),
+    maxTeamSize: integer("max_team_size"),
+    feeState: repostFeeStateEnum("fee_state"),
+    // Optional on a stated fee: some posts print a price and no basis.
+    feeBasis: repostFeeBasisEnum("fee_basis"),
+    // Whole rupiah.
+    prizeTotalAmount: bigint("prize_total_amount", { mode: "number" }),
+    prizeFirstAmount: bigint("prize_first_amount", { mode: "number" }),
+    // A written summary of the cabang, never a caption copy.
+    description: text("description"),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("competition_categories_competition_id_idx").on(table.competitionId),
+    uniqueIndex("competition_categories_competition_id_position_idx").on(
+      table.competitionId,
+      table.position,
+    ),
+    check("competition_categories_position_chk", sql`${table.position} BETWEEN 0 AND 19`),
+    check(
+      "competition_categories_registration_end_pair_chk",
+      sql`(${table.registrationEndAt} IS NULL) = (${table.registrationEndHasTime} IS NULL)`,
+    ),
+    check(
+      "competition_categories_submission_deadline_pair_chk",
+      sql`(${table.submissionDeadlineAt} IS NULL) = (${table.submissionDeadlineHasTime} IS NULL)`,
+    ),
+    check(
+      "competition_categories_audience_chk",
+      sql`${table.audience} IS NULL OR cardinality(${table.audience}) > 0`,
+    ),
+    check(
+      "competition_categories_team_size_mode_chk",
+      sql`(${table.mode} IS NOT NULL AND ${table.mode} IN ('team', 'both')) OR (${table.minTeamSize} IS NULL AND ${table.maxTeamSize} IS NULL)`,
+    ),
+    check(
+      "competition_categories_min_team_size_chk",
+      sql`${table.minTeamSize} IS NULL OR ${table.minTeamSize} >= 1`,
+    ),
+    check(
+      "competition_categories_team_size_order_chk",
+      sql`${table.minTeamSize} IS NULL OR ${table.maxTeamSize} IS NULL OR ${table.maxTeamSize} >= ${table.minTeamSize}`,
+    ),
+    check(
+      "competition_categories_fee_basis_chk",
+      sql`${table.feeBasis} IS NULL OR ${table.feeState} IS NOT DISTINCT FROM 'stated'`,
+    ),
+    check(
+      "competition_categories_prize_total_amount_chk",
+      sql`${table.prizeTotalAmount} IS NULL OR ${table.prizeTotalAmount} > 0`,
+    ),
+    check(
+      "competition_categories_prize_first_amount_chk",
+      sql`${table.prizeFirstAmount} IS NULL OR ${table.prizeFirstAmount} > 0`,
+    ),
+    check(
+      "competition_categories_prize_first_within_total_chk",
+      sql`${table.prizeFirstAmount} IS NULL OR ${table.prizeTotalAmount} IS NULL OR ${table.prizeFirstAmount} <= ${table.prizeTotalAmount}`,
+    ),
+    check(
+      "competition_categories_description_length_chk",
+      sql`${table.description} IS NULL OR char_length(${table.description}) <= 500`,
+    ),
+  ],
+);
+
+// The 1 to 5 topics of a cabang, in the order picked. Mirrors competition_topics.
+export const competitionCategoryTopics = pgTable(
+  "competition_category_topics",
+  {
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => competitionCategories.id, { onDelete: "cascade" }),
+    topic: competitionTopicEnum("topic").notNull(),
+    position: smallint("position").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.categoryId, table.topic] }),
+    uniqueIndex("competition_category_topics_category_id_position_idx").on(
+      table.categoryId,
+      table.position,
+    ),
+    index("competition_category_topics_topic_idx").on(table.topic),
+    check("competition_category_topics_position_chk", sql`${table.position} BETWEEN 0 AND 4`),
+  ],
+);
+
+// The price list of a cabang with a stated fee, at most 5 prices in ends_on order with the
+// open-ended row last. A single stated price is one row with ends_on NULL.
+export const competitionCategoryFeeWaves = pgTable(
+  "competition_category_fee_waves",
+  {
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => competitionCategories.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    // Whole rupiah. Zero is a real free first wave.
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    // The last WIB calendar day this price applies. NULL holds until the cabang's registration close.
+    endsOn: date("ends_on", { mode: "string" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.categoryId, table.position] }),
+    uniqueIndex("competition_category_fee_waves_one_open_ended_idx")
+      .on(table.categoryId)
+      .where(sql`${table.endsOn} IS NULL`),
+    check("competition_category_fee_waves_position_chk", sql`${table.position} BETWEEN 0 AND 4`),
+    check("competition_category_fee_waves_amount_chk", sql`${table.amount} >= 0`),
+  ],
+);
+
+// The 0 to 10 images of a repost, position 0 the card image. The key stays inside the repost's own
+// poster folder, as a prefix compare and never LIKE (a key holds no wildcard meaning).
+export const competitionRepostImages = pgTable(
+  "competition_repost_images",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    r2Key: text("r2_key").notNull(),
+    position: smallint("position").notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("competition_repost_images_r2_key_unique_idx").on(table.r2Key),
+    uniqueIndex("competition_repost_images_competition_id_position_idx").on(
+      table.competitionId,
+      table.position,
+    ),
+    check("competition_repost_images_position_chk", sql`${table.position} BETWEEN 0 AND 9`),
+    check(
+      "competition_repost_images_r2_key_prefix_chk",
+      sql`left(${table.r2Key}, char_length('repost-posters/' || ${table.competitionId} || '/')) = 'repost-posters/' || ${table.competitionId} || '/'`,
+    ),
   ],
 );
 
