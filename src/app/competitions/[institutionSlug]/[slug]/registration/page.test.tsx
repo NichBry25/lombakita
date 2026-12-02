@@ -65,6 +65,7 @@ const COMPETITION: PublicCompetitionDetail = {
   slug: "lomba-1",
   title: "Lomba Desain Poster",
   description: "Lomba desain poster untuk pelajar dan mahasiswa.",
+  channel: "hosted",
   topics: [],
   mode: "individual",
   location: null,
@@ -94,6 +95,7 @@ const COMPETITION: PublicCompetitionDetail = {
   organizer: {
     slug: "acme",
     name: "Acme",
+    isHouseWorkspace: false,
     logoUrl: null,
     about: null,
     websiteUrl: null,

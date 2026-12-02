@@ -12,6 +12,12 @@ import {
   type CompetitionMode,
   type CompetitionTopic,
 } from "@/server/db/schema";
+import {
+  channelValueSql,
+  repostOrganizerLineSql,
+  repostSharedModeSql,
+  repostTopicTokensSql,
+} from "@/server/reposts/repost-public-sql";
 
 // Visibility decision for the saved competitions list:
 // - `draft` (unpublished) competitions are included but flagged as "unavailable" so the
@@ -22,6 +28,8 @@ import {
 //   its public page is withheld, so marking it here is what stops the bookmark from becoming a
 //   link to a 404. The row is flagged rather than dropped — silently removing saved items is the
 //   stranding failure the archive retirement exists to avoid.
+// - A taken-down repost is left out, in the rows and in the count. Its page answers with the removed
+//   notice, so nothing is left for a saved item to point at.
 // - `archived` is retained here only as tolerance for a value the database enum still carries.
 //   No application path can produce it, so these guards are unreachable in practice.
 
@@ -74,12 +82,13 @@ const SAVED_COLUMNS = {
   competitionId: competitions.id,
   slug: competitions.slug,
   title: competitions.title,
-  topics: competitionTopicsInOrderSql,
-  mode: competitions.mode,
+  // A repost takes these three from its cabang and from the organiser it names.
+  topics: channelValueSql<CompetitionTopic[]>(competitionTopicsInOrderSql, repostTopicTokensSql),
+  mode: channelValueSql<CompetitionMode | null>(competitions.mode, repostSharedModeSql),
   registrationEndAt: competitions.registrationEndAt,
   status: competitions.status,
   institutionSlug: institutions.slug,
-  institutionDisplayName: institutions.displayName,
+  institutionDisplayName: channelValueSql<string>(institutions.displayName, repostOrganizerLineSql),
   institutionSuspendedAt: institutions.suspendedAt,
   savedAt: competitionSaves.savedAt,
 } as const;
@@ -153,6 +162,7 @@ export const listSavedCompetitions = async (
   const where = and(
     eq(competitionSaves.userId, userId),
     isNull(competitions.deletedAt),
+    isNull(competitions.takenDownAt),
     ne(competitions.status, "archived"),
   );
 

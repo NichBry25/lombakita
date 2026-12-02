@@ -50,6 +50,10 @@ describe("buildPublicVisibilityCondition", () => {
     expect(compile().sql).toContain('"institutions"."suspended_at" is null');
   });
 
+  it("excludes taken-down reposts", () => {
+    expect(compile().sql).toContain('"competitions"."taken_down_at" is null');
+  });
+
   it("binds the published status as a parameter rather than interpolating it", () => {
     expect(compile().params).toContain("published");
   });

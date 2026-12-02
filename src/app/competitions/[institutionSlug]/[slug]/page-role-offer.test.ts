@@ -60,6 +60,7 @@ const COMPETITION: PublicCompetitionDetail = {
   slug: "lomba-1",
   title: "Lomba Desain Poster",
   description: "Lomba desain poster untuk pelajar dan mahasiswa.",
+  channel: "hosted",
   topics: [],
   mode: null,
   location: null,
@@ -89,6 +90,7 @@ const COMPETITION: PublicCompetitionDetail = {
   organizer: {
     slug: "acme",
     name: "Acme",
+    isHouseWorkspace: false,
     logoUrl: null,
     about: null,
     websiteUrl: null,
@@ -189,6 +191,9 @@ const RAIL_ITEM: PublicCompetitionItem = {
   institutionSlug: "acme",
   institutionName: "Acme",
   institutionLogoUrl: "https://files.test/acme.png",
+  channel: "hosted",
+  categoryCount: 0,
+  coverImageUrl: null,
 };
 
 describe("the competition page's rail of other competitions", () => {

@@ -61,6 +61,9 @@ export default async function CompetitionRegistrationPage({
 
   const competition = await getPublicCompetitionDetail(institutionSlug, slug);
   if (!competition) notFound();
+  if (competition.channel === "staff_repost" || competition.channel === "manual_repost") {
+    notFound();
+  }
 
   const supportsTeams = competition.mode === "team" || competition.mode === "both";
   const supportsIndividual = competition.mode === "individual" || competition.mode === "both";

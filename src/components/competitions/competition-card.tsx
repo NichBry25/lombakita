@@ -37,8 +37,13 @@ export type CompetitionCardItem = {
   cancelledAt: string | Date | null;
   hasPublishedResult: boolean;
   institutionSlug: string;
+  // On a repost, the organiser line it names.
   institutionName: string;
   institutionLogoUrl: string | null;
+  // Absent on an item that predates reposts, which is a hosted competition.
+  channel?: string;
+  categoryCount?: number;
+  coverImageUrl?: string | null;
 };
 
 // The date worth showing next to the phase. Before the event that is the registration deadline;
@@ -80,11 +85,45 @@ function CoverBadgeGlyph({ logoUrl }: { logoUrl: string | null }) {
   );
 }
 
+const isRepostChannel = (channel: string | undefined): boolean =>
+  channel === "staff_repost" || channel === "manual_repost";
+
+// The first image of a repost, which fills the cover in place of the topic block. The title link
+// names the card, so the poster's alt text carries the title too.
+function CoverImage({
+  coverImageUrl,
+  title,
+  onFailed,
+}: {
+  coverImageUrl: string;
+  title: string;
+  onFailed: () => void;
+}) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={coverImageUrl}
+      alt={`Poster ${title}`}
+      loading="lazy"
+      decoding="async"
+      className="competition-cover-image"
+      onError={onFailed}
+    />
+  );
+}
+
 export function CompetitionCard({ competition }: { competition: CompetitionCardItem }) {
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const detailPath = `/competitions/${competition.institutionSlug}/${competition.slug}`;
   const phase = deriveCompetitionPhase(competition);
   const phaseDate = resolvePhaseDate(phase, competition);
   const locationLabel = getCompetitionLocationLabel(competition.location);
+  const isRepost = isRepostChannel(competition.channel);
+  const coverImageUrl =
+    competition.coverImageUrl && failedCoverUrl !== competition.coverImageUrl
+      ? competition.coverImageUrl
+      : null;
+  const categoryCount = competition.categoryCount ?? 0;
 
   return (
     <article className="competition-card">
@@ -94,20 +133,31 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
         data-topic={competition.primaryTopic ?? "other"}
         aria-label={`Buka ${competition.title}`}
       >
-        {/* The competition detail route has no `loading.tsx` — it cannot have one without
-            streaming its body out of the initial shell — so the pending signal for this navigation
-            lives here, on the control that starts it (§14). The badge's slot is a fixed-size
-            centred grid cell, so the spinner replaces the logo or trophy with no layout shift. */}
-        <span className="competition-cover-icon" aria-hidden="true">
-          <LinkPendingSlot
-            leadingIcon={<CoverBadgeGlyph logoUrl={competition.institutionLogoUrl} />}
+        {coverImageUrl ? (
+          <CoverImage
+            coverImageUrl={coverImageUrl}
+            title={competition.title}
+            onFailed={() => setFailedCoverUrl(coverImageUrl)}
           />
-        </span>
-        <span className="competition-cover-label">
-          {competition.primaryTopic
-            ? getCompetitionTopicLabel(competition.primaryTopic)
-            : "Kompetisi"}
-        </span>
+        ) : (
+          <>
+            {/* The competition detail route has no `loading.tsx` — it cannot have one without
+                streaming its body out of the initial shell — so the pending signal for this
+                navigation lives here, on the control that starts it (§14). The badge's slot is a
+                fixed-size centred grid cell, so the spinner replaces the logo or trophy with no
+                layout shift. */}
+            <span className="competition-cover-icon" aria-hidden="true">
+              <LinkPendingSlot
+                leadingIcon={<CoverBadgeGlyph logoUrl={competition.institutionLogoUrl} />}
+              />
+            </span>
+            <span className="competition-cover-label">
+              {competition.primaryTopic
+                ? getCompetitionTopicLabel(competition.primaryTopic)
+                : "Kompetisi"}
+            </span>
+          </>
+        )}
       </Link>
 
       <div className="competition-card-body">
@@ -116,6 +166,10 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
             <span className="status-badge">{getCompetitionModeLabel(competition.mode)}</span>
           ) : null}
           {locationLabel ? <span className="status-badge">{locationLabel}</span> : null}
+          {isRepost ? <span className="status-badge">Dikelola di luar Lombakita</span> : null}
+          {isRepost && categoryCount >= 2 ? (
+            <span className="status-badge">{`${categoryCount} cabang lomba`}</span>
+          ) : null}
         </div>
 
         <div className="stack-xs">

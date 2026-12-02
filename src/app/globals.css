@@ -4555,6 +4555,15 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   object-fit: cover;
 }
 
+.competition-cover-image {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-content);
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .competition-cover-label {
   display: inline-flex;
   width: fit-content;
