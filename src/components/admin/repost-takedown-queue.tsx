@@ -47,6 +47,7 @@ export type TakedownQueueRepost = {
   takenDownKind: "organizer_request" | "staff" | "poster";
   takenDownAt: string;
   linksReleasedAt: string | null;
+  takenDownByClaim: boolean;
 };
 
 export type TakedownQueueItems = {
@@ -133,7 +134,7 @@ const RELOAD_HINT = "Muat ulang halaman untuk melihat antrean terbaru.";
 // The refusals of the decision routes in the operator's words. The operator actor's codes are
 // copied because src/server/platform-ops/operator-actor.ts loads the database client and this is a
 // client component.
-const TAKEDOWN_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
+export const TAKEDOWN_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   repost_not_found: `Repost atau permintaan tidak ditemukan. ${RELOAD_HINT}`,
   repost_invalid_value: NOTE_MISSING_MESSAGE,
   repost_request_not_open: `Permintaan ini sudah diputuskan. ${RELOAD_HINT}`,
@@ -166,7 +167,7 @@ const decisionRefusalOf = async (response: Response, fallback: string): Promise<
 };
 
 // A refused submit moves focus to the first field it marks, after the render that marks it.
-const useFocusOnRefusedSubmit = () => {
+export const useFocusOnRefusedSubmit = () => {
   const formRef = useRef<HTMLFormElement>(null);
   const [errorFocusRequest, setErrorFocusRequest] = useState(0);
   useEffect(() => {
@@ -239,7 +240,7 @@ type OptionalNoteFormProps = {
   onSubmit: (note: string | null) => Promise<ModalOutcome>;
 };
 
-function OptionalNoteForm({ formId, sentence, onSubmit }: OptionalNoteFormProps) {
+export function OptionalNoteForm({ formId, sentence, onSubmit }: OptionalNoteFormProps) {
   const runModalTask = useModalTask();
   const [note, setNote] = useState("");
 
@@ -464,7 +465,7 @@ function TakenDownCard({
     });
   }
   const canReleaseLinks = repost.linksReleasedAt === null;
-  const canRestore = repost.takenDownKind === "staff";
+  const canRestore = repost.takenDownKind === "staff" || repost.takenDownByClaim;
   return (
     <Card as="li" className="content-section stack-md">
       <div className="section-heading">

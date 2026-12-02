@@ -1,0 +1,733 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/reposts/repost-claim-staff-service");
+
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { MAX_SLUG_ATTEMPTS } from "@/server/competitions/competition-service";
+import { getDb, type Database } from "@/server/db/client";
+import {
+  competitions,
+  institutions,
+  repostClaims,
+  repostContacts,
+  users,
+} from "@/server/db/schema";
+import {
+  assertOperatorHasNoInstitutionRelationship,
+  OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+} from "@/server/institution-verification/operator-institution-conflict";
+import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
+import {
+  approveClaimInTransaction,
+  claimNotFoundError,
+  claimNotOpenError,
+  requireUsableClaimTarget,
+  targetSlugUnavailableError,
+  type ClaimApprovalOutcome,
+} from "@/server/reposts/repost-claim-approval";
+import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
+import { isBody, type Body } from "@/server/reposts/repost-body-readers";
+import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+import { parseRepostInput, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
+import {
+  deleteObjectAfterCommit,
+  storageUnavailableError,
+} from "@/server/reposts/repost-image-service";
+import {
+  assertOperatorDidNotPostRepost,
+  loadRepostContent,
+  operatorIsPosterError,
+  readCategoryDescriptions,
+  readImageIds,
+  readLombaDescription,
+  readOptionalNote,
+  readRequiredNote,
+  removeImagesAndCloseGap,
+  writeDescriptions,
+  type ModerationContext,
+  type TakedownQueueRepostContent,
+} from "@/server/reposts/repost-moderation-service";
+import {
+  withDatabaseRefusalsMapped,
+  writeAuditRow,
+  type TransactionClient,
+} from "@/server/reposts/repost-staff-mutation";
+import { loadRepostForUpdate } from "@/server/reposts/repost-store";
+import {
+  isSlugCollision,
+  requestSearchSync,
+  writeRepostInput,
+} from "@/server/reposts/repost-write-steps";
+import { generatePresignedGetUrl, isR2Available } from "@/server/storage/r2.client";
+
+export const CLAIM_STAFF_AUDIT_EVENTS = {
+  approved: "platform_ops_repost_claim_approved",
+  refused: "platform_ops_repost_claim_refused",
+  disputeKept: "platform_ops_repost_claim_dispute_kept",
+  overturned: "platform_ops_repost_claim_overturned",
+  documentOpened: "platform_ops_repost_claim_document_opened",
+} as const;
+
+const DOCUMENT_URL_EXPIRY_SECONDS = 60;
+
+const MANUAL_REPOST_MARK = "Sumber dan situs ditulis pengunggah";
+
+const STAFF_CHECK_LINES = {
+  instagramBio:
+    "Pastikan sendiri lewat pencarian bahwa akun sumber milik penyelenggara, lalu buka unggahan asli dan bio akun itu.",
+  staffCheckOnManualRepost:
+    "Hubungi penyelenggara hanya lewat kanal yang kamu temukan sendiri, bukan yang disebut di listing.",
+  staffCheckOnStaffRepost: "Hubungi penyelenggara lewat kanal yang ditunjukkan unggahan asli.",
+} as const;
+
+type ClaimRow = typeof repostClaims.$inferSelect;
+type ClaimMethod = ClaimRow["method"];
+type RepostChannel = RepostRow["channel"];
+type SearchSyncAction = "upsert" | "remove";
+type OpenClaimStatus = "pending" | "disputed";
+
+export type ClaimDecisionOutcome = ClaimApprovalOutcome | "refused" | "overturned";
+
+export type OverturnCorrections = {
+  // Either empty or { registrationUrl }, parsed and link-checked as the staff save of a repost does.
+  registrationInput: RepostInput;
+  description: string | null;
+  categoryDescriptions: Record<string, string | null>;
+  removeImageIds: string[];
+};
+
+export type ClaimStaffDecision =
+  | { action: "approve"; note: string | null }
+  | { action: "refuse"; note: string | null }
+  | { action: "keep"; note: string | null }
+  | { action: "overturn"; note: string; corrections: OverturnCorrections };
+
+export type ClaimQueueOverturnContent = TakedownQueueRepostContent & {
+  registrationUrl: string | null;
+};
+
+export type ClaimQueueItem = {
+  id: string;
+  status: OpenClaimStatus;
+  method: ClaimMethod;
+  claimAction: ClaimRow["claimAction"];
+  proofValue: string | null;
+  createdAt: Date;
+  documentCount: number;
+  claimantName: string | null;
+  claimantEmail: string;
+  // Null for a take_down claim, and when the workspace no longer exists.
+  target: { displayName: string; publicPath: string } | null;
+  competition: {
+    id: string;
+    title: string;
+    publicPath: string;
+    channel: RepostChannel;
+    sourcePlatform: RepostRow["sourcePlatform"];
+    sourceAccount: string | null;
+    originalPostUrl: string | null;
+    organizerWebsiteUrl: string | null;
+  };
+  // Set on every claim of a manual repost: its source and website were typed by the poster.
+  manualRepostMark: string | null;
+  // What staff confirm for this method. Null for organization_email, which shows the matched domain.
+  staffCheck: string | null;
+  // Only for a disputed claim: the claim that was approved first.
+  approvedClaim: {
+    id: string;
+    claimantName: string | null;
+    claimAction: ClaimRow["claimAction"];
+  } | null;
+  // Only for a disputed claim: what staff may correct in the same action as an overturn.
+  overturnContent: ClaimQueueOverturnContent | null;
+};
+
+type ClaimContext = ModerationContext & { claim: ClaimRow };
+
+type DecisionResult = {
+  outcome: ClaimDecisionOutcome;
+  searchSync: SearchSyncAction | null;
+  removedImageKeys: string[];
+};
+
+// ── Reading a decision ───────────────────────────────────────────────────────────────────────
+
+const NO_CORRECTIONS: OverturnCorrections = {
+  registrationInput: {},
+  description: null,
+  categoryDescriptions: {},
+  removeImageIds: [],
+};
+
+const parseOverturnCorrections = (input: unknown): OverturnCorrections => {
+  if (input === undefined || input === null) return NO_CORRECTIONS;
+  if (!isBody(input)) throw invalidRepostValue("corrections", "Koreksi tidak valid.");
+  const registrationInput =
+    "registrationUrl" in input ? parseRepostInput({ registrationUrl: input.registrationUrl }) : {};
+  return {
+    registrationInput,
+    description: readLombaDescription(input),
+    categoryDescriptions: readCategoryDescriptions(input),
+    removeImageIds: readImageIds(input),
+  };
+};
+
+const parseClaimStaffDecision = (input: unknown): ClaimStaffDecision => {
+  if (!isBody(input)) throw invalidRepostValue("body", "Isi permintaan tidak valid.");
+  const body: Body = input;
+  if (body.action === "approve") return { action: "approve", note: readOptionalNote(body) };
+  if (body.action === "refuse") return { action: "refuse", note: readOptionalNote(body) };
+  if (body.action === "keep") return { action: "keep", note: readOptionalNote(body) };
+  if (body.action === "overturn") {
+    return {
+      action: "overturn",
+      note: readRequiredNote(body),
+      corrections: parseOverturnCorrections(body.corrections),
+    };
+  }
+  throw invalidRepostValue("action", "Pilih keputusan untuk klaim ini.");
+};
+
+const claimNotDisputedError = (): RepostError =>
+  new RepostError("repost_claim_not_disputed", 409, "Klaim ini tidak sedang disengketakan.");
+
+const documentNotFoundError = (): RepostError =>
+  new RepostError("repost_claim_document_not_found", 404, "Dokumen tidak ditemukan.");
+
+/** The index in the address of a document, or a not-found refusal before any database call. */
+export const readClaimDocumentIndex = (text: string): number => {
+  if (!/^\d+$/.test(text)) throw documentNotFoundError();
+  const index = Number(text);
+  if (index >= CLAIM_DOCUMENT_RULES.maxDocuments) throw documentNotFoundError();
+  return index;
+};
+
+// ── The transaction every decision runs in ───────────────────────────────────────────────────
+
+const findCompetitionIdOfClaim = async (
+  db: Pick<Database, "select">,
+  claimId: string,
+): Promise<string> => {
+  const [claim] = await db
+    .select({ competitionId: repostClaims.competitionId })
+    .from(repostClaims)
+    .where(eq(repostClaims.id, claimId))
+    .limit(1);
+  if (!claim) throw claimNotFoundError();
+  return claim.competitionId;
+};
+
+const readClaimOfCompetition = async (
+  tx: TransactionClient,
+  claimId: string,
+  competitionId: string,
+): Promise<ClaimRow> => {
+  const [claim] = await tx
+    .select()
+    .from(repostClaims)
+    .where(and(eq(repostClaims.id, claimId), eq(repostClaims.competitionId, competitionId)))
+    .limit(1);
+  if (!claim) throw claimNotFoundError();
+  return claim;
+};
+
+const readRepostRow = async (tx: TransactionClient, competitionId: string): Promise<RepostRow> => {
+  const [repost] = await tx
+    .select()
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  if (!repost) throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
+  return repost;
+};
+
+// Refuses an operator tied to the workspace the repost is in, to the target of any claim the action
+// reads, to any of those claims as its claimant, or to the repost as the poster of a manual repost.
+const assertOperatorIsNotTiedToClaims = async (
+  { tx, actor, repost }: ModerationContext,
+  claims: readonly ClaimRow[],
+): Promise<void> => {
+  const workspaceIds = new Set<string>([repost.institutionId]);
+  for (const claim of claims) {
+    if (claim.targetInstitutionId !== null) workspaceIds.add(claim.targetInstitutionId);
+  }
+  for (const workspaceId of workspaceIds) {
+    await assertOperatorHasNoInstitutionRelationship(
+      tx,
+      actor,
+      workspaceId,
+      OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+    );
+  }
+  if (claims.some((claim) => claim.claimantUserId === actor.userId)) throw operatorIsPosterError();
+  assertOperatorDidNotPostRepost(actor, repost);
+};
+
+const finishAfterCommit = async (
+  competitionId: string,
+  result: DecisionResult,
+): Promise<ClaimDecisionOutcome> => {
+  await Promise.all(
+    result.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
+  );
+  if (result.searchSync !== null) requestSearchSync(competitionId, result.searchSync);
+  return result.outcome;
+};
+
+// A move whose slug was taken by a competition that committed after the pick is read by the next
+// attempt, so the whole transaction runs again.
+const runClaimDecision = async (
+  actorUserId: string,
+  claimId: string,
+  db: Database,
+  decide: (context: ClaimContext) => Promise<DecisionResult>,
+): Promise<ClaimDecisionOutcome> => {
+  const competitionId = await findCompetitionIdOfClaim(db, claimId);
+  for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
+    try {
+      const result = await withDatabaseRefusalsMapped(() =>
+        db.transaction(async (tx) => {
+          const actor = await resolvePlatformOpsActor(tx, actorUserId);
+          const repost = await loadRepostForUpdate(tx, competitionId);
+          const claim = await readClaimOfCompetition(tx, claimId, competitionId);
+          return decide({ tx, actor, repost, claim });
+        }),
+      );
+      return await finishAfterCommit(competitionId, result);
+    } catch (error) {
+      if (isSlugCollision(error)) continue;
+      throw error;
+    }
+  }
+  throw targetSlugUnavailableError();
+};
+
+type ClaimAuditDetail = { note: string | null; metadata: Record<string, unknown> };
+
+// The audit row names the workspace the repost is in after the change.
+const writeClaimAuditRow = async (
+  { tx, actor, repost }: ModerationContext,
+  eventType: string,
+  detail: ClaimAuditDetail,
+): Promise<void> => {
+  const repostAfterChange = await readRepostRow(tx, repost.id);
+  await writeAuditRow({ tx, actor, repost: repostAfterChange }, eventType, {
+    reason: detail.note ?? undefined,
+    metadata: detail.metadata,
+  });
+};
+
+const searchSyncAfterApproval = (outcome: ClaimApprovalOutcome): SearchSyncAction | null => {
+  if (outcome === "moved") return "upsert";
+  if (outcome === "taken_down") return "remove";
+  return null;
+};
+
+// The compare-and-set on status is what makes a second decision of one claim refuse.
+const setClaimDecision = async (
+  { tx, actor }: ModerationContext,
+  claimId: string,
+  from: readonly ClaimRow["status"][],
+  to: "refused" | "overturned",
+  now: Date,
+): Promise<void> => {
+  const [decided] = await tx
+    .update(repostClaims)
+    .set({ status: to, decidedAt: now, decidedByUserId: actor.userId })
+    .where(and(eq(repostClaims.id, claimId), inArray(repostClaims.status, [...from])))
+    .returning({ id: repostClaims.id });
+  if (!decided) throw claimNotOpenError();
+};
+
+// ── Approve and refuse ───────────────────────────────────────────────────────────────────────
+
+/**
+ * Approves a waiting claim under the checks an approval at once runs. When another claim of the
+ * competition was approved already, this one is stored as disputed and nothing moves.
+ */
+export const approveClaimAsStaff = (
+  actorUserId: string,
+  claimId: string,
+  note: string | null,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<ClaimDecisionOutcome> =>
+  runClaimDecision(actorUserId, claimId, db, async (context) => {
+    await assertOperatorIsNotTiedToClaims(context, [context.claim]);
+    const outcome = await approveClaimInTransaction(context.tx, claimId, context.actor.userId, now);
+    await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.approved, {
+      note,
+      metadata: { claimId },
+    });
+    return { outcome, searchSync: searchSyncAfterApproval(outcome), removedImageKeys: [] };
+  });
+
+/** Refuses a pending or disputed claim. The repost does not change. */
+export const refuseClaim = (
+  actorUserId: string,
+  claimId: string,
+  note: string | null,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<ClaimDecisionOutcome> =>
+  runClaimDecision(actorUserId, claimId, db, async (context) => {
+    await assertOperatorIsNotTiedToClaims(context, [context.claim]);
+    await setClaimDecision(context, claimId, ["pending", "disputed"], "refused", now);
+    await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.refused, {
+      note,
+      metadata: { claimId },
+    });
+    return { outcome: "refused", searchSync: null, removedImageKeys: [] };
+  });
+
+// ── Deciding a dispute ───────────────────────────────────────────────────────────────────────
+
+// A dispute needs a disputed claim and the approved claim it competes with.
+const readApprovedClaimOfDispute = async ({ tx, claim }: ClaimContext): Promise<ClaimRow> => {
+  if (claim.status !== "disputed") throw claimNotDisputedError();
+  const [approved] = await tx
+    .select()
+    .from(repostClaims)
+    .where(
+      and(eq(repostClaims.competitionId, claim.competitionId), eq(repostClaims.status, "approved")),
+    )
+    .limit(1);
+  if (!approved) throw claimNotDisputedError();
+  return approved;
+};
+
+/** Keeps the first claim: the disputed claim is refused and the repost stands as it is. */
+export const keepFirstClaim = (
+  actorUserId: string,
+  disputedClaimId: string,
+  note: string | null,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<ClaimDecisionOutcome> =>
+  runClaimDecision(actorUserId, disputedClaimId, db, async (context) => {
+    const approvedClaim = await readApprovedClaimOfDispute(context);
+    await assertOperatorIsNotTiedToClaims(context, [context.claim, approvedClaim]);
+    await setClaimDecision(context, disputedClaimId, ["disputed"], "refused", now);
+    await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.disputeKept, {
+      note,
+      metadata: { claimId: disputedClaimId },
+    });
+    return { outcome: "refused", searchSync: null, removedImageKeys: [] };
+  });
+
+// The first claim moved the repost: the claim it left on the row is cleared, and the dispute then
+// goes through the checks of an approval, which moves the repost again or takes it down.
+const approveDisputeAfterMove = async (
+  context: ClaimContext,
+  now: Date,
+): Promise<{ searchSync: SearchSyncAction | null }> => {
+  const { tx, repost, claim, actor } = context;
+  await tx
+    .update(competitions)
+    .set({ claimedAt: null, claimedByUserId: null, updatedAt: now })
+    .where(eq(competitions.id, repost.id));
+  const outcome = await approveClaimInTransaction(tx, claim.id, actor.userId, now);
+  return { searchSync: searchSyncAfterApproval(outcome) };
+};
+
+// The first claim took the repost down: the dispute is approved and nothing moves. The repost stays
+// down for staff to restore or release.
+const approveDisputeAfterTakeDown = async (
+  context: ClaimContext,
+  now: Date,
+): Promise<{ searchSync: SearchSyncAction | null }> => {
+  const { tx, actor, claim } = context;
+  if (claim.claimAction === "move") {
+    await requireUsableClaimTarget(tx, claim.claimantUserId, claim.targetInstitutionId);
+  }
+  const [approved] = await tx
+    .update(repostClaims)
+    .set({ status: "approved", decidedAt: now, decidedByUserId: actor.userId })
+    .where(and(eq(repostClaims.id, claim.id), eq(repostClaims.status, "disputed")))
+    .returning({ id: repostClaims.id });
+  if (!approved) throw claimNotOpenError();
+  return { searchSync: null };
+};
+
+const applyOverturnCorrections = async (
+  context: ClaimContext,
+  corrections: OverturnCorrections,
+  now: Date,
+): Promise<string[]> => {
+  const { tx, repost } = context;
+  const current = await readRepostRow(tx, repost.id);
+  const currentContext: ModerationContext = { ...context, repost: current };
+  if (Object.keys(corrections.registrationInput).length > 0) {
+    await writeRepostInput(tx, current, corrections.registrationInput);
+  }
+  await writeDescriptions(currentContext, corrections, now);
+  const images = await removeImagesAndCloseGap(currentContext, corrections.removeImageIds);
+  return images.removedKeys;
+};
+
+/**
+ * Overturns the first claim in favour of the disputed one. The first claim becomes overturned, the
+ * repost moves again or is taken down as the dispute chose, every contact is deleted and the
+ * corrections are applied, all in one transaction.
+ */
+export const overturnFirstClaim = (
+  actorUserId: string,
+  disputedClaimId: string,
+  note: string,
+  corrections: OverturnCorrections,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<ClaimDecisionOutcome> =>
+  runClaimDecision(actorUserId, disputedClaimId, db, async (context) => {
+    const approvedClaim = await readApprovedClaimOfDispute(context);
+    await assertOperatorIsNotTiedToClaims(context, [context.claim, approvedClaim]);
+    const previousInstitutionId = context.repost.institutionId;
+
+    await setClaimDecision(context, approvedClaim.id, ["approved"], "overturned", now);
+    const { searchSync } =
+      approvedClaim.claimAction === "move"
+        ? await approveDisputeAfterMove(context, now)
+        : await approveDisputeAfterTakeDown(context, now);
+    await context.tx
+      .delete(repostContacts)
+      .where(eq(repostContacts.competitionId, context.repost.id));
+    const removedImageKeys = await applyOverturnCorrections(context, corrections, now);
+
+    await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.overturned, {
+      note,
+      metadata: {
+        claimId: disputedClaimId,
+        overturnedClaimId: approvedClaim.id,
+        previousInstitutionId,
+      },
+    });
+    return { outcome: "overturned", searchSync, removedImageKeys };
+  });
+
+const applyDecision = (
+  actorUserId: string,
+  claimId: string,
+  decision: ClaimStaffDecision,
+  db: Database,
+  now: Date,
+): Promise<ClaimDecisionOutcome> => {
+  if (decision.action === "approve") {
+    return approveClaimAsStaff(actorUserId, claimId, decision.note, db, now);
+  }
+  if (decision.action === "refuse")
+    return refuseClaim(actorUserId, claimId, decision.note, db, now);
+  if (decision.action === "keep")
+    return keepFirstClaim(actorUserId, claimId, decision.note, db, now);
+  return overturnFirstClaim(actorUserId, claimId, decision.note, decision.corrections, db, now);
+};
+
+/** Parses the body of a decision and runs it. */
+export const decideClaimAsStaff = async (
+  actorUserId: string,
+  claimId: string,
+  decisionInput: unknown,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<{ id: string; outcome: ClaimDecisionOutcome }> => {
+  const decision = parseClaimStaffDecision(decisionInput);
+  const outcome = await applyDecision(actorUserId, claimId, decision, db, now);
+  return { id: claimId, outcome };
+};
+
+// ── Reading a document ───────────────────────────────────────────────────────────────────────
+
+/**
+ * A short-lived address to read one document of a claim from, with the opening audited. The claim's
+ * documents are reachable only through this function.
+ */
+export const createClaimDocumentReadUrl = (
+  actorUserId: string,
+  claimId: string,
+  documentIndex: number,
+  db: Database = getDb(),
+): Promise<{ url: string }> =>
+  db.transaction(async (tx) => {
+    const actor = await resolvePlatformOpsActor(tx, actorUserId);
+    const competitionId = await findCompetitionIdOfClaim(tx, claimId);
+    const repost = await readRepostRow(tx, competitionId);
+    const claim = await readClaimOfCompetition(tx, claimId, competitionId);
+    await assertOperatorIsNotTiedToClaims({ tx, actor, repost }, [claim]);
+
+    const documentKey = claim.documentR2Keys[documentIndex];
+    if (documentKey === undefined) throw documentNotFoundError();
+    if (!isR2Available()) throw storageUnavailableError();
+    const url = await generatePresignedGetUrl(documentKey, DOCUMENT_URL_EXPIRY_SECONDS, {
+      responseContentDisposition: "inline",
+    });
+    await writeAuditRow({ tx, actor, repost }, CLAIM_STAFF_AUDIT_EVENTS.documentOpened, {
+      metadata: { claimId, documentIndex },
+    });
+    return { url };
+  });
+
+// ── The klaim tab ────────────────────────────────────────────────────────────────────────────
+
+const targetInstitution = alias(institutions, "claim_target_institution");
+
+type OpenClaimRow = {
+  id: string;
+  status: ClaimRow["status"];
+  method: ClaimMethod;
+  claimAction: ClaimRow["claimAction"];
+  proofValue: string | null;
+  createdAt: Date;
+  documentR2Keys: string[];
+  claimantName: string | null;
+  claimantEmail: string;
+  targetName: string | null;
+  targetSlug: string | null;
+  competitionId: string;
+  title: string;
+  competitionSlug: string;
+  workspaceSlug: string;
+  channel: RepostChannel;
+  sourcePlatform: RepostRow["sourcePlatform"];
+  sourceAccount: string | null;
+  originalPostUrl: string | null;
+  organizerWebsiteUrl: string | null;
+  registrationUrl: string | null;
+  lombaDescription: string;
+};
+
+const selectOpenClaims = (tx: TransactionClient): Promise<OpenClaimRow[]> =>
+  tx
+    .select({
+      id: repostClaims.id,
+      status: repostClaims.status,
+      method: repostClaims.method,
+      claimAction: repostClaims.claimAction,
+      proofValue: repostClaims.proofValue,
+      createdAt: repostClaims.createdAt,
+      documentR2Keys: repostClaims.documentR2Keys,
+      claimantName: users.name,
+      claimantEmail: users.email,
+      targetName: targetInstitution.displayName,
+      targetSlug: targetInstitution.slug,
+      competitionId: competitions.id,
+      title: competitions.title,
+      competitionSlug: competitions.slug,
+      workspaceSlug: institutions.slug,
+      channel: competitions.channel,
+      sourcePlatform: competitions.sourcePlatform,
+      sourceAccount: competitions.sourceAccount,
+      originalPostUrl: competitions.originalPostUrl,
+      organizerWebsiteUrl: competitions.organizerWebsiteUrl,
+      registrationUrl: competitions.registrationUrl,
+      lombaDescription: competitions.description,
+    })
+    .from(repostClaims)
+    .innerJoin(users, eq(users.id, repostClaims.claimantUserId))
+    .innerJoin(competitions, eq(competitions.id, repostClaims.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .leftJoin(targetInstitution, eq(targetInstitution.id, repostClaims.targetInstitutionId))
+    .where(inArray(repostClaims.status, ["pending", "disputed"]))
+    .orderBy(asc(repostClaims.createdAt), asc(repostClaims.id));
+
+type ApprovedClaimView = NonNullable<ClaimQueueItem["approvedClaim"]>;
+
+const readApprovedClaimsByCompetition = async (
+  tx: TransactionClient,
+  competitionIds: readonly string[],
+): Promise<Map<string, ApprovedClaimView>> => {
+  if (competitionIds.length === 0) return new Map();
+  const rows = await tx
+    .select({
+      competitionId: repostClaims.competitionId,
+      id: repostClaims.id,
+      claimAction: repostClaims.claimAction,
+      claimantName: users.name,
+    })
+    .from(repostClaims)
+    .innerJoin(users, eq(users.id, repostClaims.claimantUserId))
+    .where(
+      and(
+        inArray(repostClaims.competitionId, [...competitionIds]),
+        eq(repostClaims.status, "approved"),
+      ),
+    );
+  return new Map(
+    rows.map((row) => [
+      row.competitionId,
+      { id: row.id, claimantName: row.claimantName, claimAction: row.claimAction },
+    ]),
+  );
+};
+
+const staffCheckLineOf = (method: ClaimMethod, channel: RepostChannel): string | null => {
+  if (method === "instagram_bio") return STAFF_CHECK_LINES.instagramBio;
+  if (method === "organization_email") return null;
+  if (channel === "manual_repost") return STAFF_CHECK_LINES.staffCheckOnManualRepost;
+  return STAFF_CHECK_LINES.staffCheckOnStaffRepost;
+};
+
+const readOverturnContent = async (
+  tx: TransactionClient,
+  row: OpenClaimRow,
+): Promise<ClaimQueueOverturnContent> => {
+  const content = await loadRepostContent(tx, {
+    competitionId: row.competitionId,
+    lombaDescription: row.lombaDescription,
+  });
+  return { ...content, registrationUrl: row.registrationUrl };
+};
+
+const toClaimQueueItem = async (
+  tx: TransactionClient,
+  row: OpenClaimRow,
+  approvedClaims: ReadonlyMap<string, ApprovedClaimView>,
+): Promise<ClaimQueueItem> => {
+  const isDisputed = row.status === "disputed";
+  const target =
+    row.targetName === null || row.targetSlug === null
+      ? null
+      : { displayName: row.targetName, publicPath: `/institution/${row.targetSlug}` };
+  return {
+    id: row.id,
+    status: isDisputed ? "disputed" : "pending",
+    method: row.method,
+    claimAction: row.claimAction,
+    proofValue: row.proofValue,
+    createdAt: row.createdAt,
+    documentCount: row.documentR2Keys.length,
+    claimantName: row.claimantName,
+    claimantEmail: row.claimantEmail,
+    target,
+    competition: {
+      id: row.competitionId,
+      title: row.title,
+      publicPath: `/competitions/${row.workspaceSlug}/${row.competitionSlug}`,
+      channel: row.channel,
+      sourcePlatform: row.sourcePlatform,
+      sourceAccount: row.sourceAccount,
+      originalPostUrl: row.originalPostUrl,
+      organizerWebsiteUrl: row.organizerWebsiteUrl,
+    },
+    manualRepostMark: row.channel === "manual_repost" ? MANUAL_REPOST_MARK : null,
+    staffCheck: staffCheckLineOf(row.method, row.channel),
+    approvedClaim: isDisputed ? (approvedClaims.get(row.competitionId) ?? null) : null,
+    overturnContent: isDisputed ? await readOverturnContent(tx, row) : null,
+  };
+};
+
+/** The claims that wait on staff and the disputed ones, oldest first. */
+export const listClaimQueue = (
+  actorUserId: string,
+  db: Database = getDb(),
+): Promise<ClaimQueueItem[]> =>
+  db.transaction(async (tx) => {
+    await resolvePlatformOpsActor(tx, actorUserId);
+    const rows = await selectOpenClaims(tx);
+    const disputedCompetitionIds = rows
+      .filter((row) => row.status === "disputed")
+      .map((row) => row.competitionId);
+    const approvedClaims = await readApprovedClaimsByCompetition(tx, disputedCompetitionIds);
+    const items: ClaimQueueItem[] = [];
+    for (const row of rows) items.push(await toClaimQueueItem(tx, row, approvedClaims));
+    return items;
+  });

@@ -33,7 +33,9 @@ export type RepostErrorCode =
   | "repost_claim_target_invalid"
   | "repost_claim_open_exists"
   | "repost_claim_not_open"
-  | "repost_claim_document_limit";
+  | "repost_claim_document_limit"
+  | "repost_claim_not_disputed"
+  | "repost_claim_document_not_found";
 
 export type RepostErrorDetails = {
   fields?: string[];

@@ -49,9 +49,12 @@ export const claimTargetInvalidError = (): RepostError =>
 export const claimNotOpenError = (): RepostError =>
   new RepostError("repost_claim_not_open", 409, "Klaim ini sudah diputuskan.");
 
+export const claimNotFoundError = (): RepostError =>
+  new RepostError("repost_not_found", 404, "Klaim tidak ditemukan.");
+
 const readOpenClaim = async (tx: TransactionClient, claimId: string): Promise<ClaimRow> => {
   const [claim] = await tx.select().from(repostClaims).where(eq(repostClaims.id, claimId)).limit(1);
-  if (!claim) throw new RepostError("repost_not_found", 404, "Klaim tidak ditemukan.");
+  if (!claim) throw claimNotFoundError();
   if (claim.status !== "pending" && claim.status !== "disputed") throw claimNotOpenError();
   return claim;
 };

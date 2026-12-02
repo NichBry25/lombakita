@@ -73,6 +73,7 @@ const STAFF_TAKEN_DOWN: TakedownQueueRepost = {
   takenDownKind: "staff",
   takenDownAt: "2027-01-06T03:00:00.000Z",
   linksReleasedAt: null,
+  takenDownByClaim: false,
 };
 
 const ORGANIZER_TAKEN_DOWN: TakedownQueueRepost = {
@@ -82,6 +83,15 @@ const ORGANIZER_TAKEN_DOWN: TakedownQueueRepost = {
   takenDownKind: "organizer_request",
   takenDownAt: "2027-01-07T03:00:00.000Z",
   linksReleasedAt: "2027-01-08T03:00:00.000Z",
+  takenDownByClaim: false,
+};
+
+const CLAIM_TAKEN_DOWN: TakedownQueueRepost = {
+  ...ORGANIZER_TAKEN_DOWN,
+  competitionId: "comp_claim_down",
+  title: "Repost Klaim Turun",
+  linksReleasedAt: null,
+  takenDownByClaim: true,
 };
 
 const FULL_QUEUE: TakedownQueueItems = {
@@ -197,6 +207,17 @@ describe("what the queue shows", () => {
 
     expect(
       within(cardOf("Repost Staf Turun")).getByRole("button", { name: "Pulihkan" }),
+    ).toBeTruthy();
+    expect(
+      within(cardOf("Repost Penyelenggara Turun")).queryByRole("button", { name: "Pulihkan" }),
+    ).toBeNull();
+  });
+
+  it("shows Pulihkan for a repost a claim took down", async () => {
+    await showQueue({ requests: [], takenDown: [CLAIM_TAKEN_DOWN, ORGANIZER_TAKEN_DOWN] });
+
+    expect(
+      within(cardOf("Repost Klaim Turun")).getByRole("button", { name: "Pulihkan" }),
     ).toBeTruthy();
     expect(
       within(cardOf("Repost Penyelenggara Turun")).queryByRole("button", { name: "Pulihkan" }),

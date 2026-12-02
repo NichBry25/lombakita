@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-moderation-service");
 
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -11,6 +11,7 @@ import {
   competitionRepostImages,
   competitions,
   institutions,
+  repostClaims,
   repostContacts,
   repostTakedownRequests,
 } from "@/server/db/schema";
@@ -94,11 +95,13 @@ export type TakedownQueueRepost = {
   takenDownKind: NonNullable<RepostRow["takenDownKind"]>;
   takenDownAt: Date;
   linksReleasedAt: Date | null;
+  // True when an approved or overturned take_down claim stands behind an organizer_request takedown.
+  takenDownByClaim: boolean;
 };
 
 export type TakedownQueue = { requests: TakedownQueueRequest[]; takenDown: TakedownQueueRepost[] };
 
-type ModerationContext = {
+export type ModerationContext = {
   tx: TransactionClient;
   actor: ResolvedPlatformOpsActor;
   repost: RepostRow;
@@ -109,14 +112,14 @@ const notNullOrInvalid = (value: string | null, field: string, message: string):
   return value;
 };
 
-const readRequiredNote = (body: Body): string =>
+export const readRequiredNote = (body: Body): string =>
   notNullOrInvalid(
     readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH),
     "note",
     "Catatan wajib diisi.",
   );
 
-const readOptionalNote = (body: Body): string | null =>
+export const readOptionalNote = (body: Body): string | null =>
   readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH);
 
 const readReleaseLinks = (body: Body): boolean => {
@@ -128,7 +131,7 @@ const readReleaseLinks = (body: Body): boolean => {
   return releaseLinks;
 };
 
-const readImageIds = (body: Body): string[] => {
+export const readImageIds = (body: Body): string[] => {
   const { removeImageIds } = body;
   if (removeImageIds === undefined) return [];
   if (!Array.isArray(removeImageIds) || !removeImageIds.every((id) => typeof id === "string")) {
@@ -146,7 +149,7 @@ const assertDescriptionFits = (text: string, field: string): void => {
   }
 };
 
-const readLombaDescription = (body: Body): string | null => {
+export const readLombaDescription = (body: Body): string | null => {
   const { description } = body;
   if (description === undefined || description === null) return null;
   if (typeof description !== "string") {
@@ -156,7 +159,7 @@ const readLombaDescription = (body: Body): string | null => {
   return description;
 };
 
-const readCategoryDescriptions = (body: Body): Record<string, string | null> => {
+export const readCategoryDescriptions = (body: Body): Record<string, string | null> => {
   const { categoryDescriptions } = body;
   if (categoryDescriptions === undefined) return {};
   if (!isBody(categoryDescriptions)) {
@@ -195,14 +198,14 @@ const parseTakedownDecision = (input: unknown): TakedownDecision => {
   throw invalidRepostValue("action", "Pilih keputusan untuk permintaan ini.");
 };
 
-const operatorIsPosterError = (): OperatorActorError =>
+export const operatorIsPosterError = (): OperatorActorError =>
   new OperatorActorError(
     "operator_actor_is_target",
     403,
     "Akun ini tidak bisa memutuskan repost yang diunggahnya sendiri.",
   );
 
-const assertOperatorDidNotPostRepost = (
+export const assertOperatorDidNotPostRepost = (
   actor: ResolvedPlatformOpsActor,
   repost: RepostRow,
 ): void => {
@@ -335,7 +338,7 @@ const deleteNamedContact = async (
   return request.contactId;
 };
 
-const removeImagesAndCloseGap = async (
+export const removeImagesAndCloseGap = async (
   { tx, repost }: ModerationContext,
   imageIds: readonly string[],
 ): Promise<{ removedIds: string[]; removedKeys: string[] }> => {
@@ -357,7 +360,7 @@ const removeImagesAndCloseGap = async (
   };
 };
 
-const writeDescriptions = async (
+export const writeDescriptions = async (
   { tx, repost }: ModerationContext,
   edit: Pick<
     Extract<TakedownDecision, { action: "remove_contact" }>,
@@ -573,9 +576,39 @@ export const releaseRepostLinks = async (
   });
 };
 
+const CLAIM_STATUSES_THAT_ALLOW_RESTORE = ["approved", "overturned"] as const;
+
+/** The given competitions that an approved or overturned take_down claim took down. */
+const findCompetitionIdsTakenDownByClaim = async (
+  tx: Pick<Database, "select">,
+  competitionIds: readonly string[],
+): Promise<Set<string>> => {
+  if (competitionIds.length === 0) return new Set();
+  const rows = await tx
+    .select({ competitionId: repostClaims.competitionId })
+    .from(repostClaims)
+    .where(
+      and(
+        inArray(repostClaims.competitionId, [...competitionIds]),
+        eq(repostClaims.claimAction, "take_down"),
+        inArray(repostClaims.status, [...CLAIM_STATUSES_THAT_ALLOW_RESTORE]),
+      ),
+    );
+  return new Set(rows.map((row) => row.competitionId));
+};
+
+// A takedown on a request is final. A takedown by staff, or by a take_down claim, can be undone.
+const isRestorable = async (tx: TransactionClient, repost: RepostRow): Promise<boolean> => {
+  if (repost.takenDownAt === null) return false;
+  if (repost.takenDownKind === "staff") return true;
+  if (repost.takenDownKind !== "organizer_request") return false;
+  const takenDownByClaim = await findCompetitionIdsTakenDownByClaim(tx, [repost.id]);
+  return takenDownByClaim.has(repost.id);
+};
+
 /**
- * Puts a repost that staff took down back on air. It has no contacts until someone adds them, and
- * it is refused when another repost took one of its links in the meantime.
+ * Puts a repost that staff or a take_down claim took down back on air. It has no contacts until
+ * someone adds them, and it is refused when another repost took one of its links in the meantime.
  */
 export const restoreRepost = async (
   actorUserId: string,
@@ -585,7 +618,7 @@ export const restoreRepost = async (
 ): Promise<void> => {
   await runModeration(actorUserId, competitionId, db, async (context) => {
     const { tx, repost } = context;
-    if (repost.takenDownAt === null || repost.takenDownKind !== "staff") {
+    if (!(await isRestorable(tx, repost))) {
       throw new RepostError("repost_not_restorable", 409, "Repost ini tidak bisa dipulihkan.");
     }
     await assertRepostLinksFree(
@@ -655,9 +688,9 @@ const selectOpenRequests = (tx: TransactionClient): Promise<OpenRequestRow[]> =>
     .where(eq(repostTakedownRequests.status, "open"))
     .orderBy(asc(repostTakedownRequests.createdAt), asc(repostTakedownRequests.id));
 
-const loadRepostContent = async (
+export const loadRepostContent = async (
   tx: TransactionClient,
-  row: OpenRequestRow,
+  row: Pick<OpenRequestRow, "competitionId" | "lombaDescription">,
 ): Promise<TakedownQueueRepostContent> => {
   const categories = await tx
     .select({
@@ -717,10 +750,22 @@ const selectTakenDownReposts = async (tx: TransactionClient): Promise<TakedownQu
       ),
     )
     .orderBy(desc(competitions.takenDownAt), desc(competitions.id));
+  const takenDownByClaim = await findCompetitionIdsTakenDownByClaim(
+    tx,
+    rows.map((row) => row.competitionId),
+  );
   return rows.flatMap((row) =>
     row.takenDownAt === null || row.takenDownKind === null || row.channel === "hosted"
       ? []
-      : [{ ...row, takenDownAt: row.takenDownAt, takenDownKind: row.takenDownKind }],
+      : [
+          {
+            ...row,
+            takenDownAt: row.takenDownAt,
+            takenDownKind: row.takenDownKind,
+            takenDownByClaim:
+              row.takenDownKind === "organizer_request" && takenDownByClaim.has(row.competitionId),
+          },
+        ],
   );
 };
 
