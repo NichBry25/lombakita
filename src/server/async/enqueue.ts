@@ -15,6 +15,7 @@ import {
   type ParticipantRemovedPayload,
   type PaymentProofSubmittedPayload,
   type RepostNoticePayload,
+  type SavedListingReminderPayload,
   type TeamCancelledBelowMinimumPayload,
   type TeamCaptainChangedPayload,
   type TeamCaptainOfferAnsweredPayload,
@@ -620,6 +621,27 @@ export const enqueueRepostNotice = async (
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.repostNotice,
     idempotencyKey: `${input.recipientUserId}__${input.competitionId}__${input.kind}__${input.epoch}`,
+    payload: { ...input },
+  });
+};
+
+// Keyed by the account, the competition, both kinds and the close time. Those are two UUIDs and
+// three more parts, which exceed the job id length limit of sanitizeIdempotencyKey, so a digest of
+// them keeps every part in the key. Fire-and-forget from the sweep; callers must catch errors.
+export const enqueueSavedListingReminder = async (
+  input: SavedListingReminderPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.savedListingReminder>> => {
+  const keyParts = [
+    input.userId,
+    input.competitionId,
+    input.deadlineKind,
+    input.reminderKind,
+    input.closeAt,
+  ];
+  const digest = createHash("sha256").update(keyParts.join(":")).digest("hex").slice(0, 32);
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.savedListingReminder,
+    idempotencyKey: digest,
     payload: { ...input },
   });
 };

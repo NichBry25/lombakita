@@ -46,6 +46,8 @@ export const ASYNC_JOB_NAMES = {
   teamCaptainOfferReceived: "team.captain_offer_received",
   teamCaptainOfferAnswered: "team.captain_offer_answered",
   repostNotice: "repost.notice",
+  savedListingReminderSweep: "saved.listing.reminder.sweep",
+  savedListingReminder: "saved.listing.reminder",
 } as const;
 
 export type AsyncJobName = (typeof ASYNC_JOB_NAMES)[keyof typeof ASYNC_JOB_NAMES];
@@ -362,6 +364,25 @@ export type RepostNoticePayload = {
   note?: string;
 };
 
+// No request triggers this one either. It fires on a timer (see `saved-listing-reminder-scheduler.ts`),
+// and the payload carries the fire time only for log correlation. The sweep reads the due reminders itself.
+export type SavedListingReminderSweepPayload = {
+  scheduledFor: string;
+};
+
+export type SavedListingDeadlineKind = "registration_close" | "submission_deadline";
+export type SavedListingReminderKind = "three_days" | "one_day";
+
+// One reminder to one account about one close. The title, the slugs and the cabang are read when the
+// job runs. closeAt is the close the reminder was claimed for, as an ISO string.
+export type SavedListingReminderPayload = {
+  userId: string;
+  competitionId: string;
+  deadlineKind: SavedListingDeadlineKind;
+  reminderKind: SavedListingReminderKind;
+  closeAt: string;
+};
+
 // One job per recipient of a captain hand-over: the new captain and every other active member.
 export type TeamCaptainChangedPayload = {
   changeId: string;
@@ -448,6 +469,8 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.teamCaptainOfferReceived]: TeamCaptainOfferReceivedPayload;
   [ASYNC_JOB_NAMES.teamCaptainOfferAnswered]: TeamCaptainOfferAnsweredPayload;
   [ASYNC_JOB_NAMES.repostNotice]: RepostNoticePayload;
+  [ASYNC_JOB_NAMES.savedListingReminderSweep]: SavedListingReminderSweepPayload;
+  [ASYNC_JOB_NAMES.savedListingReminder]: SavedListingReminderPayload;
 };
 
 export const ASYNC_JOB_QUEUE_BY_NAME = {
@@ -498,4 +521,8 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.teamCaptainOfferReceived]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.teamCaptainOfferAnswered]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.repostNotice]: ASYNC_QUEUE_NAMES.notifications,
+  // Platform maintenance on the reasoning of the team close check. The notices it causes are
+  // participant events, so they sit on the notifications queue.
+  [ASYNC_JOB_NAMES.savedListingReminderSweep]: ASYNC_QUEUE_NAMES.infrastructure,
+  [ASYNC_JOB_NAMES.savedListingReminder]: ASYNC_QUEUE_NAMES.notifications,
 } as const satisfies Record<AsyncJobName, AsyncQueueName>;
