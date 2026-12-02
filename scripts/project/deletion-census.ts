@@ -2010,7 +2010,8 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "`organizer_contact_kind` and `organizer_contact_value` on every competition whose value " +
       "is the account's own email or a number from its own approved host sign-up submissions. A " +
       "contact that matches neither stays. `claimed_by_user_id`, `taken_down_by_user_id` and " +
-      "`links_released_by_user_id` null the same way, and a repost keeps its source fields, its " +
+      "`links_released_by_user_id` are SET NULL when the user row is deleted, and the " +
+      "de-identification action must clear them as well. A repost keeps its source fields, its " +
       "links and its poster key",
   },
   {
@@ -2147,7 +2148,7 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "IN THE CLOSURE BY `claimant_user_id`, AND STILL A SURVIVOR. The deleted person's own claims " +
       "cascade away; a claim another person made that this person decided keeps its row, because " +
       "`decided_by_user_id` is SET NULL. What survives there is the other claimant's `proof_value` " +
-      "and the keys of their documents, which sit under the other claimant's own prefix",
+      "and `document_r2_keys`",
   },
   {
     store: "repost_contacts",
@@ -2161,9 +2162,9 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     store: "repost_takedown_requests",
     survival: "detached",
     reason:
-      "child of `competitions`, which survives; `decided_by_user_id` is SET NULL. The requester is " +
-      "not a user, so `requester_email` and the `reason` they wrote stay on the row until the " +
-      "retention the privacy text names",
+      "child of `competitions`, which survives; `decided_by_user_id` is SET NULL. The requester " +
+      "may be a user: their email stays in `requester_email` after the account is deleted, and so " +
+      "does the `reason` they wrote, until the retention the privacy text names",
   },
   {
     store: "team_captain_offers",

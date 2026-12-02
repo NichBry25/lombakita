@@ -1086,6 +1086,9 @@ export const competitions = pgTable(
     // Composite index for the public listing query: filters by status=published and optionally
     // by institution_id. Prevents a full-table scan when listing published competitions at scale.
     index("competitions_institution_id_status_idx").on(table.institutionId, table.status),
+    index("competitions_claimed_by_user_id_idx").on(table.claimedByUserId),
+    index("competitions_taken_down_by_user_id_idx").on(table.takenDownByUserId),
+    index("competitions_links_released_by_user_id_idx").on(table.linksReleasedByUserId),
     check(
       "competitions_fee_amount_non_negative_chk",
       sql`${table.feeAmount} IS NULL OR ${table.feeAmount} >= 0`,
@@ -1171,6 +1174,10 @@ export const competitions = pgTable(
       "competitions_repost_published_required_chk",
       sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR (${table.organizerDisplayName} IS NOT NULL AND ${table.sourcePlatform} IS NOT NULL AND ${table.sourceAccount} IS NOT NULL AND ${table.sourceTakenOn} IS NOT NULL AND ${table.registrationUrl} IS NOT NULL AND ${table.registrationUrlKey} IS NOT NULL AND ${table.registrationEndAt} IS NOT NULL AND ${table.registrationEndHasTime} IS NOT NULL AND ${table.posterR2Key} IS NOT NULL AND ${table.repostFeeState} IS NOT NULL AND ${table.mode} IS NOT NULL AND ${table.location} IS NOT NULL AND ${table.audience} IS NOT NULL)`,
     ),
+    check(
+      "competitions_published_repost_not_blank_chk",
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR (btrim(${table.organizerDisplayName}) <> '' AND btrim(${table.sourceAccount}) <> '' AND btrim(${table.registrationUrl}) <> '' AND btrim(${table.registrationUrlKey}) <> '' AND btrim(${table.posterR2Key}) <> '' AND cardinality(${table.audience}) > 0)`,
+    ),
     // A WhatsApp broadcast has no public link.
     check(
       "competitions_repost_published_original_post_chk",
@@ -1229,6 +1236,10 @@ export const competitions = pgTable(
       "competitions_claimed_by_claimed_at_chk",
       sql`${table.claimedByUserId} IS NULL OR ${table.claimedAt} IS NOT NULL`,
     ),
+    check(
+      "competitions_poster_takedown_manual_chk",
+      sql`${table.takenDownKind} IS DISTINCT FROM 'poster' OR ${table.channel} = 'manual_repost'`,
+    ),
     // A repost the poster took down before any claim frees its links. One the organiser asked to
     // remove, or staff removed, keeps blocking them until staff release them. A link equal to the
     // other column of another repost is checked by the services under an advisory lock.
@@ -1247,19 +1258,23 @@ export const competitions = pgTable(
 
 // A person named on a repost as someone to ask. They are not users, so a takedown removes them
 // and an account deletion never does.
-export const repostContacts = pgTable("repost_contacts", {
-  id: text("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()::text`),
-  competitionId: text("competition_id")
-    .notNull()
-    .references(() => competitions.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  phone: text("phone"),
-  roleLabel: text("role_label"),
-  sortOrder: integer("sort_order").notNull().default(0),
-  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-});
+export const repostContacts = pgTable(
+  "repost_contacts",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    phone: text("phone"),
+    roleLabel: text("role_label"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("repost_contacts_competition_id_idx").on(table.competitionId)],
+);
 
 // An old public address that now points at a moved competition.
 export const competitionAddressRedirects = pgTable(
@@ -1277,28 +1292,33 @@ export const competitionAddressRedirects = pgTable(
       name: "competition_address_redirects_pk",
       columns: [table.oldInstitutionSlug, table.oldCompetitionSlug],
     }),
+    index("competition_address_redirects_competition_id_idx").on(table.competitionId),
   ],
 );
 
-// No internet address is stored: the hourly limit lives in Redis.
-export const repostTakedownRequests = pgTable("repost_takedown_requests", {
-  id: text("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()::text`),
-  competitionId: text("competition_id")
-    .notNull()
-    .references(() => competitions.id, { onDelete: "cascade" }),
-  requesterEmail: text("requester_email").notNull(),
-  reason: text("reason").notNull(),
-  scope: repostTakedownScopeEnum("scope").notNull(),
-  contactId: text("contact_id").references(() => repostContacts.id, { onDelete: "set null" }),
-  status: repostRequestStatusEnum("status").notNull().default("open"),
-  decidedByUserId: text("decided_by_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  decidedAt: timestamp("decided_at", { mode: "date", withTimezone: true }),
-  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-});
+// Never store the requester's internet address.
+export const repostTakedownRequests = pgTable(
+  "repost_takedown_requests",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    requesterEmail: text("requester_email").notNull(),
+    reason: text("reason").notNull(),
+    scope: repostTakedownScopeEnum("scope").notNull(),
+    contactId: text("contact_id").references(() => repostContacts.id, { onDelete: "set null" }),
+    status: repostRequestStatusEnum("status").notNull().default("open"),
+    decidedByUserId: text("decided_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    decidedAt: timestamp("decided_at", { mode: "date", withTimezone: true }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("repost_takedown_requests_competition_id_idx").on(table.competitionId)],
+);
 
 export const repostClaims = pgTable(
   "repost_claims",
@@ -1320,8 +1340,8 @@ export const repostClaims = pgTable(
     targetInstitutionId: text("target_institution_id").references(() => institutions.id, {
       onDelete: "set null",
     }),
-    // Stored under repost-claims/{userId}/{claimId}/, the per-claimant prefix that the claimant's
-    // account deletion removes.
+    // Stored under repost-claims/{userId}/{claimId}/. Deleting the claimant must remove every key
+    // under that user's prefix.
     documentR2Keys: text("document_r2_keys")
       .array()
       .notNull()
@@ -1337,6 +1357,19 @@ export const repostClaims = pgTable(
       "repost_claims_proof_value_chk",
       sql`${table.method} = 'staff_check' OR ${table.proofValue} IS NOT NULL`,
     ),
+    check(
+      "repost_claims_proof_value_not_email_chk",
+      sql`${table.proofValue} IS NULL OR ${table.proofValue} !~ '^[^@[:space:]]+@[^@[:space:]]+$'`,
+    ),
+    check(
+      "repost_claims_decided_at_chk",
+      sql`${table.status} IN ('pending', 'disputed') OR ${table.decidedAt} IS NOT NULL`,
+    ),
+    check(
+      "repost_claims_move_target_chk",
+      sql`${table.claimAction} <> 'move' OR ${table.status} <> 'approved' OR ${table.targetInstitutionId} IS NOT NULL`,
+    ),
+    index("repost_claims_claimant_user_id_idx").on(table.claimantUserId),
     uniqueIndex("repost_claims_competition_approved_unique_idx")
       .on(table.competitionId)
       .where(sql`${table.status} = 'approved'`),
@@ -1365,6 +1398,7 @@ export const savedListingReminders = pgTable(
       name: "saved_listing_reminders_pk",
       columns: [table.competitionId, table.userId, table.reminderKind, table.closeAt],
     }),
+    index("saved_listing_reminders_user_id_idx").on(table.userId),
   ],
 );
 

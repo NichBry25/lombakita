@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { RESERVED_WORDS } from "@/lib/username/reserved-words";
+import { parseUsername } from "@/server/user-profile/profile-core";
 
 // CCR-20 / B8 mandated minimum — the reserved list must always cover every one
 // of these system route segments.
@@ -39,6 +40,13 @@ describe("RESERVED_WORDS", () => {
 
   it("reserves the guide route segment", () => {
     expect(RESERVED_WORDS).toContain("panduan");
+  });
+
+  it.each(["info_lomba", "info-lomba"])("refuses %s as a username", (word) => {
+    expect(RESERVED_WORDS).toContain(word);
+    expect(() => parseUsername(word)).toThrowError(
+      expect.objectContaining({ code: "profile_username_reserved" }),
+    );
   });
 
   it("is entirely lowercase", () => {

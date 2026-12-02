@@ -16,6 +16,10 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { SQL, TransactionRollbackError, sql } from "drizzle-orm";
 import postgres from "postgres";
 import {
+  findPostgresDriverError,
+  type PostgresDriverError,
+} from "@/server/db/postgres-driver-error";
+import {
   TEST_DATABASE_URL,
   TEST_DDL_DATABASE_URL,
   skipWithoutDatabase,
@@ -63,20 +67,14 @@ const refusalOf = async (tx: Tx, body: (tx: Tx) => Promise<unknown>): Promise<Re
       await body(nested);
     });
   } catch (error) {
-    let current: unknown = error;
-    for (let depth = 0; current && depth < 5; depth += 1) {
-      const e = current as {
-        code?: string;
-        constraint_name?: string;
-        message?: string;
-        cause?: unknown;
-      };
-      if (typeof e.code === "string") {
-        return { code: e.code, constraint: e.constraint_name ?? "", message: e.message ?? "" };
-      }
-      current = e.cause;
-    }
-    throw error;
+    const driverError = findPostgresDriverError(error);
+    if (!driverError) throw error;
+    const { message } = driverError as PostgresDriverError & { message?: string };
+    return {
+      code: driverError.code,
+      constraint: driverError.constraint_name ?? "",
+      message: message ?? "",
+    };
   }
   throw new Error("expected the database to refuse this write, but it was accepted");
 };
@@ -234,6 +232,13 @@ const HOSTED_ONLY_CHILD_TABLES = [
   "finance_fee_disclosure_acknowledgements",
 ];
 
+const REPOST_ONLY_CHILD_TABLES = [
+  "repost_claims",
+  "repost_contacts",
+  "repost_takedown_requests",
+  "competition_address_redirects",
+];
+
 const readHouseWorkspaceMigration = (): string =>
   readFileSync(resolve(process.cwd(), "drizzle/0090_repost_house_workspace.sql"), "utf8");
 
@@ -251,20 +256,55 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
     });
   });
 
-  it("a hosted competition refuses a repost column", async () => {
+  it("a hosted competition refuses every repost column", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+      const validValues: Record<string, unknown> = {
+        organizer_display_name: "Penyelenggara",
+        organizer_website_url: "https://example.test",
+        source_platform: "instagram",
+        source_platform_other: "Forum Kampus",
+        source_account: "@penyelenggara",
+        source_taken_on: "2026-12-01",
+        original_post_url: "https://example.test/post",
+        original_post_url_key: "example.test/post",
+        registration_url: "https://example.test/daftar",
+        registration_url_key: "example.test/daftar",
+        guidebook_url: "https://example.test/panduan",
+        poster_r2_key: "repost-posters/hosted.jpg",
+        location_city: "Bandung",
+        registration_end_has_time: true,
+        repost_fee_state: "free",
+        repost_fee_basis: "per_person",
+        repost_fee_amount: 50000,
+        prize_total_amount: 1000000,
+        claimed_at: "2026-12-01T00:00:00.000Z",
+        claimed_by_user_id: userId,
+        taken_down_at: "2026-12-01T00:00:00.000Z",
+        taken_down_kind: "staff",
+        taken_down_reason: "Permintaan penyelenggara",
+        taken_down_by_user_id: userId,
+        links_released_at: "2026-12-01T00:00:00.000Z",
+        links_released_by_user_id: userId,
+      };
+      // claimed_by_user_id without claimed_at fails competitions_claimed_by_claimed_at_chk, which
+      // Postgres evaluates before the check under test.
+      const companions: Record<string, Row> = {
+        claimed_by_user_id: { claimed_at: validValues.claimed_at },
+      };
 
-      const refusal = await refusalOf(tx, (nested) =>
-        insertRow(
-          nested,
-          "competitions",
-          hostedCompetition(institutionId, { organizer_display_name: "Penyelenggara" }),
-        ),
-      );
+      for (const column of REPOST_COLUMNS) {
+        expect(validValues[column], column).toBeDefined();
+        const extra: Row = { [column]: validValues[column], ...companions[column] };
 
-      expect(refusal.code).toBe(CHECK_VIOLATION);
-      expect(refusal.constraint).toBe("competitions_hosted_no_repost_columns_chk");
+        const refusal = await refusalOf(tx, (nested) =>
+          insertRow(nested, "competitions", hostedCompetition(institutionId, extra)),
+        );
+
+        expect(refusal.code, column).toBe(CHECK_VIOLATION);
+        expect(refusal.constraint, column).toBe("competitions_hosted_no_repost_columns_chk");
+      }
     });
   });
 
@@ -410,6 +450,11 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
           extra: { cancelled_at: "2026-12-01T00:00:00.000Z", cancellation_reason: "fraud" },
           constraint: "competitions_repost_no_hosted_states_chk",
         },
+        {
+          label: "date_check_required_at",
+          extra: { date_check_required_at: "2026-12-01T00:00:00.000Z" },
+          constraint: "competitions_repost_no_hosted_states_chk",
+        },
       ];
 
       for (const { label, extra, constraint } of hostedOnlyStates) {
@@ -419,6 +464,22 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         expect(refusal.code, label).toBe(CHECK_VIOLATION);
         expect(refusal.constraint, label).toBe(constraint);
       }
+
+      // A confirmed participation needs minimum_participant_entries of 1 or more to satisfy
+      // competitions_participation_confirmation_state_chk, so the two are refused together.
+      const confirmedParticipation = await refusalOf(tx, (nested) =>
+        insertRow(
+          nested,
+          "competitions",
+          completePublishedRepost(institutionId, {
+            minimum_participant_entries: 1,
+            event_start_at: "2027-03-01T00:00:00.000Z",
+            participation_confirmed_at: "2027-02-01T00:00:00.000Z",
+          }),
+        ),
+      );
+      expect(confirmedParticipation.code).toBe(CHECK_VIOLATION);
+      expect(confirmedParticipation.constraint).toBe("competitions_repost_no_hosted_states_chk");
     });
   });
 
@@ -488,6 +549,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
           nested,
           "competitions",
           draftRepost(institutionId, {
+            channel: "manual_repost",
             claimed_at: now,
             taken_down_at: now,
             taken_down_kind: "poster",
@@ -506,6 +568,169 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       expect(releasedWithoutTakedown.constraint).toBe(
         "competitions_links_released_after_takedown_chk",
       );
+    });
+  });
+
+  it("a repost refuses each inconsistent description, source, link, takedown and claim column", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+      const now = "2026-12-01T00:00:00.000Z";
+      const refusedCases: { label: string; extra: Row; constraint: string }[] = [
+        {
+          label: "description of 501 characters",
+          extra: { description: "x".repeat(501) },
+          constraint: "competitions_repost_description_length_chk",
+        },
+        {
+          label: "source platform other without text",
+          extra: { source_platform: "other" },
+          constraint: "competitions_source_platform_other_chk",
+        },
+        {
+          label: "source platform text without other",
+          extra: { source_platform: "instagram", source_platform_other: "Forum Kampus" },
+          constraint: "competitions_source_platform_other_chk",
+        },
+        {
+          label: "source platform text with no platform",
+          extra: { source_platform_other: "Forum Kampus" },
+          constraint: "competitions_source_platform_other_chk",
+        },
+        {
+          label: "original post url without key",
+          extra: { original_post_url: "https://example.test/post" },
+          constraint: "competitions_original_post_url_pair_chk",
+        },
+        {
+          label: "original post url key without url",
+          extra: { original_post_url_key: "example.test/post" },
+          constraint: "competitions_original_post_url_pair_chk",
+        },
+        {
+          label: "takedown time without kind",
+          extra: { taken_down_at: now },
+          constraint: "competitions_taken_down_pair_chk",
+        },
+        {
+          label: "takedown kind without time",
+          extra: { taken_down_kind: "staff" },
+          constraint: "competitions_taken_down_pair_chk",
+        },
+        {
+          label: "takedown reason without a takedown",
+          extra: { taken_down_reason: "Permintaan penyelenggara" },
+          constraint: "competitions_taken_down_detail_chk",
+        },
+        {
+          label: "takedown by-user without a takedown",
+          extra: { taken_down_by_user_id: userId },
+          constraint: "competitions_taken_down_detail_chk",
+        },
+        {
+          label: "links released by-user without a release",
+          extra: { links_released_by_user_id: userId },
+          constraint: "competitions_links_released_by_chk",
+        },
+        {
+          label: "claimed by-user without a claim time",
+          extra: { claimed_by_user_id: userId },
+          constraint: "competitions_claimed_by_claimed_at_chk",
+        },
+      ];
+
+      for (const { label, extra, constraint } of refusedCases) {
+        const refusal = await refusalOf(tx, (nested) =>
+          insertRow(nested, "competitions", draftRepost(institutionId, extra)),
+        );
+        expect(refusal.code, label).toBe(CHECK_VIOLATION);
+        expect(refusal.constraint, label).toBe(constraint);
+      }
+
+      const exactlyAtLimit = await insertRow(
+        tx,
+        "competitions",
+        draftRepost(institutionId, { description: "x".repeat(500) }),
+      );
+      const hostedLongDescription = await insertRow(
+        tx,
+        "competitions",
+        hostedCompetition(institutionId, { description: "x".repeat(501) }),
+      );
+      const otherWithText = await insertRow(
+        tx,
+        "competitions",
+        draftRepost(institutionId, {
+          source_platform: "other",
+          source_platform_other: "Forum Kampus",
+        }),
+      );
+      const claimed = await insertRow(
+        tx,
+        "competitions",
+        draftRepost(institutionId, { claimed_at: now, claimed_by_user_id: userId }),
+      );
+
+      expect(exactlyAtLimit.id).toBeDefined();
+      expect(hostedLongDescription.channel).toBe("hosted");
+      expect(otherWithText.source_platform).toBe("other");
+      expect(claimed.claimed_by_user_id).toBe(userId);
+    });
+  });
+
+  it("a published repost refuses a blank required text or an empty audience", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const blankCases: { label: string; extra: Row }[] = [
+        { label: "organizer_display_name", extra: { organizer_display_name: "   " } },
+        { label: "source_account", extra: { source_account: "" } },
+        { label: "registration_url", extra: { registration_url: " " } },
+        { label: "registration_url_key", extra: { registration_url_key: "" } },
+        { label: "poster_r2_key", extra: { poster_r2_key: "  " } },
+        { label: "audience", extra: { audience: sql`ARRAY[]::competition_audience[]` } },
+      ];
+
+      for (const { label, extra } of blankCases) {
+        const refusal = await refusalOf(tx, (nested) =>
+          insertRow(nested, "competitions", completePublishedRepost(institutionId, extra)),
+        );
+        expect(refusal.code, label).toBe(CHECK_VIOLATION);
+        expect(refusal.constraint, label).toBe("competitions_published_repost_not_blank_chk");
+      }
+
+      const blankDraft = await insertRow(
+        tx,
+        "competitions",
+        draftRepost(institutionId, { organizer_display_name: "   ", source_account: "" }),
+      );
+      expect(blankDraft.status).toBe("draft");
+    });
+  });
+
+  it("a poster takedown belongs to a manual repost only", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const now = "2026-12-01T00:00:00.000Z";
+      const posterTakedown = { taken_down_at: now, taken_down_kind: "poster" };
+
+      const onStaffRepost = await refusalOf(tx, (nested) =>
+        insertRow(nested, "competitions", draftRepost(institutionId, posterTakedown)),
+      );
+      const onManualRepost = await insertRow(
+        tx,
+        "competitions",
+        draftRepost(institutionId, { channel: "manual_repost", ...posterTakedown }),
+      );
+      const staffTakedownOnStaffRepost = await insertRow(
+        tx,
+        "competitions",
+        draftRepost(institutionId, { taken_down_at: now, taken_down_kind: "staff" }),
+      );
+
+      expect(onStaffRepost.code).toBe(CHECK_VIOLATION);
+      expect(onStaffRepost.constraint).toBe("competitions_poster_takedown_manual_chk");
+      expect(onManualRepost.taken_down_kind).toBe("poster");
+      expect(staffTakedownOnStaffRepost.taken_down_kind).toBe("staff");
     });
   });
 
@@ -543,7 +768,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       const freeingStates: { label: string; extra: Row }[] = [
         {
           label: "taken down by the poster",
-          extra: { taken_down_at: now, taken_down_kind: "poster" },
+          extra: { channel: "manual_repost", taken_down_at: now, taken_down_kind: "poster" },
         },
         { label: "deleted", extra: { deleted_at: now } },
         {
@@ -715,6 +940,14 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         expect(refusal.constraint, table).toBe(`${table}_repost_not_hosted`);
       }
 
+      for (const table of HOSTED_ONLY_CHILD_TABLES) {
+        const hostedRefusal = await refusalOf(tx, (nested) =>
+          insertRow(nested, table, { competition_id: hosted.id }),
+        );
+        expect(hostedRefusal.code, table).toBe(NOT_NULL_VIOLATION);
+        expect(hostedRefusal.message, table).not.toContain("repost_not_hosted");
+      }
+
       const userId = await plantUser(tx);
       const registration = await insertRow(tx, "competition_registrations", {
         competition_id: hosted.id,
@@ -797,11 +1030,16 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       const secondClaimant = await plantUser(tx);
       const thirdClaimant = await plantUser(tx);
       const competition = await insertRow(tx, "competitions", draftRepost(institutionId));
+      const decidedClaim = {
+        decided_at: "2026-12-01T00:00:00.000Z",
+        target_institution_id: institutionId,
+      };
       const claim = (claimantId: string, extra: Row = {}): Row => ({
         competition_id: competition.id,
         claimant_user_id: claimantId,
         method: "staff_check",
         claim_action: "move",
+        ...(extra.status === "pending" || extra.status === "disputed" ? {} : decidedClaim),
         ...extra,
       });
       const claimWithoutAction: Row = {
@@ -851,6 +1089,365 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       expect(pendingAfterRefused.status).toBe("pending");
       expect(withoutProof.code).toBe(CHECK_VIOLATION);
       expect(withoutProof.constraint).toBe("repost_claims_proof_value_chk");
+    });
+  });
+
+  it("a claim holds no email as proof", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const competition = await insertRow(tx, "competitions", draftRepost(institutionId));
+      const claimOf = async (proofValue: string, method: string): Promise<Row> => ({
+        competition_id: competition.id,
+        claimant_user_id: await plantUser(tx),
+        method,
+        claim_action: "move",
+        proof_value: proofValue,
+      });
+
+      const wholeEmail = await refusalOf(tx, async (nested) =>
+        insertRow(nested, "repost_claims", await claimOf("a@b.id", "organization_email")),
+      );
+      const handle = await insertRow(
+        tx,
+        "repost_claims",
+        await claimOf("@handle", "instagram_bio"),
+      );
+      const domain = await insertRow(
+        tx,
+        "repost_claims",
+        await claimOf("kampus.ac.id", "organization_email"),
+      );
+
+      expect(wholeEmail.code).toBe(CHECK_VIOLATION);
+      expect(wholeEmail.constraint).toBe("repost_claims_proof_value_not_email_chk");
+      expect(handle.proof_value).toBe("@handle");
+      expect(domain.proof_value).toBe("kampus.ac.id");
+    });
+  });
+
+  it("a decided claim carries its decision time and an approved move its target", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const decidedAt = "2026-12-01T00:00:00.000Z";
+      const claimOn = async (competitionId: unknown, extra: Row): Promise<Row> => ({
+        competition_id: competitionId,
+        claimant_user_id: await plantUser(tx),
+        method: "staff_check",
+        claim_action: "move",
+        ...extra,
+      });
+      const firstRepost = await insertRow(tx, "competitions", draftRepost(institutionId));
+      const secondRepost = await insertRow(tx, "competitions", draftRepost(institutionId));
+
+      const refusedWithoutDecidedAt = await refusalOf(tx, async (nested) =>
+        insertRow(nested, "repost_claims", await claimOn(firstRepost.id, { status: "refused" })),
+      );
+      const approvedWithoutDecidedAt = await refusalOf(tx, async (nested) =>
+        insertRow(
+          nested,
+          "repost_claims",
+          await claimOn(firstRepost.id, {
+            status: "approved",
+            claim_action: "take_down",
+          }),
+        ),
+      );
+      const approvedMoveWithoutTarget = await refusalOf(tx, async (nested) =>
+        insertRow(
+          nested,
+          "repost_claims",
+          await claimOn(firstRepost.id, { status: "approved", decided_at: decidedAt }),
+        ),
+      );
+
+      const pending = await insertRow(tx, "repost_claims", await claimOn(firstRepost.id, {}));
+      const disputed = await insertRow(
+        tx,
+        "repost_claims",
+        await claimOn(firstRepost.id, { status: "disputed" }),
+      );
+      const refused = await insertRow(
+        tx,
+        "repost_claims",
+        await claimOn(firstRepost.id, { status: "refused", decided_at: decidedAt }),
+      );
+      const approvedMove = await insertRow(
+        tx,
+        "repost_claims",
+        await claimOn(firstRepost.id, {
+          status: "approved",
+          decided_at: decidedAt,
+          target_institution_id: institutionId,
+        }),
+      );
+      const approvedTakeDown = await insertRow(
+        tx,
+        "repost_claims",
+        await claimOn(secondRepost.id, {
+          status: "approved",
+          claim_action: "take_down",
+          decided_at: decidedAt,
+        }),
+      );
+
+      expect(refusedWithoutDecidedAt.code).toBe(CHECK_VIOLATION);
+      expect(refusedWithoutDecidedAt.constraint).toBe("repost_claims_decided_at_chk");
+      expect(approvedWithoutDecidedAt.constraint).toBe("repost_claims_decided_at_chk");
+      expect(approvedMoveWithoutTarget.code).toBe(CHECK_VIOLATION);
+      expect(approvedMoveWithoutTarget.constraint).toBe("repost_claims_move_target_chk");
+      expect(pending.status).toBe("pending");
+      expect(disputed.status).toBe("disputed");
+      expect(refused.status).toBe("refused");
+      expect(approvedMove.target_institution_id).toBe(institutionId);
+      expect(approvedTakeDown.target_institution_id).toBeNull();
+    });
+  });
+
+  describe("hosted-only trigger wiring", () => {
+    type TriggerRow = { table_name: string; trigger_type: number; columns: string[] };
+
+    const readTriggersOf = async (tx: Tx, functionName: string): Promise<TriggerRow[]> => {
+      const rows = await rowsOf(
+        tx,
+        sql`select c.relname::text as table_name, t.tgtype::int as trigger_type,
+              array_agg(a.attname::text order by a.attname) as columns
+            from pg_trigger t
+            join pg_proc p on p.oid = t.tgfoid
+            join pg_class c on c.oid = t.tgrelid
+            join pg_attribute a on a.attrelid = t.tgrelid and a.attnum = any(t.tgattr::int2[])
+            where p.proname = ${functionName} and not t.tgisinternal
+            group by c.relname, t.oid, t.tgtype
+            order by c.relname`,
+      );
+      return rows as unknown as TriggerRow[];
+    };
+
+    const ROW_LEVEL = 1;
+    const BEFORE = 2;
+    const ON_INSERT = 4;
+    const ON_UPDATE = 16;
+
+    const expectInsertAndMoveTriggers = async (
+      tx: Tx,
+      functionName: string,
+      tables: string[],
+      column: string,
+    ): Promise<void> => {
+      const triggers = await readTriggersOf(tx, functionName);
+
+      expect(triggers.map((trigger) => trigger.table_name).sort()).toEqual([...tables].sort());
+      for (const trigger of triggers) {
+        const label = `${functionName} on ${trigger.table_name}`;
+        const expectedBits = ROW_LEVEL | BEFORE | ON_INSERT | ON_UPDATE;
+        expect(trigger.trigger_type & expectedBits, label).toBe(expectedBits);
+        expect(trigger.columns, label).toEqual([column]);
+      }
+    };
+
+    it("each hosted-only trigger fires on insert and on a move", async () => {
+      await inRollback(async (tx) => {
+        await expectInsertAndMoveTriggers(
+          tx,
+          "competition_child_rejects_repost",
+          HOSTED_ONLY_CHILD_TABLES,
+          "competition_id",
+        );
+      });
+    });
+
+    it("each repost-only trigger fires on insert and on a move", async () => {
+      await inRollback(async (tx) => {
+        await expectInsertAndMoveTriggers(
+          tx,
+          "competition_child_requires_repost",
+          REPOST_ONLY_CHILD_TABLES,
+          "competition_id",
+        );
+      });
+    });
+
+    it("each house workspace trigger fires on insert and on a move", async () => {
+      await inRollback(async (tx) => {
+        await expectInsertAndMoveTriggers(
+          tx,
+          "institution_child_rejects_house_workspace",
+          ["institution_memberships", "institution_invitations"],
+          "institution_id",
+        );
+      });
+    });
+  });
+
+  it("a repost-only child row refuses a hosted competition", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+      const repost = await insertRow(tx, "competitions", draftRepost(institutionId));
+      const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+      const rowOn = (table: string, competitionId: unknown): Row => {
+        const suffix = uniqueSuffix();
+        const rows: Record<string, Row> = {
+          repost_claims: {
+            competition_id: competitionId,
+            claimant_user_id: userId,
+            method: "staff_check",
+            claim_action: "move",
+          },
+          repost_contacts: { competition_id: competitionId, name: "Budi" },
+          repost_takedown_requests: {
+            competition_id: competitionId,
+            requester_email: "requester@example.test",
+            reason: "Alasan",
+            scope: "whole_listing",
+          },
+          competition_address_redirects: {
+            old_institution_slug: `old-${suffix}`,
+            old_competition_slug: `old-${suffix}`,
+            competition_id: competitionId,
+          },
+        };
+        return rows[table]!;
+      };
+
+      for (const table of REPOST_ONLY_CHILD_TABLES) {
+        const onHosted = await refusalOf(tx, (nested) =>
+          insertRow(nested, table, rowOn(table, hosted.id)),
+        );
+        expect(onHosted.code, table).toBe(CHECK_VIOLATION);
+        expect(onHosted.message, table).toBe("hosted_not_repost");
+        expect(onHosted.constraint, table).toBe(`${table}_requires_repost`);
+
+        const onRepost = await insertRow(tx, table, rowOn(table, repost.id));
+        expect(onRepost.competition_id, table).toBe(repost.id);
+
+        const moved = await refusalOf(tx, (nested) =>
+          nested.execute(
+            sql`update ${sql.identifier(table)} set competition_id = ${hosted.id} where competition_id = ${repost.id}`,
+          ),
+        );
+        expect(moved.message, table).toBe("hosted_not_repost");
+      }
+
+      const hostedSave = await insertRow(tx, "saved_listing_reminders", {
+        competition_id: hosted.id,
+        user_id: userId,
+        reminder_kind: "three_days",
+        close_at: "2027-01-31T16:59:00.000Z",
+        sent_at: "2026-12-01T00:00:00.000Z",
+      });
+      expect(hostedSave.competition_id).toBe(hosted.id);
+    });
+
+    // The control: the owner connection drops the contacts trigger, so the insert that was refused
+    // with hosted_not_repost now goes through.
+    await inDdlRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+      const insertContact = (db: Tx) =>
+        insertRow(db, "repost_contacts", { competition_id: hosted.id, name: "Budi" });
+
+      const withTrigger = await refusalOf(tx, insertContact);
+      expect(withTrigger.message).toBe("hosted_not_repost");
+
+      await tx.execute(sql`drop trigger repost_contacts_requires_repost on repost_contacts`);
+      const withoutTrigger = await insertContact(tx);
+
+      expect(withoutTrigger.competition_id).toBe(hosted.id);
+    });
+  });
+
+  it("the house workspace takes no member or invitation and keeps its flag", async () => {
+    await inRollback(async (tx) => {
+      const houseId = await readHouseWorkspaceId(tx);
+      const ordinaryId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+      const membershipOn = (institutionId: string): Row => ({
+        institution_id: institutionId,
+        user_id: userId,
+        membership_role: "institution_staff",
+        status: "active",
+      });
+      const invitationOn = (institutionId: string): Row => ({
+        institution_id: institutionId,
+        invited_email: `invitee-${uniqueSuffix()}@example.test`,
+        invited_role: "institution_staff",
+        token_hash: `token-${uniqueSuffix()}`,
+        expires_at: "2027-01-31T16:59:00.000Z",
+        invited_by_user_id: userId,
+      });
+
+      const membershipOnHouse = await refusalOf(tx, (nested) =>
+        insertRow(nested, "institution_memberships", membershipOn(houseId)),
+      );
+      const invitationOnHouse = await refusalOf(tx, (nested) =>
+        insertRow(nested, "institution_invitations", invitationOn(houseId)),
+      );
+      const membership = await insertRow(tx, "institution_memberships", membershipOn(ordinaryId));
+      const invitation = await insertRow(tx, "institution_invitations", invitationOn(ordinaryId));
+      const membershipMoved = await refusalOf(tx, (nested) =>
+        nested.execute(
+          sql`update institution_memberships set institution_id = ${houseId} where id = ${membership.id}`,
+        ),
+      );
+      const invitationMoved = await refusalOf(tx, (nested) =>
+        nested.execute(
+          sql`update institution_invitations set institution_id = ${houseId} where id = ${invitation.id}`,
+        ),
+      );
+      const flagCleared = await refusalOf(tx, (nested) =>
+        nested.execute(
+          sql`update institutions set is_house_workspace = false where id = ${houseId}`,
+        ),
+      );
+      const flagSet = await refusalOf(tx, (nested) =>
+        nested.execute(
+          sql`update institutions set is_house_workspace = true where id = ${ordinaryId}`,
+        ),
+      );
+      await tx.execute(
+        sql`update institutions set is_house_workspace = false, display_name = 'Renamed' where id = ${ordinaryId}`,
+      );
+      await tx.execute(
+        sql`update institutions set is_house_workspace = true, display_name = 'Info Lomba' where id = ${houseId}`,
+      );
+
+      expect(membershipOnHouse.code).toBe(CHECK_VIOLATION);
+      expect(membershipOnHouse.message).toBe("house_workspace_locked");
+      expect(membershipOnHouse.constraint).toBe("institution_memberships_house_workspace_locked");
+      expect(invitationOnHouse.message).toBe("house_workspace_locked");
+      expect(invitationOnHouse.constraint).toBe("institution_invitations_house_workspace_locked");
+      expect(membership.institution_id).toBe(ordinaryId);
+      expect(invitation.institution_id).toBe(ordinaryId);
+      expect(membershipMoved.message).toBe("house_workspace_locked");
+      expect(invitationMoved.message).toBe("house_workspace_locked");
+      expect(flagCleared.code).toBe(CHECK_VIOLATION);
+      expect(flagCleared.message).toBe("house_workspace_locked");
+      expect(flagCleared.constraint).toBe("institutions_house_workspace_flag_locked");
+      expect(flagSet.message).toBe("house_workspace_locked");
+    });
+
+    // The control: the owner connection drops the memberships trigger, so the insert that was
+    // refused with house_workspace_locked now goes through.
+    await inDdlRollback(async (tx) => {
+      const houseId = await readHouseWorkspaceId(tx);
+      const userId = await plantUser(tx);
+      const insertHouseMembership = (db: Tx) =>
+        insertRow(db, "institution_memberships", {
+          institution_id: houseId,
+          user_id: userId,
+          membership_role: "institution_staff",
+          status: "active",
+        });
+
+      const withTrigger = await refusalOf(tx, insertHouseMembership);
+      expect(withTrigger.message).toBe("house_workspace_locked");
+
+      await tx.execute(
+        sql`drop trigger institution_memberships_house_workspace_locked on institution_memberships`,
+      );
+      const withoutTrigger = await insertHouseMembership(tx);
+
+      expect(withoutTrigger.institution_id).toBe(houseId);
     });
   });
 });

@@ -756,21 +756,24 @@ const repostProbes: Probe[] = [
     return { table: "competitions", identity: { id } };
   }),
   probe(["repost_claims.claimant_user_id"], async (sql, fx) => {
+    const repostId = await insertDraftRepost(sql, fx, {});
     const id = randomUUID();
     await sql`insert into repost_claims (id, competition_id, claimant_user_id, method, claim_action)
-      values (${id}, ${fx.competition}, ${fx.subject}, 'staff_check', 'move')`;
+      values (${id}, ${repostId}, ${fx.subject}, 'staff_check', 'move')`;
     return { table: "repost_claims", identity: { id } };
   }),
   probe(["repost_claims.decided_by_user_id"], async (sql, fx) => {
+    const repostId = await insertDraftRepost(sql, fx, {});
     const id = randomUUID();
     await sql`insert into repost_claims (id, competition_id, claimant_user_id, method, claim_action, status, decided_by_user_id, decided_at)
-      values (${id}, ${fx.competition}, ${fx.bystander}, 'staff_check', 'move', 'refused', ${fx.subject}, now())`;
+      values (${id}, ${repostId}, ${fx.bystander}, 'staff_check', 'move', 'refused', ${fx.subject}, now())`;
     return { table: "repost_claims", identity: { id } };
   }),
   probe(["repost_takedown_requests.decided_by_user_id"], async (sql, fx) => {
+    const repostId = await insertDraftRepost(sql, fx, {});
     const id = randomUUID();
     await sql`insert into repost_takedown_requests (id, competition_id, requester_email, reason, scope, status, decided_by_user_id, decided_at)
-      values (${id}, ${fx.competition}, 'oracle-requester@example.test', 'Oracle fixture reason', 'whole_listing', 'done', ${fx.subject}, now())`;
+      values (${id}, ${repostId}, 'oracle-requester@example.test', 'Oracle fixture reason', 'whole_listing', 'done', ${fx.subject}, now())`;
     return { table: "repost_takedown_requests", identity: { id } };
   }),
   userColumnProbe(
