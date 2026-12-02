@@ -585,6 +585,9 @@ export const institutions = pgTable(
     contactEmail: text("contact_email"),
     contactPhone: text("contact_phone"),
     websiteUrl: text("website_url"),
+    // The one platform-run workspace that owns reposts nobody has claimed. It has no members and
+    // no public page.
+    isHouseWorkspace: boolean("is_house_workspace").notNull().default(false),
     tickPath: institutionTickPathEnum("tick_path"),
     tickDomain: text("tick_domain"),
     nameProofDueAt: timestamp("name_proof_due_at", { mode: "date", withTimezone: true }),
@@ -595,6 +598,9 @@ export const institutions = pgTable(
   },
   (table) => [
     uniqueIndex("institutions_slug_unique_idx").on(table.slug),
+    uniqueIndex("institutions_house_workspace_unique_idx")
+      .on(table.isHouseWorkspace)
+      .where(sql`${table.isHouseWorkspace}`),
     check(
       "institutions_tick_path_verified_chk",
       sql`${table.tickPath} IS NULL OR ${table.verificationStatus} = 'verified'`,
@@ -870,6 +876,67 @@ export const organizerContactKindEnum = pgEnum("organizer_contact_kind", [
   "email",
 ]);
 
+// Where a competition's listing came from. A hosted competition is written by its own organiser.
+// A repost is written by staff or by a poster from a public announcement, and the channel never
+// changes after the row exists.
+export const competitionChannelEnum = pgEnum("competition_channel", [
+  "hosted",
+  "staff_repost",
+  "manual_repost",
+]);
+
+export const repostSourcePlatformEnum = pgEnum("repost_source_platform", [
+  "instagram",
+  "tiktok",
+  "x",
+  "linkedin",
+  "whatsapp",
+  "facebook",
+  "other",
+]);
+
+export const repostFeeStateEnum = pgEnum("repost_fee_state", ["free", "stated", "not_stated"]);
+
+export const repostFeeBasisEnum = pgEnum("repost_fee_basis", ["per_person", "per_team"]);
+
+export const repostTakedownKindEnum = pgEnum("repost_takedown_kind", [
+  "organizer_request",
+  "staff",
+  "poster",
+]);
+
+export const repostTakedownScopeEnum = pgEnum("repost_takedown_scope", [
+  "whole_listing",
+  "own_contact_only",
+]);
+
+export const repostRequestStatusEnum = pgEnum("repost_request_status", [
+  "open",
+  "done",
+  "dismissed",
+]);
+
+export const repostClaimMethodEnum = pgEnum("repost_claim_method", [
+  "instagram_bio",
+  "organization_email",
+  "staff_check",
+]);
+
+export const repostClaimActionEnum = pgEnum("repost_claim_action", ["move", "take_down"]);
+
+export const repostClaimStatusEnum = pgEnum("repost_claim_status", [
+  "pending",
+  "approved",
+  "refused",
+  "disputed",
+  "overturned",
+]);
+
+export const savedListingReminderKindEnum = pgEnum("saved_listing_reminder_kind", [
+  "three_days",
+  "one_day",
+]);
+
 // Competition domain model.
 // Slug uniqueness is institution-scoped — UNIQUE (institution_id, slug). Two institutions may
 // reuse the same human-readable slug (e.g. "hackathon-2026") without collision.
@@ -965,6 +1032,50 @@ export const competitions = pgTable(
       onDelete: "set null",
     }),
     dateCheckRequiredAt: timestamp("date_check_required_at", { mode: "date", withTimezone: true }),
+    channel: competitionChannelEnum("channel").notNull().default("hosted"),
+    // Repost columns. Every one is NULL on a hosted competition
+    // (competitions_hosted_no_repost_columns_chk). A repost's poster is created_by_user_id.
+    organizerDisplayName: text("organizer_display_name"),
+    // The organiser's own website when the listing names one. The email claim proof is bound to
+    // its domain.
+    organizerWebsiteUrl: text("organizer_website_url"),
+    sourcePlatform: repostSourcePlatformEnum("source_platform"),
+    sourcePlatformOther: text("source_platform_other"),
+    // A group or channel name for WhatsApp, never a personal number.
+    sourceAccount: text("source_account"),
+    sourceTakenOn: date("source_taken_on", { mode: "string" }),
+    originalPostUrl: text("original_post_url"),
+    // Both url keys are computed by application code. They are what the duplicate refusal indexes.
+    originalPostUrlKey: text("original_post_url_key"),
+    registrationUrl: text("registration_url"),
+    registrationUrlKey: text("registration_url_key"),
+    guidebookUrl: text("guidebook_url"),
+    posterR2Key: text("poster_r2_key"),
+    locationCity: text("location_city"),
+    // False when the post gave a date only (stored as 23:59 WIB), true when it gave a clock time.
+    // It decides the time of the saved-listing reminders.
+    registrationEndHasTime: boolean("registration_end_has_time"),
+    repostFeeState: repostFeeStateEnum("repost_fee_state"),
+    repostFeeBasis: repostFeeBasisEnum("repost_fee_basis"),
+    // Whole rupiah. A repost leaves fee_amount and fee_currency NULL.
+    repostFeeAmount: bigint("repost_fee_amount", { mode: "number" }),
+    // Same shape as competition_prizes.cash_amount. First place is a competition_prizes row.
+    prizeTotalAmount: numeric("prize_total_amount", { precision: 12, scale: 2 }),
+    claimedAt: timestamp("claimed_at", { mode: "date", withTimezone: true }),
+    claimedByUserId: text("claimed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    takenDownAt: timestamp("taken_down_at", { mode: "date", withTimezone: true }),
+    takenDownKind: repostTakedownKindEnum("taken_down_kind"),
+    takenDownReason: text("taken_down_reason"),
+    takenDownByUserId: text("taken_down_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    // Staff allow a removed link again.
+    linksReleasedAt: timestamp("links_released_at", { mode: "date", withTimezone: true }),
+    linksReleasedByUserId: text("links_released_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
@@ -975,6 +1086,9 @@ export const competitions = pgTable(
     // Composite index for the public listing query: filters by status=published and optionally
     // by institution_id. Prevents a full-table scan when listing published competitions at scale.
     index("competitions_institution_id_status_idx").on(table.institutionId, table.status),
+    index("competitions_claimed_by_user_id_idx").on(table.claimedByUserId),
+    index("competitions_taken_down_by_user_id_idx").on(table.takenDownByUserId),
+    index("competitions_links_released_by_user_id_idx").on(table.linksReleasedByUserId),
     check(
       "competitions_fee_amount_non_negative_chk",
       sql`${table.feeAmount} IS NULL OR ${table.feeAmount} >= 0`,
@@ -1030,6 +1144,261 @@ export const competitions = pgTable(
       "competitions_frozen_pair_chk",
       sql`(${table.frozenAt} IS NULL) = (${table.frozenReason} IS NULL)`,
     ),
+    check(
+      "competitions_hosted_no_repost_columns_chk",
+      sql`${table.channel} <> 'hosted' OR (${table.organizerDisplayName} IS NULL AND ${table.organizerWebsiteUrl} IS NULL AND ${table.sourcePlatform} IS NULL AND ${table.sourcePlatformOther} IS NULL AND ${table.sourceAccount} IS NULL AND ${table.sourceTakenOn} IS NULL AND ${table.originalPostUrl} IS NULL AND ${table.originalPostUrlKey} IS NULL AND ${table.registrationUrl} IS NULL AND ${table.registrationUrlKey} IS NULL AND ${table.guidebookUrl} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.locationCity} IS NULL AND ${table.registrationEndHasTime} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL AND ${table.claimedAt} IS NULL AND ${table.claimedByUserId} IS NULL AND ${table.takenDownAt} IS NULL AND ${table.takenDownKind} IS NULL AND ${table.takenDownReason} IS NULL AND ${table.takenDownByUserId} IS NULL AND ${table.linksReleasedAt} IS NULL AND ${table.linksReleasedByUserId} IS NULL)`,
+    ),
+    check(
+      "competitions_repost_description_length_chk",
+      sql`${table.channel} = 'hosted' OR char_length(${table.description}) <= 500`,
+    ),
+    check(
+      "competitions_repost_not_featured_chk",
+      sql`${table.channel} = 'hosted' OR (${table.isFeatured} = false AND ${table.featuredOrder} IS NULL)`,
+    ),
+    check(
+      "competitions_repost_no_hosted_fee_chk",
+      sql`${table.channel} = 'hosted' OR (${table.feeAmount} IS NULL AND ${table.feeCurrency} IS NULL)`,
+    ),
+    // A repost's contacts live in repost_contacts.
+    check(
+      "competitions_repost_no_hosted_contact_chk",
+      sql`${table.channel} = 'hosted' OR (${table.organizerContactKind} IS NULL AND ${table.organizerContactValue} IS NULL)`,
+    ),
+    check(
+      "competitions_repost_no_hosted_states_chk",
+      sql`${table.channel} = 'hosted' OR (${table.minimumParticipantEntries} IS NULL AND ${table.participationConfirmedAt} IS NULL AND ${table.allowCancellation} = false AND ${table.cancelledAt} IS NULL AND ${table.frozenAt} IS NULL AND ${table.dateCheckRequiredAt} IS NULL)`,
+    ),
+    // A draft repost may hold any of these NULL. Topics are checked by the publishing service.
+    check(
+      "competitions_repost_published_required_chk",
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR (${table.organizerDisplayName} IS NOT NULL AND ${table.sourcePlatform} IS NOT NULL AND ${table.sourceAccount} IS NOT NULL AND ${table.sourceTakenOn} IS NOT NULL AND ${table.registrationUrl} IS NOT NULL AND ${table.registrationUrlKey} IS NOT NULL AND ${table.registrationEndAt} IS NOT NULL AND ${table.registrationEndHasTime} IS NOT NULL AND ${table.posterR2Key} IS NOT NULL AND ${table.repostFeeState} IS NOT NULL AND ${table.mode} IS NOT NULL AND ${table.location} IS NOT NULL AND ${table.audience} IS NOT NULL)`,
+    ),
+    check(
+      "competitions_published_repost_not_blank_chk",
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR (btrim(${table.organizerDisplayName}) <> '' AND btrim(${table.sourceAccount}) <> '' AND btrim(${table.registrationUrl}) <> '' AND btrim(${table.registrationUrlKey}) <> '' AND btrim(${table.posterR2Key}) <> '' AND cardinality(${table.audience}) > 0)`,
+    ),
+    // A WhatsApp broadcast has no public link.
+    check(
+      "competitions_repost_published_original_post_chk",
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ${table.sourcePlatform} = 'whatsapp' OR (${table.originalPostUrl} IS NOT NULL AND ${table.originalPostUrlKey} IS NOT NULL)`,
+    ),
+    check(
+      "competitions_repost_published_city_chk",
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ${table.location} = 'online' OR ${table.locationCity} IS NOT NULL`,
+    ),
+    check(
+      "competitions_source_platform_other_chk",
+      sql`(${table.sourcePlatform} IS NOT DISTINCT FROM 'other') = (${table.sourcePlatformOther} IS NOT NULL)`,
+    ),
+    check(
+      "competitions_original_post_url_pair_chk",
+      sql`(${table.originalPostUrl} IS NULL) = (${table.originalPostUrlKey} IS NULL)`,
+    ),
+    check(
+      "competitions_registration_url_pair_chk",
+      sql`(${table.registrationUrl} IS NULL) = (${table.registrationUrlKey} IS NULL)`,
+    ),
+    check(
+      "competitions_repost_fee_stated_amount_chk",
+      sql`(${table.repostFeeState} IS NOT DISTINCT FROM 'stated') = (${table.repostFeeAmount} IS NOT NULL)`,
+    ),
+    check(
+      "competitions_repost_fee_amount_positive_chk",
+      sql`${table.repostFeeAmount} IS NULL OR ${table.repostFeeAmount} > 0`,
+    ),
+    check(
+      "competitions_repost_fee_basis_chk",
+      sql`(${table.repostFeeBasis} IS NOT NULL) = (${table.repostFeeState} IS NOT DISTINCT FROM 'stated')`,
+    ),
+    check(
+      "competitions_taken_down_pair_chk",
+      sql`(${table.takenDownAt} IS NULL) = (${table.takenDownKind} IS NULL)`,
+    ),
+    check(
+      "competitions_taken_down_detail_chk",
+      sql`${table.takenDownAt} IS NOT NULL OR (${table.takenDownReason} IS NULL AND ${table.takenDownByUserId} IS NULL)`,
+    ),
+    // After a claim the organiser's own takedown is written as organizer_request.
+    check(
+      "competitions_taken_down_claimed_not_poster_chk",
+      sql`${table.takenDownKind} IS DISTINCT FROM 'poster' OR ${table.claimedAt} IS NULL`,
+    ),
+    check(
+      "competitions_links_released_after_takedown_chk",
+      sql`${table.linksReleasedAt} IS NULL OR ${table.takenDownAt} IS NOT NULL`,
+    ),
+    check(
+      "competitions_links_released_by_chk",
+      sql`${table.linksReleasedByUserId} IS NULL OR ${table.linksReleasedAt} IS NOT NULL`,
+    ),
+    check(
+      "competitions_claimed_by_claimed_at_chk",
+      sql`${table.claimedByUserId} IS NULL OR ${table.claimedAt} IS NOT NULL`,
+    ),
+    check(
+      "competitions_poster_takedown_manual_chk",
+      sql`${table.takenDownKind} IS DISTINCT FROM 'poster' OR ${table.channel} = 'manual_repost'`,
+    ),
+    // A repost the poster took down before any claim frees its links. One the organiser asked to
+    // remove, or staff removed, keeps blocking them until staff release them. A link equal to the
+    // other column of another repost is checked by the services under an advisory lock.
+    uniqueIndex("competitions_repost_original_post_url_key_unique_idx")
+      .on(table.originalPostUrlKey)
+      .where(
+        sql`${table.channel} <> 'hosted' AND ${table.deletedAt} IS NULL AND ${table.linksReleasedAt} IS NULL AND (${table.takenDownKind} IS NULL OR ${table.takenDownKind} <> 'poster')`,
+      ),
+    uniqueIndex("competitions_repost_registration_url_key_unique_idx")
+      .on(table.registrationUrlKey)
+      .where(
+        sql`${table.channel} <> 'hosted' AND ${table.deletedAt} IS NULL AND ${table.linksReleasedAt} IS NULL AND (${table.takenDownKind} IS NULL OR ${table.takenDownKind} <> 'poster')`,
+      ),
+  ],
+);
+
+// A person named on a repost as someone to ask. They are not users, so a takedown removes them
+// and an account deletion never does.
+export const repostContacts = pgTable(
+  "repost_contacts",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    phone: text("phone"),
+    roleLabel: text("role_label"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("repost_contacts_competition_id_idx").on(table.competitionId)],
+);
+
+// An old public address that now points at a moved competition.
+export const competitionAddressRedirects = pgTable(
+  "competition_address_redirects",
+  {
+    oldInstitutionSlug: text("old_institution_slug").notNull(),
+    oldCompetitionSlug: text("old_competition_slug").notNull(),
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "competition_address_redirects_pk",
+      columns: [table.oldInstitutionSlug, table.oldCompetitionSlug],
+    }),
+    index("competition_address_redirects_competition_id_idx").on(table.competitionId),
+  ],
+);
+
+// Never store the requester's internet address.
+export const repostTakedownRequests = pgTable(
+  "repost_takedown_requests",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    requesterEmail: text("requester_email").notNull(),
+    reason: text("reason").notNull(),
+    scope: repostTakedownScopeEnum("scope").notNull(),
+    contactId: text("contact_id").references(() => repostContacts.id, { onDelete: "set null" }),
+    status: repostRequestStatusEnum("status").notNull().default("open"),
+    decidedByUserId: text("decided_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    decidedAt: timestamp("decided_at", { mode: "date", withTimezone: true }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("repost_takedown_requests_competition_id_idx").on(table.competitionId)],
+);
+
+export const repostClaims = pgTable(
+  "repost_claims",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    claimantUserId: text("claimant_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    method: repostClaimMethodEnum("method").notNull(),
+    claimAction: repostClaimActionEnum("claim_action").notNull(),
+    // The matched organization domain or the Instagram handle, never an email address.
+    proofValue: text("proof_value"),
+    status: repostClaimStatusEnum("status").notNull().default("pending"),
+    targetInstitutionId: text("target_institution_id").references(() => institutions.id, {
+      onDelete: "set null",
+    }),
+    // Stored under repost-claims/{userId}/{claimId}/. Deleting the claimant must remove every key
+    // under that user's prefix.
+    documentR2Keys: text("document_r2_keys")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    decidedByUserId: text("decided_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    decidedAt: timestamp("decided_at", { mode: "date", withTimezone: true }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check(
+      "repost_claims_proof_value_chk",
+      sql`${table.method} = 'staff_check' OR ${table.proofValue} IS NOT NULL`,
+    ),
+    check(
+      "repost_claims_proof_value_not_email_chk",
+      sql`${table.proofValue} IS NULL OR ${table.proofValue} !~ '^[^@[:space:]]+@[^@[:space:]]+$'`,
+    ),
+    check(
+      "repost_claims_decided_at_chk",
+      sql`${table.status} IN ('pending', 'disputed') OR ${table.decidedAt} IS NOT NULL`,
+    ),
+    check(
+      "repost_claims_move_target_chk",
+      sql`${table.claimAction} <> 'move' OR ${table.status} <> 'approved' OR ${table.targetInstitutionId} IS NOT NULL`,
+    ),
+    index("repost_claims_claimant_user_id_idx").on(table.claimantUserId),
+    uniqueIndex("repost_claims_competition_approved_unique_idx")
+      .on(table.competitionId)
+      .where(sql`${table.status} = 'approved'`),
+    uniqueIndex("repost_claims_competition_claimant_open_unique_idx")
+      .on(table.competitionId, table.claimantUserId)
+      .where(sql`${table.status} in ('pending', 'disputed')`),
+  ],
+);
+
+// close_at is the registration_end_at the reminder was sent for, so a moved close arms it again.
+export const savedListingReminders = pgTable(
+  "saved_listing_reminders",
+  {
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reminderKind: savedListingReminderKindEnum("reminder_kind").notNull(),
+    closeAt: timestamp("close_at", { mode: "date", withTimezone: true }).notNull(),
+    sentAt: timestamp("sent_at", { mode: "date", withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "saved_listing_reminders_pk",
+      columns: [table.competitionId, table.userId, table.reminderKind, table.closeAt],
+    }),
+    index("saved_listing_reminders_user_id_idx").on(table.userId),
   ],
 );
 

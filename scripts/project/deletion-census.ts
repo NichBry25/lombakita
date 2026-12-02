@@ -177,6 +177,9 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // candidate_profiles
   "candidate_profiles.full_name",
   "candidate_profiles.phone_number",
+  // competition_address_redirects
+  "competition_address_redirects.old_institution_slug",
+  "competition_address_redirects.old_competition_slug",
   // competition_document_request_files
   "competition_document_request_files.original_file_name",
   "competition_document_request_files.r2_key",
@@ -218,6 +221,18 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competitions.eligibility_note",
   "competitions.organizer_contact_value",
   "competitions.frozen_reason",
+  "competitions.organizer_display_name",
+  "competitions.organizer_website_url",
+  "competitions.source_platform_other",
+  "competitions.source_account",
+  "competitions.original_post_url",
+  "competitions.original_post_url_key",
+  "competitions.registration_url",
+  "competitions.registration_url_key",
+  "competitions.guidebook_url",
+  "competitions.poster_r2_key",
+  "competitions.location_city",
+  "competitions.taken_down_reason",
   // finance_fee_accruals
   "finance_fee_accruals.reason",
   // finance_manual_payment_proof_attempts
@@ -322,6 +337,16 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "recruiter_verification_submissions.corporate_email",
   "recruiter_verification_submissions.rejection_reason",
   "recruiter_verification_submissions.guideline_item",
+  // repost_claims
+  "repost_claims.proof_value",
+  "repost_claims.document_r2_keys",
+  // repost_contacts
+  "repost_contacts.name",
+  "repost_contacts.phone",
+  "repost_contacts.role_label",
+  // repost_takedown_requests
+  "repost_takedown_requests.requester_email",
+  "repost_takedown_requests.reason",
   // sessions
   "sessions.session_token",
   // team_invitations
@@ -360,6 +385,11 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   // candidate_profiles
   {
     column: "candidate_profiles.user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_address_redirects
+  {
+    column: "competition_address_redirects.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // competition_document_request_files
@@ -587,6 +617,18 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   { column: "competitions.fee_currency", reason: "a currency code from the fixed ISO set" },
+  {
+    column: "competitions.claimed_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competitions.taken_down_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competitions.links_released_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // finance_fee_accruals
   {
     column: "finance_fee_accruals.id",
@@ -1025,6 +1067,62 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "recruiter_verification_submissions.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // repost_claims
+  {
+    column: "repost_claims.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_claims.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_claims.claimant_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_claims.target_institution_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_claims.decided_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // repost_contacts
+  {
+    column: "repost_contacts.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_contacts.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // repost_takedown_requests
+  {
+    column: "repost_takedown_requests.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_takedown_requests.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_takedown_requests.contact_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_takedown_requests.decided_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // saved_listing_reminders
+  {
+    column: "saved_listing_reminders.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "saved_listing_reminders.user_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // sessions
@@ -1808,6 +1906,7 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     "profile_skills",
     "profile_social_links",
     "recruiter_verification_documents",
+    "saved_listing_reminders",
     "sessions",
     "team_memberships",
     "teams",
@@ -1827,6 +1926,13 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
   })),
 
   // ---- rows that survive, and the personal columns still on them -------------------------------
+  {
+    store: "competition_address_redirects",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; nothing reaches it. The two old slugs are the " +
+      "address a listing used to have, and a slug is one namespace with usernames",
+  },
   {
     store: "competition_document_request_files",
     survival: "detached",
@@ -1903,7 +2009,10 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "name that appears nowhere in the account's own rows. The de-identification action clears " +
       "`organizer_contact_kind` and `organizer_contact_value` on every competition whose value " +
       "is the account's own email or a number from its own approved host sign-up submissions. A " +
-      "contact that matches neither stays",
+      "contact that matches neither stays. `claimed_by_user_id`, `taken_down_by_user_id` and " +
+      "`links_released_by_user_id` are SET NULL when the user row is deleted, and the " +
+      "de-identification action must clear them as well. A repost keeps its source fields, its " +
+      "links and its poster key",
   },
   {
     store: "finance_fee_accruals",
@@ -2031,6 +2140,31 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "cascades away; a submission another recruiter made that this person reviewed keeps its row, " +
       "because `reviewer_user_id` is SET NULL. What survives there is the other recruiter's " +
       "identity documents and this person's `rejection_reason`",
+  },
+  {
+    store: "repost_claims",
+    survival: "detached",
+    reason:
+      "IN THE CLOSURE BY `claimant_user_id`, AND STILL A SURVIVOR. The deleted person's own claims " +
+      "cascade away; a claim another person made that this person decided keeps its row, because " +
+      "`decided_by_user_id` is SET NULL. What survives there is the other claimant's `proof_value` " +
+      "and `document_r2_keys`",
+  },
+  {
+    store: "repost_contacts",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; nothing reaches it. These are people named on a " +
+      "listing who are not users: a takedown of the listing removes them and an account deletion " +
+      "never does. `name`, `phone` and `role_label` stay with the listing",
+  },
+  {
+    store: "repost_takedown_requests",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; `decided_by_user_id` is SET NULL. The requester " +
+      "may be a user: their email stays in `requester_email` after the account is deleted, and so " +
+      "does the `reason` they wrote, until the retention the privacy text names",
   },
   {
     store: "team_captain_offers",

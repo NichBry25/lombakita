@@ -1,0 +1,13 @@
+CREATE INDEX "competition_address_redirects_competition_id_idx" ON "competition_address_redirects" USING btree ("competition_id");--> statement-breakpoint
+CREATE INDEX "competitions_claimed_by_user_id_idx" ON "competitions" USING btree ("claimed_by_user_id");--> statement-breakpoint
+CREATE INDEX "competitions_taken_down_by_user_id_idx" ON "competitions" USING btree ("taken_down_by_user_id");--> statement-breakpoint
+CREATE INDEX "competitions_links_released_by_user_id_idx" ON "competitions" USING btree ("links_released_by_user_id");--> statement-breakpoint
+CREATE INDEX "repost_claims_claimant_user_id_idx" ON "repost_claims" USING btree ("claimant_user_id");--> statement-breakpoint
+CREATE INDEX "repost_contacts_competition_id_idx" ON "repost_contacts" USING btree ("competition_id");--> statement-breakpoint
+CREATE INDEX "repost_takedown_requests_competition_id_idx" ON "repost_takedown_requests" USING btree ("competition_id");--> statement-breakpoint
+CREATE INDEX "saved_listing_reminders_user_id_idx" ON "saved_listing_reminders" USING btree ("user_id");--> statement-breakpoint
+ALTER TABLE "competitions" ADD CONSTRAINT "competitions_published_repost_not_blank_chk" CHECK ("competitions"."channel" = 'hosted' OR "competitions"."status" <> 'published' OR (btrim("competitions"."organizer_display_name") <> '' AND btrim("competitions"."source_account") <> '' AND btrim("competitions"."registration_url") <> '' AND btrim("competitions"."registration_url_key") <> '' AND btrim("competitions"."poster_r2_key") <> '' AND cardinality("competitions"."audience") > 0));--> statement-breakpoint
+ALTER TABLE "competitions" ADD CONSTRAINT "competitions_poster_takedown_manual_chk" CHECK ("competitions"."taken_down_kind" IS DISTINCT FROM 'poster' OR "competitions"."channel" = 'manual_repost');--> statement-breakpoint
+ALTER TABLE "repost_claims" ADD CONSTRAINT "repost_claims_proof_value_not_email_chk" CHECK ("repost_claims"."proof_value" IS NULL OR "repost_claims"."proof_value" !~ '^[^@[:space:]]+@[^@[:space:]]+$');--> statement-breakpoint
+ALTER TABLE "repost_claims" ADD CONSTRAINT "repost_claims_decided_at_chk" CHECK ("repost_claims"."status" IN ('pending', 'disputed') OR "repost_claims"."decided_at" IS NOT NULL);--> statement-breakpoint
+ALTER TABLE "repost_claims" ADD CONSTRAINT "repost_claims_move_target_chk" CHECK ("repost_claims"."claim_action" <> 'move' OR "repost_claims"."status" <> 'approved' OR "repost_claims"."target_institution_id" IS NOT NULL);

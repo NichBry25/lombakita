@@ -86,8 +86,10 @@ export type PublicInstitution = {
 /**
  * Whether an institution's public face is visible at all.
  *
- * Suspension is the operational takedown axis, so a suspended institution is withheld entirely —
- * its public page should not keep serving while it is switched off.
+ * A workspace is public when it is not suspended and is not the house workspace. Suspension is the
+ * operational takedown axis, so a suspended institution is withheld entirely — its public page
+ * should not keep serving while it is switched off. The house workspace is internal and has no
+ * public page.
  *
  * ONE DEFINITION, in SQL, for every caller. This used to be a JavaScript post-filter here and a
  * separately-written WHERE clause in `listSitemapInstitutions`: two expressions of the same rule,
@@ -96,10 +98,11 @@ export type PublicInstitution = {
  * drifted unnoticed. Mirrors `buildPublicVisibilityCondition` on the competition side, which is
  * already shared by its listing, its detail page and its sitemap query.
  *
- * The sitemap reads this same predicate, so every institution whose page renders is listed, of
- * every kind and verification status.
+ * The sitemap reads this same predicate, so every public workspace is listed, of every kind and
+ * verification status.
  */
-export const buildPublicInstitutionCondition = (): SQL => isNull(institutions.suspendedAt)!;
+export const buildPublicInstitutionCondition = (): SQL =>
+  and(isNull(institutions.suspendedAt), eq(institutions.isHouseWorkspace, false))!;
 
 /**
  * Which contact fields this viewer may see, and what to say above them.
