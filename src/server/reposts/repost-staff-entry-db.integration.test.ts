@@ -4,10 +4,12 @@
 // the connection are staged per request (this process has neither a cookie nor a pooled client), and
 // the role gate is the real assertSessionRole, so a refused role is the production refusal. Every test
 // runs in a transaction that is rolled back. A row is planted directly only where no production
-// path reaches it yet, and each such place says so.
+// path reaches it yet, and each such place says so. The deferred check of the database on a
+// published repost's cabang fires at commit, so it is proved in
+// `repost-incomplete-commit-db.integration.test.ts`, which commits.
 
 import { randomUUID } from "node:crypto";
-import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,10 +19,15 @@ import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/acce
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 
+type StoredObject = { sizeBytes: number; contentType: string | null };
+
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
   actorUserId: null as string | null,
   actorRole: "platform_ops" as string,
+  getDbCalls: 0,
+  storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
+  deletedKeys: [] as string[],
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -36,11 +43,22 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
   generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
+  headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
+  deleteObject: async (fileKey: string) => {
+    routeState.deletedKeys.push(fileKey);
+  },
 }));
 
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
-  return { ...actual, getDb: () => routeState.transaction ?? actual.getDb() };
+  return {
+    ...actual,
+    getDb: () => {
+      routeState.getDbCalls += 1;
+      return routeState.transaction ?? actual.getDb();
+    },
+  };
 });
 
 vi.mock("@/server/auth/session", async (importOriginal) => ({
@@ -67,8 +85,12 @@ import {
 } from "@/app/api/platform-ops/reposts/[competitionId]/route";
 import { POST as publishRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
 import { POST as takedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
-import { POST as posterUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/poster-upload-url/route";
+import { POST as imageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
+import { POST as attachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
+import { PUT as reorderImagesRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/order/route";
+import { DELETE as removeImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/[imageId]/route";
 import { REPOST_AUDIT_EVENTS } from "@/server/reposts/repost-staff-service";
+import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { isRepostLinkUniqueViolation } from "@/server/reposts/repost-link-guard";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -101,6 +123,9 @@ beforeEach(() => {
   routeState.transaction = null;
   routeState.actorUserId = null;
   routeState.actorRole = "platform_ops";
+  routeState.getDbCalls = 0;
+  routeState.storedObjects.clear();
+  routeState.deletedKeys.length = 0;
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -160,6 +185,20 @@ const contactCountOf = async (tx: Database, competitionId: string): Promise<numb
   return rows.length;
 };
 
+const categoryRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId))
+    .orderBy(asc(schema.competitionCategories.position));
+
+const imageRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.competitionRepostImages)
+    .where(eq(schema.competitionRepostImages.competitionId, competitionId))
+    .orderBy(asc(schema.competitionRepostImages.position));
+
 // ── Calls through the real handlers ──────────────────────────────────────────────────────────
 
 // Every key a route can answer with. A test reads only the keys its route returns.
@@ -173,6 +212,8 @@ type ReplyBody = {
   uploadUrl: string;
   fileKey: string;
   expiresAt: string;
+  image: { id: string; position: number; previewUrl: string | null };
+  images: { id: string; position: number }[];
 };
 
 type Reply = { status: number; body: ReplyBody };
@@ -191,6 +232,10 @@ const jsonRequest = (method: string, body?: unknown): Request =>
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
 
+const imageParamsOf = (competitionId: string, imageId: string) => ({
+  params: Promise.resolve({ competitionId, imageId }),
+});
+
 const postDraft = async (body: unknown = {}): Promise<Reply> =>
   reply(await createRoute(jsonRequest("POST", body)));
 
@@ -206,13 +251,34 @@ const takedownRepost = async (competitionId: string, body: unknown): Promise<Rep
 const deleteRepost = async (competitionId: string): Promise<Reply> =>
   reply(await deleteRoute(jsonRequest("DELETE"), paramsOf(competitionId)));
 
-const requestPosterUrl = async (competitionId: string, body: unknown): Promise<Reply> =>
-  reply(await posterUploadRoute(jsonRequest("POST", body), paramsOf(competitionId)));
+const requestImageUrl = async (competitionId: string, body: unknown): Promise<Reply> =>
+  reply(await imageUploadRoute(jsonRequest("POST", body), paramsOf(competitionId)));
+
+const attachImage = async (competitionId: string, fileKey: unknown): Promise<Reply> =>
+  reply(await attachImageRoute(jsonRequest("POST", { fileKey }), paramsOf(competitionId)));
+
+const reorderImages = async (competitionId: string, imageIds: unknown): Promise<Reply> =>
+  reply(await reorderImagesRoute(jsonRequest("PUT", { imageIds }), paramsOf(competitionId)));
+
+const removeImage = async (competitionId: string, imageId: string): Promise<Reply> =>
+  reply(await removeImageRoute(jsonRequest("DELETE"), imageParamsOf(competitionId, imageId)));
 
 // ── A complete repost, written through the create and save routes ────────────────────────────
 
 const futureDate = (days: number): string =>
   new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+
+type CabangBody = Record<string, unknown>;
+
+const completeCabang = (overrides: CabangBody = {}): CabangBody => ({
+  title: "Cabang Poster",
+  registrationEnd: { date: futureDate(20), time: null },
+  audience: ["umum"],
+  mode: "individual",
+  feeState: "free",
+  topics: ["design", "digital_art"],
+  ...overrides,
+});
 
 const completeFields = (suffix: string, overrides: Record<string, unknown> = {}) => ({
   title: `Lomba Desain Poster ${suffix}`,
@@ -221,12 +287,8 @@ const completeFields = (suffix: string, overrides: Record<string, unknown> = {})
   sourceAccount: "@himpunancontoh",
   originalPostUrl: `https://instagram.com/p/${suffix}`,
   registrationUrl: `https://lomba.example/daftar/${suffix}`,
-  registrationEnd: { date: futureDate(20), time: null },
-  topics: ["design", "digital_art"],
-  audience: ["umum"],
-  mode: "individual",
   location: "online",
-  feeState: "free",
+  categories: [completeCabang()],
   ...overrides,
 });
 
@@ -235,13 +297,9 @@ const createCompleteDraft = async (
   tx: Database,
   overrides: Record<string, unknown> = {},
 ): Promise<string> => {
-  const suffix = freshPart();
-  const created = await postDraft(completeFields(suffix, overrides));
+  const created = await postDraft(completeFields(freshPart(), overrides));
   expect(created.status).toBe(201);
   const competitionId = created.body.repost.id as string;
-  const posterKey = `repost-posters/${competitionId}/${randomUUID()}`;
-  const withPoster = await patchRepost(competitionId, { posterR2Key: posterKey });
-  expect(withPoster.status).toBe(200);
   expect((await rowOf(tx, competitionId)).status).toBe("draft");
   return competitionId;
 };
@@ -254,7 +312,7 @@ const stageStaff = async (tx: Database): Promise<string> => {
 };
 
 // Planted directly: the poster of a manual repost and its claim have no service yet. The row is a
-// published listing in the house workspace with every field the check constraints need.
+// published listing in the house workspace, with the one complete cabang its check constraints need.
 const plantPublishedRepost = async (
   tx: Database,
   fields: {
@@ -265,6 +323,7 @@ const plantPublishedRepost = async (
   },
 ): Promise<string> => {
   const suffix = freshPart();
+  const closeAt = new Date(Date.now() + 14 * DAY_MS);
   const [row] = await tx
     .insert(schema.competitions)
     .values({
@@ -275,9 +334,7 @@ const plantPublishedRepost = async (
       channel: fields.channel ?? "staff_repost",
       status: "published",
       publishedAt: new Date(),
-      mode: "individual",
       location: "online",
-      audience: ["umum"],
       organizerDisplayName: "Penyelenggara Ditanam",
       sourcePlatform: "instagram",
       sourceAccount: "@ditanam",
@@ -290,14 +347,46 @@ const plantPublishedRepost = async (
         : { sourcePlatform: "whatsapp" as const }),
       registrationUrl: `https://${fields.registrationKey}`,
       registrationUrlKey: fields.registrationKey,
-      registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
+      registrationEndAt: closeAt,
       registrationEndHasTime: true,
-      posterR2Key: `repost-posters/ditanam/${suffix}`,
-      repostFeeState: "free",
     })
     .returning({ id: schema.competitions.id });
   if (!row) throw new Error("No repost row");
+  const [category] = await tx
+    .insert(schema.competitionCategories)
+    .values({
+      competitionId: row.id,
+      position: 0,
+      title: "Cabang utama",
+      mode: "individual",
+      registrationEndAt: closeAt,
+      registrationEndHasTime: true,
+      audience: ["umum"],
+      feeState: "free",
+    })
+    .returning({ id: schema.competitionCategories.id });
+  if (!category) throw new Error("No cabang row");
+  await tx
+    .insert(schema.competitionCategoryTopics)
+    .values({ categoryId: category.id, topic: "design", position: 0 });
   return row.id;
+};
+
+// Puts a stored object where the image routes will find it and returns its key.
+const storeImageObject = (competitionId: string, object?: Partial<StoredObject>): string => {
+  const fileKey = `repost-posters/${competitionId}/${randomUUID()}.png`;
+  routeState.storedObjects.set(fileKey, { sizeBytes: 2000, contentType: "image/png", ...object });
+  return fileKey;
+};
+
+// Grants, stores and attaches one image through the routes, the way the form does.
+const uploadAndAttachImage = async (competitionId: string): Promise<string> => {
+  const grant = await requestImageUrl(competitionId, { mimeType: "image/png", sizeBytes: 2000 });
+  expect(grant.status).toBe(201);
+  routeState.storedObjects.set(grant.body.fileKey, { sizeBytes: 2000, contentType: "image/png" });
+  const attached = await attachImage(competitionId, grant.body.fileKey);
+  expect(attached.status).toBe(201);
+  return attached.body.image.id;
 };
 
 // ── The role gate ────────────────────────────────────────────────────────────────────────────
@@ -309,6 +398,7 @@ describe.skipIf(skipWithoutDatabase)("who may reach the repost routes (real data
     await inRollback(async (tx) => {
       const staffId = await stageStaff(tx);
       const competitionId = await createCompleteDraft(tx);
+      const imageId = await uploadAndAttachImage(competitionId);
       const house = await houseWorkspaceIdOf(tx);
       const countBefore = (
         await tx
@@ -316,17 +406,22 @@ describe.skipIf(skipWithoutDatabase)("who may reach the repost routes (real data
           .from(schema.competitions)
           .where(eq(schema.competitions.institutionId, house))
       ).length;
+      const cabangBefore = await loadRepostCategories(tx, competitionId);
+      const objectKey = storeImageObject(competitionId);
 
       routeState.actorUserId = await seedUser(tx, "not_staff", "candidate");
       routeState.actorRole = role;
 
       const replies = [
         await postDraft({}),
-        await patchRepost(competitionId, { title: "Diubah oleh orang lain" }),
+        await patchRepost(competitionId, { title: "Diubah oleh orang lain", categories: [] }),
         await publishRepost(competitionId),
         await takedownRepost(competitionId, { reason: "Tidak berhak" }),
         await deleteRepost(competitionId),
-        await requestPosterUrl(competitionId, { mimeType: "image/png", sizeBytes: 1000 }),
+        await requestImageUrl(competitionId, { mimeType: "image/png", sizeBytes: 1000 }),
+        await attachImage(competitionId, objectKey),
+        await reorderImages(competitionId, [imageId]),
+        await removeImage(competitionId, imageId),
       ];
 
       for (const refused of replies) {
@@ -341,6 +436,9 @@ describe.skipIf(skipWithoutDatabase)("who may reach the repost routes (real data
       ).length;
       expect(countAfter).toBe(countBefore);
       expect((await rowOf(tx, competitionId)).title).not.toBe("Diubah oleh orang lain");
+      expect(await loadRepostCategories(tx, competitionId)).toEqual(cabangBefore);
+      expect(await imageRowsOf(tx, competitionId)).toHaveLength(1);
+      expect(routeState.deletedKeys).toEqual([]);
       expect(staffId).not.toBe(routeState.actorUserId);
     });
   });
@@ -357,37 +455,85 @@ describe.skipIf(skipWithoutDatabase)("who may reach the repost routes (real data
       });
 
       const onManual = await patchRepost(manualId, { title: "Judul baru dari staf" });
+      const imageOnManual = await requestImageUrl(manualId, {
+        mimeType: "image/png",
+        sizeBytes: 1000,
+      });
       const onMissing = await patchRepost(randomUUID(), { title: "Judul baru dari staf" });
 
       expect(onManual.status).toBe(403);
       expect(onManual.body.error.code).toBe("forbidden");
+      expect(imageOnManual.status).toBe(403);
       expect(onMissing.status).toBe(404);
       expect(onMissing.body.error.code).toBe("repost_not_found");
     });
   });
 
-  it("refuses a staff edit of a claimed repost with repost_claimed", async () => {
+  it("refuses a staff edit of a claimed repost with repost_claimed on every route that writes", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const competitionId = await createCompleteDraft(tx);
+      const imageId = await uploadAndAttachImage(competitionId);
+      const objectKey = storeImageObject(competitionId);
       // Planted directly: no claim service exists yet. Claimed in place, still in the house workspace.
       await tx
         .update(schema.competitions)
         .set({ claimedAt: new Date() })
         .where(eq(schema.competitions.id, competitionId));
 
-      const edit = await patchRepost(competitionId, { title: "Judul setelah klaim" });
-      const publish = await publishRepost(competitionId);
-      const takedown = await takedownRepost(competitionId, { reason: "Setelah klaim" });
-      const remove = await deleteRepost(competitionId);
+      const replies = [
+        await patchRepost(competitionId, { title: "Judul setelah klaim" }),
+        await publishRepost(competitionId),
+        await takedownRepost(competitionId, { reason: "Setelah klaim" }),
+        await deleteRepost(competitionId),
+        await requestImageUrl(competitionId, { mimeType: "image/png", sizeBytes: 1000 }),
+        await attachImage(competitionId, objectKey),
+        await reorderImages(competitionId, [imageId]),
+        await removeImage(competitionId, imageId),
+      ];
 
-      for (const refused of [edit, publish, takedown, remove]) {
+      for (const refused of replies) {
         expect(refused.status).toBe(409);
         expect(refused.body.error.code).toBe("repost_claimed");
         expect(refused.body.error.message).toBe("Repost ini sudah diklaim penyelenggara.");
       }
       expect((await rowOf(tx, competitionId)).title).not.toBe("Judul setelah klaim");
+      expect(await imageRowsOf(tx, competitionId)).toHaveLength(1);
+      expect(routeState.deletedKeys).toEqual([]);
     });
+  });
+});
+
+// ── An id that is not shaped as an id ────────────────────────────────────────────────────────
+
+describe("an address whose id is not shaped as an id (no database call)", () => {
+  const SHAPED = randomUUID();
+  const MALFORMED = "abc";
+  const ROUTES: Array<[string, () => Promise<Reply>, string]> = [
+    ["PATCH", () => patchRepost(MALFORMED, { title: "x" }), "repost_not_found"],
+    ["DELETE", () => deleteRepost(MALFORMED), "repost_not_found"],
+    ["publish", () => publishRepost(MALFORMED), "repost_not_found"],
+    ["takedown", () => takedownRepost(MALFORMED, { reason: "x" }), "repost_not_found"],
+    [
+      "image upload url",
+      () => requestImageUrl(MALFORMED, { mimeType: "image/png", sizeBytes: 1 }),
+      "repost_not_found",
+    ],
+    ["attach image", () => attachImage(MALFORMED, "k"), "repost_not_found"],
+    ["reorder images", () => reorderImages(MALFORMED, []), "repost_not_found"],
+    ["remove image, bad repost id", () => removeImage(MALFORMED, SHAPED), "repost_not_found"],
+    ["remove image, bad image id", () => removeImage(SHAPED, MALFORMED), "repost_image_not_found"],
+  ];
+
+  it.each(ROUTES)("answers 404 on %s and never reaches the database", async (_name, call, code) => {
+    routeState.actorUserId = randomUUID();
+    routeState.actorRole = "platform_ops";
+
+    const refused = await call();
+
+    expect(refused.status).toBe(404);
+    expect(refused.body.error.code).toBe(code);
+    expect(routeState.getDbCalls).toBe(0);
   });
 });
 
@@ -409,6 +555,7 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
       expect(row.slug.length).toBeGreaterThan(2);
       const saved = await patchRepost(row.id, {});
       expect(saved.status).toBe(200);
+      expect(await categoryRowsOf(tx, row.id)).toHaveLength(0);
     });
   });
 
@@ -423,23 +570,6 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
       expect(first.status).toBe(201);
       expect(second.status).toBe(201);
       expect(first.body.repost.slug).not.toBe(second.body.repost.slug);
-    });
-  });
-
-  it("stores a date-only close as 23:59 WIB and a close with a time as that time", async () => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const competitionId = (await postDraft({})).body.repost.id as string;
-
-      await patchRepost(competitionId, { registrationEnd: { date: "2027-03-10", time: null } });
-      const dateOnly = await rowOf(tx, competitionId);
-      await patchRepost(competitionId, { registrationEnd: { date: "2027-03-10", time: "09:30" } });
-      const withTime = await rowOf(tx, competitionId);
-
-      expect(dateOnly.registrationEndAt?.toISOString()).toBe("2027-03-10T16:59:00.000Z");
-      expect(dateOnly.registrationEndHasTime).toBe(false);
-      expect(withTime.registrationEndAt?.toISOString()).toBe("2027-03-10T02:30:00.000Z");
-      expect(withTime.registrationEndHasTime).toBe(true);
     });
   });
 
@@ -489,43 +619,6 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
     });
   });
 
-  it("keeps the first place amount as the one prize row and refuses a sixth topic", async () => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const competitionId = (await postDraft({})).body.repost.id as string;
-
-      await patchRepost(competitionId, { prizeTotalAmount: 5000000, firstPlaceAmount: 2000000 });
-      const prizes = await tx
-        .select()
-        .from(schema.competitionPrizes)
-        .where(eq(schema.competitionPrizes.competitionId, competitionId));
-      const sixTopics = await patchRepost(competitionId, {
-        topics: ["design", "digital_art", "film", "essay", "debate", "quiz"],
-      });
-
-      expect(prizes).toHaveLength(1);
-      expect(Number(prizes[0]?.cashAmount)).toBe(2000000);
-      expect(Number((await rowOf(tx, competitionId)).prizeTotalAmount)).toBe(5000000);
-      expect(sixTopics.status).toBe(400);
-      expect(sixTopics.body.error.details.fields).toEqual(["topics"]);
-    });
-  });
-
-  it("refuses a poster key that belongs to another repost", async () => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const competitionId = (await postDraft({})).body.repost.id as string;
-
-      const refused = await patchRepost(competitionId, {
-        posterR2Key: `repost-posters/${randomUUID()}/${randomUUID()}`,
-      });
-
-      expect(refused.status).toBe(400);
-      expect(refused.body.error.details.fields).toEqual(["posterR2Key"]);
-      expect((await rowOf(tx, competitionId)).posterR2Key).toBeNull();
-    });
-  });
-
   it("writes one audit row for each create, edit, publish, takedown and draft delete", async () => {
     await inRollback(async (tx) => {
       const staffId = await stageStaff(tx);
@@ -557,51 +650,400 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
     });
   });
 
-  it("answers a poster upload request with an address under the repost prefix", async () => {
+  it("records the cabang count change in the audit row only when the list changed", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createCompleteDraft(tx);
+
+      await patchRepost(competitionId, { categories: [completeCabang(), completeCabang()] });
+      await patchRepost(competitionId, { categories: [completeCabang(), completeCabang()] });
+
+      const updates = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.updated);
+      const metadata = updates.map((audit) => audit.metadata as Record<string, unknown>);
+      expect(metadata.filter((entry) => "cabang" in entry)).toEqual([
+        expect.objectContaining({ cabang: { before: 1, after: 2 } }),
+      ]);
+    });
+  });
+});
+
+// ── Cabang ───────────────────────────────────────────────────────────────────────────────────
+
+describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", () => {
+  it.each([0, 1, 3, 20])("keeps %i cabang in the order they were sent", async (count) => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+      const sent = Array.from({ length: count }, (_, index) =>
+        completeCabang({ title: `Cabang ${index}` }),
+      );
+
+      const saved = await patchRepost(competitionId, { categories: sent });
+
+      expect(saved.status).toBe(200);
+      const stored = await loadRepostCategories(tx, competitionId);
+      expect(stored.map((cabang) => cabang.title)).toEqual(sent.map((cabang) => cabang.title));
+    });
+  });
+
+  it("refuses 21 cabang and keeps the cabang it had", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createCompleteDraft(tx);
+
+      const refused = await patchRepost(competitionId, {
+        categories: Array.from({ length: 21 }, () => completeCabang()),
+      });
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.details.fields).toEqual(["categories"]);
+      expect(await categoryRowsOf(tx, competitionId)).toHaveLength(1);
+    });
+  });
+
+  it("publishes with 1, 3 and 20 cabang and refuses to publish with none", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      for (const count of [1, 3, 20]) {
+        const competitionId = await createCompleteDraft(tx, {
+          categories: Array.from({ length: count }, (_, index) =>
+            completeCabang({ title: `Cabang ${index}` }),
+          ),
+        });
+        expect((await publishRepost(competitionId)).status).toBe(200);
+        expect(await categoryRowsOf(tx, competitionId)).toHaveLength(count);
+      }
+      const empty = await createCompleteDraft(tx, { categories: [] });
+
+      const refused = await publishRepost(empty);
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.code).toBe("repost_publish_incomplete");
+      expect(refused.body.error.details.fields).toEqual(["categories"]);
+      expect((await rowOf(tx, empty)).status).toBe("draft");
+    });
+  });
+
+  const BLANKED_CABANG_FIELDS: Array<[string, CabangBody]> = [
+    ["title", { title: "" }],
+    ["registrationEnd", { registrationEnd: null }],
+    ["audience", { audience: [] }],
+    ["feeState", { feeState: null }],
+    ["topics", { topics: [] }],
+  ];
+
+  it.each(BLANKED_CABANG_FIELDS)(
+    "refuses to publish when the first or the last cabang lacks %s",
+    async (field, blanking) => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        for (const position of [0, 2]) {
+          const categories = [completeCabang(), completeCabang(), completeCabang()];
+          categories[position] = completeCabang(blanking);
+          const competitionId = await createCompleteDraft(tx, { categories });
+
+          const refused = await publishRepost(competitionId);
+
+          expect(refused.status).toBe(400);
+          expect(refused.body.error.code).toBe("repost_publish_incomplete");
+          expect(refused.body.error.details.fields).toEqual([`categories.${position}.${field}`]);
+          expect((await rowOf(tx, competitionId)).status).toBe("draft");
+        }
+      });
+    },
+  );
+
+  it("refuses a sixth topic on save and keeps a draft with no topic", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const competitionId = (await postDraft({})).body.repost.id as string;
 
-      const grant = await requestPosterUrl(competitionId, {
-        mimeType: "image/webp",
-        sizeBytes: 3 * 1024 * 1024,
+      const six = await patchRepost(competitionId, {
+        categories: [
+          completeCabang({ topics: ["design", "digital_art", "film", "essay", "debate", "quiz"] }),
+        ],
       });
-      const wrongType = await requestPosterUrl(competitionId, {
-        mimeType: "application/pdf",
-        sizeBytes: 1000,
-      });
-      const tooBig = await requestPosterUrl(competitionId, {
-        mimeType: "image/png",
-        sizeBytes: 8 * 1024 * 1024 + 1,
+      const none = await patchRepost(competitionId, {
+        categories: [completeCabang({ topics: [] })],
       });
 
-      expect(grant.status).toBe(201);
-      expect(grant.body.fileKey.startsWith(`repost-posters/${competitionId}/`)).toBe(true);
-      expect(grant.body.uploadUrl).toContain(grant.body.fileKey);
-      expect(wrongType.status).toBe(400);
-      expect(tooBig.status).toBe(400);
+      expect(six.status).toBe(400);
+      expect(six.body.error.details.fields).toEqual(["categories.0.topics"]);
+      expect(none.status).toBe(200);
+    });
+  });
+
+  it("stores a date-only close as 23:59 WIB and a close with a time as that time", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+
+      await patchRepost(competitionId, {
+        categories: [completeCabang({ registrationEnd: { date: "2027-03-10", time: null } })],
+      });
+      const [dateOnly] = await categoryRowsOf(tx, competitionId);
+      await patchRepost(competitionId, {
+        categories: [completeCabang({ registrationEnd: { date: "2027-03-10", time: "09:30" } })],
+      });
+      const [withTime] = await categoryRowsOf(tx, competitionId);
+
+      expect(dateOnly?.registrationEndAt?.toISOString()).toBe("2027-03-10T16:59:00.000Z");
+      expect(dateOnly?.registrationEndHasTime).toBe(false);
+      expect(withTime?.registrationEndAt?.toISOString()).toBe("2027-03-10T02:30:00.000Z");
+      expect(withTime?.registrationEndHasTime).toBe(true);
+    });
+  });
+
+  it("stores a date-only submission deadline as 23:59 WIB", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+
+      await patchRepost(competitionId, {
+        categories: [
+          completeCabang({ submissionDeadline: { date: "2027-04-02", time: null } }),
+          completeCabang({ submissionDeadline: { date: "2027-04-02", time: "18:00" } }),
+        ],
+      });
+
+      const [dateOnly, withTime] = await categoryRowsOf(tx, competitionId);
+      expect(dateOnly?.submissionDeadlineAt?.toISOString()).toBe("2027-04-02T16:59:00.000Z");
+      expect(dateOnly?.submissionDeadlineHasTime).toBe(false);
+      expect(withTime?.submissionDeadlineAt?.toISOString()).toBe("2027-04-02T11:00:00.000Z");
+      expect(withTime?.submissionDeadlineHasTime).toBe(true);
+    });
+  });
+
+  it("keeps the Lomba close equal to the latest cabang close, date-only", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createCompleteDraft(tx, {
+        categories: [
+          completeCabang({ registrationEnd: { date: futureDate(20), time: null } }),
+          completeCabang({ registrationEnd: { date: futureDate(30), time: null } }),
+          completeCabang({ registrationEnd: { date: futureDate(10), time: null } }),
+        ],
+      });
+
+      const stored = await rowOf(tx, competitionId);
+      await publishRepost(competitionId);
+      const afterPublish = await rowOf(tx, competitionId);
+      await patchRepost(competitionId, {
+        categories: [completeCabang({ registrationEnd: { date: futureDate(12), time: null } })],
+      });
+      const afterEdit = await rowOf(tx, competitionId);
+
+      expect(stored.registrationEndAt?.toISOString()).toBe(`${futureDate(30)}T16:59:00.000Z`);
+      expect(stored.registrationEndHasTime).toBe(false);
+      expect(afterPublish.registrationEndAt?.toISOString()).toBe(
+        stored.registrationEndAt?.toISOString(),
+      );
+      expect(afterEdit.registrationEndAt?.toISOString()).toBe(`${futureDate(12)}T16:59:00.000Z`);
+    });
+  });
+
+  it("keeps the Lomba close equal to the latest cabang close, with a time", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createCompleteDraft(tx, {
+        categories: [
+          completeCabang({ registrationEnd: { date: futureDate(30), time: "14:00" } }),
+          completeCabang({ registrationEnd: { date: futureDate(20), time: null } }),
+        ],
+      });
+
+      const stored = await rowOf(tx, competitionId);
+
+      expect(stored.registrationEndAt?.toISOString()).toBe(`${futureDate(30)}T07:00:00.000Z`);
+      expect(stored.registrationEndHasTime).toBe(true);
+    });
+  });
+
+  it("clears the Lomba close when no cabang has one", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createCompleteDraft(tx);
+
+      await patchRepost(competitionId, { categories: [completeCabang({ registrationEnd: null })] });
+
+      const row = await rowOf(tx, competitionId);
+      expect(row.registrationEndAt).toBeNull();
+      expect(row.registrationEndHasTime).toBeNull();
+    });
+  });
+
+  it("keeps the first prize at or under the total and refuses a first prize above it", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+
+      const refused = await patchRepost(competitionId, {
+        categories: [completeCabang({ prizeTotalAmount: 5000000, prizeFirstAmount: 6000000 })],
+      });
+      const accepted = await patchRepost(competitionId, {
+        categories: [completeCabang({ prizeTotalAmount: 5000000, prizeFirstAmount: 2000000 })],
+      });
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.details.fields).toEqual(["categories.0.prizeFirstAmount"]);
+      expect(accepted.status).toBe(200);
+      const [stored] = await categoryRowsOf(tx, competitionId);
+      expect(stored?.prizeTotalAmount).toBe(5000000);
+      expect(stored?.prizeFirstAmount).toBe(2000000);
+    });
+  });
+
+  describe("fee waves", () => {
+    const stated = (waves: unknown, overrides: CabangBody = {}): CabangBody =>
+      completeCabang({ feeState: "stated", feeBasis: "per_person", feeWaves: waves, ...overrides });
+
+    it("stores a Berbayar cabang with two waves, the last until close, in order", async () => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const competitionId = (await postDraft({})).body.repost.id as string;
+
+        const saved = await patchRepost(competitionId, {
+          categories: [
+            stated([
+              { amount: 50000, endsOn: futureDate(10) },
+              { amount: 75000, endsOn: null },
+            ]),
+          ],
+        });
+
+        expect(saved.status).toBe(200);
+        const [stored] = await loadRepostCategories(tx, competitionId);
+        expect(stored?.feeWaves).toEqual([
+          { amount: 50000, endsOn: futureDate(10) },
+          { amount: 75000, endsOn: null },
+        ]);
+      });
+    });
+
+    it("refuses a Berbayar cabang with no wave", async () => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const competitionId = (await postDraft({})).body.repost.id as string;
+
+        const refused = await patchRepost(competitionId, { categories: [stated([])] });
+
+        expect(refused.status).toBe(400);
+        expect(refused.body.error.details.fields).toEqual(["categories.0.feeWaves"]);
+      });
+    });
+
+    it("refuses two open-ended waves, naming the first", async () => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const competitionId = (await postDraft({})).body.repost.id as string;
+
+        const refused = await patchRepost(competitionId, {
+          categories: [
+            stated([
+              { amount: 50000, endsOn: null },
+              { amount: 75000, endsOn: null },
+            ]),
+          ],
+        });
+
+        expect(refused.status).toBe(400);
+        expect(refused.body.error.details.fields).toEqual(["categories.0.feeWaves.0.endsOn"]);
+      });
+    });
+
+    it("refuses waves whose end dates do not rise", async () => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const competitionId = (await postDraft({})).body.repost.id as string;
+
+        const refused = await patchRepost(competitionId, {
+          categories: [
+            completeCabang(),
+            stated([
+              { amount: 50000, endsOn: futureDate(10) },
+              { amount: 75000, endsOn: futureDate(5) },
+            ]),
+          ],
+        });
+
+        expect(refused.status).toBe(400);
+        expect(refused.body.error.details.fields).toEqual(["categories.1.feeWaves.1.endsOn"]);
+      });
+    });
+
+    it("refuses a wave that ends after the close of its cabang", async () => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const competitionId = (await postDraft({})).body.repost.id as string;
+
+        const refused = await patchRepost(competitionId, {
+          categories: [stated([{ amount: 50000, endsOn: futureDate(25) }])],
+        });
+
+        expect(refused.status).toBe(400);
+        expect(refused.body.error.details.fields).toEqual(["categories.0.feeWaves.0.endsOn"]);
+      });
+    });
+  });
+
+  it("refuses an edit of a published repost that empties a required cabang field", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createCompleteDraft(tx);
+      await publishRepost(competitionId);
+      const before = await loadRepostCategories(tx, competitionId);
+
+      const refused = await patchRepost(competitionId, {
+        categories: [completeCabang({ audience: [] })],
+      });
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.code).toBe("repost_publish_incomplete");
+      expect(refused.body.error.details.fields).toEqual(["categories.0.audience"]);
+      expect(await loadRepostCategories(tx, competitionId)).toEqual(before);
+    });
+  });
+
+  it("lets a published repost change its cabang list and moves the Lomba close with it", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createCompleteDraft(tx);
+      await publishRepost(competitionId);
+
+      const saved = await patchRepost(competitionId, {
+        categories: [
+          completeCabang({
+            title: "Cabang A",
+            registrationEnd: { date: futureDate(15), time: null },
+          }),
+          completeCabang({
+            title: "Cabang B",
+            registrationEnd: { date: futureDate(40), time: null },
+          }),
+        ],
+      });
+
+      expect(saved.status).toBe(200);
+      const row = await rowOf(tx, competitionId);
+      expect(row.status).toBe("published");
+      expect(row.registrationEndAt?.toISOString()).toBe(`${futureDate(40)}T16:59:00.000Z`);
+      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+        competitionId,
+        action: "upsert",
+      });
     });
   });
 });
 
 // ── Publish ──────────────────────────────────────────────────────────────────────────────────
 
-const BLANKED_FIELDS: Array<[string, Record<string, unknown>]> = [
+const BLANKED_LOMBA_FIELDS: Array<[string, Record<string, unknown>]> = [
   ["title", { title: "" }],
-  ["organizerDisplayName", { organizerDisplayName: null }],
   ["sourcePlatform", { sourcePlatform: null }],
   ["originalPostUrl", { originalPostUrl: null }],
   ["sourceAccount", { sourceAccount: null }],
   ["sourceTakenOn", { sourceTakenOn: null }],
   ["registrationUrl", { registrationUrl: null }],
-  ["registrationEnd", { registrationEnd: null }],
-  ["topics", { topics: [] }],
-  ["audience", { audience: [] }],
-  ["mode", { mode: null }],
-  ["location", { location: null }],
-  ["locationCity", { location: "offline", locationCity: null }],
-  ["feeState", { feeState: null }],
-  ["posterR2Key", { posterR2Key: null }],
 ];
 
 describe.skipIf(skipWithoutDatabase)("publishing a staff repost (real database)", () => {
@@ -623,20 +1065,23 @@ describe.skipIf(skipWithoutDatabase)("publishing a staff repost (real database)"
     });
   });
 
-  it.each(BLANKED_FIELDS)("refuses to publish a draft that lacks %s", async (field, blanking) => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const competitionId = await createCompleteDraft(tx);
-      expect((await patchRepost(competitionId, blanking)).status).toBe(200);
+  it.each(BLANKED_LOMBA_FIELDS)(
+    "refuses to publish a draft that lacks %s",
+    async (field, blanking) => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const competitionId = await createCompleteDraft(tx);
+        expect((await patchRepost(competitionId, blanking)).status).toBe(200);
 
-      const refused = await publishRepost(competitionId);
+        const refused = await publishRepost(competitionId);
 
-      expect(refused.status).toBe(400);
-      expect(refused.body.error.code).toBe("repost_publish_incomplete");
-      expect(refused.body.error.details.fields).toContain(field);
-      expect((await rowOf(tx, competitionId)).status).toBe("draft");
-    });
-  });
+        expect(refused.status).toBe(400);
+        expect(refused.body.error.code).toBe("repost_publish_incomplete");
+        expect(refused.body.error.details.fields).toContain(field);
+        expect((await rowOf(tx, competitionId)).status).toBe("draft");
+      });
+    },
+  );
 
   it("lets a WhatsApp source publish without an original post link", async () => {
     await inRollback(async (tx) => {
@@ -656,7 +1101,7 @@ describe.skipIf(skipWithoutDatabase)("publishing a staff repost (real database)"
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const competitionId = await createCompleteDraft(tx, {
-        registrationEnd: { date: "2020-01-15", time: null },
+        categories: [completeCabang({ registrationEnd: { date: "2020-01-15", time: null } })],
       });
 
       const refused = await publishRepost(competitionId);
@@ -668,17 +1113,18 @@ describe.skipIf(skipWithoutDatabase)("publishing a staff repost (real database)"
     });
   });
 
-  it("refuses a published repost that would lose a required field", async () => {
+  it("refuses a published repost that would lose a required Lomba field", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const competitionId = await createCompleteDraft(tx);
       await publishRepost(competitionId);
 
-      const refused = await patchRepost(competitionId, { organizerDisplayName: null });
+      const refused = await patchRepost(competitionId, { sourceAccount: null });
 
       expect(refused.status).toBe(400);
       expect(refused.body.error.code).toBe("repost_publish_incomplete");
-      expect((await rowOf(tx, competitionId)).organizerDisplayName).toBe("Himpunan Contoh");
+      expect(refused.body.error.details.fields).toEqual(["sourceAccount"]);
+      expect((await rowOf(tx, competitionId)).sourceAccount).toBe("@himpunancontoh");
     });
   });
 
@@ -969,20 +1415,32 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("refuses an edit of a taken-down repost", async () => {
+    it("refuses an edit and every image change of a taken-down repost", async () => {
       await inRollback(async (tx) => {
         await stageStaff(tx);
         const competitionId = await createCompleteDraft(tx);
+        const imageId = await uploadAndAttachImage(competitionId);
         await publishRepost(competitionId);
         await takedownRepost(competitionId, { reason: "Diminta penyelenggara." });
+        const objectKey = storeImageObject(competitionId);
 
-        const refused = await patchRepost(competitionId, {
-          contacts: [{ name: "Sari", phone: null, roleLabel: null }],
-        });
+        const replies = [
+          await patchRepost(competitionId, {
+            contacts: [{ name: "Sari", phone: null, roleLabel: null }],
+          }),
+          await requestImageUrl(competitionId, { mimeType: "image/png", sizeBytes: 1000 }),
+          await attachImage(competitionId, objectKey),
+          await reorderImages(competitionId, [imageId]),
+          await removeImage(competitionId, imageId),
+        ];
 
-        expect(refused.status).toBe(409);
-        expect(refused.body.error.code).toBe("repost_already_taken_down");
+        for (const refused of replies) {
+          expect(refused.status).toBe(409);
+          expect(refused.body.error.code).toBe("repost_already_taken_down");
+        }
         expect(await contactCountOf(tx, competitionId)).toBe(0);
+        expect(await imageRowsOf(tx, competitionId)).toHaveLength(1);
+        expect(routeState.deletedKeys).toEqual([]);
       });
     });
 
@@ -1007,3 +1465,213 @@ describe.skipIf(skipWithoutDatabase)(
     });
   },
 );
+
+// ── Images ───────────────────────────────────────────────────────────────────────────────────
+
+describe.skipIf(skipWithoutDatabase)("the images of a repost (real database)", () => {
+  it("answers an upload request with an address under the repost prefix and writes no row", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+
+      const grant = await requestImageUrl(competitionId, {
+        mimeType: "image/webp",
+        sizeBytes: 3 * 1024 * 1024,
+      });
+      const wrongType = await requestImageUrl(competitionId, {
+        mimeType: "application/pdf",
+        sizeBytes: 1000,
+      });
+      const tooBig = await requestImageUrl(competitionId, {
+        mimeType: "image/png",
+        sizeBytes: 8 * 1024 * 1024 + 1,
+      });
+
+      expect(grant.status).toBe(201);
+      expect(grant.body.fileKey.startsWith(`repost-posters/${competitionId}/`)).toBe(true);
+      expect(grant.body.fileKey.endsWith(".webp")).toBe(true);
+      expect(grant.body.uploadUrl).toContain(grant.body.fileKey);
+      expect(wrongType.status).toBe(400);
+      expect(wrongType.body.error.details.fields).toEqual(["mimeType"]);
+      expect(tooBig.status).toBe(400);
+      expect(tooBig.body.error.details.fields).toEqual(["sizeBytes"]);
+      expect(await imageRowsOf(tx, competitionId)).toHaveLength(0);
+    });
+  });
+
+  it("attaches ten images in order, shows each a preview and refuses an eleventh grant and attach", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+
+      const ids: string[] = [];
+      for (let index = 0; index < 10; index += 1) {
+        ids.push(await uploadAndAttachImage(competitionId));
+      }
+      const eleventhGrant = await requestImageUrl(competitionId, {
+        mimeType: "image/png",
+        sizeBytes: 1000,
+      });
+      const eleventhAttach = await attachImage(competitionId, storeImageObject(competitionId));
+
+      const rows = await imageRowsOf(tx, competitionId);
+      expect(rows.map((row) => row.id)).toEqual(ids);
+      expect(rows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(eleventhGrant.status).toBe(409);
+      expect(eleventhGrant.body.error.code).toBe("repost_image_limit");
+      expect(eleventhAttach.status).toBe(409);
+      expect(eleventhAttach.body.error.code).toBe("repost_image_limit");
+      expect(rows).toHaveLength(10);
+    });
+  });
+
+  it("returns a preview address with the attached image", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+      const fileKey = storeImageObject(competitionId);
+
+      const attached = await attachImage(competitionId, fileKey);
+
+      expect(attached.status).toBe(201);
+      expect(attached.body.image.position).toBe(0);
+      expect(attached.body.image.previewUrl).toContain(fileKey);
+    });
+  });
+
+  it("refuses a key under another repost's prefix, a key with no object and an object that is not an image", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+      const otherId = randomUUID();
+      const foreignKey = storeImageObject(otherId);
+      const traversal = `repost-posters/${competitionId}/../${otherId}/x.png`;
+      routeState.storedObjects.set(traversal, { sizeBytes: 10, contentType: "image/png" });
+      const missingKey = `repost-posters/${competitionId}/${randomUUID()}.png`;
+      const pdfKey = storeImageObject(competitionId, { contentType: "application/pdf" });
+      const hugeKey = storeImageObject(competitionId, { sizeBytes: 8 * 1024 * 1024 + 1 });
+
+      const replies = [
+        await attachImage(competitionId, foreignKey),
+        await attachImage(competitionId, traversal),
+        await attachImage(competitionId, missingKey),
+        await attachImage(competitionId, pdfKey),
+        await attachImage(competitionId, hugeKey),
+        await attachImage(competitionId, 42),
+      ];
+
+      for (const refused of replies) {
+        expect(refused.status).toBe(400);
+        expect(refused.body.error.code).toBe("repost_invalid_value");
+        expect(refused.body.error.details.fields).toEqual(["fileKey"]);
+      }
+      expect(await imageRowsOf(tx, competitionId)).toHaveLength(0);
+    });
+  });
+
+  it("refuses to attach the same object twice", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+      const fileKey = storeImageObject(competitionId);
+
+      const first = await attachImage(competitionId, fileKey);
+      const second = await attachImage(competitionId, fileKey);
+
+      expect(first.status).toBe(201);
+      expect(second.status).toBe(400);
+      expect(second.body.error.details.fields).toEqual(["fileKey"]);
+      expect(await imageRowsOf(tx, competitionId)).toHaveLength(1);
+    });
+  });
+
+  it("reorders the images under the same ids and refuses a list that does not name each once", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+      const first = await uploadAndAttachImage(competitionId);
+      const second = await uploadAndAttachImage(competitionId);
+      const third = await uploadAndAttachImage(competitionId);
+
+      const reordered = await reorderImages(competitionId, [third, first, second]);
+      const missing = await reorderImages(competitionId, [first, second]);
+      const duplicated = await reorderImages(competitionId, [first, first, second]);
+      const unknown = await reorderImages(competitionId, [first, second, randomUUID()]);
+
+      expect(reordered.status).toBe(200);
+      expect(reordered.body.images.map((image) => image.id)).toEqual([third, first, second]);
+      expect((await imageRowsOf(tx, competitionId)).map((row) => row.id)).toEqual([
+        third,
+        first,
+        second,
+      ]);
+      for (const refused of [missing, duplicated, unknown]) {
+        expect(refused.status).toBe(400);
+        expect(refused.body.error.details.fields).toEqual(["imageIds"]);
+      }
+      expect((await imageRowsOf(tx, competitionId)).map((row) => row.id)).toEqual([
+        third,
+        first,
+        second,
+      ]);
+    });
+  });
+
+  it("removes an image, closes the gap, deletes the stored object and refuses an unknown image", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+      const first = await uploadAndAttachImage(competitionId);
+      const second = await uploadAndAttachImage(competitionId);
+      const third = await uploadAndAttachImage(competitionId);
+      const [firstRow] = await imageRowsOf(tx, competitionId);
+
+      const removed = await removeImage(competitionId, first);
+      const unknown = await removeImage(competitionId, randomUUID());
+
+      expect(removed.status).toBe(200);
+      const rows = await imageRowsOf(tx, competitionId);
+      expect(rows.map((row) => row.id)).toEqual([second, third]);
+      expect(rows.map((row) => row.position)).toEqual([0, 1]);
+      expect(routeState.deletedKeys).toEqual([firstRow?.r2Key]);
+      expect(unknown.status).toBe(404);
+      expect(unknown.body.error.code).toBe("repost_image_not_found");
+    });
+  });
+
+  it("writes one audit row for each attach, reorder and remove", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await stageStaff(tx);
+      const competitionId = (await postDraft({})).body.repost.id as string;
+      const first = await uploadAndAttachImage(competitionId);
+      const second = await uploadAndAttachImage(competitionId);
+      await reorderImages(competitionId, [second, first]);
+      await removeImage(competitionId, first);
+
+      const attached = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.imageAttached);
+      const reordered = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.imagesReordered);
+      const removed = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.imageRemoved);
+
+      expect(attached).toHaveLength(2);
+      expect(reordered).toHaveLength(1);
+      expect(removed).toHaveLength(1);
+      for (const audit of [...attached, ...reordered, ...removed]) {
+        expect(audit.actorUserId).toBe(staffId);
+      }
+    });
+  });
+
+  it("lets a published repost keep and change its images", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createCompleteDraft(tx);
+      await publishRepost(competitionId);
+
+      const imageId = await uploadAndAttachImage(competitionId);
+      const removed = await removeImage(competitionId, imageId);
+
+      expect(removed.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).status).toBe("published");
+    });
+  });
+});

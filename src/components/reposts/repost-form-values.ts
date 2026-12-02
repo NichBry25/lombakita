@@ -1,7 +1,35 @@
 // What the repost form holds while it is edited, and how it becomes a request body. Every input is a
 // string, as the browser gives it; an empty string means the field is empty.
 
+import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
+
 export type RepostContactValues = { name: string; phone: string; roleLabel: string };
+
+// The last price of a cabang holds until its registration closes. Only the last row may say so.
+export type RepostFeeWaveValues = { amount: string; endsOn: string; untilClose: boolean };
+
+export type RepostCategoryValues = {
+  // Names the card for React while cards are added, removed and moved. Never sent.
+  key: string;
+  title: string;
+  // False while the title is still the one copied from the Lomba title.
+  titleEdited: boolean;
+  registrationEndDate: string;
+  registrationEndTime: string;
+  submissionDate: string;
+  submissionTime: string;
+  audience: string[];
+  mode: string;
+  minTeamSize: string;
+  maxTeamSize: string;
+  feeState: string;
+  feeBasis: string;
+  feeWaves: RepostFeeWaveValues[];
+  prizeTotalAmount: string;
+  prizeFirstAmount: string;
+  topics: string[];
+  description: string;
+};
 
 export type RepostFormValues = {
   title: string;
@@ -15,27 +43,49 @@ export type RepostFormValues = {
   registrationUrl: string;
   guidebookUrl: string;
   registrationStartDate: string;
-  registrationEndDate: string;
-  registrationEndTime: string;
   eventStartDate: string;
   eventEndDate: string;
   resultAnnouncementDate: string;
-  topics: string[];
-  audience: string[];
-  mode: string;
-  minTeamSize: string;
-  maxTeamSize: string;
   location: string;
   locationCity: string;
-  feeState: string;
-  feeAmount: string;
-  feeBasis: string;
-  prizeTotalAmount: string;
-  firstPlaceAmount: string;
-  posterR2Key: string;
   description: string;
   contacts: RepostContactValues[];
+  categories: RepostCategoryValues[];
 };
+
+let nextCategoryKey = 0;
+
+export const newCategoryKey = (): string => {
+  nextCategoryKey += 1;
+  return `cabang-${nextCategoryKey}`;
+};
+
+export const emptyFeeWave = (): RepostFeeWaveValues => ({
+  amount: "",
+  endsOn: "",
+  untilClose: false,
+});
+
+export const emptyCategory = (title = ""): RepostCategoryValues => ({
+  key: newCategoryKey(),
+  title,
+  titleEdited: false,
+  registrationEndDate: "",
+  registrationEndTime: "",
+  submissionDate: "",
+  submissionTime: "",
+  audience: [],
+  mode: "",
+  minTeamSize: "",
+  maxTeamSize: "",
+  feeState: "",
+  feeBasis: "",
+  feeWaves: [],
+  prizeTotalAmount: "",
+  prizeFirstAmount: "",
+  topics: [],
+  description: "",
+});
 
 export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
   title: "",
@@ -49,27 +99,18 @@ export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
   registrationUrl: "",
   guidebookUrl: "",
   registrationStartDate: "",
-  registrationEndDate: "",
-  registrationEndTime: "",
   eventStartDate: "",
   eventEndDate: "",
   resultAnnouncementDate: "",
-  topics: [],
-  audience: [],
-  mode: "",
-  minTeamSize: "",
-  maxTeamSize: "",
   location: "",
   locationCity: "",
-  feeState: "",
-  feeAmount: "",
-  feeBasis: "",
-  prizeTotalAmount: "",
-  firstPlaceAmount: "",
-  posterR2Key: "",
   description: "",
   contacts: [],
+  categories: [],
 };
+
+export const canAddCategory = (values: RepostFormValues): boolean =>
+  values.categories.length < MAX_REPOST_CATEGORIES;
 
 const textOrNull = (value: string): string | null => {
   const trimmed = value.trim();
@@ -82,14 +123,41 @@ const amountOrNull = (value: string): number | null => {
   return Number(digits);
 };
 
-const registrationEndOf = (values: RepostFormValues) => {
-  if (values.registrationEndDate === "") return null;
-  return { date: values.registrationEndDate, time: textOrNull(values.registrationEndTime) };
+const dateAndTimeOrNull = (date: string, time: string) => {
+  if (date === "") return null;
+  return { date, time: textOrNull(time) };
 };
 
 // The original post link of a WhatsApp source, a broadcast, may be absent.
 export const originalPostLinkIsOptional = (sourcePlatform: string): boolean =>
   sourcePlatform === "whatsapp";
+
+export const modeHasTeamSize = (mode: string): boolean => mode === "team" || mode === "both";
+
+const feeWavesOf = (category: RepostCategoryValues) => {
+  if (category.feeState !== "stated") return [];
+  return category.feeWaves.map((wave) => ({
+    amount: amountOrNull(wave.amount),
+    endsOn: wave.untilClose ? null : textOrNull(wave.endsOn),
+  }));
+};
+
+const toCategoryRequest = (category: RepostCategoryValues) => ({
+  title: category.title,
+  registrationEnd: dateAndTimeOrNull(category.registrationEndDate, category.registrationEndTime),
+  submissionDeadline: dateAndTimeOrNull(category.submissionDate, category.submissionTime),
+  audience: category.audience,
+  mode: textOrNull(category.mode),
+  minTeamSize: modeHasTeamSize(category.mode) ? amountOrNull(category.minTeamSize) : null,
+  maxTeamSize: modeHasTeamSize(category.mode) ? amountOrNull(category.maxTeamSize) : null,
+  feeState: textOrNull(category.feeState),
+  feeBasis: category.feeState === "stated" ? textOrNull(category.feeBasis) : null,
+  feeWaves: feeWavesOf(category),
+  prizeTotalAmount: amountOrNull(category.prizeTotalAmount),
+  prizeFirstAmount: amountOrNull(category.prizeFirstAmount),
+  topics: category.topics,
+  description: textOrNull(category.description),
+});
 
 /** The request body of a save: every field, so the saved repost mirrors the form. */
 export const toRepostRequestBody = (values: RepostFormValues) => ({
@@ -104,27 +172,16 @@ export const toRepostRequestBody = (values: RepostFormValues) => ({
   registrationUrl: textOrNull(values.registrationUrl),
   guidebookUrl: textOrNull(values.guidebookUrl),
   registrationStartDate: textOrNull(values.registrationStartDate),
-  registrationEnd: registrationEndOf(values),
   eventStartDate: textOrNull(values.eventStartDate),
   eventEndDate: textOrNull(values.eventEndDate),
   resultAnnouncementDate: textOrNull(values.resultAnnouncementDate),
-  topics: values.topics,
-  audience: values.audience,
-  mode: textOrNull(values.mode),
-  minTeamSize: amountOrNull(values.minTeamSize),
-  maxTeamSize: amountOrNull(values.maxTeamSize),
   location: textOrNull(values.location),
   locationCity: values.location === "online" ? null : textOrNull(values.locationCity),
-  feeState: textOrNull(values.feeState),
-  feeAmount: values.feeState === "stated" ? amountOrNull(values.feeAmount) : null,
-  feeBasis: values.feeState === "stated" ? textOrNull(values.feeBasis) : null,
-  prizeTotalAmount: amountOrNull(values.prizeTotalAmount),
-  firstPlaceAmount: amountOrNull(values.firstPlaceAmount),
-  posterR2Key: textOrNull(values.posterR2Key),
   description: values.description,
   contacts: values.contacts.map((contact) => ({
     name: contact.name,
     phone: textOrNull(contact.phone),
     roleLabel: textOrNull(contact.roleLabel),
   })),
+  categories: values.categories.map(toCategoryRequest),
 });

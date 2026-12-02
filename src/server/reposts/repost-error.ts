@@ -12,7 +12,10 @@ export type RepostErrorCode =
   | "repost_not_draft"
   | "repost_not_published"
   | "repost_already_taken_down"
-  | "repost_storage_unavailable";
+  | "repost_storage_unavailable"
+  | "repost_image_limit"
+  | "repost_image_not_found"
+  | "repost_incomplete";
 
 export type RepostErrorDetails = {
   fields?: string[];

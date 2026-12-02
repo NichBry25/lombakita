@@ -19,7 +19,3 @@ export const repostListStatusOf = (repost: RepostStatusFacts, now: Date): Repost
   if (hasClosed) return { label: "Ditutup", tone: "closed" };
   return { label: "Tayang", tone: "open" };
 };
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export const isRepostIdShaped = (value: string): boolean => UUID_PATTERN.test(value);

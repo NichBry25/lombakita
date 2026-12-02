@@ -162,6 +162,7 @@ const plantCompleteDraft = async (
   keys: PlantedDraft,
 ): Promise<string> => {
   const id = randomUUID().slice(0, 8);
+  const closeAt = new Date(Date.now() + 14 * DAY_MS);
   const [row] = await control.db
     .insert(schema.competitions)
     .values({
@@ -171,9 +172,7 @@ const plantCompleteDraft = async (
       status: "draft",
       slug: `${MARKER}-${id}`,
       title: `Lomba Balapan ${id}`,
-      mode: "individual",
       location: "online",
-      audience: ["umum"],
       organizerDisplayName: "Penyelenggara Balapan",
       sourcePlatform: "instagram",
       sourceAccount: "@balapan",
@@ -182,15 +181,26 @@ const plantCompleteDraft = async (
       originalPostUrlKey: keys.originalKey,
       registrationUrl: `https://${keys.registrationKey}`,
       registrationUrlKey: keys.registrationKey,
-      registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
+      registrationEndAt: closeAt,
       registrationEndHasTime: true,
-      posterR2Key: `repost-posters/${id}/poster`,
-      repostFeeState: "free",
     })
     .returning({ id: schema.competitions.id });
+  const [category] = await control.db
+    .insert(schema.competitionCategories)
+    .values({
+      competitionId: row!.id,
+      position: 0,
+      title: "Cabang utama",
+      mode: "individual",
+      registrationEndAt: closeAt,
+      registrationEndHasTime: true,
+      audience: ["umum"],
+      feeState: "free",
+    })
+    .returning({ id: schema.competitionCategories.id });
   await control.db
-    .insert(schema.competitionTopics)
-    .values({ competitionId: row!.id, topic: "design", position: 0 });
+    .insert(schema.competitionCategoryTopics)
+    .values({ categoryId: category!.id, topic: "design", position: 0 });
   return row!.id;
 };
 

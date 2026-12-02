@@ -7,8 +7,8 @@ import {
   getStaffRepostDetail,
   type StaffRepostDetail,
 } from "@/server/reposts/repost-staff-service";
+import { isRepostIdShaped } from "@/lib/reposts/repost-id";
 import { toRepostFormValues } from "../repost-form-initial-values";
-import { isRepostIdShaped } from "../repost-list-status";
 
 const REPOST_API_PATH = "/api/platform-ops/reposts";
 const LIST_HREF = "/admin/reposts";
@@ -63,6 +63,7 @@ export default async function EditRepostPage({
           competitionId={repost.id}
           status={repost.status === "draft" ? "draft" : "published"}
           initialValues={toRepostFormValues(detail)}
+          initialImages={detail.images}
           apiBasePath={REPOST_API_PATH}
           listHref={LIST_HREF}
           editHrefFor={(id) => `/admin/reposts/${id}`}

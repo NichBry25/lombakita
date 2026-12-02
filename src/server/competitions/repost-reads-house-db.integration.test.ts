@@ -287,16 +287,15 @@ const plantRepost = async (tx: Database, plant: RepostPlant): Promise<string> =>
     title: `Repost ${suffix}`,
     description: "Deskripsi repost.",
     channel: "staff_repost" as const,
-    mode: "individual" as const,
     ...(plant.createdAt ? { createdAt: plant.createdAt } : {}),
   };
+  const closeAt = new Date(Date.now() + 14 * DAY_MS);
   const publishedFields =
     plant.status === "published"
       ? {
           status: "published" as const,
           publishedAt: new Date(),
           location: "online" as const,
-          audience: ["umum" as const],
           organizerDisplayName: "Penyelenggara Contoh",
           sourcePlatform: "instagram" as const,
           sourceAccount: "@penyelenggara",
@@ -305,10 +304,8 @@ const plantRepost = async (tx: Database, plant: RepostPlant): Promise<string> =>
           originalPostUrlKey: `example.test/post/${suffix}`,
           registrationUrl: `https://example.test/daftar/${suffix}`,
           registrationUrlKey: `example.test/daftar/${suffix}`,
-          registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
+          registrationEndAt: closeAt,
           registrationEndHasTime: true,
-          posterR2Key: `repost-posters/${suffix}.jpg`,
-          repostFeeState: "free" as const,
         }
       : { status: "draft" as const };
   const [row] = await tx
@@ -316,7 +313,33 @@ const plantRepost = async (tx: Database, plant: RepostPlant): Promise<string> =>
     .values({ ...draftFields, ...publishedFields })
     .returning({ id: schema.competitions.id });
   if (!row) throw new Error("No repost row");
+  if (plant.status === "published") await plantCompleteCategory(tx, row.id, closeAt);
   return row.id;
+};
+
+// Planted directly: the cabang a published repost carries, one complete cabang that closes with it.
+const plantCompleteCategory = async (
+  tx: Database,
+  competitionId: string,
+  closeAt: Date,
+): Promise<void> => {
+  const [category] = await tx
+    .insert(schema.competitionCategories)
+    .values({
+      competitionId,
+      position: 0,
+      title: "Cabang utama",
+      mode: "individual",
+      registrationEndAt: closeAt,
+      registrationEndHasTime: true,
+      audience: ["umum"],
+      feeState: "free",
+    })
+    .returning({ id: schema.competitionCategories.id });
+  if (!category) throw new Error("No cabang row");
+  await tx
+    .insert(schema.competitionCategoryTopics)
+    .values({ categoryId: category.id, topic: "design", position: 0 });
 };
 
 const validTimeline = () => {

@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-staff-service");
 
-import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { logger } from "@/lib/logger";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
@@ -12,57 +12,43 @@ import {
   isCompetitionSlugUniqueViolation,
   MAX_SLUG_ATTEMPTS,
 } from "@/server/competitions/competition-service";
-import {
-  insertCompetitionTopics,
-  selectTopicsByCompetition,
-} from "@/server/competitions/competition-topics-service";
 import { getDb, type Database } from "@/server/db/client";
+import { competitions, repostContacts } from "@/server/db/schema";
+import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import {
-  competitionPrizes,
-  competitionTopics,
-  competitions,
-  repostContacts,
-  type CompetitionTopic,
-} from "@/server/db/schema";
+  findMissingCategoryFields,
+  latestCategoryClose,
+  type RepostCategoryInput,
+} from "@/server/reposts/repost-category-fields";
 import {
-  recordOperatorAuditEntry,
-  resolvePlatformOpsActor,
-  type ResolvedPlatformOpsActor,
-} from "@/server/platform-ops/operator-actor";
+  loadRepostCategories,
+  replaceRepostCategories,
+} from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import {
   buildRepostPatch,
+  findMissingLombaFields,
   findMissingPublishFields,
+  type RepostContactInput,
   type RepostInput,
   type RepostPatch,
   type RepostRow,
 } from "@/server/reposts/repost-fields";
+import { listRepostImages, type RepostImageView } from "@/server/reposts/repost-image-service";
+import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
 import {
-  assertRepostLinksFree,
-  isRepostLinkUniqueViolation,
-  repostLinkExistsError,
-} from "@/server/reposts/repost-link-guard";
-import { repostPosterKeyPrefix } from "@/server/reposts/repost-poster-service";
-import {
-  assertEditorMayEditRepost,
-  loadHouseWorkspaceId,
-  loadRepost,
-  loadRepostForUpdate,
-} from "@/server/reposts/repost-store";
+  assertRepostNotTakenDown,
+  REPOST_AUDIT_EVENTS,
+  runStaffRepostMutation,
+  withDatabaseRefusalsMapped,
+  writeAuditRow,
+  type TransactionClient,
+} from "@/server/reposts/repost-staff-mutation";
+import { loadHouseWorkspaceId, loadRepost } from "@/server/reposts/repost-store";
 
-type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
+export { REPOST_AUDIT_EVENTS };
 
-export const REPOST_AUDIT_EVENTS = {
-  created: "platform_ops_repost_created",
-  updated: "platform_ops_repost_updated",
-  published: "platform_ops_repost_published",
-  takenDown: "platform_ops_repost_taken_down",
-  draftDeleted: "platform_ops_repost_draft_deleted",
-} as const;
-
-const FIRST_PLACE_LABEL = "Juara 1";
 const MAX_TAKEDOWN_REASON_LENGTH = 1000;
-const STAFF_EDITOR_ROLE = "platform_ops";
 
 const errorMessageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -84,57 +70,6 @@ const isSlugCollision = (error: unknown): boolean =>
   isCompetitionSlugUniqueViolation(error) ||
   (error instanceof Error && isCompetitionSlugUniqueViolation(error.cause));
 
-const withLinkViolationAsRefusal = async <T>(work: () => Promise<T>): Promise<T> => {
-  try {
-    return await work();
-  } catch (error) {
-    if (isRepostLinkUniqueViolation(error)) throw repostLinkExistsError();
-    throw error;
-  }
-};
-
-type StaffMutation = {
-  tx: TransactionClient;
-  actor: ResolvedPlatformOpsActor;
-  repost: RepostRow;
-};
-
-// Every staff write runs here: the actor is confirmed as platform_ops in the transaction, the row is
-// locked, and canEditRepost has the last word before the change.
-const runStaffRepostMutation = <T>(
-  actorUserId: string,
-  competitionId: string,
-  db: Database,
-  mutate: (context: StaffMutation) => Promise<T>,
-): Promise<T> =>
-  withLinkViolationAsRefusal(() =>
-    db.transaction(async (tx) => {
-      const actor = await resolvePlatformOpsActor(tx, actorUserId);
-      const repost = await loadRepostForUpdate(tx, competitionId);
-      await assertEditorMayEditRepost(tx, { userId: actorUserId, role: STAFF_EDITOR_ROLE }, repost);
-      return mutate({ tx, actor, repost });
-    }),
-  );
-
-const writeAuditRow = (
-  { tx, actor, repost }: StaffMutation,
-  eventType: string,
-  detail: { reason?: string; metadata?: Record<string, unknown> } = {},
-): Promise<void> =>
-  recordOperatorAuditEntry(tx, actor, {
-    targetInstitutionId: repost.institutionId,
-    eventType,
-    reason: detail.reason ?? null,
-    metadata: { competitionId: repost.id, ...detail.metadata },
-  });
-
-const assertPosterKeyBelongsToRepost = (competitionId: string, posterKey: string | null): void => {
-  if (posterKey === null) return;
-  if (!posterKey.startsWith(repostPosterKeyPrefix(competitionId))) {
-    throw invalidRepostValue("posterR2Key", "Poster tidak cocok dengan repost ini.");
-  }
-};
-
 // Only the keys this save writes are checked: an untouched link was checked when it was saved.
 const assertWrittenLinksFree = async (
   tx: TransactionClient,
@@ -147,19 +82,24 @@ const assertWrittenLinksFree = async (
   await assertRepostLinksFree(tx, competitionId, writtenKeys, "drafts_and_listings");
 };
 
-const replaceTopics = async (
-  tx: TransactionClient,
+const loadRepostContacts = async (
+  db: Pick<Database, "select">,
   competitionId: string,
-  topics: readonly CompetitionTopic[],
-): Promise<void> => {
-  await tx.delete(competitionTopics).where(eq(competitionTopics.competitionId, competitionId));
-  await insertCompetitionTopics(tx, competitionId, topics);
-};
+): Promise<RepostContactInput[]> =>
+  db
+    .select({
+      name: repostContacts.name,
+      phone: repostContacts.phone,
+      roleLabel: repostContacts.roleLabel,
+    })
+    .from(repostContacts)
+    .where(eq(repostContacts.competitionId, competitionId))
+    .orderBy(asc(repostContacts.sortOrder));
 
 const replaceContacts = async (
   tx: TransactionClient,
   competitionId: string,
-  contacts: NonNullable<RepostInput["contacts"]>,
+  contacts: readonly RepostContactInput[],
 ): Promise<void> => {
   await tx.delete(repostContacts).where(eq(repostContacts.competitionId, competitionId));
   if (contacts.length === 0) return;
@@ -174,74 +114,95 @@ const replaceContacts = async (
   );
 };
 
-// First place is the one prize a repost carries, so a save replaces the whole list.
-const replaceFirstPlacePrize = async (
-  tx: TransactionClient,
-  competitionId: string,
-  amount: number | null,
-): Promise<void> => {
-  await tx.delete(competitionPrizes).where(eq(competitionPrizes.competitionId, competitionId));
-  if (amount === null) return;
-  await tx.insert(competitionPrizes).values({
-    competitionId,
-    sortOrder: 0,
-    rankLabel: FIRST_PLACE_LABEL,
-    title: FIRST_PLACE_LABEL,
-    cashAmount: String(amount),
+const publishedIncompleteError = (fields: string[]): RepostError =>
+  new RepostError("repost_publish_incomplete", 400, "Repost yang tayang harus tetap lengkap.", {
+    fields,
   });
-};
-
-const countTopics = async (tx: TransactionClient, competitionId: string): Promise<number> => {
-  const [row] = await tx
-    .select({ total: count() })
-    .from(competitionTopics)
-    .where(eq(competitionTopics.competitionId, competitionId));
-  return row?.total ?? 0;
-};
 
 // Read before the write, because the table's own check would answer a half-empty published row with
-// a raw constraint error.
-const assertPublishedRepostStaysComplete = async (
-  tx: TransactionClient,
+// a raw constraint error. The stored cabang are complete already, so they are read again only when
+// the save carries a new list.
+const assertPublishedRepostStaysComplete = (
   repost: RepostRow,
   patch: RepostPatch,
   input: RepostInput,
-): Promise<void> => {
+): void => {
   if (repost.status !== "published") return;
-  const topicCount = input.topics?.length ?? (await countTopics(tx, repost.id));
-  const missing = findMissingPublishFields({ ...repost, ...patch } as RepostRow, topicCount);
-  if (missing.length === 0) return;
-  throw new RepostError(
-    "repost_publish_incomplete",
-    400,
-    "Repost yang tayang harus tetap lengkap.",
-    { fields: missing },
-  );
+  const missing = findMissingLombaFields({ ...repost, ...patch } as RepostRow);
+  if (input.categories !== undefined) missing.push(...findMissingCategoryFields(input.categories));
+  if (missing.length > 0) throw publishedIncompleteError(missing);
 };
+
+// The Lomba close is the latest cabang close and is written in the same transaction as the cabang,
+// so no committed state holds a close that differs from it.
+const writeLombaCloseFrom = async (
+  tx: TransactionClient,
+  competitionId: string,
+  categories: readonly RepostCategoryInput[],
+): Promise<RepostRow> => {
+  const close = latestCategoryClose(categories);
+  const [saved] = await tx
+    .update(competitions)
+    .set({
+      registrationEndAt: close?.at ?? null,
+      registrationEndHasTime: close?.hasTime ?? null,
+    })
+    .where(eq(competitions.id, competitionId))
+    .returning();
+  if (!saved) throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
+  return saved;
+};
+
+const isSameValue = (before: unknown, after: unknown): boolean => {
+  if (before instanceof Date && after instanceof Date) return before.getTime() === after.getTime();
+  return before === after;
+};
+
+const changedLombaFields = (repost: RepostRow, patch: RepostPatch): string[] =>
+  Object.entries(patch)
+    .filter(([field]) => field !== "updatedAt")
+    .filter(([field, value]) => !isSameValue(repost[field as keyof RepostRow], value))
+    .map(([field]) => field);
+
+type SaveResult = { saved: RepostRow; auditMetadata: Record<string, unknown> };
 
 const writeRepostInput = async (
   tx: TransactionClient,
   repost: RepostRow,
   input: RepostInput,
-): Promise<RepostRow> => {
-  if (input.posterR2Key !== undefined) assertPosterKeyBelongsToRepost(repost.id, input.posterR2Key);
+): Promise<SaveResult> => {
   const patch = buildRepostPatch(repost, input);
-  await assertPublishedRepostStaysComplete(tx, repost, patch, input);
+  assertPublishedRepostStaysComplete(repost, patch, input);
   await assertWrittenLinksFree(tx, repost.id, patch);
 
-  const [saved] = await tx
+  const changedFields = changedLombaFields(repost, patch);
+  const [updated] = await tx
     .update(competitions)
     .set(patch)
     .where(eq(competitions.id, repost.id))
     .returning();
-  if (!saved) throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
+  if (!updated) throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
+  let saved = updated;
+  const auditMetadata: Record<string, unknown> = {};
 
-  if (input.topics !== undefined) await replaceTopics(tx, repost.id, input.topics);
-  if (input.contacts !== undefined) await replaceContacts(tx, repost.id, input.contacts);
-  if (input.firstPlaceAmount !== undefined) {
-    await replaceFirstPlacePrize(tx, repost.id, input.firstPlaceAmount);
+  if (input.contacts !== undefined) {
+    const storedContacts = await loadRepostContacts(tx, repost.id);
+    if (JSON.stringify(storedContacts) !== JSON.stringify(input.contacts)) {
+      changedFields.push("contacts");
+    }
+    await replaceContacts(tx, repost.id, input.contacts);
   }
-  return saved;
+  if (input.categories !== undefined) {
+    const stored = await loadRepostCategories(tx, repost.id);
+    await replaceRepostCategories(tx, repost.id, input.categories);
+    saved = await writeLombaCloseFrom(tx, repost.id, input.categories);
+    if (JSON.stringify(stored) !== JSON.stringify(input.categories)) {
+      auditMetadata.cabang = { before: stored.length, after: input.categories.length };
+    }
+  }
+
+  auditMetadata.fields = changedFields;
+  return { saved, auditMetadata };
 };
 
 const insertEmptyStaffDraft = async (
@@ -279,11 +240,11 @@ export const createStaffRepostDraft = async (
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
     const slug = buildSlugCandidate(baseSlug, attempt);
     try {
-      return await withLinkViolationAsRefusal(() =>
+      return await withDatabaseRefusalsMapped(() =>
         db.transaction(async (tx) => {
           const actor = await resolvePlatformOpsActor(tx, actorUserId);
           const empty = await insertEmptyStaffDraft(tx, actorUserId, slug, input.title ?? "", now);
-          const saved = await writeRepostInput(tx, empty, input);
+          const { saved } = await writeRepostInput(tx, empty, input);
           await writeAuditRow({ tx, actor, repost: saved }, REPOST_AUDIT_EVENTS.created, {
             metadata: { fields: Object.keys(input) },
           });
@@ -299,7 +260,7 @@ export const createStaffRepostDraft = async (
   throw invalidRepostValue("title", "Judul ini sudah dipakai. Ubah judul lalu coba lagi.");
 };
 
-/** Saves fields of a draft or a published repost. A published one must stay complete. */
+/** Saves fields of a draft or a published repost, and the whole cabang list when the request has one. */
 export const updateRepost = (
   actorUserId: string,
   competitionId: string,
@@ -307,13 +268,9 @@ export const updateRepost = (
   db: Database = getDb(),
 ): Promise<RepostRow> =>
   runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
-    if (context.repost.takenDownAt !== null) {
-      throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
-    }
-    const saved = await writeRepostInput(context.tx, context.repost, input);
-    await writeAuditRow(context, REPOST_AUDIT_EVENTS.updated, {
-      metadata: { fields: Object.keys(input) },
-    });
+    assertRepostNotTakenDown(context.repost);
+    const { saved, auditMetadata } = await writeRepostInput(context.tx, context.repost, input);
+    await writeAuditRow(context, REPOST_AUDIT_EVENTS.updated, { metadata: auditMetadata });
     if (saved.status === "published") requestSearchSync(saved.id, "upsert");
     return saved;
   });
@@ -325,7 +282,7 @@ const assertRegistrationStillOpen = (repost: RepostRow, now: Date): void => {
       400,
       "Pendaftaran lomba ini sudah ditutup.",
       {
-        fields: ["registrationEnd"],
+        fields: ["categories"],
       },
     );
   }
@@ -339,7 +296,8 @@ const assertPublishable = async (
   if (repost.status !== "draft") {
     throw new RepostError("repost_not_draft", 409, "Hanya draf yang bisa ditayangkan.");
   }
-  const missing = findMissingPublishFields(repost, await countTopics(tx, repost.id));
+  const categories = await loadRepostCategories(tx, repost.id);
+  const missing = findMissingPublishFields(repost, categories);
   if (missing.length > 0) {
     throw new RepostError("repost_publish_incomplete", 400, "Lengkapi isian yang wajib diisi.", {
       fields: missing,
@@ -408,9 +366,7 @@ export const takedownRepostAsStaff = (
         "Hanya repost yang tayang bisa diturunkan.",
       );
     }
-    if (repost.takenDownAt !== null) {
-      throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
-    }
+    assertRepostNotTakenDown(repost);
 
     const [taken] = await tx
       .update(competitions)
@@ -482,22 +438,9 @@ export const listStaffReposts = (db: Database = getDb()): Promise<StaffRepostLis
 
 export type StaffRepostDetail = {
   repost: RepostRow;
-  topics: CompetitionTopic[];
-  contacts: { name: string; phone: string | null; roleLabel: string | null }[];
-  firstPlaceAmount: number | null;
-};
-
-const readFirstPlaceAmount = async (
-  db: Database,
-  competitionId: string,
-): Promise<number | null> => {
-  const [prize] = await db
-    .select({ cashAmount: competitionPrizes.cashAmount })
-    .from(competitionPrizes)
-    .where(eq(competitionPrizes.competitionId, competitionId))
-    .orderBy(asc(competitionPrizes.sortOrder))
-    .limit(1);
-  return prize?.cashAmount == null ? null : Number(prize.cashAmount);
+  categories: RepostCategoryInput[];
+  contacts: RepostContactInput[];
+  images: RepostImageView[];
 };
 
 /** One staff repost with the parts the form edits. Another channel reads as not found. */
@@ -509,19 +452,10 @@ export const getStaffRepostDetail = async (
   if (repost.channel !== "staff_repost") {
     throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
   }
-  const contacts = await db
-    .select({
-      name: repostContacts.name,
-      phone: repostContacts.phone,
-      roleLabel: repostContacts.roleLabel,
-    })
-    .from(repostContacts)
-    .where(eq(repostContacts.competitionId, competitionId))
-    .orderBy(asc(repostContacts.sortOrder));
   return {
     repost,
-    topics: await selectTopicsByCompetition(competitionId, db),
-    contacts,
-    firstPlaceAmount: await readFirstPlaceAmount(db, competitionId),
+    categories: await loadRepostCategories(db, competitionId),
+    contacts: await loadRepostContacts(db, competitionId),
+    images: await listRepostImages(competitionId, db),
   };
 };

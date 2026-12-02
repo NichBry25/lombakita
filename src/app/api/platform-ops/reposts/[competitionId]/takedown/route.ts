@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSessionRole } from "@/server/auth/session";
 import {
+  assertRepostIdShaped,
   readRepostRequestBody,
   toRepostRouteErrorResponse,
   toRepostSummary,
@@ -14,6 +15,7 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
   try {
     const session = await requireSessionRole(["platform_ops"]);
     const { competitionId } = await params;
+    assertRepostIdShaped(competitionId);
     const body = (await readRepostRequestBody(request)) as { reason?: unknown } | null;
     const repost = await takedownRepostAsStaff(session.user.id, competitionId, body?.reason);
     return NextResponse.json({ repost: toRepostSummary(repost) }, { status: 200 });

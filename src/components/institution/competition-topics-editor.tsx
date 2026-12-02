@@ -62,7 +62,7 @@ const TopicsSection = ({ children }: { children: ReactNode }) => (
   </section>
 );
 
-const TopicCheckboxes = ({
+export const TopicCheckboxes = ({
   picked,
   onToggle,
 }: {
@@ -103,7 +103,7 @@ const TopicCheckboxes = ({
   );
 };
 
-const togglePicked = (picked: readonly string[], topic: string): string[] => {
+export const togglePicked = (picked: readonly string[], topic: string): string[] => {
   if (picked.includes(topic)) return picked.filter((item) => item !== topic);
   if (picked.length >= MAX_COMPETITION_TOPICS) return [...picked];
   return [...picked, topic];

@@ -20,7 +20,7 @@ export const REPOST_SOURCE_PLATFORM_OPTIONS: ReadonlyArray<{
 
 export const REPOST_FEE_STATE_OPTIONS: ReadonlyArray<{ value: RepostFeeState; label: string }> = [
   { value: "free", label: "Gratis" },
-  { value: "stated", label: "Ada biaya" },
+  { value: "stated", label: "Berbayar" },
   { value: "not_stated", label: "Tidak disebutkan" },
 ];
 

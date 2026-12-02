@@ -1831,10 +1831,10 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     prefix: R2_PREFIX_REPOST_POSTERS,
     reachedByDeletion: false,
     scope: "competition",
-    module: "src/server/reposts/repost-poster-service.ts",
-    keyColumns: ["competitions.poster_r2_key"],
+    module: "src/server/reposts/repost-image-service.ts",
+    keyColumns: ["competition_repost_images.r2_key"],
     reachedBy: "nothing — competition-scoped, and no user's deletion reaches it",
-    reason: "repost poster image; keyed by the competition, not by the uploader",
+    reason: "repost images; keyed by the competition, not by the uploader",
   },
 ]);
 

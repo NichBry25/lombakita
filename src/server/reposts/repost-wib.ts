@@ -1,3 +1,5 @@
+import { WIB_TIME_ZONE } from "@/lib/dates/date-format";
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -19,3 +21,12 @@ export const isClockTime = (value: string): boolean => TIME_PATTERN.test(value);
 /** The instant of a WIB date and clock time. The caller has checked both with the helpers above. */
 export const wibInstant = (date: string, time: string): Date =>
   new Date(`${date}T${time}:00${WIB_OFFSET}`);
+
+/** The WIB clock time of an instant, as HH:mm. */
+export const wibClockTimeOf = (instant: Date): string =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: WIB_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(instant);

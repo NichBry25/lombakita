@@ -48,5 +48,5 @@ export const R2_PREFIX_INSTITUTION_BANNERS = "institution-banners/{institutionId
 /** Institution legal documents, one file per verification document row. */
 export const R2_PREFIX_VERIFICATION = "verification/{institutionId}/{submissionId}/";
 
-/** The poster image of a repost. Writer: `src/server/reposts/repost-poster-service.ts`. */
+/** The images of a repost. Writer: `src/server/reposts/repost-image-service.ts`. */
 export const R2_PREFIX_REPOST_POSTERS = "repost-posters/{competitionId}/";

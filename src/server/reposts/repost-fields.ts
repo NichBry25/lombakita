@@ -1,33 +1,29 @@
-import { COMPETITION_AUDIENCE_VALUES, normalizeAudience } from "@/lib/competitions/audiences";
-import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import {
   validateCompetitionTimeline,
   type CompetitionTimelineField,
 } from "@/lib/competitions/competition-timeline";
 import { COMPETITION_LOCATION_VALUES } from "@/lib/competitions/locations";
-import { COMPETITION_MODE_VALUES } from "@/lib/competitions/modes";
+import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
+import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { competitions, repostSourcePlatformEnum } from "@/server/db/schema";
 import {
-  CompetitionTopicsInputError,
-  parseCompetitionTopicsInput,
-} from "@/server/competitions/competition-topics-core";
+  isBody,
+  readChoice,
+  readDate,
+  readLink,
+  readText,
+  type Body,
+  type FieldRef,
+} from "@/server/reposts/repost-body-readers";
 import {
-  competitions,
-  repostFeeBasisEnum,
-  repostFeeStateEnum,
-  repostSourcePlatformEnum,
-  type CompetitionAudience,
-  type CompetitionTopic,
-} from "@/server/db/schema";
+  findMissingCategoryFields,
+  readCategories,
+  type RepostCategoryInput,
+} from "@/server/reposts/repost-category-fields";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
-import { cleanRepostLink, repostLinkKey } from "@/server/reposts/repost-link-key";
-import {
-  END_OF_DAY_WIB,
-  isCalendarDate,
-  isClockTime,
-  START_OF_DAY_WIB,
-  wibInstant,
-} from "@/server/reposts/repost-wib";
+import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 export type RepostRow = typeof competitions.$inferSelect;
 export type RepostPatch = Partial<typeof competitions.$inferInsert>;
@@ -37,9 +33,6 @@ const MAX_TITLE_LENGTH = 200;
 const MAX_SHORT_TEXT_LENGTH = 200;
 const MAX_CONTACT_NAME_LENGTH = 100;
 const MAX_CONTACT_ROLE_LENGTH = 100;
-const MAX_MONEY_AMOUNT = 9_999_999_999;
-const MAX_TEAM_SIZE = 1000;
-const MAX_URL_LENGTH = 2048;
 
 export type RepostContactInput = { name: string; phone: string | null; roleLabel: string | null };
 
@@ -55,154 +48,63 @@ export type RepostInput = {
   registrationUrl?: string | null;
   guidebookUrl?: string | null;
   registrationStartDate?: string | null;
-  registrationEnd?: { date: string; time: string | null } | null;
   eventStartDate?: string | null;
   eventEndDate?: string | null;
   resultAnnouncementDate?: string | null;
-  topics?: CompetitionTopic[];
-  audience?: CompetitionAudience[];
-  mode?: RepostRow["mode"];
-  minTeamSize?: number | null;
-  maxTeamSize?: number | null;
   location?: RepostRow["location"];
   locationCity?: string | null;
-  feeState?: RepostRow["repostFeeState"];
-  feeAmount?: number | null;
-  feeBasis?: RepostRow["repostFeeBasis"];
-  prizeTotalAmount?: number | null;
-  firstPlaceAmount?: number | null;
-  posterR2Key?: string | null;
   description?: string;
   contacts?: RepostContactInput[];
+  categories?: RepostCategoryInput[];
 };
 
-type Body = Record<string, unknown>;
+type LombaField = keyof typeof REPOST_FIELD_LABELS;
 
-const isBody = (value: unknown): value is Body =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const readText = (body: Body, field: string, maxLength: number): string | null => {
-  const raw = body[field];
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw !== "string") throw invalidRepostValue(field, `${field} harus berupa teks.`);
-  const trimmed = raw.trim();
-  if (trimmed.length > maxLength) {
-    throw invalidRepostValue(field, `${field} terlalu panjang. Maksimal ${maxLength} karakter.`);
-  }
-  return trimmed === "" ? null : trimmed;
-};
-
-const readLink = (body: Body, field: string): string | null => {
-  const text = readText(body, field, MAX_URL_LENGTH);
-  if (text === null) return null;
-  const link = cleanRepostLink(text);
-  if (link === null) throw invalidRepostValue(field, "Tautan harus diawali http:// atau https://.");
-  return link;
-};
-
-const readDate = (body: Body, field: string): string | null => {
-  const text = readText(body, field, 10);
-  if (text === null) return null;
-  if (!isCalendarDate(text)) throw invalidRepostValue(field, "Tanggal tidak valid.");
-  return text;
-};
-
-const readWholeNumber = (body: Body, field: string, max: number): number | null => {
-  const raw = body[field];
-  if (raw === null || raw === undefined || raw === "") return null;
-  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > max) {
-    throw invalidRepostValue(field, `${field} harus berupa bilangan bulat yang valid.`);
-  }
-  return raw;
-};
-
-const readChoice = <T extends string>(
-  body: Body,
-  field: string,
-  allowed: readonly T[],
-): T | null => {
-  const raw = body[field];
-  if (raw === null || raw === undefined || raw === "") return null;
-  const choice = allowed.find((candidate) => candidate === raw);
-  if (choice === undefined) {
-    throw invalidRepostValue(field, `${field} bukan pilihan yang tersedia.`);
-  }
-  return choice;
-};
-
-const readRegistrationEnd = (body: Body): RepostInput["registrationEnd"] => {
-  const raw = body.registrationEnd;
-  if (raw === null || raw === undefined) return null;
-  if (!isBody(raw)) throw invalidRepostValue("registrationEnd", "Tanggal tutup tidak valid.");
-  const date = readDate(raw, "date");
-  if (date === null) return null;
-  const time = readText(raw, "time", 5);
-  if (time !== null && !isClockTime(time)) {
-    throw invalidRepostValue("registrationEnd", "Jam tutup tidak valid.");
-  }
-  return { date, time };
-};
-
-const readTopics = (body: Body): CompetitionTopic[] => {
-  try {
-    return parseCompetitionTopicsInput(body.topics);
-  } catch (error) {
-    if (error instanceof CompetitionTopicsInputError) {
-      throw invalidRepostValue("topics", error.message);
-    }
-    throw error;
-  }
-};
-
-const readAudience = (body: Body): CompetitionAudience[] => {
-  const raw = body.audience;
-  if (!Array.isArray(raw)) throw invalidRepostValue("audience", "audience harus berupa daftar.");
-  const known = COMPETITION_AUDIENCE_VALUES as readonly unknown[];
-  if (!raw.every((value) => known.includes(value))) {
-    throw invalidRepostValue("audience", "Audiens bukan pilihan yang tersedia.");
-  }
-  return raw as CompetitionAudience[];
-};
+const refOf = (field: LombaField): FieldRef => ({ key: field, label: REPOST_FIELD_LABELS[field] });
 
 const readContact = (raw: unknown): RepostContactInput => {
-  if (!isBody(raw)) throw invalidRepostValue("contacts", "Kontak tidak valid.");
-  const name = readText(raw, "name", MAX_CONTACT_NAME_LENGTH);
-  if (name === null) throw invalidRepostValue("contacts", "Nama kontak wajib diisi.");
-  const phoneText = readText(raw, "phone", 40);
+  const ref = refOf("contacts");
+  if (!isBody(raw)) throw invalidRepostValue(ref.key, "Kontak tidak valid.");
+  const name = readText(raw, "name", ref, MAX_CONTACT_NAME_LENGTH);
+  if (name === null) throw invalidRepostValue(ref.key, "Nama kontak wajib diisi.");
+  const phoneText = readText(raw, "phone", ref, 40);
   const phone = phoneText === null ? null : toDialDigits(phoneText);
   if (phoneText !== null && phone === null) {
-    throw invalidRepostValue("contacts", "Nomor telepon kontak tidak valid.");
+    throw invalidRepostValue(ref.key, "Nomor telepon kontak tidak valid.");
   }
-  return { name, phone, roleLabel: readText(raw, "roleLabel", MAX_CONTACT_ROLE_LENGTH) };
+  return { name, phone, roleLabel: readText(raw, "roleLabel", ref, MAX_CONTACT_ROLE_LENGTH) };
 };
 
 const readContacts = (body: Body): RepostContactInput[] => {
+  const ref = refOf("contacts");
   const raw = body.contacts;
-  if (!Array.isArray(raw)) throw invalidRepostValue("contacts", "contacts harus berupa daftar.");
+  if (!Array.isArray(raw)) throw invalidRepostValue(ref.key, "Kontak harus berupa daftar.");
   if (raw.length > MAX_REPOST_CONTACTS) {
-    throw invalidRepostValue("contacts", `Maksimal ${MAX_REPOST_CONTACTS} kontak.`);
+    throw invalidRepostValue(ref.key, `Maksimal ${MAX_REPOST_CONTACTS} kontak.`);
   }
   return raw.map(readContact);
 };
 
 const readDescription = (body: Body): string => {
+  const ref = refOf("description");
   const raw = body.description;
-  if (typeof raw !== "string") throw invalidRepostValue("description", "Deskripsi harus teks.");
+  if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus teks.`);
   if (raw.length > MAX_REPOST_DESCRIPTION_LENGTH) {
     throw invalidRepostValue(
-      "description",
-      `Deskripsi maksimal ${MAX_REPOST_DESCRIPTION_LENGTH} karakter.`,
+      ref.key,
+      `${ref.label} maksimal ${MAX_REPOST_DESCRIPTION_LENGTH} karakter.`,
     );
   }
   return raw;
 };
 
 const readTitle = (body: Body): string => {
+  const ref = refOf("title");
   const raw = body.title;
-  if (typeof raw !== "string") throw invalidRepostValue("title", "Judul harus teks.");
+  if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus teks.`);
   const trimmed = raw.trim();
   if (trimmed.length > MAX_TITLE_LENGTH) {
-    throw invalidRepostValue("title", `Judul maksimal ${MAX_TITLE_LENGTH} karakter.`);
+    throw invalidRepostValue(ref.key, `${ref.label} maksimal ${MAX_TITLE_LENGTH} karakter.`);
   }
   return trimmed;
 };
@@ -213,35 +115,37 @@ type FieldReader<K extends keyof RepostInput> = (body: Body) => RepostInput[K];
 // few fields never clears the others.
 const FIELD_READERS: { [K in keyof RepostInput]-?: FieldReader<K> } = {
   title: readTitle,
-  organizerDisplayName: (body) => readText(body, "organizerDisplayName", MAX_SHORT_TEXT_LENGTH),
-  organizerWebsiteUrl: (body) => readLink(body, "organizerWebsiteUrl"),
-  originalPostUrl: (body) => readLink(body, "originalPostUrl"),
-  sourcePlatform: (body) => readChoice(body, "sourcePlatform", repostSourcePlatformEnum.enumValues),
-  sourcePlatformOther: (body) => readText(body, "sourcePlatformOther", MAX_SHORT_TEXT_LENGTH),
-  sourceAccount: (body) => readText(body, "sourceAccount", MAX_SHORT_TEXT_LENGTH),
-  sourceTakenOn: (body) => readDate(body, "sourceTakenOn"),
-  registrationUrl: (body) => readLink(body, "registrationUrl"),
-  guidebookUrl: (body) => readLink(body, "guidebookUrl"),
-  registrationStartDate: (body) => readDate(body, "registrationStartDate"),
-  registrationEnd: readRegistrationEnd,
-  eventStartDate: (body) => readDate(body, "eventStartDate"),
-  eventEndDate: (body) => readDate(body, "eventEndDate"),
-  resultAnnouncementDate: (body) => readDate(body, "resultAnnouncementDate"),
-  topics: readTopics,
-  audience: readAudience,
-  mode: (body) => readChoice(body, "mode", COMPETITION_MODE_VALUES),
-  minTeamSize: (body) => readWholeNumber(body, "minTeamSize", MAX_TEAM_SIZE),
-  maxTeamSize: (body) => readWholeNumber(body, "maxTeamSize", MAX_TEAM_SIZE),
-  location: (body) => readChoice(body, "location", COMPETITION_LOCATION_VALUES),
-  locationCity: (body) => readText(body, "locationCity", MAX_SHORT_TEXT_LENGTH),
-  feeState: (body) => readChoice(body, "feeState", repostFeeStateEnum.enumValues),
-  feeAmount: (body) => readWholeNumber(body, "feeAmount", MAX_MONEY_AMOUNT),
-  feeBasis: (body) => readChoice(body, "feeBasis", repostFeeBasisEnum.enumValues),
-  prizeTotalAmount: (body) => readWholeNumber(body, "prizeTotalAmount", MAX_MONEY_AMOUNT),
-  firstPlaceAmount: (body) => readWholeNumber(body, "firstPlaceAmount", MAX_MONEY_AMOUNT),
-  posterR2Key: (body) => readText(body, "posterR2Key", MAX_URL_LENGTH),
+  organizerDisplayName: (body) =>
+    readText(body, "organizerDisplayName", refOf("organizerDisplayName"), MAX_SHORT_TEXT_LENGTH),
+  organizerWebsiteUrl: (body) =>
+    readLink(body, "organizerWebsiteUrl", refOf("organizerWebsiteUrl")),
+  originalPostUrl: (body) => readLink(body, "originalPostUrl", refOf("originalPostUrl")),
+  sourcePlatform: (body) =>
+    readChoice(
+      body,
+      "sourcePlatform",
+      refOf("sourcePlatform"),
+      repostSourcePlatformEnum.enumValues,
+    ),
+  sourcePlatformOther: (body) =>
+    readText(body, "sourcePlatformOther", refOf("sourcePlatformOther"), MAX_SHORT_TEXT_LENGTH),
+  sourceAccount: (body) =>
+    readText(body, "sourceAccount", refOf("sourceAccount"), MAX_SHORT_TEXT_LENGTH),
+  sourceTakenOn: (body) => readDate(body, "sourceTakenOn", refOf("sourceTakenOn")),
+  registrationUrl: (body) => readLink(body, "registrationUrl", refOf("registrationUrl")),
+  guidebookUrl: (body) => readLink(body, "guidebookUrl", refOf("guidebookUrl")),
+  registrationStartDate: (body) =>
+    readDate(body, "registrationStartDate", refOf("registrationStartDate")),
+  eventStartDate: (body) => readDate(body, "eventStartDate", refOf("eventStartDate")),
+  eventEndDate: (body) => readDate(body, "eventEndDate", refOf("eventEndDate")),
+  resultAnnouncementDate: (body) =>
+    readDate(body, "resultAnnouncementDate", refOf("resultAnnouncementDate")),
+  location: (body) => readChoice(body, "location", refOf("location"), COMPETITION_LOCATION_VALUES),
+  locationCity: (body) =>
+    readText(body, "locationCity", refOf("locationCity"), MAX_SHORT_TEXT_LENGTH),
   description: readDescription,
   contacts: readContacts,
+  categories: (body) => readCategories(body.categories),
 };
 
 export const parseRepostInput = (value: unknown): RepostInput => {
@@ -268,17 +172,6 @@ const linkColumns = (input: RepostInput): RepostPatch => {
     patch.registrationUrlKey = link === null ? null : repostLinkKey(link);
   }
   return patch;
-};
-
-const registrationEndColumns = (input: RepostInput): RepostPatch => {
-  if (!has(input, "registrationEnd")) return {};
-  const end = input.registrationEnd ?? null;
-  if (end === null) return { registrationEndAt: null, registrationEndHasTime: null };
-  const hasTime = end.time !== null;
-  return {
-    registrationEndAt: wibInstant(end.date, end.time ?? END_OF_DAY_WIB),
-    registrationEndHasTime: hasTime,
-  };
 };
 
 const timelineColumns = (input: RepostInput): RepostPatch => {
@@ -310,21 +203,9 @@ const plainColumns = (input: RepostInput): RepostPatch => {
   if (has(input, "sourceAccount")) patch.sourceAccount = input.sourceAccount;
   if (has(input, "sourceTakenOn")) patch.sourceTakenOn = input.sourceTakenOn;
   if (has(input, "guidebookUrl")) patch.guidebookUrl = input.guidebookUrl;
-  if (has(input, "mode")) patch.mode = input.mode;
-  if (has(input, "minTeamSize")) patch.minTeamSize = input.minTeamSize;
-  if (has(input, "maxTeamSize")) patch.maxTeamSize = input.maxTeamSize;
   if (has(input, "location")) patch.location = input.location;
   if (has(input, "locationCity")) patch.locationCity = input.locationCity;
-  if (has(input, "feeState")) patch.repostFeeState = input.feeState;
-  if (has(input, "feeAmount")) patch.repostFeeAmount = input.feeAmount;
-  if (has(input, "feeBasis")) patch.repostFeeBasis = input.feeBasis;
-  if (has(input, "prizeTotalAmount")) {
-    const total = input.prizeTotalAmount ?? null;
-    patch.prizeTotalAmount = total === null ? null : String(total);
-  }
-  if (has(input, "posterR2Key")) patch.posterR2Key = input.posterR2Key;
   if (has(input, "description")) patch.description = input.description;
-  if (has(input, "audience")) patch.audience = normalizeAudience(input.audience ?? []);
   return patch;
 };
 
@@ -339,47 +220,28 @@ const settlePairedColumns = (merged: RepostRow): RepostPatch => {
   } else {
     settled.sourcePlatformOther = null;
   }
-
-  if (merged.repostFeeState === "stated") {
-    if (merged.repostFeeAmount === null || merged.repostFeeAmount <= 0) {
-      throw invalidRepostValue("feeAmount", "Isi biaya dalam rupiah lebih dari nol.");
-    }
-    if (merged.repostFeeBasis === null) {
-      throw invalidRepostValue("feeBasis", "Pilih biaya per orang atau per tim.");
-    }
-  } else {
-    settled.repostFeeAmount = null;
-    settled.repostFeeBasis = null;
-  }
-
-  if (merged.location === "online") settled.locationCity = null;
+  if (merged.location === null || merged.location === "online") settled.locationCity = null;
   return settled;
 };
 
-const TIMELINE_INPUT_FIELDS: Record<CompetitionTimelineField, string> = {
-  registrationStartAt: "registrationStartDate",
-  registrationEndAt: "registrationEnd",
+const TIMELINE_INPUT_FIELDS: Partial<Record<CompetitionTimelineField, LombaField>> = {
   eventStartAt: "eventStartDate",
   eventEndAt: "eventEndDate",
   resultAnnouncementAt: "resultAnnouncementDate",
 };
 
+// The registration close belongs to the cabang, so it is left out of the order check here.
 const assertTimelineInOrder = (merged: RepostRow): void => {
   const [error] = validateCompetitionTimeline({
     registrationStartAt: merged.registrationStartAt,
-    registrationEndAt: merged.registrationEndAt,
+    registrationEndAt: null,
     eventStartAt: merged.eventStartAt,
     eventEndAt: merged.eventEndAt,
     resultAnnouncementAt: merged.resultAnnouncementAt,
   });
-  if (error) throw invalidRepostValue(TIMELINE_INPUT_FIELDS[error.field], error.message);
-};
-
-const assertTeamSizesInOrder = (merged: RepostRow): void => {
-  const { minTeamSize, maxTeamSize } = merged;
-  if (minTeamSize !== null && maxTeamSize !== null && minTeamSize > maxTeamSize) {
-    throw invalidRepostValue("minTeamSize", "Anggota minimum tidak boleh melebihi maksimum.");
-  }
+  if (!error) return;
+  const field = TIMELINE_INPUT_FIELDS[error.field] ?? "eventStartDate";
+  throw invalidRepostValue(field, error.message);
 };
 
 /** The columns a save writes, with the pairs the table checks settled against the stored row. */
@@ -387,22 +249,19 @@ export const buildRepostPatch = (current: RepostRow, input: RepostInput): Repost
   const direct: RepostPatch = {
     ...plainColumns(input),
     ...linkColumns(input),
-    ...registrationEndColumns(input),
     ...timelineColumns(input),
   };
   const merged = { ...current, ...direct } as RepostRow;
   assertTimelineInOrder(merged);
-  assertTeamSizesInOrder(merged);
   return { ...direct, ...settlePairedColumns(merged), updatedAt: new Date() };
 };
 
 const isBlank = (value: string | null): boolean => value === null || value.trim() === "";
 
-/** The input field names a repost still lacks before it may be published. */
-export const findMissingPublishFields = (row: RepostRow, topicCount: number): string[] => {
+/** The request keys of the Lomba fields a repost still lacks before it may be published. */
+export const findMissingLombaFields = (row: RepostRow): string[] => {
   const missing: string[] = [];
   if (row.title.trim().length < MIN_TITLE_LENGTH) missing.push("title");
-  if (isBlank(row.organizerDisplayName)) missing.push("organizerDisplayName");
   if (row.sourcePlatform === null) missing.push("sourcePlatform");
   if (row.sourcePlatform !== "whatsapp" && row.originalPostUrl === null) {
     missing.push("originalPostUrl");
@@ -410,17 +269,11 @@ export const findMissingPublishFields = (row: RepostRow, topicCount: number): st
   if (isBlank(row.sourceAccount)) missing.push("sourceAccount");
   if (row.sourceTakenOn === null) missing.push("sourceTakenOn");
   if (row.registrationUrl === null) missing.push("registrationUrl");
-  if (row.registrationEndAt === null || row.registrationEndHasTime === null) {
-    missing.push("registrationEnd");
-  }
-  if (topicCount < 1 || topicCount > 5) missing.push("topics");
-  if (row.audience === null || row.audience.length === 0) missing.push("audience");
-  if (row.mode === null) missing.push("mode");
-  if (row.location === null) missing.push("location");
-  if (row.location !== null && row.location !== "online" && isBlank(row.locationCity)) {
-    missing.push("locationCity");
-  }
-  if (row.repostFeeState === null) missing.push("feeState");
-  if (isBlank(row.posterR2Key)) missing.push("posterR2Key");
   return missing;
 };
+
+/** Every request key a repost still lacks before it may be published, Lomba fields then each cabang. */
+export const findMissingPublishFields = (
+  row: RepostRow,
+  categories: readonly RepostCategoryInput[],
+): string[] => [...findMissingLombaFields(row), ...findMissingCategoryFields(categories)];

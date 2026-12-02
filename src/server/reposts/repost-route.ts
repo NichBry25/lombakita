@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isRepostIdShaped } from "@/lib/reposts/repost-id";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 import {
@@ -38,3 +39,16 @@ export const toRepostSummary = (row: RepostRow) => ({
   publishedAt: row.publishedAt,
   takenDownAt: row.takenDownAt,
 });
+
+const repostNotFoundError = (): RepostError =>
+  new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
+
+/** Answers not found before any database call when the id in the address is not shaped as an id. */
+export const assertRepostIdShaped = (competitionId: string): void => {
+  if (!isRepostIdShaped(competitionId)) throw repostNotFoundError();
+};
+
+export const assertRepostImageIdShaped = (imageId: string): void => {
+  if (isRepostIdShaped(imageId)) return;
+  throw new RepostError("repost_image_not_found", 404, "Gambar tidak ditemukan.");
+};

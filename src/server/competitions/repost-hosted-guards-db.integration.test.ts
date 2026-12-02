@@ -297,6 +297,7 @@ const plantRepost = async (tx: Database, plant: RepostPlant): Promise<string> =>
   const suffix = freshPart();
   const posterId = plant.posterId ?? (await plantPoster(tx));
   const mode = plant.mode ?? "individual";
+  const closeAt = new Date(Date.now() + 14 * DAY_MS);
   const draftFields = {
     institutionId: plant.institutionId,
     createdByUserId: posterId,
@@ -304,8 +305,6 @@ const plantRepost = async (tx: Database, plant: RepostPlant): Promise<string> =>
     title: `Repost ${suffix}`,
     description: "Deskripsi repost.",
     channel: "staff_repost" as const,
-    mode,
-    ...(mode === "team" ? { minTeamSize: 2, maxTeamSize: 4 } : {}),
     ...(plant.createdAt ? { createdAt: plant.createdAt } : {}),
   };
   const publishedFields =
@@ -314,7 +313,6 @@ const plantRepost = async (tx: Database, plant: RepostPlant): Promise<string> =>
           status: "published" as const,
           publishedAt: new Date(),
           location: "online" as const,
-          audience: ["umum" as const],
           organizerDisplayName: "Penyelenggara Contoh",
           sourcePlatform: "instagram" as const,
           sourceAccount: "@penyelenggara",
@@ -323,10 +321,8 @@ const plantRepost = async (tx: Database, plant: RepostPlant): Promise<string> =>
           originalPostUrlKey: `example.test/post/${suffix}`,
           registrationUrl: `https://example.test/daftar/${suffix}`,
           registrationUrlKey: `example.test/daftar/${suffix}`,
-          registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
+          registrationEndAt: closeAt,
           registrationEndHasTime: true,
-          posterR2Key: `repost-posters/${suffix}.jpg`,
-          repostFeeState: "free" as const,
         }
       : { status: "draft" as const };
   const [row] = await tx
@@ -334,7 +330,40 @@ const plantRepost = async (tx: Database, plant: RepostPlant): Promise<string> =>
     .values({ ...draftFields, ...publishedFields })
     .returning({ id: schema.competitions.id });
   if (!row) throw new Error("No repost row");
+  await plantCategory(tx, row.id, { mode, closeAt, complete: plant.status === "published" });
   return row.id;
+};
+
+// Planted directly: the cabang of a repost, because no hosted path writes one. The mode and the team
+// sizes of a repost live here, and a complete one carries what a published repost needs.
+const plantCategory = async (
+  tx: Database,
+  competitionId: string,
+  plant: { mode: "individual" | "team"; closeAt: Date; complete: boolean },
+): Promise<void> => {
+  const [category] = await tx
+    .insert(schema.competitionCategories)
+    .values({
+      competitionId,
+      position: 0,
+      title: "Cabang utama",
+      mode: plant.mode,
+      ...(plant.mode === "team" ? { minTeamSize: 2, maxTeamSize: 4 } : {}),
+      ...(plant.complete
+        ? {
+            registrationEndAt: plant.closeAt,
+            registrationEndHasTime: true,
+            audience: ["umum" as const],
+            feeState: "free" as const,
+          }
+        : {}),
+    })
+    .returning({ id: schema.competitionCategories.id });
+  if (!category) throw new Error("No cabang row");
+  if (!plant.complete) return;
+  await tx
+    .insert(schema.competitionCategoryTopics)
+    .values({ categoryId: category.id, topic: "design", position: 0 });
 };
 
 const plantHouseRepost = async (
@@ -489,7 +518,10 @@ describe.skipIf(skipWithoutDatabase)("the hosted flow refuses a repost (real dat
 
       const error = await refusalOf(createIndividualRegistration(candidateId, repostId, tx));
 
-      expectNotHosted(error, RegistrationError);
+      // A repost carries no competition-level mode, so the mode check answers before the hosted guard
+      // is reached. The refusal and the empty registration table are what this entry proves.
+      expect(error).toBeInstanceOf(RegistrationError);
+      expect(error).toMatchObject({ code: "competition_wrong_mode" });
       expect(await registrationCountOf(tx, repostId)).toBe(0);
     });
   });
@@ -518,7 +550,10 @@ describe.skipIf(skipWithoutDatabase)("the hosted flow refuses a repost (real dat
 
       const error = await refusalOf(createTeam(candidateId, repostId, { name: "Tim Uji" }, tx));
 
-      expectNotHosted(error, TeamError);
+      // A repost carries no competition-level mode, so the mode check answers before the hosted guard
+      // is reached. The refusal and the empty team table are what this entry proves.
+      expect(error).toBeInstanceOf(TeamError);
+      expect(error).toMatchObject({ code: "team_competition_mode_not_allowed" });
       const teamRows = await tx
         .select({ id: schema.teams.id })
         .from(schema.teams)

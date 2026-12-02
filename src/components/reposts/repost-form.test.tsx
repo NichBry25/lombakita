@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { RepostForm } from "@/components/reposts/repost-form";
+import { STALE_CATEGORY_CLOSE_MESSAGE } from "@/components/reposts/repost-category-card";
 import {
   EMPTY_REPOST_FORM_VALUES,
+  emptyCategory,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
+import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 
 const routerPush = vi.fn();
@@ -22,6 +25,8 @@ const fetchMock = vi.fn();
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
+  // jsdom has no layout, so it has no scrollIntoView, which the focus on a refused field calls.
+  Element.prototype.scrollIntoView = vi.fn();
 });
 
 afterEach(() => {
@@ -31,6 +36,7 @@ afterEach(() => {
 });
 
 const API_PATH = "/api/platform-ops/reposts";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const renderForm = (values: Partial<RepostFormValues> = {}) =>
   render(
@@ -53,52 +59,173 @@ const labelWithMarker = (name: string, marker: "wajib" | "opsional") =>
     ? new RegExp(`^${name} \\* \\(wajib\\)$`)
     : new RegExp(`^${name} \\(opsional\\)$`);
 
-const chooseOption = (comboboxName: RegExp, optionName: string) => {
+const chooseOption = (comboboxName: RegExp, optionName: RegExp) => {
   fireEvent.click(screen.getByRole("combobox", { name: comboboxName }));
-  fireEvent.click(screen.getByRole("option", { name: new RegExp(optionName) }));
+  fireEvent.click(screen.getByRole("option", { name: optionName }));
 };
 
+const categoryCards = () => screen.getAllByRole("article");
+
 describe("the required and optional markers", () => {
-  it("marks a field the publish needs as wajib and one it does not need as opsional", () => {
+  it("marks a Lomba field the publish needs as wajib and one it does not need as opsional", () => {
     renderForm();
 
     expect(screen.getByLabelText(labelWithMarker("Judul", "wajib"))).toBeTruthy();
-    expect(screen.getByLabelText(labelWithMarker("Nama penyelenggara", "wajib"))).toBeTruthy();
     expect(screen.getByLabelText(labelWithMarker("Akun sumber", "wajib"))).toBeTruthy();
+    expect(screen.getByLabelText(labelWithMarker("Tautan postingan asli", "wajib"))).toBeTruthy();
     expect(screen.getByLabelText(labelWithMarker("Tautan pendaftaran", "wajib"))).toBeTruthy();
-    expect(screen.getByLabelText(labelWithMarker("Pendaftaran ditutup", "wajib"))).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Platform (wajib)" })).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "Lokasi (wajib)" })).toBeTruthy();
 
+    expect(screen.getByLabelText(labelWithMarker("Nama penyelenggara", "opsional"))).toBeTruthy();
     expect(screen.getByLabelText(labelWithMarker("Situs penyelenggara", "opsional"))).toBeTruthy();
     expect(screen.getByLabelText(labelWithMarker("Tautan buku panduan", "opsional"))).toBeTruthy();
-    expect(screen.getByLabelText(labelWithMarker("Jam penutupan", "opsional"))).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Lokasi (opsional)" })).toBeTruthy();
+  });
+
+  it("marks a cabang field the publish needs as wajib and one it does not need as opsional", () => {
+    renderForm();
+    const card = within(categoryCards()[0]!);
+
+    expect(card.getByLabelText(labelWithMarker("Nama cabang", "wajib"))).toBeTruthy();
+    expect(card.getByLabelText(labelWithMarker("Pendaftaran ditutup", "wajib"))).toBeTruthy();
+    expect(card.getByText(/^Audiens/).textContent).toContain("(wajib)");
+    expect(card.getByText(/^Biaya pendaftaran/).textContent).toContain("(wajib)");
+    expect(card.getByText(/^Topik/).textContent).toContain("(wajib)");
+
+    expect(card.getByLabelText(labelWithMarker("Jam penutupan", "opsional"))).toBeTruthy();
+    expect(
+      card.getByLabelText(labelWithMarker("Batas pengumpulan karya", "opsional")),
+    ).toBeTruthy();
+    expect(card.getByRole("combobox", { name: "Individu atau tim (opsional)" })).toBeTruthy();
+    expect(
+      card.getByLabelText(labelWithMarker("Total hadiah \\(rupiah\\)", "opsional")),
+    ).toBeTruthy();
   });
 });
 
-describe("the fee choice", () => {
-  it("shows the amount and the basis only when a fee is stated", () => {
+describe("the cabang cards", () => {
+  it("shows one card to start with and hides remove while it is the only one", () => {
     renderForm();
 
-    expect(screen.queryByLabelText(/^Biaya \(rupiah\)/)).toBeNull();
+    expect(categoryCards()).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Hapus cabang/ })).toBeNull();
+  });
+
+  it("adds a card for each press of Tambah cabang, up to 20, and then offers no more", () => {
+    renderForm();
+
+    for (let added = 1; added < 20; added += 1) {
+      fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+    }
+
+    expect(categoryCards()).toHaveLength(20);
+    expect(screen.queryByRole("button", { name: "Tambah cabang" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hapus cabang 20" })).toBeTruthy();
+  });
+
+  it("removes a card once there are two", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus cabang 2" }));
+
+    expect(categoryCards()).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Hapus cabang/ })).toBeNull();
+  });
+
+  it("moves a card down and keeps what was typed in it", () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText(labelWithMarker("Nama cabang", "wajib")), {
+      target: { value: "Cabang pertama" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Turunkan cabang 1" }));
+
+    const titles = screen
+      .getAllByLabelText(labelWithMarker("Nama cabang", "wajib"))
+      .map((input) => (input as HTMLInputElement).value);
+    expect(titles).toEqual(["", "Cabang pertama"]);
+  });
+
+  it("starts the first card's title as the Lomba title until someone types in it", () => {
+    renderForm();
+    const lombaTitle = screen.getByLabelText(labelWithMarker("Judul", "wajib"));
+    const cabangTitle = () =>
+      within(categoryCards()[0]!).getByLabelText(
+        labelWithMarker("Nama cabang", "wajib"),
+      ) as HTMLInputElement;
+
+    fireEvent.change(lombaTitle, { target: { value: "Lomba Desain Poster" } });
+    expect(cabangTitle().value).toBe("Lomba Desain Poster");
+
+    fireEvent.change(cabangTitle(), { target: { value: "Poster remaja" } });
+    fireEvent.change(lombaTitle, { target: { value: "Lomba Desain Nasional" } });
+    expect(cabangTitle().value).toBe("Poster remaja");
+  });
+});
+
+describe("the fee of a cabang", () => {
+  it("shows the fee basis and the fee waves only for Berbayar", () => {
+    renderForm();
+
     expect(screen.queryByRole("combobox", { name: /^Biaya dihitung/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tambah gelombang" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("radio", { name: /Ada biaya/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Berbayar/ }));
 
-    expect(screen.getByLabelText(labelWithMarker("Biaya \\(rupiah\\)", "wajib"))).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "Biaya dihitung (wajib)" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Biaya dihitung (opsional)" })).toBeTruthy();
+    expect(screen.getByLabelText(labelWithMarker("Biaya \\(rupiah\\) 1", "wajib"))).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tambah gelombang" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("radio", { name: /Gratis/ }));
 
-    expect(screen.queryByLabelText(/^Biaya \(rupiah\)/)).toBeNull();
     expect(screen.queryByRole("combobox", { name: /^Biaya dihitung/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tambah gelombang" })).toBeNull();
+  });
+
+  it("lets only the last wave run until the close and adds up to five waves", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("radio", { name: /Berbayar/ }));
+    const untilClose = () => screen.getAllByLabelText("sampai pendaftaran ditutup");
+
+    expect(untilClose()).toHaveLength(1);
+    expect((untilClose()[0] as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah gelombang" }));
+
+    expect(untilClose()).toHaveLength(1);
+    expect(screen.getByLabelText(labelWithMarker("Sampai tanggal 1", "wajib"))).toBeTruthy();
+
+    for (let added = 2; added < 5; added += 1) {
+      fireEvent.click(screen.getByRole("button", { name: "Tambah gelombang" }));
+    }
+    expect(screen.queryByRole("button", { name: "Tambah gelombang" })).toBeNull();
+  });
+});
+
+describe("the team size of a cabang", () => {
+  it("shows the team size for Tim and for Individu atau tim and not for Individu", () => {
+    renderForm();
+    const teamSize = () => screen.queryByLabelText(/^Anggota tim minimum/);
+    expect(teamSize()).toBeNull();
+
+    chooseOption(/^Individu atau tim/, /^Tim$/);
+    expect(teamSize()).toBeTruthy();
+    expect(screen.getByLabelText(/^Anggota tim maksimum/)).toBeTruthy();
+
+    chooseOption(/^Individu atau tim/, /^Individu$/);
+    expect(teamSize()).toBeNull();
+
+    chooseOption(/^Individu atau tim/, /^Individu \/ Tim$/);
+    expect(teamSize()).toBeTruthy();
   });
 });
 
 describe("the city field", () => {
   it("appears for an offline competition and not for an online one", () => {
     renderForm({ location: "offline" });
-    expect(screen.getByLabelText(labelWithMarker("Kota", "wajib"))).toBeTruthy();
+    expect(screen.getByLabelText(labelWithMarker("Kota", "opsional"))).toBeTruthy();
     cleanup();
 
     renderForm({ location: "online" });
@@ -107,9 +234,9 @@ describe("the city field", () => {
 
   it("goes away when the location is changed to online", () => {
     renderForm({ location: "offline" });
-    expect(screen.getByLabelText(labelWithMarker("Kota", "wajib"))).toBeTruthy();
+    expect(screen.getByLabelText(labelWithMarker("Kota", "opsional"))).toBeTruthy();
 
-    chooseOption(/^Lokasi/, "Online");
+    chooseOption(/^Lokasi/, /Online/);
 
     expect(screen.queryByLabelText(/^Kota/)).toBeNull();
   });
@@ -120,7 +247,7 @@ describe("a WhatsApp source", () => {
     renderForm({ sourcePlatform: "instagram" });
     expect(screen.getByLabelText(labelWithMarker("Tautan postingan asli", "wajib"))).toBeTruthy();
 
-    chooseOption(/^Platform/, "WhatsApp");
+    chooseOption(/^Platform/, /WhatsApp/);
 
     expect(
       screen.getByLabelText(labelWithMarker("Tautan postingan asli", "opsional")),
@@ -129,14 +256,18 @@ describe("a WhatsApp source", () => {
   });
 });
 
-describe("the description", () => {
-  it("is held to the character limit of a repost", () => {
+describe("the descriptions", () => {
+  it("holds the Lomba description and the cabang description to 500 characters", () => {
     renderForm();
-    const description = screen.getByLabelText(/^Deskripsi/) as HTMLTextAreaElement;
+    const lomba = screen.getByLabelText(/^Deskripsi \(opsional\)/) as HTMLTextAreaElement;
+    const cabang = within(categoryCards()[0]!).getByLabelText(
+      /^Deskripsi cabang/,
+    ) as HTMLTextAreaElement;
 
-    expect(description.maxLength).toBe(MAX_REPOST_DESCRIPTION_LENGTH);
+    expect(lomba.maxLength).toBe(MAX_REPOST_DESCRIPTION_LENGTH);
+    expect(cabang.maxLength).toBe(MAX_REPOST_DESCRIPTION_LENGTH);
     expect(MAX_REPOST_DESCRIPTION_LENGTH).toBe(500);
-    expect(screen.getByText("0 / 500")).toBeTruthy();
+    expect(screen.getAllByText("0 / 500")).toHaveLength(2);
   });
 
   it("says so when the limit is reached", () => {
@@ -147,8 +278,37 @@ describe("the description", () => {
   });
 });
 
+describe("the warning on a close that has passed", () => {
+  const dateOffsetFromToday = (days: number): string =>
+    formatWibDateStamp(new Date(Date.now() + days * DAY_MS));
+
+  const closeInput = () =>
+    within(categoryCards()[0]!).getByLabelText(labelWithMarker("Pendaftaran ditutup", "wajib"));
+
+  it("shows on the card of a cabang whose close date is before today", () => {
+    renderForm({
+      categories: [{ ...emptyCategory("Poster"), registrationEndDate: dateOffsetFromToday(-3) }],
+    });
+
+    expect(screen.getByText(STALE_CATEGORY_CLOSE_MESSAGE)).toBeTruthy();
+  });
+
+  it("does not show for a close today or later, and follows the date typed", () => {
+    renderForm({
+      categories: [{ ...emptyCategory("Poster"), registrationEndDate: dateOffsetFromToday(0) }],
+    });
+    expect(screen.queryByText(STALE_CATEGORY_CLOSE_MESSAGE)).toBeNull();
+
+    fireEvent.change(closeInput(), { target: { value: dateOffsetFromToday(-1) } });
+    expect(screen.getByText(STALE_CATEGORY_CLOSE_MESSAGE)).toBeTruthy();
+
+    fireEvent.change(closeInput(), { target: { value: dateOffsetFromToday(5) } });
+    expect(screen.queryByText(STALE_CATEGORY_CLOSE_MESSAGE)).toBeNull();
+  });
+});
+
 describe("saving a new repost", () => {
-  it("posts the form and goes to the saved draft", async () => {
+  it("posts the Lomba fields and the cabang list and goes to the saved draft", async () => {
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ repost: { id: "repost-1" } }), {
         status: 201,
@@ -156,14 +316,24 @@ describe("saving a new repost", () => {
       }),
     );
     renderForm({ title: "Lomba Desain Poster Nasional" });
+    fireEvent.change(
+      within(categoryCards()[0]!).getByLabelText(labelWithMarker("Pendaftaran ditutup", "wajib")),
+      { target: { value: "2027-02-01" } },
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/admin/reposts/repost-1"));
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
     expect(url).toBe(API_PATH);
     expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body)).title).toBe("Lomba Desain Poster Nasional");
+    expect(body.title).toBe("Lomba Desain Poster Nasional");
+    expect(body.categories).toHaveLength(1);
+    expect(body.categories[0].title).toBe("Lomba Desain Poster Nasional");
+    expect(body.categories[0].registrationEnd).toEqual({ date: "2027-02-01", time: null });
+    expect(body).not.toHaveProperty("topics");
+    expect(body).not.toHaveProperty("posterR2Key");
   });
 
   it("shows the refusal and a link to the listing that already holds the link", async () => {
@@ -187,5 +357,33 @@ describe("saving a new repost", () => {
     const link = screen.getByRole("link", { name: "Lihat listing" });
     expect(link.getAttribute("href")).toBe("/competitions/info-lomba/lomba-ada");
     expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("puts a server error on the field of the cabang it names", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "repost_invalid_value",
+            message: "Hadiah juara 1 (rupiah) tidak boleh melebihi total hadiah.",
+            details: { fields: ["categories.1.prizeFirstAmount"] },
+          },
+        }),
+        { status: 400, headers: { "content-type": "application/json" } },
+      ),
+    );
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => {
+      const [first, second] = categoryCards();
+      expect(within(second!).getAllByRole("alert").length).toBeGreaterThan(0);
+      const secondField = within(second!).getByLabelText(/^Hadiah juara 1/);
+      expect(secondField.getAttribute("aria-invalid")).toBe("true");
+      const firstField = within(first!).getByLabelText(/^Hadiah juara 1/);
+      expect(firstField.getAttribute("aria-invalid")).toBeNull();
+    });
   });
 });
