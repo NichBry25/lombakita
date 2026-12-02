@@ -37,15 +37,23 @@ let control: postgres.Sql;
 let firstRacer: postgres.Sql;
 let secondRacer: postgres.Sql;
 
+const purgeOnSignal = (): void => {
+  void sweepLeftovers().catch(() => undefined);
+};
+
 beforeAll(async () => {
   if (skipWithoutDatabase) return;
   control = openConnection();
   firstRacer = openConnection();
   secondRacer = openConnection();
   await sweepLeftovers();
+  process.on("SIGINT", purgeOnSignal);
+  process.on("SIGTERM", purgeOnSignal);
 });
 
 afterAll(async () => {
+  process.off("SIGINT", purgeOnSignal);
+  process.off("SIGTERM", purgeOnSignal);
   await control?.end();
   await firstRacer?.end();
   await secondRacer?.end();

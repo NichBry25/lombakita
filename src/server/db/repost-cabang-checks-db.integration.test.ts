@@ -337,6 +337,36 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
         ),
       );
 
+      const repeatedTopicPosition = await refusalOf(tx, (nested) =>
+        insertRow(nested, "competition_category_topics", {
+          category_id: cabang.id,
+          topic: "film",
+          position: 4,
+        }),
+      );
+      const repeatedTopic = await refusalOf(tx, (nested) =>
+        insertRow(nested, "competition_category_topics", {
+          category_id: cabang.id,
+          topic: "quiz",
+          position: 3,
+        }),
+      );
+      const repeatedWavePosition = await refusalOf(tx, (nested) =>
+        insertRow(nested, "competition_category_fee_waves", {
+          category_id: cabang.id,
+          position: 4,
+          amount: 20000,
+          ends_on: "2027-01-04",
+        }),
+      );
+      const repeatedImagePosition = await refusalOf(tx, (nested) =>
+        insertRow(
+          nested,
+          "competition_repost_images",
+          imageRow(repost.id, `repost-posters/${repost.id}/other-9.jpg`, 9),
+        ),
+      );
+
       expect(Number(lastCabang.position)).toBe(19);
       expect(twentyFirstCabang.code).toBe(CHECK_VIOLATION);
       expect(twentyFirstCabang.constraint).toBe("competition_categories_position_chk");
@@ -357,6 +387,20 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       expect(Number(tenthImage.position)).toBe(9);
       expect(eleventhImage.code).toBe(CHECK_VIOLATION);
       expect(eleventhImage.constraint).toBe("competition_repost_images_position_chk");
+      expect(repeatedTopicPosition.code).toBe(UNIQUE_VIOLATION);
+      expect(repeatedTopicPosition.constraint).toBe(
+        "competition_category_topics_category_id_position_idx",
+      );
+      expect(repeatedTopic.code).toBe(UNIQUE_VIOLATION);
+      expect(repeatedTopic.constraint).toBe("competition_category_topics_category_id_topic_pk");
+      expect(repeatedWavePosition.code).toBe(UNIQUE_VIOLATION);
+      expect(repeatedWavePosition.constraint).toBe(
+        "competition_category_fee_waves_category_id_position_pk",
+      );
+      expect(repeatedImagePosition.code).toBe(UNIQUE_VIOLATION);
+      expect(repeatedImagePosition.constraint).toBe(
+        "competition_repost_images_competition_id_position_idx",
+      );
     });
   });
 
@@ -396,6 +440,21 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
           label: "fee_basis per_team with fee_state free",
           extra: { fee_state: "free", fee_basis: "per_team" },
           constraint: "competition_categories_fee_basis_chk",
+        },
+        {
+          label: "fee_basis per_team with fee_state NULL",
+          extra: { fee_state: null, fee_basis: "per_team" },
+          constraint: "competition_categories_fee_basis_chk",
+        },
+        {
+          label: "prize_total_amount 0",
+          extra: { prize_total_amount: 0 },
+          constraint: "competition_categories_prize_total_amount_chk",
+        },
+        {
+          label: "audience holding NULL",
+          extra: { audience: sql`'{NULL}'::competition_audience[]` },
+          constraint: "competition_categories_audience_chk",
         },
         {
           label: "prize_first_amount 0",
@@ -442,6 +501,24 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
         "competition_categories",
         categoryRow(repost.id, nextPosition++, { fee_state: "stated", fee_basis: null }),
       );
+      const bothWithTeamSizes = await insertRow(
+        tx,
+        "competition_categories",
+        categoryRow(repost.id, nextPosition++, {
+          mode: "both",
+          min_team_size: 2,
+          max_team_size: 4,
+        }),
+      );
+      const teamWithTeamSizes = await insertRow(
+        tx,
+        "competition_categories",
+        categoryRow(repost.id, nextPosition++, {
+          mode: "team",
+          min_team_size: 3,
+          max_team_size: 5,
+        }),
+      );
       const negativeWave = await refusalOf(tx, (nested) =>
         insertRow(nested, "competition_category_fee_waves", {
           category_id: cabang.id,
@@ -460,6 +537,12 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       expect(atDescriptionLimit.id).toBeDefined();
       expect(statedWithoutBasis.fee_state).toBe("stated");
       expect(statedWithoutBasis.fee_basis).toBeNull();
+      expect(bothWithTeamSizes.mode).toBe("both");
+      expect(Number(bothWithTeamSizes.min_team_size)).toBe(2);
+      expect(Number(bothWithTeamSizes.max_team_size)).toBe(4);
+      expect(teamWithTeamSizes.mode).toBe("team");
+      expect(Number(teamWithTeamSizes.min_team_size)).toBe(3);
+      expect(Number(teamWithTeamSizes.max_team_size)).toBe(5);
       expect(negativeWave.code).toBe(CHECK_VIOLATION);
       expect(negativeWave.constraint).toBe("competition_category_fee_waves_amount_chk");
       expect(Number(freeWave.amount)).toBe(0);
@@ -481,6 +564,10 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
         `repost-posters/${otherRepost.id}/a.jpg`,
         `cv/${repost.id}/a.pdf`,
         `repost-posters/${repost.id}`,
+        `repost-posters/${repost.id}/../${otherRepost.id}/a.jpg`,
+        `repost-posters/${repost.id}/../../resumes/u/cv.pdf`,
+        `repost-posters/${repost.id}/`,
+        `repost-posters/${repost.id}/.hidden`,
       ];
       for (const key of refusedKeys) {
         const refusal = await refusalOf(tx, (nested) =>
@@ -497,7 +584,15 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
         ),
       );
 
+      const keyWithNoFileEnding = `repost-posters/${repost.id}/${randomUUID()}`;
+      const storedWithNoFileEnding = await insertRow(
+        tx,
+        "competition_repost_images",
+        imageRow(repost.id, keyWithNoFileEnding, 2),
+      );
+
       expect(ownKey.r2_key).toBe(`repost-posters/${repost.id}/a.jpg`);
+      expect(storedWithNoFileEnding.r2_key).toBe(keyWithNoFileEnding);
       expect(duplicateKey.code).toBe(UNIQUE_VIOLATION);
       expect(duplicateKey.constraint).toBe("competition_repost_images_r2_key_unique_idx");
     });
@@ -543,11 +638,13 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       const institutionId = await plantInstitution(tx);
       const retiredCases: { column: string; extra: Row }[] = [
         { column: "mode", extra: { mode: "individual" } },
-        { column: "min_team_size", extra: { mode: "team", min_team_size: 2 } },
-        { column: "max_team_size", extra: { mode: "team", max_team_size: 4 } },
+        { column: "min_team_size", extra: { min_team_size: 2 } },
+        { column: "max_team_size", extra: { max_team_size: 4 } },
         { column: "audience", extra: { audience: audienceOf("umum") } },
         { column: "poster_r2_key", extra: { poster_r2_key: "repost-posters/retired.jpg" } },
         { column: "repost_fee_state", extra: { repost_fee_state: "free" } },
+        // The fee checks that predate the cabang model refuse these two columns alone as well, so
+        // these two cases do not isolate the retired check.
         {
           column: "repost_fee_basis",
           extra: { repost_fee_state: "stated", repost_fee_basis: "per_person" },

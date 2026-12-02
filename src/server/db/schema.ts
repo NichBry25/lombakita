@@ -1613,7 +1613,7 @@ export const competitionCategories = pgTable(
     ),
     check(
       "competition_categories_audience_chk",
-      sql`${table.audience} IS NULL OR cardinality(${table.audience}) > 0`,
+      sql`${table.audience} IS NULL OR (cardinality(${table.audience}) > 0 AND array_position(${table.audience}, NULL) IS NULL)`,
     ),
     check(
       "competition_categories_team_size_mode_chk",
@@ -1719,7 +1719,7 @@ export const competitionRepostImages = pgTable(
     check("competition_repost_images_position_chk", sql`${table.position} BETWEEN 0 AND 9`),
     check(
       "competition_repost_images_r2_key_prefix_chk",
-      sql`left(${table.r2Key}, char_length('repost-posters/' || ${table.competitionId} || '/')) = 'repost-posters/' || ${table.competitionId} || '/'`,
+      sql`left(${table.r2Key}, char_length('repost-posters/' || ${table.competitionId} || '/')) = 'repost-posters/' || ${table.competitionId} || '/' AND substr(${table.r2Key}, char_length('repost-posters/' || ${table.competitionId} || '/') + 1) ~ '^[A-Za-z0-9][A-Za-z0-9._-]*$'`,
     ),
   ],
 );

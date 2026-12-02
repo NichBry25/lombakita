@@ -131,11 +131,20 @@ const sweepLeftovers = async (): Promise<void> => {
   }
 };
 
+const purgeOnSignal = (): void => {
+  void sweepLeftovers().catch(() => undefined);
+};
+
 beforeAll(async () => {
-  if (db) await sweepLeftovers();
+  if (!db) return;
+  await sweepLeftovers();
+  process.on("SIGINT", purgeOnSignal);
+  process.on("SIGTERM", purgeOnSignal);
 });
 
 afterAll(async () => {
+  process.off("SIGINT", purgeOnSignal);
+  process.off("SIGTERM", purgeOnSignal);
   await client?.end();
 });
 
@@ -246,12 +255,17 @@ const publish = async (tx: Tx, repostId: string): Promise<void> => {
 
 type CommitRefusal = { code: string; message: string };
 
+type TransactionConfig = Parameters<Database["transaction"]>[1];
+
 /** What the database refused the COMMIT with, or a throw when the transaction committed. */
-const commitRefusal = async (body: (tx: Tx) => Promise<void>): Promise<CommitRefusal> => {
+const commitRefusal = async (
+  body: (tx: Tx) => Promise<void>,
+  config?: TransactionConfig,
+): Promise<CommitRefusal> => {
   try {
     await database().transaction(async (tx) => {
       await body(tx);
-    });
+    }, config);
   } catch (error) {
     const driverError = findPostgresDriverError(error);
     if (!driverError) throw error;
@@ -305,6 +319,14 @@ describe.skipIf(skipWithoutDatabase)("repost cabang publish check across a commi
           change: async (tx) => {
             await tx.execute(
               sql`update competition_categories set title = '  ' where id = ${firstCabangId}`,
+            );
+          },
+        },
+        {
+          label: "a cabang title of a tab and a newline",
+          change: async (tx) => {
+            await tx.execute(
+              sql`update competition_categories set title = ${"\t\n"} where id = ${firstCabangId}`,
             );
           },
         },
@@ -467,6 +489,144 @@ describe.skipIf(skipWithoutDatabase)("repost cabang publish check across a commi
 
       expect((await readRepost(repostId)).status).toBe("draft");
       expect(await countCabang(repostId)).toBe(1);
+    });
+  });
+
+  it("a published repost refuses a change to one cabang row at commit", async () => {
+    await withCommittedInstitution(async (institutionId) => {
+      const planted = await plantDraftRepostWithCabang(institutionId, [10, 11]);
+      const [statedCabangId, freeCabangId] = planted.cabangIds;
+      await database().transaction(async (tx) => {
+        await tx.execute(
+          sql`delete from competition_category_fee_waves where category_id = ${freeCabangId}`,
+        );
+        await tx.execute(
+          sql`update competition_categories set fee_state = 'free' where id = ${freeCabangId}`,
+        );
+        await publish(tx, planted.id);
+      });
+
+      const refusedAsInvalid = async (label: string, change: (tx: Tx) => Promise<void>) => {
+        const refusal = await commitRefusal(change);
+        expect(refusal.code, label).toBe(CHECK_VIOLATION);
+        expect(refusal.message, label).toBe("repost_categories_invalid");
+      };
+
+      await refusedAsInvalid("delete the only topic of a cabang", async (tx) => {
+        await tx.execute(
+          sql`delete from competition_category_topics where category_id = ${statedCabangId}`,
+        );
+      });
+      expect(
+        await countWhere("competition_category_topics", "category_id", [statedCabangId!]),
+      ).toBe(1);
+
+      await refusedAsInvalid("delete the only fee wave of a stated cabang", async (tx) => {
+        await tx.execute(
+          sql`delete from competition_category_fee_waves where category_id = ${statedCabangId}`,
+        );
+      });
+      expect(
+        await countWhere("competition_category_fee_waves", "category_id", [statedCabangId!]),
+      ).toBe(1);
+
+      await refusedAsInvalid("insert a fee wave on a free cabang", async (tx) => {
+        await insertRow(tx, "competition_category_fee_waves", {
+          category_id: freeCabangId,
+          position: 0,
+          amount: 25000,
+          ends_on: null,
+        });
+      });
+      expect(
+        await countWhere("competition_category_fee_waves", "category_id", [freeCabangId!]),
+      ).toBe(0);
+
+      await refusedAsInvalid("insert a cabang with no topic", async (tx) => {
+        await insertRow(tx, "competition_categories", {
+          competition_id: planted.id,
+          position: 2,
+          title: "Cabang baru",
+          registration_end_at: closeAt(9),
+          registration_end_has_time: false,
+          audience: sql`ARRAY['smp']::competition_audience[]`,
+          fee_state: "free",
+        });
+      });
+      expect(await countCabang(planted.id)).toBe(2);
+      expect(await countWhere("competition_categories", "title", ["Cabang baru"])).toBe(0);
+
+      await database().transaction(async (tx) => {
+        await tx.execute(
+          sql`delete from competition_category_topics where category_id = ${statedCabangId}`,
+        );
+        await insertRow(tx, "competition_category_topics", {
+          category_id: statedCabangId,
+          topic: "quiz",
+          position: 0,
+        });
+      });
+      expect(
+        await countWhere("competition_category_topics", "category_id", [statedCabangId!]),
+      ).toBe(1);
+    });
+  });
+
+  it("a published repost with no cabang is refused when inserted already published", async () => {
+    await withCommittedInstitution(async (institutionId) => {
+      const refusal = await commitRefusal(async (tx) => {
+        await insertRow(tx, "competitions", {
+          ...publishableDraftRepost(institutionId, 11),
+          status: "published",
+        });
+      });
+
+      expect(refusal.code).toBe(CHECK_VIOLATION);
+      expect(refusal.message).toBe("repost_categories_invalid");
+      expect(await countWhere("competitions", "institution_id", [institutionId])).toBe(0);
+    });
+  });
+
+  it("the cabang check passes an archived or soft-deleted repost", async () => {
+    await withCommittedInstitution(async (institutionId) => {
+      const archived = await plantDraftRepostWithCabang(institutionId, [11]);
+      await database().transaction((tx) => publish(tx, archived.id));
+      await database().execute(
+        sql`update competitions set status = 'archived' where id = ${archived.id}`,
+      );
+
+      await database().execute(
+        sql`delete from competition_categories where competition_id = ${archived.id}`,
+      );
+      expect(await countCabang(archived.id)).toBe(0);
+
+      const softDeleted = await plantDraftRepostWithCabang(institutionId, [11]);
+      await database().transaction((tx) => publish(tx, softDeleted.id));
+      await database().execute(
+        sql`update competitions set deleted_at = now() where id = ${softDeleted.id}`,
+      );
+
+      await database().execute(
+        sql`delete from competition_categories where competition_id = ${softDeleted.id}`,
+      );
+      expect(await countCabang(softDeleted.id)).toBe(0);
+    });
+  });
+
+  it("the cabang check refuses to run outside read committed", async () => {
+    await withCommittedInstitution(async (institutionId) => {
+      const planted = await plantDraftRepostWithCabang(institutionId, [10, 11]);
+
+      const refusal = await commitRefusal((tx) => publish(tx, planted.id), {
+        isolationLevel: "repeatable read",
+      });
+
+      expect(refusal.code).toBe(CHECK_VIOLATION);
+      expect(refusal.message).toBe("repost_categories_check_needs_read_committed");
+      expect((await readRepost(planted.id)).status).toBe("draft");
+
+      await database().transaction((tx) => publish(tx, planted.id));
+      expect((await readRepost(planted.id)).status).toBe("published");
     });
   });
 });
