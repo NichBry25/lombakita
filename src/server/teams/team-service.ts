@@ -302,10 +302,11 @@ export const createTeam = async (
 ): Promise<TeamRecord> => {
   const { name } = parseTeamCreateInput(payload);
 
-  const competition = assertCompetitionTeamPlayable(
-    await loadCompetitionForTeams(competitionId, db),
-    now,
-  );
+  const loadedCompetition = await loadCompetitionForTeams(competitionId, db);
+  if (loadedCompetition) {
+    assertCompetitionIsHosted(loadedCompetition, (code, message) => new TeamError(code, message));
+  }
+  const competition = assertCompetitionTeamPlayable(loadedCompetition, now);
 
   const existing = await findActiveTeamMembershipForCompetition(userId, competitionId, db);
   if (existing) {
@@ -329,11 +330,13 @@ export const createTeam = async (
         competitionId,
         tx as unknown as Database,
       );
+      if (lockedCompetition) {
+        assertCompetitionIsHosted(
+          lockedCompetition,
+          (code, message) => new TeamError(code, message),
+        );
+      }
       const lockedOpenCompetition = assertCompetitionTeamPlayable(lockedCompetition, now);
-      assertCompetitionIsHosted(
-        lockedOpenCompetition,
-        (code, message) => new TeamError(code, message),
-      );
       await assertInstitutionTakesNewTeamRegistrations(lockedOpenCompetition.institutionId, tx);
       await assertNotCompetitionHost(tx, userId, competition.id);
       await assertNotRemovedByHost(tx, userId, competition.id);

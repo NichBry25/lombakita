@@ -518,10 +518,8 @@ describe.skipIf(skipWithoutDatabase)("the hosted flow refuses a repost (real dat
 
       const error = await refusalOf(createIndividualRegistration(candidateId, repostId, tx));
 
-      // A repost carries no competition-level mode, so the mode check answers before the hosted guard
-      // is reached. The refusal and the empty registration table are what this entry proves.
       expect(error).toBeInstanceOf(RegistrationError);
-      expect(error).toMatchObject({ code: "competition_wrong_mode" });
+      expect(error).toMatchObject({ code: NOT_HOSTED });
       expect(await registrationCountOf(tx, repostId)).toBe(0);
     });
   });
@@ -550,10 +548,8 @@ describe.skipIf(skipWithoutDatabase)("the hosted flow refuses a repost (real dat
 
       const error = await refusalOf(createTeam(candidateId, repostId, { name: "Tim Uji" }, tx));
 
-      // A repost carries no competition-level mode, so the mode check answers before the hosted guard
-      // is reached. The refusal and the empty team table are what this entry proves.
       expect(error).toBeInstanceOf(TeamError);
-      expect(error).toMatchObject({ code: "team_competition_mode_not_allowed" });
+      expect(error).toMatchObject({ code: NOT_HOSTED });
       const teamRows = await tx
         .select({ id: schema.teams.id })
         .from(schema.teams)

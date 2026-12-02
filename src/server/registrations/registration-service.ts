@@ -303,6 +303,7 @@ export const createIndividualRegistration = async (
   // is documented as a cleanup target — either add `registration_not_yet_open` here
   // for parity, or downgrade the team-side enforcement. Decision deferred until the contract
   // pass.
+  assertCompetitionIsHosted(competition, (code, message) => new RegistrationError(code, message));
   assertCompetitionAcceptsIndividualRegistration(competition, requestAt);
 
   // (f) duplicate guard: a registration that is not cancelled always blocks. The
