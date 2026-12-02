@@ -38,6 +38,10 @@ export const COMPETITION_TOPIC_LABELS: Record<CompetitionTopic, string> = {
   photography: "Fotografi",
   film: "Film",
   presentation: "Presentasi",
+  religious: "Keagamaan",
+  language_speech: "Bahasa & pidato",
+  fine_arts: "Seni rupa",
+  creative_writing: "Penulisan kreatif",
   other: "Lainnya",
 };
 
@@ -67,6 +71,10 @@ export const COMPETITION_TOPIC_VALUES: readonly CompetitionTopic[] = [
   "photography",
   "film",
   "presentation",
+  "religious",
+  "language_speech",
+  "fine_arts",
+  "creative_writing",
   "other",
 ];
 

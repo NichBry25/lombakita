@@ -169,11 +169,7 @@ const completePublishedRepost = (institutionId: string, extra: Row = {}): Row =>
     registration_url_key: registration.key,
     registration_end_at: "2027-01-31T16:59:00.000Z",
     registration_end_has_time: true,
-    poster_r2_key: `repost-posters/${uniqueSuffix()}.jpg`,
-    repost_fee_state: "free",
-    mode: "individual",
     location: "online",
-    audience: sql`ARRAY['umum']::competition_audience[]`,
     ...extra,
   });
 };
@@ -330,10 +326,6 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const requiredCases: { nulls: string[]; constraint: string }[] = [
-        {
-          nulls: ["organizer_display_name"],
-          constraint: "competitions_repost_published_required_chk",
-        },
         { nulls: ["source_platform"], constraint: "competitions_repost_published_required_chk" },
         { nulls: ["source_account"], constraint: "competitions_repost_published_required_chk" },
         { nulls: ["source_taken_on"], constraint: "competitions_repost_published_required_chk" },
@@ -351,11 +343,6 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
           nulls: ["registration_end_has_time"],
           constraint: "competitions_repost_published_required_chk",
         },
-        { nulls: ["poster_r2_key"], constraint: "competitions_repost_published_required_chk" },
-        { nulls: ["repost_fee_state"], constraint: "competitions_repost_published_required_chk" },
-        { nulls: ["mode"], constraint: "competitions_repost_published_required_chk" },
-        { nulls: ["location"], constraint: "competitions_repost_published_required_chk" },
-        { nulls: ["audience"], constraint: "competitions_repost_published_required_chk" },
       ];
 
       for (const { nulls, constraint } of requiredCases) {
@@ -395,14 +382,36 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         "competitions_repost_published_original_post_chk",
       );
 
-      const offlineWithoutCity = await refusalOf(tx, (nested) =>
+      const withoutOrganizerOrLocation = await insertRow(
+        tx,
+        "competitions",
+        completePublishedRepost(institutionId, { organizer_display_name: null, location: null }),
+      );
+      expect(withoutOrganizerOrLocation.status).toBe("published");
+
+      const offlineWithoutCity = await insertRow(
+        tx,
+        "competitions",
+        completePublishedRepost(institutionId, { location: "offline" }),
+      );
+      expect(offlineWithoutCity.status).toBe("published");
+
+      const onlineWithCity = await refusalOf(tx, (nested) =>
         insertRow(
           nested,
           "competitions",
-          completePublishedRepost(institutionId, { location: "offline" }),
+          completePublishedRepost(institutionId, { location: "online", location_city: "Semarang" }),
         ),
       );
-      expect(offlineWithoutCity.constraint).toBe("competitions_repost_published_city_chk");
+      expect(onlineWithCity.code).toBe(CHECK_VIOLATION);
+      expect(onlineWithCity.constraint).toBe("competitions_repost_published_city_chk");
+
+      const draftWithCityAndNoLocation = await insertRow(
+        tx,
+        "competitions",
+        draftRepost(institutionId, { location: null, location_city: "Semarang" }),
+      );
+      expect(draftWithCityAndNoLocation.status).toBe("draft");
     });
   });
 
@@ -483,59 +492,47 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
     });
   });
 
-  it("a repost fee is stated with a positive amount and a basis", async () => {
+  it("a repost refuses every fee column, which lives on the cabang", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
-
-      const withoutAmount = await refusalOf(tx, (nested) =>
-        insertRow(
-          nested,
-          "competitions",
-          draftRepost(institutionId, {
-            repost_fee_state: "stated",
-            repost_fee_basis: "per_person",
-          }),
-        ),
-      );
-      const withZero = await refusalOf(tx, (nested) =>
-        insertRow(
-          nested,
-          "competitions",
-          draftRepost(institutionId, {
+      const feeCases: { label: string; extra: Row }[] = [
+        {
+          label: "stated with a basis and no amount",
+          extra: { repost_fee_state: "stated", repost_fee_basis: "per_person" },
+        },
+        {
+          label: "stated with a zero amount",
+          extra: {
             repost_fee_state: "stated",
             repost_fee_basis: "per_person",
             repost_fee_amount: 0,
-          }),
-        ),
-      );
-      const freeWithBasis = await refusalOf(tx, (nested) =>
-        insertRow(
-          nested,
-          "competitions",
-          draftRepost(institutionId, { repost_fee_state: "free", repost_fee_basis: "per_person" }),
-        ),
-      );
-      const stated = await insertRow(
-        tx,
-        "competitions",
-        draftRepost(institutionId, {
-          repost_fee_state: "stated",
-          repost_fee_basis: "per_team",
-          repost_fee_amount: 50000,
-        }),
-      );
-      const notStated = await insertRow(
-        tx,
-        "competitions",
-        draftRepost(institutionId, { repost_fee_state: "not_stated" }),
-      );
+          },
+        },
+        {
+          label: "free with a basis",
+          extra: { repost_fee_state: "free", repost_fee_basis: "per_person" },
+        },
+        {
+          label: "stated with a basis and an amount",
+          extra: {
+            repost_fee_state: "stated",
+            repost_fee_basis: "per_team",
+            repost_fee_amount: 50000,
+          },
+        },
+        { label: "not stated", extra: { repost_fee_state: "not_stated" } },
+      ];
 
-      expect(withoutAmount.constraint).toBe("competitions_repost_fee_stated_amount_chk");
-      expect(withZero.constraint).toBe("competitions_repost_fee_amount_positive_chk");
-      expect(freeWithBasis.constraint).toBe("competitions_repost_fee_basis_chk");
-      expect(stated.repost_fee_basis).toBe("per_team");
-      expect(Number(stated.repost_fee_amount)).toBe(50000);
-      expect(notStated.repost_fee_amount).toBeNull();
+      for (const { label, extra } of feeCases) {
+        const refusal = await refusalOf(tx, (nested) =>
+          insertRow(nested, "competitions", draftRepost(institutionId, extra)),
+        );
+        expect(refusal.code, label).toBe(CHECK_VIOLATION);
+        expect(refusal.constraint, label).toBe("competitions_repost_cabang_columns_retired_chk");
+      }
+
+      const withoutFee = await insertRow(tx, "competitions", draftRepost(institutionId));
+      expect(withoutFee.repost_fee_state).toBeNull();
     });
   });
 
@@ -678,7 +675,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
     });
   });
 
-  it("a published repost refuses a blank required text or an empty audience", async () => {
+  it("a published repost refuses a blank required text", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const blankCases: { label: string; extra: Row }[] = [
@@ -686,8 +683,6 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         { label: "source_account", extra: { source_account: "" } },
         { label: "registration_url", extra: { registration_url: " " } },
         { label: "registration_url_key", extra: { registration_url_key: "" } },
-        { label: "poster_r2_key", extra: { poster_r2_key: "  " } },
-        { label: "audience", extra: { audience: sql`ARRAY[]::competition_audience[]` } },
       ];
 
       for (const { label, extra } of blankCases) {
@@ -1253,7 +1248,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         await expectInsertAndMoveTriggers(
           tx,
           "competition_child_rejects_repost",
-          HOSTED_ONLY_CHILD_TABLES,
+          [...HOSTED_ONLY_CHILD_TABLES, "competition_topics", "competition_prizes"],
           "competition_id",
         );
       });
@@ -1264,7 +1259,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         await expectInsertAndMoveTriggers(
           tx,
           "competition_child_requires_repost",
-          REPOST_ONLY_CHILD_TABLES,
+          [...REPOST_ONLY_CHILD_TABLES, "competition_categories", "competition_repost_images"],
           "competition_id",
         );
       });

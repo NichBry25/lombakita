@@ -64,14 +64,14 @@ afterEach(() => {
 });
 
 describe("the audience of the eligibility part", () => {
-  it("shows the five levels in the fixed order under the sentence that restricts no one", async () => {
+  it("shows the six levels in the fixed order under the sentence that restricts no one", async () => {
     stubEligibility({ eligibilityNote: null, audience: null });
     mount();
 
     await screen.findByRole("group", { name: "Untuk" });
     const labels = screen.getAllByRole("checkbox").map((box) => box.closest("label")?.textContent);
 
-    expect(labels).toEqual(["Umum", "Mahasiswa", "SMA/SMK", "SMP", "SD"]);
+    expect(labels).toEqual(["Umum", "Mahasiswa", "SMA/SMK", "SMP", "SD", "TK"]);
     expect(
       screen.getByText(
         "Informasi kelayakan bersifat deskriptif dan tidak membatasi siapa pun untuk mendaftar.",

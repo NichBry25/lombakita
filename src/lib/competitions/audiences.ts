@@ -9,6 +9,7 @@ export const COMPETITION_AUDIENCE_LABELS: Record<CompetitionAudience, string> = 
   sma_smk: "SMA/SMK",
   smp: "SMP",
   sd: "SD",
+  tk: "TK",
 };
 
 // The one order every list of audiences is stored and shown in.
@@ -18,6 +19,7 @@ export const COMPETITION_AUDIENCE_VALUES: readonly CompetitionAudience[] = [
   "sma_smk",
   "smp",
   "sd",
+  "tk",
 ];
 
 export type CompetitionAudienceOption = { value: CompetitionAudience; label: string };

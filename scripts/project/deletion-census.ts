@@ -180,6 +180,9 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // competition_address_redirects
   "competition_address_redirects.old_institution_slug",
   "competition_address_redirects.old_competition_slug",
+  // competition_categories
+  "competition_categories.title",
+  "competition_categories.description",
   // competition_document_request_files
   "competition_document_request_files.original_file_name",
   "competition_document_request_files.r2_key",
@@ -202,6 +205,8 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competition_reports.note",
   "competition_reports.handling_note",
   "competition_reports.guideline_item",
+  // competition_repost_images
+  "competition_repost_images.r2_key",
   // competition_results
   "competition_results.result_label",
   "competition_results.result_notes",
@@ -392,6 +397,25 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competition_address_redirects.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  // competition_categories
+  {
+    column: "competition_categories.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_categories.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_category_fee_waves
+  {
+    column: "competition_category_fee_waves.category_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_category_topics
+  {
+    column: "competition_category_topics.category_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // competition_document_request_files
   {
     column: "competition_document_request_files.id",
@@ -529,6 +553,15 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "competition_reports.handled_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_repost_images
+  {
+    column: "competition_repost_images.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_repost_images.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // competition_results
@@ -1934,6 +1967,26 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "address a listing used to have, and a slug is one namespace with usernames",
   },
   {
+    store: "competition_categories",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; nothing reaches it. Its `title` and `description` " +
+      "are the words of the post the repost was written from and stay on the row",
+  },
+  {
+    store: "competition_category_fee_waves",
+    survival: "detached",
+    reason:
+      "child of `competition_categories`, which survives; it holds an amount and a date and no text",
+  },
+  {
+    store: "competition_category_topics",
+    survival: "detached",
+    reason:
+      "child of `competition_categories`, which survives; it holds a topic token from a fixed " +
+      "list and its place in the order",
+  },
+  {
     store: "competition_document_request_files",
     survival: "detached",
     reason:
@@ -1967,6 +2020,14 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     reason:
       "child of `competitions`, which survives the deletion; nothing reaches it. Its `title`, " +
       "`description` and `rank_label` are the organiser's own words and stay on the row",
+  },
+  {
+    store: "competition_repost_images",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; nothing reaches it. `r2_key` is a " +
+      "competition-scoped object key under the repost's own poster folder, reached by no account " +
+      "deletion, like `competitions.poster_r2_key`",
   },
   {
     store: "competition_reports",
