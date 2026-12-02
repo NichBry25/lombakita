@@ -49,6 +49,13 @@ import {
   type TakedownQueueRepostContent,
 } from "@/server/reposts/repost-moderation-service";
 import {
+  enqueueClaimApprovalNotices,
+  enqueueClaimOverturnNotices,
+  enqueueClaimRefusedNotice,
+  posterOf,
+  type ClaimApprovalNoticeFacts,
+} from "@/server/reposts/repost-notice-enqueue";
+import {
   withDatabaseRefusalsMapped,
   writeAuditRow,
   type TransactionClient,
@@ -149,6 +156,8 @@ type DecisionResult = {
   outcome: ClaimDecisionOutcome;
   searchSync: SearchSyncAction | null;
   removedImageKeys: string[];
+  // Built inside the transaction from what it read, and run after the commit.
+  tellAfterCommit: () => Promise<void>;
 };
 
 // ── Reading a decision ───────────────────────────────────────────────────────────────────────
@@ -272,6 +281,7 @@ const finishAfterCommit = async (
     result.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
   );
   if (result.searchSync !== null) requestSearchSync(competitionId, result.searchSync);
+  await result.tellAfterCommit();
   return result.outcome;
 };
 
@@ -342,6 +352,19 @@ const setClaimDecision = async (
 
 // ── Approve and refuse ───────────────────────────────────────────────────────────────────────
 
+// The repost does not change, and the claimant of the refused claim is told with the staff note.
+const refusedResult = ({ claim, repost }: ClaimContext, note: string | null): DecisionResult => ({
+  outcome: "refused",
+  searchSync: null,
+  removedImageKeys: [],
+  tellAfterCommit: () =>
+    enqueueClaimRefusedNotice({
+      competitionId: repost.id,
+      claimantUserId: claim.claimantUserId,
+      note,
+    }),
+});
+
 /**
  * Approves a waiting claim under the checks an approval at once runs. When another claim of the
  * competition was approved already, this one is stored as disputed and nothing moves.
@@ -360,7 +383,19 @@ export const approveClaimAsStaff = (
       note,
       metadata: { claimId },
     });
-    return { outcome, searchSync: searchSyncAfterApproval(outcome), removedImageKeys: [] };
+    const noticeFacts: ClaimApprovalNoticeFacts = {
+      competitionId: context.repost.id,
+      outcome,
+      claimantUserId: context.claim.claimantUserId,
+      claimAction: context.claim.claimAction,
+      posterUserId: posterOf(context.repost),
+    };
+    return {
+      outcome,
+      searchSync: searchSyncAfterApproval(outcome),
+      removedImageKeys: [],
+      tellAfterCommit: () => enqueueClaimApprovalNotices(noticeFacts),
+    };
   });
 
 /** Refuses a pending or disputed claim. The repost does not change. */
@@ -378,7 +413,7 @@ export const refuseClaim = (
       note,
       metadata: { claimId },
     });
-    return { outcome: "refused", searchSync: null, removedImageKeys: [] };
+    return refusedResult(context, note);
   });
 
 // ── Deciding a dispute ───────────────────────────────────────────────────────────────────────
@@ -413,7 +448,7 @@ export const keepFirstClaim = (
       note,
       metadata: { claimId: disputedClaimId },
     });
-    return { outcome: "refused", searchSync: null, removedImageKeys: [] };
+    return refusedResult(context, note);
   });
 
 // The first claim moved the repost: the claim it left on the row is cleared, and the dispute then
@@ -502,7 +537,18 @@ export const overturnFirstClaim = (
         previousInstitutionId,
       },
     });
-    return { outcome: "overturned", searchSync, removedImageKeys };
+    return {
+      outcome: "overturned",
+      searchSync,
+      removedImageKeys,
+      tellAfterCommit: () =>
+        enqueueClaimOverturnNotices({
+          competitionId: context.repost.id,
+          overturnedClaimantUserId: approvedClaim.claimantUserId,
+          disputedClaimantUserId: context.claim.claimantUserId,
+          disputedClaimAction: context.claim.claimAction,
+        }),
+    };
   });
 
 const applyDecision = (

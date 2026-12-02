@@ -35,6 +35,11 @@ import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import { storageUnavailableError } from "@/server/reposts/repost-image-service";
 import { assertAccountMayActOnReposts } from "@/server/reposts/repost-manual-mutation";
+import {
+  enqueueClaimApprovalNotices,
+  posterOf,
+  type ClaimApprovalNoticeFacts,
+} from "@/server/reposts/repost-notice-enqueue";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
 import { isSlugCollision, requestSearchSync } from "@/server/reposts/repost-write-steps";
 import { generatePresignedPutUrl, headObject, isR2Available } from "@/server/storage/r2.client";
@@ -56,6 +61,9 @@ export type ClaimFilingInput = {
 };
 
 export type FiledClaim = { claimId: string; outcome: ClaimFilingOutcome };
+
+// What the caller needs after the commit: the answer, and the facts the notices are built from.
+type FilingResult = { filed: FiledClaim; noticeFacts: ClaimApprovalNoticeFacts };
 
 export type ClaimTarget = { institutionId: string; displayName: string; slug: string };
 
@@ -310,13 +318,22 @@ const fileUnderRepostLock = (
   competitionId: string,
   filing: ParsedFiling,
   now: Date,
-): Promise<FiledClaim> =>
+): Promise<FilingResult> =>
   db.transaction(async (tx) => {
     const repost = await assertRepostClaimable(tx, await lockRepostRow(tx, competitionId));
     const proof = await resolveClaimProof(tx, claimant.userId, repost, filing.method);
     const claimId = await insertPendingClaim(tx, claimant.userId, repost, filing, proof);
     const outcome = await decideFiledClaim(tx, claimId, claimant.userId, repost, proof, now);
-    return { claimId, outcome };
+    return {
+      filed: { claimId, outcome },
+      noticeFacts: {
+        competitionId,
+        outcome,
+        claimantUserId: claimant.userId,
+        claimAction: filing.claimAction,
+        posterUserId: posterOf(repost),
+      },
+    };
   });
 
 const isOpenClaimViolation = (error: unknown): boolean => {
@@ -335,7 +352,7 @@ const fileWithSlugRetry = async (
   competitionId: string,
   filing: ParsedFiling,
   now: Date,
-): Promise<FiledClaim> => {
+): Promise<FilingResult> => {
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
     try {
       return await fileUnderRepostLock(db, claimant, competitionId, filing, now);
@@ -373,8 +390,9 @@ export const fileRepostClaim = async (
     await requireUsableClaimTarget(db, claimant.userId, filing.targetInstitutionId);
   }
 
-  const filed = await fileWithSlugRetry(db, claimant, competitionId, filing, now);
+  const { filed, noticeFacts } = await fileWithSlugRetry(db, claimant, competitionId, filing, now);
   requestSearchSyncFor(competitionId, filed.outcome);
+  await enqueueClaimApprovalNotices(noticeFacts);
   return filed;
 };
 

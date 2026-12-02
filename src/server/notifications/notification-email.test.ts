@@ -34,6 +34,7 @@ import {
   sendRecruiterVerificationApprovedEmail,
   sendRecruiterVerificationRejectedEmail,
   sendHostTrustRemovedEmail,
+  sendRepostNoticeEmail,
   sendCompetitionFreezeNoticeEmail,
 } from "@/server/notifications/notification-email";
 
@@ -449,6 +450,29 @@ describe("recruiter verification notices", () => {
     expect(call.subject).toBe("Status tepercaya Anda dicabut");
     expect(call.text).toBe(
       "Alasan: X Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya diperiksa staf sebelum tayang.\n\nBuka dasbor Anda di https://lombakita.local/recruiter-dashboard.",
+    );
+  });
+
+  it("repost notice email carries the title, the body and its audience's link line", async () => {
+    const notice = {
+      toEmail: "delivered@resend.dev",
+      recipientId: "u_1",
+      title: "Repost kamu sudah diturunkan",
+      body: "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.",
+    };
+
+    await sendRepostNoticeEmail({ ...notice, audience: "poster" });
+    await sendRepostNoticeEmail({ ...notice, audience: "claimant" });
+
+    const posterCall = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(posterCall.to).toBe("delivered@resend.dev");
+    expect(posterCall.subject).toBe("Repost kamu sudah diturunkan");
+    expect(posterCall.text).toBe(
+      "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.\n\nLihat repost kamu di https://lombakita.local/repost.",
+    );
+    const claimantCall = sendEmailMock.mock.calls[1]![0] as Record<string, string>;
+    expect(claimantCall.text).toBe(
+      "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.\n\nLihat pemberitahuanmu di https://lombakita.local/inbox.",
     );
   });
 

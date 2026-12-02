@@ -40,6 +40,7 @@ import {
   writeAuditRow,
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
+import { enqueueTakedownNotice, posterOf } from "@/server/reposts/repost-notice-enqueue";
 import { loadRepostForUpdate } from "@/server/reposts/repost-store";
 import { requestSearchSync } from "@/server/reposts/repost-write-steps";
 
@@ -395,6 +396,8 @@ type DecisionOutcome = {
   status: "done" | "dismissed";
   searchSync: "upsert" | "remove" | null;
   removedImageKeys: string[];
+  // The poster to tell of a takedown, read inside the transaction. Null when nobody is told.
+  posterToTell: string | null;
 };
 
 const decideTakeDown = async (
@@ -415,7 +418,12 @@ const decideTakeDown = async (
     reason: decision.note,
     metadata: { requestId, decision: "take_down", linksReleased: decision.releaseLinks },
   });
-  return { status: "done", searchSync: "remove", removedImageKeys: [] };
+  return {
+    status: "done",
+    searchSync: "remove",
+    removedImageKeys: [],
+    posterToTell: posterOf(context.repost),
+  };
 };
 
 const decideRemoveContact = async (
@@ -444,6 +452,7 @@ const decideRemoveContact = async (
     status: "done",
     searchSync: isLive ? "upsert" : null,
     removedImageKeys: images.removedKeys,
+    posterToTell: null,
   };
 };
 
@@ -458,7 +467,7 @@ const decideDismiss = async (
     reason: decision.note ?? undefined,
     metadata: { requestId, decision: "dismiss" },
   });
-  return { status: "dismissed", searchSync: null, removedImageKeys: [] };
+  return { status: "dismissed", searchSync: null, removedImageKeys: [], posterToTell: null };
 };
 
 const applyDecision = (
@@ -505,6 +514,7 @@ export const decideTakedownRequest = async (
     outcome.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
   );
   if (outcome.searchSync !== null) requestSearchSync(competitionId, outcome.searchSync);
+  await enqueueTakedownNotice(competitionId, outcome.posterToTell);
   return { id: requestId, status: outcome.status };
 };
 
@@ -521,7 +531,7 @@ export const takedownRepostForReports = async (
   now: Date = new Date(),
 ): Promise<void> => {
   const note = readRequiredNote({ note: noteInput });
-  await runModeration(actorUserId, competitionId, db, async (context) => {
+  const posterToTell = await runModeration(actorUserId, competitionId, db, async (context) => {
     await writeTakedown(context, { kind: "staff", reason: note, releaseLinks, now });
     const actioned = await context.tx
       .update(competitionReports)
@@ -546,8 +556,10 @@ export const takedownRepostForReports = async (
         linksReleased: releaseLinks,
       },
     });
+    return posterOf(context.repost);
   });
   requestSearchSync(competitionId, "remove");
+  await enqueueTakedownNotice(competitionId, posterToTell);
 };
 
 /**

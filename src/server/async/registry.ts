@@ -43,6 +43,7 @@ import { processParticipantRemovalUndoneJob } from "@/server/async/jobs/particip
 import { processTeamCaptainChangedJob } from "@/server/async/jobs/team-captain-changed";
 import { processTeamCaptainOfferAnsweredJob } from "@/server/async/jobs/team-captain-offer-answered";
 import { processTeamCaptainOfferReceivedJob } from "@/server/async/jobs/team-captain-offer-received";
+import { processRepostNoticeJob } from "@/server/async/jobs/repost-notice";
 
 export type AsyncJobProcessor<Name extends AsyncJobName = AsyncJobName> = (
   job: Job<AsyncJobPayloadByName[Name], void, Name>,
@@ -117,6 +118,7 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(ASYNC_JOB_NAMES.teamCaptainChanged, processTeamCaptainChangedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.teamCaptainOfferReceived, processTeamCaptainOfferReceivedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.teamCaptainOfferAnswered, processTeamCaptainOfferAnsweredJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.repostNotice, processRepostNoticeJob),
 ] as const;
 
 const getUniqueQueueNames = (): AsyncQueueName[] => {

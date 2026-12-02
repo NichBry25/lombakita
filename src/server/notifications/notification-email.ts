@@ -491,6 +491,46 @@ export const sendHostTrustRemovedEmail = async (options: {
   });
 };
 
+// The notice of a takedown or a claim of a repost: the notice's title as subject, its body and the
+// page of its audience. The poster is sent to their repost list, the claimant to their inbox.
+export const sendRepostNoticeEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  title: string;
+  body: string;
+  audience: "poster" | "claimant";
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("repost_notice", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+
+  const linkLine =
+    options.audience === "poster"
+      ? `Lihat repost kamu di ${resolveBaseUrl()}/repost.`
+      : `Lihat pemberitahuanmu di ${resolveBaseUrl()}/inbox.`;
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: options.title,
+    text: [options.body, "", linkLine].join("\n"),
+  });
+
+  if (error) {
+    throwEmailSendFailure("repost_notice", error);
+  }
+
+  logger.info("notification.sent", {
+    event: "repost.notice",
+    recipientId: options.recipientId,
+  });
+};
+
 // The notice of a staff freeze or lift: the notice's title as subject, its body and the page of its
 // audience. The organizer is sent to the competition's workspace page, the participants to their
 // dashboard.

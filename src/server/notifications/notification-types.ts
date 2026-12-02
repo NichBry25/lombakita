@@ -34,6 +34,7 @@ export const NOTIFICATION_TYPES = {
   teamCaptainChanged: "team_captain_changed",
   teamCaptainOfferReceived: "team_captain_offer_received",
   teamCaptainOfferAnswered: "team_captain_offer_answered",
+  repostNotice: "repost_notice",
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];

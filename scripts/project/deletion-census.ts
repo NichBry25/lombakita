@@ -1984,7 +1984,8 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     survival: "detached",
     reason:
       "child of `competitions`, which survives; nothing reaches it. The two old slugs are the " +
-      "address a listing used to have, and a slug is one namespace with usernames",
+      "address a listing used to have, and a slug is one namespace with usernames. The " +
+      "de-identification deletes the rows naming a slug it renames",
   },
   {
     store: "competition_categories",
@@ -2229,7 +2230,9 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "IN THE CLOSURE BY `claimant_user_id`, AND STILL A SURVIVOR. The deleted person's own claims " +
       "cascade away; a claim another person made that this person decided keeps its row, because " +
       "`decided_by_user_id` is SET NULL. What survives there is the other claimant's `proof_value` " +
-      "and `document_r2_keys`",
+      "and `document_r2_keys`. The de-identification action clears `document_r2_keys` on the " +
+      "account's own claims, deletes the objects under the account's prefix and refuses its open " +
+      "claims",
   },
   {
     store: "repost_contacts",

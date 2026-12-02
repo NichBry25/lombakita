@@ -20,6 +20,7 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   accounts,
   candidateProfiles,
+  competitionAddressRedirects,
   competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionRegistrations,
@@ -52,6 +53,8 @@ import {
   recruiterVerificationDocuments,
   recruiterVerificationSubmissions,
   type RecruiterVerificationTier,
+  repostClaims,
+  repostContacts,
   sessions,
   teamCaptainOffers,
   teamInvitations,
@@ -967,6 +970,91 @@ const assertSoleOwnedSetUnchangedSinceRehearsal = (
   throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_RETRY_MESSAGE);
 };
 
+const DEIDENTIFIED_REPOST_TAKEDOWN_REASON = "Pemilik ruang kerja menghapus akunnya.";
+
+// The objects under the account's claim prefix are deleted by the storage stage, so the keys that
+// named them go too.
+const clearClaimDocumentKeysOf = (tx: OperatorActorTransaction, accountId: string) =>
+  tx
+    .update(repostClaims)
+    .set({ documentR2Keys: [] })
+    .where(eq(repostClaims.claimantUserId, accountId))
+    .returning({ id: repostClaims.id });
+
+// A claim of a deleted account can never be decided by its claimant, so staff are not asked to.
+const refuseOpenClaimsOf = (
+  tx: OperatorActorTransaction,
+  accountId: string,
+  operatorUserId: string,
+) =>
+  tx
+    .update(repostClaims)
+    .set({ status: "refused", decidedAt: sql`now()`, decidedByUserId: operatorUserId })
+    .where(
+      and(
+        eq(repostClaims.claimantUserId, accountId),
+        inArray(repostClaims.status, ["pending", "disputed"]),
+      ),
+    )
+    .returning({ id: repostClaims.id });
+
+// Read before the rename, because the rename is what changes the slug these rows name.
+const deleteRedirectsFromWorkspacesBeingRenamed = async (
+  tx: OperatorActorTransaction,
+  institutionIds: readonly string[],
+): Promise<{ competitionId: string }[]> => {
+  const workspaces = await tx
+    .select({ slug: institutions.slug })
+    .from(institutions)
+    .where(inArray(institutions.id, [...institutionIds]));
+  const oldSlugs = workspaces.map((workspace) => workspace.slug);
+  if (oldSlugs.length === 0) return [];
+
+  return tx
+    .delete(competitionAddressRedirects)
+    .where(inArray(competitionAddressRedirects.oldInstitutionSlug, oldSlugs))
+    .returning({ competitionId: competitionAddressRedirects.competitionId });
+};
+
+// Staff-kind with the links freed in the same write, so an organiser can post the competition again.
+const takeDownRepostsOfSuspendedWorkspaces = (
+  tx: OperatorActorTransaction,
+  institutionIds: readonly string[],
+  operatorUserId: string,
+) =>
+  tx
+    .update(competitions)
+    .set({
+      takenDownAt: sql`now()`,
+      takenDownKind: "staff",
+      takenDownReason: DEIDENTIFIED_REPOST_TAKEDOWN_REASON,
+      takenDownByUserId: operatorUserId,
+      linksReleasedAt: sql`now()`,
+      linksReleasedByUserId: operatorUserId,
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        inArray(competitions.institutionId, [...institutionIds]),
+        ne(competitions.channel, "hosted"),
+        isNull(competitions.deletedAt),
+        isNull(competitions.takenDownAt),
+      ),
+    )
+    .returning({ id: competitions.id });
+
+const deleteContactsOfReposts = async (
+  tx: OperatorActorTransaction,
+  competitionIds: readonly string[],
+): Promise<{ id: string }[]> => {
+  if (competitionIds.length === 0) return [];
+
+  return tx
+    .delete(repostContacts)
+    .where(inArray(repostContacts.competitionId, [...competitionIds]))
+    .returning({ id: repostContacts.id });
+};
+
 /**
  * Every write the action performs, against a transaction handle the caller owns.
  *
@@ -1489,6 +1577,10 @@ const runDeidentificationWrites = async (
       .returning({ id: competitionParticipantRemovals.id }),
   );
 
+  await scrubIn("repost_claims", () => clearClaimDocumentKeysOf(tx, accountId));
+
+  await scrubIn("repost_claims_refused", () => refuseOpenClaimsOf(tx, accountId, actor.userId));
+
   // The public contact of every competition that shows this person's own address or one of the
   // sign-up numbers read above, whichever institution runs it: every sign-up of an elevated account,
   // the approved ones of any other. The elevated reach is wider on purpose (DEC-0274). A contact that
@@ -1530,6 +1622,10 @@ const runDeidentificationWrites = async (
   );
 
   if (soleOwnedInstitutionIds.length > 0) {
+    await deleteFrom("competition_address_redirects", () =>
+      deleteRedirectsFromWorkspacesBeingRenamed(tx, soleOwnedInstitutionIds),
+    );
+
     await scrubIn("institutions", () =>
       tx
         .update(institutions)
@@ -1553,6 +1649,19 @@ const runDeidentificationWrites = async (
         .where(inArray(institutions.id, soleOwnedInstitutionIds))
         .returning({ id: institutions.id }),
     );
+
+    let takenDownRepostIds: string[] = [];
+    await scrubIn("competitions_reposts_taken_down", async () => {
+      const takenDown = await takeDownRepostsOfSuspendedWorkspaces(
+        tx,
+        soleOwnedInstitutionIds,
+        actor.userId,
+      );
+      takenDownRepostIds = takenDown.map((row) => row.id);
+      return takenDown;
+    });
+
+    await deleteFrom("repost_contacts", () => deleteContactsOfReposts(tx, takenDownRepostIds));
 
     await deleteFrom("institution_social_links", () =>
       tx
@@ -1611,7 +1720,10 @@ const runDeidentificationWrites = async (
         .returning({ id: institutionVerificationSubmissions.id }),
     );
   } else {
+    rowsDeleted.competition_address_redirects = 0;
     rowsScrubbed.institutions = 0;
+    rowsScrubbed.competitions_reposts_taken_down = 0;
+    rowsDeleted.repost_contacts = 0;
     rowsDeleted.institution_social_links = 0;
     rowsDeleted.institution_payment_instructions = 0;
     rowsScrubbed.institution_verification_documents = 0;

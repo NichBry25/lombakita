@@ -14,6 +14,7 @@ import {
   type ParticipantRemovalUndonePayload,
   type ParticipantRemovedPayload,
   type PaymentProofSubmittedPayload,
+  type RepostNoticePayload,
   type TeamCancelledBelowMinimumPayload,
   type TeamCaptainChangedPayload,
   type TeamCaptainOfferAnsweredPayload,
@@ -606,6 +607,19 @@ export const enqueueTeamCaptainOfferAnswered = async (
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.teamCaptainOfferAnswered,
     idempotencyKey: input.offerId,
+    payload: { ...input },
+  });
+};
+
+// Keyed by the recipient, the competition, the kind and the decision time, so each decision tells
+// each recipient once. Fire-and-forget from the takedown and claim decisions; callers must catch
+// errors.
+export const enqueueRepostNotice = async (
+  input: RepostNoticePayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.repostNotice>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.repostNotice,
+    idempotencyKey: `${input.recipientUserId}__${input.competitionId}__${input.kind}__${input.epoch}`,
     payload: { ...input },
   });
 };
