@@ -103,6 +103,12 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   allowed("inbox", "owner ruling: the inbox may remain", "notifications", "user_id"),
   allowed("bookmarks", "owner ruling: bookmarks may remain", "competition_saves", "user_id"),
   allowed(
+    "bookmarks",
+    "the account's own record of a reminder it was sent for a saved listing. Classified as the account's own scaffolding by the implementer, not ruled on by the owner",
+    "saved_listing_reminders",
+    "user_id",
+  ),
+  allowed(
     "trust removal record",
     "the account's own trust removal record, not another person's data",
     "host_trust_removals",
@@ -125,6 +131,7 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   blocks("competing", "competition_reports", "handled_by_user_id"),
   blocks("competing", "competition_participant_removals", "removed_user_id"),
   blocks("competing", "competition_participant_removals", "new_captain_user_id"),
+  blocks("competing", "repost_claims", "claimant_user_id"),
 
   blocks("institutions", "institution_memberships", "user_id"),
   blocks("institutions", "institution_memberships", "invited_by_user_id"),
@@ -138,6 +145,9 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   blocks("institutions", "institution_verification_submissions", "reviewer_user_id"),
   blocks("institutions", "competitions", "created_by_user_id"),
   blocks("institutions", "competitions", "frozen_by_user_id"),
+  blocks("institutions", "competitions", "claimed_by_user_id"),
+  blocks("institutions", "competitions", "taken_down_by_user_id"),
+  blocks("institutions", "competitions", "links_released_by_user_id"),
 
   blocks("recruiting", "recruiter_verification_submissions", "user_id"),
   blocks("recruiting", "recruiter_verification_submissions", "reviewer_user_id"),
@@ -155,6 +165,8 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   blocks("moderation history", "platform_ops_notes", "created_by_id"),
   blocks("moderation history", "platform_ops_audit_logs", "actor_user_id"),
   blocks("moderation history", "platform_ops_audit_logs", "target_user_id"),
+  blocks("moderation history", "repost_claims", "decided_by_user_id"),
+  blocks("moderation history", "repost_takedown_requests", "decided_by_user_id"),
 ]);
 
 /** Not foreign keys, so declared. A test asserts this covers every `invited_email` in the schema. */

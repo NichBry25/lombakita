@@ -99,7 +99,8 @@ export type PublicInstitution = {
  * The sitemap reads this same predicate, so every institution whose page renders is listed, of
  * every kind and verification status.
  */
-export const buildPublicInstitutionCondition = (): SQL => isNull(institutions.suspendedAt)!;
+export const buildPublicInstitutionCondition = (): SQL =>
+  and(isNull(institutions.suspendedAt), eq(institutions.isHouseWorkspace, false))!;
 
 /**
  * Which contact fields this viewer may see, and what to say above them.
