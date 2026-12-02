@@ -90,10 +90,10 @@ assertServerOnly("server/competitions/competition-service");
 type DbOrTx = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 const PAGE_SIZE = 20;
-const MAX_SLUG_ATTEMPTS = 20;
+export const MAX_SLUG_ATTEMPTS = 20;
 const FALLBACK_SLUG_BASE = "kompetisi";
 
-const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
+export const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
   if (!error || typeof error !== "object") return false;
   const e = error as {
     code?: string;
@@ -116,7 +116,7 @@ const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
   return detail.includes("(institution_id, slug)") || detail.includes("(slug)");
 };
 
-const buildSlugCandidate = (base: string, attempt: number): string => {
+export const buildSlugCandidate = (base: string, attempt: number): string => {
   if (attempt === 0) return base;
   const suffix = `-${attempt + 1}`;
   const safeBase =
@@ -126,7 +126,7 @@ const buildSlugCandidate = (base: string, attempt: number): string => {
   return `${safeBase.replace(/-+$/g, "")}${suffix}`;
 };
 
-const deriveSlugBaseFromTitle = (title: string): string => {
+export const deriveSlugBaseFromTitle = (title: string): string => {
   const normalized = normalizeCompetitionSlug(title);
   return normalized.length >= 3 ? normalized : FALLBACK_SLUG_BASE;
 };

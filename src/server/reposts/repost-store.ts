@@ -1,0 +1,69 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/reposts/repost-store");
+
+import { and, eq, isNull, ne } from "drizzle-orm";
+import type { Database } from "@/server/db/client";
+import { competitions, institutions } from "@/server/db/schema";
+import { canEditRepost, type RepostEditor } from "@/server/reposts/repost-access";
+import { RepostError } from "@/server/reposts/repost-error";
+import type { RepostRow } from "@/server/reposts/repost-fields";
+
+export type RepostDb = Pick<Database, "select" | "update" | "insert" | "delete" | "execute">;
+
+const REPOST_NOT_FOUND_MESSAGE = "Repost tidak ditemukan.";
+const REPOST_CLAIMED_MESSAGE = "Repost ini sudah diklaim penyelenggara.";
+const FORBIDDEN_MESSAGE = "Anda tidak punya akses untuk tindakan ini.";
+
+const repostIsLive = (competitionId: string) =>
+  and(
+    eq(competitions.id, competitionId),
+    ne(competitions.channel, "hosted"),
+    isNull(competitions.deletedAt),
+  );
+
+/** The repost row, or a not-found refusal for a missing, deleted or hosted competition. */
+export const loadRepost = async (db: RepostDb, competitionId: string): Promise<RepostRow> => {
+  const [row] = await db.select().from(competitions).where(repostIsLive(competitionId)).limit(1);
+  if (!row) throw new RepostError("repost_not_found", 404, REPOST_NOT_FOUND_MESSAGE);
+  return row;
+};
+
+/** The same read, holding the row lock until the transaction ends. */
+export const loadRepostForUpdate = async (
+  db: RepostDb,
+  competitionId: string,
+): Promise<RepostRow> => {
+  const [row] = await db
+    .select()
+    .from(competitions)
+    .where(repostIsLive(competitionId))
+    .limit(1)
+    .for("update");
+  if (!row) throw new RepostError("repost_not_found", 404, REPOST_NOT_FOUND_MESSAGE);
+  return row;
+};
+
+export const assertEditorMayEditRepost = async (
+  db: RepostDb,
+  editor: RepostEditor,
+  repost: RepostRow,
+): Promise<void> => {
+  const verdict = await canEditRepost(db, editor, repost);
+  if (verdict.allowed) return;
+  if (verdict.reason === "repost_claimed") {
+    throw new RepostError("repost_claimed", 409, REPOST_CLAIMED_MESSAGE);
+  }
+  throw new RepostError("forbidden", 403, FORBIDDEN_MESSAGE);
+};
+
+/** The id of the one workspace that holds the listings staff post themselves. */
+export const loadHouseWorkspaceId = async (db: RepostDb): Promise<string> => {
+  const [row] = await db
+    .select({ id: institutions.id })
+    .from(institutions)
+    .where(eq(institutions.isHouseWorkspace, true))
+    .limit(1);
+  if (!row) throw new Error("The house workspace does not exist");
+  return row.id;
+};

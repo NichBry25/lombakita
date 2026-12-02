@@ -51,6 +51,7 @@ import {
   R2_PREFIX_PROFILE_CERTIFICATIONS,
   R2_PREFIX_RECRUITER_VERIFICATION,
   R2_PREFIX_REGISTRATION_DOCUMENTS,
+  R2_PREFIX_REPOST_POSTERS,
   R2_PREFIX_RESUMES,
   R2_PREFIX_SUBMISSIONS,
   R2_PREFIX_VERIFICATION,
@@ -1792,6 +1793,15 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     reachedBy:
       "nothing — institution-scoped; the rows survive a user deletion and so do the objects",
     reason: "institution legal documents; institution-scoped",
+  },
+  {
+    prefix: R2_PREFIX_REPOST_POSTERS,
+    reachedByDeletion: false,
+    scope: "competition",
+    module: "src/server/reposts/repost-poster-service.ts",
+    keyColumns: ["competitions.poster_r2_key"],
+    reachedBy: "nothing — competition-scoped, and no user's deletion reaches it",
+    reason: "repost poster image; keyed by the competition, not by the uploader",
   },
 ]);
 
