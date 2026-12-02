@@ -57,6 +57,8 @@ export type ReportQueueReport = {
 export type ReportQueueGroup = {
   competitionId: string;
   title: string;
+  channel: (typeof competitions.$inferSelect)["channel"];
+  claimedAt: Date | null;
   institutionId: string;
   institutionSlug: string;
   institutionDisplayName: string;
@@ -257,6 +259,8 @@ const readOpenReportGroups = async (
       ...reportColumns,
       competitionId: competitions.id,
       title: competitions.title,
+      channel: competitions.channel,
+      claimedAt: competitions.claimedAt,
       competitionStatus: competitions.status,
       deletedAt: competitions.deletedAt,
       cancelledAt: competitions.cancelledAt,
@@ -280,6 +284,8 @@ const readOpenReportGroups = async (
       group = {
         competitionId: row.competitionId,
         title: row.title,
+        channel: row.channel,
+        claimedAt: row.claimedAt,
         institutionId: row.institutionId,
         institutionSlug: row.institutionSlug,
         institutionDisplayName: row.institutionDisplayName,

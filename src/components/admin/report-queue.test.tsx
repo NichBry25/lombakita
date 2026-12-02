@@ -159,6 +159,8 @@ const R4: ReportQueueReport = {
 const GROUP: ReportQueueGroup = {
   competitionId: "comp_a",
   title: "Lomba Esai Nasional 2027",
+  channel: "hosted",
+  claimedAt: null,
   institutionId: "inst_1",
   institutionSlug: "komunitas-pena",
   institutionDisplayName: "Komunitas Pena",
@@ -300,6 +302,84 @@ const fillAndSend = (dialog: HTMLElement, action: ActionName) => {
 
 const fixtureFor = (action: ActionName): ReportQueueItems =>
   ACTIONS[action].usesGroup ? { groups: [GROUP], frozen: [] } : { groups: [], frozen: [FROZEN] };
+
+const REPOST_GROUP: ReportQueueGroup = {
+  ...GROUP,
+  competitionId: "repost_a",
+  title: "Repost Uji Satu",
+  channel: "staff_repost",
+  claimedAt: null,
+};
+
+const cardOf = (title: string): HTMLElement => {
+  const card = screen.getByRole("heading", { name: title }).closest("li");
+  if (card === null) throw new Error(`No card for ${title}`);
+  return card;
+};
+
+describe("a report group of a repost", () => {
+  it("offers Tutup laporan, Ubah and Turunkan repost and no freeze", async () => {
+    await showQueue({ groups: [REPOST_GROUP], frozen: [] });
+
+    const card = cardOf("Repost Uji Satu");
+    expect(within(card).getByRole("button", { name: "Tutup laporan" })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Turunkan repost" })).toBeTruthy();
+    expect(within(card).getByRole("link", { name: "Ubah" }).getAttribute("href")).toBe(
+      "/admin/reposts/repost_a",
+    );
+    expect(within(card).queryByRole("button", { name: "Bekukan" })).toBeNull();
+  });
+
+  it("shows Ubah only for an unclaimed staff repost", async () => {
+    await showQueue({
+      groups: [
+        REPOST_GROUP,
+        {
+          ...REPOST_GROUP,
+          competitionId: "repost_b",
+          title: "Repost Uji Dua",
+          channel: "manual_repost",
+        },
+        {
+          ...REPOST_GROUP,
+          competitionId: "repost_c",
+          title: "Repost Uji Tiga",
+          claimedAt: "2027-01-03T03:00:00.000Z",
+        },
+        { ...GROUP, competitionId: "comp_hosted", title: "Lomba Hosted Uji" },
+      ],
+      frozen: [],
+    });
+
+    expect(within(cardOf("Repost Uji Satu")).queryByRole("link", { name: "Ubah" })).not.toBeNull();
+    expect(within(cardOf("Repost Uji Dua")).queryByRole("link", { name: "Ubah" })).toBeNull();
+    expect(within(cardOf("Repost Uji Tiga")).queryByRole("link", { name: "Ubah" })).toBeNull();
+    expect(within(cardOf("Lomba Hosted Uji")).queryByRole("link", { name: "Ubah" })).toBeNull();
+  });
+
+  it("leaves a hosted group exactly as it was", async () => {
+    await showQueue({ groups: [GROUP], frozen: [] });
+
+    const card = cardOf("Lomba Esai Nasional 2027");
+    expect(within(card).getByRole("button", { name: "Bekukan" })).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Turunkan repost" })).toBeNull();
+  });
+
+  it("posts the note and Bebaskan tautan to the moderation takedown route", async () => {
+    await showQueue({ groups: [REPOST_GROUP], frozen: [] });
+
+    fireEvent.click(screen.getByRole("button", { name: "Turunkan repost" }));
+    const dialog = screen.getByRole("dialog");
+    typeNote(dialog, NOTE_TYPED);
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Bebaskan tautan" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turunkan repost" }));
+
+    await waitFor(() => {
+      expect(postsTo("/api/platform-ops/reposts/repost_a/moderation-takedown")).toHaveLength(1);
+    });
+    expect(posts()[0]?.body).toEqual({ note: NOTE_TRIMMED, releaseLinks: true });
+  });
+});
 
 describe("what the queue shows", () => {
   it("says nothing waits when the queue is empty", async () => {

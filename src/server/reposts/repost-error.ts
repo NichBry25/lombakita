@@ -19,7 +19,13 @@ export type RepostErrorCode =
   | "repost_email_not_confirmed"
   | "host_trust_removed"
   | "repost_post_as_refused"
-  | "repost_field_locked";
+  | "repost_field_locked"
+  | "repost_takedown_contact_required"
+  | "repost_takedown_contact_mismatch"
+  | "repost_request_not_open"
+  | "repost_contact_changed"
+  | "repost_not_restorable"
+  | "repost_not_taken_down";
 
 export type RepostErrorDetails = {
   fields?: string[];

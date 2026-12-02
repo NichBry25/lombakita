@@ -50,6 +50,27 @@ export const REGISTRATION_RATE_LIMIT = {
 } as const;
 
 /**
+ * Fixed-window limiter on POST /api/v1/reposts/[competitionId]/takedown-requests, keyed by client
+ * IP. FAIL OPEN through checkClientIpBound like the sign-up bound: a Redis outage must not stop an
+ * organiser from asking for a removal.
+ */
+export const REPOST_TAKEDOWN_REQUEST_IP_LIMIT = {
+  limit: 5,
+  windowSeconds: 60 * 60,
+  keyPrefix: "rl:repost-takedown-ip:",
+} as const;
+
+/**
+ * The same endpoint, keyed by the competition id, so many addresses cannot bury one repost under
+ * requests. FAIL OPEN through checkOptionalBound.
+ */
+export const REPOST_TAKEDOWN_REQUEST_COMPETITION_LIMIT = {
+  limit: 20,
+  windowSeconds: 24 * 60 * 60,
+  keyPrefix: "rl:repost-takedown-competition:",
+} as const;
+
+/**
  * Fixed-window limiter on POST /api/v1/auth/register/resend, keyed by client IP.
  *
  * The broad-sweep bound. Stops one host from driving the endpoint at scale; it does NOT stop a

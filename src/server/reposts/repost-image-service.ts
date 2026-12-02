@@ -13,6 +13,8 @@ import type { RepostEditor } from "@/server/reposts/repost-access";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
+  fieldLockedError,
+  isLockedByContactRemoval,
   MANUAL_REPOST_AUDIT_ACTIONS,
   runManualRepostMutation,
   writeManualAuditRow,
@@ -220,11 +222,14 @@ const runImageMutation = <T>(
       ),
     );
   }
-  return runManualRepostMutation(actor.editor, competitionId, db, (mutation) =>
-    mutate(mutation, (event, metadata) =>
+  return runManualRepostMutation(actor.editor, competitionId, db, async (mutation) => {
+    if (await isLockedByContactRemoval(mutation.tx, mutation.repost.id)) {
+      throw fieldLockedError(["images"]);
+    }
+    return mutate(mutation, (event, metadata) =>
       writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS[event], metadata),
-    ),
-  );
+    );
+  });
 };
 
 const assertMayChange = (mutation: ImageMutation): void =>
@@ -251,7 +256,7 @@ export const attachRepostImage = async (
 
 // A unique index on (competition, position) cannot move two rows past each other in place, so the
 // list is written again in its new order under the same ids and keys.
-const rewriteImagesInOrder = async (
+export const rewriteImagesInOrder = async (
   tx: TransactionClient,
   competitionId: string,
   ordered: readonly ImageRow[],
@@ -276,7 +281,10 @@ const rewriteImagesInOrder = async (
 
 // A failed delete leaves an unreferenced object for the sweep of orphaned uploads, and never undoes
 // the removal that already committed.
-const deleteObjectAfterCommit = async (competitionId: string, r2Key: string): Promise<void> => {
+export const deleteObjectAfterCommit = async (
+  competitionId: string,
+  r2Key: string,
+): Promise<void> => {
   if (!isR2Available()) return;
   try {
     await deleteObject(r2Key);

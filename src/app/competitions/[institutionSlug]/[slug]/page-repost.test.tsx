@@ -65,6 +65,16 @@ vi.mock("@/server/competitions/competition-report-service", () => ({
 vi.mock("@/components/competitions/report-competition-dialog", () => ({
   ReportCompetitionButton: () => <span>REPORT</span>,
 }));
+vi.mock("@/components/competitions/repost-takedown-request-dialog", () => ({
+  RepostTakedownRequestButton: (props: { competitionId: string; contacts: unknown[] }) => (
+    <button
+      data-competition-id={props.competitionId}
+      data-contacts={JSON.stringify(props.contacts)}
+    >
+      Minta penurunan
+    </button>
+  ),
+}));
 vi.mock("./detail-actions", () => ({ DetailActions: () => null }));
 vi.mock("./save-button", () => ({ SaveButton: () => <span>SAVE</span> }));
 
@@ -156,7 +166,7 @@ const REPOST: PublicRepostDetail = {
   location: "online",
   locationCity: null,
   images: [{ id: "image-1", position: 0, previewUrl: "https://files.test/poster.png" }],
-  contacts: [{ name: "Sari Panitia", phone: "081234567890", roleLabel: "Humas" }],
+  contacts: [{ id: "contact-1", name: "Sari Panitia", phone: "081234567890", roleLabel: "Humas" }],
   categories: [CATEGORY],
 };
 
@@ -290,6 +300,18 @@ describe("what a repost page leaves out", () => {
 
     expect(html).not.toContain("Lainnya dari");
     expect(html).not.toContain('href="/institution/lombakita"');
+  });
+});
+
+describe("the takedown request of a repost page", () => {
+  it("renders Minta penurunan for a signed-out reader with the contacts by name and role", async () => {
+    const html = await renderPage(null);
+
+    expect(html).toContain("Minta penurunan");
+    expect(html).toContain('data-competition-id="competition-1"');
+    expect(html).toContain(
+      'data-contacts="[{&quot;id&quot;:&quot;contact-1&quot;,&quot;name&quot;:&quot;Sari Panitia&quot;,&quot;roleLabel&quot;:&quot;Humas&quot;}]"',
+    );
   });
 });
 

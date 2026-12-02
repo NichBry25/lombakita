@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
+import { RepostTakedownRequestButton } from "@/components/competitions/repost-takedown-request-dialog";
 import {
   Button,
   ButtonLink,
@@ -285,6 +286,10 @@ function ReportAction({
   );
 }
 
+// The request form lists contacts by name and role only. The numbers stay out of the client props.
+const contactsOfRequestFormOf = (contacts: PublicRepostDetail["contacts"]) =>
+  contacts.map(({ id, name, roleLabel }) => ({ id, name, roleLabel }));
+
 /**
  * The body of the page of a published repost: the Lomba, each cabang lomba, the notice that
  * Lombakita does not run it, and the one way to register, which leaves for the organiser. It never
@@ -378,7 +383,17 @@ export function RepostDetail({
                 <Link href={signInPath}>Masuk</Link> untuk menyimpan kompetisi ini.
               </p>
             ) : null}
-            <ReportAction competitionId={competition.id} viewer={viewer} signInPath={signInPath} />
+            <div className="cluster">
+              <ReportAction
+                competitionId={competition.id}
+                viewer={viewer}
+                signInPath={signInPath}
+              />
+              <RepostTakedownRequestButton
+                competitionId={competition.id}
+                contacts={contactsOfRequestFormOf(repost.contacts)}
+              />
+            </div>
           </div>
         </aside>
       </div>

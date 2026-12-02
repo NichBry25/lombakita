@@ -1,6 +1,7 @@
 import { HostCheckQueue } from "@/components/admin/host-check-queue";
 import { HostTrustWatchList } from "@/components/admin/host-trust-watch-list";
 import { ReportQueue } from "@/components/admin/report-queue";
+import { RepostTakedownQueue } from "@/components/admin/repost-takedown-queue";
 import { TickQueue } from "@/components/admin/tick-queue";
 import { PageHeader, Tabs } from "@/components/ui";
 import { requireRolePage } from "@/server/auth/page-guard";
@@ -13,7 +14,7 @@ export const metadata = {
   description: QUEUE_DESCRIPTION,
 };
 
-const TAB_IDS = ["pemeriksaan", "centang", "laporan"] as const;
+const TAB_IDS = ["pemeriksaan", "centang", "laporan", "penurunan"] as const;
 const DEFAULT_TAB_ID = "pemeriksaan";
 
 const selectedTabIdOf = (tab: string | string[] | undefined): string =>
@@ -44,6 +45,7 @@ export default async function AdminHostChecksPage(props: {
       label: "Laporan",
       panel: <ReportQueue />,
     },
+    { id: "penurunan", label: "Penurunan", panel: <RepostTakedownQueue /> },
   ];
 
   return (

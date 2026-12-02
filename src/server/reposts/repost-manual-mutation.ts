@@ -2,9 +2,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-manual-mutation");
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
-import { institutionAuditLogs, users } from "@/server/db/schema";
+import { institutionAuditLogs, repostTakedownRequests, users } from "@/server/db/schema";
 import { isHostTrustRemoved } from "@/server/host-trust/publish-trust";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { RepostError } from "@/server/reposts/repost-error";
@@ -47,6 +47,34 @@ export const assertPosterMayPost = async (posterUserId: string, db: Database): P
   if (await isHostTrustRemoved(posterUserId, db)) {
     throw new RepostError("host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba.");
   }
+};
+
+export const fieldLockedError = (fields: string[]): RepostError =>
+  new RepostError("repost_field_locked", 409, "Kolom ini hanya bisa diubah oleh tim Lombakita.", {
+    fields,
+  });
+
+/**
+ * True once staff decided a request to delete one contact of this repost. From then on the poster
+ * may not put back what staff removed: contacts, images and every description are staff's to change.
+ * Read under the row lock the manual runner holds, so a save cannot slip in beside the decision.
+ */
+export const isLockedByContactRemoval = async (
+  tx: TransactionClient,
+  competitionId: string,
+): Promise<boolean> => {
+  const [decided] = await tx
+    .select({ id: repostTakedownRequests.id })
+    .from(repostTakedownRequests)
+    .where(
+      and(
+        eq(repostTakedownRequests.competitionId, competitionId),
+        eq(repostTakedownRequests.scope, "own_contact_only"),
+        eq(repostTakedownRequests.status, "done"),
+      ),
+    )
+    .limit(1);
+  return decided !== undefined;
 };
 
 export type ManualMutation = {

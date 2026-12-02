@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
+  ButtonLink,
   Card,
   DetailList,
   EmptyState,
@@ -22,6 +23,7 @@ import { COMPETITION_REPORT_REASON_LABELS } from "@/lib/competitions/competition
 import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
+import { RepostTakedownNoteForm } from "./repost-takedown-queue";
 
 // One report as the queue route answers it. JSON carries the dates as ISO strings.
 export type ReportQueueReport = {
@@ -36,6 +38,8 @@ export type ReportQueueReport = {
 export type ReportQueueGroup = {
   competitionId: string;
   title: string;
+  channel: "hosted" | "staff_repost" | "manual_repost";
+  claimedAt: string | null;
   institutionId: string;
   institutionSlug: string;
   institutionDisplayName: string;
@@ -80,6 +84,7 @@ type DecisionRequest = {
 
 const QUEUE_URL = "/api/platform-ops/reports";
 const COMPETITIONS_URL = "/api/platform-ops/competitions";
+const REPOSTS_URL = "/api/platform-ops/reposts";
 
 const DECISION_NOTE_MAX_LENGTH = 1000;
 
@@ -87,6 +92,7 @@ const CLOSE_FORM_ID = "report-close-form";
 const FREEZE_FORM_ID = "report-freeze-form";
 const LIFT_FORM_ID = "report-lift-form";
 const FRAUD_FORM_ID = "report-fraud-form";
+const REPOST_TAKEDOWN_FORM_ID = "report-repost-takedown-form";
 const GUIDELINE_FIELD_ID = "report-decision-guideline";
 const GUIDELINE_ERROR_ID = "report-decision-guideline-error";
 const NOTE_FIELD_ID = "report-decision-note";
@@ -125,7 +131,11 @@ const LIFT_SENTENCE =
 const FRAUD_SENTENCE =
   "Semua pendaftaran dibatalkan, semua tim dibubarkan dan ruang kerja penyelenggara ditangguhkan. Bukti transfer tidak diubah. Kompetisi lain yang masih berjalan dari ruang kerja ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
 
+const REPOST_TAKEDOWN_SENTENCE =
+  "Repost keluar dari daftar, halaman dan pencarian. Semua kontaknya dihapus dan semua laporan yang masih terbuka ditandai sudah ditindak.";
+
 const CLOSED_MESSAGE = "Laporan ditutup.";
+const REPOST_TAKEN_DOWN_MESSAGE = "Repost diturunkan.";
 const FROZEN_MESSAGE = "Kompetisi dibekukan.";
 const LIFTED_MESSAGE = "Pembekuan dicabut. Kompetisi tampil lagi di daftar.";
 const LIFTED_WAITING_MESSAGE =
@@ -138,6 +148,7 @@ const DECISION_FALLBACK = {
   freeze: "Kompetisi gagal dibekukan. Coba lagi.",
   lift: "Pembekuan gagal dicabut. Coba lagi.",
   fraud: "Kompetisi gagal dibatalkan. Coba lagi.",
+  repostTakedown: "Repost gagal diturunkan. Coba lagi.",
 } as const;
 
 // The refusals of the four decision routes in the operator's words. The operator actor's codes are
@@ -162,6 +173,11 @@ const REPORT_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
     "Kompetisi ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
   freeze_lift_workspace_suspended: WORKSPACE_SUSPENDED_LINE,
   fraud_cancel_retry: FRAUD_RETRY_MESSAGE,
+  repost_invalid_value: NOTE_MISSING_MESSAGE,
+  repost_already_taken_down:
+    "Repost ini sudah diturunkan. Muat ulang halaman untuk melihat antrean terbaru.",
+  repost_not_found: "Repost tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+  operator_actor_is_target: "Akun ini tidak bisa memutuskan repost yang diunggahnya sendiri.",
   operator_actor_conflicted: VIEWER_CONFLICTED_LINE,
   operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
   operator_actor_not_platform_ops:
@@ -338,7 +354,40 @@ function ReportList({ reports }: { reports: ReportQueueReport[] }) {
   );
 }
 
-function ReportGroupCard({
+// A repost has no workspace to freeze and no fraud to cancel. Staff close the report, correct the
+// listing while nobody has claimed it, or take it down.
+function RepostGroupActions({
+  group,
+  onClose,
+  onTakeDown,
+}: {
+  group: ReportQueueGroup;
+  onClose: () => void;
+  onTakeDown: () => void;
+}) {
+  const canEdit = group.channel === "staff_repost" && group.claimedAt === null;
+  return (
+    <div className="record-actions">
+      <Button type="button" variant="outline" size="sm" onClick={onClose}>
+        Tutup laporan
+      </Button>
+      {canEdit ? (
+        <ButtonLink
+          href={`/admin/reposts/${encodeURIComponent(group.competitionId)}`}
+          variant="outline"
+          size="sm"
+        >
+          Ubah
+        </ButtonLink>
+      ) : null}
+      <Button type="button" size="sm" onClick={onTakeDown}>
+        Turunkan repost
+      </Button>
+    </div>
+  );
+}
+
+function HostedGroupActions({
   group,
   onClose,
   onFreeze,
@@ -346,6 +395,31 @@ function ReportGroupCard({
   group: ReportQueueGroup;
   onClose: () => void;
   onFreeze: () => void;
+}) {
+  return (
+    <div className="record-actions">
+      <Button type="button" variant="outline" size="sm" onClick={onClose}>
+        Tutup laporan
+      </Button>
+      {group.competitionState === "live" ? (
+        <Button type="button" size="sm" onClick={onFreeze}>
+          Bekukan
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function ReportGroupCard({
+  group,
+  onClose,
+  onFreeze,
+  onTakeDownRepost,
+}: {
+  group: ReportQueueGroup;
+  onClose: () => void;
+  onFreeze: () => void;
+  onTakeDownRepost: () => void;
 }) {
   return (
     <Card as="li" className="content-section stack-md">
@@ -360,17 +434,10 @@ function ReportGroupCard({
       <ReportList reports={group.reports} />
       {group.viewerConflicted ? (
         <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>
+      ) : group.channel === "hosted" ? (
+        <HostedGroupActions group={group} onClose={onClose} onFreeze={onFreeze} />
       ) : (
-        <div className="record-actions">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            Tutup laporan
-          </Button>
-          {group.competitionState === "live" ? (
-            <Button type="button" size="sm" onClick={onFreeze}>
-              Bekukan
-            </Button>
-          ) : null}
-        </div>
+        <RepostGroupActions group={group} onClose={onClose} onTakeDown={onTakeDownRepost} />
       )}
     </Card>
   );
@@ -584,6 +651,29 @@ export function ReportQueue() {
     });
   };
 
+  const openRepostTakedown = (group: ReportQueueGroup) => {
+    openModal({
+      title: "Turunkan repost ini?",
+      wide: true,
+      formId: REPOST_TAKEDOWN_FORM_ID,
+      body: (
+        <RepostTakedownNoteForm
+          formId={REPOST_TAKEDOWN_FORM_ID}
+          sentence={REPOST_TAKEDOWN_SENTENCE}
+          onSubmit={(note, releaseLinks) =>
+            sendDecision({
+              url: `${REPOSTS_URL}/${encodeURIComponent(group.competitionId)}/moderation-takedown`,
+              body: { note, releaseLinks },
+              successMessageOf: () => REPOST_TAKEN_DOWN_MESSAGE,
+              fallback: DECISION_FALLBACK.repostTakedown,
+            })
+          }
+        />
+      ),
+      actions: [{ label: "Batal" }, { label: "Turunkan repost", variant: "primary" }],
+    });
+  };
+
   const openLift = (item: ReportQueueFrozen) => {
     const liftSuccessMessageOf = (answer: unknown): string => {
       const dateCheckRequired = (answer as { dateCheckRequired?: boolean } | null)
@@ -682,6 +772,7 @@ export function ReportQueue() {
             group={group}
             onClose={() => openClose(group)}
             onFreeze={() => openFreeze(group)}
+            onTakeDownRepost={() => openRepostTakedown(group)}
           />
         ))}
       </ReportSection>

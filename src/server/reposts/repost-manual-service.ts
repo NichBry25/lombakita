@@ -20,6 +20,8 @@ import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/rep
 import { listRepostImages } from "@/server/reposts/repost-image-service";
 import {
   assertPosterMayPost,
+  fieldLockedError,
+  isLockedByContactRemoval,
   MANUAL_REPOST_AUDIT_ACTIONS,
   runManualRepostMutation,
   writeManualAuditRow,
@@ -67,11 +69,6 @@ export type ManualRepostDetail = RepostEditDetail & {
   workspaceDisplayName: string;
   isHouseWorkspace: boolean;
 };
-
-const fieldLockedError = (fields: string[]): RepostError =>
-  new RepostError("repost_field_locked", 409, "Kolom ini hanya bisa diubah oleh tim Lombakita.", {
-    fields,
-  });
 
 const postAsRefusedError = (): RepostError =>
   new RepostError(
@@ -218,6 +215,43 @@ const assertNoLockedFieldChanged = (
   if (locked.length > 0) throw fieldLockedError(locked);
 };
 
+const sameJson = (left: unknown, right: unknown): boolean =>
+  JSON.stringify(left) === JSON.stringify(right);
+
+// The fields of a save that differ from what is stored among those staff alone may change once they
+// removed the poster's own contact. A save that sends back the stored values changes none.
+const findFieldsChangedAgainstContactRemoval = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  input: RepostInput,
+  changedFields: readonly string[],
+): Promise<string[]> => {
+  const changed: string[] = [];
+  if (changedFields.includes("description")) changed.push("description");
+  if (input.contacts !== undefined) {
+    const storedContacts = await loadRepostContacts(tx, repost.id);
+    if (!sameJson(storedContacts, input.contacts)) changed.push("contacts");
+  }
+  if (input.categories !== undefined) {
+    const storedCategories = await loadRepostCategories(tx, repost.id);
+    const storedDescriptions = storedCategories.map((category) => category.description);
+    const sentDescriptions = input.categories.map((category) => category.description);
+    if (!sameJson(storedDescriptions, sentDescriptions)) changed.push("categoryDescriptions");
+  }
+  return changed;
+};
+
+const assertSaveKeepsWhatStaffRemoved = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  input: RepostInput,
+  changedFields: readonly string[],
+): Promise<void> => {
+  if (!(await isLockedByContactRemoval(tx, repost.id))) return;
+  const locked = await findFieldsChangedAgainstContactRemoval(tx, repost, input, changedFields);
+  if (locked.length > 0) throw fieldLockedError(locked);
+};
+
 /** Saves fields of a draft or a published repost. After publish the source facts stay as they were. */
 export const updateManualRepost = (
   poster: RepostEditor,
@@ -231,6 +265,7 @@ export const updateManualRepost = (
     const changedFields = changedLombaFields(repost, buildRepostPatch(repost, input));
     const isHouseWorkspace = await isHouseWorkspaceId(tx, repost.institutionId);
     assertNoLockedFieldChanged(repost, changedFields, isHouseWorkspace);
+    await assertSaveKeepsWhatStaffRemoved(tx, repost, input, changedFields);
 
     const { saved, auditMetadata } = await writeRepostInput(tx, repost, input);
     await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.updated, auditMetadata);

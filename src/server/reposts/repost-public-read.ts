@@ -57,6 +57,7 @@ export type RepostCategoryView = {
 };
 
 export type RepostContactView = {
+  id: string;
   name: string;
   phone: string | null;
   roleLabel: string | null;
@@ -101,6 +102,7 @@ const selectRepostColumns = (db: Database, competitionId: string) =>
 const selectContacts = (db: Database, competitionId: string): Promise<RepostContactView[]> =>
   db
     .select({
+      id: repostContacts.id,
       name: repostContacts.name,
       phone: repostContacts.phone,
       roleLabel: repostContacts.roleLabel,
