@@ -666,6 +666,34 @@
       "when": 1796181568382,
       "tag": "0094_repost_review_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796205582214,
+      "tag": "0095_repost_cabang_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796205621712,
+      "tag": "0096_repost_cabang_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796209173184,
+      "tag": "0097_repost_cabang_check_fixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796209176933,
+      "tag": "0098_repost_cabang_check_function",
+      "breakpoints": true
     }
   ]
 }

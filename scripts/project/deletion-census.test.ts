@@ -256,11 +256,13 @@ describe("the rulings cover the derived population", () => {
       survivingPersonalColumns().map((entry) => `${entry.table}: ${entry.columns.join(", ")}`),
     ).toEqual([
       "competition_address_redirects: old_competition_slug, old_institution_slug",
+      "competition_categories: description, title",
       "competition_document_request_files: original_file_name, r2_key",
       "competition_document_requests: instructions, review_note, title",
       "competition_participant_removals: removed_user_name",
       "competition_prizes: description, rank_label, title",
       "competition_reports: guideline_item, handling_note, note",
+      "competition_repost_images: r2_key",
       "competition_required_documents: note, title",
       "competition_rounds: description, platform_label, title",
       "competitions: description, eligibility_note, frozen_reason, guidebook_url, location_city, organizer_contact_value, organizer_display_name, organizer_website_url, original_post_url, original_post_url_key, poster_r2_key, registration_url, registration_url_key, slug, source_account, source_platform_other, taken_down_reason, title",
@@ -296,7 +298,10 @@ describe("the rulings cover the derived population", () => {
         (ruling) => ruling.survival !== "removed" && carriesOf(ruling.store).length === 0,
       ).map((ruling) => ruling.store),
     ).toEqual([
-      // A child of `competitions`, which survives, holding an enum and a position and no text.
+      // Children of `competition_categories` and `competitions`, which survive, holding enums,
+      // amounts, dates and positions and no text.
+      "competition_category_fee_waves",
+      "competition_category_topics",
       "competition_topics",
       "finance_fee_rules",
       "infrastructure_probe",
@@ -422,6 +427,8 @@ describe("the rendered enumeration", () => {
       const clean = schemaTableNames().filter(holdsNoUserData);
 
       expect(clean.sort()).toEqual([
+        "competition_category_fee_waves",
+        "competition_category_topics",
         "competition_saves",
         "competition_topics",
         "finance_fee_disclosure_acknowledgements",
