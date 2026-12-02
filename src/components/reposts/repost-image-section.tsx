@@ -3,6 +3,7 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { Button, FormError, Icon, IconButton } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { REPOST_IMAGE_RULES } from "@/lib/reposts/repost-image-rules";
@@ -14,6 +15,7 @@ type RepostImageSectionProps = {
   competitionId: string | null;
   apiBasePath: string;
   initialImages: RepostImageItem[];
+  expectedUserId: string | null;
 };
 
 const UPLOAD_FALLBACK = "Gambar gagal diunggah. Coba lagi.";
@@ -39,6 +41,7 @@ export function RepostImageSection({
   competitionId,
   apiBasePath,
   initialImages,
+  expectedUserId,
 }: RepostImageSectionProps) {
   const { openModal } = useModal();
   const { addToast } = useToast();
@@ -50,7 +53,8 @@ export function RepostImageSection({
   const isFull = images.length >= MAX_REPOST_IMAGES;
 
   const uploadOne = async (file: File): Promise<RepostImageItem | null> => {
-    const grantResponse = await fetch(
+    const grantResponse = await repostApiFetch(
+      expectedUserId,
       `${apiBasePath}/${competitionId}/image-upload-url`,
       jsonRequest("POST", { mimeType: file.type, sizeBytes: file.size }),
     );
@@ -68,7 +72,8 @@ export function RepostImageSection({
       setError(UPLOAD_FALLBACK);
       return null;
     }
-    const attachResponse = await fetch(
+    const attachResponse = await repostApiFetch(
+      expectedUserId,
       `${apiBasePath}/${competitionId}/images`,
       jsonRequest("POST", { fileKey: grant.fileKey }),
     );
@@ -118,7 +123,8 @@ export function RepostImageSection({
     setError(null);
     setPendingAction(`move:${images[from]!.id}:${to < from ? "left" : "right"}`);
     try {
-      const response = await fetch(
+      const response = await repostApiFetch(
+        expectedUserId,
         `${apiBasePath}/${competitionId}/images/order`,
         jsonRequest("PUT", { imageIds: reordered.map((image) => image.id) }),
       );
@@ -136,7 +142,8 @@ export function RepostImageSection({
 
   const sendRemove = async (imageId: string): Promise<ModalOutcome> => {
     try {
-      const response = await fetch(
+      const response = await repostApiFetch(
+        expectedUserId,
         `${apiBasePath}/${competitionId}/images/${imageId}`,
         jsonRequest("DELETE"),
       );

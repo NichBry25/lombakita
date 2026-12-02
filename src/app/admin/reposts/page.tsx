@@ -6,10 +6,10 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import { repostListStatusOf } from "@/components/reposts/repost-list-status";
 import { formatWib } from "@/lib/dates/date-format";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { listStaffReposts } from "@/server/reposts/repost-staff-service";
-import { repostListStatusOf } from "./repost-list-status";
 
 const REPOST_COLUMNS: readonly TableColumn[] = [
   { key: "title", header: "Judul", kind: "name" },

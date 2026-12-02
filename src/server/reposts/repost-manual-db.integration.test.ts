@@ -1,0 +1,966 @@
+// @vitest-environment node
+
+// The manual entry of a repost through the real route handlers, against real rows. The session and
+// the connection are staged per request (this process has neither a cookie nor a pooled client), and
+// the role gate is the real assertSessionRole. Every test runs in a transaction that is rolled back.
+// Every repost is built through the manual routes. A row is written directly only for the seeds of
+// accounts and workspaces and for four facts no route reaches yet: an unconfirmed email, a removed
+// host trust, a claim and an open takedown request. Each such place says so.
+
+import { randomUUID } from "node:crypto";
+import { TransactionRollbackError, and, asc, eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as schema from "@/server/db/schema";
+import type { Database } from "@/server/db/client";
+import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
+import type { AppRole } from "@/lib/access/roles";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+
+const routeState = vi.hoisted(() => ({
+  transaction: null as Database | null,
+  actorUserId: null as string | null,
+  actorRole: "candidate" as string,
+  // Undefined sends the acting user's id in X-Expected-User-Id, as the form does. A string sends
+  // that id instead, and null sends no header.
+  expectedUserIdOverride: undefined as string | null | undefined,
+  getDbCalls: 0,
+  storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
+  deletedKeys: [] as string[],
+}));
+
+vi.mock("@/server/async/enqueue", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
+  const spiedEnqueues = Object.fromEntries(
+    Object.keys(actual)
+      .filter((name) => name.startsWith("enqueue"))
+      .map((name) => [name, vi.fn(async () => ({}))]),
+  );
+  return { ...actual, ...spiedEnqueues };
+});
+
+vi.mock("@/server/storage/r2.client", () => ({
+  isR2Available: () => true,
+  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
+  headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
+  deleteObject: async (fileKey: string) => {
+    routeState.deletedKeys.push(fileKey);
+  },
+}));
+
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return {
+    ...actual,
+    getDb: () => {
+      routeState.getDbCalls += 1;
+      return routeState.transaction ?? actual.getDb();
+    },
+  };
+});
+
+vi.mock("@/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  requireSessionRole: async (allowedRoles: readonly AppRole[]) => {
+    if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
+    const session = {
+      user: {
+        id: routeState.actorUserId,
+        role: routeState.actorRole,
+        verifiedRoles: [],
+        mfaStatus: "satisfied",
+      },
+    } as unknown as AuthenticatedSession;
+    return assertSessionRole(session, allowedRoles);
+  },
+}));
+
+import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { POST as createRoute } from "@/app/api/v1/reposts/route";
+import {
+  DELETE as deleteRoute,
+  PATCH as patchRoute,
+} from "@/app/api/v1/reposts/[competitionId]/route";
+import { POST as publishRoute } from "@/app/api/v1/reposts/[competitionId]/publish/route";
+import { POST as takedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown/route";
+import { POST as imageUploadRoute } from "@/app/api/v1/reposts/[competitionId]/image-upload-url/route";
+import { POST as attachImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/route";
+import { PUT as reorderImagesRoute } from "@/app/api/v1/reposts/[competitionId]/images/order/route";
+import { DELETE as removeImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/[imageId]/route";
+import { POST as createStaffRoute } from "@/app/api/platform-ops/reposts/route";
+import {
+  getPublicCompetitionDetail,
+  listPublicCompetitions,
+} from "@/server/competitions/competition-public-service";
+import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
+import { getPublicRepostDetail } from "@/server/reposts/repost-public-read";
+import {
+  COMPETITION_INDEX_COLUMNS,
+  publishedCompetitionsFilter,
+  toCompetitionIndexDocument,
+} from "@/server/search/competition-index-documents";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const BASE_TITLE = "Lomba Uji Poster";
+const TAKEDOWN_REASON = "Diturunkan oleh pengunggah.";
+const WORKSPACE_NAME = "Himpunan Resmi";
+
+const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
+const db = client ? drizzle(client, { schema }) : null;
+afterAll(async () => {
+  await client?.end();
+});
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const inRollback = async (test: (tx: Database) => Promise<void>): Promise<void> => {
+  if (!db) throw new Error("No test database");
+  try {
+    await db.transaction(async (tx) => {
+      routeState.transaction = tx as unknown as Database;
+      await test(tx as unknown as Database);
+      (tx as Tx).rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  } finally {
+    routeState.transaction = null;
+  }
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  routeState.transaction = null;
+  routeState.actorUserId = null;
+  routeState.actorRole = "candidate";
+  routeState.expectedUserIdOverride = undefined;
+  routeState.getDbCalls = 0;
+  routeState.storedObjects.clear();
+  routeState.deletedKeys.length = 0;
+});
+
+const freshPart = (): string => randomUUID().slice(0, 8);
+
+// ── Planted rows ─────────────────────────────────────────────────────────────────────────────
+
+type SeededUser = { id: string; name: string; username: string; email: string };
+
+// Planted directly: the account and the workspace seeds. An elevated account is the one fact
+// isPublishTrustSatisfied reads for a workspace the account runs.
+const seedUser = async (
+  tx: Database,
+  label: string,
+  options: { role?: AppRole; isElevated?: boolean } = {},
+): Promise<SeededUser> => {
+  const suffix = freshPart();
+  const name = `Nama ${label} ${suffix}`;
+  const username = `${label}_${suffix}`;
+  const email = `${label}_${suffix}@example.test`;
+  const now = new Date();
+  const [row] = await tx
+    .insert(schema.users)
+    .values({
+      name,
+      email,
+      username,
+      role: options.role ?? "candidate",
+      emailVerified: now,
+      candidateVerifiedAt: now,
+      ...(options.isElevated
+        ? { recruiterVerifiedAt: now, recruiterVerificationTier: "elevated" as const }
+        : {}),
+    })
+    .returning({ id: schema.users.id });
+  if (!row) throw new Error("No user row");
+  return { id: row.id, name, username, email };
+};
+
+// Planted directly: a workspace the poster may post as.
+const seedWorkspace = async (tx: Database, displayName: string): Promise<string> => {
+  const suffix = freshPart();
+  const [row] = await tx
+    .insert(schema.institutions)
+    .values({
+      displayName,
+      slug: `ruang-${suffix}`,
+      institutionType: "company",
+    })
+    .returning({ id: schema.institutions.id });
+  if (!row) throw new Error("No workspace row");
+  return row.id;
+};
+
+// Planted directly: a membership of the workspace.
+const seedMembership = async (
+  tx: Database,
+  institutionId: string,
+  userId: string,
+  membershipRole: "institution_owner" | "institution_staff" | "institution_member",
+): Promise<void> => {
+  await tx.insert(schema.institutionMemberships).values({ institutionId, userId, membershipRole });
+};
+
+const houseWorkspaceOf = async (tx: Database) => {
+  const [row] = await tx
+    .select({ id: schema.institutions.id, slug: schema.institutions.slug })
+    .from(schema.institutions)
+    .where(eq(schema.institutions.isHouseWorkspace, true));
+  if (!row) throw new Error("No house workspace row");
+  return row;
+};
+
+const rowOf = async (tx: Database, competitionId: string) => {
+  const [row] = await tx
+    .select()
+    .from(schema.competitions)
+    .where(eq(schema.competitions.id, competitionId));
+  if (!row) throw new Error("No competition row");
+  return row;
+};
+
+const competitionsOf = (tx: Database, posterId: string) =>
+  tx
+    .select({ id: schema.competitions.id })
+    .from(schema.competitions)
+    .where(eq(schema.competitions.createdByUserId, posterId));
+
+const workspaceAuditRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.institutionAuditLogs)
+    .where(sql`${schema.institutionAuditLogs.metadata}->>'competitionId' = ${competitionId}`);
+
+const operatorAuditRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.platformOpsAuditLogs)
+    .where(sql`${schema.platformOpsAuditLogs.metadata}->>'competitionId' = ${competitionId}`);
+
+const contactCountOf = async (tx: Database, competitionId: string): Promise<number> => {
+  const rows = await tx
+    .select()
+    .from(schema.repostContacts)
+    .where(eq(schema.repostContacts.competitionId, competitionId));
+  return rows.length;
+};
+
+const categoryRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId))
+    .orderBy(asc(schema.competitionCategories.position));
+
+const imageRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.competitionRepostImages)
+    .where(eq(schema.competitionRepostImages.competitionId, competitionId))
+    .orderBy(asc(schema.competitionRepostImages.position));
+
+// ── Calls through the real handlers ──────────────────────────────────────────────────────────
+
+type ReplyBody = {
+  repost: { id: string; slug: string; status: string; publishedAt: string; takenDownAt: string };
+  error: {
+    code: string;
+    message: string;
+    details: { fields: string[]; listingPath: string };
+  };
+  uploadUrl: string;
+  fileKey: string;
+  image: { id: string; position: number; previewUrl: string | null };
+  images: { id: string; position: number }[];
+};
+
+type Reply = { status: number; body: ReplyBody };
+
+const reply = async (response: Response): Promise<Reply> => ({
+  status: response.status,
+  body: (await response.json()) as ReplyBody,
+});
+
+const expectedUserHeaderValue = (): string | null => {
+  if (routeState.expectedUserIdOverride !== undefined) return routeState.expectedUserIdOverride;
+  return routeState.actorUserId;
+};
+
+const jsonRequest = (method: string, body?: unknown): Request => {
+  const expectedUserId = expectedUserHeaderValue();
+  return new Request("http://localhost/api/v1/reposts", {
+    method,
+    headers: {
+      "content-type": "application/json",
+      ...(expectedUserId === null ? {} : { "x-expected-user-id": expectedUserId }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+};
+
+const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
+
+const imageParamsOf = (competitionId: string, imageId: string) => ({
+  params: Promise.resolve({ competitionId, imageId }),
+});
+
+const postDraft = async (body: unknown = {}): Promise<Reply> =>
+  reply(await createRoute(jsonRequest("POST", body)));
+
+const patchRepost = async (competitionId: string, body: unknown): Promise<Reply> =>
+  reply(await patchRoute(jsonRequest("PATCH", body), paramsOf(competitionId)));
+
+const publishRepost = async (competitionId: string): Promise<Reply> =>
+  reply(await publishRoute(jsonRequest("POST"), paramsOf(competitionId)));
+
+const takedownRepost = async (competitionId: string): Promise<Reply> =>
+  reply(await takedownRoute(jsonRequest("POST", {}), paramsOf(competitionId)));
+
+const deleteRepost = async (competitionId: string): Promise<Reply> =>
+  reply(await deleteRoute(jsonRequest("DELETE"), paramsOf(competitionId)));
+
+const requestImageUrl = async (competitionId: string, body: unknown): Promise<Reply> =>
+  reply(await imageUploadRoute(jsonRequest("POST", body), paramsOf(competitionId)));
+
+const attachImage = async (competitionId: string, fileKey: unknown): Promise<Reply> =>
+  reply(await attachImageRoute(jsonRequest("POST", { fileKey }), paramsOf(competitionId)));
+
+const reorderImages = async (competitionId: string, imageIds: unknown): Promise<Reply> =>
+  reply(await reorderImagesRoute(jsonRequest("PUT", { imageIds }), paramsOf(competitionId)));
+
+const removeImage = async (competitionId: string, imageId: string): Promise<Reply> =>
+  reply(await removeImageRoute(jsonRequest("DELETE"), imageParamsOf(competitionId, imageId)));
+
+// ── A complete repost, written through the create, save and image routes ─────────────────────
+
+const futureDate = (days: number): string =>
+  new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+
+const yesterdayInWib = (): string =>
+  new Date(Date.now() + WIB_OFFSET_MS - DAY_MS).toISOString().slice(0, 10);
+
+type Body = Record<string, unknown>;
+
+const cabangA = (): Body => ({
+  title: "Cabang Olimpiade",
+  registrationEnd: { date: futureDate(10), time: null },
+  audience: ["sma_smk"],
+  mode: "individual",
+  feeState: "free",
+  topics: ["olympiad"],
+});
+
+const cabangB = (): Body => ({
+  title: "Cabang Rencana Bisnis",
+  registrationEnd: { date: futureDate(20), time: null },
+  audience: ["mahasiswa"],
+  mode: "team",
+  minTeamSize: 2,
+  maxTeamSize: 4,
+  feeState: "stated",
+  feeBasis: "per_team",
+  feeWaves: [
+    { amount: 50000, endsOn: yesterdayInWib() },
+    { amount: 75000, endsOn: null },
+  ],
+  topics: ["business"],
+});
+
+const cabangC = (): Body => ({
+  title: "Cabang Terbuka",
+  registrationEnd: { date: futureDate(3), time: null },
+  audience: ["umum"],
+  feeState: "not_stated",
+  topics: ["olympiad"],
+});
+
+const threeCabang = (): Body[] => [cabangA(), cabangB(), cabangC()];
+
+const lombaFields = (overrides: Body = {}): Body => ({
+  title: BASE_TITLE,
+  organizerDisplayName: "Himpunan Uji",
+  organizerWebsiteUrl: "https://himpunan.example",
+  sourcePlatform: "instagram",
+  sourceAccount: "@himpunanuji",
+  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+  location: "online",
+  contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Ketua" }],
+  categories: threeCabang(),
+  ...overrides,
+});
+
+// Puts a stored object where the image routes will find it and returns its key.
+const storeImageObject = (competitionId: string): string => {
+  const fileKey = `repost-posters/${competitionId}/${randomUUID()}.png`;
+  routeState.storedObjects.set(fileKey, { sizeBytes: 2000, contentType: "image/png" });
+  return fileKey;
+};
+
+// Grants, stores and attaches one image through the routes, the way the form does.
+const uploadAndAttachImage = async (competitionId: string): Promise<string> => {
+  const grant = await requestImageUrl(competitionId, { mimeType: "image/png", sizeBytes: 2000 });
+  expect(grant.status).toBe(201);
+  routeState.storedObjects.set(grant.body.fileKey, { sizeBytes: 2000, contentType: "image/png" });
+  const attached = await attachImage(competitionId, grant.body.fileKey);
+  expect(attached.status).toBe(201);
+  return attached.body.image.id;
+};
+
+const stagePoster = async (tx: Database, label = "pengunggah"): Promise<SeededUser> => {
+  const poster = await seedUser(tx, label);
+  routeState.actorUserId = poster.id;
+  routeState.actorRole = "candidate";
+  return poster;
+};
+
+// The poster is staged by the caller. Returns the id of a draft with 3 cabang that passes every check.
+const createBaseDraft = async (fields: Body = lombaFields()): Promise<string> => {
+  const created = await postDraft(fields);
+  expect(created.status).toBe(201);
+  return created.body.repost.id;
+};
+
+const createBaseDraftWithImages = async (
+  fields: Body = lombaFields(),
+): Promise<{ competitionId: string; imageIds: string[] }> => {
+  const competitionId = await createBaseDraft(fields);
+  const imageIds = [
+    await uploadAndAttachImage(competitionId),
+    await uploadAndAttachImage(competitionId),
+  ];
+  return { competitionId, imageIds };
+};
+
+const createPublishedBase = async (
+  fields: Body = lombaFields(),
+): Promise<{ competitionId: string; imageIds: string[] }> => {
+  const base = await createBaseDraftWithImages(fields);
+  const published = await publishRepost(base.competitionId);
+  expect(published.status).toBe(200);
+  return base;
+};
+
+const describeDb = describe.skipIf(skipWithoutDatabase);
+
+// ── Who may post ─────────────────────────────────────────────────────────────────────────────
+
+describeDb("who may post (real database)", () => {
+  it("unconfirmed email is refused", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      // Planted directly: no route un-confirms an email.
+      await tx
+        .update(schema.users)
+        .set({ emailVerified: null })
+        .where(eq(schema.users.id, poster.id));
+
+      const refused = await postDraft(lombaFields());
+
+      expect(refused.status).toBe(403);
+      expect(refused.body.error.code).toBe("repost_email_not_confirmed");
+      expect(refused.body.error.message).toBe(
+        "Konfirmasi email kamu dulu sebelum menambahkan lomba.",
+      );
+      expect(await competitionsOf(tx, poster.id)).toHaveLength(0);
+    });
+  });
+
+  it("trust-removed account is refused", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      // Planted directly: staff remove host trust through a screen this step does not touch.
+      await tx
+        .update(schema.users)
+        .set({ hostTrustRemovedAt: new Date() })
+        .where(eq(schema.users.id, poster.id));
+
+      const refused = await postDraft(lombaFields());
+
+      expect(refused.status).toBe(403);
+      expect(refused.body.error.code).toBe("host_trust_removed");
+      expect(refused.body.error.message).toBe("Akun ini tidak bisa menambahkan lomba.");
+      expect(await competitionsOf(tx, poster.id)).toHaveLength(0);
+    });
+  });
+
+  it("candidate posts into the house workspace", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+
+      const { competitionId, imageIds } = await createPublishedBase();
+
+      const row = await rowOf(tx, competitionId);
+      const house = await houseWorkspaceOf(tx);
+      expect(row.channel).toBe("manual_repost");
+      expect(row.institutionId).toBe(house.id);
+      expect(row.createdByUserId).toBe(poster.id);
+      expect(row.status).toBe("published");
+      expect(await categoryRowsOf(tx, competitionId)).toHaveLength(3);
+      expect(await imageRowsOf(tx, competitionId)).toHaveLength(2);
+      expect(imageIds).toHaveLength(2);
+      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+        competitionId,
+        action: "upsert",
+      });
+    });
+  });
+
+  it("poster never shows publicly", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      const row = await rowOf(tx, competitionId);
+      const house = await houseWorkspaceOf(tx);
+
+      const detail = await getPublicCompetitionDetail(house.slug, row.slug, tx);
+      const repostDetail = await getPublicRepostDetail(competitionId, tx);
+      const listed = await listPublicCompetitions({ institutionSlug: house.slug, limit: 50 }, tx);
+      const listItem = listed.data.find((item) => item.id === competitionId);
+      const [indexRow] = await tx
+        .select(COMPETITION_INDEX_COLUMNS)
+        .from(schema.competitions)
+        .innerJoin(
+          schema.institutions,
+          eq(schema.institutions.id, schema.competitions.institutionId),
+        )
+        .where(and(eq(schema.competitions.id, competitionId), publishedCompetitionsFilter()));
+      if (!indexRow) throw new Error("No index row");
+      const document = toCompetitionIndexDocument(indexRow);
+
+      const surfaces = { detail, repostDetail, listItem, document };
+      expect(detail).not.toBeNull();
+      expect(listItem).toBeDefined();
+      const shown = JSON.stringify(surfaces);
+      expect(shown).not.toContain(poster.name);
+      expect(shown).not.toContain(poster.username);
+      expect(shown).not.toContain(poster.email);
+      expect(shown).not.toContain(poster.id);
+    });
+  });
+});
+
+// ── Posting as a workspace ───────────────────────────────────────────────────────────────────
+
+describeDb("posting as a workspace (real database)", () => {
+  it("posting as an untrusted workspace is refused", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, poster.id, "institution_owner");
+
+      const refused = await postDraft(lombaFields({ postAsInstitutionId: workspaceId }));
+
+      expect(refused.status).toBe(403);
+      expect(refused.body.error.code).toBe("repost_post_as_refused");
+      expect(await competitionsOf(tx, poster.id)).toHaveLength(0);
+    });
+  });
+
+  it("posting as a workspace the poster is not staff of is refused", async () => {
+    await inRollback(async (tx) => {
+      const owner = await seedUser(tx, "pemilik", { isElevated: true });
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, owner.id, "institution_owner");
+      const outsider = await seedUser(tx, "orang_luar", { isElevated: true });
+      routeState.actorUserId = outsider.id;
+      const member = await seedUser(tx, "anggota");
+      await seedMembership(tx, workspaceId, member.id, "institution_member");
+
+      const refusedOutsider = await postDraft(lombaFields({ postAsInstitutionId: workspaceId }));
+      routeState.actorUserId = member.id;
+      const refusedMember = await postDraft(lombaFields({ postAsInstitutionId: workspaceId }));
+
+      for (const refused of [refusedOutsider, refusedMember]) {
+        expect(refused.status).toBe(403);
+        expect(refused.body.error.code).toBe("repost_post_as_refused");
+      }
+      expect(await competitionsOf(tx, outsider.id)).toHaveLength(0);
+      expect(await competitionsOf(tx, member.id)).toHaveLength(0);
+    });
+  });
+
+  it("posting as a trusted workspace stores its name", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pemilik", { isElevated: true });
+      routeState.actorUserId = poster.id;
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, poster.id, "institution_owner");
+
+      const renamed = await postDraft(
+        lombaFields({ postAsInstitutionId: workspaceId, organizerDisplayName: "Nama Lain" }),
+      );
+      const created = await postDraft(
+        lombaFields({ postAsInstitutionId: workspaceId, organizerDisplayName: WORKSPACE_NAME }),
+      );
+
+      expect(renamed.status).toBe(409);
+      expect(renamed.body.error.code).toBe("repost_field_locked");
+      expect(renamed.body.error.details.fields).toEqual(["organizerDisplayName"]);
+      expect(created.status).toBe(201);
+      const row = await rowOf(tx, created.body.repost.id);
+      expect(row.institutionId).toBe(workspaceId);
+      expect(row.channel).toBe("manual_repost");
+      expect(row.organizerDisplayName).toBe(WORKSPACE_NAME);
+
+      const changed = await patchRepost(row.id, { organizerDisplayName: "Nama Lain" });
+
+      expect(changed.status).toBe(409);
+      expect(changed.body.error.code).toBe("repost_field_locked");
+      expect(changed.body.error.details.fields).toEqual(["organizerDisplayName"]);
+      expect((await rowOf(tx, row.id)).organizerDisplayName).toBe(WORKSPACE_NAME);
+    });
+  });
+
+  it("workspace staff edit a workspace post", async () => {
+    await inRollback(async (tx) => {
+      const owner = await seedUser(tx, "pemilik", { isElevated: true });
+      routeState.actorUserId = owner.id;
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, owner.id, "institution_owner");
+      const competitionId = await createBaseDraft(
+        lombaFields({ postAsInstitutionId: workspaceId, organizerDisplayName: WORKSPACE_NAME }),
+      );
+      const staff = await seedUser(tx, "staf");
+      await seedMembership(tx, workspaceId, staff.id, "institution_staff");
+      routeState.actorUserId = staff.id;
+
+      const edited = await patchRepost(competitionId, { title: "Judul oleh staf workspace" });
+
+      expect(edited.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).title).toBe("Judul oleh staf workspace");
+    });
+  });
+});
+
+// ── Everyone else ────────────────────────────────────────────────────────────────────────────
+
+type MutationCall = [name: string, call: () => Promise<Reply>];
+
+// Every mutation route of one repost that has two images.
+const mutationCallsOn = (competitionId: string, imageIds: string[]): MutationCall[] => [
+  ["PATCH", () => patchRepost(competitionId, { title: "Judul oleh orang lain" })],
+  ["DELETE", () => deleteRepost(competitionId)],
+  ["publish", () => publishRepost(competitionId)],
+  ["takedown", () => takedownRepost(competitionId)],
+  [
+    "image-upload-url",
+    () => requestImageUrl(competitionId, { mimeType: "image/png", sizeBytes: 2000 }),
+  ],
+  ["images", () => attachImage(competitionId, storeImageObject(competitionId))],
+  ["image DELETE", () => removeImage(competitionId, imageIds[0]!)],
+  ["images order", () => reorderImages(competitionId, [...imageIds].reverse())],
+];
+
+describeDb("an account that is not the poster (real database)", () => {
+  it("another account is refused on every route", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const { competitionId, imageIds } = await createBaseDraftWithImages();
+      const before = await rowOf(tx, competitionId);
+      const intruder = await seedUser(tx, "penyusup");
+      routeState.actorUserId = intruder.id;
+
+      for (const [name, call] of mutationCallsOn(competitionId, imageIds)) {
+        const refused = await call();
+        expect(refused.status, name).toBe(403);
+        expect(refused.body.error.code, name).toBe("forbidden");
+      }
+
+      const after = await rowOf(tx, competitionId);
+      expect(after.title).toBe(BASE_TITLE);
+      expect(after.status).toBe("draft");
+      expect(after.deletedAt).toBeNull();
+      expect(after.updatedAt).toEqual(before.updatedAt);
+      expect((await imageRowsOf(tx, competitionId)).map((image) => image.id)).toEqual(imageIds);
+    });
+  });
+
+  it("staff repost is not reachable through the manual routes", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedUser(tx, "ops_repost", { role: "platform_ops" });
+      routeState.actorUserId = staff.id;
+      routeState.actorRole = "platform_ops";
+      const created = await reply(await createStaffRoute(jsonRequest("POST", lombaFields())));
+      expect(created.status).toBe(201);
+      const staffRepostId = created.body.repost.id;
+      const poster = await stagePoster(tx);
+
+      const patched = await patchRepost(staffRepostId, { title: "Diubah lewat rute pengunggah" });
+      const published = await publishRepost(staffRepostId);
+      const deleted = await deleteRepost(staffRepostId);
+
+      for (const refused of [patched, published, deleted]) {
+        expect(refused.status).toBe(404);
+        expect(refused.body.error.code).toBe("repost_not_found");
+      }
+      const row = await rowOf(tx, staffRepostId);
+      expect(row.channel).toBe("staff_repost");
+      expect(row.title).toBe(BASE_TITLE);
+      expect(row.deletedAt).toBeNull();
+      expect(poster.id).not.toBe(row.createdByUserId);
+    });
+  });
+});
+
+// ── After publish ────────────────────────────────────────────────────────────────────────────
+
+describeDb("what the poster may change (real database)", () => {
+  it("locked fields after publish", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const fields = lombaFields();
+      const { competitionId } = await createPublishedBase(fields);
+
+      const refused = await patchRepost(competitionId, { sourceAccount: "@akunbaru" });
+      const lockedChanges: [string, Body][] = [
+        ["organizerWebsiteUrl", { organizerWebsiteUrl: "https://situs.example/baru" }],
+        ["originalPostUrl", { originalPostUrl: `https://instagram.com/p/${freshPart()}` }],
+        ["sourcePlatform", { sourcePlatform: "whatsapp" }],
+      ];
+      const otherRefusals = [];
+      for (const [field, change] of lockedChanges) {
+        otherRefusals.push([field, await patchRepost(competitionId, change)] as const);
+      }
+      const resent = await patchRepost(competitionId, fields);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_field_locked");
+      expect(refused.body.error.message).toBe("Kolom ini hanya bisa diubah oleh tim Lombakita.");
+      expect(refused.body.error.details.fields).toEqual(["sourceAccount"]);
+      for (const [field, other] of otherRefusals) {
+        expect(other.status, field).toBe(409);
+        expect(other.body.error.details.fields, field).toEqual([field]);
+      }
+      expect((await rowOf(tx, competitionId)).sourceAccount).toBe("@himpunanuji");
+      expect(resent.status).toBe(200);
+    });
+  });
+
+  it("a draft may still change the source facts", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const competitionId = await createBaseDraft();
+
+      const changed = await patchRepost(competitionId, { sourceAccount: "@akunbaru" });
+
+      expect(changed.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).sourceAccount).toBe("@akunbaru");
+    });
+  });
+
+  it("poster edits and takes down before a claim", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      expect(await contactCountOf(tx, competitionId)).toBe(1);
+
+      const edited = await patchRepost(competitionId, {
+        description: "Deskripsi yang diperbaiki.",
+      });
+      const taken = await takedownRepost(competitionId);
+
+      expect(edited.status).toBe(200);
+      expect(taken.status).toBe(200);
+      const row = await rowOf(tx, competitionId);
+      expect(row.description).toBe("Deskripsi yang diperbaiki.");
+      expect(row.takenDownKind).toBe("poster");
+      expect(row.takenDownReason).toBe(TAKEDOWN_REASON);
+      expect(row.takenDownByUserId).toBe(poster.id);
+      expect(row.takenDownAt).not.toBeNull();
+      expect(await contactCountOf(tx, competitionId)).toBe(0);
+      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+        competitionId,
+        action: "remove",
+      });
+    });
+  });
+
+  it("takedown with an open whole-listing request is an organiser request", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      // Planted directly: the public request form is a later step.
+      await tx.insert(schema.repostTakedownRequests).values({
+        competitionId,
+        requesterEmail: "penyelenggara@example.test",
+        reason: "Kami penyelenggara dan meminta lomba ini diturunkan.",
+        scope: "whole_listing",
+        status: "open",
+      });
+
+      const taken = await takedownRepost(competitionId);
+
+      expect(taken.status).toBe(200);
+      const row = await rowOf(tx, competitionId);
+      expect(row.takenDownKind).toBe("organizer_request");
+      expect(row.takenDownReason).toBe(TAKEDOWN_REASON);
+    });
+  });
+
+  it("claimed repost is refused", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      // Planted directly: the claim is a later step.
+      await tx
+        .update(schema.competitions)
+        .set({ claimedAt: new Date() })
+        .where(eq(schema.competitions.id, competitionId));
+
+      const edited = await patchRepost(competitionId, { description: "Setelah klaim." });
+      const taken = await takedownRepost(competitionId);
+
+      for (const refused of [edited, taken]) {
+        expect(refused.status).toBe(409);
+        expect(refused.body.error.code).toBe("repost_claimed");
+      }
+      const row = await rowOf(tx, competitionId);
+      expect(row.description).not.toBe("Setelah klaim.");
+      expect(row.takenDownAt).toBeNull();
+    });
+  });
+});
+
+// ── The session match ────────────────────────────────────────────────────────────────────────
+
+describeDb("the session match (real database)", () => {
+  it("session mismatch is refused on every mutation route", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const { competitionId, imageIds } = await createBaseDraftWithImages();
+      const before = await rowOf(tx, competitionId);
+      const auditBefore = (await workspaceAuditRowsOf(tx, competitionId)).length;
+      const otherUser = await seedUser(tx, "akun_lain");
+      routeState.expectedUserIdOverride = otherUser.id;
+      const calls: MutationCall[] = [
+        ["POST", () => postDraft(lombaFields())],
+        ...mutationCallsOn(competitionId, imageIds),
+      ];
+
+      for (const [name, call] of calls) {
+        const refused = await call();
+        expect(refused.status, name).toBe(409);
+        expect(refused.body.error.code, name).toBe("session_user_mismatch");
+      }
+
+      const after = await rowOf(tx, competitionId);
+      expect(after.title).toBe(BASE_TITLE);
+      expect(after.status).toBe("draft");
+      expect(after.deletedAt).toBeNull();
+      expect(after.updatedAt).toEqual(before.updatedAt);
+      expect((await imageRowsOf(tx, competitionId)).map((image) => image.id)).toEqual(imageIds);
+      expect(await competitionsOf(tx, poster.id)).toHaveLength(1);
+      expect(await workspaceAuditRowsOf(tx, competitionId)).toHaveLength(auditBefore);
+    });
+  });
+});
+
+// ── The checks of publish ────────────────────────────────────────────────────────────────────
+
+describeDb("duplicate links and a close that has passed (real database)", () => {
+  it("duplicate link and past close hold", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const fields = lombaFields();
+      const { competitionId: firstId } = await createPublishedBase(fields);
+      const first = await rowOf(tx, firstId);
+
+      const sameRegistrationLink = await postDraft(
+        lombaFields({ registrationUrl: fields.registrationUrl }),
+      );
+      const sameOriginalLink = await postDraft(
+        lombaFields({ originalPostUrl: fields.originalPostUrl }),
+      );
+      const pastCloseId = await createBaseDraft(
+        lombaFields({
+          categories: [{ ...cabangA(), registrationEnd: { date: "2020-01-15", time: null } }],
+        }),
+      );
+      const pastClose = await publishRepost(pastCloseId);
+
+      for (const refused of [sameRegistrationLink, sameOriginalLink]) {
+        expect(refused.status).toBe(409);
+        expect(refused.body.error.code).toBe("repost_link_exists");
+        expect(refused.body.error.message).toBe("Lomba ini sudah ada di Lombakita.");
+        expect(refused.body.error.details.listingPath).toBe(
+          `/competitions/info-lomba/${first.slug}`,
+        );
+      }
+      expect(pastClose.status).toBe(400);
+      expect(pastClose.body.error.code).toBe("repost_registration_closed");
+      expect(pastClose.body.error.message).toBe("Pendaftaran lomba ini sudah ditutup.");
+      expect((await rowOf(tx, pastCloseId)).status).toBe("draft");
+    });
+  });
+});
+
+// ── The audit ────────────────────────────────────────────────────────────────────────────────
+
+describeDb("the audit of a poster's actions (real database)", () => {
+  it("each poster action writes its audit row", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const house = await houseWorkspaceOf(tx);
+      const fields = lombaFields();
+      const competitionId = await createBaseDraft(fields);
+      const updated = await patchRepost(competitionId, { description: "Deskripsi tambahan." });
+      const firstImageId = await uploadAndAttachImage(competitionId);
+      const secondImageId = await uploadAndAttachImage(competitionId);
+      const reordered = await reorderImages(competitionId, [secondImageId, firstImageId]);
+      const removed = await removeImage(competitionId, firstImageId);
+      const published = await publishRepost(competitionId);
+      const taken = await takedownRepost(competitionId);
+      for (const step of [updated, reordered, removed, published, taken]) {
+        expect(step.status).toBe(200);
+      }
+
+      const rows = await workspaceAuditRowsOf(tx, competitionId);
+
+      const countOf = (action: string) => rows.filter((row) => row.action === action).length;
+      expect(countOf(MANUAL_REPOST_AUDIT_ACTIONS.created)).toBe(1);
+      expect(countOf(MANUAL_REPOST_AUDIT_ACTIONS.updated)).toBe(1);
+      expect(countOf(MANUAL_REPOST_AUDIT_ACTIONS.imageAttached)).toBe(2);
+      expect(countOf(MANUAL_REPOST_AUDIT_ACTIONS.imagesReordered)).toBe(1);
+      expect(countOf(MANUAL_REPOST_AUDIT_ACTIONS.imageRemoved)).toBe(1);
+      expect(countOf(MANUAL_REPOST_AUDIT_ACTIONS.published)).toBe(1);
+      expect(countOf(MANUAL_REPOST_AUDIT_ACTIONS.takenDown)).toBe(1);
+      expect(rows).toHaveLength(8);
+      for (const row of rows) {
+        expect(row.actorUserId).toBe(poster.id);
+        expect(row.institutionId).toBe(house.id);
+      }
+      const shown = JSON.stringify(rows.map((row) => row.metadata));
+      expect(shown).not.toContain(BASE_TITLE);
+      expect(shown).not.toContain(String(fields.sourceAccount));
+      expect(shown).not.toContain(String(fields.registrationUrl));
+      expect(shown).not.toContain("Deskripsi tambahan.");
+      expect(await operatorAuditRowsOf(tx, competitionId)).toHaveLength(0);
+    });
+  });
+
+  it("draft delete", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const draftId = await createBaseDraft();
+      const publishedId = (await createPublishedBase()).competitionId;
+
+      const deleted = await deleteRepost(draftId);
+      const refused = await deleteRepost(publishedId);
+
+      expect(deleted.status).toBe(200);
+      expect((await rowOf(tx, draftId)).deletedAt).not.toBeNull();
+      const rows = await workspaceAuditRowsOf(tx, draftId);
+      const deletedRows = rows.filter(
+        (row) => row.action === MANUAL_REPOST_AUDIT_ACTIONS.draftDeleted,
+      );
+      expect(deletedRows).toHaveLength(1);
+      expect(deletedRows[0]?.actorUserId).toBe(poster.id);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_not_draft");
+      expect((await rowOf(tx, publishedId)).deletedAt).toBeNull();
+    });
+  });
+});

@@ -101,7 +101,7 @@ describe("HomePage", () => {
     expect(html).not.toContain("Kompetisi unggulan");
     expect(html).not.toContain("featured-carousel");
     // Rest of the page still renders.
-    expect(html).toContain("Buka ruang kerja");
+    expect(html).toContain("Tambah lomba");
   });
 
   it("does not bring back the category section", async () => {
@@ -183,14 +183,15 @@ describe("HomePage", () => {
     expect(badges[1]).not.toContain("<img");
   });
 
-  it("sends the hosting button to the host dashboard", async () => {
+  it("sends the organiser button to the add competition page", async () => {
     mockListFeaturedCompetitions.mockResolvedValue([]);
 
     const html = renderToStaticMarkup(await HomePage());
 
+    expect(html).toContain("Tambahkan lomba yang kamu kelola atau temukan");
     const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
-    const hostingLink = anchors.find((anchor) => anchor.includes("Buka ruang kerja"));
-    expect(hostingLink).toContain('href="/recruiter-dashboard"');
+    const addLink = anchors.find((anchor) => anchor.includes("Tambah lomba"));
+    expect(addLink).toContain('href="/tambah-lomba"');
   });
 
   it("degrades to no featured rail — and records the failure — when the fetch throws", async () => {
@@ -200,7 +201,7 @@ describe("HomePage", () => {
     const html = renderToStaticMarkup(await HomePage());
 
     expect(html).toContain("Cari kompetisi, cek tenggat");
-    expect(html).toContain("Buka ruang kerja");
+    expect(html).toContain("Tambah lomba");
     expect(html).not.toContain("Kompetisi unggulan");
 
     // Degraded, but not silently — the failure is logged for observability.

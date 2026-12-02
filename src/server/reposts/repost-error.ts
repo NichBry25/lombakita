@@ -15,7 +15,11 @@ export type RepostErrorCode =
   | "repost_storage_unavailable"
   | "repost_image_limit"
   | "repost_image_not_found"
-  | "repost_incomplete";
+  | "repost_incomplete"
+  | "repost_email_not_confirmed"
+  | "host_trust_removed"
+  | "repost_post_as_refused"
+  | "repost_field_locked";
 
 export type RepostErrorDetails = {
   fields?: string[];

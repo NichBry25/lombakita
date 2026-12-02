@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { EmptyState, Pagination } from "@/components/ui";
+import { ButtonLink, EmptyState, Pagination } from "@/components/ui";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
@@ -78,6 +78,11 @@ export default async function PublicCompetitionsPage({
       <section className="brand-band listing-hero">
         <div className="content-shell listing-hero-inner">
           <CompetitionSearchForm params={params} />
+          <div>
+            <ButtonLink href="/tambah-lomba" variant="primary">
+              Tambah lomba
+            </ButtonLink>
+          </div>
         </div>
       </section>
 

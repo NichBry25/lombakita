@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
-import { RepostForm } from "@/components/reposts/repost-form";
+import {
+  RepostForm,
+  type RepostFormStatus,
+  type RepostPoster,
+} from "@/components/reposts/repost-form";
 import { STALE_CATEGORY_CLOSE_MESSAGE } from "@/components/reposts/repost-category-card";
 import {
   EMPTY_REPOST_FORM_VALUES,
@@ -13,6 +17,7 @@ import {
 } from "@/components/reposts/repost-form-values";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 
 const routerPush = vi.fn();
 
@@ -48,7 +53,7 @@ const renderForm = (values: Partial<RepostFormValues> = {}) =>
           initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
           apiBasePath={API_PATH}
           listHref="/admin/reposts"
-          editHrefFor={(id) => `/admin/reposts/${id}`}
+          editHrefBase="/admin/reposts"
         />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
@@ -385,5 +390,215 @@ describe("saving a new repost", () => {
       const firstField = within(first!).getByLabelText(/^Hadiah juara 1/);
       expect(firstField.getAttribute("aria-invalid")).toBeNull();
     });
+  });
+});
+
+const EXPECTED_USER_HEADER = "x-expected-user-id";
+const POSTER_ID = "poster-1";
+const WORKSPACE = { institutionId: "workspace-1", displayName: "Himpunan Mahasiswa Informatika" };
+
+const posterOf = (patch: Partial<RepostPoster> = {}): RepostPoster => ({
+  expectedUserId: POSTER_ID,
+  postAsOptions: [],
+  lockedOrganizerName: null,
+  ...patch,
+});
+
+const renderPosterForm = (options: {
+  poster?: RepostPoster | null;
+  status?: RepostFormStatus;
+  values?: Partial<RepostFormValues>;
+}) => {
+  const { poster = posterOf(), status = "new", values = {} } = options;
+  return render(
+    <UIPrimitivesProvider>
+      <PageTransitionProvider>
+        <RepostForm
+          competitionId={status === "new" ? null : "repost-1"}
+          status={status}
+          initialValues={{ ...EMPTY_REPOST_FORM_VALUES, title: "Lomba Desain Poster", ...values }}
+          apiBasePath="/api/v1/reposts"
+          listHref="/repost"
+          editHrefBase="/repost"
+          poster={poster}
+        />
+      </PageTransitionProvider>
+    </UIPrimitivesProvider>,
+  );
+};
+
+const okResponse = (body: unknown = { repost: { id: "repost-1" } }) =>
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+
+const expectedUserOf = (callIndex: number): string | null => {
+  const [, init] = fetchMock.mock.calls[callIndex] as [string, RequestInit];
+  return new Headers(init.headers).get(EXPECTED_USER_HEADER);
+};
+
+const bodyOf = (callIndex: number): Record<string, unknown> => {
+  const [, init] = fetchMock.mock.calls[callIndex] as [string, RequestInit];
+  return JSON.parse(String(init.body));
+};
+
+const organizerNameInput = () =>
+  screen.getByLabelText(labelWithMarker("Nama penyelenggara", "opsional")) as HTMLInputElement;
+
+describe("the session match header", () => {
+  it("staff form sends no expected user header", async () => {
+    fetchMock.mockResolvedValue(okResponse());
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(expectedUserOf(0)).toBeNull();
+  });
+
+  it("poster form sends the expected user header on save, publish, takedown and delete", async () => {
+    fetchMock.mockImplementation(async () => okResponse());
+
+    renderPosterForm({ status: "new" });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(expectedUserOf(0)).toBe(POSTER_ID);
+    cleanup();
+    fetchMock.mockClear();
+
+    renderPosterForm({ status: "draft" });
+    fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(expectedUserOf(0)).toBe(POSTER_ID);
+    expect(expectedUserOf(1)).toBe(POSTER_ID);
+    expect(String(fetchMock.mock.calls[1]![0])).toBe("/api/v1/reposts/repost-1/publish");
+    cleanup();
+    fetchMock.mockClear();
+
+    renderPosterForm({ status: "published" });
+    fireEvent.click(screen.getByRole("button", { name: "Turunkan" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Turunkan repost" }),
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(expectedUserOf(0)).toBe(POSTER_ID);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("/api/v1/reposts/repost-1/takedown");
+    cleanup();
+    fetchMock.mockClear();
+
+    renderPosterForm({ status: "draft" });
+    fireEvent.click(screen.getByRole("button", { name: "Hapus draf" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus draf" }),
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(expectedUserOf(0)).toBe(POSTER_ID);
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "DELETE" });
+  });
+});
+
+describe("posting as a workspace", () => {
+  it("posting as a workspace fills and locks the organiser name and sends postAsInstitutionId", async () => {
+    fetchMock.mockResolvedValue(okResponse());
+    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }) });
+
+    expect(organizerNameInput().disabled).toBe(false);
+
+    chooseOption(/^Posting sebagai/, new RegExp(WORKSPACE.displayName));
+    expect(organizerNameInput().value).toBe(WORKSPACE.displayName);
+    expect(organizerNameInput().disabled).toBe(true);
+
+    chooseOption(/^Posting sebagai/, /^Akun saya \(nama tidak ditampilkan\)$/);
+    expect(organizerNameInput().value).toBe("");
+    expect(organizerNameInput().disabled).toBe(false);
+
+    chooseOption(/^Posting sebagai/, new RegExp(WORKSPACE.displayName));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).postAsInstitutionId).toBe(WORKSPACE.institutionId);
+    expect(bodyOf(0).organizerDisplayName).toBe(WORKSPACE.displayName);
+  });
+
+  it("sends no postAsInstitutionId while the first option is chosen", async () => {
+    fetchMock.mockResolvedValue(okResponse());
+    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }) });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0)).not.toHaveProperty("postAsInstitutionId");
+  });
+
+  it("the select is absent without workspaces and on a saved draft", () => {
+    renderPosterForm({ poster: posterOf({ postAsOptions: [] }), status: "new" });
+    expect(screen.queryByRole("combobox", { name: /^Posting sebagai/ })).toBeNull();
+    cleanup();
+
+    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }), status: "draft" });
+    expect(screen.queryByRole("combobox", { name: /^Posting sebagai/ })).toBeNull();
+    cleanup();
+
+    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }), status: "new" });
+    expect(screen.getByRole("combobox", { name: /^Posting sebagai/ })).toBeTruthy();
+  });
+
+  it("a locked organiser name renders disabled", () => {
+    renderPosterForm({
+      poster: posterOf({ lockedOrganizerName: WORKSPACE.displayName }),
+      status: "draft",
+      values: { organizerDisplayName: "" },
+    });
+
+    expect(organizerNameInput().value).toBe(WORKSPACE.displayName);
+    expect(organizerNameInput().disabled).toBe(true);
+  });
+});
+
+describe("the poster takedown", () => {
+  it("poster takedown asks no reason and sends an empty body", async () => {
+    fetchMock.mockImplementation(async () => okResponse());
+    renderPosterForm({ status: "published" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Turunkan" }));
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByRole("heading", { name: "Turunkan repost" })).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        "Info lomba ini hilang dari Lombakita dan tidak bisa ditayangkan lagi.",
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/^Alasan/)).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Batal" })).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turunkan repost" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe("{}");
+  });
+});
+
+describe("the notice of the limits of a repost", () => {
+  it("the notice renders only on the poster form", () => {
+    renderPosterForm({ poster: posterOf() });
+    expect(screen.getByText(REPOST_PUBLIC_NOTICE)).toBeTruthy();
+    cleanup();
+
+    renderForm();
+    expect(screen.queryByText(REPOST_PUBLIC_NOTICE)).toBeNull();
+  });
+
+  it("sits right above the action bar", () => {
+    renderPosterForm({ poster: posterOf() });
+    const notice = screen.getByText(REPOST_PUBLIC_NOTICE).closest(".feedback")!;
+    const saveButton = screen.getByRole("button", { name: "Simpan" });
+
+    const followsNotice = notice.compareDocumentPosition(saveButton);
+    expect(followsNotice & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(notice.nextElementSibling?.contains(saveButton)).toBe(true);
   });
 });

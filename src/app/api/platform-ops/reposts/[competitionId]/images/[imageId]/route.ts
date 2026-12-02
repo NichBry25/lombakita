@@ -16,7 +16,7 @@ export async function DELETE(_request: Request, { params }: RouteParams): Promis
     const { competitionId, imageId } = await params;
     assertRepostIdShaped(competitionId);
     assertRepostImageIdShaped(imageId);
-    await removeRepostImage(session.user.id, competitionId, imageId);
+    await removeRepostImage({ kind: "staff", userId: session.user.id }, competitionId, imageId);
     return NextResponse.json({ ok: true }, { status: 200 });
   } catch (error) {
     return toRepostRouteErrorResponse(error);

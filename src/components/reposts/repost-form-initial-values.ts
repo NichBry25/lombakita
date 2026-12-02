@@ -5,7 +5,7 @@ import {
 } from "@/components/reposts/repost-form-values";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import type { RepostCategoryInput } from "@/server/reposts/repost-category-fields";
-import type { StaffRepostDetail } from "@/server/reposts/repost-staff-service";
+import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
 
 const wibDateOrEmpty = (instant: Date | null): string =>
   instant === null ? "" : formatWibDateStamp(instant);
@@ -45,7 +45,7 @@ export const toRepostFormValues = ({
   repost,
   categories,
   contacts,
-}: StaffRepostDetail): RepostFormValues => ({
+}: RepostEditDetail): RepostFormValues => ({
   title: repost.title,
   organizerDisplayName: textOrEmpty(repost.organizerDisplayName),
   organizerWebsiteUrl: textOrEmpty(repost.organizerWebsiteUrl),

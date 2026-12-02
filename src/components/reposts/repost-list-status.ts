@@ -1,4 +1,4 @@
-import type { StaffRepostListItem } from "@/server/reposts/repost-staff-service";
+import type { RepostRow } from "@/server/reposts/repost-fields";
 
 export type RepostListStatus = {
   label: string;
@@ -6,11 +6,11 @@ export type RepostListStatus = {
 };
 
 type RepostStatusFacts = Pick<
-  StaffRepostListItem,
+  RepostRow,
   "status" | "takenDownAt" | "claimedAt" | "registrationEndAt"
 >;
 
-/** The one status a staff member reads in the list. A claimed repost is the organizer's now. */
+/** The one status a reader sees in a repost list. A claimed repost is the organizer's now. */
 export const repostListStatusOf = (repost: RepostStatusFacts, now: Date): RepostListStatus => {
   if (repost.claimedAt !== null) return { label: "Diklaim", tone: "verified" };
   if (repost.takenDownAt !== null) return { label: "Diturunkan", tone: "cancelled" };

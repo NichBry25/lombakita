@@ -11,12 +11,17 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitionRepostImages } from "@/server/db/schema";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+import type { RepostRow } from "@/server/reposts/repost-fields";
+import {
+  MANUAL_REPOST_AUDIT_ACTIONS,
+  runManualRepostMutation,
+  writeManualAuditRow,
+} from "@/server/reposts/repost-manual-mutation";
 import {
   assertRepostNotTakenDown,
   REPOST_AUDIT_EVENTS,
   runStaffRepostMutation,
   writeAuditRow,
-  type StaffMutation,
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
 import { assertEditorMayEditRepost, loadRepost } from "@/server/reposts/repost-store";
@@ -189,11 +194,45 @@ const insertImageAtEnd = async (
   return row;
 };
 
-const assertMayChange = (context: StaffMutation): void => assertRepostNotTakenDown(context.repost);
+export type RepostImageActor =
+  | { kind: "staff"; userId: string }
+  | { kind: "poster"; editor: RepostEditor };
+
+type ImageMutation = { tx: TransactionClient; repost: RepostRow };
+
+type ImageAuditEvent = keyof typeof REPOST_AUDIT_EVENTS & keyof typeof MANUAL_REPOST_AUDIT_ACTIONS;
+
+// Staff writes run under the platform_ops runner and audit to the operator log. A poster's writes run
+// under the manual runner and audit to the workspace log. The image rules are the same for both.
+const runImageMutation = <T>(
+  actor: RepostImageActor,
+  competitionId: string,
+  db: Database,
+  mutate: (
+    mutation: ImageMutation,
+    writeAudit: (event: ImageAuditEvent, metadata: Record<string, unknown>) => Promise<void>,
+  ) => Promise<T>,
+): Promise<T> => {
+  if (actor.kind === "staff") {
+    return runStaffRepostMutation(actor.userId, competitionId, db, (context) =>
+      mutate(context, (event, metadata) =>
+        writeAuditRow(context, REPOST_AUDIT_EVENTS[event], { metadata }),
+      ),
+    );
+  }
+  return runManualRepostMutation(actor.editor, competitionId, db, (mutation) =>
+    mutate(mutation, (event, metadata) =>
+      writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS[event], metadata),
+    ),
+  );
+};
+
+const assertMayChange = (mutation: ImageMutation): void =>
+  assertRepostNotTakenDown(mutation.repost);
 
 /** Attaches an uploaded object as the last image, after its key, size and type have been checked. */
 export const attachRepostImage = async (
-  actorUserId: string,
+  actor: RepostImageActor,
   competitionId: string,
   fileKeyInput: unknown,
   db: Database = getDb(),
@@ -201,12 +240,10 @@ export const attachRepostImage = async (
   const fileKey = assertKeyBelongsToRepost(competitionId, fileKeyInput);
   await assertObjectIsAnAllowedImage(fileKey);
 
-  const image = await runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
-    assertMayChange(context);
-    const row = await insertImageAtEnd(context.tx, competitionId, fileKey);
-    await writeAuditRow(context, REPOST_AUDIT_EVENTS.imageAttached, {
-      metadata: { imageId: row.id, position: row.position },
-    });
+  const image = await runImageMutation(actor, competitionId, db, async (mutation, writeAudit) => {
+    assertMayChange(mutation);
+    const row = await insertImageAtEnd(mutation.tx, competitionId, fileKey);
+    await writeAudit("imageAttached", { imageId: row.id, position: row.position });
     return row;
   });
   return toImageView(image);
@@ -254,28 +291,26 @@ const deleteObjectAfterCommit = async (competitionId: string, r2Key: string): Pr
 
 /** Removes one image, closes the gap in the order, and deletes the stored object once committed. */
 export const removeRepostImage = async (
-  actorUserId: string,
+  actor: RepostImageActor,
   competitionId: string,
   imageId: string,
   db: Database = getDb(),
 ): Promise<void> => {
-  const removedKey = await runStaffRepostMutation(
-    actorUserId,
+  const removedKey = await runImageMutation(
+    actor,
     competitionId,
     db,
-    async (context) => {
-      assertMayChange(context);
-      const images = await selectImages(context.tx, competitionId);
+    async (mutation, writeAudit) => {
+      assertMayChange(mutation);
+      const images = await selectImages(mutation.tx, competitionId);
       const removed = images.find((image) => image.id === imageId);
       if (!removed) throw imageNotFoundError();
       await rewriteImagesInOrder(
-        context.tx,
+        mutation.tx,
         competitionId,
         images.filter((image) => image.id !== imageId),
       );
-      await writeAuditRow(context, REPOST_AUDIT_EVENTS.imageRemoved, {
-        metadata: { imageId, position: removed.position },
-      });
+      await writeAudit("imageRemoved", { imageId, position: removed.position });
       return removed.r2Key;
     },
   );
@@ -297,23 +332,21 @@ const parseImageOrder = (imageIds: unknown, images: readonly ImageRow[]): ImageR
 
 /** Stores the full order of the images as given. The list must name every image once. */
 export const reorderRepostImages = async (
-  actorUserId: string,
+  actor: RepostImageActor,
   competitionId: string,
   imageIds: unknown,
   db: Database = getDb(),
 ): Promise<RepostImageView[]> => {
-  const reordered = await runStaffRepostMutation(
-    actorUserId,
+  const reordered = await runImageMutation(
+    actor,
     competitionId,
     db,
-    async (context) => {
-      assertMayChange(context);
-      const images = await selectImages(context.tx, competitionId);
+    async (mutation, writeAudit) => {
+      assertMayChange(mutation);
+      const images = await selectImages(mutation.tx, competitionId);
       const ordered = parseImageOrder(imageIds, images);
-      const written = await rewriteImagesInOrder(context.tx, competitionId, ordered);
-      await writeAuditRow(context, REPOST_AUDIT_EVENTS.imagesReordered, {
-        metadata: { imageIds: ordered.map((image) => image.id) },
-      });
+      const written = await rewriteImagesInOrder(mutation.tx, competitionId, ordered);
+      await writeAudit("imagesReordered", { imageIds: ordered.map((image) => image.id) });
       return written;
     },
   );

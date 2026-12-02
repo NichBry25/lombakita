@@ -1,0 +1,92 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/reposts/repost-manual-mutation");
+
+import { eq } from "drizzle-orm";
+import type { Database } from "@/server/db/client";
+import { institutionAuditLogs, users } from "@/server/db/schema";
+import { isHostTrustRemoved } from "@/server/host-trust/publish-trust";
+import type { RepostEditor } from "@/server/reposts/repost-access";
+import { RepostError } from "@/server/reposts/repost-error";
+import type { RepostRow } from "@/server/reposts/repost-fields";
+import {
+  withDatabaseRefusalsMapped,
+  type TransactionClient,
+} from "@/server/reposts/repost-staff-mutation";
+import { assertEditorMayEditRepost, loadRepostForUpdate } from "@/server/reposts/repost-store";
+
+export const MANUAL_REPOST_AUDIT_ACTIONS = {
+  created: "repost.created",
+  updated: "repost.updated",
+  published: "repost.published",
+  takenDown: "repost.taken_down",
+  draftDeleted: "repost.draft_deleted",
+  imageAttached: "repost.image_attached",
+  imageRemoved: "repost.image_removed",
+  imagesReordered: "repost.images_reordered",
+} as const;
+
+/**
+ * Refuses a poster whose email is not confirmed or whose host trust staff removed. Both are read
+ * from the database, never from the session token, so a change made after sign-in takes effect on
+ * the next write.
+ */
+export const assertPosterMayPost = async (posterUserId: string, db: Database): Promise<void> => {
+  const [account] = await db
+    .select({ emailVerified: users.emailVerified })
+    .from(users)
+    .where(eq(users.id, posterUserId))
+    .limit(1);
+  if (!account || account.emailVerified === null) {
+    throw new RepostError(
+      "repost_email_not_confirmed",
+      403,
+      "Konfirmasi email kamu dulu sebelum menambahkan lomba.",
+    );
+  }
+  if (await isHostTrustRemoved(posterUserId, db)) {
+    throw new RepostError("host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba.");
+  }
+};
+
+export type ManualMutation = {
+  tx: TransactionClient;
+  poster: RepostEditor;
+  repost: RepostRow;
+};
+
+// Every poster write runs here: the poster is confirmed as allowed to post, the row is locked, a row
+// of another channel reads as not found, and canEditRepost has the last word before the change. The
+// transaction keeps the default isolation, because the deferred check of the cabang refuses to run
+// under a higher one.
+export const runManualRepostMutation = <T>(
+  poster: RepostEditor,
+  competitionId: string,
+  db: Database,
+  mutate: (mutation: ManualMutation) => Promise<T>,
+): Promise<T> =>
+  withDatabaseRefusalsMapped(async () => {
+    await assertPosterMayPost(poster.userId, db);
+    return db.transaction(async (tx) => {
+      const repost = await loadRepostForUpdate(tx, competitionId);
+      if (repost.channel !== "manual_repost") {
+        throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
+      }
+      await assertEditorMayEditRepost(tx, poster, repost);
+      return mutate({ tx, poster, repost });
+    });
+  });
+
+/** Writes one audit row on the repost's workspace. The metadata holds ids, positions, counts and field names only. */
+export const writeManualAuditRow = async (
+  { tx, poster, repost }: ManualMutation,
+  action: string,
+  metadata: Record<string, unknown> = {},
+): Promise<void> => {
+  await tx.insert(institutionAuditLogs).values({
+    institutionId: repost.institutionId,
+    actorUserId: poster.userId,
+    action,
+    metadata: { competitionId: repost.id, ...metadata },
+  });
+};

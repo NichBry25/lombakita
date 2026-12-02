@@ -13,6 +13,7 @@ import {
 import { LocalDate } from "@/components/ui/local-date";
 import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
+import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicRepostDetail, RepostCategoryView } from "@/server/reposts/repost-public-read";
 import {
@@ -23,9 +24,6 @@ import {
 import { SaveButton } from "./save-button";
 
 const REPOST_LABEL = "Dikelola di luar Lombakita";
-
-const REPOST_NOTICE =
-  "Lombakita menampilkan ulang info dari unggahan penyelenggara tanpa menambah atau mengurangi klaim penyelenggara, dan tidak mengelola pendaftarannya. Info bisa berubah sewaktu-waktu di pihak penyelenggara, dan Lombakita tidak bertanggung jawab atas perubahan tersebut. Selalu cek tautan resmi penyelenggara.";
 
 export type RepostDetailViewer = {
   userId: string;
@@ -337,7 +335,7 @@ export function RepostDetail({
           <CategoriesPart categories={repost.categories} isLombaClosed={isLombaClosed} now={now} />
           <section className="stack-md">
             <Feedback tone="info">
-              <p>{REPOST_NOTICE}</p>
+              <p>{REPOST_PUBLIC_NOTICE}</p>
             </Feedback>
           </section>
         </article>

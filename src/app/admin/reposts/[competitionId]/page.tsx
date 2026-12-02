@@ -1,19 +1,18 @@
 import { notFound } from "next/navigation";
-import { ButtonLink, Feedback, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { RepostForm } from "@/components/reposts/repost-form";
+import { toRepostFormValues } from "@/components/reposts/repost-form-initial-values";
+import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { RepostError } from "@/server/reposts/repost-error";
-import {
-  getStaffRepostDetail,
-  type StaffRepostDetail,
-} from "@/server/reposts/repost-staff-service";
+import { getStaffRepostDetail } from "@/server/reposts/repost-staff-service";
+import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
 import { isRepostIdShaped } from "@/lib/reposts/repost-id";
-import { toRepostFormValues } from "../repost-form-initial-values";
 
 const REPOST_API_PATH = "/api/platform-ops/reposts";
 const LIST_HREF = "/admin/reposts";
 
-const loadDetailOrNotFound = async (competitionId: string): Promise<StaffRepostDetail> => {
+const loadDetailOrNotFound = async (competitionId: string): Promise<RepostEditDetail> => {
   if (!isRepostIdShaped(competitionId)) notFound();
   try {
     return await getStaffRepostDetail(competitionId);
@@ -22,19 +21,6 @@ const loadDetailOrNotFound = async (competitionId: string): Promise<StaffRepostD
     throw error;
   }
 };
-
-function RepostLockedNotice({ message }: { message: string }) {
-  return (
-    <>
-      <Feedback tone="warning">{message}</Feedback>
-      <div>
-        <ButtonLink href={LIST_HREF} variant="outline">
-          Kembali ke daftar repost
-        </ButtonLink>
-      </div>
-    </>
-  );
-}
 
 export default async function EditRepostPage({
   params,
@@ -55,9 +41,15 @@ export default async function EditRepostPage({
         backName="Repost lomba"
       />
       {repost.claimedAt !== null ? (
-        <RepostLockedNotice message="Repost ini sudah diklaim penyelenggara dan tidak bisa diubah dari sini." />
+        <RepostLockedNotice
+          message="Repost ini sudah diklaim penyelenggara dan tidak bisa diubah dari sini."
+          listHref={LIST_HREF}
+        />
       ) : repost.takenDownAt !== null ? (
-        <RepostLockedNotice message="Repost ini sudah diturunkan dan tidak bisa diubah." />
+        <RepostLockedNotice
+          message="Repost ini sudah diturunkan dan tidak bisa diubah."
+          listHref={LIST_HREF}
+        />
       ) : (
         <RepostForm
           competitionId={repost.id}
@@ -66,7 +58,7 @@ export default async function EditRepostPage({
           initialImages={detail.images}
           apiBasePath={REPOST_API_PATH}
           listHref={LIST_HREF}
-          editHrefFor={(id) => `/admin/reposts/${id}`}
+          editHrefBase={LIST_HREF}
         />
       )}
     </main>

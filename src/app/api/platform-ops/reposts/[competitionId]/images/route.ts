@@ -16,7 +16,11 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
     const { competitionId } = await params;
     assertRepostIdShaped(competitionId);
     const body = (await readRepostRequestBody(request)) as { fileKey?: unknown } | null;
-    const image = await attachRepostImage(session.user.id, competitionId, body?.fileKey);
+    const image = await attachRepostImage(
+      { kind: "staff", userId: session.user.id },
+      competitionId,
+      body?.fileKey,
+    );
     return NextResponse.json({ image }, { status: 201 });
   } catch (error) {
     return toRepostRouteErrorResponse(error);

@@ -14,9 +14,13 @@ import {
   usePageTransition,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
 import { RepostCategoriesSection } from "@/components/reposts/repost-categories-section";
 import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
-import { RepostLombaSection } from "@/components/reposts/repost-form-fields";
+import {
+  RepostLombaSection,
+  type RepostPostAsControl,
+} from "@/components/reposts/repost-form-fields";
 import { jsonRequest, toRefusal, type Refusal } from "@/components/reposts/repost-form-refusal";
 import {
   emptyCategory,
@@ -30,8 +34,19 @@ import {
 } from "@/components/reposts/repost-image-section";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 
 export type RepostFormStatus = "new" | "draft" | "published";
+
+export type RepostPostAsOption = { institutionId: string; displayName: string };
+
+// The poster form: who the page was rendered for, the workspaces the poster may post as, and the
+// organiser name a saved workspace post is locked to. Staff pass no poster.
+export type RepostPoster = {
+  expectedUserId: string;
+  postAsOptions: RepostPostAsOption[];
+  lockedOrganizerName: string | null;
+};
 
 type RepostFormProps = {
   competitionId: string | null;
@@ -40,8 +55,11 @@ type RepostFormProps = {
   initialImages?: RepostImageItem[];
   apiBasePath: string;
   listHref: string;
-  editHrefFor: (competitionId: string) => string;
+  editHrefBase: string;
+  poster?: RepostPoster | null;
 };
+
+const POST_AS_NONE_LABEL = "Akun saya (nama tidak ditampilkan)";
 
 const SAVE_FALLBACK = "Gagal menyimpan repost. Coba lagi.";
 const PUBLISH_FALLBACK = "Gagal menayangkan repost. Coba lagi.";
@@ -83,6 +101,19 @@ const withoutCategoryErrors = (errors: RepostFieldErrors): RepostFieldErrors => 
 
 const withAtLeastOneCategory = (values: RepostFormValues): RepostFormValues =>
   values.categories.length > 0 ? values : { ...values, categories: [emptyCategory(values.title)] };
+
+const withLockedOrganizerName = (
+  values: RepostFormValues,
+  poster: RepostPoster | null,
+): RepostFormValues => {
+  if (poster === null || poster.lockedOrganizerName === null) return values;
+  return { ...values, organizerDisplayName: poster.lockedOrganizerName };
+};
+
+const postAsChoicesOf = (options: RepostPostAsOption[]) => [
+  { value: "", label: POST_AS_NONE_LABEL },
+  ...options.map((option) => ({ value: option.institutionId, label: option.displayName })),
+];
 
 function TakedownReasonForm({
   formId,
@@ -131,14 +162,19 @@ export function RepostForm({
   initialImages = [],
   apiBasePath,
   listHref,
-  editHrefFor,
+  editHrefBase,
+  poster = null,
 }: RepostFormProps) {
   const router = useRouter();
   const { openModal } = useModal();
   const { addToast } = useToast();
   const { runAndNavigate } = usePageTransition();
   const formRef = useRef<HTMLFormElement>(null);
-  const [values, setValues] = useState(() => withAtLeastOneCategory(initialValues));
+  const expectedUserId = poster?.expectedUserId ?? null;
+  const [values, setValues] = useState(() =>
+    withAtLeastOneCategory(withLockedOrganizerName(initialValues, poster)),
+  );
+  const [postAsInstitutionId, setPostAsInstitutionId] = useState("");
   const [today] = useState(() => formatWibDateStamp(new Date()));
   const [caption, setCaption] = useState("");
   const [errors, setErrors] = useState<RepostFieldErrors>({});
@@ -174,6 +210,25 @@ export function RepostForm({
     });
   };
 
+  const postAsOptions = poster?.postAsOptions ?? [];
+  const canChoosePostAs = status === "new" && postAsOptions.length > 0;
+  const isOrganizerNameLocked =
+    poster !== null && (poster.lockedOrganizerName !== null || postAsInstitutionId !== "");
+
+  const choosePostAs = (institutionId: string) => {
+    setPostAsInstitutionId(institutionId);
+    const chosen = postAsOptions.find((option) => option.institutionId === institutionId);
+    changeValue("organizerDisplayName", chosen?.displayName ?? "");
+  };
+
+  const postAsControl: RepostPostAsControl | null = canChoosePostAs
+    ? {
+        options: postAsChoicesOf(postAsOptions),
+        value: postAsInstitutionId,
+        onChange: choosePostAs,
+      }
+    : null;
+
   const changeCategoryStructure = (categories: RepostCategoryValues[]) => {
     setValues((previous) => ({ ...previous, categories }));
     setErrors(withoutCategoryErrors);
@@ -194,10 +249,14 @@ export function RepostForm({
   const saveRepost = async (): Promise<string | null> => {
     const isNew = competitionId === null;
     const url = isNew ? apiBasePath : `${apiBasePath}/${competitionId}`;
+    const requestBody = toRepostRequestBody(values);
+    const choosesWorkspace = isNew && postAsInstitutionId !== "";
+    const body = choosesWorkspace ? { ...requestBody, postAsInstitutionId } : requestBody;
     try {
-      const response = await fetch(
+      const response = await repostApiFetch(
+        expectedUserId,
         url,
-        jsonRequest(isNew ? "POST" : "PATCH", toRepostRequestBody(values)),
+        jsonRequest(isNew ? "POST" : "PATCH", body),
       );
       if (!response.ok) {
         showRefusal(await toRefusal(response, SAVE_FALLBACK));
@@ -218,7 +277,7 @@ export function RepostForm({
       const savedId = await saveRepost();
       if (savedId === null) return;
       addToast({ type: "success", message: "Repost tersimpan." });
-      if (competitionId === null) router.push(editHrefFor(savedId));
+      if (competitionId === null) router.push(`${editHrefBase}/${savedId}`);
     } finally {
       setIsSaving(false);
     }
@@ -229,7 +288,11 @@ export function RepostForm({
     const savedId = await saveRepost();
     if (savedId === null) return false;
     try {
-      const response = await fetch(`${apiBasePath}/${savedId}/publish`, jsonRequest("POST"));
+      const response = await repostApiFetch(
+        expectedUserId,
+        `${apiBasePath}/${savedId}/publish`,
+        jsonRequest("POST"),
+      );
       if (!response.ok) {
         showRefusal(await toRefusal(response, PUBLISH_FALLBACK));
         return false;
@@ -247,11 +310,12 @@ export function RepostForm({
     void runAndNavigate(publishAfterSave, { message: "Menayangkan repost" });
   };
 
-  const sendTakedown = async (reason: string): Promise<ModalOutcome> => {
+  const sendTakedown = async (body: { reason?: string }): Promise<ModalOutcome> => {
     try {
-      const response = await fetch(
+      const response = await repostApiFetch(
+        expectedUserId,
         `${apiBasePath}/${competitionId}/takedown`,
-        jsonRequest("POST", { reason }),
+        jsonRequest("POST", body),
       );
       if (!response.ok) {
         return { ok: false, message: (await toRefusal(response, TAKEDOWN_FALLBACK)).message };
@@ -264,19 +328,42 @@ export function RepostForm({
     return { ok: true };
   };
 
-  const openTakedown = () => {
+  const openStaffTakedown = () => {
     openModal({
       title: "Turunkan repost",
       wide: true,
       formId: TAKEDOWN_FORM_ID,
-      body: <TakedownReasonForm formId={TAKEDOWN_FORM_ID} onSubmit={sendTakedown} />,
+      body: (
+        <TakedownReasonForm
+          formId={TAKEDOWN_FORM_ID}
+          onSubmit={(reason) => sendTakedown({ reason })}
+        />
+      ),
       actions: [{ label: "Batal" }, { label: "Turunkan repost", variant: "primary" }],
     });
   };
 
+  const openPosterTakedown = () => {
+    openModal({
+      title: "Turunkan repost",
+      body: "Info lomba ini hilang dari Lombakita dan tidak bisa ditayangkan lagi.",
+      alert: true,
+      actions: [
+        { label: "Batal" },
+        { label: "Turunkan repost", variant: "primary", onClick: () => sendTakedown({}) },
+      ],
+    });
+  };
+
+  const openTakedown = poster === null ? openStaffTakedown : openPosterTakedown;
+
   const sendDelete = async (): Promise<ModalOutcome> => {
     try {
-      const response = await fetch(`${apiBasePath}/${competitionId}`, jsonRequest("DELETE"));
+      const response = await repostApiFetch(
+        expectedUserId,
+        `${apiBasePath}/${competitionId}`,
+        jsonRequest("DELETE"),
+      );
       if (!response.ok) {
         return { ok: false, message: (await toRefusal(response, DELETE_FALLBACK)).message };
       }
@@ -337,6 +424,8 @@ export function RepostForm({
         onChange={changeValue}
         caption={caption}
         onCaptionChange={setCaption}
+        postAs={postAsControl}
+        isOrganizerNameLocked={isOrganizerNameLocked}
       />
       <RepostCategoriesSection
         categories={values.categories}
@@ -349,7 +438,9 @@ export function RepostForm({
         competitionId={competitionId}
         apiBasePath={apiBasePath}
         initialImages={initialImages}
+        expectedUserId={expectedUserId}
       />
+      {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
       <FormActionBar>
         <IconButtonLink
           href={listHref}

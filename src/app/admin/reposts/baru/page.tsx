@@ -28,7 +28,7 @@ export default async function NewRepostPage() {
         initialValues={initialValues}
         apiBasePath={REPOST_API_PATH}
         listHref="/admin/reposts"
-        editHrefFor={(competitionId) => `/admin/reposts/${competitionId}`}
+        editHrefBase="/admin/reposts"
       />
     </main>
   );

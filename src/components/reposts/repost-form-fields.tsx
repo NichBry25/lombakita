@@ -142,7 +142,37 @@ function SourceGroup({
   );
 }
 
-function AboutGroup(sectionProps: RepostSectionProps) {
+export type RepostPostAsControl = {
+  options: ReadonlyArray<{ value: string; label: string }>;
+  value: string;
+  onChange: (value: string) => void;
+};
+
+type AboutGroupProps = RepostSectionProps & {
+  postAs: RepostPostAsControl | null;
+  isOrganizerNameLocked: boolean;
+};
+
+function OrganizerNameField({
+  isLocked,
+  ...sectionProps
+}: RepostSectionProps & { isLocked: boolean }) {
+  if (!isLocked) return <LombaTextField {...sectionProps} field="organizerDisplayName" />;
+  return (
+    <FormField>
+      <FormLabel htmlFor={fieldIdOf("organizerDisplayName")} optional>
+        {REPOST_FIELD_LABELS.organizerDisplayName}
+      </FormLabel>
+      <FormInput
+        id={fieldIdOf("organizerDisplayName")}
+        value={sectionProps.values.organizerDisplayName}
+        disabled
+      />
+    </FormField>
+  );
+}
+
+function AboutGroup({ postAs, isOrganizerNameLocked, ...sectionProps }: AboutGroupProps) {
   const { values, errors, onChange } = sectionProps;
   const isOnline = values.location === "online";
 
@@ -150,7 +180,17 @@ function AboutGroup(sectionProps: RepostSectionProps) {
     <div className="stack-md">
       <h3 className="section-title">Tentang lomba</h3>
       <LombaTextField {...sectionProps} field="title" required />
-      <LombaTextField {...sectionProps} field="organizerDisplayName" />
+      {postAs ? (
+        <RepostChoiceField
+          errorKey="postAsInstitutionId"
+          errors={errors}
+          label="Posting sebagai"
+          value={postAs.value}
+          onChange={postAs.onChange}
+          options={postAs.options}
+        />
+      ) : null}
+      <OrganizerNameField {...sectionProps} isLocked={isOrganizerNameLocked} />
       <LombaTextField {...sectionProps} field="organizerWebsiteUrl" type="url" inputMode="url" />
       <FormField>
         <FormLabel htmlFor={fieldIdOf("description")} optional>
@@ -288,8 +328,15 @@ function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
 export function RepostLombaSection({
   caption,
   onCaptionChange,
+  postAs = null,
+  isOrganizerNameLocked = false,
   ...sectionProps
-}: RepostSectionProps & { caption: string; onCaptionChange: (caption: string) => void }) {
+}: RepostSectionProps & {
+  caption: string;
+  onCaptionChange: (caption: string) => void;
+  postAs?: RepostPostAsControl | null;
+  isOrganizerNameLocked?: boolean;
+}) {
   return (
     <section className="content-section stack-lg" aria-labelledby="repost-lomba-heading">
       <div className="section-heading">
@@ -298,7 +345,7 @@ export function RepostLombaSection({
         </div>
       </div>
       <SourceGroup {...sectionProps} caption={caption} onCaptionChange={onCaptionChange} />
-      <AboutGroup {...sectionProps} />
+      <AboutGroup {...sectionProps} postAs={postAs} isOrganizerNameLocked={isOrganizerNameLocked} />
       <ScheduleGroup {...sectionProps} />
       <ContactsGroup {...sectionProps} />
     </section>

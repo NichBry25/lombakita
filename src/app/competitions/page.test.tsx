@@ -46,6 +46,17 @@ describe("the competition list page", () => {
     expect(html).not.toContain("Cari berdasarkan judul, lalu saring arena");
   });
 
+  it("offers a Tambah lomba link to the add competition page in the listing hero", async () => {
+    const html = await renderPage();
+
+    const heroEnd = html.indexOf("</section>");
+    const hero = html.slice(0, heroEnd);
+    const anchors = hero.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+    const addLink = anchors.find((anchor) => anchor.includes("Tambah lomba"));
+    expect(addLink).toContain('href="/tambah-lomba"');
+    expect(hero.indexOf("listing-search")).toBeLessThan(hero.indexOf("Tambah lomba"));
+  });
+
   it("puts the result count on its own line above the filter row", async () => {
     const html = await renderPage();
 

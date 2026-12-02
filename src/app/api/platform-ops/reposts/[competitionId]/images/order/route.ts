@@ -16,7 +16,11 @@ export async function PUT(request: Request, { params }: RouteParams): Promise<Re
     const { competitionId } = await params;
     assertRepostIdShaped(competitionId);
     const body = (await readRepostRequestBody(request)) as { imageIds?: unknown } | null;
-    const images = await reorderRepostImages(session.user.id, competitionId, body?.imageIds);
+    const images = await reorderRepostImages(
+      { kind: "staff", userId: session.user.id },
+      competitionId,
+      body?.imageIds,
+    );
     return NextResponse.json({ images }, { status: 200 });
   } catch (error) {
     return toRepostRouteErrorResponse(error);
