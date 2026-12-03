@@ -11,9 +11,8 @@
 // park and the confirmation fails by name. Everything it writes carries MARKER and is deleted again,
 // and what survived is asserted.
 //
-// The two drafts of the publish race are planted directly, because the one state the race needs, a
-// draft holding in one column the key another draft holds in the other, cannot be saved through the
-// service: a save refuses it. The save race goes through createStaffRepostDraft.
+// A draft holds no link, so a save accepts two drafts of one link and the publish refuses the
+// second. The drafts of both races are planted directly.
 
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -29,7 +28,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 
 import * as schema from "@/server/db/schema";
 import { RepostError } from "@/server/reposts/repost-error";
-import { createStaffRepostDraft, publishStaffRepost } from "@/server/reposts/repost-staff-service";
+import { publishStaffRepost } from "@/server/reposts/repost-staff-service";
 
 const MARKER = "repostrace";
 const REPEATS = 25;
@@ -335,36 +334,33 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link, under real conte
     }
   }, 120_000);
 
-  it(`lets one of two saves of the same link win and refuses the other, ${REPEATS} times`, async () => {
+  it(`lets one of two publishes of the same link win and refuses the other, ${REPEATS} times`, async () => {
+    const houseId = await houseWorkspaceId();
     const staffId = await seedStaff();
 
     for (let repeat = 0; repeat < REPEATS; repeat += 1) {
       const suffix = randomUUID().slice(0, 8);
-      const link = `https://instagram.com/p/${suffix}`;
       const key = `instagram.com/p/${suffix}`;
+      const firstId = await plantCompleteDraft(houseId, staffId, {
+        originalKey: key,
+        registrationKey: `lomba.example/daftar/${randomUUID().slice(0, 8)}`,
+      });
+      const secondId = await plantCompleteDraft(houseId, staffId, {
+        originalKey: key,
+        registrationKey: `lomba.example/daftar/${randomUUID().slice(0, 8)}`,
+      });
 
       const settled = await withLinkKeyHeld(key, async () => {
-        const first = settle(
-          createStaffRepostDraft(
-            staffId,
-            { title: `${MARKER} balapan ${suffix} a`, originalPostUrl: link },
-            racerA.db as never,
-          ),
-        );
-        const second = settle(
-          createStaffRepostDraft(
-            staffId,
-            { title: `${MARKER} balapan ${suffix} b`, originalPostUrl: link },
-            racerB.db as never,
-          ),
-        );
-        await awaitBlockedBy(racerAPid, barrierPid, "the first save");
-        await awaitBlockedBy(racerBPid, barrierPid, "the second save");
+        const first = settle(publishStaffRepost(staffId, firstId, racerA.db as never));
+        const second = settle(publishStaffRepost(staffId, secondId, racerB.db as never));
+        await awaitBlockedBy(racerAPid, barrierPid, "the first publish");
+        await awaitBlockedBy(racerBPid, barrierPid, "the second publish");
         return [first, second];
       }).then((racers) => Promise.all(racers));
 
       const holders = await control.sql<{ id: string }[]>`
-          select id from competitions where original_post_url_key = ${key}`;
+          select id from competitions
+          where original_post_url_key = ${key} and status = 'published'`;
       expect(holders).toHaveLength(1);
       expect(settled.filter((outcome) => outcome.ok)).toHaveLength(1);
       expect(settled.map(refusalCodeOf).filter((code) => code !== null)).toEqual([

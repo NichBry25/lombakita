@@ -11,8 +11,12 @@ type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 const LINK_LOCK_NAMESPACE = "repost_link:";
 
-/** Which reposts count as holding a link: every one a unique index covers, or only live listings. */
-export type LinkHolderPopulation = "drafts_and_listings" | "listings_only";
+/**
+ * Which reposts count as holding a link. "reserving" is every repost the unique indexes cover: all
+ * but drafts, so live listings and takedowns that still block. "listings_only" is only live
+ * listings.
+ */
+export type LinkHolderPopulation = "reserving" | "listings_only";
 
 const sortedUniqueKeys = (keys: readonly (string | null)[]): string[] => {
   const present = keys.filter((key): key is string => key !== null);
@@ -37,7 +41,9 @@ const holdsAnyKey = (keys: readonly string[]) =>
   );
 
 const holderPopulationFilter = (population: LinkHolderPopulation) =>
-  population === "listings_only" ? eq(competitions.status, "published") : undefined;
+  population === "listings_only"
+    ? eq(competitions.status, "published")
+    : ne(competitions.status, "draft");
 
 const findLinkHolder = async (
   tx: TransactionClient,

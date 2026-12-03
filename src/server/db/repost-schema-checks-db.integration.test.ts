@@ -174,18 +174,6 @@ const completePublishedRepost = (institutionId: string, extra: Row = {}): Row =>
   });
 };
 
-const withLinks = (institutionId: string, extra: Row = {}): Row => {
-  const post = uniqueLink();
-  const registration = uniqueLink();
-  return draftRepost(institutionId, {
-    original_post_url: post.url,
-    original_post_url_key: post.key,
-    registration_url: registration.url,
-    registration_url_key: registration.key,
-    ...extra,
-  });
-};
-
 const REPOST_COLUMNS = [
   "organizer_display_name",
   "organizer_website_url",
@@ -733,21 +721,25 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const now = "2026-12-01T00:00:00.000Z";
-      const firstLinks = withLinks(institutionId);
+      const firstLinks = completePublishedRepost(institutionId);
       await insertRow(tx, "competitions", firstLinks);
 
       const sameOriginalPost = await refusalOf(tx, (nested) =>
         insertRow(
           nested,
           "competitions",
-          withLinks(institutionId, { original_post_url_key: firstLinks.original_post_url_key }),
+          completePublishedRepost(institutionId, {
+            original_post_url_key: firstLinks.original_post_url_key,
+          }),
         ),
       );
       const sameRegistration = await refusalOf(tx, (nested) =>
         insertRow(
           nested,
           "competitions",
-          withLinks(institutionId, { registration_url_key: firstLinks.registration_url_key }),
+          completePublishedRepost(institutionId, {
+            registration_url_key: firstLinks.registration_url_key,
+          }),
         ),
       );
 
@@ -772,12 +764,12 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         },
       ];
       for (const { label, extra } of freeingStates) {
-        const first = withLinks(institutionId, extra);
+        const first = completePublishedRepost(institutionId, extra);
         await insertRow(tx, "competitions", first);
         const second = await insertRow(
           tx,
           "competitions",
-          withLinks(institutionId, {
+          completePublishedRepost(institutionId, {
             original_post_url_key: first.original_post_url_key,
             registration_url_key: first.registration_url_key,
           }),
@@ -785,7 +777,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         expect(second.id, label).toBeDefined();
       }
 
-      const blockedByOrganizer = withLinks(institutionId, {
+      const blockedByOrganizer = completePublishedRepost(institutionId, {
         taken_down_at: now,
         taken_down_kind: "organizer_request",
       });
@@ -794,7 +786,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         insertRow(
           nested,
           "competitions",
-          withLinks(institutionId, {
+          completePublishedRepost(institutionId, {
             original_post_url_key: blockedByOrganizer.original_post_url_key,
           }),
         ),
@@ -807,6 +799,21 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       const firstHosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
       const secondHosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
       expect(firstHosted.id).not.toBe(secondHosted.id);
+    });
+  });
+
+  it("lets two drafts hold the same link key", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const link = uniqueLink();
+      const sameLink = { registration_url: link.url, registration_url_key: link.key };
+      const first = await insertRow(tx, "competitions", draftRepost(institutionId, sameLink));
+
+      const second = await insertRow(tx, "competitions", draftRepost(institutionId, sameLink));
+
+      expect(first.id).toBeDefined();
+      expect(second.id).toBeDefined();
+      expect(second.id).not.toBe(first.id);
     });
   });
 
