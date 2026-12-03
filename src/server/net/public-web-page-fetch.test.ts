@@ -8,7 +8,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { lookup as lookupWithSystemResolver } from "node:dns/promises";
-import { createConnection, type AddressInfo, type LookupFunction } from "node:net";
+import { createConnection, isIP, type AddressInfo, type LookupFunction } from "node:net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPublicAddressLookup,
@@ -176,9 +176,11 @@ const resolveWithSystemResolver: ResolveHostAddresses = (hostname) =>
 
 // Test seam: sends every connection to the loopback server, and only after the guard's own lookup
 // has accepted the host. An address the guard refuses never reaches a connection, so the server
-// counts it. A literal IP address skips the lookup in Node and connects straight to the server.
+// counts it. A literal IP address skips the lookup in Node, so it is sent to the server directly.
 const connectToLoopbackServer: RequestOptions["createConnection"] = (options) => {
   const guardLookup = options.lookup as LookupFunction;
+  const host = options.host ?? "";
+  const hostToConnect = isIP(host) === 0 ? host : "127.0.0.1";
   const lookupThenUseLoopback: LookupFunction = (hostname, lookupOptions, callback) => {
     guardLookup(hostname, lookupOptions, (error) => {
       if (error) return callback(error, "");
@@ -187,7 +189,7 @@ const connectToLoopbackServer: RequestOptions["createConnection"] = (options) =>
     });
   };
   return createConnection({
-    host: options.host ?? "127.0.0.1",
+    host: hostToConnect,
     port: serverPort,
     lookup: lookupThenUseLoopback,
   });
