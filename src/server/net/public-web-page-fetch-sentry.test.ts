@@ -32,12 +32,10 @@ let report: SentryChildReport;
 
 const runSentryChild = (): SentryChildReport => {
   const childScript = resolve(import.meta.dirname, "public-web-page-fetch-sentry-child.cjs");
-  const fetchModule = resolve(import.meta.dirname, "public-web-page-fetch.ts");
-  const output = execFileSync(
-    process.execPath,
-    ["--require", "tsx/cjs", childScript, fetchModule],
-    { encoding: "utf8", timeout: CHILD_TIMEOUT_MS },
-  );
+  const output = execFileSync(process.execPath, ["--require", "tsx/cjs", childScript], {
+    encoding: "utf8",
+    timeout: CHILD_TIMEOUT_MS,
+  });
   const childLine = output.trim().split("\n").pop() ?? "";
   console.log(`CHILD LINE ${process.version}: ${childLine}`);
   return JSON.parse(childLine) as SentryChildReport;

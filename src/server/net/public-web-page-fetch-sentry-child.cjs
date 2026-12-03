@@ -18,7 +18,7 @@ const http = require("node:http");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const net = require("node:net");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { createPublicWebPageFetcher } = require(process.argv[2]);
+const { createPublicWebPageFetcher } = require("./public-web-page-fetch.ts");
 
 const PUBLIC_ADDRESS = "8.8.4.4";
 const PAGE_HTML = "<html><body><p>Isi halaman lomba</p></body></html>";
