@@ -23,6 +23,7 @@ const wellFormedEnv = (): Record<string, string> => ({
   R2_ACCESS_KEY_ID: "c".repeat(32),
   R2_SECRET_ACCESS_KEY: "d".repeat(64),
   RESEND_API_KEY: "re_abcdef123456",
+  ANTHROPIC_API_KEY: `sk-ant-${"e".repeat(40)}`,
   AUTH_EMAIL_FROM: "noreply@mail.lombakita.com",
   APP_BASE_URL: "https://lombakita.com",
   AUTH_URL: "https://lombakita.com",
@@ -225,6 +226,41 @@ describe("findDeployConfigProblems", () => {
     ]);
   });
 
+  describe("ANTHROPIC_API_KEY", () => {
+    it("is pinned in the key specs and required in preview and production", () => {
+      const spec = DEPLOY_ENV_KEY_SPECS.find((entry) => entry.key === "ANTHROPIC_API_KEY");
+
+      expect(spec?.requiredIn).toEqual(["preview", "production"]);
+    });
+
+    it("is an error when absent in preview and in production", () => {
+      const env = wellFormedEnv();
+      delete env.ANTHROPIC_API_KEY;
+
+      for (const environment of ["preview", "production"] as const) {
+        expect(problemFor(findDeployConfigProblems(env, environment), "ANTHROPIC_API_KEY")).toEqual(
+          { key: "ANTHROPIC_API_KEY", severity: "error", problem: "not set" },
+        );
+      }
+    });
+
+    it.each([
+      ["a key of another provider", "re_abcdef1234567890abcdef"],
+      ["a key too short to be one", "sk-ant-short"],
+      ["a key with a space inside", `sk-ant-${"e".repeat(20)} ${"e".repeat(20)}`],
+    ])("refuses %s, and never prints the value", (_label, value) => {
+      const problems = findDeployConfigProblems(
+        { ...wellFormedEnv(), ANTHROPIC_API_KEY: value },
+        "production",
+      );
+      const problem = problemFor(problems, "ANTHROPIC_API_KEY");
+
+      expect(problem?.severity).toBe("error");
+      expect(problem?.problem).toContain("does not look like");
+      expect(JSON.stringify(problems)).not.toContain(value);
+    });
+  });
+
   it("catches an MFA_SECRET_ENCRYPTION_KEY that does not decode to 32 bytes", () => {
     const env = {
       ...wellFormedEnv(),
@@ -349,6 +385,7 @@ describe("findDeployConfigProblems", () => {
       "R2_ACCESS_KEY_ID",
       "R2_SECRET_ACCESS_KEY",
       "RESEND_API_KEY",
+      "ANTHROPIC_API_KEY",
       "AUTH_EMAIL_FROM",
       "APP_BASE_URL",
       "AUTH_URL",

@@ -77,6 +77,26 @@ describe("generatePresignedPutUrl", () => {
     expect(mockGetSignedUrl).toHaveBeenCalledOnce();
   });
 
+  it("puts the declared byte length on the command, and none when no length is given", async () => {
+    applyEnv({});
+    mockGetSignedUrl.mockResolvedValue("https://signed.url/key");
+    const { generatePresignedPutUrl } = await import("@/server/storage/r2.client");
+
+    await generatePresignedPutUrl(
+      "repost-reading-documents/c/file.pdf",
+      "application/pdf",
+      300,
+      4096,
+    );
+    await generatePresignedPutUrl("submissions/reg_1/file.pdf", "application/pdf", 900);
+
+    const [withLength, withoutLength] = mockGetSignedUrl.mock.calls.map(
+      ([, command]) => command.input.ContentLength,
+    );
+    expect(withLength).toBe(4096);
+    expect(withoutLength).toBeUndefined();
+  });
+
   it("throws when bucket is not configured", async () => {
     applyEnv({ r2Bucket: undefined as unknown as string });
     const { generatePresignedPutUrl } = await import("@/server/storage/r2.client");

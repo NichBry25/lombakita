@@ -27,6 +27,7 @@ import {
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
 import { assertEditorMayEditRepost, loadRepost } from "@/server/reposts/repost-store";
+import { KEY_TAIL_PATTERN, UPLOAD_URL_EXPIRY_SECONDS } from "@/server/reposts/repost-upload-key";
 import {
   deleteObject,
   generatePresignedGetUrl,
@@ -36,10 +37,7 @@ import {
 } from "@/server/storage/r2.client";
 import { R2_PREFIX_REPOST_POSTERS } from "@/server/storage/r2-key-prefixes";
 
-const UPLOAD_URL_EXPIRY_SECONDS = 300;
 const PREVIEW_URL_EXPIRY_SECONDS = 3600;
-// What the schema's key check accepts after the repost's own folder.
-const KEY_TAIL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export type RepostImageUploadGrant = { uploadUrl: string; fileKey: string; expiresAt: Date };
 
@@ -97,7 +95,10 @@ const countImages = async (
   return row?.total ?? 0;
 };
 
-const selectImages = (db: Pick<Database, "select">, competitionId: string): Promise<ImageRow[]> =>
+export const selectImages = (
+  db: Pick<Database, "select">,
+  competitionId: string,
+): Promise<ImageRow[]> =>
   db
     .select()
     .from(competitionRepostImages)

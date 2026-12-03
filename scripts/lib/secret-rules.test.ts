@@ -105,6 +105,25 @@ describe("scanText", () => {
       expect(findings.map((finding) => finding.ruleId)).toContain(expectedRule);
     }
   });
+
+  // Built from parts so this file holds no string the scanner would report.
+  const anthropicKeyWith = (body: string): string => `${["sk", "ant"].join("-")}-${body}`;
+
+  it("catches an Anthropic key", () => {
+    const key = anthropicKeyWith(`api03-${"Ab1_".repeat(10)}`);
+
+    const findings = scanText(`const k = "${key}";`, "x.ts");
+
+    expect(findings.map((finding) => finding.ruleId)).toContain("anthropic-api-key");
+  });
+
+  it("does not report the Anthropic key prefix with no key body after it", () => {
+    for (const text of [anthropicKeyWith("short"), `${anthropicKeyWith("")}\${KEY}`]) {
+      const findings = scanText(`const k = "${text}";`, "x.ts");
+
+      expect(findings.map((finding) => finding.ruleId)).not.toContain("anthropic-api-key");
+    }
+  });
 });
 
 // Built from parts so this file does not itself carry a scannable credential. The scanner reads

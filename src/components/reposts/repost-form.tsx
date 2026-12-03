@@ -28,6 +28,7 @@ import {
   type RepostCategoryValues,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
+import { RepostReadingControl } from "@/components/reposts/repost-reading-control";
 import {
   RepostImageSection,
   type RepostImageItem,
@@ -234,6 +235,15 @@ export function RepostForm({
     setErrors(withoutCategoryErrors);
   };
 
+  const applyReadingValues = (chosen: Partial<RepostFormValues>) => {
+    const { categories, ...otherValues } = chosen;
+    for (const key of Object.keys(otherValues) as (keyof typeof otherValues)[]) {
+      changeValue(key, otherValues[key] as RepostFormValues[typeof key]);
+    }
+    if (categories) changeCategoryStructure(categories);
+    addToast({ type: "success", message: "Isian dari postingan dipakai. Periksa lalu simpan." });
+  };
+
   const showRefusal = (refusal: Refusal) => {
     setFormRefusal(refusal);
     setErrors(refusal.fieldErrors);
@@ -424,6 +434,17 @@ export function RepostForm({
         onChange={changeValue}
         caption={caption}
         onCaptionChange={setCaption}
+        readingControl={
+          <RepostReadingControl
+            apiBasePath={apiBasePath}
+            competitionId={competitionId}
+            expectedUserId={expectedUserId}
+            caption={caption}
+            currentValues={values}
+            isOrganizerNameLocked={isOrganizerNameLocked}
+            onUseValues={applyReadingValues}
+          />
+        }
         postAs={postAsControl}
         isOrganizerNameLocked={isOrganizerNameLocked}
       />

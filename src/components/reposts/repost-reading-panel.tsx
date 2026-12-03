@@ -1,0 +1,324 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { Button, CheckboxField, Panel } from "@/components/ui";
+import {
+  REPOST_FEE_STATE_OPTIONS,
+  REPOST_SOURCE_PLATFORM_OPTIONS,
+} from "@/components/reposts/repost-form-options";
+import type {
+  RepostCategoryValues,
+  RepostFeeWaveValues,
+  RepostFormValues,
+} from "@/components/reposts/repost-form-values";
+import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
+import { getCompetitionModeLabel } from "@/lib/competitions/modes";
+import { formatWib } from "@/lib/dates/date-format";
+import { formatRupiah } from "@/lib/finance/payment-display";
+import {
+  REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
+import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
+
+type FieldKey = keyof RepostFormValues;
+
+type ReadingRow = {
+  key: FieldKey;
+  label: string;
+  lines: string[];
+  // A link or a contact a reader must open or call to be sure of.
+  needsCheck: boolean;
+  replacesCurrent: boolean;
+};
+
+const LINK_FIELDS: readonly FieldKey[] = [
+  "organizerWebsiteUrl",
+  "originalPostUrl",
+  "registrationUrl",
+  "guidebookUrl",
+];
+
+const DATE_FIELDS: readonly FieldKey[] = [
+  "sourceTakenOn",
+  "registrationStartDate",
+  "eventStartDate",
+  "eventEndDate",
+  "resultAnnouncementDate",
+];
+
+const CATEGORY_KEYS_THAT_ARE_NOT_INPUT: readonly string[] = ["key", "titleEdited", "title"];
+
+const joinParts = (...parts: Array<string | null>): string =>
+  parts.filter((part): part is string => Boolean(part)).join(" · ");
+
+const longDateOf = (date: string): string => formatWib(`${date}T00:00:00+07:00`, "longDate");
+
+const domainOf = (link: string): string | null => {
+  try {
+    return new URL(link).hostname;
+  } catch {
+    return null;
+  }
+};
+
+const isFilled = (value: unknown): boolean =>
+  Array.isArray(value) ? value.length > 0 : value !== "";
+
+const categoryHoldsInput = (category: RepostCategoryValues): boolean => {
+  if (category.titleEdited && category.title !== "") return true;
+  return Object.entries(category).some(
+    ([field, value]) => !CATEGORY_KEYS_THAT_ARE_NOT_INPUT.includes(field) && isFilled(value),
+  );
+};
+
+const fieldHoldsInput = (key: FieldKey, current: RepostFormValues): boolean => {
+  if (key === "categories") return current.categories.some(categoryHoldsInput);
+  if (key === "contacts") {
+    return current.contacts.some((contact) => Object.values(contact).some(isFilled));
+  }
+  return current[key] !== "";
+};
+
+const feeWaveLineOf = (wave: RepostFeeWaveValues): string => {
+  const amount = formatRupiah(Number(wave.amount), "IDR");
+  if (wave.untilClose) return `${amount} sampai pendaftaran ditutup`;
+  if (wave.endsOn !== "") return `${amount} sampai ${longDateOf(wave.endsOn)}`;
+  return amount;
+};
+
+const feeOf = (category: RepostCategoryValues): string | null => {
+  const stateLabel = REPOST_FEE_STATE_OPTIONS.find((option) => option.value === category.feeState);
+  if (category.feeState !== "stated") return stateLabel?.label ?? null;
+  if (category.feeWaves.length === 0) return stateLabel?.label ?? null;
+  return `Biaya ${category.feeWaves.map(feeWaveLineOf).join(", ")}`;
+};
+
+const closeOf = (category: RepostCategoryValues): string | null => {
+  if (category.registrationEndDate === "") return null;
+  const date = `Ditutup ${longDateOf(category.registrationEndDate)}`;
+  return category.registrationEndTime === ""
+    ? date
+    : `${date} pukul ${category.registrationEndTime}`;
+};
+
+const categoryLineOf = (category: RepostCategoryValues): string =>
+  joinParts(category.title, closeOf(category), feeOf(category));
+
+const submissionOf = (category: RepostCategoryValues): string | null => {
+  if (category.submissionDate === "") return null;
+  const label = REPOST_CATEGORY_FIELD_LABELS.submissionDeadline;
+  const date = `${label} ${longDateOf(category.submissionDate)}`;
+  return category.submissionTime === "" ? date : `${date} pukul ${category.submissionTime}`;
+};
+
+const modeOf = (category: RepostCategoryValues): string | null =>
+  getCompetitionModeLabel(category.mode) || null;
+
+const prizeOf = (label: string, amount: string): string | null =>
+  amount === "" ? null : `${label} ${formatRupiah(Number(amount), "IDR")}`;
+
+const categoryDetailLineOf = (category: RepostCategoryValues): string =>
+  joinParts(
+    submissionOf(category),
+    modeOf(category),
+    prizeOf("Total hadiah", category.prizeTotalAmount),
+    prizeOf("Hadiah juara 1", category.prizeFirstAmount),
+  );
+
+const categoryLinesOf = (category: RepostCategoryValues): string[] => {
+  const detailLine = categoryDetailLineOf(category);
+  return detailLine === "" ? [categoryLineOf(category)] : [categoryLineOf(category), detailLine];
+};
+
+const textLinesOf = (key: FieldKey, text: string): string[] => {
+  if (LINK_FIELDS.includes(key)) {
+    const domain = domainOf(text);
+    return domain === null ? [text] : [`Domain ${domain}`, text];
+  }
+  if (DATE_FIELDS.includes(key)) return [longDateOf(text)];
+  if (key === "sourcePlatform") {
+    return [REPOST_SOURCE_PLATFORM_OPTIONS.find((option) => option.value === text)?.label ?? text];
+  }
+  if (key === "location") return [getCompetitionLocationLabel(text) || text];
+  return [text];
+};
+
+const rowLabelOf = (key: FieldKey, proposed: Partial<RepostFormValues>): string => {
+  if (key === "categories")
+    return `${REPOST_FIELD_LABELS.categories} (${proposed.categories?.length})`;
+  if (key === "contacts") return `${REPOST_FIELD_LABELS.contacts} (${proposed.contacts?.length})`;
+  return REPOST_FIELD_LABELS[key];
+};
+
+const rowLinesOf = (key: FieldKey, proposed: Partial<RepostFormValues>): string[] => {
+  if (key === "categories") return (proposed.categories ?? []).flatMap(categoryLinesOf);
+  if (key === "contacts") {
+    return (proposed.contacts ?? []).map((contact) =>
+      joinParts(contact.name, contact.roleLabel, contact.phone),
+    );
+  }
+  return textLinesOf(key, String(proposed[key]));
+};
+
+const readingRowsOf = (
+  proposed: Partial<RepostFormValues>,
+  current: RepostFormValues,
+): ReadingRow[] =>
+  (Object.keys(proposed) as FieldKey[]).map((key) => ({
+    key,
+    label: rowLabelOf(key, proposed),
+    lines: rowLinesOf(key, proposed),
+    needsCheck: key === "contacts" || LINK_FIELDS.includes(key),
+    replacesCurrent: fieldHoldsInput(key, current),
+  }));
+
+// A row the editor has not toggled is checked only while its field is empty, so a value typed
+// after the panel opened is never replaced unless the editor ticks that row.
+const checkedRowsOf = (
+  rows: ReadingRow[],
+  toggled: Record<string, boolean>,
+): Record<string, boolean> =>
+  Object.fromEntries(rows.map((row) => [row.key, toggled[row.key] ?? !row.replacesCurrent]));
+
+const pickCheckedValues = (
+  proposed: Partial<RepostFormValues>,
+  rows: ReadingRow[],
+  checked: Record<string, boolean>,
+): Partial<RepostFormValues> => {
+  const picked: Record<string, unknown> = {};
+  for (const row of rows) {
+    if (checked[row.key]) picked[row.key] = proposed[row.key];
+  }
+  return picked as Partial<RepostFormValues>;
+};
+
+const leftOutImageLineOf = (position: number): string =>
+  `Gambar ke-${position + 1} tidak dibaca karena ukurannya terlalu besar.`;
+
+const WEBSITE_SKIP_COPY: Record<WebsiteSkipReason, string> = {
+  website_unreachable: "halaman tidak bisa dibuka.",
+  website_not_html: "tautan ini bukan halaman web.",
+  website_too_large: "halaman terlalu besar.",
+  website_no_text: "halaman tidak memuat teks.",
+};
+
+/** The line that says why the website page was not read, or null when there is nothing to say. */
+export const websiteSkipLineOf = (reason: WebsiteSkipReason | null): string | null =>
+  reason === null ? null : `Situs tidak terbaca: ${WEBSITE_SKIP_COPY[reason]}`;
+
+type RepostReadingPanelProps = {
+  proposed: Partial<RepostFormValues>;
+  currentValues: RepostFormValues;
+  // Stored positions, counted from 0, of the poster images the reading left out.
+  leftOutImagePositions: number[];
+  websiteSkipReason: WebsiteSkipReason | null;
+  onUse: (chosen: Partial<RepostFormValues>) => void;
+  onDismiss: () => void;
+};
+
+// The values a reading of the post proposes, for the editor to keep or leave out. Nothing reaches
+// the form until Pakai is pressed, and nothing is saved by it.
+export function RepostReadingPanel({
+  proposed,
+  currentValues,
+  leftOutImagePositions,
+  websiteSkipReason,
+  onUse,
+  onDismiss,
+}: RepostReadingPanelProps) {
+  const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const rows = readingRowsOf(proposed, currentValues);
+  const websiteSkipLine = websiteSkipLineOf(websiteSkipReason);
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const checked = checkedRowsOf(rows, toggled);
+  const nothingChecked = rows.every((row) => !checked[row.key]);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+
+  return (
+    <Panel className="repost-reading" role="region" aria-labelledby={headingId}>
+      <h4 id={headingId} ref={headingRef} tabIndex={-1}>
+        Hasil baca postingan
+      </h4>
+      <p className="form-help">
+        Isian yang sudah terisi tidak dicentang. Centang untuk menggantinya dengan hasil baca.
+      </p>
+      {rows.map((row) => (
+        <ReadingRowView
+          key={row.key}
+          row={row}
+          checked={Boolean(checked[row.key])}
+          onChange={(isChecked) => setToggled((current) => ({ ...current, [row.key]: isChecked }))}
+        />
+      ))}
+      {leftOutImagePositions.map((position) => (
+        <p className="form-help" key={position}>
+          {leftOutImageLineOf(position)}
+        </p>
+      ))}
+      {websiteSkipLine === null ? null : <p className="form-help">{websiteSkipLine}</p>}
+      <div className="pf-editor-form-actions">
+        <Button
+          type="button"
+          size="sm"
+          disabled={nothingChecked}
+          onClick={() => onUse(pickCheckedValues(proposed, rows, checked))}
+          aria-describedby={nothingChecked ? `${headingId}-hint` : undefined}
+        >
+          Pakai
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={onDismiss}>
+          Abaikan
+        </Button>
+      </div>
+      {nothingChecked ? (
+        <p className="form-help" id={`${headingId}-hint`}>
+          Centang setidaknya satu isian untuk memakainya.
+        </p>
+      ) : null}
+    </Panel>
+  );
+}
+
+function ReadingRowView({
+  row,
+  checked,
+  onChange,
+}: {
+  row: ReadingRow;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const detailId = useId();
+  return (
+    <div className="repost-reading-row">
+      <CheckboxField
+        className="pf-editor-check"
+        checked={checked}
+        aria-describedby={detailId}
+        onChange={(event) => onChange(event.target.checked)}
+      >
+        {row.label}
+      </CheckboxField>
+      <div className="repost-reading-detail" id={detailId}>
+        {row.replacesCurrent ? (
+          <p className="repost-reading-note">Mengganti isian sekarang</p>
+        ) : null}
+        {row.needsCheck ? (
+          <span className="status-badge" data-status="awaiting">
+            Periksa
+          </span>
+        ) : null}
+        <ul className="repost-reading-list">
+          {row.lines.map((line, index) => (
+            <li key={`${index}-${line}`}>{line}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}

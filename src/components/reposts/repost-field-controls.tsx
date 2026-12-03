@@ -1,5 +1,6 @@
 "use client";
 
+import type { KeyboardEvent } from "react";
 import {
   FormError,
   FormField,
@@ -37,6 +38,8 @@ type RepostTextFieldProps = {
   type?: "text" | "url" | "date" | "time" | "number";
   help?: string;
   inputMode?: "numeric" | "url";
+  disabled?: boolean;
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
 export function RepostTextField({
@@ -49,6 +52,8 @@ export function RepostTextField({
   type = "text",
   help,
   inputMode,
+  disabled,
+  onKeyDown,
 }: RepostTextFieldProps) {
   return (
     <FormField>
@@ -61,6 +66,8 @@ export function RepostTextField({
         inputMode={inputMode}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={onKeyDown}
+        disabled={disabled}
         aria-invalid={errors[errorKey] ? true : undefined}
         aria-describedby={describedByOf(errorKey, errors)}
       />

@@ -29,7 +29,7 @@ vi.mock("unpdf", async (importOriginal) => {
 });
 
 import { getDocumentProxy } from "unpdf";
-import { extractCvText } from "@/server/user-profile/cv-text-extraction";
+import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
 
 beforeEach(() => {
   inflatedEntries.length = 0;
@@ -72,9 +72,9 @@ const documentXml = (paragraphs: string[]): string =>
 
 const buildDocx = (xml: string): Uint8Array => zipSync({ "word/document.xml": strToU8(xml) });
 
-describe("extractCvText", () => {
+describe("extractDocumentText", () => {
   it("extracts the text of a PDF", async () => {
-    const text = await extractCvText(buildPdf(["PENDIDIKAN", LONG_LINE]));
+    const text = await extractDocumentText(buildPdf(["PENDIDIKAN", LONG_LINE]));
 
     expect(text).toContain("PENDIDIKAN");
     expect(text).toContain("Universitas Indonesia");
@@ -86,7 +86,7 @@ describe("extractCvText", () => {
       "Dewi &amp; Rekan, Teknik Informatika, 2018 sampai 2022",
     ]);
 
-    const text = await extractCvText(buildDocx(xml));
+    const text = await extractDocumentText(buildDocx(xml));
 
     expect(text.split("\n")).toEqual([
       "PENDIDIKAN",
@@ -99,7 +99,7 @@ describe("extractCvText", () => {
     const sixMegabytes = "kata ".repeat((6 * 1024 * 1024) / 5);
     const docx = buildDocx(documentXml([sixMegabytes]));
 
-    const text = await extractCvText(docx);
+    const text = await extractDocumentText(docx);
 
     expect(text).toBe("");
     expect(inflatedEntries).toEqual([]);
@@ -109,14 +109,14 @@ describe("extractCvText", () => {
     const randomBytes = Uint8Array.from({ length: 512 }, (_, index) => (index * 73 + 41) % 256);
     const zipWithoutDocument = zipSync({ "notes.txt": strToU8(LONG_LINE) });
 
-    expect(await extractCvText(randomBytes)).toBe("");
-    expect(await extractCvText(new Uint8Array(0))).toBe("");
-    expect(await extractCvText(zipWithoutDocument)).toBe("");
+    expect(await extractDocumentText(randomBytes)).toBe("");
+    expect(await extractDocumentText(new Uint8Array(0))).toBe("");
+    expect(await extractDocumentText(zipWithoutDocument)).toBe("");
     expect(inflatedEntries).toEqual([]);
   });
 
   it("returns empty for a document with under 40 characters of text", async () => {
-    expect(await extractCvText(buildDocx(documentXml(["Halo"])))).toBe("");
+    expect(await extractDocumentText(buildDocx(documentXml(["Halo"])))).toBe("");
   });
 });
 
@@ -132,7 +132,7 @@ const fakePdfProxy = (getTextContent: () => Promise<{ items: Array<{ str: string
   return { proxy, destroy };
 };
 
-describe("extractCvText time limit on a PDF", () => {
+describe("extractDocumentText time limit on a PDF", () => {
   const PDF_BYTES = buildPdf(["PENDIDIKAN", LONG_LINE]);
 
   it("gives up reading a PDF after 30 seconds", async () => {
@@ -140,7 +140,7 @@ describe("extractCvText time limit on a PDF", () => {
     const { proxy, destroy } = fakePdfProxy(() => new Promise(() => {}));
     vi.mocked(getDocumentProxy).mockResolvedValueOnce(proxy);
 
-    const reading = extractCvText(PDF_BYTES);
+    const reading = extractDocumentText(PDF_BYTES);
     await vi.advanceTimersByTimeAsync(30_000);
 
     expect(await reading).toBe("");
@@ -154,7 +154,7 @@ describe("extractCvText time limit on a PDF", () => {
       () => new Promise<PdfProxy>((resolve) => setTimeout(() => resolve(proxy), 40_000)),
     );
 
-    const reading = extractCvText(PDF_BYTES);
+    const reading = extractDocumentText(PDF_BYTES);
     await vi.advanceTimersByTimeAsync(30_000);
 
     expect(await reading).toBe("");
@@ -176,7 +176,7 @@ describe("extractCvText time limit on a PDF", () => {
     const proxy = { numPages: 2, getPage, loadingTask: { destroy } } as unknown as PdfProxy;
     vi.mocked(getDocumentProxy).mockResolvedValueOnce(proxy);
 
-    const text = await extractCvText(PDF_BYTES);
+    const text = await extractDocumentText(PDF_BYTES);
 
     expect(text).toBe("");
     expect(getPage).toHaveBeenCalledTimes(1);
@@ -188,7 +188,7 @@ describe("extractCvText time limit on a PDF", () => {
     const { proxy, destroy } = fakePdfProxy(async () => ({ items: [{ str: LONG_LINE }] }));
     vi.mocked(getDocumentProxy).mockResolvedValueOnce(proxy);
 
-    const text = await extractCvText(PDF_BYTES);
+    const text = await extractDocumentText(PDF_BYTES);
 
     expect(text).toBe(LONG_LINE);
     expect(destroy).toHaveBeenCalledTimes(1);

@@ -44,9 +44,10 @@ const unclassifiedRequiredNames = (
     );
 
 describe("the two name lists", () => {
-  it("OVERLAY_NAMES is exactly the ten secrets", () => {
+  it("OVERLAY_NAMES is exactly the eleven secrets", () => {
     expect([...OVERLAY_NAMES].sort()).toEqual(
       [
+        "ANTHROPIC_API_KEY",
         "AUTH_SECRET",
         "DATABASE_URL",
         "HOST_IDENTITY_HASH_KEY",
@@ -74,9 +75,9 @@ describe("the two name lists", () => {
     );
   });
 
-  it("the required counts are still 16 in production and 14 in preview", () => {
-    expect(requiredIn("production")).toHaveLength(16);
-    expect(requiredIn("preview")).toHaveLength(14);
+  it("the required counts are now 17 in production and 15 in preview", () => {
+    expect(requiredIn("production")).toHaveLength(17);
+    expect(requiredIn("preview")).toHaveLength(15);
   });
 
   it("no name is in both lists", () => {
@@ -295,7 +296,7 @@ describe("the CLI 62 Sensitive placeholder", () => {
     expect(statusOf({ DATABASE_URL: value }, { DATABASE_URL: WRITABLE_SENTINEL })).toBe("drift");
   });
 
-  it("is found by name on keys outside the ten, and only there", () => {
+  it("is found by name on keys outside the eleven, and only there", () => {
     const env = {
       GOOGLE_CLIENT_SECRET: SENSITIVE_PLACEHOLDER,
       SENTRY_DSN: "[sensitive]",
@@ -344,7 +345,7 @@ describe("a NEXT_PUBLIC_ variable holding the placeholder", () => {
     SENTRY_DSN: SENSITIVE_PLACEHOLDER,
   };
 
-  it("is reported sensitive-public-placeholder, by name, after the ten", () => {
+  it("is reported sensitive-public-placeholder, by name, after the eleven", () => {
     const { report } = overlayDeployEnv(pulled, {});
     const extra = report.slice(OVERLAY_NAMES.length);
 
@@ -485,7 +486,7 @@ describe("deploy.yml wiring", () => {
       expect(text).toMatch(new RegExp(`^    environment: ${environment}$`, "m"));
     });
 
-    it("maps each of the ten names exactly once, from the matching secret", () => {
+    it("maps each of the eleven names exactly once, from the matching secret", () => {
       for (const name of OVERLAY_NAMES) {
         const line = `MIRROR_${name}: \${{ secrets.${name} }}`;
 
@@ -494,11 +495,11 @@ describe("deploy.yml wiring", () => {
       }
     });
 
-    it("exposes the secrets to no other step: ten MIRROR_ lines and no job-level exposure", () => {
+    it("exposes the secrets to no other step: eleven MIRROR_ lines and no job-level exposure", () => {
       expect(text.match(/MIRROR_[A-Z0-9_]+:/g)).toHaveLength(OVERLAY_NAMES.length);
       expect(
         text.match(
-          /secrets\.(DATABASE_URL|MIGRATION_DATABASE_URL|AUTH_SECRET|REDIS_URL|MEILISEARCH_API_KEY|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|RESEND_API_KEY|MFA_SECRET_ENCRYPTION_KEY|HOST_IDENTITY_HASH_KEY)/g,
+          /secrets\.(DATABASE_URL|MIGRATION_DATABASE_URL|AUTH_SECRET|REDIS_URL|MEILISEARCH_API_KEY|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|RESEND_API_KEY|ANTHROPIC_API_KEY|MFA_SECRET_ENCRYPTION_KEY|HOST_IDENTITY_HASH_KEY)/g,
         ),
       ).toHaveLength(OVERLAY_NAMES.length);
     });

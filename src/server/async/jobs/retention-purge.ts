@@ -13,6 +13,7 @@ import {
   listCompetitionsDueForDocumentPurge,
   purgeDocumentsForCompetition,
 } from "@/server/registration-documents/registration-document-service";
+import { purgeStaleReadingDocuments } from "@/server/reposts/repost-reading-document-purge";
 import { eraseDecidedTakedownRequesterEmails } from "@/server/reposts/repost-takedown-email-erase";
 
 export type RetentionPurgeJob = Job<
@@ -99,6 +100,19 @@ const eraseDecidedTakedownRequestEmails = async (): Promise<void> => {
   }
 };
 
+// The reader's documents live in storage, so this step runs only where storage is available. A
+// failure is logged and never stops the other purges.
+const purgeStaleReadingDocumentsInStorage = async (): Promise<void> => {
+  try {
+    const documentsDeleted = await purgeStaleReadingDocuments(new Date());
+    logger.info("retention.purge.reading_documents_completed", { documentsDeleted });
+  } catch (error: unknown) {
+    logger.error("retention.purge.reading_documents_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
 /**
  * The platform's retention sweep. Fires on a timer (never from a request) and reclaims
  * participant verification documents of every competition past its grace window — students'
@@ -108,7 +122,8 @@ const eraseDecidedTakedownRequestEmails = async (): Promise<void> => {
  * It is a no-op when nothing is due, so the daily run is cheap on an idle platform. Before the
  * sweep, and before the storage check, it runs three database-only purges: the trust removal records
  * older than 2 years, the organisation email code records older than 24 hours and the email of
- * takedown requests decided more than 30 days ago.
+ * takedown requests decided more than 30 days ago. Once storage is confirmed available, it also
+ * deletes the reader's documents left in storage for more than an hour.
  *
  * Storage being unavailable skips the document sweep, not the run: retrying a purge against
  * absent storage would spin the queue for no benefit, and retention is not so time-critical that
@@ -125,6 +140,8 @@ export const processRetentionPurgeJob = async (job: RetentionPurgeJob): Promise<
     });
     return;
   }
+
+  await purgeStaleReadingDocumentsInStorage();
 
   const documentsDue = await listCompetitionsDueForDocumentPurge();
 

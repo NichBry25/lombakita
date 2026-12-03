@@ -1,6 +1,6 @@
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
-assertServerOnly("server/user-profile/cv-text-extraction");
+assertServerOnly("server/user-profile/document-text-extraction");
 
 import { unzipSync } from "fflate";
 import { getDocumentProxy } from "unpdf";
@@ -59,7 +59,8 @@ const readOpenedPdfText = async (
 };
 
 // Gives up after PDF_READ_TIMEOUT_MS with no text, so a slow server or a file pdf.js cannot finish
-// leaves the candidate with the manual-fill message instead of a request that never answers.
+// leaves the caller with no text, which each caller answers with its manual-fill message, instead
+// of a request that never answers.
 const extractPdfText = async (bytes: Uint8Array): Promise<string> => {
   const deadline = Date.now() + PDF_READ_TIMEOUT_MS;
   // pdf.js takes ownership of the buffer it is given, so it gets a copy.
@@ -76,7 +77,7 @@ const extractPdfText = async (bytes: Uint8Array): Promise<string> => {
     const text = await Promise.race([reading, timeout]);
     if (text !== null) return text;
 
-    logger.warn("profile.cv.text-extraction.timed_out", {});
+    logger.warn("document.text-extraction.timed_out", {});
     void opening.then(destroyPdfDocumentOnce, () => {});
     return NO_TEXT;
   } finally {
@@ -158,13 +159,13 @@ const extractRawText = async (bytes: Uint8Array): Promise<string> => {
 
 // Reads the text of a PDF or .docx held in memory. Never throws: a file that cannot be read, has
 // no text or holds under 40 characters of it gives the empty string.
-export const extractCvText = async (bytes: Uint8Array): Promise<string> => {
+export const extractDocumentText = async (bytes: Uint8Array): Promise<string> => {
   try {
     const rawText = await extractRawText(bytes);
     const text = rawText.slice(0, MAX_TEXT_CHARACTERS);
     return hasEnoughText(text) ? text : NO_TEXT;
   } catch (error) {
-    logger.warn("profile.cv.text-extraction.failed", {
+    logger.warn("document.text-extraction.failed", {
       error: error instanceof Error ? error.message : String(error),
     });
     return NO_TEXT;

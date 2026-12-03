@@ -545,6 +545,7 @@ describe("the stores outside Postgres", () => {
       "institution-banners/{institutionId}/",
       "verification/{institutionId}/{submissionId}/",
       "repost-posters/{competitionId}/",
+      "repost-reading-documents/{competitionId}/",
     ]);
 
     // The two sets partition the declared prefixes, so a prefix cannot be silently in neither.

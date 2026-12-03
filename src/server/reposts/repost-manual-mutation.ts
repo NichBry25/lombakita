@@ -56,6 +56,12 @@ export const assertAccountMayActOnReposts = async (
   if (await isHostTrustRemoved(accountUserId, db)) throw hostTrustRemovedError();
 };
 
+/** A row of any other channel reads as not found on every poster route. */
+export const assertRepostIsManual = (repost: RepostRow): void => {
+  if (repost.channel === "manual_repost") return;
+  throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
+};
+
 export const fieldLockedError = (fields: string[]): RepostError =>
   new RepostError("repost_field_locked", 409, "Kolom ini hanya bisa diubah oleh tim Lombakita.", {
     fields,
@@ -117,9 +123,7 @@ export const runManualRepostMutation = <T>(
     }
     return db.transaction(async (tx) => {
       const repost = await loadRepostForUpdate(tx, competitionId);
-      if (repost.channel !== "manual_repost") {
-        throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
-      }
+      assertRepostIsManual(repost);
       await assertEditorMayEditRepost(tx, poster, repost);
       return mutate({ tx, poster, repost });
     });

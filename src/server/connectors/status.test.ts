@@ -25,6 +25,9 @@ const server = vi.hoisted(() => ({ rows: [] as readonly Record<string, unknown>[
 // What the stubbed host identity key probe refuses with, or null when it passes. Set per test.
 const hostKeyProbe = vi.hoisted(() => ({ refusal: null as Error | null }));
 
+// What the stubbed anthropic probe refuses with, or null when it passes. Set per test.
+const anthropicProbe = vi.hoisted(() => ({ refusal: null as Error | null }));
+
 // /api/health gates its live checks on this, and the health case below is only meaningful when they
 // are genuinely on. Hoisted above the imports so `env.server`'s snapshot of `process.env` sees it.
 vi.hoisted(() => {
@@ -73,6 +76,13 @@ vi.mock("@/server/email/probe", () => ({
   probeResend: async () => undefined,
 }));
 
+vi.mock("@/server/connectors/anthropic-probe", () => ({
+  isAnthropicConfigured: () => true,
+  probeAnthropic: async () => {
+    if (anthropicProbe.refusal !== null) throw anthropicProbe.refusal;
+  },
+}));
+
 vi.mock("@/server/observability/probe", () => ({
   isSentryConfigured: () => true,
   probeSentry: async () => undefined,
@@ -116,6 +126,7 @@ const statusWith = (options: {
 beforeEach(() => {
   server.rows = MATCHING;
   hostKeyProbe.refusal = null;
+  anthropicProbe.refusal = null;
 });
 
 describe("getConnectorStatusPayload — the database identity check", () => {
@@ -183,7 +194,7 @@ describe("getConnectorStatusPayload — the database identity check", () => {
   });
 
   // The payload a configuration-only run prints is the payload it printed before this check existed:
-  // same ten entries, in the same order, with the same summary.
+  // same eleven entries, in the same order, with the same summary.
   it("leaves the payload otherwise untouched when it does not run", async () => {
     const payload = await statusWith({ includeLiveChecks: false, declaredEnvironment: "preview" });
 
@@ -194,12 +205,42 @@ describe("getConnectorStatusPayload — the database identity check", () => {
       "meilisearch",
       "r2",
       "resend",
+      "anthropic",
       "sentry",
       "mfa-encryption",
       "host-identity-key",
       "worker",
     ]);
-    expect(payload.summary).toEqual({ configured: 10, liveUp: 0, liveDown: 0 });
+    expect(payload.summary).toEqual({ configured: 11, liveUp: 0, liveDown: 0 });
+  });
+});
+
+describe("getConnectorStatusPayload, the anthropic probe", () => {
+  it("runs the anthropic probe as a live check beside the resend probe and reports it up", async () => {
+    const payload = await statusWith({ includeLiveChecks: true });
+
+    expect(entryNamed(payload, "anthropic")).toEqual({
+      name: "anthropic",
+      configured: true,
+      live: "up",
+    });
+    expect(names(payload).indexOf("anthropic")).toBe(names(payload).indexOf("resend") + 1);
+  });
+
+  it("reports a refused key as down, with the probe's refusal as its detail, and counts it", async () => {
+    anthropicProbe.refusal = new Error(
+      "anthropic refused the models list (status 401): check ANTHROPIC_API_KEY",
+    );
+
+    const payload = await statusWith({ includeLiveChecks: true });
+
+    expect(entryNamed(payload, "anthropic")).toEqual({
+      name: "anthropic",
+      configured: true,
+      live: "down",
+      detail: "anthropic refused the models list (status 401): check ANTHROPIC_API_KEY",
+    });
+    expect(payload.summary.liveDown).toBe(1);
   });
 });
 

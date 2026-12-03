@@ -10,6 +10,7 @@ const {
   mockPurgeRecords,
   mockPurgeChallenges,
   mockEraseRequesterEmails,
+  mockPurgeReadingDocuments,
 } = vi.hoisted(() => ({
   mockIsR2Available: vi.fn(),
   mockListDocumentsDue: vi.fn(),
@@ -18,6 +19,7 @@ const {
   mockPurgeRecords: vi.fn(),
   mockPurgeChallenges: vi.fn(),
   mockEraseRequesterEmails: vi.fn(),
+  mockPurgeReadingDocuments: vi.fn(),
 }));
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
@@ -39,6 +41,9 @@ vi.mock("@/server/host-trust/organization-email-challenge-purge", () => ({
 vi.mock("@/server/reposts/repost-takedown-email-erase", () => ({
   eraseDecidedTakedownRequesterEmails: mockEraseRequesterEmails,
 }));
+vi.mock("@/server/reposts/repost-reading-document-purge", () => ({
+  purgeStaleReadingDocuments: mockPurgeReadingDocuments,
+}));
 
 import { logger } from "@/lib/logger";
 import { processRetentionPurgeJob, type RetentionPurgeJob } from "./retention-purge";
@@ -54,6 +59,7 @@ beforeEach(() => {
   mockPurgeRecords.mockResolvedValue(0);
   mockPurgeChallenges.mockResolvedValue(0);
   mockEraseRequesterEmails.mockResolvedValue(0);
+  mockPurgeReadingDocuments.mockResolvedValue(0);
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -203,5 +209,39 @@ describe("processRetentionPurgeJob", () => {
     await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
 
     expect(mockEraseRequesterEmails).toHaveBeenCalledOnce();
+  });
+
+  it("deletes the stale reading documents with the current time after the storage check, and logs the count", async () => {
+    mockPurgeReadingDocuments.mockResolvedValue(2);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeReadingDocuments).toHaveBeenCalledExactlyOnceWith(expect.any(Date));
+    const purgeOrder = mockPurgeReadingDocuments.mock.invocationCallOrder[0] ?? 0;
+    const storageCheckOrder = mockIsR2Available.mock.invocationCallOrder[0] ?? Infinity;
+    expect(purgeOrder).toBeGreaterThan(storageCheckOrder);
+    expect(logger.info).toHaveBeenCalledWith("retention.purge.reading_documents_completed", {
+      documentsDeleted: 2,
+    });
+  });
+
+  it("does not touch the reading documents when storage is unavailable", async () => {
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeReadingDocuments).not.toHaveBeenCalled();
+  });
+
+  it("still runs the document sweep when the reading document purge fails, logs it and does not rethrow", async () => {
+    mockPurgeReadingDocuments.mockRejectedValue(new Error("listing_down"));
+    mockListDocumentsDue.mockResolvedValue(["comp_6"]);
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(mockPurgeDocuments).toHaveBeenCalledExactlyOnceWith("comp_6");
+    expect(logger.error).toHaveBeenCalledWith("retention.purge.reading_documents_failed", {
+      error: "listing_down",
+    });
   });
 });

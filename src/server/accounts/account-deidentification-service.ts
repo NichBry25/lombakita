@@ -80,7 +80,6 @@ import {
   R2_PREFIX_BANNERS,
   R2_PREFIX_INSTITUTION_BANNERS,
   R2_PREFIX_INSTITUTION_LOGOS,
-  R2_PREFIX_PAYMENT_INSTRUCTIONS,
   R2_PREFIX_PROFILE_CERTIFICATIONS,
   R2_PREFIX_RECRUITER_VERIFICATION,
   R2_PREFIX_REGISTRATION_DOCUMENTS,
@@ -88,6 +87,7 @@ import {
   R2_PREFIX_RESUMES,
   R2_PREFIX_VERIFICATION,
 } from "@/server/storage/r2-key-prefixes";
+import { R2_PREFIX_PAYMENT_INSTRUCTIONS } from "@/server/storage/r2-financial-key-prefixes";
 import {
   enqueueSearchSyncForCompetitions,
   readCompetitionIdsOf,

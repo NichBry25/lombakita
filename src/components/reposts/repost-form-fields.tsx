@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   Button,
   FormField,
@@ -86,8 +87,13 @@ function LombaTextField({
 function SourceGroup({
   caption,
   onCaptionChange,
+  readingControl,
   ...sectionProps
-}: RepostSectionProps & { caption: string; onCaptionChange: (caption: string) => void }) {
+}: RepostSectionProps & {
+  caption: string;
+  onCaptionChange: (caption: string) => void;
+  readingControl: ReactNode;
+}) {
   const { values, errors, onChange } = sectionProps;
   const linkIsOptional = originalPostLinkIsOptional(values.sourcePlatform);
 
@@ -138,6 +144,7 @@ function SourceGroup({
           Tempel keterangan dari postingan di sini. Teks ini tidak disimpan di listing.
         </p>
       </FormField>
+      {readingControl}
     </div>
   );
 }
@@ -328,12 +335,14 @@ function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
 export function RepostLombaSection({
   caption,
   onCaptionChange,
+  readingControl,
   postAs = null,
   isOrganizerNameLocked = false,
   ...sectionProps
 }: RepostSectionProps & {
   caption: string;
   onCaptionChange: (caption: string) => void;
+  readingControl: ReactNode;
   postAs?: RepostPostAsControl | null;
   isOrganizerNameLocked?: boolean;
 }) {
@@ -344,7 +353,12 @@ export function RepostLombaSection({
           <h2 id="repost-lomba-heading">Info lomba</h2>
         </div>
       </div>
-      <SourceGroup {...sectionProps} caption={caption} onCaptionChange={onCaptionChange} />
+      <SourceGroup
+        {...sectionProps}
+        caption={caption}
+        onCaptionChange={onCaptionChange}
+        readingControl={readingControl}
+      />
       <AboutGroup {...sectionProps} postAs={postAs} isOrganizerNameLocked={isOrganizerNameLocked} />
       <ScheduleGroup {...sectionProps} />
       <ContactsGroup {...sectionProps} />

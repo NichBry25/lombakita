@@ -69,6 +69,7 @@
     "verify:deploy-smoke": "node scripts/deploy/smoke.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
     "@auth/drizzle-adapter": "^1.11.1",
     "@aws-sdk/client-s3": "^3.894.0",
     "@aws-sdk/s3-request-presigner": "^3.1024.0",
