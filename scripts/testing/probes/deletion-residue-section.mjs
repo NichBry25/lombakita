@@ -36,14 +36,12 @@ export const probes = [
       'explains — the shape the removed "Survives in part" group left behind',
     files: [PROCEDURE],
     repo: "docs",
-    appliedMarkers: [
-      "- **Never reached by the deletion (10):** `competition_required_documents`, `competition_rounds`",
-    ],
+    appliedMarkers: ["`competition_categories`, `competition_repost_images`"],
     mutate: () =>
       substituteOnce(
         PROCEDURE,
-        "**Never reached by the deletion (10):** `competition_prizes`, `competition_required_documents`",
-        "**Never reached by the deletion (10):** `competition_required_documents`",
+        "`competition_categories`, `competition_prizes`, `competition_repost_images`",
+        "`competition_categories`, `competition_repost_images`",
       ),
     // Anchored on the assertion's own sentence, not on a bare failing-case marker: the case name
     // alone would also match the group-by-group comparison two assertions below, which is a
