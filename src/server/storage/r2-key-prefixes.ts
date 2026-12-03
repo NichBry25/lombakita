@@ -10,6 +10,7 @@
 // caller substitutes the ones it knows. A caller that knows only part of the path truncates after
 // the last segment it can fill, which lists a superset and is the safe direction — an over-listed
 // prefix is a delete that finds nothing, an under-listed one is an object left behind.
+// Payment evidence prefixes live in r2-financial-key-prefixes.ts, out of reach of every purge path.
 
 /** One profile photo per user. Writer: `src/server/user-profile/profile-files-service.ts`. */
 export const R2_PREFIX_AVATARS = "avatars/{userId}/";
@@ -32,12 +33,6 @@ export const R2_PREFIX_SUBMISSIONS = "submissions/{competitionId}/{registrationI
 /** Documents an organiser requested from a participant and the participant uploaded. */
 export const R2_PREFIX_REGISTRATION_DOCUMENTS =
   "registration-documents/{competitionId}/{registrationId}/{requestId}/";
-
-/** Bukti transfer images, recorded on rows DEC-0133 forbids deleting. */
-export const R2_PREFIX_PAYMENT_PROOFS = "payment-proofs/{competitionId}/{paymentId}/";
-
-/** The institution's QRIS image, recorded on its payment-instructions row. */
-export const R2_PREFIX_PAYMENT_INSTRUCTIONS = "payment-instructions/{institutionId}/";
 
 /** The institution's logo. */
 export const R2_PREFIX_INSTITUTION_LOGOS = "institution-logos/{institutionId}/";

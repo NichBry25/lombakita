@@ -46,8 +46,6 @@ import {
   R2_PREFIX_BANNERS,
   R2_PREFIX_INSTITUTION_BANNERS,
   R2_PREFIX_INSTITUTION_LOGOS,
-  R2_PREFIX_PAYMENT_INSTRUCTIONS,
-  R2_PREFIX_PAYMENT_PROOFS,
   R2_PREFIX_PROFILE_CERTIFICATIONS,
   R2_PREFIX_RECRUITER_VERIFICATION,
   R2_PREFIX_REGISTRATION_DOCUMENTS,
@@ -58,6 +56,10 @@ import {
   R2_PREFIX_SUBMISSIONS,
   R2_PREFIX_VERIFICATION,
 } from "@/server/storage/r2-key-prefixes";
+import {
+  R2_PREFIX_PAYMENT_INSTRUCTIONS,
+  R2_PREFIX_PAYMENT_PROOFS,
+} from "@/server/storage/r2-financial-key-prefixes";
 
 /** The `ON DELETE` actions Postgres recognises, lowercased as Drizzle writes them. */
 export type ReferentialAction = "cascade" | "set null" | "set default" | "restrict" | "no action";
