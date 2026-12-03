@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { Button, FormError, Icon, IconButton, Spinner } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
@@ -221,6 +221,13 @@ export function RepostReadingControl({
     }
   };
 
+  // Enter in the website field reads the post: it must not submit the repost form around it.
+  const readOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    void readPost();
+  };
+
   const closePanel = () => {
     setOpenReading(null);
     document.getElementById(READ_BUTTON_ID)?.focus();
@@ -278,6 +285,8 @@ export function RepostReadingControl({
         label="Tautan situs lomba"
         value={websiteUrl}
         onChange={changeWebsiteUrl}
+        onKeyDown={readOnEnter}
+        disabled={isReading}
         type="url"
         inputMode="url"
         help={WEBSITE_FIELD_HELP}

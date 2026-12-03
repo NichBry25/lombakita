@@ -1,5 +1,8 @@
 // @vitest-environment node
+// The connected address equals the checked one by Node's lookup contract: no public address can be dialed here.
 
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   createServer,
   type IncomingMessage,
@@ -65,6 +68,10 @@ const ROUTES: Record<string, RouteHandler> = {
   "/redirect-without-location": (response) => {
     response.writeHead(302);
     response.end();
+  },
+  "/gzip": (response) => {
+    response.writeHead(200, { ...HTML, "content-encoding": "gzip" });
+    response.end(Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00]));
   },
   "/missing": (response) => {
     response.writeHead(404, HTML);
@@ -156,11 +163,16 @@ const addressesOf = (...addresses: string[]) =>
 
 const NAMES: Record<string, string[]> = {
   "allowed.test": [PUBLIC_ADDRESS],
+  "www.instagram.com": [PUBLIC_ADDRESS],
   "notinstagram.com": [PUBLIC_ADDRESS],
   "internal.test": ["10.0.0.5"],
   "mixed.test": [PUBLIC_ADDRESS, "10.0.0.5"],
   "ipv6-private.test": ["fc00::1"],
   "mapped-private.test": ["::ffff:10.0.0.5"],
+  "nat64-local-use.test": ["64:ff9b:1::a9fe:a9fe"],
+  "siit-translated.test": ["::ffff:0:7f00:1"],
+  "reserved-3fff.test": ["3fff::1"],
+  "reserved-5f00.test": ["5f00::1"],
 };
 
 const resolveFromTable: ResolveHostAddresses = async (hostname) => {
@@ -206,6 +218,26 @@ const fetchWithSystemResolver = createPublicWebPageFetcher({
 });
 
 const requestedPaths = (): string[] => seenRequests.map((request) => request.path);
+
+describe("the test seam of the fetch", () => {
+  const FETCH_MODULE = "server/net/public-web-page-fetch.ts";
+  const SOURCE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+  const productFilesOf = (): string[] =>
+    readdirSync(SOURCE_ROOT, { recursive: true, encoding: "utf8" }).filter(
+      (path) => /\.[a-z]+$/.test(path) && !/\.test\.tsx?$/.test(path),
+    );
+
+  it("no product file other than the fetch module names createPublicWebPageFetcher", () => {
+    const productFiles = productFilesOf();
+    const namingFiles = productFiles.filter((path) =>
+      readFileSync(`${SOURCE_ROOT}${path}`, "utf8").includes("createPublicWebPageFetcher"),
+    );
+
+    expect(productFiles.length).toBeGreaterThan(100);
+    expect(namingFiles).toEqual([FETCH_MODULE]);
+  });
+});
 
 describe("isPublicIpAddress", () => {
   it.each([
@@ -345,6 +377,20 @@ describe("fetchPublicWebPageText, an address that is refused before any connecti
       expect(outcome).toEqual({ kind: "skipped", reason: "address_refused" });
     },
   );
+
+  it("refuses a name that resolves into an IPv6 translation or reserved range, with no request sent", async () => {
+    for (const address of [
+      "http://nat64-local-use.test/page",
+      "http://siit-translated.test/page",
+      "http://reserved-3fff.test/page",
+      "http://reserved-5f00.test/page",
+    ]) {
+      const outcome = await fetchWithTable(address);
+
+      expect(outcome).toEqual({ kind: "skipped", reason: "address_refused" });
+      expect(seenRequests).toHaveLength(0);
+    }
+  });
 
   it("refuses localhost through the system resolver and the server sees 0 requests", async () => {
     const outcome = await fetchWithSystemResolver("http://localhost/page");
@@ -495,6 +541,12 @@ describe("fetchPublicWebPageText, limits and unreadable pages", () => {
 
       expect(outcome).toEqual({ kind: "skipped", reason: "not_html" });
     }
+  });
+
+  it("skips a page sent with content-encoding gzip as not HTML", async () => {
+    const outcome = await fetchWithTable("http://allowed.test/gzip");
+
+    expect(outcome).toEqual({ kind: "skipped", reason: "not_html" });
   });
 
   it("skips a page with no visible text", async () => {

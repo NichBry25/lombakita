@@ -7,6 +7,7 @@ import { lookup as lookupWithSystemResolver } from "node:dns/promises";
 import { request as sendHttpRequest, type IncomingMessage, type RequestOptions } from "node:http";
 import { request as sendHttpsRequest } from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
+import { suppressTracing } from "@sentry/node";
 import { visibleTextOfHtml, WEB_PAGE_TEXT_MAX_CHARACTERS } from "@/server/net/web-page-text";
 
 export const WEB_PAGE_FETCH_TIMEOUT_MS = 10_000;
@@ -50,11 +51,15 @@ const NON_PUBLIC_IPV4_SUBNETS: ReadonlyArray<[string, number]> = [
 
 const NON_PUBLIC_IPV6_SUBNETS: ReadonlyArray<[string, number]> = [
   ["::", 96],
+  ["::ffff:0:0:0", 96],
   ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
   ["100::", 64],
   ["2001::", 32],
   ["2001:db8::", 32],
   ["2002::", 16],
+  ["3fff::", 20],
+  ["5f00::", 16],
   ["fc00::", 7],
   ["fe80::", 10],
   ["fec0::", 10],
@@ -108,7 +113,7 @@ const isSocialMediaHost = (host: string): boolean =>
   SOCIAL_MEDIA_HOSTS.some((social) => host === social || host.endsWith(`.${social}`));
 
 /** Refuses every address that is not a plain public web address, by what the address says alone. */
-export const assertPublicWebUrl = (url: URL): URL => {
+const assertPublicWebUrl = (url: URL): URL => {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new RefusedWebAddressError("scheme");
   }
@@ -231,6 +236,9 @@ const redirectLocationOf = (response: IncomingMessage): string | null => {
 const isHtmlContentType = (contentType: string | undefined): boolean =>
   /^\s*text\/html\s*(;|$)/i.test(contentType ?? "");
 
+const isUnencoded = (contentEncoding: string | undefined): boolean =>
+  contentEncoding === undefined || contentEncoding.trim().toLowerCase() === "identity";
+
 const charsetOf = (contentType: string | undefined): string => {
   const match = (contentType ?? "").match(/charset\s*=\s*"?([^";\s]+)/i);
   return match?.[1] ?? "utf-8";
@@ -273,6 +281,7 @@ const readVisibleText = async (response: IncomingMessage): Promise<string> => {
   if (statusCode < 200 || statusCode >= 300) throw new WebPageSkip("unreachable");
   const contentType = response.headers["content-type"];
   if (!isHtmlContentType(contentType)) throw new WebPageSkip("not_html");
+  if (!isUnencoded(response.headers["content-encoding"])) throw new WebPageSkip("not_html");
   if (Number(response.headers["content-length"]) > WEB_PAGE_MAX_BODY_BYTES) {
     throw new WebPageSkip("too_large");
   }
@@ -314,28 +323,36 @@ const skipReasonOf = (error: unknown, progress: FetchProgress): WebPageSkipReaso
   return isFirstHopRefused ? "address_refused" : "unreachable";
 };
 
+const fetchOutcomeWithinTimeout = async (
+  rawAddress: string,
+  deps: PublicWebPageFetchDeps,
+): Promise<WebPageFetchOutcome> => {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), WEB_PAGE_FETCH_TIMEOUT_MS);
+  const progress: FetchProgress = { hop: 0 };
+  try {
+    const text = await fetchTextFollowingRedirects(rawAddress, deps, timeout.signal, progress);
+    return { kind: "text", text };
+  } catch (error) {
+    return { kind: "skipped", reason: skipReasonOf(error, progress) };
+  } finally {
+    clearTimeout(timer);
+    // Closes the connection of a page that was skipped before its body was read.
+    timeout.abort();
+  }
+};
+
 /**
  * Builds the page fetch over the given resolver. A fetch runs inside one timeout for every hop
  * and the body, never sends cookies or credentials, and reads at most one page: it returns the
- * page's visible text or the one reason the page was skipped.
+ * page's visible text or the one reason the page was skipped. It runs with tracing suppressed:
+ * Sentry's request capture would otherwise keep the address a person typed in a breadcrumb and
+ * send trace headers to the organiser's server.
  */
 export const createPublicWebPageFetcher =
   (deps: PublicWebPageFetchDeps) =>
-  async (rawAddress: string): Promise<WebPageFetchOutcome> => {
-    const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), WEB_PAGE_FETCH_TIMEOUT_MS);
-    const progress: FetchProgress = { hop: 0 };
-    try {
-      const text = await fetchTextFollowingRedirects(rawAddress, deps, timeout.signal, progress);
-      return { kind: "text", text };
-    } catch (error) {
-      return { kind: "skipped", reason: skipReasonOf(error, progress) };
-    } finally {
-      clearTimeout(timer);
-      // Closes the connection of a page that was skipped before its body was read.
-      timeout.abort();
-    }
-  };
+  (rawAddress: string): Promise<WebPageFetchOutcome> =>
+    suppressTracing(() => fetchOutcomeWithinTimeout(rawAddress, deps));
 
 /** Fetches the visible text of one public web page. The only fetch of an address a person typed. */
 export const fetchPublicWebPageText = createPublicWebPageFetcher({

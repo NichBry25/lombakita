@@ -12,22 +12,12 @@ import {
   fetchPublicWebPageText,
   type WebPageFetchOutcome,
 } from "@/server/net/public-web-page-fetch";
-import { RepostError } from "@/server/reposts/repost-error";
 import { readWebsitePage } from "@/server/reposts/repost-reading-website";
 
 const stagedFetch = vi.mocked(fetchPublicWebPageText);
 
 const stageOutcome = (outcome: WebPageFetchOutcome): void => {
   stagedFetch.mockResolvedValueOnce(outcome);
-};
-
-const refusalOf = async (action: () => Promise<unknown>): Promise<RepostError | null> => {
-  try {
-    await action();
-  } catch (error) {
-    return error instanceof RepostError ? error : null;
-  }
-  return null;
 };
 
 beforeEach(() => {
@@ -64,21 +54,25 @@ describe("readWebsitePage", () => {
     expect(reading).toEqual({ text: "", websiteRead: false, websiteSkipReason: code });
   });
 
-  it("refuses the reading on the field websiteUrl when the address resolves to a non-public address", async () => {
+  it("reads a page whose address the fetch refuses as unreachable", async () => {
     stageOutcome({ kind: "skipped", reason: "address_refused" });
 
-    const refusal = await refusalOf(() => readWebsitePage("https://lomba.example.org/info"));
+    const reading = await readWebsitePage("https://lomba.example.org/info");
 
-    expect(refusal?.code).toBe("repost_invalid_value");
-    expect(refusal?.httpStatus).toBe(400);
-    expect(refusal?.details).toEqual({ fields: ["websiteUrl"] });
+    expect(reading).toEqual({
+      text: "",
+      websiteRead: false,
+      websiteSkipReason: "website_unreachable",
+    });
   });
 
-  it("refuses a loopback address through the real guard, with the real fetch", async () => {
-    const refusal = await refusalOf(() => readWebsitePage("http://127.0.0.1/rahasia"));
+  it("reads http://localhost/page through the real guard and the real fetch as unreachable", async () => {
+    const reading = await readWebsitePage("http://localhost/page");
 
-    expect(refusal?.code).toBe("repost_invalid_value");
-    expect(refusal?.details).toEqual({ fields: ["websiteUrl"] });
-    expect(refusal?.message).not.toContain("127.0.0.1");
+    expect(reading).toEqual({
+      text: "",
+      websiteRead: false,
+      websiteSkipReason: "website_unreachable",
+    });
   });
 });

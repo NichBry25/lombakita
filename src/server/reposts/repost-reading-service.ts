@@ -64,7 +64,7 @@ const readStoredImages = async (db: Database, competitionId: string): Promise<Re
 const writeStaffReadingAudit = (
   userId: string,
   repost: RepostRow,
-  counts: { imagesSent: number; documentsSent: number },
+  counts: { imagesSent: number; documentsSent: number; websitesSent: number },
   db: Database,
 ): Promise<void> =>
   runStaffRepostMutation(userId, repost.id, db, (context) =>
@@ -100,7 +100,8 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
 
   const documentsSent = documentText === "" ? 0 : 1;
   if (actor.kind === "staff") {
-    const counts = { imagesSent: images.blocks.length, documentsSent };
+    const websitesSent = website.websiteRead ? 1 : 0;
+    const counts = { imagesSent: images.blocks.length, documentsSent, websitesSent };
     await writeStaffReadingAudit(actor.userId, repost, counts, db);
   }
 

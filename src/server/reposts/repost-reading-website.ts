@@ -3,7 +3,6 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/reposts/repost-reading-website");
 
 import { fetchPublicWebPageText, type WebPageSkipReason } from "@/server/net/public-web-page-fetch";
-import { websiteAddressRefusedError } from "@/server/reposts/repost-reading-error";
 
 export type WebsiteSkipReason =
   | "website_unreachable"
@@ -19,10 +18,8 @@ export type WebsiteReading = {
 
 const NO_WEBSITE: WebsiteReading = { text: "", websiteRead: false, websiteSkipReason: null };
 
-const SKIP_REASON_OF_FETCH: Record<
-  Exclude<WebPageSkipReason, "address_refused">,
-  WebsiteSkipReason
-> = {
+const SKIP_REASON_OF_FETCH: Record<WebPageSkipReason, WebsiteSkipReason> = {
+  address_refused: "website_unreachable",
   unreachable: "website_unreachable",
   not_html: "website_not_html",
   too_large: "website_too_large",
@@ -31,8 +28,9 @@ const SKIP_REASON_OF_FETCH: Record<
 
 /**
  * Fetches the one website page a reading may include. A page that cannot be read does not fail the
- * reading: it comes back with its skip reason. An address that resolves to a non-public address
- * refuses the reading, as a malformed one does at the parse. Neither the address nor the page is logged or kept.
+ * reading: it comes back with its skip reason. A name that resolves to a non-public address reads as
+ * a site that cannot be reached, so the reading never tells a person which private names exist.
+ * Neither the address nor the page is logged or kept.
  */
 export const readWebsitePage = async (websiteUrl: string | null): Promise<WebsiteReading> => {
   if (websiteUrl === null) return NO_WEBSITE;
@@ -40,6 +38,5 @@ export const readWebsitePage = async (websiteUrl: string | null): Promise<Websit
   if (outcome.kind === "text") {
     return { text: outcome.text, websiteRead: true, websiteSkipReason: null };
   }
-  if (outcome.reason === "address_refused") throw websiteAddressRefusedError("non_public_address");
   return { text: "", websiteRead: false, websiteSkipReason: SKIP_REASON_OF_FETCH[outcome.reason] };
 };

@@ -979,6 +979,40 @@ describe("the Isi dari postingan control", () => {
     expect(bodyOf(0)).toEqual({ caption: "" });
   });
 
+  it("Enter in the website field starts the reading and sends no save", async () => {
+    answerByUrl({ [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()) });
+    renderSavedStaffForm();
+    fireEvent.change(websiteInput(), { target: { value: "https://lomba.example.org/info" } });
+
+    const isKeyDefaultAllowed = fireEvent.keyDown(websiteInput(), { key: "Enter" });
+    await readingPanel();
+
+    expect(isKeyDefaultAllowed).toBe(false);
+    expect(requestedUrls()).toEqual([`${API_PATH}/repost-1/reading`]);
+    expect(bodyOf(0)).toEqual({ caption: "", websiteUrl: "https://lomba.example.org/info" });
+  });
+
+  it("the website field is disabled while the reading request is pending", async () => {
+    let finishReading: (response: Response) => void = () => {};
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        new Promise<Response>((resolve) => {
+          finishReading = resolve;
+        }),
+    });
+    renderSavedStaffForm();
+    expect(websiteInput().disabled).toBe(false);
+
+    fireEvent.click(readButton());
+
+    await screen.findByText("Membaca postingan. Ini bisa sampai satu menit.");
+    expect(websiteInput().disabled).toBe(true);
+
+    finishReading(jsonResponse(200, readingResultOf()));
+    await readingPanel();
+    expect(websiteInput().disabled).toBe(false);
+  });
+
   it.each([
     ["website_unreachable", "Situs tidak terbaca: halaman tidak bisa dibuka."],
     ["website_not_html", "Situs tidak terbaca: tautan ini bukan halaman web."],

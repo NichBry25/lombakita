@@ -196,6 +196,21 @@ describe("buildReadingParams", () => {
     );
   });
 
+  it("the reading instruction names the organiser's website page as part of the post", () => {
+    const params = buildReadingParams({
+      caption: "Isi caption",
+      documentText: "",
+      websiteText: "Isi situs",
+      imageBlocks: [],
+    });
+
+    const content = params.messages[0]?.content as Anthropic.ContentBlockParam[];
+    const text = (content[0] as Anthropic.TextBlockParam).text;
+    expect(text).toContain(
+      "The post is its caption, its images, an attached document when one is given, and a page of the organiser's website when one is given.",
+    );
+  });
+
   it("gives each request its own tag in the notice and in every marker", () => {
     const inputs = {
       caption: "Isi caption",

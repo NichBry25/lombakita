@@ -761,6 +761,7 @@ describeDb("the staff reading route (real database)", () => {
         competitionId,
         imagesSent: 0,
         documentsSent: 0,
+        websitesSent: 0,
       });
       expect(JSON.stringify(rows[0])).not.toContain("rahasia-caption-7731");
     });
@@ -1032,7 +1033,7 @@ describeDb("the website page of a reading (real database)", () => {
     });
   });
 
-  it("refuses with 400 on the field websiteUrl an address the fetch finds non-public, and never calls the model", async () => {
+  it("reads a website the fetch refuses as unreachable and still calls the model once", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "pengunggah"));
       const competitionId = await createManualDraft();
@@ -1044,13 +1045,14 @@ describeDb("the website page of a reading (real database)", () => {
         websiteUrl: WEBSITE_ADDRESS,
       });
 
-      expect(answer.status).toBe(400);
-      expect(answer.body.error.details).toEqual({ fields: ["websiteUrl"] });
-      expect(state.create).not.toHaveBeenCalled();
-      expect(readingLineOf()).toMatchObject({
-        outcome: "repost_invalid_value",
+      expect(answer.status).toBe(200);
+      expect(answer.body).toMatchObject({
         websiteRead: false,
+        websiteSkipReason: "website_unreachable",
       });
+      expect(state.create).toHaveBeenCalledTimes(1);
+      expect(sentTextOf(0)).not.toContain("ORGANISER WEBSITE PAGE");
+      expect(readingLineOf()).toMatchObject({ outcome: "ok", websiteRead: false });
     });
   });
 
@@ -1195,6 +1197,28 @@ describeDb("the website page of a reading (real database)", () => {
       expect(answer.status).toBe(200);
       expect(answer.body).toMatchObject({ websiteRead: true, websiteSkipReason: null });
       expect(sentTextOf(0)).toContain(WEBSITE_TEXT);
+    });
+  });
+
+  it("records websitesSent 1 in the staff audit when the page text was sent", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      stageReadablePage();
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readStaff(competitionId, {
+        caption: CAPTION,
+        websiteUrl: WEBSITE_ADDRESS,
+      });
+
+      expect(answer.status).toBe(200);
+      const rows = (await operatorAuditRowsOf(tx, competitionId)).filter(
+        (row) => row.eventType === REPOST_AUDIT_EVENTS.readByReader,
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.metadata).toMatchObject({ websitesSent: 1 });
+      expect(JSON.stringify(rows[0])).not.toContain("lomba-uji.example.org");
     });
   });
 

@@ -99,6 +99,8 @@ export const READING_SCHEMA = {
 };
 
 export const READING_INSTRUCTION =
+  "The post is its caption, its images, an attached document when one is given, and a page of " +
+  "the organiser's website when one is given. " +
   "Read only what the post states. Leave a field empty when the post does not state it, and " +
   "never guess. Give each date as the day, the month and the year exactly as printed, and leave " +
   "the year empty when none is printed: never complete or infer a year. Give the competition's " +
