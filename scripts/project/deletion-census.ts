@@ -1855,8 +1855,8 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     keyColumns: [],
     reachedBy: "nothing — no row names the object, and no user's deletion reaches it",
     reason:
-      "a document handed to the reader; each object is deleted right after its reading, and a " +
-      "failed delete is logged with its key",
+      "a document handed to the reader; deleted after its reading, and the daily purge deletes " +
+      "any left for more than an hour",
   },
 ]);
 

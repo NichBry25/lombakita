@@ -59,7 +59,8 @@ const readOpenedPdfText = async (
 };
 
 // Gives up after PDF_READ_TIMEOUT_MS with no text, so a slow server or a file pdf.js cannot finish
-// leaves the candidate with the manual-fill message instead of a request that never answers.
+// leaves the caller with no text, which each caller answers with its manual-fill message, instead
+// of a request that never answers.
 const extractPdfText = async (bytes: Uint8Array): Promise<string> => {
   const deadline = Date.now() + PDF_READ_TIMEOUT_MS;
   // pdf.js takes ownership of the buffer it is given, so it gets a copy.
@@ -76,7 +77,7 @@ const extractPdfText = async (bytes: Uint8Array): Promise<string> => {
     const text = await Promise.race([reading, timeout]);
     if (text !== null) return text;
 
-    logger.warn("profile.cv.text-extraction.timed_out", {});
+    logger.warn("document.text-extraction.timed_out", {});
     void opening.then(destroyPdfDocumentOnce, () => {});
     return NO_TEXT;
   } finally {
@@ -164,7 +165,7 @@ export const extractDocumentText = async (bytes: Uint8Array): Promise<string> =>
     const text = rawText.slice(0, MAX_TEXT_CHARACTERS);
     return hasEnoughText(text) ? text : NO_TEXT;
   } catch (error) {
-    logger.warn("profile.cv.text-extraction.failed", {
+    logger.warn("document.text-extraction.failed", {
       error: error instanceof Error ? error.message : String(error),
     });
     return NO_TEXT;

@@ -26,7 +26,7 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
       sizeBytes?: unknown;
     } | null;
     const grant = await createReadingDocumentUploadGrant(
-      { userId: session.user.id, role: session.user.role },
+      { kind: "staff", userId: session.user.id },
       competitionId,
       { contentType: body?.mimeType, sizeBytes: body?.sizeBytes },
     );

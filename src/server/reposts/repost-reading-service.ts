@@ -3,9 +3,12 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/reposts/repost-reading-service");
 
 import { getDb, type Database } from "@/server/db/client";
-import type { RepostEditor } from "@/server/reposts/repost-access";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
 import { selectImages, type RepostImageActor } from "@/server/reposts/repost-image-service";
+import {
+  assertActorFamilyMayReadRepost,
+  editorOfReadingActor,
+} from "@/server/reposts/repost-reading-access";
 import { assertReadingWithinBounds } from "@/server/reposts/repost-reading-bounds";
 import {
   assertReadingDocumentKeyBelongsToRepost,
@@ -17,6 +20,7 @@ import { readReadingImages, type ReadingImages } from "@/server/reposts/repost-r
 import {
   logReading,
   outcomeOfReading,
+  serviceFailureOf,
   type ReadingUsage,
 } from "@/server/reposts/repost-reading-log";
 import {
@@ -44,12 +48,7 @@ export type RepostReadingResult = {
   documentRead: boolean;
 };
 
-const STAFF_EDITOR_ROLE = "platform_ops";
-
-const editorOf = (actor: RepostImageActor): RepostEditor =>
-  actor.kind === "staff" ? { userId: actor.userId, role: STAFF_EDITOR_ROLE } : actor.editor;
-
-const NO_IMAGES: ReadingImages = { blocks: [], sentPositions: [], leftOutPositions: [] };
+const NO_IMAGES: ReadingImages = { blocks: [], leftOutPositions: [] };
 
 const readStoredImages = async (db: Database, competitionId: string): Promise<ReadingImages> => {
   const rows = await selectImages(db, competitionId);
@@ -80,8 +79,9 @@ type ReadingRun = {
 
 const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   const { actor, repost, caption, documentKey, db, now, usage } = run;
+  await assertActorFamilyMayReadRepost(actor, repost, db);
   if (!isRepostReadingConfigured()) throw readingUnavailableError();
-  await assertReadingWithinBounds(editorOf(actor).userId);
+  await assertReadingWithinBounds(editorOfReadingActor(actor).userId);
 
   const documentText = documentKey === null ? "" : await readReadingDocumentText(documentKey);
   const images = await readStoredImages(db, repost.id);
@@ -115,7 +115,7 @@ const runReadingAndLogIt = async (run: ReadingRun): Promise<RepostReadingResult>
   const startedAt = Date.now();
   const logEntry = {
     competitionId: run.repost.id,
-    userId: editorOf(run.actor).userId,
+    userId: editorOfReadingActor(run.actor).userId,
     usage: run.usage,
     startedAt,
   };
@@ -124,7 +124,7 @@ const runReadingAndLogIt = async (run: ReadingRun): Promise<RepostReadingResult>
     logReading({ ...logEntry, outcome: "ok" });
     return result;
   } catch (error) {
-    logReading({ ...logEntry, outcome: outcomeOfReading(error) });
+    logReading({ ...logEntry, ...serviceFailureOf(error), outcome: outcomeOfReading(error) });
     throw error;
   }
 };
@@ -146,7 +146,7 @@ export const readRepostForProposal = async (
       ? null
       : assertReadingDocumentKeyBelongsToRepost(competitionId, body.documentKey);
   const repost = await loadRepost(db, competitionId);
-  await assertEditorMayEditRepost(db, editorOf(actor), repost);
+  await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
   assertRepostNotTakenDown(repost);
 
   try {

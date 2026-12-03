@@ -28,6 +28,8 @@ const state = vi.hoisted(() => ({
   objectBytes: new Map<string, Uint8Array>(),
   deleteAttempts: [] as string[],
   deleteFails: false,
+  auditFails: false,
+  presignedByteLengths: [] as Array<number | undefined>,
   windowCounts: new Map<string, number>(),
   create: vi.fn(),
   clientOptions: [] as Array<Record<string, unknown>>,
@@ -54,7 +56,15 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
 
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
-  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedPutUrl: async (
+    fileKey: string,
+    _mimeType: string | null,
+    _expirySeconds: number,
+    declaredByteLength?: number,
+  ) => {
+    state.presignedByteLengths.push(declaredByteLength);
+    return `https://r2.test/${fileKey}?signed=1`;
+  },
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
   headObject: async (fileKey: string) => state.storedObjects.get(fileKey) ?? null,
   readObjectHead: async (fileKey: string) => state.objectBytes.get(fileKey) ?? new Uint8Array(0),
@@ -63,6 +73,20 @@ vi.mock("@/server/storage/r2.client", () => ({
     if (state.deleteFails) throw new Error("storage is down");
   },
 }));
+
+// The real audit write, except while a test stages its failure.
+vi.mock("@/server/platform-ops/operator-actor", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/platform-ops/operator-actor")>();
+  return {
+    ...actual,
+    recordOperatorAuditEntry: async (
+      ...args: Parameters<typeof actual.recordOperatorAuditEntry>
+    ) => {
+      if (state.auditFails) throw new Error("the audit store is down");
+      return actual.recordOperatorAuditEntry(...args);
+    },
+  };
+});
 
 vi.mock("@/server/redis/rate-limit", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/redis/rate-limit")>();
@@ -113,6 +137,11 @@ import { POST as manualImageGrantRoute } from "@/app/api/v1/reposts/[competition
 import { POST as manualAttachImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/route";
 import { POST as createStaffRoute } from "@/app/api/platform-ops/reposts/route";
 import { POST as staffReadingRoute } from "@/app/api/platform-ops/reposts/[competitionId]/reading/route";
+import {
+  REPOST_READING_ACCOUNT_DAY_LIMIT,
+  REPOST_READING_PLATFORM_DAY_LIMIT,
+} from "@/server/auth/rate-limit-constants";
+import { readingDocumentKeyPrefix } from "@/server/reposts/repost-reading-document";
 import { REPOST_AUDIT_EVENTS } from "@/server/reposts/repost-staff-mutation";
 
 const FAKE_KEY = `sk-ant-${"y".repeat(30)}`;
@@ -169,6 +198,8 @@ beforeEach(() => {
   state.objectBytes.clear();
   state.deleteAttempts.length = 0;
   state.deleteFails = false;
+  state.auditFails = false;
+  state.presignedByteLengths.length = 0;
   state.windowCounts.clear();
   state.clientOptions.length = 0;
   state.create.mockReset();
@@ -505,6 +536,34 @@ describeDb("the manual reading route (real database)", () => {
     });
   });
 
+  it("answers 502 when the outside service fails, and the log line carries its status and error type and never its message", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const serviceError = Anthropic.APIError.generate(
+        529,
+        { type: "error", error: { type: "overloaded_error", message: "pesan-layanan-5531" } },
+        "pesan-layanan-5531",
+        new Headers(),
+      );
+      state.create.mockRejectedValue(serviceError);
+
+      const answer = await readManual(competitionId);
+
+      expect(answer.status).toBe(502);
+      expect(answer.body.error.code).toBe("repost_reading_failed");
+      const readingLine = loggerSpies.info.mock.calls.find(([line]) => line === "repost.reading");
+      expect(readingLine?.[1]).toMatchObject({
+        competitionId,
+        outcome: "repost_reading_failed",
+        serviceStatus: 529,
+        serviceErrorType: "overloaded_error",
+      });
+      expect(loggedText()).not.toContain("pesan-layanan-5531");
+      expect(JSON.stringify(answer.body)).not.toContain("pesan-layanan-5531");
+    });
+  });
+
   it("never puts the caption in a log line or an error, on success, refusal and timeout", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "pengunggah"));
@@ -567,6 +626,17 @@ describeDb("the document of a reading (real database)", () => {
       expect(answer.body.documentRead).toBe(true);
       expect(JSON.stringify(sentRequestOf(0).messages)).toContain("Biaya pendaftaran gratis");
       expect(state.deleteAttempts).toEqual([documentKey]);
+    });
+  });
+
+  it("signs the document grant with the size the caller declared", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+
+      await grantAndStoreDocument(competitionId);
+
+      expect(state.presignedByteLengths).toEqual([3000]);
     });
   });
 
@@ -695,6 +765,176 @@ describeDb("the staff reading route (real database)", () => {
         (row) => row.eventType === REPOST_AUDIT_EVENTS.readByReader,
       );
       expect(readEntries).toHaveLength(0);
+    });
+  });
+
+  it("calls the model 0 times when the audit entry cannot be written", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      state.create.mockResolvedValue(modelReply());
+      state.auditFails = true;
+
+      const answer = await readStaff(competitionId);
+
+      expect(answer.status).toBe(500);
+      expect(state.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it("refuses a reading of a taken-down repost and never calls the model", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      // Planted directly: the takedown screen is not part of this step.
+      await tx
+        .update(schema.competitions)
+        .set({ takenDownAt: new Date(), takenDownKind: "staff" })
+        .where(eq(schema.competitions.id, competitionId));
+      state.create.mockResolvedValue(modelReply());
+
+      const refused = await readStaff(competitionId);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_already_taken_down");
+      expect(state.create).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describeDb("the family check of the poster routes (real database)", () => {
+  it("refuses a platform_ops account on the v1 reading route for a staff repost, deletes the key it was given and never calls the model", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      const documentKey = `${readingDocumentKeyPrefix(competitionId)}${randomUUID()}.pdf`;
+      state.create.mockResolvedValue(modelReply());
+
+      const refused = await readManual(competitionId, { caption: CAPTION, documentKey });
+
+      expect(refused.status).toBe(404);
+      expect(refused.body.error.code).toBe("repost_not_found");
+      expect(state.create).not.toHaveBeenCalled();
+      expect(state.deleteAttempts).toEqual([documentKey]);
+      const readEntries = (await operatorAuditRowsOf(tx, competitionId)).filter(
+        (row) => row.eventType === REPOST_AUDIT_EVENTS.readByReader,
+      );
+      expect(readEntries).toHaveLength(0);
+    });
+  });
+
+  it("gives no document grant to a platform_ops account on the v1 grant route for a staff repost", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+
+      const refused = await reply(
+        await manualDocumentGrantRoute(
+          jsonRequest({ mimeType: "application/pdf", sizeBytes: 100 }),
+          paramsOf(competitionId),
+        ),
+      );
+
+      expect(refused.status).toBe(404);
+      expect(refused.body.fileKey).toBeUndefined();
+      expect(refused.body.uploadUrl).toBeUndefined();
+      expect(state.presignedByteLengths).toEqual([]);
+    });
+  });
+
+  it("refuses a poster whose host trust was removed on both v1 routes and never calls the model", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pengunggah");
+      stageAs(poster);
+      const competitionId = await createManualDraft();
+      // Planted directly: staff remove host trust through a screen outside this step.
+      await tx
+        .update(schema.users)
+        .set({ hostTrustRemovedAt: new Date() })
+        .where(eq(schema.users.id, poster.id));
+      state.create.mockResolvedValue(modelReply());
+
+      const refusedReading = await readManual(competitionId);
+      const refusedGrant = await reply(
+        await manualDocumentGrantRoute(
+          jsonRequest({ mimeType: "application/pdf", sizeBytes: 100 }),
+          paramsOf(competitionId),
+        ),
+      );
+
+      expect(refusedReading.status).toBe(403);
+      expect(refusedReading.body.error.code).toBe("host_trust_removed");
+      expect(refusedGrant.status).toBe(403);
+      expect(refusedGrant.body.error.code).toBe("host_trust_removed");
+      expect(state.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it("refuses a poster whose email is not confirmed on both v1 routes and never calls the model", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pengunggah");
+      stageAs(poster);
+      const competitionId = await createManualDraft();
+      await tx
+        .update(schema.users)
+        .set({ emailVerified: null })
+        .where(eq(schema.users.id, poster.id));
+      state.create.mockResolvedValue(modelReply());
+
+      const refusedReading = await readManual(competitionId);
+      const refusedGrant = await reply(
+        await manualDocumentGrantRoute(
+          jsonRequest({ mimeType: "application/pdf", sizeBytes: 100 }),
+          paramsOf(competitionId),
+        ),
+      );
+
+      expect(refusedReading.status).toBe(403);
+      expect(refusedReading.body.error.code).toBe("repost_email_not_confirmed");
+      expect(refusedGrant.status).toBe(403);
+      expect(refusedGrant.body.error.code).toBe("repost_email_not_confirmed");
+      expect(state.create).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describeDb("the bound windows of a reading (real database)", () => {
+  it("refuses a reading once the account's day window is spent, with that window's Retry-After, and never calls the model", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pengunggah");
+      stageAs(poster);
+      const competitionId = await createManualDraft();
+      state.windowCounts.set(
+        `${REPOST_READING_ACCOUNT_DAY_LIMIT.keyPrefix}${poster.id}`,
+        REPOST_READING_ACCOUNT_DAY_LIMIT.limit,
+      );
+      state.create.mockResolvedValue(modelReply());
+
+      const refused = await readManual(competitionId);
+
+      expect(refused.status).toBe(429);
+      expect(refused.body.error.code).toBe("repost_reading_rate_limited");
+      expect(refused.retryAfter).toBe(String(REPOST_READING_ACCOUNT_DAY_LIMIT.windowSeconds));
+      expect(state.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it("refuses a reading once the platform's day window is spent, with that window's Retry-After, and never calls the model", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      state.windowCounts.set(
+        REPOST_READING_PLATFORM_DAY_LIMIT.key,
+        REPOST_READING_PLATFORM_DAY_LIMIT.limit,
+      );
+      state.create.mockResolvedValue(modelReply());
+
+      const refused = await readManual(competitionId);
+
+      expect(refused.status).toBe(429);
+      expect(refused.body.error.code).toBe("repost_reading_rate_limited");
+      expect(refused.retryAfter).toBe(String(REPOST_READING_PLATFORM_DAY_LIMIT.windowSeconds));
+      expect(state.create).not.toHaveBeenCalled();
     });
   });
 });

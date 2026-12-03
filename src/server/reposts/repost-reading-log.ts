@@ -1,5 +1,6 @@
 import { logger } from "@/lib/logger";
 import { RepostError } from "@/server/reposts/repost-error";
+import { ReadingServiceFailure } from "@/server/reposts/repost-reading-error";
 
 const INPUT_DOLLARS_PER_MILLION_TOKENS = 0.1;
 const OUTPUT_DOLLARS_PER_MILLION_TOKENS = 0.5;
@@ -18,7 +19,18 @@ export const costOfReading = ({ inputTokens, outputTokens }: ReadingUsage): numb
 export const outcomeOfReading = (error: unknown): string =>
   error instanceof RepostError ? error.code : "error";
 
-export type ReadingLogEntry = {
+/** The outside service's HTTP status and error type, when it answered with an error that carries them. */
+export const serviceFailureOf = (error: unknown): ServiceFailure => {
+  if (!(error instanceof ReadingServiceFailure)) return {};
+  return {
+    ...(error.serviceStatus === undefined ? {} : { serviceStatus: error.serviceStatus }),
+    ...(error.serviceErrorType === null ? {} : { serviceErrorType: error.serviceErrorType }),
+  };
+};
+
+export type ServiceFailure = { serviceStatus?: number; serviceErrorType?: string };
+
+export type ReadingLogEntry = ServiceFailure & {
   competitionId: string;
   userId: string;
   usage: ReadingUsage;
@@ -28,10 +40,13 @@ export type ReadingLogEntry = {
 
 /**
  * The one line a reading leaves. It names the repost, the account, the tokens, the cost, the time
- * and the outcome, and nothing the post or the document said and nothing the model answered.
+ * and the outcome, plus the outside service's status and error type when it failed. It carries
+ * nothing the post or the document said, nothing the model answered and no message of the service.
  */
 export const logReading = (entry: ReadingLogEntry): void => {
   logger.info("repost.reading", {
+    ...(entry.serviceStatus === undefined ? {} : { serviceStatus: entry.serviceStatus }),
+    ...(entry.serviceErrorType === undefined ? {} : { serviceErrorType: entry.serviceErrorType }),
     competitionId: entry.competitionId,
     userId: entry.userId,
     inputTokens: entry.usage.inputTokens,

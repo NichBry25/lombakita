@@ -1,6 +1,7 @@
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
-import { WIB_TIME_ZONE } from "@/lib/dates/date-format";
+import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { MAX_REPOST_CATEGORIES, MAX_REPOST_CONTACTS } from "@/lib/reposts/repost-limits";
+import { isBody } from "@/server/reposts/repost-body-readers";
 import { readCategories, type RepostCategoryInput } from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
@@ -10,9 +11,6 @@ import { isCalendarDate } from "@/server/reposts/repost-wib";
 type JsonObject = Record<string, unknown>;
 
 export type CalendarMonth = { year: number; month: number };
-
-const isObject = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const textOf = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -25,7 +23,7 @@ const positiveIntegerOf = (value: unknown): number | null => {
 };
 
 const objectsOf = (value: unknown): JsonObject[] =>
-  Array.isArray(value) ? value.filter(isObject) : [];
+  Array.isArray(value) ? value.filter(isBody) : [];
 
 const textsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
@@ -41,12 +39,7 @@ const putIfPresent = (body: JsonObject, key: string, value: unknown): void => {
 
 /** The year and month of an instant on the WIB calendar. */
 export const calendarMonthInWib = (now: Date): CalendarMonth => {
-  const text = new Intl.DateTimeFormat("en-CA", {
-    timeZone: WIB_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-  }).format(now);
-  const [year, month] = text.split("-").map(Number);
+  const [year, month] = formatWibDateStamp(now).split("-").map(Number);
   return { year: year ?? 0, month: month ?? 0 };
 };
 
@@ -61,7 +54,7 @@ const MAX_FOUR_DIGIT_YEAR = 9999;
  * or the parts are not a real date.
  */
 export const completeDate = (parts: unknown, today: CalendarMonth): string | null => {
-  if (!isObject(parts)) return null;
+  if (!isBody(parts)) return null;
   const day = integerOf(parts.day);
   const month = integerOf(parts.month);
   if (day === null || month === null) return null;
@@ -245,7 +238,7 @@ const keepAcceptedLombaFields = (body: JsonObject): RepostInput => {
  * Nothing is written.
  */
 export const buildProposal = (answer: unknown, today: CalendarMonth): RepostInput => {
-  if (!isObject(answer) || !Array.isArray(answer.cabang)) throw readingFailedError();
+  if (!isBody(answer) || !Array.isArray(answer.cabang)) throw readingFailedError();
   const cabangs = objectsOf(answer.cabang);
 
   const proposal = keepAcceptedLombaFields(lombaBody(answer, cabangs, today));

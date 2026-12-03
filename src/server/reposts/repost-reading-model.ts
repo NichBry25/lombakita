@@ -6,6 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { serverEnv } from "@/config/env.server";
 import { RepostError } from "@/server/reposts/repost-error";
 import {
+  ReadingServiceFailure,
   readingCutShortError,
   readingFailedError,
   readingRefusedError,
@@ -31,10 +32,12 @@ export const sendReadingRequest = (
   return buildAnthropicClient(apiKey).messages.create(params);
 };
 
-/** The refusal a failed request answers with. The SDK's own message is not passed on. */
+/** The refusal a failed request answers with. The SDK's own message is not passed on, only its status and error type. */
 export const toReadingFailure = (error: unknown): RepostError => {
   if (error instanceof RepostError) return error;
   if (error instanceof Anthropic.APIConnectionTimeoutError) return readingTimeoutError();
+  if (error instanceof Anthropic.APIError)
+    return new ReadingServiceFailure(error.status, error.type);
   return readingFailedError();
 };
 

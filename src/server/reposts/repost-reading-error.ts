@@ -37,12 +37,24 @@ export const readingCutShortError = (): RepostError =>
     "Pembaca otomatis berhenti sebelum selesai. Isi kolomnya secara manual.",
   );
 
+const READING_FAILED_MESSAGE =
+  "Pembacaan otomatis gagal. Coba lagi atau isi kolomnya secara manual.";
+
 export const readingFailedError = (): RepostError =>
-  new RepostError(
-    "repost_reading_failed",
-    502,
-    "Pembacaan otomatis gagal. Coba lagi atau isi kolomnya secara manual.",
-  );
+  new RepostError("repost_reading_failed", 502, READING_FAILED_MESSAGE);
+
+/**
+ * A request the outside service answered with an error. The status and error type reach the log
+ * line and nothing else: the answer to the caller is the plain failed-reading refusal.
+ */
+export class ReadingServiceFailure extends RepostError {
+  constructor(
+    public readonly serviceStatus: number | undefined,
+    public readonly serviceErrorType: string | null,
+  ) {
+    super("repost_reading_failed", 502, READING_FAILED_MESSAGE);
+  }
+}
 
 export const readingTimeoutError = (): RepostError =>
   new RepostError(

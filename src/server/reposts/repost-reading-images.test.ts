@@ -62,7 +62,6 @@ describe("readReadingImages", () => {
     expect(MAX_READING_IMAGE_BYTES).toBe(3.75 * MEGABYTE);
     expect(MAX_READING_IMAGES_TOTAL_BYTES).toBe(15 * MEGABYTE);
     // The sixth would take the total to 15.4 MB, so it and the seventh, which alone would fit, stay out.
-    expect(result.sentPositions).toEqual([0, 2, 3, 4]);
     expect(result.leftOutPositions).toEqual([1, 5, 6]);
     expect(result.blocks.map((block) => block.source)).toMatchObject([
       { type: "base64", media_type: "image/png" },
@@ -83,7 +82,7 @@ describe("readReadingImages", () => {
       { position: 2, r2Key: "k2" },
     ]);
 
-    expect(result.sentPositions).toEqual([2]);
+    expect(result.blocks).toHaveLength(1);
     expect(result.leftOutPositions).toEqual([0, 1]);
   });
 

@@ -31,7 +31,7 @@ export const REPOST_AUDIT_EVENTS = {
   readByReader: "platform_ops_repost_read_by_reader",
 } as const;
 
-const STAFF_EDITOR_ROLE = "platform_ops";
+export const STAFF_EDITOR_ROLE = "platform_ops";
 
 // The deferred check of a published repost's cabang names this constraint on both of its refusals.
 const CATEGORIES_CHECK_CONSTRAINT = "repost_categories_require_complete";

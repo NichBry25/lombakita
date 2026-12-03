@@ -205,6 +205,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
     preview: (m) => maskSecret(m[0]),
   },
   {
+    id: "anthropic-api-key",
+    description: "An Anthropic API key.",
+    pattern: /\bsk-ant-[A-Za-z0-9_-]{20,}/g,
+    secretGroup: 0,
+    preview: (m) => maskSecret(m[0]),
+  },
+  {
     id: "aws-access-key-id",
     description: "An AWS access key id, which is also the R2 access key id shape.",
     pattern: /\bAKIA[0-9A-Z]{16}\b/g,

@@ -5,10 +5,15 @@ assertServerOnly("server/reposts/repost-reading-document");
 import { randomUUID } from "node:crypto";
 import { logger } from "@/lib/logger";
 import { getDb, type Database } from "@/server/db/client";
-import type { RepostEditor } from "@/server/reposts/repost-access";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+import type { RepostImageActor } from "@/server/reposts/repost-image-service";
+import {
+  assertActorFamilyMayReadRepost,
+  editorOfReadingActor,
+} from "@/server/reposts/repost-reading-access";
 import { assertRepostNotTakenDown } from "@/server/reposts/repost-staff-mutation";
 import { assertEditorMayEditRepost, loadRepost } from "@/server/reposts/repost-store";
+import { KEY_TAIL_PATTERN, UPLOAD_URL_EXPIRY_SECONDS } from "@/server/reposts/repost-upload-key";
 import {
   deleteObject,
   generatePresignedPutUrl,
@@ -19,15 +24,12 @@ import {
 import { R2_PREFIX_REPOST_READING_DOCUMENTS } from "@/server/storage/r2-key-prefixes";
 import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
 
-const UPLOAD_URL_EXPIRY_SECONDS = 300;
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export const READING_DOCUMENT_RULES = {
   maxBytes: 10 * 1024 * 1024,
   extensions: { "application/pdf": "pdf", [DOCX_MIME_TYPE]: "docx" } as Record<string, string>,
 } as const;
-
-const KEY_TAIL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export type ReadingDocumentUploadGrant = { uploadUrl: string; fileKey: string; expiresAt: Date };
 
@@ -41,7 +43,10 @@ const documentStorageUnavailableError = (): RepostError =>
     "Unggahan dokumen sedang tidak tersedia. Coba lagi nanti.",
   );
 
-const assertDocumentFileAllowed = (file: { contentType: unknown; sizeBytes: unknown }): string => {
+const assertDocumentFileAllowed = (file: {
+  contentType: unknown;
+  sizeBytes: unknown;
+}): { contentType: string; sizeBytes: number } => {
   const { contentType, sizeBytes } = file;
   const allowedTypes = Object.keys(READING_DOCUMENT_RULES.extensions);
   if (typeof contentType !== "string" || !allowedTypes.includes(contentType)) {
@@ -53,7 +58,7 @@ const assertDocumentFileAllowed = (file: { contentType: unknown; sizeBytes: unkn
   if (sizeBytes > READING_DOCUMENT_RULES.maxBytes) {
     throw invalidRepostValue("sizeBytes", "Ukuran dokumen melebihi 10 MB.");
   }
-  return contentType;
+  return { contentType, sizeBytes };
 };
 
 /**
@@ -61,21 +66,27 @@ const assertDocumentFileAllowed = (file: { contentType: unknown; sizeBytes: unkn
  * to the database: the object is read once by the reading and deleted right after.
  */
 export const createReadingDocumentUploadGrant = async (
-  editor: RepostEditor,
+  actor: RepostImageActor,
   competitionId: string,
   file: { contentType: unknown; sizeBytes: unknown },
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<ReadingDocumentUploadGrant> => {
   const repost = await loadRepost(db, competitionId);
-  await assertEditorMayEditRepost(db, editor, repost);
+  await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
+  await assertActorFamilyMayReadRepost(actor, repost, db);
   assertRepostNotTakenDown(repost);
-  const contentType = assertDocumentFileAllowed(file);
+  const { contentType, sizeBytes } = assertDocumentFileAllowed(file);
   if (!isR2Available()) throw documentStorageUnavailableError();
 
   const extension = READING_DOCUMENT_RULES.extensions[contentType];
   const fileKey = `${readingDocumentKeyPrefix(competitionId)}${randomUUID()}.${extension}`;
-  const uploadUrl = await generatePresignedPutUrl(fileKey, contentType, UPLOAD_URL_EXPIRY_SECONDS);
+  const uploadUrl = await generatePresignedPutUrl(
+    fileKey,
+    contentType,
+    UPLOAD_URL_EXPIRY_SECONDS,
+    sizeBytes,
+  );
   return {
     uploadUrl,
     fileKey,

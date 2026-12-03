@@ -81,7 +81,7 @@ jobs:
         run: npm ci
 
       # ── SECRET OVERLAY ──
-      # A Sensitive Vercel variable is pulled EMPTY, which would blind every step below. The ten
+      # A Sensitive Vercel variable is pulled EMPTY, which would blind every step below. The eleven
       # secrets are therefore also kept as write-only `preview` environment secrets and filled into
       # the pulled file here, so layers 1 and 2, the schema gate and `vercel build` all read real
       # values from the file they already read. Fails on drift between the two copies; a plain

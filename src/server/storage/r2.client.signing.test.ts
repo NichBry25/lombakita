@@ -47,6 +47,29 @@ describe("presigned URL signed headers", () => {
     expect(readSignedHeaders(url)).toEqual(["host"]);
   });
 
+  it("generatePresignedPutUrl with a declared byte length signs content-length, content-type and host", async () => {
+    const { generatePresignedPutUrl } = await loadR2Client();
+    const url = await generatePresignedPutUrl(
+      "repost-reading-documents/c/file",
+      "application/pdf",
+      300,
+      4096,
+    );
+    expect(readSignedHeaders(url).sort()).toEqual(["content-length", "content-type", "host"]);
+  });
+
+  it("generatePresignedPutUrl with a declared byte length and a null mime type signs content-length and host", async () => {
+    const { generatePresignedPutUrl } = await loadR2Client();
+    const url = await generatePresignedPutUrl("repost-reading-documents/c/file", null, 300, 4096);
+    expect(readSignedHeaders(url).sort()).toEqual(["content-length", "host"]);
+  });
+
+  it("generatePresignedPutUrl with no declared byte length does not sign content-length", async () => {
+    const { generatePresignedPutUrl } = await loadR2Client();
+    const url = await generatePresignedPutUrl("avatars/user_1/file", "image/png", 900);
+    expect(readSignedHeaders(url)).not.toContain("content-length");
+  });
+
   it("generatePresignedGetUrl with no options signs only host", async () => {
     const { generatePresignedGetUrl } = await loadR2Client();
     const url = await generatePresignedGetUrl("avatars/user_1/file", 900);

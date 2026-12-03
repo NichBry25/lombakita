@@ -9,8 +9,8 @@ export const READING_MAX_OUTPUT_TOKENS = 16_000;
 const TEXT = { type: "string" };
 const NULLABLE_INTEGER = { anyOf: [{ type: "integer" }, { type: "null" }] };
 
-// The model gives the parts of a date as printed. Code completes a missing year, because the model
-// guessed one when it was asked for a whole date.
+// The parts of a date exactly as the post prints them. The year stays empty when none is printed:
+// code completes it, the model never does.
 const DATE_PARTS = {
   type: "object",
   additionalProperties: false,

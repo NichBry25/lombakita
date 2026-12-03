@@ -12,7 +12,6 @@ export type ReadingImageRef = { position: number; r2Key: string };
 
 export type ReadingImages = {
   blocks: Anthropic.ImageBlockParam[];
-  sentPositions: number[];
   leftOutPositions: number[];
 };
 
@@ -38,7 +37,7 @@ const toImageBlock = (bytes: Uint8Array, mediaType: ImageMediaType): Anthropic.I
 export const readReadingImages = async (
   images: readonly ReadingImageRef[],
 ): Promise<ReadingImages> => {
-  const result: ReadingImages = { blocks: [], sentPositions: [], leftOutPositions: [] };
+  const result: ReadingImages = { blocks: [], leftOutPositions: [] };
   let totalBytes = 0;
   let capReached = false;
 
@@ -65,7 +64,6 @@ export const readReadingImages = async (
     }
     totalBytes += bytes.length;
     result.blocks.push(toImageBlock(bytes, mediaType));
-    result.sentPositions.push(image.position);
   }
   return result;
 };
