@@ -214,6 +214,82 @@ describe("the reading panel", () => {
     expect(line).toContain("sampai pendaftaran ditutup");
   });
 
+  it("adds a line per cabang for the submission deadline, the mode and the prizes when it has them", () => {
+    renderPanel({
+      proposal: {
+        categories: [
+          {
+            title: "Esai tim",
+            registrationEnd: null,
+            submissionDeadline: { date: "2027-02-01", time: "17:00" },
+            audience: [],
+            mode: "team",
+            minTeamSize: null,
+            maxTeamSize: null,
+            feeState: null,
+            feeBasis: null,
+            feeWaves: [],
+            prizeTotalAmount: 5000000,
+            prizeFirstAmount: 2000000,
+            topics: [],
+            description: null,
+          },
+          {
+            title: "Esai individu",
+            registrationEnd: null,
+            submissionDeadline: null,
+            audience: [],
+            mode: null,
+            minTeamSize: null,
+            maxTeamSize: null,
+            feeState: null,
+            feeBasis: null,
+            feeWaves: [],
+            prizeTotalAmount: null,
+            prizeFirstAmount: null,
+            topics: [],
+            description: null,
+          },
+        ],
+      },
+    });
+
+    const detail = screen.getByText(/^Batas pengumpulan karya/).textContent ?? "";
+
+    expect(detail).toContain("Batas pengumpulan karya 1 Februari 2027 pukul 17:00");
+    expect(detail).toContain("Tim");
+    expect(detail).toContain("Total hadiah");
+    expect(detail).toContain("Hadiah juara 1");
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("keeps a row the editor left alone unchecked once its field fills after the panel opened", () => {
+    const proposal: RepostInput = { title: "Lomba Esai Nasional" };
+    const { rerender } = render(
+      <RepostReadingPanel
+        proposed={proposalToFormValues(proposal)}
+        currentValues={currentValuesOf()}
+        leftOutImagePositions={[]}
+        onUse={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect((rowCheckbox("Judul") as HTMLInputElement).checked).toBe(true);
+
+    rerender(
+      <RepostReadingPanel
+        proposed={proposalToFormValues(proposal)}
+        currentValues={currentValuesOf({ title: "Diketik" })}
+        leftOutImagePositions={[]}
+        onUse={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect((rowCheckbox("Judul") as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText("Mengganti isian sekarang")).toBeTruthy();
+  });
+
   it("names each image the reading left out by the number the form shows", () => {
     renderPanel({
       proposal: { title: "Lomba Esai Nasional" },

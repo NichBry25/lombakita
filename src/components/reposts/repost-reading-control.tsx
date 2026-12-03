@@ -9,14 +9,15 @@ import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import { RepostReadingPanel } from "@/components/reposts/repost-reading-panel";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
 import type { RepostReadingResult } from "@/server/reposts/repost-reading-service";
 
-const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-// The document rules of the reading, which the server holds in a module the browser cannot load.
-const DOCUMENT_MIME_TYPES: readonly string[] = ["application/pdf", DOCX_MIME_TYPE];
-const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
-const DOCUMENT_ACCEPT = [".pdf", ".docx", ...DOCUMENT_MIME_TYPES].join(",");
+const DOCUMENT_EXTENSIONS_BY_MIME_TYPE = Object.entries(READING_DOCUMENT_RULES.extensions);
+const DOCUMENT_MIME_TYPES = DOCUMENT_EXTENSIONS_BY_MIME_TYPE.map(([mimeType]) => mimeType);
+const DOCUMENT_ACCEPT = [
+  ...DOCUMENT_EXTENSIONS_BY_MIME_TYPE.map(([, extension]) => `.${extension}`),
+  ...DOCUMENT_MIME_TYPES,
+].join(",");
 
 const DOCUMENT_TYPE_REFUSAL = "Dokumen harus berupa PDF atau DOCX.";
 const DOCUMENT_SIZE_REFUSAL = "Ukuran dokumen melebihi 10 MB.";
@@ -38,18 +39,30 @@ type ReadingRoute = {
 
 type Outcome<Value> = { value: Value } | { refusal: string };
 
+// Some browsers give a PDF or a DOCX no type, and the server signs the upload with the exact type,
+// so a typeless file takes the type its extension names.
+const documentMimeTypeOf = (file: File): string => {
+  if (file.type !== "") return file.type;
+  const lowerCaseName = file.name.toLowerCase();
+  const match = DOCUMENT_EXTENSIONS_BY_MIME_TYPE.find(([, extension]) =>
+    lowerCaseName.endsWith(`.${extension}`),
+  );
+  return match ? match[0] : "";
+};
+
 const documentRefusalOf = (file: File): string | null => {
-  if (!DOCUMENT_MIME_TYPES.includes(file.type)) return DOCUMENT_TYPE_REFUSAL;
-  if (file.size > DOCUMENT_MAX_BYTES) return DOCUMENT_SIZE_REFUSAL;
+  if (!DOCUMENT_MIME_TYPES.includes(documentMimeTypeOf(file))) return DOCUMENT_TYPE_REFUSAL;
+  if (file.size > READING_DOCUMENT_RULES.maxBytes) return DOCUMENT_SIZE_REFUSAL;
   return null;
 };
 
 // The grant is signed with the declared size, so it must be the file's exact byte length.
 const uploadReadingDocument = async (route: ReadingRoute, file: File): Promise<Outcome<string>> => {
+  const mimeType = documentMimeTypeOf(file);
   const grantResponse = await repostApiFetch(
     route.expectedUserId,
     `${route.apiBasePath}/${route.competitionId}/reading-document-upload-url`,
-    jsonRequest("POST", { mimeType: file.type, sizeBytes: file.size }),
+    jsonRequest("POST", { mimeType, sizeBytes: file.size }),
   );
   if (!grantResponse.ok) {
     return { refusal: (await toRefusal(grantResponse, DOCUMENT_UPLOAD_FALLBACK)).message };
@@ -57,7 +70,7 @@ const uploadReadingDocument = async (route: ReadingRoute, file: File): Promise<O
   const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
   const put = await fetch(grant.uploadUrl, {
     method: "PUT",
-    headers: { "content-type": file.type },
+    headers: { "content-type": mimeType },
     body: file,
   });
   if (!put.ok) return { refusal: DOCUMENT_UPLOAD_FALLBACK };

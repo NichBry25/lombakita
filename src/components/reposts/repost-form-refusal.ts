@@ -48,18 +48,22 @@ const WAIT_MESSAGE_OPENING: Partial<Record<string, string>> = {
 };
 
 const SECONDS_PER_MINUTE = 60;
+const MINUTES_PER_HOUR = 60;
 
-const retryAfterMinutesOf = (response: Response): number | null => {
+// Minutes below an hour, otherwise hours. Both round up, so the wait is never understated.
+const retryAfterPhraseOf = (response: Response): string | null => {
   const seconds = Number(response.headers.get("Retry-After"));
   if (!Number.isFinite(seconds) || seconds <= 0) return null;
-  return Math.ceil(seconds / SECONDS_PER_MINUTE);
+  const minutes = Math.ceil(seconds / SECONDS_PER_MINUTE);
+  if (minutes < MINUTES_PER_HOUR) return `${minutes} menit`;
+  return `${Math.ceil(minutes / MINUTES_PER_HOUR)} jam`;
 };
 
 const waitMessageOf = (code: string | null, response: Response): string | null => {
   const opening = code === null ? undefined : WAIT_MESSAGE_OPENING[code];
-  const minutes = retryAfterMinutesOf(response);
-  if (opening === undefined || minutes === null) return null;
-  return `${opening} Coba lagi dalam ${minutes} menit.`;
+  const phrase = retryAfterPhraseOf(response);
+  if (opening === undefined || phrase === null) return null;
+  return `${opening} Coba lagi dalam ${phrase}.`;
 };
 
 const readRefusalPayload = async (response: Response): Promise<RefusalPayload> => {

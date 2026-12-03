@@ -4,6 +4,7 @@ assertServerOnly("server/reposts/repost-reading-document");
 
 import { randomUUID } from "node:crypto";
 import { logger } from "@/lib/logger";
+import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
 import { getDb, type Database } from "@/server/db/client";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostImageActor } from "@/server/reposts/repost-image-service";
@@ -23,13 +24,6 @@ import {
 } from "@/server/storage/r2.client";
 import { R2_PREFIX_REPOST_READING_DOCUMENTS } from "@/server/storage/r2-key-prefixes";
 import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
-
-const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-export const READING_DOCUMENT_RULES = {
-  maxBytes: 10 * 1024 * 1024,
-  extensions: { "application/pdf": "pdf", [DOCX_MIME_TYPE]: "docx" } as Record<string, string>,
-} as const;
 
 export type ReadingDocumentUploadGrant = { uploadUrl: string; fileKey: string; expiresAt: Date };
 

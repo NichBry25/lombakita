@@ -12,9 +12,13 @@ import type {
   RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
+import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { formatWib } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
-import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
+import {
+  REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
 
 type FieldKey = keyof RepostFormValues;
 
@@ -100,6 +104,32 @@ const closeOf = (category: RepostCategoryValues): string | null => {
 const categoryLineOf = (category: RepostCategoryValues): string =>
   joinParts(category.title, closeOf(category), feeOf(category));
 
+const submissionOf = (category: RepostCategoryValues): string | null => {
+  if (category.submissionDate === "") return null;
+  const label = REPOST_CATEGORY_FIELD_LABELS.submissionDeadline;
+  const date = `${label} ${longDateOf(category.submissionDate)}`;
+  return category.submissionTime === "" ? date : `${date} pukul ${category.submissionTime}`;
+};
+
+const modeOf = (category: RepostCategoryValues): string | null =>
+  getCompetitionModeLabel(category.mode) || null;
+
+const prizeOf = (label: string, amount: string): string | null =>
+  amount === "" ? null : `${label} ${formatRupiah(Number(amount), "IDR")}`;
+
+const categoryDetailLineOf = (category: RepostCategoryValues): string =>
+  joinParts(
+    submissionOf(category),
+    modeOf(category),
+    prizeOf("Total hadiah", category.prizeTotalAmount),
+    prizeOf("Hadiah juara 1", category.prizeFirstAmount),
+  );
+
+const categoryLinesOf = (category: RepostCategoryValues): string[] => {
+  const detailLine = categoryDetailLineOf(category);
+  return detailLine === "" ? [categoryLineOf(category)] : [categoryLineOf(category), detailLine];
+};
+
 const textLinesOf = (key: FieldKey, text: string): string[] => {
   if (LINK_FIELDS.includes(key)) {
     const domain = domainOf(text);
@@ -121,7 +151,7 @@ const rowLabelOf = (key: FieldKey, proposed: Partial<RepostFormValues>): string 
 };
 
 const rowLinesOf = (key: FieldKey, proposed: Partial<RepostFormValues>): string[] => {
-  if (key === "categories") return (proposed.categories ?? []).map(categoryLineOf);
+  if (key === "categories") return (proposed.categories ?? []).flatMap(categoryLinesOf);
   if (key === "contacts") {
     return (proposed.contacts ?? []).map((contact) =>
       joinParts(contact.name, contact.roleLabel, contact.phone),
@@ -141,6 +171,14 @@ const readingRowsOf = (
     needsCheck: key === "contacts" || LINK_FIELDS.includes(key),
     replacesCurrent: fieldHoldsInput(key, current),
   }));
+
+// A row the editor has not toggled is checked only while its field is empty, so a value typed
+// after the panel opened is never replaced unless the editor ticks that row.
+const checkedRowsOf = (
+  rows: ReadingRow[],
+  toggled: Record<string, boolean>,
+): Record<string, boolean> =>
+  Object.fromEntries(rows.map((row) => [row.key, toggled[row.key] ?? !row.replacesCurrent]));
 
 const pickCheckedValues = (
   proposed: Partial<RepostFormValues>,
@@ -177,10 +215,9 @@ export function RepostReadingPanel({
 }: RepostReadingPanelProps) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [rows] = useState(() => readingRowsOf(proposed, currentValues));
-  const [checked, setChecked] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(rows.map((row) => [row.key, !row.replacesCurrent])),
-  );
+  const rows = readingRowsOf(proposed, currentValues);
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const checked = checkedRowsOf(rows, toggled);
   const nothingChecked = rows.every((row) => !checked[row.key]);
 
   useEffect(() => {
@@ -200,7 +237,7 @@ export function RepostReadingPanel({
           key={row.key}
           row={row}
           checked={Boolean(checked[row.key])}
-          onChange={(isChecked) => setChecked((current) => ({ ...current, [row.key]: isChecked }))}
+          onChange={(isChecked) => setToggled((current) => ({ ...current, [row.key]: isChecked }))}
         />
       ))}
       {leftOutImagePositions.map((position) => (

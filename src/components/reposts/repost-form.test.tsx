@@ -806,6 +806,41 @@ describe("the Isi dari postingan control", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it.each([
+    ["info-lomba.PDF", "application/pdf"],
+    ["info-lomba.Docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  ])(
+    "gives the typeless file %s the type its extension names for the check, the grant and the put",
+    async (fileName, mimeType) => {
+      answerByUrl({
+        [`${API_PATH}/repost-1/reading-document-upload-url`]: () =>
+          jsonResponse(201, { uploadUrl: UPLOAD_URL, fileKey: "reading/key-1", expiresAt: "x" }),
+        [UPLOAD_URL]: () => new Response(null, { status: 200 }),
+        [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+      });
+      renderSavedStaffForm();
+      chooseDocument(new File([new Uint8Array(20)], fileName, { type: "" }));
+
+      expect(screen.getByText(fileName)).toBeTruthy();
+      expect(screen.queryByText("Dokumen harus berupa PDF atau DOCX.")).toBeNull();
+      fireEvent.click(readButton());
+      await readingPanel();
+
+      expect(bodyOf(0)).toEqual({ mimeType, sizeBytes: 20 });
+      const [, putInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+      expect(new Headers(putInit.headers).get("content-type")).toBe(mimeType);
+    },
+  );
+
+  it("still refuses a typeless file whose name does not end in .pdf or .docx", () => {
+    renderSavedStaffForm();
+
+    chooseDocument(new File(["x"], "catatan.txt", { type: "" }));
+
+    expect(screen.getByText("Dokumen harus berupa PDF atau DOCX.")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("makes no reading request when the upload to storage fails", async () => {
     answerByUrl({
       [`${API_PATH}/repost-1/reading-document-upload-url`]: () =>
@@ -1133,6 +1168,41 @@ describe("using what the reading found", () => {
     expect(lombaTitleInput().value).toBe("Judul yang sudah diketik");
     const organizer = screen.getByLabelText(labelWithMarker("Nama penyelenggara", "opsional"));
     expect((organizer as HTMLInputElement).value).toBe("Himpunan Mahasiswa");
+  });
+
+  it("keeps a value typed after the panel opened, even when its row started checked", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderSavedStaffForm();
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+    const organizerRow = within(panel).getByRole("checkbox", { name: "Nama penyelenggara" });
+    expect((organizerRow as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.change(organizerNameInput(), { target: { value: "Diketik setelah panel terbuka" } });
+
+    expect((organizerRow as HTMLInputElement).checked).toBe(false);
+    expect(within(panel).getByText("Mengganti isian sekarang")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    expect(organizerNameInput().value).toBe("Diketik setelah panel terbuka");
+    expect(lombaTitleInput().value).toBe("Lomba Esai Nasional");
+  });
+
+  it("still applies a row the editor ticked after its field was filled", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderSavedStaffForm();
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+    fireEvent.change(organizerNameInput(), { target: { value: "Diketik setelah panel terbuka" } });
+
+    fireEvent.click(within(panel).getByRole("checkbox", { name: "Nama penyelenggara" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    expect(organizerNameInput().value).toBe("Himpunan Mahasiswa");
   });
 
   it("closes the panel without changing the form when Abaikan is pressed, and puts focus back on the button", async () => {
