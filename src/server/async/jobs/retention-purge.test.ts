@@ -81,7 +81,7 @@ describe("processRetentionPurgeJob", () => {
   });
 
   // Skipping rather than failing: retrying against absent storage would spin the queue, and
-  // retention windows are months long, so one missed day costs nothing.
+  // the shortest retention window is 24 hours, so a skipped sweep is collected by the next daily run.
   it("skips the competition sweep when storage is unavailable", async () => {
     mockIsR2Available.mockReturnValue(false);
     mockListDocumentsDue.mockResolvedValue(["comp_1"]);

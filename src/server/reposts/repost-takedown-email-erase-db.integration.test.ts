@@ -8,7 +8,7 @@
 // at the end that no row carrying its marker survived.
 
 import { randomUUID } from "node:crypto";
-import { TransactionRollbackError, and, count, eq, isNotNull, like, lt, ne } from "drizzle-orm";
+import { TransactionRollbackError, and, count, eq, isNotNull, lt, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -83,24 +83,25 @@ const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 const THIRTY_DAYS_MS = 30 * DAY_MS;
-const REQUEST_REASON = "Kami penyelenggara asli dan tidak mengizinkan unggahan ulang ini.";
+const REQUEST_REASON =
+  "Penanda uji hapus email: penyelenggara asli tidak mengizinkan unggahan ulang.";
 const MARKER_DOMAIN = "email-erase.contoh.test";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
 
-const countRowsWithMarker = async (): Promise<number> => {
+const countRowsWithRequestReason = async (): Promise<number> => {
   if (!db) return 0;
   const [row] = await db
     .select({ total: count() })
     .from(schema.repostTakedownRequests)
-    .where(like(schema.repostTakedownRequests.requesterEmail, `%@${MARKER_DOMAIN}`));
+    .where(eq(schema.repostTakedownRequests.reason, REQUEST_REASON));
   return row?.total ?? 0;
 };
 
 afterAll(async () => {
   try {
-    expect(await countRowsWithMarker()).toBe(0);
+    expect(await countRowsWithRequestReason()).toBe(0);
   } finally {
     await client?.end();
   }
@@ -314,6 +315,7 @@ describeDb("the erase of a takedown requester's email (real database)", () => {
   it("erases the email of a request decided 30 days and 1 minute ago", async () => {
     await inRollback(async (tx) => {
       const now = new Date();
+      const qualifyingBeforeOwnRows = await countRowsThatQualify(tx, now);
       const repost = await publishRepost(tx);
       const decidedAt = new Date(now.getTime() - THIRTY_DAYS_MS - MINUTE_MS);
       const requestId = await storeAndDecideRequest(tx, repost, {
@@ -322,12 +324,10 @@ describeDb("the erase of a takedown requester's email (real database)", () => {
         decision: DISMISS,
       });
       const before = await requestRowOf(tx, requestId);
-      const alreadyQualifying = await countRowsThatQualify(tx, now);
 
       const erased = await eraseDecidedTakedownRequesterEmails(tx, now);
 
-      expect(erased).toBe(alreadyQualifying);
-      expect(alreadyQualifying).toBeGreaterThanOrEqual(1);
+      expect(erased).toBe(qualifyingBeforeOwnRows + 1);
       const after = await requestRowOf(tx, requestId);
       expect(after.requesterEmail).toBeNull();
       expect(after).toEqual({ ...before, requesterEmail: null });
@@ -342,6 +342,7 @@ describeDb("the erase of a takedown requester's email (real database)", () => {
   it("keeps the email of a request decided 29 days and 23 hours ago", async () => {
     await inRollback(async (tx) => {
       const now = new Date();
+      const qualifyingBeforeOwnRows = await countRowsThatQualify(tx, now);
       const repost = await publishRepost(tx);
       const email = freshEmail("dua-sembilan");
       const decidedAt = new Date(now.getTime() - 29 * DAY_MS - 23 * HOUR_MS);
@@ -350,11 +351,10 @@ describeDb("the erase of a takedown requester's email (real database)", () => {
         decidedAt,
         decision: DISMISS,
       });
-      const alreadyQualifying = await countRowsThatQualify(tx, now);
 
       const erased = await eraseDecidedTakedownRequesterEmails(tx, now);
 
-      expect(erased).toBe(alreadyQualifying);
+      expect(erased).toBe(qualifyingBeforeOwnRows);
       const after = await requestRowOf(tx, requestId);
       expect(after.requesterEmail).toBe(email);
     });
@@ -363,15 +363,15 @@ describeDb("the erase of a takedown requester's email (real database)", () => {
   it("keeps the email of an open request created 60 days ago", async () => {
     await inRollback(async (tx) => {
       const now = new Date();
+      const qualifyingBeforeOwnRows = await countRowsThatQualify(tx, now);
       const repost = await publishRepost(tx);
       const email = freshEmail("terbuka");
       const createdAt = new Date(now.getTime() - 60 * DAY_MS);
       const requestId = await storeRequest(tx, repost.competitionId, email, createdAt);
-      const alreadyQualifying = await countRowsThatQualify(tx, now);
 
       const erased = await eraseDecidedTakedownRequesterEmails(tx, now);
 
-      expect(erased).toBe(alreadyQualifying);
+      expect(erased).toBe(qualifyingBeforeOwnRows);
       const after = await requestRowOf(tx, requestId);
       expect(after.status).toBe("open");
       expect(after.requesterEmail).toBe(email);
@@ -381,6 +381,7 @@ describeDb("the erase of a takedown requester's email (real database)", () => {
   it("erases a dismissed request and a done request alike", async () => {
     await inRollback(async (tx) => {
       const now = new Date();
+      const qualifyingBeforeOwnRows = await countRowsThatQualify(tx, now);
       const repost = await publishRepost(tx);
       const decidedAt = new Date(now.getTime() - 40 * DAY_MS);
       const dismissedId = await storeAndDecideRequest(tx, repost, {
@@ -395,12 +396,10 @@ describeDb("the erase of a takedown requester's email (real database)", () => {
       });
       expect((await requestRowOf(tx, dismissedId)).status).toBe("dismissed");
       expect((await requestRowOf(tx, doneId)).status).toBe("done");
-      const alreadyQualifying = await countRowsThatQualify(tx, now);
 
       const erased = await eraseDecidedTakedownRequesterEmails(tx, now);
 
-      expect(erased).toBe(alreadyQualifying);
-      expect(alreadyQualifying).toBeGreaterThanOrEqual(2);
+      expect(erased).toBe(qualifyingBeforeOwnRows + 2);
       expect((await requestRowOf(tx, dismissedId)).requesterEmail).toBeNull();
       expect((await requestRowOf(tx, doneId)).requesterEmail).toBeNull();
     });
