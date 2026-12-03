@@ -41,9 +41,63 @@ export default function PrivacyPage() {
         </div>
       </section>
 
-      <div className="page-shell document-page">
+      <div className="page-shell document-page document-page-divided">
+        <nav className="stack-md document-clause" aria-labelledby="isi-kebijakan">
+          <h2 id="isi-kebijakan" className="section-title">
+            Isi kebijakan
+          </h2>
+          <ol className="document-list prose-list">
+            <li>
+              <a href="#pengelola-data">Siapa yang mengelola data Anda</a>
+            </li>
+            <li>
+              <a href="#data-akun">Data akun</a>
+            </li>
+            <li>
+              <a href="#data-profil">Data profil</a>
+            </li>
+            <li>
+              <a href="#berkas-diunggah">Berkas yang Anda unggah</a>
+            </li>
+            <li>
+              <a href="#lama-penyimpanan-data">Berapa lama data disimpan</a>
+            </li>
+            <li>
+              <a href="#penerima-data">Pihak lain yang menerima data</a>
+            </li>
+            <li>
+              <a href="#sesi-masuk">Sesi masuk</a>
+            </li>
+            <li>
+              <a href="#analitik-pelacakan">Analitik dan pelacakan</a>
+            </li>
+            <li>
+              <a href="#hak-anda">Hak Anda</a>
+            </li>
+            <li>
+              <a href="#kontak-penyelenggara">Kontak penyelenggara pada halaman kompetisi</a>
+            </li>
+            <li>
+              <a href="#data-penyelenggara-pemeriksaan-centang">
+                Data penyelenggara, pemeriksaan, dan centang
+              </a>
+            </li>
+            <li>
+              <a href="#laporan-pemeriksaan-kompetisi">Laporan dan pemeriksaan kompetisi</a>
+            </li>
+            <li>
+              <a href="#info-lomba-pihak-lain">Info lomba dari pihak lain</a>
+            </li>
+            <li>
+              <a href="#perubahan-kebijakan">Perubahan kebijakan</a>
+            </li>
+          </ol>
+        </nav>
+
         <section className="stack-md document-clause">
-          <h2 className="section-title">1. Siapa yang mengelola data Anda</h2>
+          <h2 id="pengelola-data" className="section-title">
+            1. Siapa yang mengelola data Anda
+          </h2>
           <p>
             Data pada layanan ini dikelola oleh tim Lombakita. Untuk pertanyaan tentang data pribadi
             Anda, hubungi <a href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a>.
@@ -51,9 +105,11 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">2. Data akun</h2>
+          <h2 id="data-akun" className="section-title">
+            2. Data akun
+          </h2>
           <p>Untuk setiap akun kami menyimpan:</p>
-          <ul className="document-list">
+          <ul className="document-list bullet-list">
             <li>alamat email dan status verifikasi email;</li>
             <li>nama dan nama pengguna;</li>
             <li>foto dari akun Google, jika Anda mendaftar dengan Google;</li>
@@ -76,7 +132,9 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">3. Data profil</h2>
+          <h2 id="data-profil" className="section-title">
+            3. Data profil
+          </h2>
           <p>
             Saat mendaftar, setiap akun mengisi nama lengkap, nomor telepon, status saat ini, dan
             tanggal lahir. Saat Anda mulai menyelenggarakan kompetisi, nama dan nomor ponsel itu
@@ -96,13 +154,15 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">4. Berkas yang Anda unggah</h2>
+          <h2 id="berkas-diunggah" className="section-title">
+            4. Berkas yang Anda unggah
+          </h2>
           <p>
             Berkas disimpan pada layanan penyimpanan objek Cloudflare R2 dan tidak dapat diakses
             melalui tautan publik yang permanen. Ketika sebuah berkas perlu ditampilkan, sistem
             membuat tautan sementara yang berlaku singkat. Jenis berkas yang kami simpan:
           </p>
-          <ul className="document-list">
+          <ul className="document-list bullet-list">
             <li>foto profil, sampul profil, dan CV;</li>
             <li>berkas sertifikasi pada profil Anda;</li>
             <li>logo dan sampul institusi, untuk akun penyelenggara;</li>
@@ -114,7 +174,9 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">5. Berapa lama data disimpan</h2>
+          <h2 id="lama-penyimpanan-data" className="section-title">
+            5. Berapa lama data disimpan
+          </h2>
           <p>
             Bagian ini menyebutkan apa adanya. Ada data yang dihapus otomatis, dan ada yang tidak
             dihapus otomatis sama sekali.
@@ -123,7 +185,7 @@ export default function PrivacyPage() {
             <strong>Dihapus otomatis.</strong> Sebuah tugas terjadwal berjalan berkala dan
             menghapus:
           </p>
-          <ul className="document-list">
+          <ul className="document-list bullet-list">
             <li>
               dokumen yang diminta penyelenggara pada sebuah kompetisi, 90 hari setelah kompetisi
               berakhir.
@@ -136,7 +198,7 @@ export default function PrivacyPage() {
             <strong>Tidak dihapus otomatis.</strong> Untuk berkas berikut tidak ada tugas
             penghapusan otomatis, sehingga berkas tersebut tersimpan sampai dihapus atas permintaan:
           </p>
-          <ul className="document-list">
+          <ul className="document-list bullet-list">
             <li>
               karya peserta yang ada saat batas pengumpulan berakhir, karena karya itulah dasar
               penilaian dan hasil lomba;
@@ -177,12 +239,14 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">6. Pihak lain yang menerima data</h2>
+          <h2 id="penerima-data" className="section-title">
+            6. Pihak lain yang menerima data
+          </h2>
           <p>
             Kami tidak menjual data Anda. Data Anda diproses oleh penyedia layanan berikut sebatas
             untuk menjalankan Lombakita:
           </p>
-          <ul className="document-list">
+          <ul className="document-list bullet-list">
             <li>Neon, basis data tempat data akun dan profil disimpan;</li>
             <li>Vercel, tempat aplikasi web ini dijalankan;</li>
             <li>Railway, tempat proses latar belakang seperti pengiriman email dijalankan;</li>
@@ -207,7 +271,9 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">7. Sesi masuk</h2>
+          <h2 id="sesi-masuk" className="section-title">
+            7. Sesi masuk
+          </h2>
           <p>
             Setelah masuk, sesi Anda disimpan pada cookie di peramban dalam bentuk token
             bertandatangan. Token itu memuat pengenal akun, peran, peran yang sudah terverifikasi,
@@ -222,7 +288,9 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">8. Analitik dan pelacakan</h2>
+          <h2 id="analitik-pelacakan" className="section-title">
+            8. Analitik dan pelacakan
+          </h2>
           <p>
             Tidak ada. Lombakita tidak memuat skrip analitik atau pelacak pihak ketiga di halaman
             publiknya, dan tidak memasang cookie untuk keperluan iklan atau profil perilaku. Cookie
@@ -231,7 +299,9 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">9. Hak Anda</h2>
+          <h2 id="hak-anda" className="section-title">
+            9. Hak Anda
+          </h2>
           <p>
             Anda dapat melihat dan mengubah sebagian besar data Anda sendiri melalui halaman profil.
             Menghapus sebuah berkas di halaman profil akan menghilangkannya dari profil Anda;
@@ -276,7 +346,9 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">10. Kontak penyelenggara pada halaman kompetisi</h2>
+          <h2 id="kontak-penyelenggara" className="section-title">
+            10. Kontak penyelenggara pada halaman kompetisi
+          </h2>
           <p>
             Saat menerbitkan kompetisi, penyelenggara memilih satu kontak untuk peserta: nomor
             WhatsApp, nomor telepon, atau alamat email. Kontak itu tampil untuk semua orang di
@@ -299,7 +371,9 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">11. Data penyelenggara, pemeriksaan, dan centang</h2>
+          <h2 id="data-penyelenggara-pemeriksaan-centang" className="section-title">
+            11. Data penyelenggara, pemeriksaan, dan centang
+          </h2>
           <p>
             Jika Anda mengonfirmasi Email organisasi, kami menyimpan alamat itu, domainnya, dan
             waktu konfirmasinya. Setiap kode yang kami kirim dicatat dalam bentuk teracak bersama
@@ -340,7 +414,9 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">12. Laporan dan pemeriksaan kompetisi</h2>
+          <h2 id="laporan-pemeriksaan-kompetisi" className="section-title">
+            12. Laporan dan pemeriksaan kompetisi
+          </h2>
           <p>
             Saat Anda melaporkan sebuah kompetisi, kami menyimpan akun Anda, alasan, catatan yang
             Anda tulis, dan waktunya. Staf Lombakita melihat email Anda bersama laporan itu.
@@ -360,8 +436,10 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">13. Info lomba dari pihak lain</h2>
-          <ul className="document-list">
+          <h2 id="info-lomba-pihak-lain" className="section-title">
+            13. Info lomba dari pihak lain
+          </h2>
+          <ul className="document-list bullet-list">
             <li>
               Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat
               ditampilkan ulang. Narahubung dapat meminta kontaknya dihapus lewat formulir
@@ -383,7 +461,9 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">14. Perubahan kebijakan</h2>
+          <h2 id="perubahan-kebijakan" className="section-title">
+            14. Perubahan kebijakan
+          </h2>
           <p>
             Kebijakan ini dapat berubah seiring perubahan produk. Versi dan tanggal berlaku
             tercantum di bagian atas halaman ini. Ketentuan penggunaan layanan ada pada halaman{" "}

@@ -40,9 +40,73 @@ export default function TermsPage() {
         </div>
       </section>
 
-      <div className="page-shell document-page">
+      <div className="page-shell document-page document-page-divided">
+        <nav className="stack-md document-clause" aria-labelledby="isi-ketentuan">
+          <h2 id="isi-ketentuan" className="section-title">
+            Isi ketentuan
+          </h2>
+          <ol className="document-list prose-list">
+            <li>
+              <a href="#tentang-layanan">Tentang layanan ini</a>
+            </li>
+            <li>
+              <a href="#siapa-dapat-mendaftar">Siapa yang dapat mendaftar</a>
+            </li>
+            <li>
+              <a href="#akun-nama-pengguna">Akun dan nama pengguna</a>
+            </li>
+            <li>
+              <a href="#peran-penyelenggara-kompetisi">Peran penyelenggara kompetisi</a>
+            </li>
+            <li>
+              <a href="#biaya-pendaftaran">Biaya pendaftaran dan cara pembayaran</a>
+            </li>
+            <li>
+              <a href="#pembayaran-tidak-dapat-ditarik">
+                Pembayaran tidak dapat ditarik kembali atas permintaan Anda
+              </a>
+            </li>
+            <li>
+              <a href="#pembatalan-kompetisi">Pembatalan kompetisi oleh penyelenggara</a>
+            </li>
+            <li>
+              <a href="#dokumen-peserta">Dokumen peserta</a>
+            </li>
+            <li>
+              <a href="#penangguhan-akun">Penangguhan akun</a>
+            </li>
+            <li>
+              <a href="#berkas-diunggah">Berkas yang Anda unggah</a>
+            </li>
+            <li>
+              <a href="#batas-tanggung-jawab">Batas tanggung jawab</a>
+            </li>
+            <li>
+              <a href="#status-tepercaya-pedoman">Status tepercaya dan pedoman kompetisi</a>
+            </li>
+            <li>
+              <a href="#ruang-kerja-centang">Ruang kerja dan centang</a>
+            </li>
+            <li>
+              <a href="#laporan-pemeriksaan-pembatalan-penipuan">
+                Laporan, pemeriksaan, dan pembatalan karena penipuan
+              </a>
+            </li>
+            <li>
+              <a href="#info-lomba-pihak-lain">Info lomba dari pihak lain</a>
+            </li>
+            <li>
+              <a href="#perubahan-ketentuan-kontak">
+                Perubahan ketentuan dan cara menghubungi kami
+              </a>
+            </li>
+          </ol>
+        </nav>
+
         <section className="stack-md document-clause">
-          <h2 className="section-title">1. Tentang layanan ini</h2>
+          <h2 id="tentang-layanan" className="section-title">
+            1. Tentang layanan ini
+          </h2>
           <p>
             Lombakita adalah platform yang mempertemukan kandidat dengan kompetisi yang
             diselenggarakan oleh institusi. Layanan ini dioperasikan oleh tim Lombakita, yang dapat
@@ -55,7 +119,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">2. Siapa yang dapat mendaftar</h2>
+          <h2 id="siapa-dapat-mendaftar" className="section-title">
+            2. Siapa yang dapat mendaftar
+          </h2>
           <p>
             Pendaftaran akun terbuka untuk siapa saja. Tidak ada batasan usia, tidak ada syarat
             status pelajar atau mahasiswa, dan tidak ada keharusan berafiliasi dengan kampus mana
@@ -73,7 +139,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">3. Akun dan nama pengguna</h2>
+          <h2 id="akun-nama-pengguna" className="section-title">
+            3. Akun dan nama pengguna
+          </h2>
           <p>
             Anda dapat membuat akun dengan email dan password, atau dengan akun Google. Satu alamat
             email hanya dapat dipakai untuk satu akun. Anda bertanggung jawab menjaga kerahasiaan
@@ -87,7 +155,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">4. Peran penyelenggara kompetisi</h2>
+          <h2 id="peran-penyelenggara-kompetisi" className="section-title">
+            4. Peran penyelenggara kompetisi
+          </h2>
           <p>
             Setiap akun dapat menjadi penyelenggara lewat langkah Mulai menyelenggarakan kompetisi,
             tanpa membuat akun baru. Penyelenggara menerbitkan kompetisi lewat ruang kerja, atas
@@ -122,7 +192,7 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title" id="biaya-pendaftaran">
+          <h2 id="biaya-pendaftaran" className="section-title">
             5. Biaya pendaftaran dan cara pembayaran
           </h2>
           <p>
@@ -160,7 +230,7 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">
+          <h2 id="pembayaran-tidak-dapat-ditarik" className="section-title">
             6. Pembayaran tidak dapat ditarik kembali atas permintaan Anda
           </h2>
           <p>
@@ -182,7 +252,7 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title" id="pembatalan-kompetisi">
+          <h2 id="pembatalan-kompetisi" className="section-title">
             7. Pembatalan kompetisi oleh penyelenggara
           </h2>
           <p>
@@ -214,7 +284,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">8. Dokumen peserta</h2>
+          <h2 id="dokumen-peserta" className="section-title">
+            8. Dokumen peserta
+          </h2>
           <p>
             Penyelenggara dapat meminta dokumen kepada peserta pada sebuah kompetisi, misalnya untuk
             memeriksa identitas atau memenuhi persyaratan lomba. Permintaan itu berlaku per
@@ -234,7 +306,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">9. Penangguhan akun</h2>
+          <h2 id="penangguhan-akun" className="section-title">
+            9. Penangguhan akun
+          </h2>
           <p>
             Tim Lombakita dapat menangguhkan akun setelah peninjauan internal, misalnya karena
             penyalahgunaan layanan, identitas yang dipalsukan, atau tindakan yang merugikan peserta
@@ -254,7 +328,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">10. Berkas yang Anda unggah</h2>
+          <h2 id="berkas-diunggah" className="section-title">
+            10. Berkas yang Anda unggah
+          </h2>
           <p>
             Anda dapat mengunggah berkas ke Lombakita, misalnya foto profil, sampul profil, CV,
             sertifikat, dokumen yang diminta penyelenggara, dan bukti transfer. Anda menyatakan
@@ -273,7 +349,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">11. Batas tanggung jawab</h2>
+          <h2 id="batas-tanggung-jawab" className="section-title">
+            11. Batas tanggung jawab
+          </h2>
           <p>
             Lombakita menyediakan tempat kompetisi diumumkan dan dikelola. Kami tidak menampung uang
             pendaftaran, tidak menjalankan penilaian, dan tidak menjamin sebuah kompetisi akan
@@ -286,7 +364,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">12. Status tepercaya dan pedoman kompetisi</h2>
+          <h2 id="status-tepercaya-pedoman" className="section-title">
+            12. Status tepercaya dan pedoman kompetisi
+          </h2>
           <p>
             Kompetisi dari penyelenggara tepercaya langsung tayang saat diterbitkan. Penyelenggara
             menjadi tepercaya jika mengonfirmasi Email organisasi pada domain organisasi dengan kode
@@ -327,7 +407,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">13. Ruang kerja dan centang</h2>
+          <h2 id="ruang-kerja-centang" className="section-title">
+            13. Ruang kerja dan centang
+          </h2>
           <p>
             Semua ruang kerja memiliki aturan yang sama. Jenis yang dipilih saat membuat ruang
             kerja, seperti Pribadi atau Perusahaan, hanya label, kecuali ruang kerja Pribadi tidak
@@ -360,7 +442,7 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">
+          <h2 id="laporan-pemeriksaan-pembatalan-penipuan" className="section-title">
             14. Laporan, pemeriksaan, dan pembatalan karena penipuan
           </h2>
           <p>
@@ -409,7 +491,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">15. Info lomba dari pihak lain</h2>
+          <h2 id="info-lomba-pihak-lain" className="section-title">
+            15. Info lomba dari pihak lain
+          </h2>
           <p>
             Lombakita menampilkan info lomba yang diselenggarakan dan dikelola pihak lain. Info ini
             disalin dari unggahan publik penyelenggara, dengan nama penyelenggara dan sumbernya,
@@ -434,7 +518,9 @@ export default function TermsPage() {
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">16. Perubahan ketentuan dan cara menghubungi kami</h2>
+          <h2 id="perubahan-ketentuan-kontak" className="section-title">
+            16. Perubahan ketentuan dan cara menghubungi kami
+          </h2>
           <p>
             Ketentuan ini dapat berubah seiring perubahan produk. Versi dan tanggal berlaku
             tercantum di bagian atas halaman ini.

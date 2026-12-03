@@ -240,4 +240,38 @@ describe("TermsPage", () => {
       "Pengguna yang membagikan info lomba wajib menyalin info dari unggahan asli apa adanya.",
     );
   });
+
+  it("lists every section in the contents, in order, linked to its id", () => {
+    const html = renderToStaticMarkup(TermsPage());
+    const contents = html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
+    const contentsHrefs = [...contents.matchAll(/<a href="#([^"]+)"/g)].map((match) => match[1]);
+    const sectionIds = [...html.matchAll(/<h2 id="([^"]+)" class="section-title">/g)]
+      .map((match) => match[1])
+      .filter((id) => id !== "isi-ketentuan");
+    const sectionCount = (html.match(/<section class="stack-md document-clause">/g) ?? []).length;
+
+    expect(contentsHrefs).toEqual(sectionIds);
+    expect(contentsHrefs).toHaveLength(sectionCount);
+  });
+
+  it("shows bullets on every unordered list and numbers on every ordered list", () => {
+    const html = renderToStaticMarkup(TermsPage());
+    const unorderedTags = html.match(/<ul[^>]*>/g) ?? [];
+    const orderedTags = html.match(/<ol[^>]*>/g) ?? [];
+
+    for (const tag of unorderedTags) {
+      expect(tag).toMatch(/class="[^"]*\bbullet-list\b[^"]*"/);
+    }
+    expect(orderedTags.length).toBeGreaterThan(0);
+    for (const tag of orderedTags) {
+      expect(tag).toMatch(/class="[^"]*\bprose-list\b[^"]*"/);
+    }
+  });
+
+  it("keeps the anchors other pages link to", () => {
+    const html = renderToStaticMarkup(TermsPage());
+
+    expect(html).toContain('id="biaya-pendaftaran"');
+    expect(html).toContain('id="pembatalan-kompetisi"');
+  });
 });

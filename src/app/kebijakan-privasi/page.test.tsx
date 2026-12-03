@@ -31,7 +31,7 @@ function listItemsAfter(html: string, lead: string): string[] {
   const leadAt = html.indexOf(lead);
   expect(leadAt, `the document does not contain ${lead}`).toBeGreaterThanOrEqual(0);
 
-  const listStart = html.indexOf('<ul class="document-list">', leadAt);
+  const listStart = html.indexOf('<ul class="document-list bullet-list">', leadAt);
   const listEnd = html.indexOf("</ul>", listStart);
   const list = html.slice(listStart, listEnd);
 
@@ -370,5 +370,33 @@ describe("PrivacyPage", () => {
           "laporannya tetap disimpan tanpa data yang mengidentifikasi pelapor.",
       );
     });
+  });
+
+  it("lists every section in the contents, in order, linked to its id", () => {
+    const html = renderPage();
+    const contents = html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
+    const contentsHrefs = [...contents.matchAll(/<a href="#([^"]+)"/g)].map((match) => match[1]);
+    const sectionIds = [...html.matchAll(/<h2 id="([^"]+)" class="section-title">/g)]
+      .map((match) => match[1])
+      .filter((id) => id !== "isi-kebijakan");
+    const sectionCount = (html.match(/<section class="stack-md document-clause">/g) ?? []).length;
+
+    expect(contentsHrefs).toEqual(sectionIds);
+    expect(contentsHrefs).toHaveLength(sectionCount);
+  });
+
+  it("shows bullets on every unordered list and numbers on every ordered list", () => {
+    const html = renderPage();
+    const unorderedTags = html.match(/<ul[^>]*>/g) ?? [];
+    const orderedTags = html.match(/<ol[^>]*>/g) ?? [];
+
+    expect(unorderedTags.length).toBeGreaterThan(0);
+    for (const tag of unorderedTags) {
+      expect(tag).toMatch(/class="[^"]*\bbullet-list\b[^"]*"/);
+    }
+    expect(orderedTags.length).toBeGreaterThan(0);
+    for (const tag of orderedTags) {
+      expect(tag).toMatch(/class="[^"]*\bprose-list\b[^"]*"/);
+    }
   });
 });
