@@ -510,7 +510,7 @@ export default function TermsPage() {
           </p>
           <p>
             Penyelenggara dapat meminta penurunan lewat formulir di halaman lomba, dan dapat
-            mengklaim listing tersebut.
+            mengklaim listing tersebut untuk dikelola secara pribadi.
           </p>
           <p>
             Pengguna yang membagikan info lomba wajib menyalin info dari unggahan asli apa adanya.

@@ -178,10 +178,6 @@ export default function PrivacyPage() {
             5. Berapa lama data disimpan
           </h2>
           <p>
-            Bagian ini menyebutkan apa adanya. Ada data yang dihapus otomatis, dan ada yang tidak
-            dihapus otomatis sama sekali.
-          </p>
-          <p>
             <strong>Dihapus otomatis.</strong> Sebuah tugas terjadwal berjalan berkala dan
             menghapus:
           </p>

@@ -116,9 +116,8 @@ describe("PrivacyPage", () => {
     it("names what is deleted automatically, the documents a host asked for and the takedown request email", () => {
       const html = renderPage();
 
-      expect(html).toContain(
-        "Ada data yang dihapus otomatis, dan ada yang tidak dihapus otomatis sama sekali.",
-      );
+      expect(html).not.toContain("Bagian ini menyebutkan apa adanya");
+      expect(html).not.toContain("Ada data yang dihapus otomatis");
       expect(html).not.toContain("Ada satu jenis berkas");
       expect(html).not.toContain("Ada dua jenis berkas");
       expect(listItemsAfter(html, "<strong>Dihapus otomatis.</strong>")).toEqual([

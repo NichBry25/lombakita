@@ -234,8 +234,9 @@ describe("TermsPage", () => {
       "Lombakita menampilkan info lomba yang diselenggarakan dan dikelola pihak lain.",
     );
     expect(html).toContain(
-      "Penyelenggara dapat meminta penurunan lewat formulir di halaman lomba, dan dapat mengklaim listing tersebut.",
+      "Penyelenggara dapat meminta penurunan lewat formulir di halaman lomba, dan dapat mengklaim listing tersebut untuk dikelola secara pribadi.",
     );
+    expect(html).not.toContain("mengklaim listing tersebut.</p>");
     expect(html).toContain(
       "Pengguna yang membagikan info lomba wajib menyalin info dari unggahan asli apa adanya.",
     );
