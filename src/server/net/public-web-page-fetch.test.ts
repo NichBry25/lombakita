@@ -221,6 +221,7 @@ const requestedPaths = (): string[] => seenRequests.map((request) => request.pat
 
 describe("the test seam of the fetch", () => {
   const FETCH_MODULE = "server/net/public-web-page-fetch.ts";
+  const SENTRY_TEST_HELPER = "server/net/public-web-page-fetch-sentry-child.cjs";
   const SOURCE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
   const productFilesOf = (): string[] =>
@@ -228,14 +229,15 @@ describe("the test seam of the fetch", () => {
       (path) => /\.[a-z]+$/.test(path) && !/\.test\.tsx?$/.test(path),
     );
 
-  it("no product file other than the fetch module names createPublicWebPageFetcher", () => {
+  it("no product file other than the fetch module and the Sentry test helper names createPublicWebPageFetcher", () => {
     const productFiles = productFilesOf();
     const namingFiles = productFiles.filter((path) =>
       readFileSync(`${SOURCE_ROOT}${path}`, "utf8").includes("createPublicWebPageFetcher"),
     );
 
     expect(productFiles.length).toBeGreaterThan(100);
-    expect(namingFiles).toEqual([FETCH_MODULE]);
+    // The Sentry test helper is loaded only by the Sentry test.
+    expect([...namingFiles].sort()).toEqual([FETCH_MODULE, SENTRY_TEST_HELPER].sort());
   });
 });
 
