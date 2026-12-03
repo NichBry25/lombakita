@@ -116,8 +116,8 @@ export default function PrivacyPage() {
         <section className="stack-md document-clause">
           <h2 className="section-title">5. Berapa lama data disimpan</h2>
           <p>
-            Bagian ini menyebutkan apa adanya. Ada satu jenis berkas yang dihapus otomatis, dan ada
-            yang tidak dihapus otomatis sama sekali.
+            Bagian ini menyebutkan apa adanya. Ada data yang dihapus otomatis, dan ada yang tidak
+            dihapus otomatis sama sekali.
           </p>
           <p>
             <strong>Dihapus otomatis.</strong> Sebuah tugas terjadwal berjalan berkala dan
@@ -127,6 +127,9 @@ export default function PrivacyPage() {
             <li>
               dokumen yang diminta penyelenggara pada sebuah kompetisi, 90 hari setelah kompetisi
               berakhir.
+            </li>
+            <li>
+              email dalam permintaan penurunan info lomba, 30 hari setelah permintaan diputuskan.
             </li>
           </ul>
           <p>
@@ -366,7 +369,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan
-              tersebut.
+              tersebut. Email dihapus otomatis setelah lewat 30 hari sejak permintaan diputuskan,
+              sedangkan alasan dan keputusannya tetap disimpan.
             </li>
             <li>
               Dokumen yang diunggah untuk klaim listing disimpan sampai akun pengunggah dihapus.

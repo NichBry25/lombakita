@@ -24,9 +24,9 @@ export const RETENTION_PURGE_TIMEZONE = "Asia/Jakarta";
  * rather than from the web app because the web app runs on serverless instances that come and go,
  * so there is no single process there whose startup means "the platform is up".
  *
- * A single run is enough per day, and missing one is harmless: retention windows are measured in
- * months, so the next run collects whatever the last one missed. That is why this deliberately
- * does NOT ask BullMQ to backfill missed occurrences after downtime.
+ * A single run is enough per day, and missing one is harmless: the shortest retention window is 24
+ * hours, so a missed run delays a purge by one day and the next run collects it. That is why this
+ * deliberately does NOT ask BullMQ to backfill missed occurrences after downtime.
  */
 export const registerRetentionPurgeSchedule = async (): Promise<void> => {
   const queue = getAsyncQueue(ASYNC_QUEUE_NAMES.infrastructure);

@@ -113,15 +113,17 @@ describe("PrivacyPage", () => {
       ]);
     });
 
-    it("names one kind of file deleted automatically, the documents a host asked for", () => {
+    it("names what is deleted automatically, the documents a host asked for and the takedown request email", () => {
       const html = renderPage();
 
       expect(html).toContain(
-        "Ada satu jenis berkas yang dihapus otomatis, dan ada yang tidak dihapus otomatis sama sekali.",
+        "Ada data yang dihapus otomatis, dan ada yang tidak dihapus otomatis sama sekali.",
       );
+      expect(html).not.toContain("Ada satu jenis berkas");
       expect(html).not.toContain("Ada dua jenis berkas");
       expect(listItemsAfter(html, "<strong>Dihapus otomatis.</strong>")).toEqual([
         "dokumen yang diminta penyelenggara pada sebuah kompetisi, 90 hari setelah kompetisi berakhir.",
+        "email dalam permintaan penurunan info lomba, 30 hari setelah permintaan diputuskan.",
       ]);
     });
 
@@ -299,7 +301,7 @@ describe("PrivacyPage", () => {
         "Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat ditampilkan ulang.",
       );
       expect(html).toContain(
-        "Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan tersebut.",
+        "Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan tersebut. Email dihapus otomatis setelah lewat 30 hari sejak permintaan diputuskan, sedangkan alasan dan keputusannya tetap disimpan.",
       );
       expect(html).toContain(
         "Dokumen yang diunggah untuk klaim listing disimpan sampai akun pengunggah dihapus.",

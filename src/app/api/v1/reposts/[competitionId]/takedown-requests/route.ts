@@ -24,12 +24,12 @@ type RouteParams = { params: Promise<{ competitionId: string }> };
 // POST: anyone asks for a repost, or their own contact on it, to be removed. No session is needed,
 // because the requester is an organiser or a named contact who may hold no account. The Rule 16
 // guard does not apply either: the request acts on no account. Both bounds fail open when Redis is
-// down, as the sign-up bounds do, and the internet address is counted and never stored. The
-// per-competition bound is keyed by the competition and the internet address, so no Redis key holds
-// an email and a refusal is the same whatever email asked. It is taken only for a request that
-// parsed on a live repost, and it is skipped when the address is unknown, as the address bound is.
-// A sender with a request already open gets the same 201 a new sender gets, so the answer does not
-// reveal who has asked.
+// down, as the sign-up bounds do, and the internet address is counted in Redis for the bound's
+// window and never written to the database. The per-competition bound is keyed by the competition
+// and the internet address, so no Redis key holds an email and a refusal is the same whatever email
+// asked. It is taken only for a request that parsed on a live repost, and it is skipped when the
+// address is unknown, as the address bound is. A sender with a request already open gets the same
+// 201 a new sender gets, so the answer does not reveal who has asked.
 export async function POST(request: Request, { params }: RouteParams): Promise<Response> {
   const clientIp = extractClientIp((name) => request.headers.get(name));
   const ipRate = await checkClientIpBound(clientIp, REPOST_TAKEDOWN_REQUEST_IP_LIMIT);

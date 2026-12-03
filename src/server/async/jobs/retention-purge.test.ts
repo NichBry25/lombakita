@@ -9,6 +9,7 @@ const {
   mockGetDb,
   mockPurgeRecords,
   mockPurgeChallenges,
+  mockEraseRequesterEmails,
 } = vi.hoisted(() => ({
   mockIsR2Available: vi.fn(),
   mockListDocumentsDue: vi.fn(),
@@ -16,6 +17,7 @@ const {
   mockGetDb: vi.fn(),
   mockPurgeRecords: vi.fn(),
   mockPurgeChallenges: vi.fn(),
+  mockEraseRequesterEmails: vi.fn(),
 }));
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
@@ -34,6 +36,9 @@ vi.mock("@/server/host-trust/removed-host-identity", () => ({
 vi.mock("@/server/host-trust/organization-email-challenge-purge", () => ({
   purgeOrganizationEmailChallengesOlderThanADay: mockPurgeChallenges,
 }));
+vi.mock("@/server/reposts/repost-takedown-email-erase", () => ({
+  eraseDecidedTakedownRequesterEmails: mockEraseRequesterEmails,
+}));
 
 import { logger } from "@/lib/logger";
 import { processRetentionPurgeJob, type RetentionPurgeJob } from "./retention-purge";
@@ -48,6 +53,7 @@ beforeEach(() => {
   mockGetDb.mockReturnValue(JOB_DB);
   mockPurgeRecords.mockResolvedValue(0);
   mockPurgeChallenges.mockResolvedValue(0);
+  mockEraseRequesterEmails.mockResolvedValue(0);
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -153,5 +159,49 @@ describe("processRetentionPurgeJob", () => {
       "retention.purge.organization_email_challenges_failed",
       { error: "challenges_down" },
     );
+  });
+
+  it("erases the takedown request emails on the job's database with the current time before the storage check, and logs the count", async () => {
+    mockEraseRequesterEmails.mockResolvedValue(3);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockEraseRequesterEmails).toHaveBeenCalledExactlyOnceWith(JOB_DB, expect.any(Date));
+    const eraseOrder = mockEraseRequesterEmails.mock.invocationCallOrder[0] ?? Infinity;
+    const storageCheckOrder = mockIsR2Available.mock.invocationCallOrder[0] ?? 0;
+    expect(eraseOrder).toBeLessThan(storageCheckOrder);
+    expect(logger.info).toHaveBeenCalledWith(
+      "retention.purge.takedown_requester_emails_completed",
+      { recordsErased: 3 },
+    );
+  });
+
+  it("erases the takedown request emails when storage is unavailable", async () => {
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockEraseRequesterEmails).toHaveBeenCalledOnce();
+    expect(mockListDocumentsDue).not.toHaveBeenCalled();
+  });
+
+  it("still runs the document sweep when the erase fails, logs it and does not rethrow", async () => {
+    mockEraseRequesterEmails.mockRejectedValue(new Error("erase_down"));
+    mockListDocumentsDue.mockResolvedValue(["comp_5"]);
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(mockPurgeDocuments).toHaveBeenCalledExactlyOnceWith("comp_5");
+    expect(logger.error).toHaveBeenCalledWith("retention.purge.takedown_requester_emails_failed", {
+      error: "erase_down",
+    });
+  });
+
+  it("still erases the takedown request emails when the code record purge fails", async () => {
+    mockPurgeChallenges.mockRejectedValue(new Error("challenges_down"));
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(mockEraseRequesterEmails).toHaveBeenCalledOnce();
   });
 });

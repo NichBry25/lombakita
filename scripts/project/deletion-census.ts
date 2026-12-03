@@ -2249,7 +2249,9 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     reason:
       "child of `competitions`, which survives; `decided_by_user_id` is SET NULL. The requester " +
       "may be a user: their email stays in `requester_email` after the account is deleted, and so " +
-      "does the `reason` they wrote, until the retention the privacy text names",
+      "does the `reason` they wrote, until 30 days after the request is decided (by staff, by the " +
+      "poster's takedown or by an account de-identification), when the daily retention job empties " +
+      "`requester_email`; an open request keeps it until it is decided; the `reason` stays",
   },
   {
     store: "team_captain_offers",

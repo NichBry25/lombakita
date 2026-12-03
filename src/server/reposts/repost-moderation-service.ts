@@ -674,7 +674,7 @@ type OpenRequestRow = {
   competitionSlug: string;
   channel: RepostRow["channel"];
   scope: "whole_listing" | "own_contact_only";
-  requesterEmail: string;
+  requesterEmail: string | null;
   reason: string;
   createdAt: Date;
   contactId: string | null;
@@ -758,7 +758,8 @@ const toQueueRequest = async (
     publicPath: `/competitions/${row.institutionSlug}/${row.competitionSlug}`,
     channel: row.channel,
     scope: row.scope,
-    requesterEmail: row.requesterEmail,
+    // The database check keeps the email of every open request, so the fallback never shows.
+    requesterEmail: row.requesterEmail ?? "Email dihapus",
     reason: row.reason,
     createdAt: row.createdAt,
     contact: contactOf(row),

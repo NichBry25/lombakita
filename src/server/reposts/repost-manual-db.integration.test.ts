@@ -852,6 +852,7 @@ describeDb("what the poster may change (real database)", () => {
             reason,
             scope: "whole_listing",
             status: "dismissed",
+            decidedAt: new Date("2020-01-01T00:00:00Z"),
           },
         ])
         .returning({ id: schema.repostTakedownRequests.id });

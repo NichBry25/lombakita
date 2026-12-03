@@ -61,9 +61,9 @@ export const REPOST_TAKEDOWN_REQUEST_IP_LIMIT = {
 } as const;
 
 /**
- * The same endpoint, keyed by the competition id and the requester's normalised email, so one sender
- * cannot bury a repost under requests while another sender's request still goes through. FAIL OPEN
- * through checkOptionalBound.
+ * The same endpoint, keyed by the competition id and the client's internet address, so one sender
+ * cannot bury a repost under requests while another sender's request still goes through. No key
+ * holds an email. FAIL OPEN through checkOptionalBound.
  */
 export const REPOST_TAKEDOWN_REQUEST_COMPETITION_LIMIT = {
   limit: 20,

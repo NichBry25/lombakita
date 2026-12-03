@@ -771,6 +771,7 @@ describeDb("the takedown request of a repost (real database)", () => {
           reason: REQUEST_REASON,
           scope: "whole_listing" as const,
           status: "dismissed" as const,
+          decidedAt: longAgo,
           createdAt: longAgo,
         })),
       );
