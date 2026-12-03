@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { extractClientIp } from "@/server/auth/client-ip";
+import { extractClientIp, UNKNOWN_CLIENT_IP } from "@/server/auth/client-ip";
 import {
   REPOST_TAKEDOWN_REQUEST_COMPETITION_LIMIT,
   REPOST_TAKEDOWN_REQUEST_IP_LIMIT,
@@ -25,9 +25,11 @@ type RouteParams = { params: Promise<{ competitionId: string }> };
 // because the requester is an organiser or a named contact who may hold no account. The Rule 16
 // guard does not apply either: the request acts on no account. Both bounds fail open when Redis is
 // down, as the sign-up bounds do, and the internet address is counted and never stored. The
-// per-competition bound is keyed by the sender too and is taken only for a request that parsed on a
-// live repost, so a stranger cannot fill it for the organiser. A sender with a request already open
-// gets the same 201 a new sender gets, so the answer does not reveal who has asked.
+// per-competition bound is keyed by the competition and the internet address, so no Redis key holds
+// an email and a refusal is the same whatever email asked. It is taken only for a request that
+// parsed on a live repost, and it is skipped when the address is unknown, as the address bound is.
+// A sender with a request already open gets the same 201 a new sender gets, so the answer does not
+// reveal who has asked.
 export async function POST(request: Request, { params }: RouteParams): Promise<Response> {
   const clientIp = extractClientIp((name) => request.headers.get(name));
   const ipRate = await checkClientIpBound(clientIp, REPOST_TAKEDOWN_REQUEST_IP_LIMIT);
@@ -38,11 +40,13 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
     assertRepostIdShaped(competitionId);
     const body = await readRepostRequestBody(request);
     const takedownRequest = await readTakedownRequestOnLiveRepost(competitionId, body);
-    const senderRate = await checkOptionalBound(
-      `${competitionId}:${takedownRequest.requesterEmail}`,
+    const competitionBoundSubject =
+      clientIp === UNKNOWN_CLIENT_IP ? null : `${competitionId}:${clientIp}`;
+    const competitionRate = await checkOptionalBound(
+      competitionBoundSubject,
       REPOST_TAKEDOWN_REQUEST_COMPETITION_LIMIT,
     );
-    if (!senderRate.allowed) return rateLimitedResponse(senderRate.retryAfterSeconds);
+    if (!competitionRate.allowed) return rateLimitedResponse(competitionRate.retryAfterSeconds);
 
     const stored = await storeTakedownRequest(competitionId, takedownRequest);
     if (stored.kind === "daily_bound_reached") return rateLimitedResponse(stored.retryAfterSeconds);

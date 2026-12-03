@@ -10,6 +10,7 @@ import { RepostError } from "@/server/reposts/repost-error";
 
 const mocks = vi.hoisted(() => ({
   checkedKeys: [] as string[],
+  refuseCompetitionBound: false,
   readTakedownRequestOnLiveRepost: vi.fn(),
   storeTakedownRequest: vi.fn(),
 }));
@@ -17,7 +18,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/server/redis/rate-limit", () => ({
   checkFixedWindowLimit: async (input: { key: string }) => {
     mocks.checkedKeys.push(input.key);
-    return { allowed: true, retryAfterSeconds: 0 };
+    const refused =
+      mocks.refuseCompetitionBound && input.key.startsWith("rl:repost-takedown-competition:");
+    return refused
+      ? { allowed: false, retryAfterSeconds: 3600 }
+      : { allowed: true, retryAfterSeconds: 0 };
   },
 }));
 
@@ -33,21 +38,30 @@ const SENDER_EMAIL = "penyelenggara@contoh.test";
 const IP_KEY_PREFIX = "rl:repost-takedown-ip:";
 const COMPETITION_KEY_PREFIX = "rl:repost-takedown-competition:";
 
-const postRequest = (): Request =>
+const OTHER_SENDER_EMAIL = "narahubung@contoh.test";
+const CLIENT_ADDRESS = "198.51.100.9";
+
+const postRequest = (requesterEmail: string, addressHeaders: Record<string, string>): Request =>
   new Request("http://localhost/api/test", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.9" },
-    body: JSON.stringify({ requesterEmail: SENDER_EMAIL }),
+    headers: { "content-type": "application/json", ...addressHeaders },
+    body: JSON.stringify({ requesterEmail }),
   });
 
-const callRoute = (): Promise<Response> =>
-  POST(postRequest(), { params: Promise.resolve({ competitionId: COMPETITION_ID }) });
+const callRoute = (
+  requesterEmail: string = SENDER_EMAIL,
+  addressHeaders: Record<string, string> = { "x-forwarded-for": CLIENT_ADDRESS },
+): Promise<Response> =>
+  POST(postRequest(requesterEmail, addressHeaders), {
+    params: Promise.resolve({ competitionId: COMPETITION_ID }),
+  });
 
 const competitionKeys = (): string[] =>
   mocks.checkedKeys.filter((key) => key.startsWith(COMPETITION_KEY_PREFIX));
 
 beforeEach(() => {
   mocks.checkedKeys.length = 0;
+  mocks.refuseCompetitionBound = false;
 });
 
 afterEach(() => {
@@ -79,7 +93,7 @@ describe("POST /api/v1/reposts/[competitionId]/takedown-requests", () => {
     expect(mocks.storeTakedownRequest).not.toHaveBeenCalled();
   });
 
-  it("keys the per-competition bound by the competition and the normalised sender, after the parse", async () => {
+  it("takes the per-competition bound after the parse and stores the request", async () => {
     const parsed = { requesterEmail: SENDER_EMAIL, reason: "Alasan.", scope: "whole_listing" };
     mocks.readTakedownRequestOnLiveRepost.mockResolvedValue(parsed);
     mocks.storeTakedownRequest.mockResolvedValue({ kind: "accepted", id: "request-1" });
@@ -89,9 +103,70 @@ describe("POST /api/v1/reposts/[competitionId]/takedown-requests", () => {
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ id: "request-1" });
     expect(competitionKeys()).toEqual([
-      `${COMPETITION_KEY_PREFIX}${COMPETITION_ID}:${SENDER_EMAIL}`,
+      `${COMPETITION_KEY_PREFIX}${COMPETITION_ID}:${CLIENT_ADDRESS}`,
     ]);
     expect(mocks.storeTakedownRequest).toHaveBeenCalledWith(COMPETITION_ID, parsed);
+  });
+
+  it("keys the per-competition bound by the competition and the internet address, never by the email", async () => {
+    mocks.readTakedownRequestOnLiveRepost
+      .mockResolvedValueOnce({
+        requesterEmail: SENDER_EMAIL,
+        reason: "Alasan.",
+        scope: "whole_listing",
+      })
+      .mockResolvedValueOnce({
+        requesterEmail: OTHER_SENDER_EMAIL,
+        reason: "Alasan.",
+        scope: "whole_listing",
+      });
+    mocks.storeTakedownRequest.mockResolvedValue({ kind: "accepted", id: "request-1" });
+
+    await callRoute(SENDER_EMAIL);
+    await callRoute(OTHER_SENDER_EMAIL);
+
+    const expectedKey = `${COMPETITION_KEY_PREFIX}${COMPETITION_ID}:${CLIENT_ADDRESS}`;
+    expect(competitionKeys()).toEqual([expectedKey, expectedKey]);
+    for (const key of mocks.checkedKeys) {
+      expect(key).not.toContain(SENDER_EMAIL);
+      expect(key).not.toContain(OTHER_SENDER_EMAIL);
+    }
+  });
+
+  it("skips the per-competition bound when the internet address is unknown", async () => {
+    const parsed = { requesterEmail: SENDER_EMAIL, reason: "Alasan.", scope: "whole_listing" };
+    mocks.readTakedownRequestOnLiveRepost.mockResolvedValue(parsed);
+    mocks.storeTakedownRequest.mockResolvedValue({ kind: "accepted", id: "request-1" });
+
+    const response = await callRoute(SENDER_EMAIL, {});
+
+    expect(response.status).toBe(201);
+    expect(competitionKeys()).toEqual([]);
+    expect(mocks.storeTakedownRequest).toHaveBeenCalledWith(COMPETITION_ID, parsed);
+  });
+
+  it("a refusal of the per-competition bound is the same answer whatever the email", async () => {
+    mocks.refuseCompetitionBound = true;
+    mocks.readTakedownRequestOnLiveRepost
+      .mockResolvedValueOnce({
+        requesterEmail: SENDER_EMAIL,
+        reason: "Alasan.",
+        scope: "whole_listing",
+      })
+      .mockResolvedValueOnce({
+        requesterEmail: OTHER_SENDER_EMAIL,
+        reason: "Alasan.",
+        scope: "whole_listing",
+      });
+
+    const first = await callRoute(SENDER_EMAIL);
+    const second = await callRoute(OTHER_SENDER_EMAIL);
+
+    expect(first.status).toBe(429);
+    expect(second.status).toBe(429);
+    expect(await second.json()).toEqual(await first.json());
+    expect(second.headers.get("Retry-After")).toBe(first.headers.get("Retry-After"));
+    expect(mocks.storeTakedownRequest).not.toHaveBeenCalled();
   });
 
   it("answers the rate-limited response when the competition holds the ceiling of stored requests", async () => {
