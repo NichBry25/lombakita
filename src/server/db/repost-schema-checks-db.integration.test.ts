@@ -174,18 +174,6 @@ const completePublishedRepost = (institutionId: string, extra: Row = {}): Row =>
   });
 };
 
-const withLinks = (institutionId: string, extra: Row = {}): Row => {
-  const post = uniqueLink();
-  const registration = uniqueLink();
-  return draftRepost(institutionId, {
-    original_post_url: post.url,
-    original_post_url_key: post.key,
-    registration_url: registration.url,
-    registration_url_key: registration.key,
-    ...extra,
-  });
-};
-
 const REPOST_COLUMNS = [
   "organizer_display_name",
   "organizer_website_url",
@@ -776,7 +764,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         },
       ];
       for (const { label, extra } of freeingStates) {
-        const first = withLinks(institutionId, extra);
+        const first = completePublishedRepost(institutionId, extra);
         await insertRow(tx, "competitions", first);
         const second = await insertRow(
           tx,

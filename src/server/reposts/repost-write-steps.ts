@@ -84,7 +84,8 @@ export const createDraftWithFreeSlug = async <T>(
   throw invalidRepostValue("title", "Judul ini sudah dipakai. Ubah judul lalu coba lagi.");
 };
 
-// Only the keys this save writes are checked: an untouched link was checked when it was saved.
+// Only the keys this save writes are checked against the reposts that hold links: an untouched
+// link was checked when it was saved, and the publish checks both link keys again.
 const assertWrittenLinksFree = async (
   tx: TransactionClient,
   competitionId: string,
