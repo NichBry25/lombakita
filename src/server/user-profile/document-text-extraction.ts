@@ -1,6 +1,6 @@
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
-assertServerOnly("server/user-profile/cv-text-extraction");
+assertServerOnly("server/user-profile/document-text-extraction");
 
 import { unzipSync } from "fflate";
 import { getDocumentProxy } from "unpdf";
@@ -158,7 +158,7 @@ const extractRawText = async (bytes: Uint8Array): Promise<string> => {
 
 // Reads the text of a PDF or .docx held in memory. Never throws: a file that cannot be read, has
 // no text or holds under 40 characters of it gives the empty string.
-export const extractCvText = async (bytes: Uint8Array): Promise<string> => {
+export const extractDocumentText = async (bytes: Uint8Array): Promise<string> => {
   try {
     const rawText = await extractRawText(bytes);
     const text = rawText.slice(0, MAX_TEXT_CHARACTERS);

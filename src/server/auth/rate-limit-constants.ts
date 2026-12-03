@@ -82,6 +82,35 @@ export const REPOST_TAKEDOWN_REQUEST_STORED_PER_COMPETITION_LIMIT = {
 } as const;
 
 /**
+ * Readings of the repost reader one account may start in an hour, keyed by user id. Every reading
+ * is a paid request to an outside service and a manual repost is open to any signed-in account.
+ * FAIL CLOSED: a limiter that cannot count has not established that the reading is under the
+ * limit, and the reader is the one place here where an unlimited call costs money.
+ */
+export const REPOST_READING_ACCOUNT_HOUR_LIMIT = {
+  limit: 10,
+  windowSeconds: 60 * 60,
+  keyPrefix: "rl:repost-reading-hour:",
+} as const;
+
+/** The same readings in a day for one account, keyed by user id. FAIL CLOSED. */
+export const REPOST_READING_ACCOUNT_DAY_LIMIT = {
+  limit: 40,
+  windowSeconds: 24 * 60 * 60,
+  keyPrefix: "rl:repost-reading-day:",
+} as const;
+
+/**
+ * Readings in a day for the whole platform, one key for every account, so many accounts cannot add
+ * up to an unbounded bill. FAIL CLOSED.
+ */
+export const REPOST_READING_PLATFORM_DAY_LIMIT = {
+  limit: 400,
+  windowSeconds: 24 * 60 * 60,
+  key: "rl:repost-reading-platform-day",
+} as const;
+
+/**
  * Fixed-window limiter on POST /api/v1/auth/register/resend, keyed by client IP.
  *
  * The broad-sweep bound. Stops one host from driving the endpoint at scale; it does NOT stop a

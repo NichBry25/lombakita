@@ -8,6 +8,7 @@ import {
   isMfaEncryptionConfigured,
   probeMfaEncryption,
 } from "@/server/auth/mfa/mfa-encryption-probe";
+import { isAnthropicConfigured, probeAnthropic } from "@/server/connectors/anthropic-probe";
 import { runConnectorProbe, type ConnectorReadiness } from "@/server/connectors/shared";
 import { probeDatabaseIdentity } from "@/server/db/database-identity-probe";
 import { isDatabaseConfigured, probeDatabase } from "@/server/db/probe";
@@ -102,6 +103,12 @@ export const getConnectorStatusPayload = async (
       configured: isResendConfigured(),
       includeLiveChecks,
       probe: probeResend,
+    }),
+    runConnectorProbe({
+      name: "anthropic",
+      configured: isAnthropicConfigured(),
+      includeLiveChecks,
+      probe: probeAnthropic,
     }),
     runConnectorProbe({
       name: "sentry",

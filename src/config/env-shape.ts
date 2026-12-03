@@ -226,6 +226,16 @@ export const DEPLOY_ENV_KEY_SPECS: readonly DeployKeySpec[] = [
       accepts: (value) => /^re_[A-Za-z0-9_-]{10,}$/.test(value),
     },
   },
+  // The key of the repost reader. The shape is all this can catch: a key that matches it and was
+  // revoked is what the anthropic connector probe refuses.
+  {
+    key: "ANTHROPIC_API_KEY",
+    requiredIn: BOTH,
+    rule: {
+      expectation: "an Anthropic key beginning with sk-ant-",
+      accepts: (value) => /^sk-ant-[A-Za-z0-9_-]{20,}$/.test(value),
+    },
+  },
   // Checked because the sender and the key must belong to the same Resend account, and preview and
   // production now use different ones. A sender whose domain is not verified on that account fails
   // every send with a 403 — invisible until someone tries to sign up. The shape is all this can

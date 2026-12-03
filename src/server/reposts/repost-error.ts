@@ -37,7 +37,14 @@ export type RepostErrorCode =
   | "repost_claim_not_disputed"
   | "repost_claim_document_not_found"
   | "repost_claim_restore_first"
-  | "repost_claim_takedown_final";
+  | "repost_claim_takedown_final"
+  | "repost_reading_unavailable"
+  | "repost_reading_nothing_to_read"
+  | "repost_reading_rate_limited"
+  | "repost_reading_refused"
+  | "repost_reading_cut_short"
+  | "repost_reading_failed"
+  | "repost_reading_timeout";
 
 export type RepostErrorDetails = {
   fields?: string[];
@@ -48,9 +55,11 @@ export type RepostErrorDetails = {
 export class RepostError extends Error {
   constructor(
     public readonly code: RepostErrorCode,
-    public readonly httpStatus: 400 | 403 | 404 | 409 | 422 | 503,
+    public readonly httpStatus: 400 | 403 | 404 | 409 | 422 | 429 | 502 | 503 | 504,
     message: string,
     public readonly details?: RepostErrorDetails,
+    // Seconds the caller waits before asking again, sent as Retry-After.
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -65,7 +74,12 @@ export const toRepostErrorResponse = (error: RepostError): NextResponse =>
         ...(error.details ? { details: error.details } : {}),
       },
     },
-    { status: error.httpStatus },
+    {
+      status: error.httpStatus,
+      ...(error.retryAfterSeconds === undefined
+        ? {}
+        : { headers: { "Retry-After": String(error.retryAfterSeconds) } }),
+    },
   );
 
 export const invalidRepostValue = (field: string, message: string): RepostError =>

@@ -14,7 +14,7 @@ import {
 } from "@/server/db/schema";
 import { deleteObject, isR2Available, readObjectHead } from "@/server/storage/r2.client";
 import { logger } from "@/lib/logger";
-import { extractCvText } from "@/server/user-profile/cv-text-extraction";
+import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
 import { readCvSections, type CvProposal } from "@/server/user-profile/cv-reader-core";
 import {
   MAX_ENTRIES_PER_COLLECTION,
@@ -60,7 +60,7 @@ export const readResumeProposal = async (
   const bytes = await readObjectHead(row.fileKey, PROFILE_FILE_RULES.resume.maxBytes);
   assertResumeBytesMatchMime(bytes, row.mimeType);
 
-  const text = await extractCvText(bytes);
+  const text = await extractDocumentText(bytes);
   if (text === "") return {};
   return readCvSections(text);
 };

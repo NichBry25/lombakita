@@ -53,3 +53,6 @@ export const R2_PREFIX_REPOST_POSTERS = "repost-posters/{competitionId}/";
 
 /** The documents a claimant attached to a claim. Writer: `src/server/reposts/repost-claim-service.ts`. */
 export const R2_PREFIX_REPOST_CLAIMS = "repost-claims/{userId}/{claimId}/";
+
+/** The one PDF or DOCX a staff member or poster hands the reader. Writer: `src/server/reposts/repost-reading-document.ts`. */
+export const R2_PREFIX_REPOST_READING_DOCUMENTS = "repost-reading-documents/{competitionId}/";

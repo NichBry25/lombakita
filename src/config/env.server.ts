@@ -149,6 +149,8 @@ export const buildServerEnv = (env: NodeJS.ProcessEnv) => {
     r2AccessKeyId: read(env.R2_ACCESS_KEY_ID),
     r2SecretAccessKey: read(env.R2_SECRET_ACCESS_KEY),
     resendApiKey: read(env.RESEND_API_KEY),
+    // Web runtime only. Absent, the repost reading routes answer 503 and nothing else changes.
+    anthropicApiKey: read(env.ANTHROPIC_API_KEY),
     emailDeliveryEnabled: resolveEmailDeliveryEnabled(env, appEnv),
     xenditSecretKey: read(env.XENDIT_SECRET_KEY),
     // AES-256-GCM key encrypting platform_ops/finance_ops TOTP secrets at rest.

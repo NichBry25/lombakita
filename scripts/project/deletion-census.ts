@@ -53,6 +53,7 @@ import {
   R2_PREFIX_REGISTRATION_DOCUMENTS,
   R2_PREFIX_REPOST_CLAIMS,
   R2_PREFIX_REPOST_POSTERS,
+  R2_PREFIX_REPOST_READING_DOCUMENTS,
   R2_PREFIX_RESUMES,
   R2_PREFIX_SUBMISSIONS,
   R2_PREFIX_VERIFICATION,
@@ -1845,6 +1846,17 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     keyColumns: ["competition_repost_images.r2_key"],
     reachedBy: "nothing — competition-scoped, and no user's deletion reaches it",
     reason: "repost images; keyed by the competition, not by the uploader",
+  },
+  {
+    prefix: R2_PREFIX_REPOST_READING_DOCUMENTS,
+    reachedByDeletion: false,
+    scope: "competition",
+    module: "src/server/reposts/repost-reading-document.ts",
+    keyColumns: [],
+    reachedBy: "nothing — no row names the object, and no user's deletion reaches it",
+    reason:
+      "a document handed to the reader; each object is deleted right after its reading, and a " +
+      "failed delete is logged with its key",
   },
 ]);
 

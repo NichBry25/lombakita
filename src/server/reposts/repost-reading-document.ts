@@ -1,0 +1,125 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/reposts/repost-reading-document");
+
+import { randomUUID } from "node:crypto";
+import { logger } from "@/lib/logger";
+import { getDb, type Database } from "@/server/db/client";
+import type { RepostEditor } from "@/server/reposts/repost-access";
+import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+import { assertRepostNotTakenDown } from "@/server/reposts/repost-staff-mutation";
+import { assertEditorMayEditRepost, loadRepost } from "@/server/reposts/repost-store";
+import {
+  deleteObject,
+  generatePresignedPutUrl,
+  headObject,
+  isR2Available,
+  readObjectHead,
+} from "@/server/storage/r2.client";
+import { R2_PREFIX_REPOST_READING_DOCUMENTS } from "@/server/storage/r2-key-prefixes";
+import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
+
+const UPLOAD_URL_EXPIRY_SECONDS = 300;
+const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+export const READING_DOCUMENT_RULES = {
+  maxBytes: 10 * 1024 * 1024,
+  extensions: { "application/pdf": "pdf", [DOCX_MIME_TYPE]: "docx" } as Record<string, string>,
+} as const;
+
+const KEY_TAIL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export type ReadingDocumentUploadGrant = { uploadUrl: string; fileKey: string; expiresAt: Date };
+
+export const readingDocumentKeyPrefix = (competitionId: string): string =>
+  R2_PREFIX_REPOST_READING_DOCUMENTS.replace("{competitionId}", competitionId);
+
+const documentStorageUnavailableError = (): RepostError =>
+  new RepostError(
+    "repost_storage_unavailable",
+    503,
+    "Unggahan dokumen sedang tidak tersedia. Coba lagi nanti.",
+  );
+
+const assertDocumentFileAllowed = (file: { contentType: unknown; sizeBytes: unknown }): string => {
+  const { contentType, sizeBytes } = file;
+  const allowedTypes = Object.keys(READING_DOCUMENT_RULES.extensions);
+  if (typeof contentType !== "string" || !allowedTypes.includes(contentType)) {
+    throw invalidRepostValue("mimeType", "Dokumen harus berupa PDF atau DOCX.");
+  }
+  if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
+    throw invalidRepostValue("sizeBytes", "Ukuran dokumen tidak valid.");
+  }
+  if (sizeBytes > READING_DOCUMENT_RULES.maxBytes) {
+    throw invalidRepostValue("sizeBytes", "Ukuran dokumen melebihi 10 MB.");
+  }
+  return contentType;
+};
+
+/**
+ * Presigns a direct-to-storage PUT for the one document the reader may be handed. It writes nothing
+ * to the database: the object is read once by the reading and deleted right after.
+ */
+export const createReadingDocumentUploadGrant = async (
+  editor: RepostEditor,
+  competitionId: string,
+  file: { contentType: unknown; sizeBytes: unknown },
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<ReadingDocumentUploadGrant> => {
+  const repost = await loadRepost(db, competitionId);
+  await assertEditorMayEditRepost(db, editor, repost);
+  assertRepostNotTakenDown(repost);
+  const contentType = assertDocumentFileAllowed(file);
+  if (!isR2Available()) throw documentStorageUnavailableError();
+
+  const extension = READING_DOCUMENT_RULES.extensions[contentType];
+  const fileKey = `${readingDocumentKeyPrefix(competitionId)}${randomUUID()}.${extension}`;
+  const uploadUrl = await generatePresignedPutUrl(fileKey, contentType, UPLOAD_URL_EXPIRY_SECONDS);
+  return {
+    uploadUrl,
+    fileKey,
+    expiresAt: new Date(now.getTime() + UPLOAD_URL_EXPIRY_SECONDS * 1000),
+  };
+};
+
+/** The key as given, once it is shown to sit in this repost's own folder. Only such a key is ever read or deleted. */
+export const assertReadingDocumentKeyBelongsToRepost = (
+  competitionId: string,
+  fileKey: string,
+): string => {
+  const prefix = readingDocumentKeyPrefix(competitionId);
+  if (!fileKey.startsWith(prefix) || !KEY_TAIL_PATTERN.test(fileKey.slice(prefix.length))) {
+    throw invalidRepostValue("documentKey", "Dokumen tidak cocok dengan repost ini.");
+  }
+  return fileKey;
+};
+
+/** The text of the stored document, empty when it holds none the reader can use. */
+export const readReadingDocumentText = async (fileKey: string): Promise<string> => {
+  if (!isR2Available()) throw documentStorageUnavailableError();
+  const stored = await headObject(fileKey);
+  if (stored === null) throw invalidRepostValue("documentKey", "Dokumen belum selesai diunggah.");
+  if (stored.sizeBytes > READING_DOCUMENT_RULES.maxBytes) {
+    throw invalidRepostValue("documentKey", "Ukuran dokumen melebihi 10 MB.");
+  }
+  const bytes = await readObjectHead(fileKey, READING_DOCUMENT_RULES.maxBytes);
+  return extractDocumentText(bytes);
+};
+
+// A failed delete leaves the object in the bucket, so the log line names its key for whoever
+// removes it by hand.
+export const deleteReadingDocument = async (
+  competitionId: string,
+  fileKey: string,
+): Promise<void> => {
+  try {
+    await deleteObject(fileKey);
+  } catch (error) {
+    logger.error("repost.reading.document-delete-failed", {
+      competitionId,
+      fileKey,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};

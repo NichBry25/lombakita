@@ -97,7 +97,10 @@ const countImages = async (
   return row?.total ?? 0;
 };
 
-const selectImages = (db: Pick<Database, "select">, competitionId: string): Promise<ImageRow[]> =>
+export const selectImages = (
+  db: Pick<Database, "select">,
+  competitionId: string,
+): Promise<ImageRow[]> =>
   db
     .select()
     .from(competitionRepostImages)

@@ -1,0 +1,34 @@
+import { NextResponse } from "next/server";
+import { requireSessionRole } from "@/server/auth/session";
+import { parseReadingBody } from "@/server/reposts/repost-reading-request";
+import { readRepostForProposal } from "@/server/reposts/repost-reading-service";
+import {
+  assertRepostIdShaped,
+  readRepostRequestBody,
+  toRepostRouteErrorResponse,
+} from "@/server/reposts/repost-route";
+
+type RouteParams = { params: Promise<{ competitionId: string }> };
+
+// The model request may wait 60 seconds and the document read 30, so the function is allowed 120.
+export const maxDuration = 120;
+
+// POST: staff get a proposal for the form, read from the caption, the stored poster images and an
+// optional document by the outside reader. platform_ops only. Body: { caption?, documentKey? }.
+// Writes nothing to the repost and keeps neither the caption nor the document.
+export async function POST(request: Request, { params }: RouteParams): Promise<Response> {
+  try {
+    const session = await requireSessionRole(["platform_ops"]);
+    const { competitionId } = await params;
+    assertRepostIdShaped(competitionId);
+    const body = parseReadingBody(await readRepostRequestBody(request));
+    const reading = await readRepostForProposal(
+      { kind: "staff", userId: session.user.id },
+      competitionId,
+      body,
+    );
+    return NextResponse.json(reading, { status: 200 });
+  } catch (error) {
+    return toRepostRouteErrorResponse(error);
+  }
+}
