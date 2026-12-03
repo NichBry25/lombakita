@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { isBody } from "@/server/reposts/repost-body-readers";
+import { parsePublicWebAddress, RefusedWebAddressError } from "@/server/net/public-web-page-fetch";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
+import { websiteAddressRefusedError } from "@/server/reposts/repost-reading-error";
 import {
   READING_INSTRUCTION,
   READING_MAX_OUTPUT_TOKENS,
@@ -10,8 +12,13 @@ import {
 } from "@/server/reposts/repost-reading-schema";
 
 export const MAX_READING_CAPTION_CHARACTERS = 5000;
+export const MAX_READING_WEBSITE_URL_CHARACTERS = 2048;
 
-export type ReadingBody = { caption: string; documentKey: string | null };
+export type ReadingBody = {
+  caption: string;
+  documentKey: string | null;
+  websiteUrl: string | null;
+};
 
 const readCaption = (value: unknown): string => {
   if (value === undefined || value === null) return "";
@@ -32,15 +39,47 @@ const readDocumentKey = (value: unknown): string | null => {
   return value;
 };
 
-/** The body of a reading request. The caption is checked and never echoed back in a refusal. */
+const assertWebsiteAddressIsPublic = (websiteUrl: string): void => {
+  try {
+    parsePublicWebAddress(websiteUrl);
+  } catch (error) {
+    if (error instanceof RefusedWebAddressError) throw websiteAddressRefusedError(error.reason);
+    throw error;
+  }
+};
+
+const readWebsiteUrl = (value: unknown): string | null => {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") throw invalidRepostValue("websiteUrl", "Tautan situs harus teks.");
+  const websiteUrl = value.trim();
+  if (websiteUrl === "") return null;
+  if (websiteUrl.length > MAX_READING_WEBSITE_URL_CHARACTERS) {
+    throw invalidRepostValue(
+      "websiteUrl",
+      `Tautan situs maksimal ${MAX_READING_WEBSITE_URL_CHARACTERS} karakter.`,
+    );
+  }
+  assertWebsiteAddressIsPublic(websiteUrl);
+  return websiteUrl;
+};
+
+/**
+ * The body of a reading request. The caption is checked and never echoed back in a refusal. A
+ * website address that is malformed or not a public web address is refused here, before any cost.
+ */
 export const parseReadingBody = (raw: unknown): ReadingBody => {
   if (!isBody(raw)) throw invalidRepostValue("body", "Isi permintaan harus berupa objek JSON.");
-  return { caption: readCaption(raw.caption), documentKey: readDocumentKey(raw.documentKey) };
+  return {
+    caption: readCaption(raw.caption),
+    documentKey: readDocumentKey(raw.documentKey),
+    websiteUrl: readWebsiteUrl(raw.websiteUrl),
+  };
 };
 
 export type ReadingInputs = {
   caption: string;
   documentText: string;
+  websiteText: string;
   imageBlocks: Anthropic.ImageBlockParam[];
 };
 
@@ -53,11 +92,16 @@ const markedTextNotice = (tag: string): string =>
 const markedSection = (label: string, tag: string, text: string): string =>
   `[${label} START ${tag}]\n${text}\n[${label} END ${tag}]`;
 
-const textBlockOf = ({ caption, documentText }: ReadingInputs): Anthropic.TextBlockParam => {
+const textBlockOf = ({
+  caption,
+  documentText,
+  websiteText,
+}: ReadingInputs): Anthropic.TextBlockParam => {
   const tag = newMarkerTag();
   const sections: string[] = [];
   if (caption !== "") sections.push(markedSection("CAPTION OF THE POST", tag, caption));
   if (documentText !== "") sections.push(markedSection("ATTACHED DOCUMENT", tag, documentText));
+  if (websiteText !== "") sections.push(markedSection("ORGANISER WEBSITE PAGE", tag, websiteText));
   if (sections.length === 0) {
     sections.push("The post has no caption. Read the images.");
   } else {
@@ -66,7 +110,7 @@ const textBlockOf = ({ caption, documentText }: ReadingInputs): Anthropic.TextBl
   return { type: "text", text: `${sections.join("\n\n")}\n\n${READING_INSTRUCTION}` };
 };
 
-/** The one model request: the images first, then one text block with the caption, the document text and the instruction. */
+/** The one model request: the images first, then one text block with the caption, the document text, the website text and the instruction. */
 export const buildReadingParams = (
   inputs: ReadingInputs,
 ): Anthropic.MessageCreateParamsNonStreaming => ({

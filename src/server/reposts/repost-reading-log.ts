@@ -30,18 +30,23 @@ export const serviceFailureOf = (error: unknown): ServiceFailure => {
 
 export type ServiceFailure = { serviceStatus?: number; serviceErrorType?: string };
 
+// What a reading has done so far that its log line reports, set as the reading goes.
+export type ReadingProgress = { websiteRead: boolean };
+
 export type ReadingLogEntry = ServiceFailure & {
   competitionId: string;
   userId: string;
   usage: ReadingUsage;
+  websiteRead: boolean;
   startedAt: number;
   outcome: string;
 };
 
 /**
- * The one line a reading leaves. It names the repost, the account, the tokens, the cost, the time
- * and the outcome, plus the outside service's status and error type when it failed. It carries
- * nothing the post or the document said, nothing the model answered and no message of the service.
+ * The one line a reading leaves. It names the repost, the account, the tokens, the cost, the time,
+ * whether a website page was read and the outcome, plus the outside service's status and error type
+ * when it failed. It carries nothing the post, the document or the page said, no address, nothing
+ * the model answered and no message of the service.
  */
 export const logReading = (entry: ReadingLogEntry): void => {
   logger.info("repost.reading", {
@@ -52,6 +57,7 @@ export const logReading = (entry: ReadingLogEntry): void => {
     inputTokens: entry.usage.inputTokens,
     outputTokens: entry.usage.outputTokens,
     costDollars: costOfReading(entry.usage),
+    websiteRead: entry.websiteRead,
     durationMs: Date.now() - entry.startedAt,
     outcome: entry.outcome,
   });

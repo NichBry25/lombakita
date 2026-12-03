@@ -10,6 +10,7 @@ import {
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import type { RepostInput } from "@/server/reposts/repost-fields";
+import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 
 afterEach(cleanup);
 
@@ -23,10 +24,12 @@ const renderPanel = ({
   proposal,
   current = currentValuesOf(),
   leftOutImagePositions = [],
+  websiteSkipReason = null,
 }: {
   proposal: RepostInput;
   current?: RepostFormValues;
   leftOutImagePositions?: number[];
+  websiteSkipReason?: WebsiteSkipReason | null;
 }) => {
   const onUse = vi.fn();
   const onDismiss = vi.fn();
@@ -35,6 +38,7 @@ const renderPanel = ({
       proposed={proposalToFormValues(proposal)}
       currentValues={current}
       leftOutImagePositions={leftOutImagePositions}
+      websiteSkipReason={websiteSkipReason}
       onUse={onUse}
       onDismiss={onDismiss}
     />,
@@ -43,6 +47,23 @@ const renderPanel = ({
 };
 
 const rowCheckbox = (name: string | RegExp) => screen.getByRole("checkbox", { name });
+
+describe("the website line of the reading panel", () => {
+  it("says why the page was not read, in the words of its reason", () => {
+    renderPanel({
+      proposal: { title: "Lomba Esai Nasional" },
+      websiteSkipReason: "website_not_html",
+    });
+
+    expect(screen.getByText("Situs tidak terbaca: tautan ini bukan halaman web.")).toBeTruthy();
+  });
+
+  it("says nothing about the website when it was read or none was given", () => {
+    renderPanel({ proposal: { title: "Lomba Esai Nasional" } });
+
+    expect(screen.queryByText(/Situs tidak terbaca/)).toBeNull();
+  });
+});
 
 describe("the reading panel", () => {
   it("opens as a region named Hasil baca postingan and puts focus on its heading", () => {
@@ -270,6 +291,7 @@ describe("the reading panel", () => {
         proposed={proposalToFormValues(proposal)}
         currentValues={currentValuesOf()}
         leftOutImagePositions={[]}
+        websiteSkipReason={null}
         onUse={vi.fn()}
         onDismiss={vi.fn()}
       />,
@@ -281,6 +303,7 @@ describe("the reading panel", () => {
         proposed={proposalToFormValues(proposal)}
         currentValues={currentValuesOf({ title: "Diketik" })}
         leftOutImagePositions={[]}
+        websiteSkipReason={null}
         onUse={vi.fn()}
         onDismiss={vi.fn()}
       />,

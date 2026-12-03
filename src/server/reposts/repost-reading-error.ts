@@ -1,4 +1,17 @@
-import { RepostError } from "@/server/reposts/repost-error";
+import type { RefusedAddressReason } from "@/server/net/public-web-page-fetch";
+import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+
+const SOCIAL_MEDIA_ADDRESS_MESSAGE =
+  "Tautan media sosial tidak bisa dibaca di sini. Pakai tautan situs lomba.";
+const NOT_PUBLIC_ADDRESS_MESSAGE =
+  "Tautan situs harus berupa alamat web publik yang diawali http:// atau https://.";
+
+/** The 400 for a website address that is not a public web address, on the field websiteUrl. */
+export const websiteAddressRefusedError = (reason: RefusedAddressReason): RepostError =>
+  invalidRepostValue(
+    "websiteUrl",
+    reason === "social_media_host" ? SOCIAL_MEDIA_ADDRESS_MESSAGE : NOT_PUBLIC_ADDRESS_MESSAGE,
+  );
 
 export const readingUnavailableError = (): RepostError =>
   new RepostError(

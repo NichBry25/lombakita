@@ -254,8 +254,8 @@ export default function PrivacyPage() {
             <li>Redis, untuk antrean pekerjaan dan pembatasan laju permintaan;</li>
             <li>Sentry, yang menerima laporan galat teknis ketika terjadi kesalahan sistem;</li>
             <li>
-              Anthropic, yang membaca keterangan, gambar poster, dan dokumen info lomba ketika Anda
-              memakai tombol Isi dari postingan;
+              Anthropic, yang membaca keterangan, gambar poster, dokumen, dan halaman situs info
+              lomba ketika Anda memakai tombol Isi dari postingan;
             </li>
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
@@ -458,10 +458,10 @@ export default function PrivacyPage() {
               Lombakita.
             </li>
             <li>
-              Saat Anda memakai tombol Isi dari postingan, keterangan, gambar poster, dan dokumen
-              yang Anda unggah dikirim ke Anthropic untuk dibaca. Lombakita tidak menyimpan
-              keterangan tersebut. Dokumen dihapus setelah dibaca, atau paling lambat 2 hari setelah
-              diunggah.
+              Saat Anda memakai tombol Isi dari postingan, keterangan, gambar poster, dokumen yang
+              Anda unggah, dan teks halaman situs yang Anda tautkan dikirim ke Anthropic untuk
+              dibaca. Lombakita tidak menyimpan keterangan dan teks situs tersebut. Dokumen dihapus
+              setelah dibaca, atau paling lambat 2 hari setelah diunggah.
             </li>
           </ul>
         </section>

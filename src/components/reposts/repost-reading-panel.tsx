@@ -19,6 +19,7 @@ import {
   REPOST_CATEGORY_FIELD_LABELS,
   REPOST_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
+import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 
 type FieldKey = keyof RepostFormValues;
 
@@ -195,11 +196,23 @@ const pickCheckedValues = (
 const leftOutImageLineOf = (position: number): string =>
   `Gambar ke-${position + 1} tidak dibaca karena ukurannya terlalu besar.`;
 
+const WEBSITE_SKIP_COPY: Record<WebsiteSkipReason, string> = {
+  website_unreachable: "halaman tidak bisa dibuka.",
+  website_not_html: "tautan ini bukan halaman web.",
+  website_too_large: "halaman terlalu besar.",
+  website_no_text: "halaman tidak memuat teks.",
+};
+
+/** The line that says why the website page was not read, or null when there is nothing to say. */
+export const websiteSkipLineOf = (reason: WebsiteSkipReason | null): string | null =>
+  reason === null ? null : `Situs tidak terbaca: ${WEBSITE_SKIP_COPY[reason]}`;
+
 type RepostReadingPanelProps = {
   proposed: Partial<RepostFormValues>;
   currentValues: RepostFormValues;
   // Stored positions, counted from 0, of the poster images the reading left out.
   leftOutImagePositions: number[];
+  websiteSkipReason: WebsiteSkipReason | null;
   onUse: (chosen: Partial<RepostFormValues>) => void;
   onDismiss: () => void;
 };
@@ -210,12 +223,14 @@ export function RepostReadingPanel({
   proposed,
   currentValues,
   leftOutImagePositions,
+  websiteSkipReason,
   onUse,
   onDismiss,
 }: RepostReadingPanelProps) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rows = readingRowsOf(proposed, currentValues);
+  const websiteSkipLine = websiteSkipLineOf(websiteSkipReason);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const checked = checkedRowsOf(rows, toggled);
   const nothingChecked = rows.every((row) => !checked[row.key]);
@@ -245,6 +260,7 @@ export function RepostReadingPanel({
           {leftOutImageLineOf(position)}
         </p>
       ))}
+      {websiteSkipLine === null ? null : <p className="form-help">{websiteSkipLine}</p>}
       <div className="pf-editor-form-actions">
         <Button
           type="button"

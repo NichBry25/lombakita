@@ -627,6 +627,8 @@ const readingResultOf = (patch: Record<string, unknown> = {}) => ({
   imagesSent: 0,
   leftOutImagePositions: [],
   documentRead: false,
+  websiteRead: false,
+  websiteSkipReason: null,
   ...patch,
 });
 
@@ -683,6 +685,9 @@ const lombaTitleInput = () =>
 const captionInput = () =>
   screen.getByLabelText(labelWithMarker("Keterangan postingan", "opsional")) as HTMLTextAreaElement;
 
+const websiteInput = () =>
+  screen.getByLabelText(labelWithMarker("Tautan situs lomba", "opsional")) as HTMLInputElement;
+
 const readingPanel = () => screen.findByRole("region", { name: READING_HEADING });
 
 describe("the Isi dari postingan control", () => {
@@ -699,7 +704,7 @@ describe("the Isi dari postingan control", () => {
     expect(readButton()).toBeTruthy();
     expect(
       screen.getByText(
-        /Keterangan, gambar poster, dan dokumen dikirim ke Anthropic untuk dibaca\. Keterangan dan dokumen tidak disimpan\./,
+        /Keterangan, gambar poster, dokumen, dan teks situs dikirim ke Anthropic untuk dibaca\. Keterangan, dokumen, dan teks situs tidak disimpan\./,
       ),
     ).toBeTruthy();
     const link = screen.getByRole("link", { name: "Baca kebijakan privasi" });
@@ -945,6 +950,104 @@ describe("the Isi dari postingan control", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByText("server text")).toBeNull();
+  });
+
+  it("offers an optional labelled website field and sends its address trimmed as websiteUrl", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        jsonResponse(200, readingResultOf({ websiteRead: true })),
+    });
+    renderSavedStaffForm();
+
+    fireEvent.change(websiteInput(), { target: { value: "  https://lomba.example.org/info  " } });
+    fireEvent.click(readButton());
+    await readingPanel();
+
+    expect(websiteInput().getAttribute("type")).toBe("url");
+    expect(bodyOf(0)).toEqual({ caption: "", websiteUrl: "https://lomba.example.org/info" });
+    expect(screen.queryByText(/Situs tidak terbaca/)).toBeNull();
+  });
+
+  it("sends no websiteUrl when the field is blank", async () => {
+    answerByUrl({ [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()) });
+    renderSavedStaffForm();
+
+    fireEvent.change(websiteInput(), { target: { value: "   " } });
+    fireEvent.click(readButton());
+    await readingPanel();
+
+    expect(bodyOf(0)).toEqual({ caption: "" });
+  });
+
+  it.each([
+    ["website_unreachable", "Situs tidak terbaca: halaman tidak bisa dibuka."],
+    ["website_not_html", "Situs tidak terbaca: tautan ini bukan halaman web."],
+    ["website_too_large", "Situs tidak terbaca: halaman terlalu besar."],
+    ["website_no_text", "Situs tidak terbaca: halaman tidak memuat teks."],
+  ])("says in the panel why the page was not read, for %s", async (reason, line) => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        jsonResponse(200, readingResultOf({ websiteSkipReason: reason })),
+    });
+    renderSavedStaffForm();
+
+    fireEvent.change(websiteInput(), { target: { value: "https://lomba.example.org/info" } });
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+
+    expect(within(panel).getByText(line)).toBeTruthy();
+  });
+
+  it("shows a refused website address on its own field, linked to it, and not a second time below the buttons", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        jsonResponse(400, {
+          error: {
+            code: "repost_invalid_value",
+            message:
+              "Tautan situs harus berupa alamat web publik yang diawali http:// atau https://.",
+            details: { fields: ["websiteUrl"] },
+          },
+        }),
+    });
+    renderSavedStaffForm();
+
+    fireEvent.change(websiteInput(), { target: { value: "http://127.0.0.1/" } });
+    fireEvent.click(readButton());
+
+    const error = await screen.findByRole("alert");
+    expect(error.textContent).toContain(
+      "Tautan situs harus berupa alamat web publik yang diawali http:// atau https://.",
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(websiteInput().getAttribute("aria-invalid")).toBe("true");
+    expect(websiteInput().getAttribute("aria-describedby")).toBe(error.id);
+    expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
+
+    fireEvent.change(websiteInput(), { target: { value: "https://lomba.example.org/" } });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(websiteInput().getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("shows the skip line in the notice when a skipped page leaves nothing to fill", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        jsonResponse(
+          200,
+          readingResultOf({ proposal: {}, websiteSkipReason: "website_unreachable" }),
+        ),
+    });
+    renderSavedStaffForm();
+
+    fireEvent.change(websiteInput(), { target: { value: "https://lomba.example.org/info" } });
+    fireEvent.click(readButton());
+
+    expect(
+      await screen.findByText(
+        "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual. Situs tidak terbaca: halaman tidak bisa dibuka.",
+      ),
+    ).toBeTruthy();
   });
 
   it("shows the connection message when the reading request cannot be sent", async () => {

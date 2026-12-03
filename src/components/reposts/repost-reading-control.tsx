@@ -4,10 +4,14 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { Button, FormError, Icon, IconButton, Spinner } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
+import {
+  RepostTextField,
+  type RepostFieldErrors,
+} from "@/components/reposts/repost-field-controls";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
 import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
-import { RepostReadingPanel } from "@/components/reposts/repost-reading-panel";
+import { RepostReadingPanel, websiteSkipLineOf } from "@/components/reposts/repost-reading-panel";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
 import type { RepostReadingResult } from "@/server/reposts/repost-reading-service";
@@ -37,7 +41,10 @@ type ReadingRoute = {
   competitionId: string;
 };
 
-type Outcome<Value> = { value: Value } | { refusal: string };
+type Outcome<Value> = { value: Value } | { refusal: string; fieldErrors?: RepostFieldErrors };
+
+const WEBSITE_FIELD_KEY = "websiteUrl";
+const WEBSITE_FIELD_HELP = "Satu halaman situs info lomba, bukan media sosial.";
 
 // Some browsers give a PDF or a DOCX no type, and the server signs the upload with the exact type,
 // so a typeless file takes the type its extension names.
@@ -77,21 +84,33 @@ const uploadReadingDocument = async (route: ReadingRoute, file: File): Promise<O
   return { value: grant.fileKey };
 };
 
+type ReadingRequestBody = {
+  caption: string;
+  documentKey: string | undefined;
+  websiteUrl: string | undefined;
+};
+
 const requestReading = async (
   route: ReadingRoute,
-  caption: string,
-  documentKey: string | undefined,
+  body: ReadingRequestBody,
 ): Promise<Outcome<RepostReadingResult>> => {
   const response = await repostApiFetch(
     route.expectedUserId,
     `${route.apiBasePath}/${route.competitionId}/reading`,
-    jsonRequest("POST", { caption, documentKey }),
+    jsonRequest("POST", body),
   );
-  if (!response.ok) return { refusal: (await toRefusal(response, READING_FALLBACK)).message };
+  if (!response.ok) {
+    const refusal = await toRefusal(response, READING_FALLBACK);
+    return { refusal: refusal.message, fieldErrors: refusal.fieldErrors };
+  }
   return { value: (await response.json()) as RepostReadingResult };
 };
 
-type OpenReading = { proposed: Partial<RepostFormValues>; leftOutImagePositions: number[] };
+type OpenReading = {
+  proposed: Partial<RepostFormValues>;
+  leftOutImagePositions: number[];
+  websiteSkipReason: RepostReadingResult["websiteSkipReason"];
+};
 
 type RepostReadingControlProps = {
   apiBasePath: string;
@@ -118,6 +137,8 @@ export function RepostReadingControl({
   const documentInputRef = useRef<HTMLInputElement>(null);
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [isReading, setIsReading] = useState(false);
+  const [websiteUrl, setWebsiteUrl] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<RepostFieldErrors>({});
   const [refusal, setRefusal] = useState<string | null>(null);
   const [openReading, setOpenReading] = useState<OpenReading | null>(null);
   const [readingNumber, setReadingNumber] = useState(0);
@@ -136,19 +157,40 @@ export function RepostReadingControl({
     setDocumentFile(documentRefusal === null ? file : null);
   };
 
+  const changeWebsiteUrl = (value: string) => {
+    setWebsiteUrl(value);
+    setFieldErrors({});
+  };
+
+  // A refused website address is shown on its own field, so the same sentence is not shown twice.
+  const showReadingRefusal = (outcome: { refusal: string; fieldErrors?: RepostFieldErrors }) => {
+    const refusedFields = outcome.fieldErrors ?? {};
+    setFieldErrors(refusedFields);
+    setRefusal(refusedFields[WEBSITE_FIELD_KEY] ? null : outcome.refusal);
+  };
+
   const showResult = (result: RepostReadingResult) => {
     const proposed = proposalToFormValues(result.proposal);
     if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
     if (Object.keys(proposed).length === 0) {
-      addToast({ type: "info", message: NOTHING_FOUND_MESSAGE });
+      const skipLine = websiteSkipLineOf(result.websiteSkipReason);
+      addToast({
+        type: "info",
+        message: skipLine === null ? NOTHING_FOUND_MESSAGE : `${NOTHING_FOUND_MESSAGE} ${skipLine}`,
+      });
       return;
     }
     setReadingNumber((previous) => previous + 1);
-    setOpenReading({ proposed, leftOutImagePositions: result.leftOutImagePositions });
+    setOpenReading({
+      proposed,
+      leftOutImagePositions: result.leftOutImagePositions,
+      websiteSkipReason: result.websiteSkipReason,
+    });
   };
 
   const readPost = async () => {
     setRefusal(null);
+    setFieldErrors({});
     setOpenReading(null);
     setIsReading(true);
     try {
@@ -161,9 +203,14 @@ export function RepostReadingControl({
         }
         documentKey = upload.value;
       }
-      const reading = await requestReading(route, caption, documentKey);
+      const trimmedWebsiteUrl = websiteUrl.trim();
+      const reading = await requestReading(route, {
+        caption,
+        documentKey,
+        websiteUrl: trimmedWebsiteUrl === "" ? undefined : trimmedWebsiteUrl,
+      });
       if ("refusal" in reading) {
-        setRefusal(reading.refusal);
+        showReadingRefusal(reading);
         return;
       }
       showResult(reading.value);
@@ -225,9 +272,19 @@ export function RepostReadingControl({
         ) : null}
       </div>
       <p className="form-help">Dokumen opsional. PDF atau DOCX, maksimal 10 MB.</p>
+      <RepostTextField
+        errorKey={WEBSITE_FIELD_KEY}
+        errors={fieldErrors}
+        label="Tautan situs lomba"
+        value={websiteUrl}
+        onChange={changeWebsiteUrl}
+        type="url"
+        inputMode="url"
+        help={WEBSITE_FIELD_HELP}
+      />
       <p className="form-help">
-        Keterangan, gambar poster, dan dokumen dikirim ke Anthropic untuk dibaca. Keterangan dan
-        dokumen tidak disimpan.{" "}
+        Keterangan, gambar poster, dokumen, dan teks situs dikirim ke Anthropic untuk dibaca.
+        Keterangan, dokumen, dan teks situs tidak disimpan.{" "}
         <a href={PRIVACY_PAGE_SECTION} target="_blank" rel="noopener noreferrer">
           Baca kebijakan privasi
         </a>
@@ -245,6 +302,7 @@ export function RepostReadingControl({
           proposed={openReading.proposed}
           currentValues={currentValues}
           leftOutImagePositions={openReading.leftOutImagePositions}
+          websiteSkipReason={openReading.websiteSkipReason}
           onUse={useChosenValues}
           onDismiss={closePanel}
         />

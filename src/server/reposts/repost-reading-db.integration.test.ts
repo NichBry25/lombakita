@@ -33,8 +33,15 @@ const state = vi.hoisted(() => ({
   windowCounts: new Map<string, number>(),
   storageReads: 0,
   create: vi.fn(),
+  fetchPage: vi.fn(),
   clientOptions: [] as Array<Record<string, unknown>>,
 }));
+
+// The address parse stays real. Only the fetch of the page is replaced, so no request leaves the test.
+vi.mock("@/server/net/public-web-page-fetch", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/net/public-web-page-fetch")>();
+  return { ...actual, fetchPublicWebPageText: (address: string) => state.fetchPage(address) };
+});
 
 vi.mock("@/config/env.server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/config/env.server")>();
@@ -211,6 +218,7 @@ beforeEach(() => {
   state.storageReads = 0;
   state.clientOptions.length = 0;
   state.create.mockReset();
+  state.fetchPage.mockReset();
   for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
   setKey(FAKE_KEY);
 });
@@ -953,6 +961,266 @@ describeDb("the bound windows of a reading (real database)", () => {
       expect(refused.body.error.code).toBe("repost_reading_rate_limited");
       expect(refused.retryAfter).toBe(String(REPOST_READING_PLATFORM_DAY_LIMIT.windowSeconds));
       expect(state.create).not.toHaveBeenCalled();
+    });
+  });
+});
+
+const WEBSITE_ADDRESS = "https://lomba-uji.example.org/info";
+const WEBSITE_TEXT = "Halaman resmi: biaya gratis, situs-halaman-4417";
+
+const sentTextOf = (callIndex: number): string => {
+  const content = sentRequestOf(callIndex).messages[0]?.content ?? [];
+  return content.find((block) => block.type === "text")?.text ?? "";
+};
+
+const stageReadablePage = (): void => {
+  state.fetchPage.mockResolvedValue({ kind: "text", text: WEBSITE_TEXT });
+};
+
+const readingLineOf = (index = 0) =>
+  loggerSpies.info.mock.calls.filter(([line]) => line === "repost.reading")[index]?.[1];
+
+describeDb("the website page of a reading (real database)", () => {
+  const ADDRESSES_THAT_ARE_NOT_PUBLIC_WEB_ADDRESSES = [
+    "http://127.0.0.1/",
+    "http://[::1]/",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://[::ffff:127.0.0.1]/",
+    "ftp://lomba-uji.example.org/",
+    "https://user:pw@lomba-uji.example.org/",
+    "https://lomba-uji.example.org:8443/",
+    "https://www.instagram.com/lomba",
+    "bukan alamat",
+  ];
+
+  it.each(ADDRESSES_THAT_ARE_NOT_PUBLIC_WEB_ADDRESSES)(
+    "refuses %s with 400 on the field websiteUrl, before the bound, the fetch and the model",
+    async (websiteUrl) => {
+      await inRollback(async (tx) => {
+        stageAs(await seedUser(tx, "pengunggah"));
+        const competitionId = await createManualDraft();
+        state.create.mockResolvedValue(modelReply());
+
+        const answer = await readManual(competitionId, { caption: CAPTION, websiteUrl });
+
+        expect(answer.status).toBe(400);
+        expect(answer.body.error.code).toBe("repost_invalid_value");
+        expect(answer.body.error.details).toEqual({ fields: ["websiteUrl"] });
+        expect(state.create).not.toHaveBeenCalled();
+        expect(state.fetchPage).not.toHaveBeenCalled();
+        expect(state.windowCounts.size).toBe(0);
+        expect(state.storageReads).toBe(0);
+      });
+    },
+  );
+
+  it("refuses the same addresses on the staff route, before the bound, the fetch and the model", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      state.create.mockResolvedValue(modelReply());
+
+      for (const websiteUrl of ADDRESSES_THAT_ARE_NOT_PUBLIC_WEB_ADDRESSES) {
+        const answer = await readStaff(competitionId, { caption: CAPTION, websiteUrl });
+
+        expect(answer.status).toBe(400);
+        expect(answer.body.error.details).toEqual({ fields: ["websiteUrl"] });
+      }
+      expect(state.create).not.toHaveBeenCalled();
+      expect(state.fetchPage).not.toHaveBeenCalled();
+      expect(state.windowCounts.size).toBe(0);
+    });
+  });
+
+  it("refuses with 400 on the field websiteUrl an address the fetch finds non-public, and never calls the model", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      state.fetchPage.mockResolvedValue({ kind: "skipped", reason: "address_refused" });
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(competitionId, {
+        caption: CAPTION,
+        websiteUrl: WEBSITE_ADDRESS,
+      });
+
+      expect(answer.status).toBe(400);
+      expect(answer.body.error.details).toEqual({ fields: ["websiteUrl"] });
+      expect(state.create).not.toHaveBeenCalled();
+      expect(readingLineOf()).toMatchObject({
+        outcome: "repost_invalid_value",
+        websiteRead: false,
+      });
+    });
+  });
+
+  it("puts the page text in its own marked section, with the tag of the caption's section", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      stageReadablePage();
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(competitionId, {
+        caption: CAPTION,
+        websiteUrl: `  ${WEBSITE_ADDRESS}  `,
+      });
+
+      expect(answer.status).toBe(200);
+      expect(answer.body).toMatchObject({ websiteRead: true, websiteSkipReason: null });
+      expect(state.fetchPage).toHaveBeenCalledTimes(1);
+      expect(state.fetchPage).toHaveBeenCalledWith(WEBSITE_ADDRESS);
+      const text = sentTextOf(0);
+      const tag = /START ([0-9a-f]{8})\]/.exec(text)?.[1];
+      expect(tag).toBeDefined();
+      expect(text).toContain(
+        `[ORGANISER WEBSITE PAGE START ${tag}]\n${WEBSITE_TEXT}\n[ORGANISER WEBSITE PAGE END ${tag}]`,
+      );
+      expect(text).toContain(`[CAPTION OF THE POST START ${tag}]`);
+      expect(text).not.toContain(WEBSITE_ADDRESS);
+    });
+  });
+
+  it("fetches the page after the bound is counted and before the model is called", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      stageReadablePage();
+      state.create.mockResolvedValue(modelReply());
+
+      await readManual(competitionId, { caption: CAPTION, websiteUrl: WEBSITE_ADDRESS });
+
+      expect(state.windowCounts.size).toBeGreaterThan(0);
+      const fetchOrder = state.fetchPage.mock.invocationCallOrder[0] ?? Infinity;
+      const modelOrder = state.create.mock.invocationCallOrder[0] ?? 0;
+      expect(fetchOrder).toBeLessThan(modelOrder);
+    });
+  });
+
+  it("does not fetch the page when the bound refuses the reading", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pengunggah");
+      stageAs(poster);
+      const competitionId = await createManualDraft();
+      state.windowCounts.set(
+        `${REPOST_READING_ACCOUNT_DAY_LIMIT.keyPrefix}${poster.id}`,
+        REPOST_READING_ACCOUNT_DAY_LIMIT.limit,
+      );
+      stageReadablePage();
+      state.create.mockResolvedValue(modelReply());
+
+      const refused = await readManual(competitionId, {
+        caption: CAPTION,
+        websiteUrl: WEBSITE_ADDRESS,
+      });
+
+      expect(refused.status).toBe(429);
+      expect(state.fetchPage).not.toHaveBeenCalled();
+      expect(state.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ["unreachable", "website_unreachable"],
+    ["not_html", "website_not_html"],
+    ["too_large", "website_too_large"],
+    ["no_text", "website_no_text"],
+  ])(
+    "still gives a reading when the page is skipped as %s, saying websiteRead false and why",
+    async (reason, code) => {
+      await inRollback(async (tx) => {
+        stageAs(await seedUser(tx, "pengunggah"));
+        const competitionId = await createManualDraft();
+        state.fetchPage.mockResolvedValue({ kind: "skipped", reason });
+        state.create.mockResolvedValue(modelReply());
+
+        const answer = await readManual(competitionId, {
+          caption: CAPTION,
+          websiteUrl: WEBSITE_ADDRESS,
+        });
+
+        expect(answer.status).toBe(200);
+        expect(answer.body.proposal.title).toBe("Olimpiade Sains Contoh");
+        expect(answer.body).toMatchObject({ websiteRead: false, websiteSkipReason: code });
+        expect(state.create).toHaveBeenCalledTimes(1);
+        expect(sentTextOf(0)).not.toContain("ORGANISER WEBSITE PAGE");
+        expect(readingLineOf()).toMatchObject({ outcome: "ok", websiteRead: false });
+      });
+    },
+  );
+
+  it("says websiteRead false with no reason, and fetches nothing, when no address was given", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(competitionId);
+
+      expect(answer.body).toMatchObject({ websiteRead: false, websiteSkipReason: null });
+      expect(state.fetchPage).not.toHaveBeenCalled();
+    });
+  });
+
+  it("reads a page given alone, and answers 422 when that page is skipped and nothing else is there", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      state.create.mockResolvedValue(modelReply());
+      stageReadablePage();
+
+      const read = await readManual(competitionId, { websiteUrl: WEBSITE_ADDRESS });
+      state.fetchPage.mockResolvedValue({ kind: "skipped", reason: "unreachable" });
+      const skipped = await readManual(competitionId, { websiteUrl: WEBSITE_ADDRESS });
+
+      expect(read.status).toBe(200);
+      expect(skipped.status).toBe(422);
+      expect(skipped.body.error.code).toBe("repost_reading_nothing_to_read");
+      expect(state.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("takes the page on the staff route too", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      stageReadablePage();
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readStaff(competitionId, {
+        caption: CAPTION,
+        websiteUrl: WEBSITE_ADDRESS,
+      });
+
+      expect(answer.status).toBe(200);
+      expect(answer.body).toMatchObject({ websiteRead: true, websiteSkipReason: null });
+      expect(sentTextOf(0)).toContain(WEBSITE_TEXT);
+    });
+  });
+
+  it("logs whether the page was read and never the page text or its address", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      stageReadablePage();
+      state.create.mockResolvedValueOnce(modelReply());
+      state.create.mockResolvedValueOnce(modelReply("refusal"));
+
+      await readManual(competitionId, { caption: CAPTION, websiteUrl: WEBSITE_ADDRESS });
+      const refused = await readManual(competitionId, {
+        caption: CAPTION,
+        websiteUrl: WEBSITE_ADDRESS,
+      });
+
+      expect(refused.status).toBe(502);
+      expect(readingLineOf(0)).toMatchObject({ outcome: "ok", websiteRead: true });
+      expect(readingLineOf(1)).toMatchObject({
+        outcome: "repost_reading_refused",
+        websiteRead: true,
+      });
+      expect(loggedText()).not.toContain("situs-halaman-4417");
+      expect(loggedText()).not.toContain("lomba-uji.example.org");
+      expect(JSON.stringify(refused.body)).not.toContain("situs-halaman-4417");
     });
   });
 });

@@ -21,6 +21,7 @@ import {
   logReading,
   outcomeOfReading,
   serviceFailureOf,
+  type ReadingProgress,
   type ReadingUsage,
 } from "@/server/reposts/repost-reading-log";
 import {
@@ -31,6 +32,7 @@ import {
 } from "@/server/reposts/repost-reading-model";
 import { buildProposal, calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
 import { buildReadingParams, type ReadingBody } from "@/server/reposts/repost-reading-request";
+import { readWebsitePage, type WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 import {
   assertRepostNotTakenDown,
   REPOST_AUDIT_EVENTS,
@@ -46,6 +48,8 @@ export type RepostReadingResult = {
   // Stored positions of the images that were not sent.
   leftOutImagePositions: number[];
   documentRead: boolean;
+  websiteRead: boolean;
+  websiteSkipReason: WebsiteSkipReason | null;
 };
 
 const NO_IMAGES: ReadingImages = { blocks: [], leftOutPositions: [] };
@@ -72,21 +76,25 @@ type ReadingRun = {
   repost: RepostRow;
   caption: string;
   documentKey: string | null;
+  websiteUrl: string | null;
   db: Database;
   now: Date;
   usage: ReadingUsage;
+  progress: ReadingProgress;
 };
 
 const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
-  const { actor, repost, caption, documentKey, db, now, usage } = run;
+  const { actor, repost, caption, documentKey, websiteUrl, db, now, usage, progress } = run;
   await assertActorFamilyMayReadRepost(actor, repost, db);
   assertRepostNotTakenDown(repost);
   if (!isRepostReadingConfigured()) throw readingUnavailableError();
   await assertReadingWithinBounds(editorOfReadingActor(actor).userId);
 
   const documentText = documentKey === null ? "" : await readReadingDocumentText(documentKey);
+  const website = await readWebsitePage(websiteUrl);
+  progress.websiteRead = website.websiteRead;
   const images = await readStoredImages(db, repost.id);
-  if (caption === "" && documentText === "" && images.blocks.length === 0) {
+  if (caption === "" && documentText === "" && website.text === "" && images.blocks.length === 0) {
     throw nothingToReadError();
   }
 
@@ -96,7 +104,12 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
     await writeStaffReadingAudit(actor.userId, repost, counts, db);
   }
 
-  const params = buildReadingParams({ caption, documentText, imageBlocks: images.blocks });
+  const params = buildReadingParams({
+    caption,
+    documentText,
+    websiteText: website.text,
+    imageBlocks: images.blocks,
+  });
   const message = await sendReadingRequest(params).catch((error: unknown) => {
     throw toReadingFailure(error);
   });
@@ -109,6 +122,8 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
     imagesSent: images.blocks.length,
     leftOutImagePositions: images.leftOutPositions,
     documentRead: documentsSent === 1,
+    websiteRead: website.websiteRead,
+    websiteSkipReason: website.websiteSkipReason,
   };
 };
 
@@ -122,10 +137,15 @@ const runReadingAndLogIt = async (run: ReadingRun): Promise<RepostReadingResult>
   };
   try {
     const result = await runReading(run);
-    logReading({ ...logEntry, outcome: "ok" });
+    logReading({ ...logEntry, websiteRead: run.progress.websiteRead, outcome: "ok" });
     return result;
   } catch (error) {
-    logReading({ ...logEntry, ...serviceFailureOf(error), outcome: outcomeOfReading(error) });
+    logReading({
+      ...logEntry,
+      ...serviceFailureOf(error),
+      websiteRead: run.progress.websiteRead,
+      outcome: outcomeOfReading(error),
+    });
     throw error;
   }
 };
@@ -151,14 +171,17 @@ export const readRepostForProposal = async (
 
   try {
     const usage: ReadingUsage = { inputTokens: null, outputTokens: null };
+    const progress: ReadingProgress = { websiteRead: false };
     return await runReadingAndLogIt({
       actor,
       repost,
       caption: body.caption,
       documentKey,
+      websiteUrl: body.websiteUrl,
       db,
       now,
       usage,
+      progress,
     });
   } finally {
     if (documentKey !== null) await deleteReadingDocument(competitionId, documentKey);
