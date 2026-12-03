@@ -18,6 +18,7 @@ import {
 } from "@/components/reposts/repost-form-values";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 
 const routerPush = vi.fn();
@@ -614,5 +615,586 @@ describe("the refusal a forbidden save shows", () => {
     const refusal = await toRefusal(response, "Gagal menyimpan.");
 
     expect(refusal.message).toBe("Kamu tidak punya akses untuk mengubah repost ini.");
+  });
+});
+
+const READ_BUTTON_NAME = "Isi dari postingan";
+const READING_HEADING = "Hasil baca postingan";
+const UPLOAD_URL = "https://storage.example/reading-document";
+
+const readingResultOf = (patch: Record<string, unknown> = {}) => ({
+  proposal: { title: "Lomba Esai Nasional", organizerDisplayName: "Himpunan Mahasiswa" },
+  imagesSent: 0,
+  leftOutImagePositions: [],
+  documentRead: false,
+  ...patch,
+});
+
+const jsonResponse = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+  });
+
+const refusalResponse = (status: number, code: string, headers: Record<string, string> = {}) =>
+  jsonResponse(status, { error: { code, message: "server text" } }, headers);
+
+// Answers each address with its own handler and refuses any other request, so a call the test did
+// not expect fails the test instead of being answered by a stray default.
+const answerByUrl = (answers: Record<string, () => Response | Promise<Response>>) => {
+  fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+    const answer = answers[String(input)];
+    if (!answer) throw new Error(`unexpected request to ${String(input)}`);
+    return answer();
+  });
+};
+
+const requestedUrls = (): string[] => fetchMock.mock.calls.map((call) => String(call[0]));
+
+const renderSavedStaffForm = (values: Partial<RepostFormValues> = {}) =>
+  render(
+    <UIPrimitivesProvider>
+      <PageTransitionProvider>
+        <RepostForm
+          competitionId="repost-1"
+          status="draft"
+          initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
+          apiBasePath={API_PATH}
+          listHref="/admin/reposts"
+          editHrefBase="/admin/reposts"
+        />
+      </PageTransitionProvider>
+    </UIPrimitivesProvider>,
+  );
+
+const readButton = () => screen.getByRole("button", { name: READ_BUTTON_NAME });
+
+const documentInput = () => document.getElementById("repost-reading-document") as HTMLInputElement;
+
+const chooseDocument = (file: File) =>
+  fireEvent.change(documentInput(), { target: { files: [file] } });
+
+const pdfOfSize = (sizeBytes: number) =>
+  new File([new Uint8Array(sizeBytes)], "info-lomba.pdf", { type: "application/pdf" });
+
+const lombaTitleInput = () =>
+  screen.getByLabelText(labelWithMarker("Judul", "wajib")) as HTMLInputElement;
+
+const captionInput = () =>
+  screen.getByLabelText(labelWithMarker("Keterangan postingan", "opsional")) as HTMLTextAreaElement;
+
+const readingPanel = () => screen.findByRole("region", { name: READING_HEADING });
+
+describe("the Isi dari postingan control", () => {
+  it("is absent before the first save and says it can be used after the first draft is saved", () => {
+    renderForm();
+
+    expect(screen.queryByRole("button", { name: READ_BUTTON_NAME })).toBeNull();
+    expect(screen.getByText("Bisa dipakai setelah draf pertama tersimpan.")).toBeTruthy();
+  });
+
+  it("is offered on a saved repost with the privacy line and a link to the privacy page", () => {
+    renderSavedStaffForm();
+
+    expect(readButton()).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Keterangan, gambar poster, dan dokumen dikirim ke Anthropic untuk dibaca\. Keterangan dan dokumen tidak disimpan\./,
+      ),
+    ).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Baca kebijakan privasi" });
+    expect(link.getAttribute("href")).toBe("/kebijakan-privasi#info-lomba-pihak-lain");
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+
+  it("sends the staff reading without the session header and the poster reading with it", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+      "/api/v1/reposts/repost-1/reading": () => jsonResponse(200, readingResultOf()),
+    });
+
+    renderSavedStaffForm();
+    fireEvent.change(captionInput(), { target: { value: "Lomba esai untuk mahasiswa" } });
+    fireEvent.click(readButton());
+    await readingPanel();
+
+    expect(requestedUrls()).toEqual([`${API_PATH}/repost-1/reading`]);
+    expect(expectedUserOf(0)).toBeNull();
+    expect(bodyOf(0)).toEqual({ caption: "Lomba esai untuk mahasiswa" });
+    cleanup();
+    fetchMock.mockClear();
+
+    renderPosterForm({ status: "draft" });
+    fireEvent.change(captionInput(), { target: { value: "Lomba esai untuk mahasiswa" } });
+    fireEvent.click(readButton());
+    await readingPanel();
+
+    expect(requestedUrls()).toEqual(["/api/v1/reposts/repost-1/reading"]);
+    expect(expectedUserOf(0)).toBe(POSTER_ID);
+  });
+
+  it("asks for the upload address with the file's exact size, puts the file with its content type and reads with the key", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading-document-upload-url`]: () =>
+        jsonResponse(201, { uploadUrl: UPLOAD_URL, fileKey: "reading/key-1.pdf", expiresAt: "x" }),
+      [UPLOAD_URL]: () => new Response(null, { status: 200 }),
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    const file = pdfOfSize(1234);
+    renderSavedStaffForm();
+    chooseDocument(file);
+
+    fireEvent.click(readButton());
+    await readingPanel();
+
+    expect(requestedUrls()).toEqual([
+      `${API_PATH}/repost-1/reading-document-upload-url`,
+      UPLOAD_URL,
+      `${API_PATH}/repost-1/reading`,
+    ]);
+    expect(bodyOf(0)).toEqual({ mimeType: "application/pdf", sizeBytes: 1234 });
+    const [, putInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(putInit.method).toBe("PUT");
+    expect(new Headers(putInit.headers).get("content-type")).toBe("application/pdf");
+    expect(putInit.body).toBe(file);
+    expect(bodyOf(2)).toEqual({ caption: "", documentKey: "reading/key-1.pdf" });
+  });
+
+  it("sends the poster's document grant and reading with the session header and the put without it", async () => {
+    answerByUrl({
+      "/api/v1/reposts/repost-1/reading-document-upload-url": () =>
+        jsonResponse(201, { uploadUrl: UPLOAD_URL, fileKey: "reading/key-1.pdf", expiresAt: "x" }),
+      [UPLOAD_URL]: () => new Response(null, { status: 200 }),
+      "/api/v1/reposts/repost-1/reading": () => jsonResponse(200, readingResultOf()),
+    });
+    renderPosterForm({ status: "draft" });
+    chooseDocument(pdfOfSize(10));
+
+    fireEvent.click(readButton());
+    await readingPanel();
+
+    expect(expectedUserOf(0)).toBe(POSTER_ID);
+    expect(expectedUserOf(1)).toBeNull();
+    expect(expectedUserOf(2)).toBe(POSTER_ID);
+  });
+
+  it("refuses a document that is not a PDF or a DOCX, or is over 10 MB, before any request", () => {
+    renderSavedStaffForm();
+
+    chooseDocument(new File(["x"], "foto.png", { type: "image/png" }));
+    expect(screen.getByText("Dokumen harus berupa PDF atau DOCX.")).toBeTruthy();
+
+    chooseDocument(pdfOfSize(10 * 1024 * 1024 + 1));
+    expect(screen.getByText("Ukuran dokumen melebihi 10 MB.")).toBeTruthy();
+    expect(screen.queryByText("Dokumen harus berupa PDF atau DOCX.")).toBeNull();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts a document of exactly 10 MB and a DOCX", () => {
+    renderSavedStaffForm();
+
+    chooseDocument(pdfOfSize(10 * 1024 * 1024));
+    expect(screen.getByText("info-lomba.pdf")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    const docx = new File(["x"], "info.docx", {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    chooseDocument(docx);
+    expect(screen.getByText("info.docx")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("makes no reading request when the upload to storage fails", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading-document-upload-url`]: () =>
+        jsonResponse(201, { uploadUrl: UPLOAD_URL, fileKey: "reading/key-1.pdf", expiresAt: "x" }),
+      [UPLOAD_URL]: () => new Response(null, { status: 403 }),
+    });
+    renderSavedStaffForm();
+    chooseDocument(pdfOfSize(10));
+
+    fireEvent.click(readButton());
+
+    expect(await screen.findByText("Dokumen gagal diunggah. Coba lagi.")).toBeTruthy();
+    expect(requestedUrls()).toEqual([
+      `${API_PATH}/repost-1/reading-document-upload-url`,
+      UPLOAD_URL,
+    ]);
+    expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
+  });
+
+  it("makes no reading request when the upload address is refused", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading-document-upload-url`]: () =>
+        refusalResponse(409, "repost_claimed"),
+    });
+    renderSavedStaffForm();
+    chooseDocument(pdfOfSize(10));
+
+    fireEvent.click(readButton());
+
+    expect(await screen.findByText("Repost ini sudah diklaim penyelenggara.")).toBeTruthy();
+    expect(requestedUrls()).toEqual([`${API_PATH}/repost-1/reading-document-upload-url`]);
+  });
+
+  it("shows the reading as pending with its status line while the rest of the form stays usable", async () => {
+    let finishReading: (response: Response) => void = () => {};
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        new Promise<Response>((resolve) => {
+          finishReading = resolve;
+        }),
+    });
+    renderSavedStaffForm();
+
+    fireEvent.click(readButton());
+
+    const status = await screen.findByText("Membaca postingan. Ini bisa sampai satu menit.");
+    expect(status.closest("[role=status]")).toBeTruthy();
+    expect(readButton().getAttribute("aria-busy")).toBe("true");
+    expect(lombaTitleInput().disabled).toBe(false);
+    expect(captionInput().disabled).toBe(false);
+
+    finishReading(jsonResponse(200, readingResultOf()));
+    await readingPanel();
+    expect(screen.queryByText("Membaca postingan. Ini bisa sampai satu menit.")).toBeNull();
+    expect(readButton().getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("names the wait in minutes, rounded up, when the reading is rate limited", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        refusalResponse(429, "repost_reading_rate_limited", { "Retry-After": "1500" }),
+    });
+    renderSavedStaffForm();
+
+    fireEvent.click(readButton());
+
+    expect(
+      await screen.findByText(
+        "Pembacaan postingan sudah terlalu sering. Coba lagi dalam 25 menit.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("25 menit");
+  });
+
+  it("names the wait in minutes when the upload address is rate limited", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading-document-upload-url`]: () =>
+        refusalResponse(429, "rate_limited", { "Retry-After": "90" }),
+    });
+    renderSavedStaffForm();
+    chooseDocument(pdfOfSize(10));
+
+    fireEvent.click(readButton());
+
+    expect(
+      await screen.findByText("Terlalu banyak permintaan. Coba lagi dalam 2 menit."),
+    ).toBeTruthy();
+    expect(requestedUrls()).toHaveLength(1);
+  });
+
+  it("shows the copy of a refusal code and not the server's text", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => refusalResponse(502, "repost_reading_failed"),
+    });
+    renderSavedStaffForm();
+
+    fireEvent.click(readButton());
+
+    expect(
+      await screen.findByText(
+        "Pembacaan postingan gagal. Coba lagi atau isi kolomnya secara manual.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("server text")).toBeNull();
+  });
+
+  it("shows the connection message when the reading request cannot be sent", async () => {
+    fetchMock.mockRejectedValue(new Error("offline"));
+    renderSavedStaffForm();
+
+    fireEvent.click(readButton());
+
+    expect(
+      await screen.findByText("Gagal mengirim permintaan karena gangguan koneksi."),
+    ).toBeTruthy();
+    expect(readButton().getAttribute("aria-busy")).toBeNull();
+  });
+});
+
+describe("the copy of every reading and upload address refusal", () => {
+  const COPY_OF_CODE: Array<[string, number, string]> = [
+    [
+      "repost_reading_unavailable",
+      503,
+      "Pembacaan postingan sedang tidak tersedia. Isi kolomnya secara manual.",
+    ],
+    [
+      "repost_reading_nothing_to_read",
+      422,
+      "Tidak ada yang bisa dibaca. Tempel keterangan, pilih dokumen, atau tambahkan gambar poster.",
+    ],
+    [
+      "repost_reading_refused",
+      502,
+      "Isi postingan ini tidak bisa dibaca otomatis. Isi kolomnya secara manual.",
+    ],
+    [
+      "repost_reading_cut_short",
+      502,
+      "Pembacaan berhenti sebelum selesai. Coba lagi atau isi kolomnya secara manual.",
+    ],
+    [
+      "repost_reading_failed",
+      502,
+      "Pembacaan postingan gagal. Coba lagi atau isi kolomnya secara manual.",
+    ],
+    [
+      "repost_reading_timeout",
+      504,
+      "Pembacaan postingan terlalu lama. Coba lagi atau isi kolomnya secara manual.",
+    ],
+    [
+      "repost_reading_rate_limited",
+      429,
+      "Pembacaan postingan sudah terlalu sering. Coba lagi nanti.",
+    ],
+    ["repost_already_taken_down", 409, "Repost ini sudah diturunkan."],
+    ["repost_email_not_confirmed", 403, "Konfirmasi email kamu dulu sebelum melanjutkan."],
+    ["host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba."],
+    ["repost_storage_unavailable", 503, "Unggahan berkas sedang tidak tersedia. Coba lagi nanti."],
+    ["repost_not_found", 404, "Repost tidak ditemukan."],
+    ["repost_claimed", 409, "Repost ini sudah diklaim penyelenggara."],
+    ["operator_actor_not_found", 403, "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan."],
+    [
+      "operator_actor_not_platform_ops",
+      403,
+      "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
+    ],
+    ["operator_actor_suspended", 403, "Akun Anda sedang ditangguhkan oleh tim Lombakita."],
+    ["session_user_mismatch", 409, SESSION_MISMATCH_MESSAGE],
+  ];
+
+  it.each(COPY_OF_CODE)("writes %s as its own Indonesian sentence", async (code, status, copy) => {
+    const refusal = await toRefusal(refusalResponse(status, code), "fallback");
+
+    expect(refusal.message).toBe(copy);
+  });
+
+  it("falls back to the server's own sentence for a code with no copy of its own", async () => {
+    const refusal = await toRefusal(refusalResponse(400, "repost_invalid_value"), "fallback");
+
+    expect(refusal.message).toBe("server text");
+  });
+
+  it("ignores a Retry-After that is missing, zero or not a number", async () => {
+    const headerSets: Record<string, string>[] = [
+      {},
+      { "Retry-After": "0" },
+      { "Retry-After": "soon" },
+    ];
+    for (const header of headerSets) {
+      const refusal = await toRefusal(
+        refusalResponse(429, "repost_reading_rate_limited", header),
+        "fallback",
+      );
+
+      expect(refusal.message).toBe("Pembacaan postingan sudah terlalu sering. Coba lagi nanti.");
+    }
+  });
+});
+
+describe("using what the reading found", () => {
+  it("shows the proposal in a panel and changes nothing until Pakai is pressed", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderSavedStaffForm();
+
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+
+    expect(within(panel).getByText("Lomba Esai Nasional")).toBeTruthy();
+    expect(within(panel).getByText("Himpunan Mahasiswa")).toBeTruthy();
+    expect(lombaTitleInput().value).toBe("");
+  });
+
+  it("fills the form from the checked rows, shows the toast and sends no save request", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderSavedStaffForm();
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+    fireEvent.click(within(panel).getByRole("checkbox", { name: "Nama penyelenggara" }));
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    expect(
+      await screen.findByText("Isian dari postingan dipakai. Periksa lalu simpan."),
+    ).toBeTruthy();
+    expect(lombaTitleInput().value).toBe("Lomba Esai Nasional");
+    const organizer = screen.getByLabelText(labelWithMarker("Nama penyelenggara", "opsional"));
+    expect((organizer as HTMLInputElement).value).toBe("");
+    expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
+    expect(requestedUrls()).toEqual([`${API_PATH}/repost-1/reading`]);
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("follows the title rule for the first cabang when the title row is used", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        jsonResponse(200, readingResultOf({ proposal: { title: "Lomba Esai Nasional" } })),
+    });
+    renderSavedStaffForm();
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    const cabangTitle = within(categoryCards()[0]!).getByLabelText(
+      labelWithMarker("Nama cabang", "wajib"),
+    ) as HTMLInputElement;
+    expect(cabangTitle.value).toBe("Lomba Esai Nasional");
+  });
+
+  it("leaves a typed first cabang title alone when the title row is used", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        jsonResponse(200, readingResultOf({ proposal: { title: "Lomba Esai Nasional" } })),
+    });
+    renderSavedStaffForm();
+    const cabangTitle = () =>
+      within(categoryCards()[0]!).getByLabelText(
+        labelWithMarker("Nama cabang", "wajib"),
+      ) as HTMLInputElement;
+    fireEvent.change(cabangTitle(), { target: { value: "Esai remaja" } });
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    expect(lombaTitleInput().value).toBe("Lomba Esai Nasional");
+    expect(cabangTitle().value).toBe("Esai remaja");
+  });
+
+  it("replaces the cabang with the proposed ones only when that row is checked", async () => {
+    const cabang = {
+      title: "Esai tim",
+      registrationEnd: { date: "2027-01-10", time: "23:59" },
+      submissionDeadline: null,
+      audience: [],
+      mode: null,
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: "free",
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: [],
+      description: null,
+    };
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        jsonResponse(
+          200,
+          readingResultOf({
+            proposal: { categories: [cabang, { ...cabang, title: "Esai individu" }] },
+          }),
+        ),
+    });
+    renderSavedStaffForm();
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    const titles = screen
+      .getAllByLabelText(labelWithMarker("Nama cabang", "wajib"))
+      .map((input) => (input as HTMLInputElement).value);
+    expect(titles).toEqual(["Esai tim", "Esai individu"]);
+  });
+
+  it("keeps a value already in the form unless its row is checked", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderSavedStaffForm({ title: "Judul yang sudah diketik" });
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+    expect(within(panel).getByText("Mengganti isian sekarang")).toBeTruthy();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    expect(lombaTitleInput().value).toBe("Judul yang sudah diketik");
+    const organizer = screen.getByLabelText(labelWithMarker("Nama penyelenggara", "opsional"));
+    expect((organizer as HTMLInputElement).value).toBe("Himpunan Mahasiswa");
+  });
+
+  it("closes the panel without changing the form when Abaikan is pressed, and puts focus back on the button", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderSavedStaffForm();
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Abaikan" }));
+
+    expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
+    expect(lombaTitleInput().value).toBe("");
+    expect(document.activeElement).toBe(readButton());
+    expect(requestedUrls()).toEqual([`${API_PATH}/repost-1/reading`]);
+  });
+
+  it("does not offer an organiser name the poster's form has locked", async () => {
+    answerByUrl({
+      "/api/v1/reposts/repost-1/reading": () => jsonResponse(200, readingResultOf()),
+    });
+    renderPosterForm({
+      status: "draft",
+      poster: posterOf({ lockedOrganizerName: "Himpunan Mahasiswa Informatika" }),
+    });
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+
+    expect(within(panel).queryByRole("checkbox", { name: "Nama penyelenggara" })).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+    expect(organizerNameInput().value).toBe("Himpunan Mahasiswa Informatika");
+  });
+
+  it("names a left-out image by the number the form shows it under", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        jsonResponse(200, readingResultOf({ leftOutImagePositions: [1] })),
+    });
+    renderSavedStaffForm();
+
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+
+    expect(
+      within(panel).getByText("Gambar ke-2 tidak dibaca karena ukurannya terlalu besar."),
+    ).toBeTruthy();
+  });
+
+  it("opens no panel and says nothing could be taken when the proposal is empty", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf({ proposal: {} })),
+    });
+    renderSavedStaffForm();
+
+    fireEvent.click(readButton());
+
+    expect(
+      await screen.findByText(
+        "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
   });
 });

@@ -19,7 +19,47 @@ const REQUIRED_FIELD_MESSAGE = "Wajib diisi.";
 const REFUSAL_COPY: Partial<Record<string, string>> = {
   forbidden: "Kamu tidak punya akses untuk mengubah repost ini.",
   repost_not_found: "Repost tidak ditemukan.",
-  repost_storage_unavailable: "Unggahan gambar sedang tidak tersedia. Coba lagi nanti.",
+  repost_storage_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
+  repost_already_taken_down: "Repost ini sudah diturunkan.",
+  repost_email_not_confirmed: "Konfirmasi email kamu dulu sebelum melanjutkan.",
+  host_trust_removed: "Akun ini tidak bisa menambahkan lomba.",
+  repost_reading_unavailable:
+    "Pembacaan postingan sedang tidak tersedia. Isi kolomnya secara manual.",
+  repost_reading_rate_limited: "Pembacaan postingan sudah terlalu sering. Coba lagi nanti.",
+  repost_reading_nothing_to_read:
+    "Tidak ada yang bisa dibaca. Tempel keterangan, pilih dokumen, atau tambahkan gambar poster.",
+  repost_reading_refused:
+    "Isi postingan ini tidak bisa dibaca otomatis. Isi kolomnya secara manual.",
+  repost_reading_cut_short:
+    "Pembacaan berhenti sebelum selesai. Coba lagi atau isi kolomnya secara manual.",
+  repost_reading_failed: "Pembacaan postingan gagal. Coba lagi atau isi kolomnya secara manual.",
+  repost_reading_timeout:
+    "Pembacaan postingan terlalu lama. Coba lagi atau isi kolomnya secara manual.",
+  operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
+  operator_actor_not_platform_ops:
+    "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
+  operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
+};
+
+// The codes that carry Retry-After, each with the sentence that opens its wait message.
+const WAIT_MESSAGE_OPENING: Partial<Record<string, string>> = {
+  rate_limited: "Terlalu banyak permintaan.",
+  repost_reading_rate_limited: "Pembacaan postingan sudah terlalu sering.",
+};
+
+const SECONDS_PER_MINUTE = 60;
+
+const retryAfterMinutesOf = (response: Response): number | null => {
+  const seconds = Number(response.headers.get("Retry-After"));
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  return Math.ceil(seconds / SECONDS_PER_MINUTE);
+};
+
+const waitMessageOf = (code: string | null, response: Response): string | null => {
+  const opening = code === null ? undefined : WAIT_MESSAGE_OPENING[code];
+  const minutes = retryAfterMinutesOf(response);
+  if (opening === undefined || minutes === null) return null;
+  return `${opening} Coba lagi dalam ${minutes} menit.`;
 };
 
 const readRefusalPayload = async (response: Response): Promise<RefusalPayload> => {
@@ -59,7 +99,9 @@ const toFieldErrors = (payload: RefusalPayload, message: string): RepostFieldErr
 export const toRefusal = async (response: Response, fallback: string): Promise<Refusal> => {
   const payload = await readRefusalPayload(response);
   const serverMessage = payload.message ?? fallback;
-  const message = errorMessageFor(payload.code, REFUSAL_COPY, serverMessage);
+  const message =
+    waitMessageOf(payload.code, response) ??
+    errorMessageFor(payload.code, REFUSAL_COPY, serverMessage);
   return {
     message,
     fieldErrors: toFieldErrors(payload, message),

@@ -1,21 +1,29 @@
 import {
   newCategoryKey,
   type RepostCategoryValues,
+  type RepostContactValues,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import type { RepostCategoryInput } from "@/server/reposts/repost-category-fields";
+import type { RepostContactInput } from "@/server/reposts/repost-fields";
 import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
 
 const wibDateOrEmpty = (instant: Date | null): string =>
   instant === null ? "" : formatWibDateStamp(instant);
 
-const textOrEmpty = (value: string | null): string => value ?? "";
+export const textOrEmpty = (value: string | null): string => value ?? "";
 
 const numberOrEmpty = (value: number | string | null): string =>
   value === null ? "" : String(Number(value));
 
-const toCategoryValues = (category: RepostCategoryInput): RepostCategoryValues => ({
+export const toContactValues = (contact: RepostContactInput): RepostContactValues => ({
+  name: contact.name,
+  phone: textOrEmpty(contact.phone),
+  roleLabel: textOrEmpty(contact.roleLabel),
+});
+
+export const toCategoryValues = (category: RepostCategoryInput): RepostCategoryValues => ({
   key: newCategoryKey(),
   title: category.title,
   titleEdited: true,
@@ -63,10 +71,6 @@ export const toRepostFormValues = ({
   location: textOrEmpty(repost.location),
   locationCity: textOrEmpty(repost.locationCity),
   description: repost.description ?? "",
-  contacts: contacts.map((contact) => ({
-    name: contact.name,
-    phone: textOrEmpty(contact.phone),
-    roleLabel: textOrEmpty(contact.roleLabel),
-  })),
+  contacts: contacts.map(toContactValues),
   categories: categories.map(toCategoryValues),
 });

@@ -92,11 +92,11 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 1.7 and the effective date as published", () => {
+  it("states version 1.8 and the effective date as published", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain("<span>Versi 1.7</span>");
-    expect(html).toContain("<span>Berlaku sejak 1 Desember 2026</span>");
+    expect(html).toContain("<span>Versi 1.8</span>");
+    expect(html).toContain("<span>Berlaku sejak 3 Desember 2026</span>");
   });
 
   it("§4 lets a host remove a participant or a team until the start, with a reason, an undo and a staff log", () => {

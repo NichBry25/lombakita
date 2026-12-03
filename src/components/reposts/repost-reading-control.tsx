@@ -1,0 +1,241 @@
+"use client";
+
+import { useRef, useState, type ChangeEvent } from "react";
+import { Button, FormError, Icon, IconButton, Spinner } from "@/components/ui";
+import { useToast } from "@/components/ui/primitives";
+import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
+import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
+import type { RepostFormValues } from "@/components/reposts/repost-form-values";
+import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
+import { RepostReadingPanel } from "@/components/reposts/repost-reading-panel";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import type { RepostReadingResult } from "@/server/reposts/repost-reading-service";
+
+const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+// The document rules of the reading, which the server holds in a module the browser cannot load.
+const DOCUMENT_MIME_TYPES: readonly string[] = ["application/pdf", DOCX_MIME_TYPE];
+const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+const DOCUMENT_ACCEPT = [".pdf", ".docx", ...DOCUMENT_MIME_TYPES].join(",");
+
+const DOCUMENT_TYPE_REFUSAL = "Dokumen harus berupa PDF atau DOCX.";
+const DOCUMENT_SIZE_REFUSAL = "Ukuran dokumen melebihi 10 MB.";
+const DOCUMENT_UPLOAD_FALLBACK = "Dokumen gagal diunggah. Coba lagi.";
+const READING_FALLBACK = "Pembacaan postingan gagal. Coba lagi atau isi kolomnya secara manual.";
+const NOTHING_FOUND_MESSAGE =
+  "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.";
+const BEFORE_FIRST_SAVE_HINT = "Bisa dipakai setelah draf pertama tersimpan.";
+
+const READ_BUTTON_ID = "repost-reading-button";
+const DOCUMENT_INPUT_ID = "repost-reading-document";
+const PRIVACY_PAGE_SECTION = "/kebijakan-privasi#info-lomba-pihak-lain";
+
+type ReadingRoute = {
+  expectedUserId: string | null;
+  apiBasePath: string;
+  competitionId: string;
+};
+
+type Outcome<Value> = { value: Value } | { refusal: string };
+
+const documentRefusalOf = (file: File): string | null => {
+  if (!DOCUMENT_MIME_TYPES.includes(file.type)) return DOCUMENT_TYPE_REFUSAL;
+  if (file.size > DOCUMENT_MAX_BYTES) return DOCUMENT_SIZE_REFUSAL;
+  return null;
+};
+
+// The grant is signed with the declared size, so it must be the file's exact byte length.
+const uploadReadingDocument = async (route: ReadingRoute, file: File): Promise<Outcome<string>> => {
+  const grantResponse = await repostApiFetch(
+    route.expectedUserId,
+    `${route.apiBasePath}/${route.competitionId}/reading-document-upload-url`,
+    jsonRequest("POST", { mimeType: file.type, sizeBytes: file.size }),
+  );
+  if (!grantResponse.ok) {
+    return { refusal: (await toRefusal(grantResponse, DOCUMENT_UPLOAD_FALLBACK)).message };
+  }
+  const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
+  const put = await fetch(grant.uploadUrl, {
+    method: "PUT",
+    headers: { "content-type": file.type },
+    body: file,
+  });
+  if (!put.ok) return { refusal: DOCUMENT_UPLOAD_FALLBACK };
+  return { value: grant.fileKey };
+};
+
+const requestReading = async (
+  route: ReadingRoute,
+  caption: string,
+  documentKey: string | undefined,
+): Promise<Outcome<RepostReadingResult>> => {
+  const response = await repostApiFetch(
+    route.expectedUserId,
+    `${route.apiBasePath}/${route.competitionId}/reading`,
+    jsonRequest("POST", { caption, documentKey }),
+  );
+  if (!response.ok) return { refusal: (await toRefusal(response, READING_FALLBACK)).message };
+  return { value: (await response.json()) as RepostReadingResult };
+};
+
+type OpenReading = { proposed: Partial<RepostFormValues>; leftOutImagePositions: number[] };
+
+type RepostReadingControlProps = {
+  apiBasePath: string;
+  competitionId: string | null;
+  expectedUserId: string | null;
+  caption: string;
+  currentValues: RepostFormValues;
+  isOrganizerNameLocked: boolean;
+  onUseValues: (chosen: Partial<RepostFormValues>) => void;
+};
+
+// Reads the caption typed in the form, the stored poster images and an optional document, and
+// offers what was read in a panel. The form is filled only by Pakai, and nothing is saved.
+export function RepostReadingControl({
+  apiBasePath,
+  competitionId,
+  expectedUserId,
+  caption,
+  currentValues,
+  isOrganizerNameLocked,
+  onUseValues,
+}: RepostReadingControlProps) {
+  const { addToast } = useToast();
+  const documentInputRef = useRef<HTMLInputElement>(null);
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [isReading, setIsReading] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [openReading, setOpenReading] = useState<OpenReading | null>(null);
+  const [readingNumber, setReadingNumber] = useState(0);
+
+  if (competitionId === null) {
+    return <p className="form-help">{BEFORE_FIRST_SAVE_HINT}</p>;
+  }
+  const route: ReadingRoute = { expectedUserId, apiBasePath, competitionId };
+
+  const chooseDocument = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = "";
+    if (file === null) return;
+    const documentRefusal = documentRefusalOf(file);
+    setRefusal(documentRefusal);
+    setDocumentFile(documentRefusal === null ? file : null);
+  };
+
+  const showResult = (result: RepostReadingResult) => {
+    const proposed = proposalToFormValues(result.proposal);
+    if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
+    if (Object.keys(proposed).length === 0) {
+      addToast({ type: "info", message: NOTHING_FOUND_MESSAGE });
+      return;
+    }
+    setReadingNumber((previous) => previous + 1);
+    setOpenReading({ proposed, leftOutImagePositions: result.leftOutImagePositions });
+  };
+
+  const readPost = async () => {
+    setRefusal(null);
+    setOpenReading(null);
+    setIsReading(true);
+    try {
+      let documentKey: string | undefined;
+      if (documentFile !== null) {
+        const upload = await uploadReadingDocument(route, documentFile);
+        if ("refusal" in upload) {
+          setRefusal(upload.refusal);
+          return;
+        }
+        documentKey = upload.value;
+      }
+      const reading = await requestReading(route, caption, documentKey);
+      if ("refusal" in reading) {
+        setRefusal(reading.refusal);
+        return;
+      }
+      showResult(reading.value);
+    } catch {
+      setRefusal(NETWORK_ERROR_MESSAGE);
+    } finally {
+      setIsReading(false);
+    }
+  };
+
+  const closePanel = () => {
+    setOpenReading(null);
+    document.getElementById(READ_BUTTON_ID)?.focus();
+  };
+
+  const useChosenValues = (chosen: Partial<RepostFormValues>) => {
+    onUseValues(chosen);
+    closePanel();
+  };
+
+  return (
+    <div className="repost-reading-control stack-sm">
+      <input
+        id={DOCUMENT_INPUT_ID}
+        ref={documentInputRef}
+        type="file"
+        hidden
+        accept={DOCUMENT_ACCEPT}
+        onChange={chooseDocument}
+      />
+      <div className="cluster">
+        <Button
+          id={READ_BUTTON_ID}
+          variant="outline"
+          loading={isReading}
+          onClick={() => void readPost()}
+        >
+          Isi dari postingan
+        </Button>
+        <Button
+          variant="outline"
+          leadingIcon={<Icon name="upload" />}
+          disabled={isReading}
+          onClick={() => documentInputRef.current?.click()}
+        >
+          Pilih dokumen
+        </Button>
+        {documentFile ? (
+          <>
+            <span className="repost-reading-file">{documentFile.name}</span>
+            <IconButton
+              variant="outline"
+              icon="close"
+              label="Lepas dokumen"
+              disabled={isReading}
+              onClick={() => setDocumentFile(null)}
+            />
+          </>
+        ) : null}
+      </div>
+      <p className="form-help">Dokumen opsional. PDF atau DOCX, maksimal 10 MB.</p>
+      <p className="form-help">
+        Keterangan, gambar poster, dan dokumen dikirim ke Anthropic untuk dibaca. Keterangan dan
+        dokumen tidak disimpan.{" "}
+        <a href={PRIVACY_PAGE_SECTION} target="_blank" rel="noopener noreferrer">
+          Baca kebijakan privasi
+        </a>
+      </p>
+      {isReading ? (
+        <p className="repost-reading-pending" role="status">
+          <Spinner size="sm" />
+          Membaca postingan. Ini bisa sampai satu menit.
+        </p>
+      ) : null}
+      {refusal ? <FormError id="repost-reading-error">{refusal}</FormError> : null}
+      {openReading ? (
+        <RepostReadingPanel
+          key={readingNumber}
+          proposed={openReading.proposed}
+          currentValues={currentValues}
+          leftOutImagePositions={openReading.leftOutImagePositions}
+          onUse={useChosenValues}
+          onDismiss={closePanel}
+        />
+      ) : null}
+    </div>
+  );
+}

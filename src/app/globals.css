@@ -7018,7 +7018,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* CV reading: the pending line and the panel of sections found in an uploaded CV. */
-.cv-reading-pending {
+.cv-reading-pending,
+.repost-reading-pending {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -7041,6 +7042,56 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .cv-reading-list {
   margin: var(--space-0);
   padding-inline-start: var(--space-8);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Repost reading: the control under the caption and the panel of values read from a post. */
+.repost-reading-control {
+  min-inline-size: 0;
+}
+
+.repost-reading-file {
+  min-inline-size: 0;
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  overflow-wrap: anywhere;
+}
+
+.repost-reading {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.repost-reading-row {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.repost-reading-detail {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding-inline-start: var(--space-8);
+}
+
+.repost-reading-note {
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+.repost-reading-list {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  margin: var(--space-0);
+  padding-inline-start: var(--space-0);
   color: var(--color-ink-soft);
   font-size: var(--text-body-sm);
   overflow-wrap: anywhere;

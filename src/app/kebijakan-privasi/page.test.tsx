@@ -65,9 +65,23 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 1.7</span>");
-    expect(html).toContain("<span>Berlaku sejak 1 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 1 Desember 2026</span>");
+    expect(html).toContain("<span>Versi 1.8</span>");
+    expect(html).toContain("<span>Berlaku sejak 3 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 3 Desember 2026</span>");
+  });
+
+  it("names Anthropic as a recipient and says what the Isi dari postingan button sends and keeps", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "Anthropic, yang membaca keterangan, gambar poster, dan dokumen info lomba ketika Anda " +
+        "memakai tombol Isi dari postingan;",
+    );
+    expect(html).toContain(
+      "Saat Anda memakai tombol Isi dari postingan, keterangan, gambar poster, dan dokumen yang " +
+        "Anda unggah dikirim ke Anthropic untuk dibaca. Lombakita tidak menyimpan keterangan " +
+        "tersebut. Dokumen dihapus setelah dibaca, atau paling lambat 2 hari setelah diunggah.",
+    );
   });
 
   it("says a CV shows on the public profile unless hidden and is read by a program on the Lombakita server", () => {
