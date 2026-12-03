@@ -1263,16 +1263,17 @@ export const competitions = pgTable(
     ),
     // A repost the poster took down before any claim frees its links. One the organiser asked to
     // remove, or staff removed, keeps blocking them until staff release them. A link equal to the
-    // other column of another repost is checked by the services under an advisory lock.
+    // other column of another repost is checked by the services under an advisory lock. A draft
+    // holds no link, so two drafts may carry the same link and the first to publish wins.
     uniqueIndex("competitions_repost_original_post_url_key_unique_idx")
       .on(table.originalPostUrlKey)
       .where(
-        sql`${table.channel} <> 'hosted' AND ${table.deletedAt} IS NULL AND ${table.linksReleasedAt} IS NULL AND (${table.takenDownKind} IS NULL OR ${table.takenDownKind} <> 'poster')`,
+        sql`${table.channel} <> 'hosted' AND ${table.deletedAt} IS NULL AND ${table.linksReleasedAt} IS NULL AND (${table.takenDownKind} IS NULL OR ${table.takenDownKind} <> 'poster') AND ${table.status} <> 'draft'`,
       ),
     uniqueIndex("competitions_repost_registration_url_key_unique_idx")
       .on(table.registrationUrlKey)
       .where(
-        sql`${table.channel} <> 'hosted' AND ${table.deletedAt} IS NULL AND ${table.linksReleasedAt} IS NULL AND (${table.takenDownKind} IS NULL OR ${table.takenDownKind} <> 'poster')`,
+        sql`${table.channel} <> 'hosted' AND ${table.deletedAt} IS NULL AND ${table.linksReleasedAt} IS NULL AND (${table.takenDownKind} IS NULL OR ${table.takenDownKind} <> 'poster') AND ${table.status} <> 'draft'`,
       ),
   ],
 );

@@ -93,7 +93,7 @@ const assertWrittenLinksFree = async (
   const writtenKeys: (string | null)[] = [];
   if ("originalPostUrlKey" in patch) writtenKeys.push(patch.originalPostUrlKey ?? null);
   if ("registrationUrlKey" in patch) writtenKeys.push(patch.registrationUrlKey ?? null);
-  await assertRepostLinksFree(tx, competitionId, writtenKeys, "drafts_and_listings");
+  await assertRepostLinksFree(tx, competitionId, writtenKeys, "reserving");
 };
 
 export const loadRepostContacts = async (

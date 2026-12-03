@@ -1168,20 +1168,43 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
     });
   });
 
-  it("refuses a draft save of a link another draft holds, with no listing address", async () => {
+  it("saves a draft whose link another draft holds", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const suffix = freshPart();
-      await createCompleteDraft(tx, { registrationUrl: `https://lomba.example/daftar/${suffix}` });
+      const firstId = await createCompleteDraft(tx, {
+        registrationUrl: `https://lomba.example/daftar/${suffix}`,
+      });
       const secondId = (await postDraft({})).body.repost.id as string;
 
-      const refused = await patchRepost(secondId, {
+      const saved = await patchRepost(secondId, {
         registrationUrl: `https://lomba.example/daftar/${suffix}/`,
       });
 
+      expect(saved.status).toBe(200);
+      const first = await rowOf(tx, firstId);
+      const second = await rowOf(tx, secondId);
+      expect(first.registrationUrlKey).toBe(`lomba.example/daftar/${suffix}`);
+      expect(second.registrationUrlKey).toBe(first.registrationUrlKey);
+    });
+  });
+
+  it("refuses the second publish of two drafts with the same link, with the first listing's address", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const link = `https://lomba.example/daftar/${freshPart()}`;
+      const firstId = await createCompleteDraft(tx, { registrationUrl: link });
+      const secondId = await createCompleteDraft(tx, { registrationUrl: link });
+      const firstPublish = await publishRepost(firstId);
+
+      const refused = await publishRepost(secondId);
+
+      expect(firstPublish.status).toBe(200);
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_link_exists");
-      expect(refused.body.error.details?.listingPath).toBeUndefined();
+      const first = await rowOf(tx, firstId);
+      expect(refused.body.error.details.listingPath).toBe(`/competitions/info-lomba/${first.slug}`);
+      expect((await rowOf(tx, secondId)).status).toBe("draft");
     });
   });
 
@@ -1321,18 +1344,13 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
         originalKey: `instagram.com/p/${suffix}`,
         registrationKey: key,
       });
-      const house = await houseWorkspaceIdOf(tx);
 
       let refusal: unknown = null;
       try {
         await tx.transaction(async (inner) => {
-          await inner.insert(schema.competitions).values({
-            institutionId: house,
-            slug: `kembar-${suffix}`,
-            title: "Kembar",
-            channel: "staff_repost",
-            registrationUrl: `https://${key}`,
-            registrationUrlKey: key,
+          await plantPublishedRepost(inner, {
+            originalKey: `instagram.com/p/kembar-${suffix}`,
+            registrationKey: key,
           });
         });
       } catch (error) {
