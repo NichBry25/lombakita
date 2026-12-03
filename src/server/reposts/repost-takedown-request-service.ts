@@ -2,8 +2,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-takedown-request-service");
 
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, gt, min } from "drizzle-orm";
 import { EMAIL_SHAPE, normalizeEmail } from "@/server/auth/credentials-auth";
+import { REPOST_TAKEDOWN_REQUEST_STORED_PER_COMPETITION_LIMIT } from "@/server/auth/rate-limit-constants";
 import { getDb, type Database } from "@/server/db/client";
 import { repostContacts, repostTakedownRequests } from "@/server/db/schema";
 import { isBody, readText } from "@/server/reposts/repost-body-readers";
@@ -74,18 +75,11 @@ const assertRepostIsLive = async (db: Database, competitionId: string): Promise<
   await assertRepostWorkspaceNotSuspended(db, repost);
 };
 
-const openRequestExistsError = (): RepostError =>
-  new RepostError(
-    "repost_takedown_request_open",
-    409,
-    "Permintaanmu untuk lomba ini masih diproses.",
-  );
-
-const assertNoOpenRequestFromEmail = async (
+const findOpenRequestIdFromEmail = async (
   db: Database,
   competitionId: string,
   requesterEmail: string,
-): Promise<void> => {
+): Promise<string | null> => {
   const [open] = await db
     .select({ id: repostTakedownRequests.id })
     .from(repostTakedownRequests)
@@ -97,7 +91,32 @@ const assertNoOpenRequestFromEmail = async (
       ),
     )
     .limit(1);
-  if (open) throw openRequestExistsError();
+  return open?.id ?? null;
+};
+
+/**
+ * Seconds until the oldest stored request of the window leaves it, when the competition already
+ * holds the ceiling of stored requests in the window. Null when there is room.
+ */
+const secondsUntilStoredRequestsHaveRoom = async (
+  db: Database,
+  competitionId: string,
+  now: Date,
+): Promise<number | null> => {
+  const { limit, windowSeconds } = REPOST_TAKEDOWN_REQUEST_STORED_PER_COMPETITION_LIMIT;
+  const windowStart = new Date(now.getTime() - windowSeconds * 1000);
+  const [stored] = await db
+    .select({ total: count(), oldest: min(repostTakedownRequests.createdAt) })
+    .from(repostTakedownRequests)
+    .where(
+      and(
+        eq(repostTakedownRequests.competitionId, competitionId),
+        gt(repostTakedownRequests.createdAt, windowStart),
+      ),
+    );
+  if (!stored || stored.total < limit || stored.oldest === null) return null;
+  const secondsLeft = Math.ceil((stored.oldest.getTime() - windowStart.getTime()) / 1000);
+  return Math.max(secondsLeft, 1);
 };
 
 const assertContactBelongsToRepost = async (
@@ -141,18 +160,31 @@ export const readTakedownRequestOnLiveRepost = async (
   return request;
 };
 
-/** Stores a request that `readTakedownRequestOnLiveRepost` accepted, unless its sender has one open. */
+export type StoreTakedownRequestResult =
+  | { kind: "accepted"; id: string }
+  | { kind: "daily_bound_reached"; retryAfterSeconds: number };
+
+/**
+ * Stores a request that `readTakedownRequestOnLiveRepost` accepted. A sender who already has a
+ * request open on the competition gets that request's id back and nothing is written, so the answer
+ * never says whether an email has an open request. That check runs after every other refusal, so no
+ * refusal can differ by the state of the email.
+ */
 export const storeTakedownRequest = async (
   competitionId: string,
   request: ParsedTakedownRequest,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<{ id: string }> => {
-  await assertNoOpenRequestFromEmail(db, competitionId, request.requesterEmail);
+): Promise<StoreTakedownRequestResult> => {
   const contactId =
     request.scope === "own_contact_only"
       ? await assertContactBelongsToRepost(db, competitionId, request.contactId)
       : null;
+  const retryAfterSeconds = await secondsUntilStoredRequestsHaveRoom(db, competitionId, now);
+  if (retryAfterSeconds !== null) return { kind: "daily_bound_reached", retryAfterSeconds };
+
+  const openRequestId = await findOpenRequestIdFromEmail(db, competitionId, request.requesterEmail);
+  if (openRequestId !== null) return { kind: "accepted", id: openRequestId };
 
   const [row] = await db
     .insert(repostTakedownRequests)
@@ -167,5 +199,5 @@ export const storeTakedownRequest = async (
     })
     .returning({ id: repostTakedownRequests.id });
   if (!row) throw new Error("The takedown request insert returned no row");
-  return { id: row.id };
+  return { kind: "accepted", id: row.id };
 };

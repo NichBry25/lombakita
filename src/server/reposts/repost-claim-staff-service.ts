@@ -26,6 +26,7 @@ import {
   moveRepostBackToHouseWorkspace,
   readRepostRow,
   targetSlugUnavailableError,
+  type ApprovalChecks,
   type ClaimApprovalOutcome,
 } from "@/server/reposts/repost-claim-approval";
 import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
@@ -38,6 +39,7 @@ import {
 } from "@/server/reposts/repost-image-service";
 import {
   assertOperatorDidNotPostRepost,
+  isRestorable,
   loadRepostContent,
   operatorIsPosterError,
   readCategoryDescriptions,
@@ -451,10 +453,18 @@ const restoreFirstError = (): RepostError =>
     "Pulihkan repost ini dulu sebelum membatalkan klaim pertama.",
   );
 
-// A takedown that is not the first claim's own is final or staff's to restore. The overturn would
-// otherwise clear it or fail half way.
+const takedownFinalError = (): RepostError =>
+  new RepostError(
+    "repost_claim_takedown_final",
+    409,
+    "Repost ini diturunkan atas permintaan. Klaim pertama hanya bisa dipertahankan atau ditolak.",
+  );
+
+// A takedown that is not the first claim's own is staff's to restore or is final. The overturn would
+// otherwise clear it or fail half way, and the refusal says which of the two it is.
 const assertNoTakedownOtherThanClaim = (repost: RepostRow): void => {
-  if (repost.takenDownAt !== null && !isTakenDownByClaim(repost)) throw restoreFirstError();
+  if (repost.takenDownAt === null || isTakenDownByClaim(repost)) return;
+  throw isRestorable(repost) ? restoreFirstError() : takedownFinalError();
 };
 
 // Runs the approval of the dispute on a row the first claim no longer marks, so the dispute is
@@ -462,8 +472,9 @@ const assertNoTakedownOtherThanClaim = (repost: RepostRow): void => {
 const approveDisputeOnClearedRow = async (
   { tx, claim, actor }: ClaimContext,
   now: Date,
+  checks: ApprovalChecks = {},
 ): Promise<{ searchSync: SearchSyncAction | null }> => {
-  const outcome = await approveClaimInTransaction(tx, claim.id, actor.userId, now);
+  const outcome = await approveClaimInTransaction(tx, claim.id, actor.userId, now, checks);
   return { searchSync: searchSyncAfterApproval(outcome) };
 };
 
@@ -489,10 +500,10 @@ const approveDisputeAfterMove = async (
   if (claim.claimAction === "take_down") {
     const houseInstitutionId = await loadHouseWorkspaceId(tx);
     await moveRepostBackToHouseWorkspace(tx, repost, houseInstitutionId, now);
-  } else {
-    await clearClaimColumns(tx, repost.id, now);
+    return approveDisputeOnClearedRow(context, now);
   }
-  return approveDisputeOnClearedRow(context, now);
+  await clearClaimColumns(tx, repost.id, now);
+  return approveDisputeOnClearedRow(context, now, { currentWorkspaceMayBeSuspended: true });
 };
 
 // The first claim took the repost down. The takedown, the link release and the claim are cleared, a

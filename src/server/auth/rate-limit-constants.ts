@@ -72,6 +72,16 @@ export const REPOST_TAKEDOWN_REQUEST_COMPETITION_LIMIT = {
 } as const;
 
 /**
+ * A loose ceiling on the takedown requests stored for one competition in a trailing window, counted
+ * from the rows in the database and not from Redis, so rotating addresses and emails cannot flood a
+ * repost's queue and an outage of Redis does not lift it.
+ */
+export const REPOST_TAKEDOWN_REQUEST_STORED_PER_COMPETITION_LIMIT = {
+  limit: 200,
+  windowSeconds: 24 * 60 * 60,
+} as const;
+
+/**
  * Fixed-window limiter on POST /api/v1/auth/register/resend, keyed by client IP.
  *
  * The broad-sweep bound. Stops one host from driving the endpoint at scale; it does NOT stop a

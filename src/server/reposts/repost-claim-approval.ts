@@ -98,15 +98,25 @@ export const isTakenDownByClaim = (repost: TakedownColumns): boolean => {
 };
 
 /**
+ * What an approval checks about the repost besides the claim. `currentWorkspaceMayBeSuspended` is for
+ * an overturn that moves the repost out of the workspace of the claimant who lost: that workspace
+ * being suspended is no reason to keep the repost there, and the target is checked on its own.
+ */
+export type ApprovalChecks = { currentWorkspaceMayBeSuspended?: boolean };
+
+/**
  * Refuses a repost that is deleted, in a suspended workspace, or taken down other than by a take_down
  * claim. A repost a claim took down still takes claims, and they are stored as disputed.
  */
 export const assertRepostStillOpenToClaims = async (
   tx: Reader,
   repost: Pick<RepostRow, "deletedAt" | "institutionId"> & TakedownColumns,
+  checks: ApprovalChecks = {},
 ): Promise<void> => {
   if (repost.deletedAt !== null) throw repostNotFoundError();
-  await assertRepostWorkspaceNotSuspended(tx, repost);
+  if (checks.currentWorkspaceMayBeSuspended !== true) {
+    await assertRepostWorkspaceNotSuspended(tx, repost);
+  }
   if (repost.takenDownAt === null) return;
   if (!isTakenDownByClaim(repost)) throw repostNotFoundError();
 };
@@ -195,19 +205,21 @@ const disputeOtherPendingClaims = async (
     );
 };
 
-// The current slug stays unless the target already holds the address, by a competition of any status
-// or by an old address that redirects.
+// The current slug stays unless the target already holds the address, by another competition of any
+// status or by an old address that redirects elsewhere. The repost's own old addresses do not count.
 const pickSlugInTarget = async (
   tx: TransactionClient,
   repost: RepostRow,
   targetInstitutionId: string,
 ): Promise<string> => {
-  if (!(await isCompetitionAddressTaken(tx, targetInstitutionId, repost.slug))) return repost.slug;
+  const isTaken = (slug: string): Promise<boolean> =>
+    isCompetitionAddressTaken(tx, targetInstitutionId, slug, repost.id);
+  if (!(await isTaken(repost.slug))) return repost.slug;
 
   const baseSlug = deriveSlugBaseFromTitle(repost.title);
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
     const candidate = buildSlugCandidate(baseSlug, attempt);
-    if (!(await isCompetitionAddressTaken(tx, targetInstitutionId, candidate))) return candidate;
+    if (!(await isTaken(candidate))) return candidate;
   }
   throw targetSlugUnavailableError();
 };
@@ -339,11 +351,12 @@ export const approveClaimInTransaction = async (
   claimId: string,
   decidedByUserId: string | null,
   now: Date,
+  checks: ApprovalChecks = {},
 ): Promise<ClaimApprovalOutcome> => {
   const claim = await readOpenClaim(tx, claimId);
   await assertClaimantStillTrusted(tx, claim.claimantUserId);
   const repost = await readRepostRow(tx, claim.competitionId);
-  await assertRepostStillOpenToClaims(tx, repost);
+  await assertRepostStillOpenToClaims(tx, repost, checks);
   const targetInstitutionId =
     claim.claimAction === "move"
       ? await requireUsableClaimTarget(tx, claim.claimantUserId, claim.targetInstitutionId)

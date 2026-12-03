@@ -31,6 +31,7 @@ const WHOLE_REQUEST: TakedownQueueRequest = {
   reason: "Kami tidak mengizinkan unggahan ulang.",
   createdAt: "2027-01-04T03:00:00.000Z",
   contact: null,
+  contactChoices: [],
   repostContent: null,
 };
 
@@ -45,6 +46,7 @@ const CONTACT_REQUEST: TakedownQueueRequest = {
   reason: "Nomor saya tidak boleh tampil.",
   createdAt: "2027-01-05T03:00:00.000Z",
   contact: { id: "contact_1", name: "Sari Panitia", roleLabel: "Humas" },
+  contactChoices: [],
   repostContent: {
     images: [
       { id: "image_1", position: 0, previewUrl: "https://files.test/satu.png" },
@@ -64,6 +66,17 @@ const CHANGED_CONTACT_REQUEST: TakedownQueueRequest = {
   competitionId: "comp_changed",
   title: "Lomba Berubah Uji",
   contact: null,
+};
+
+const CHOOSABLE_CONTACT_REQUEST: TakedownQueueRequest = {
+  ...CHANGED_CONTACT_REQUEST,
+  id: "req_choose",
+  competitionId: "comp_choose",
+  title: "Lomba Pilih Uji",
+  contactChoices: [
+    { id: "contact_9", name: "Budi Panitia", roleLabel: "Ketua" },
+    { id: "contact_10", name: "Ani Panitia", roleLabel: null },
+  ],
 };
 
 const STAFF_TAKEN_DOWN: TakedownQueueRepost = {
@@ -318,6 +331,49 @@ describe("what each action posts", () => {
       removeImageIds: [],
       categoryDescriptions: {},
     });
+  });
+
+  it("offers a pick among the contacts of the repost when the contact of the request is gone", async () => {
+    await showQueue({ requests: [CHOOSABLE_CONTACT_REQUEST], takenDown: [] });
+
+    fireEvent.click(
+      within(cardOf("Lomba Pilih Uji")).getByRole("button", { name: "Hapus kontak" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("combobox", { name: /Kontak yang dihapus/ }));
+    fireEvent.click(within(dialog).getByRole("option", { name: "Budi Panitia · Ketua" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus kontak" }));
+
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toEqual({
+      url: `${QUEUE_URL}/req_choose`,
+      method: "POST",
+      body: {
+        action: "remove_contact",
+        note: null,
+        contactId: "contact_9",
+        removeImageIds: [],
+        categoryDescriptions: {},
+      },
+    });
+  });
+
+  it("refuses Hapus kontak without a picked contact and sends nothing", async () => {
+    await showQueue({ requests: [CHOOSABLE_CONTACT_REQUEST], takenDown: [] });
+
+    fireEvent.click(
+      within(cardOf("Lomba Pilih Uji")).getByRole("button", { name: "Hapus kontak" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus kontak" }));
+
+    expect(await within(dialog).findByText("Pilih kontak yang dihapus.")).toBeTruthy();
+    expect(
+      within(dialog)
+        .getByRole("combobox", { name: /Kontak yang dihapus/ })
+        .getAttribute("aria-invalid"),
+    ).toBe("true");
+    expect(posts()).toHaveLength(0);
   });
 
   it("posts Tolak with no note when none is typed", async () => {

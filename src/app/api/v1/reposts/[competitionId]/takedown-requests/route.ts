@@ -26,7 +26,8 @@ type RouteParams = { params: Promise<{ competitionId: string }> };
 // guard does not apply either: the request acts on no account. Both bounds fail open when Redis is
 // down, as the sign-up bounds do, and the internet address is counted and never stored. The
 // per-competition bound is keyed by the sender too and is taken only for a request that parsed on a
-// live repost, so a stranger cannot fill it for the organiser.
+// live repost, so a stranger cannot fill it for the organiser. A sender with a request already open
+// gets the same 201 a new sender gets, so the answer does not reveal who has asked.
 export async function POST(request: Request, { params }: RouteParams): Promise<Response> {
   const clientIp = extractClientIp((name) => request.headers.get(name));
   const ipRate = await checkClientIpBound(clientIp, REPOST_TAKEDOWN_REQUEST_IP_LIMIT);
@@ -43,8 +44,9 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
     );
     if (!senderRate.allowed) return rateLimitedResponse(senderRate.retryAfterSeconds);
 
-    const created = await storeTakedownRequest(competitionId, takedownRequest);
-    return NextResponse.json({ id: created.id }, { status: 201 });
+    const stored = await storeTakedownRequest(competitionId, takedownRequest);
+    if (stored.kind === "daily_bound_reached") return rateLimitedResponse(stored.retryAfterSeconds);
+    return NextResponse.json({ id: stored.id }, { status: 201 });
   } catch (error) {
     return toRepostRouteErrorResponse(error);
   }

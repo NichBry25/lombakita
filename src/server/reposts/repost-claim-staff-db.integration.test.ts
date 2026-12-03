@@ -84,6 +84,7 @@ import { POST as claimUploadRoute } from "@/app/api/v1/reposts/[competitionId]/c
 import { POST as claimAttachRoute } from "@/app/api/v1/reposts/[competitionId]/claims/[claimId]/documents/route";
 import { POST as requestTakedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown-requests/route";
 import { POST as manualCreateRoute } from "@/app/api/v1/reposts/route";
+import { PATCH as manualPatchRoute } from "@/app/api/v1/reposts/[competitionId]/route";
 import { POST as manualPublishRoute } from "@/app/api/v1/reposts/[competitionId]/publish/route";
 import { POST as manualImageUploadRoute } from "@/app/api/v1/reposts/[competitionId]/image-upload-url/route";
 import { POST as manualAttachImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/route";
@@ -92,6 +93,7 @@ import { POST as staffPublishRoute } from "@/app/api/platform-ops/reposts/[compe
 import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { POST as staffAttachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
 import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
+import { POST as moderationTakedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/moderation-takedown/route";
 import { POST as decideTakedownRoute } from "@/app/api/platform-ops/reposts/takedown-requests/[requestId]/route";
 import { GET as claimQueueRoute } from "@/app/api/platform-ops/reposts/claims/route";
 import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
@@ -361,6 +363,15 @@ const requestWholeTakedown = async (competitionId: string): Promise<Reply> =>
         { requesterEmail: REQUESTER_EMAIL, reason: REQUEST_REASON, scope: "whole_listing" },
         { "x-forwarded-for": REQUESTER_IP },
       ),
+      paramsOf(competitionId),
+    ),
+  );
+
+// The staff session is staged by the caller.
+const takeDownAsStaff = async (competitionId: string): Promise<Reply> =>
+  reply(
+    await moderationTakedownRoute(
+      jsonRequest("POST", { note: "Diturunkan staf.", releaseLinks: false }),
       paramsOf(competitionId),
     ),
   );
@@ -964,12 +975,11 @@ describeDb("the decision of a dispute (real database)", () => {
   it("overturn after a staff takedown of a moved repost answers repost_claim_restore_first", async () => {
     await inRollback(async (tx) => {
       const dispute = await buildMovedThenDisputed(tx);
-      const requested = await requestWholeTakedown(dispute.competitionId);
-      expect(requested.status).toBe(201);
       const staff = await seedStaff(tx);
       actAs(staff, "platform_ops");
-      const decided = await decideTakedown(requested.body.id);
-      expect(decided.status).toBe(200);
+      const takenDown = await takeDownAsStaff(dispute.competitionId);
+      expect(takenDown.status).toBe(200);
+      expect((await rowOf(tx, dispute.competitionId)).takenDownKind).toBe("staff");
 
       const refused = await decideClaim(dispute.secondClaimId, {
         action: "overturn",
@@ -983,6 +993,152 @@ describeDb("the decision of a dispute (real database)", () => {
       expect((await rowOf(tx, dispute.competitionId)).institutionId).toBe(
         dispute.first.workspaceId,
       );
+    });
+  });
+
+  it("overturn after a takedown on a request answers repost_claim_takedown_final, since restore would refuse it", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      const requested = await requestWholeTakedown(dispute.competitionId);
+      expect(requested.status).toBe(201);
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+      const decided = await decideTakedown(requested.body.id);
+      expect(decided.status).toBe(200);
+      expect((await restore(dispute.competitionId)).body.error.code).toBe("repost_not_restorable");
+
+      const refused = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_claim_takedown_final");
+      expect(refused.body.error.message).toBe(
+        "Repost ini diturunkan atas permintaan. Klaim pertama hanya bisa dipertahankan atau ditolak.",
+      );
+      expect((await claimRowOf(tx, dispute.firstClaimId)).status).toBe("approved");
+      expect((await claimRowOf(tx, dispute.secondClaimId)).status).toBe("disputed");
+      expect((await rowOf(tx, dispute.competitionId)).institutionId).toBe(
+        dispute.first.workspaceId,
+      );
+    });
+  });
+
+  it("overturn of a move into a workspace that is suspended now moves the repost to the target", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      // Planted directly: the suspension screen is not a route of this step.
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, dispute.first.workspaceId));
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const overturned = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(overturned.status).toBe(200);
+      const moved = await rowOf(tx, dispute.competitionId);
+      expect(moved.institutionId).toBe(dispute.second.workspaceId);
+      expect(moved.claimedByUserId).toBe(dispute.second.user.id);
+      expect((await claimRowOf(tx, dispute.firstClaimId)).status).toBe("overturned");
+      expect((await claimRowOf(tx, dispute.secondClaimId)).status).toBe("approved");
+    });
+  });
+
+  it("overturn of a move into a target that is suspended is still refused", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      // Planted directly: the suspension screen is not a route of this step.
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, dispute.second.workspaceId));
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const refused = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_claim_target_invalid");
+      expect((await rowOf(tx, dispute.competitionId)).institutionId).toBe(
+        dispute.first.workspaceId,
+      );
+    });
+  });
+
+  it("a repost moved back to the house workspace keeps its address when it is free there", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const house = await houseWorkspaceOf(tx);
+      const before = await rowOf(tx, competitionId);
+      const first = await seedClaimant(tx, "pertama");
+      actAs(first.user);
+      const moved = await fileClaim(
+        competitionId,
+        moveClaimBody("organization_email", first.workspaceId),
+      );
+      expect(moved.body.outcome).toBe("moved");
+      const second = await seedClaimant(tx, "kedua");
+      actAs(second.user);
+      const disputed = await fileClaim(competitionId, takeDownClaimBody("staff_check"));
+      expect(disputed.body.outcome).toBe("disputed");
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const overturned = await decideClaim(disputed.body.claimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(overturned.status).toBe(200);
+      const down = await rowOf(tx, competitionId);
+      expect(down.institutionId).toBe(house.id);
+      expect(down.slug).toBe(before.slug);
+    });
+  });
+
+  it("a move into the workspace the repost is in writes no new redirect and keeps the address", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      const before = await rowOf(tx, dispute.competitionId);
+      const third = await seedClaimant(tx, "ketiga");
+      // Planted directly: the third claimant joins the workspace the repost already stands in.
+      await seedMembership(tx, dispute.first.workspaceId, third.user.id, "institution_staff");
+      actAs(third.user);
+      const sameWorkspace = await fileClaim(
+        dispute.competitionId,
+        moveClaimBody("staff_check", dispute.first.workspaceId),
+      );
+      expect(sameWorkspace.body.outcome).toBe("disputed");
+      const redirectsBefore = await tx
+        .select()
+        .from(schema.competitionAddressRedirects)
+        .where(eq(schema.competitionAddressRedirects.competitionId, dispute.competitionId));
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const overturned = await decideClaim(sameWorkspace.body.claimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(overturned.status).toBe(200);
+      const after = await rowOf(tx, dispute.competitionId);
+      expect(after.institutionId).toBe(dispute.first.workspaceId);
+      expect(after.slug).toBe(before.slug);
+      const redirectsAfter = await tx
+        .select()
+        .from(schema.competitionAddressRedirects)
+        .where(eq(schema.competitionAddressRedirects.competitionId, dispute.competitionId));
+      expect(redirectsAfter).toHaveLength(redirectsBefore.length);
     });
   });
 
@@ -1001,7 +1157,9 @@ describeDb("the decision of a dispute (real database)", () => {
       expect(restored.status).toBe(200);
       const live = await rowOf(tx, competitionId);
       expect(live.takenDownAt).toBeNull();
-      expect(live.claimedByUserId).toBe(claimant.user.id);
+      expect(live.claimedAt).toBeNull();
+      expect(live.claimedByUserId).toBeNull();
+      expect((await claimRowOf(tx, takenDown.body.claimId)).status).toBe("approved");
 
       const requested = await requestWholeTakedown(competitionId);
       expect(requested.status).toBe(201);
@@ -1021,6 +1179,56 @@ describeDb("the decision of a dispute (real database)", () => {
       expect(refusedRestore.body.error.code).toBe("repost_not_restorable");
       expect(refusedClaim.status).toBe(404);
       expect(refusedClaim.body.error.code).toBe("repost_not_found");
+    });
+  });
+
+  it("a restored take down claim leaves the repost unclaimed, so its poster can edit it again", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, poster } = await createManualRepost(tx);
+      const claimant = await seedClaimant(tx, "pertama");
+      actAs(claimant.user);
+      const filed = await fileClaim(competitionId, takeDownClaimBody("staff_check"));
+      expect(filed.body.outcome).toBe("pending");
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+      const approved = await decideClaim(filed.body.claimId, { action: "approve", note: null });
+      expect(approved.body.claim.outcome).toBe("taken_down");
+      const down = await rowOf(tx, competitionId);
+      expect(down.claimedByUserId).toBe(claimant.user.id);
+
+      const restored = await restore(competitionId);
+
+      expect(restored.status).toBe(200);
+      const live = await rowOf(tx, competitionId);
+      expect(live.takenDownAt).toBeNull();
+      expect(live.claimedAt).toBeNull();
+      expect(live.claimedByUserId).toBeNull();
+      actAs(poster);
+      const edited = await reply(
+        await manualPatchRoute(
+          jsonRequest("PATCH", { description: "Deskripsi setelah dipulihkan." }),
+          paramsOf(competitionId),
+        ),
+      );
+      expect(edited.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).description).toBe("Deskripsi setelah dipulihkan.");
+    });
+  });
+
+  it("a staff takedown of a claimed repost keeps its claim when it is restored", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+      expect((await takeDownAsStaff(dispute.competitionId)).status).toBe(200);
+
+      const restored = await restore(dispute.competitionId);
+
+      expect(restored.status).toBe(200);
+      const live = await rowOf(tx, dispute.competitionId);
+      expect(live.takenDownAt).toBeNull();
+      expect(live.claimedByUserId).toBe(dispute.first.user.id);
+      expect(live.institutionId).toBe(dispute.first.workspaceId);
     });
   });
 

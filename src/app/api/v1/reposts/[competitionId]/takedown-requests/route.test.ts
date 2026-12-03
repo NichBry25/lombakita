@@ -82,14 +82,30 @@ describe("POST /api/v1/reposts/[competitionId]/takedown-requests", () => {
   it("keys the per-competition bound by the competition and the normalised sender, after the parse", async () => {
     const parsed = { requesterEmail: SENDER_EMAIL, reason: "Alasan.", scope: "whole_listing" };
     mocks.readTakedownRequestOnLiveRepost.mockResolvedValue(parsed);
-    mocks.storeTakedownRequest.mockResolvedValue({ id: "request-1" });
+    mocks.storeTakedownRequest.mockResolvedValue({ kind: "accepted", id: "request-1" });
 
     const response = await callRoute();
 
     expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ id: "request-1" });
     expect(competitionKeys()).toEqual([
       `${COMPETITION_KEY_PREFIX}${COMPETITION_ID}:${SENDER_EMAIL}`,
     ]);
     expect(mocks.storeTakedownRequest).toHaveBeenCalledWith(COMPETITION_ID, parsed);
+  });
+
+  it("answers the rate-limited response when the competition holds the ceiling of stored requests", async () => {
+    const parsed = { requesterEmail: SENDER_EMAIL, reason: "Alasan.", scope: "whole_listing" };
+    mocks.readTakedownRequestOnLiveRepost.mockResolvedValue(parsed);
+    mocks.storeTakedownRequest.mockResolvedValue({
+      kind: "daily_bound_reached",
+      retryAfterSeconds: 120,
+    });
+
+    const response = await callRoute();
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("120");
+    expect((await response.json()).error.code).toBe("rate_limited");
   });
 });

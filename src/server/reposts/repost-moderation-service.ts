@@ -62,6 +62,8 @@ export type TakedownDecision =
   | {
       action: "remove_contact";
       note: string | null;
+      // Staff's pick among the contacts of the repost, used only when the request's own contact is gone.
+      contactId: string | null;
       removeImageIds: string[];
       description: string | null;
       categoryDescriptions: Record<string, string | null>;
@@ -88,6 +90,8 @@ export type TakedownQueueRequest = {
   createdAt: Date;
   // Only for own_contact_only. Null when the contact the request named no longer exists.
   contact: TakedownQueueContact | null;
+  // The contacts staff may pick from when `contact` is null. Empty otherwise.
+  contactChoices: TakedownQueueContact[];
   // Only for own_contact_only: what staff may correct in the same action.
   repostContent: TakedownQueueRepostContent | null;
 };
@@ -133,6 +137,13 @@ const readReleaseLinks = (body: Body): boolean => {
     throw invalidRepostValue("releaseLinks", "Pilihan bebaskan tautan tidak valid.");
   }
   return releaseLinks;
+};
+
+const readChosenContactId = (body: Body): string | null => {
+  const { contactId } = body;
+  if (contactId === undefined || contactId === null) return null;
+  if (typeof contactId !== "string") throw invalidRepostValue("contactId", "Kontak tidak valid.");
+  return contactId;
 };
 
 export const readImageIds = (body: Body): string[] => {
@@ -193,6 +204,7 @@ const parseTakedownDecision = (input: unknown): TakedownDecision => {
     return {
       action: "remove_contact",
       note: readOptionalNote(input),
+      contactId: readChosenContactId(input),
       removeImageIds: readImageIds(input),
       description: readLombaDescription(input),
       categoryDescriptions: readCategoryDescriptions(input),
@@ -324,22 +336,30 @@ const writeTakedown = async (
   await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
 };
 
-const deleteNamedContact = async (
+const deleteRepostContact = async (
   { tx }: ModerationContext,
-  request: { competitionId: string; contactId: string | null },
-): Promise<string> => {
-  if (request.contactId === null) throw contactChangedError();
+  competitionId: string,
+  contactId: string,
+): Promise<boolean> => {
   const deleted = await tx
     .delete(repostContacts)
-    .where(
-      and(
-        eq(repostContacts.id, request.contactId),
-        eq(repostContacts.competitionId, request.competitionId),
-      ),
-    )
+    .where(and(eq(repostContacts.id, contactId), eq(repostContacts.competitionId, competitionId)))
     .returning({ id: repostContacts.id });
-  if (deleted.length === 0) throw contactChangedError();
-  return request.contactId;
+  return deleted.length > 0;
+};
+
+// The contact the request named, or the one staff picked when an edit of the poster detached the
+// request from it. Either is deleted only from the contacts of this repost.
+const deleteNamedContact = async (
+  context: ModerationContext,
+  request: { competitionId: string; contactId: string | null },
+  chosenContactId: string | null,
+): Promise<string> => {
+  const contactId = request.contactId ?? chosenContactId;
+  if (contactId === null) throw contactChangedError();
+  const isDeleted = await deleteRepostContact(context, request.competitionId, contactId);
+  if (!isDeleted) throw contactChangedError();
+  return contactId;
 };
 
 export const removeImagesAndCloseGap = async (
@@ -443,7 +463,7 @@ const decideRemoveContact = async (
   if (request.scope !== "own_contact_only") {
     throw invalidRepostValue("action", "Hapus kontak hanya untuk permintaan hapus kontak.");
   }
-  const contactId = await deleteNamedContact(context, request);
+  const contactId = await deleteNamedContact(context, request, decision.contactId);
   const images = await removeImagesAndCloseGap(context, decision.removeImageIds);
   await writeDescriptions(context, decision, now);
   await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided, {
@@ -592,7 +612,7 @@ export const releaseRepostLinks = async (
 };
 
 // A takedown on a request is final. A takedown by staff, or by a take_down claim, can be undone.
-const isRestorable = (repost: RepostRow): boolean => {
+export const isRestorable = (repost: RepostRow): boolean => {
   if (repost.takenDownAt === null) return false;
   if (repost.takenDownKind === "staff") return true;
   return isTakenDownByClaim(repost);
@@ -600,7 +620,9 @@ const isRestorable = (repost: RepostRow): boolean => {
 
 /**
  * Puts a repost that staff or a take_down claim took down back on air. It has no contacts until
- * someone adds them, and it is refused when another repost took one of its links in the meantime.
+ * someone adds them, and it is refused when another repost took one of its links in the meantime. A
+ * takedown by a claim also gives up the claim columns it stamped, so the repost is unclaimed again
+ * and its poster can edit it. The claim row keeps its status.
  */
 export const restoreRepost = async (
   actorUserId: string,
@@ -620,6 +642,9 @@ export const restoreRepost = async (
       [repost.originalPostUrlKey, repost.registrationUrlKey],
       "listings_only",
     );
+    const claimColumnsToClear = isTakenDownByClaim(repost)
+      ? { claimedAt: null, claimedByUserId: null }
+      : {};
     await tx
       .update(competitions)
       .set({
@@ -629,6 +654,7 @@ export const restoreRepost = async (
         takenDownByUserId: null,
         linksReleasedAt: null,
         linksReleasedByUserId: null,
+        ...claimColumnsToClear,
         updatedAt: now,
       })
       .where(and(eq(competitions.id, repost.id), isNotNull(competitions.takenDownAt)));
@@ -704,6 +730,22 @@ const contactOf = (row: OpenRequestRow): TakedownQueueContact | null => {
   return { id: row.contactId, name: row.contactName, roleLabel: row.contactRoleLabel };
 };
 
+const loadContactChoices = async (
+  tx: TransactionClient,
+  row: OpenRequestRow,
+): Promise<TakedownQueueContact[]> => {
+  if (row.scope !== "own_contact_only" || row.contactId !== null) return [];
+  return tx
+    .select({
+      id: repostContacts.id,
+      name: repostContacts.name,
+      roleLabel: repostContacts.roleLabel,
+    })
+    .from(repostContacts)
+    .where(eq(repostContacts.competitionId, row.competitionId))
+    .orderBy(asc(repostContacts.sortOrder), asc(repostContacts.id));
+};
+
 const toQueueRequest = async (
   tx: TransactionClient,
   row: OpenRequestRow,
@@ -720,6 +762,7 @@ const toQueueRequest = async (
     reason: row.reason,
     createdAt: row.createdAt,
     contact: contactOf(row),
+    contactChoices: await loadContactChoices(tx, row),
     repostContent: isContactRequest ? await loadRepostContent(tx, row) : null,
   };
 };

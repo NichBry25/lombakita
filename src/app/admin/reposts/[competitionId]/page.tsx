@@ -27,8 +27,8 @@ export default async function EditRepostPage({
 }: {
   params: Promise<{ competitionId: string }>;
 }) {
+  await requireRolePage("platform_ops", { callbackPath: "/admin/reposts" });
   const { competitionId } = await params;
-  await requireRolePage("platform_ops", { callbackPath: `/admin/reposts/${competitionId}` });
 
   const detail = await loadDetailOrNotFound(competitionId);
   const { repost } = detail;

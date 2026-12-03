@@ -11,6 +11,8 @@ import {
   FormHelp,
   FormLabel,
   FormTextareaWithLimit,
+  FormError,
+  SelectField,
   Skeleton,
   focusFirstInvalidField,
 } from "@/components/ui";
@@ -22,6 +24,8 @@ import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 // The queue as its route answers it. JSON carries the dates as ISO strings.
 type RepostChannel = "hosted" | "staff_repost" | "manual_repost";
 
+type TakedownQueueContact = { id: string; name: string; roleLabel: string | null };
+
 export type TakedownQueueRequest = {
   id: string;
   competitionId: string;
@@ -32,7 +36,8 @@ export type TakedownQueueRequest = {
   requesterEmail: string;
   reason: string;
   createdAt: string;
-  contact: { id: string; name: string; roleLabel: string | null } | null;
+  contact: TakedownQueueContact | null;
+  contactChoices: TakedownQueueContact[];
   repostContent: {
     images: { id: string; position: number; previewUrl: string | null }[];
     description: string;
@@ -85,6 +90,12 @@ const NO_REQUESTS_MESSAGE = "Tidak ada permintaan penurunan yang menunggu.";
 const NO_TAKEN_DOWN_MESSAGE = "Belum ada repost yang diturunkan.";
 const CONTACT_CHANGED_LINE = "Kontak sudah berubah";
 const NOTE_MISSING_MESSAGE = "Isi catatan, maksimal 1000 karakter.";
+const CONTACT_CHOICE_FIELD_ID = "repost-contact-choice";
+const CONTACT_CHOICE_ERROR_ID = "repost-contact-choice-error";
+const CONTACT_CHOICE_LABEL = "Kontak yang dihapus";
+const CONTACT_CHOICE_HELP =
+  "Kontak yang diminta sudah berubah sejak permintaan dikirim. Pilih kontak yang harus dihapus.";
+const CONTACT_CHOICE_MISSING_MESSAGE = "Pilih kontak yang dihapus.";
 const RELEASE_LINKS_HELP =
   "Tautan pendaftaran dan unggahan asli bisa dipakai lagi, misalnya oleh penyelenggara yang ingin memposting lomba ini sendiri.";
 
@@ -269,6 +280,7 @@ export function OptionalNoteForm({ formId, sentence, onSubmit }: OptionalNoteFor
 
 type RemoveContactEdit = {
   note: string | null;
+  contactId?: string;
   removeImageIds: string[];
   description?: string;
   categoryDescriptions: Record<string, string>;
@@ -276,8 +288,12 @@ type RemoveContactEdit = {
 
 type RemoveContactFormProps = {
   content: NonNullable<TakedownQueueRequest["repostContent"]>;
+  contactChoices: TakedownQueueContact[];
   onSubmit: (edit: RemoveContactEdit) => Promise<ModalOutcome>;
 };
+
+const contactLineOf = ({ name, roleLabel }: TakedownQueueContact): string =>
+  roleLabel === null ? name : `${name} · ${roleLabel}`;
 
 const changedCategoryDescriptions = (
   categories: NonNullable<TakedownQueueRequest["repostContent"]>["categories"],
@@ -293,9 +309,15 @@ const changedCategoryDescriptions = (
 };
 
 // The pop-up footer submits this form. It sends only what staff changed, so an untouched
-// description is never written again.
-function RemoveContactForm({ content, onSubmit }: RemoveContactFormProps) {
+// description is never written again. When the request's own contact is gone, staff must pick the
+// contact to delete from the contacts the repost has now.
+function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactFormProps) {
   const runModalTask = useModalTask();
+  const { formRef, requestErrorFocus } = useFocusOnRefusedSubmit();
+  const [chosenContactId, setChosenContactId] = useState("");
+  const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
+  const mustChooseContact = contactChoices.length > 0;
+  const showsContactError = hasTriedToSubmit && mustChooseContact && chosenContactId === "";
   const [note, setNote] = useState("");
   const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
   const [description, setDescription] = useState(content.description);
@@ -308,19 +330,56 @@ function RemoveContactForm({ content, onSubmit }: RemoveContactFormProps) {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setHasTriedToSubmit(true);
+    if (mustChooseContact && chosenContactId === "") {
+      requestErrorFocus();
+      return;
+    }
     const trimmedNote = note.trim();
     const edit: RemoveContactEdit = {
       note: trimmedNote === "" ? null : trimmedNote,
       removeImageIds: removedImageIds,
       categoryDescriptions: changedCategoryDescriptions(content.categories, categoryDescriptions),
     };
+    if (mustChooseContact) edit.contactId = chosenContactId;
     if (description !== content.description) edit.description = description;
     void runModalTask(() => onSubmit(edit));
   };
 
   return (
-    <form id={REMOVE_CONTACT_FORM_ID} noValidate onSubmit={submit} className="stack-md">
+    <form
+      id={REMOVE_CONTACT_FORM_ID}
+      ref={formRef}
+      noValidate
+      onSubmit={submit}
+      className="stack-md"
+    >
       <p>{REMOVE_CONTACT_SENTENCE}</p>
+      {mustChooseContact ? (
+        <FormField>
+          <FormLabel htmlFor={CONTACT_CHOICE_FIELD_ID} required>
+            {CONTACT_CHOICE_LABEL}
+          </FormLabel>
+          <SelectField
+            id={CONTACT_CHOICE_FIELD_ID}
+            label={CONTACT_CHOICE_LABEL}
+            required
+            options={contactChoices.map((contact) => ({
+              value: contact.id,
+              label: contactLineOf(contact),
+            }))}
+            value={chosenContactId}
+            onChange={setChosenContactId}
+            aria-invalid={showsContactError ? true : undefined}
+            aria-describedby={showsContactError ? CONTACT_CHOICE_ERROR_ID : undefined}
+          />
+          {showsContactError ? (
+            <FormError id={CONTACT_CHOICE_ERROR_ID}>{CONTACT_CHOICE_MISSING_MESSAGE}</FormError>
+          ) : (
+            <FormHelp>{CONTACT_CHOICE_HELP}</FormHelp>
+          )}
+        </FormField>
+      ) : null}
       {content.images.length === 0 ? null : (
         <ul className="stack-sm">
           {content.images.map((image) => (
@@ -399,8 +458,7 @@ function RequestHeading({ request }: { request: TakedownQueueRequest }) {
 
 function ContactValue({ request }: { request: TakedownQueueRequest }) {
   if (request.contact === null) return <>{CONTACT_CHANGED_LINE}</>;
-  const { name, roleLabel } = request.contact;
-  return <>{roleLabel === null ? name : `${name} · ${roleLabel}`}</>;
+  return <>{contactLineOf(request.contact)}</>;
 }
 
 function RequestCard({
@@ -423,7 +481,8 @@ function RequestCard({
   if (request.scope === "own_contact_only") {
     rows.splice(1, 0, { label: "Kontak", value: <ContactValue request={request} /> });
   }
-  const canRemoveContact = request.scope === "own_contact_only" && request.contact !== null;
+  const hasContactToRemove = request.contact !== null || request.contactChoices.length > 0;
+  const canRemoveContact = request.scope === "own_contact_only" && hasContactToRemove;
   return (
     <Card as="li" className="content-section stack-md">
       <RequestHeading request={request} />
@@ -616,6 +675,7 @@ export function RepostTakedownQueue() {
       body: (
         <RemoveContactForm
           content={request.repostContent}
+          contactChoices={request.contactChoices}
           onSubmit={(edit) =>
             sendDecision({
               url: requestUrlOf(request.id),
