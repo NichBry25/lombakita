@@ -6,7 +6,7 @@ import { logger } from "@/lib/logger";
 import { deleteObject, listObjects } from "@/server/storage/r2.client";
 import { R2_PREFIX_REPOST_READING_DOCUMENTS } from "@/server/storage/r2-key-prefixes";
 
-// The upload grant lasts 300 seconds and a reading 120, so no reading still needs an object this old.
+// Well past both the upload grant window and the longest reading, so no reading still needs an object this old.
 export const READING_DOCUMENT_MAX_AGE_MS = 60 * 60 * 1000;
 
 const READING_DOCUMENTS_ROOT = R2_PREFIX_REPOST_READING_DOCUMENTS.slice(

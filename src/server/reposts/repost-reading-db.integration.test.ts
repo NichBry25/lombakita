@@ -31,6 +31,7 @@ const state = vi.hoisted(() => ({
   auditFails: false,
   presignedByteLengths: [] as Array<number | undefined>,
   windowCounts: new Map<string, number>(),
+  storageReads: 0,
   create: vi.fn(),
   clientOptions: [] as Array<Record<string, unknown>>,
 }));
@@ -66,8 +67,14 @@ vi.mock("@/server/storage/r2.client", () => ({
     return `https://r2.test/${fileKey}?signed=1`;
   },
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
-  headObject: async (fileKey: string) => state.storedObjects.get(fileKey) ?? null,
-  readObjectHead: async (fileKey: string) => state.objectBytes.get(fileKey) ?? new Uint8Array(0),
+  headObject: async (fileKey: string) => {
+    state.storageReads += 1;
+    return state.storedObjects.get(fileKey) ?? null;
+  },
+  readObjectHead: async (fileKey: string) => {
+    state.storageReads += 1;
+    return state.objectBytes.get(fileKey) ?? new Uint8Array(0);
+  },
   deleteObject: async (fileKey: string) => {
     state.deleteAttempts.push(fileKey);
     if (state.deleteFails) throw new Error("storage is down");
@@ -201,6 +208,7 @@ beforeEach(() => {
   state.auditFails = false;
   state.presignedByteLengths.length = 0;
   state.windowCounts.clear();
+  state.storageReads = 0;
   state.clientOptions.length = 0;
   state.create.mockReset();
   for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
@@ -779,13 +787,18 @@ describeDb("the staff reading route (real database)", () => {
 
       expect(answer.status).toBe(500);
       expect(state.create).not.toHaveBeenCalled();
+      const readEntries = (await operatorAuditRowsOf(tx, competitionId)).filter(
+        (row) => row.eventType === REPOST_AUDIT_EVENTS.readByReader,
+      );
+      expect(readEntries).toHaveLength(0);
     });
   });
 
-  it("refuses a reading of a taken-down repost and never calls the model", async () => {
+  it("refuses a reading of a taken-down repost, deletes the document it was given and never calls the model", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
       const competitionId = await createStaffDraft();
+      const documentKey = `${readingDocumentKeyPrefix(competitionId)}${randomUUID()}.pdf`;
       // Planted directly: the takedown screen is not part of this step.
       await tx
         .update(schema.competitions)
@@ -793,11 +806,12 @@ describeDb("the staff reading route (real database)", () => {
         .where(eq(schema.competitions.id, competitionId));
       state.create.mockResolvedValue(modelReply());
 
-      const refused = await readStaff(competitionId);
+      const refused = await readStaff(competitionId, { caption: CAPTION, documentKey });
 
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_already_taken_down");
       expect(state.create).not.toHaveBeenCalled();
+      expect(state.deleteAttempts).toEqual([documentKey]);
     });
   });
 });
@@ -842,19 +856,21 @@ describeDb("the family check of the poster routes (real database)", () => {
     });
   });
 
-  it("refuses a poster whose host trust was removed on both v1 routes and never calls the model", async () => {
+  it("refuses a poster whose host trust was removed on both v1 routes before any bound or storage read, and never calls the model", async () => {
     await inRollback(async (tx) => {
       const poster = await seedUser(tx, "pengunggah");
       stageAs(poster);
       const competitionId = await createManualDraft();
+      const documentKey = `${readingDocumentKeyPrefix(competitionId)}${randomUUID()}.pdf`;
       // Planted directly: staff remove host trust through a screen outside this step.
       await tx
         .update(schema.users)
         .set({ hostTrustRemovedAt: new Date() })
         .where(eq(schema.users.id, poster.id));
       state.create.mockResolvedValue(modelReply());
+      const windowCountsBefore = new Map(state.windowCounts);
 
-      const refusedReading = await readManual(competitionId);
+      const refusedReading = await readManual(competitionId, { caption: CAPTION, documentKey });
       const refusedGrant = await reply(
         await manualDocumentGrantRoute(
           jsonRequest({ mimeType: "application/pdf", sizeBytes: 100 }),
@@ -867,6 +883,8 @@ describeDb("the family check of the poster routes (real database)", () => {
       expect(refusedGrant.status).toBe(403);
       expect(refusedGrant.body.error.code).toBe("host_trust_removed");
       expect(state.create).not.toHaveBeenCalled();
+      expect(state.windowCounts).toEqual(windowCountsBefore);
+      expect(state.storageReads).toBe(0);
     });
   });
 

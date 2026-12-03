@@ -80,6 +80,7 @@ type ReadingRun = {
 const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   const { actor, repost, caption, documentKey, db, now, usage } = run;
   await assertActorFamilyMayReadRepost(actor, repost, db);
+  assertRepostNotTakenDown(repost);
   if (!isRepostReadingConfigured()) throw readingUnavailableError();
   await assertReadingWithinBounds(editorOfReadingActor(actor).userId);
 
@@ -147,7 +148,6 @@ export const readRepostForProposal = async (
       : assertReadingDocumentKeyBelongsToRepost(competitionId, body.documentKey);
   const repost = await loadRepost(db, competitionId);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
-  assertRepostNotTakenDown(repost);
 
   try {
     const usage: ReadingUsage = { inputTokens: null, outputTokens: null };
