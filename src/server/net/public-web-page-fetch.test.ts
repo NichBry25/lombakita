@@ -339,16 +339,16 @@ describe("fetchPublicWebPageText, an address that is refused before any connecti
     async (address) => {
       const outcome = await fetchWithTable(address);
 
-      expect(outcome).toEqual({ kind: "skipped", reason: "address_refused" });
       expect(seenRequests).toHaveLength(0);
+      expect(outcome).toEqual({ kind: "skipped", reason: "address_refused" });
     },
   );
 
   it("refuses localhost through the system resolver and the server sees 0 requests", async () => {
     const outcome = await fetchWithSystemResolver("http://localhost/page");
 
-    expect(outcome).toEqual({ kind: "skipped", reason: "address_refused" });
     expect(seenRequests).toHaveLength(0);
+    expect(outcome).toEqual({ kind: "skipped", reason: "address_refused" });
   });
 
   it("refuses localhost and a loopback address in the production fetch, with nothing injected", async () => {
@@ -374,8 +374,8 @@ describe("fetchPublicWebPageText, an address that is refused before any connecti
   ])("refuses %s and the server sees 0 requests", async (address) => {
     const outcome = await fetchWithTable(address);
 
-    expect(outcome).toEqual({ kind: "skipped", reason: "address_refused" });
     expect(seenRequests).toHaveLength(0);
+    expect(outcome).toEqual({ kind: "skipped", reason: "address_refused" });
   });
 
   const SOCIAL_MEDIA_HOSTS = [
@@ -448,15 +448,15 @@ describe("fetchPublicWebPageText, redirects", () => {
   it("refuses a redirect from an allowed page to a loopback address, and the target sees 0 requests", async () => {
     const outcome = await fetchWithTable("http://allowed.test/to-loopback-literal");
 
-    expect(outcome).toEqual({ kind: "skipped", reason: "unreachable" });
     expect(requestedPaths()).toEqual(["/to-loopback-literal"]);
+    expect(outcome).toEqual({ kind: "skipped", reason: "unreachable" });
   });
 
   it("refuses a redirect to a host name that resolves to a private address, and the target sees 0 requests", async () => {
     const outcome = await fetchWithTable("http://allowed.test/to-private-name");
 
-    expect(outcome).toEqual({ kind: "skipped", reason: "unreachable" });
     expect(requestedPaths()).toEqual(["/to-private-name"]);
+    expect(outcome).toEqual({ kind: "skipped", reason: "unreachable" });
   });
 
   it.each(["/to-social", "/to-credentials", "/to-port"])(
@@ -464,8 +464,8 @@ describe("fetchPublicWebPageText, redirects", () => {
     async (path) => {
       const outcome = await fetchWithTable(`http://allowed.test${path}`);
 
-      expect(outcome).toEqual({ kind: "skipped", reason: "unreachable" });
       expect(requestedPaths()).toEqual([path]);
+      expect(outcome).toEqual({ kind: "skipped", reason: "unreachable" });
     },
   );
 
