@@ -75,6 +75,12 @@ describe("completing a date", () => {
     expect(completeDate("2026-12-03", TODAY)).toBeNull();
   });
 
+  it("reads a part of 0 as not printed", () => {
+    expect(completeDate(parts(5, 1, 0), TODAY)).toBe("2027-01-05");
+    expect(completeDate(parts(0, 12, 2026), TODAY)).toBeNull();
+    expect(completeDate(parts(5, 0, 2026), TODAY)).toBeNull();
+  });
+
   it("reads the current month on the WIB calendar, not on UTC", () => {
     expect(calendarMonthInWib(new Date("2026-12-31T20:00:00Z"))).toEqual({ year: 2027, month: 1 });
     expect(calendarMonthInWib(new Date("2026-12-03T01:00:00Z"))).toEqual(TODAY);

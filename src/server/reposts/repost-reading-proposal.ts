@@ -50,16 +50,17 @@ const MAX_FOUR_DIGIT_YEAR = 9999;
 
 /**
  * A date the post printed, as YYYY-MM-DD. A year the post prints is kept as printed. A missing year
- * is this year, or next year when the month has already passed. Null when day or month is missing
- * or the parts are not a real date.
+ * is this year, or next year when the month has already passed. Null when day or month is missing,
+ * 0 or not a real date. A year of 0 is a missing year.
  */
 export const completeDate = (parts: unknown, today: CalendarMonth): string | null => {
   if (!isBody(parts)) return null;
-  const day = integerOf(parts.day);
-  const month = integerOf(parts.month);
+  const day = positiveIntegerOf(parts.day);
+  const month = positiveIntegerOf(parts.month);
   if (day === null || month === null) return null;
 
-  const printedYear = integerOf(parts.year);
+  const yearPart = integerOf(parts.year);
+  const printedYear = yearPart === 0 ? null : yearPart;
   const printedYearIsUsable =
     printedYear === null ||
     (printedYear >= MIN_FOUR_DIGIT_YEAR && printedYear <= MAX_FOUR_DIGIT_YEAR);

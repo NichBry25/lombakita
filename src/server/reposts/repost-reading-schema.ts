@@ -9,12 +9,12 @@ export const READING_MAX_OUTPUT_TOKENS = 16_000;
 const TEXT = { type: "string" };
 const NULLABLE_INTEGER = { anyOf: [{ type: "integer" }, { type: "null" }] };
 
-// The parts of a date exactly as the post prints them. The year stays empty when none is printed:
+// The parts of a date exactly as the post prints them. The year is 0 when none is printed:
 // code completes it, the model never does.
 const DATE_PARTS = {
   type: "object",
   additionalProperties: false,
-  properties: { day: NULLABLE_INTEGER, month: NULLABLE_INTEGER, year: NULLABLE_INTEGER },
+  properties: { day: { type: "integer" }, month: { type: "integer" }, year: { type: "integer" } },
   required: ["day", "month", "year"],
 };
 
@@ -102,8 +102,9 @@ export const READING_INSTRUCTION =
   "The post is its caption, its images, an attached document when one is given, and a page of " +
   "the organiser's website when one is given. " +
   "Read only what the post states. Leave a field empty when the post does not state it, and " +
-  "never guess. Give each date as the day, the month and the year exactly as printed, and leave " +
-  "the year empty when none is printed: never complete or infer a year. Give the competition's " +
+  "never guess. Give each date as the day, the month and the year exactly as printed, and write " +
+  "0 for a day, a month or a year that is not printed: never complete or infer a year. " +
+  "Give the competition's " +
   "own name as competition_name and as each cabang title, and never the headline or slogan of " +
   "the post. Write every amount as whole rupiah in digits. Write a time as HH:MM on a 24 hour " +
   "clock. Copy every phone number digit by digit, with the name or label printed next to it. " +

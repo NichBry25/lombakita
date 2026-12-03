@@ -311,7 +311,7 @@ const readManual = async (competitionId: string, body: unknown = { caption: CAPT
 const readStaff = async (competitionId: string, body: unknown = { caption: CAPTION }) =>
   reply(await staffReadingRoute(jsonRequest(body), paramsOf(competitionId)));
 
-const DATE_NOT_PRINTED = { day: null, month: null, year: null };
+const DATE_NOT_PRINTED = { day: 0, month: 0, year: 0 };
 
 const modelAnswer = () => ({
   competition_name: "Olimpiade Sains Contoh",
