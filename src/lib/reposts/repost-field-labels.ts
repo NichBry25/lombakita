@@ -1,0 +1,53 @@
+// The names the repost form prints on its fields. A refusal names a field with the same words, so a
+// staff member never reads a code name. Client-safe.
+export const REPOST_FIELD_LABELS = {
+  title: "Judul",
+  organizerDisplayName: "Nama penyelenggara",
+  organizerWebsiteUrl: "Situs penyelenggara",
+  originalPostUrl: "Tautan postingan asli",
+  sourcePlatform: "Platform",
+  sourcePlatformOther: "Nama platform",
+  sourceAccount: "Akun sumber",
+  sourceTakenOn: "Tanggal postingan diambil",
+  registrationUrl: "Tautan pendaftaran",
+  guidebookUrl: "Tautan buku panduan",
+  registrationStartDate: "Pendaftaran dibuka",
+  eventStartDate: "Acara mulai",
+  eventEndDate: "Acara selesai",
+  resultAnnouncementDate: "Pengumuman hasil",
+  location: "Lokasi",
+  locationCity: "Kota",
+  description: "Deskripsi",
+  contacts: "Kontak",
+  categories: "Cabang lomba",
+} as const;
+
+export const REPOST_CATEGORY_FIELD_LABELS = {
+  title: "Nama cabang",
+  registrationEnd: "Pendaftaran ditutup",
+  submissionDeadline: "Batas pengumpulan karya",
+  audience: "Audiens",
+  mode: "Individu atau tim",
+  minTeamSize: "Anggota tim minimum",
+  maxTeamSize: "Anggota tim maksimum",
+  feeState: "Biaya pendaftaran",
+  feeBasis: "Biaya dihitung",
+  feeWaves: "Gelombang biaya",
+  prizeTotalAmount: "Total hadiah (rupiah)",
+  prizeFirstAmount: "Hadiah juara 1 (rupiah)",
+  topics: "Topik",
+  description: "Deskripsi cabang",
+} as const;
+
+export const REPOST_FEE_WAVE_FIELD_LABELS = {
+  amount: "Biaya (rupiah)",
+  endsOn: "Sampai tanggal",
+} as const;
+
+/** The request key of a cabang field, for example categories.2.title. */
+export const categoryFieldKey = (position: number, field: string): string =>
+  `categories.${position}.${field}`;
+
+/** The request key of a fee wave field, for example categories.2.feeWaves.0.endsOn. */
+export const feeWaveFieldKey = (position: number, wave: number, field: string): string =>
+  `categories.${position}.feeWaves.${wave}.${field}`;

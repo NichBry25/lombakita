@@ -1,0 +1,320 @@
+import { COMPETITION_AUDIENCE_VALUES, normalizeAudience } from "@/lib/competitions/audiences";
+import { COMPETITION_MODE_VALUES } from "@/lib/competitions/modes";
+import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
+import {
+  categoryFieldKey,
+  feeWaveFieldKey,
+  REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_FEE_WAVE_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
+import {
+  MAX_REPOST_CATEGORIES,
+  MAX_REPOST_DESCRIPTION_LENGTH,
+  MAX_REPOST_FEE_WAVES,
+} from "@/lib/reposts/repost-limits";
+import {
+  CompetitionTopicsInputError,
+  parseCompetitionTopicsInput,
+} from "@/server/competitions/competition-topics-core";
+import {
+  repostFeeBasisEnum,
+  repostFeeStateEnum,
+  type CompetitionAudience,
+  type CompetitionMode,
+  type CompetitionTopic,
+} from "@/server/db/schema";
+import {
+  isBody,
+  readChoice,
+  readDate,
+  readDateAndTime,
+  readText,
+  readWholeNumber,
+  type Body,
+  type DateAndTime,
+  type FieldRef,
+} from "@/server/reposts/repost-body-readers";
+import { invalidRepostValue } from "@/server/reposts/repost-error";
+import { END_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
+
+const MAX_CATEGORY_TITLE_LENGTH = 200;
+const MAX_MONEY_AMOUNT = 9_999_999_999;
+const MAX_TEAM_SIZE = 1000;
+
+export type RepostFeeWaveInput = { amount: number; endsOn: string | null };
+
+export type RepostCategoryInput = {
+  title: string;
+  registrationEnd: DateAndTime | null;
+  submissionDeadline: DateAndTime | null;
+  audience: CompetitionAudience[];
+  mode: CompetitionMode | null;
+  minTeamSize: number | null;
+  maxTeamSize: number | null;
+  feeState: (typeof repostFeeStateEnum.enumValues)[number] | null;
+  feeBasis: (typeof repostFeeBasisEnum.enumValues)[number] | null;
+  feeWaves: RepostFeeWaveInput[];
+  prizeTotalAmount: number | null;
+  prizeFirstAmount: number | null;
+  topics: CompetitionTopic[];
+  description: string | null;
+};
+
+type CategoryField = keyof typeof REPOST_CATEGORY_FIELD_LABELS;
+
+const fieldRef = (position: number, field: CategoryField): FieldRef => ({
+  key: categoryFieldKey(position, field),
+  label: REPOST_CATEGORY_FIELD_LABELS[field],
+});
+
+const readTopics = (source: Body, position: number): CompetitionTopic[] => {
+  const ref = fieldRef(position, "topics");
+  try {
+    return parseCompetitionTopicsInput(source.topics ?? []);
+  } catch (error) {
+    if (!(error instanceof CompetitionTopicsInputError)) throw error;
+    const message =
+      error.code === "competition_topics_too_many"
+        ? `${ref.label} maksimal ${MAX_COMPETITION_TOPICS}.`
+        : `${ref.label} bukan pilihan yang tersedia.`;
+    throw invalidRepostValue(ref.key, message);
+  }
+};
+
+const readAudience = (source: Body, position: number): CompetitionAudience[] => {
+  const ref = fieldRef(position, "audience");
+  const raw = source.audience ?? [];
+  if (!Array.isArray(raw)) throw invalidRepostValue(ref.key, `${ref.label} harus berupa daftar.`);
+  const known: readonly unknown[] = COMPETITION_AUDIENCE_VALUES;
+  if (!raw.every((value) => known.includes(value))) {
+    throw invalidRepostValue(ref.key, `${ref.label} bukan pilihan yang tersedia.`);
+  }
+  return normalizeAudience(raw as CompetitionAudience[]) ?? [];
+};
+
+const readPositiveAmount = (source: Body, position: number, field: CategoryField) => {
+  const ref = fieldRef(position, field);
+  const amount = readWholeNumber(source, field, ref, MAX_MONEY_AMOUNT);
+  if (amount === 0) throw invalidRepostValue(ref.key, `${ref.label} harus lebih dari nol.`);
+  return amount;
+};
+
+const readDescription = (source: Body, position: number): string | null => {
+  const raw = source.description;
+  if (raw === null || raw === undefined) return null;
+  const ref = fieldRef(position, "description");
+  if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus berupa teks.`);
+  if (raw.length > MAX_REPOST_DESCRIPTION_LENGTH) {
+    throw invalidRepostValue(
+      ref.key,
+      `${ref.label} maksimal ${MAX_REPOST_DESCRIPTION_LENGTH} karakter.`,
+    );
+  }
+  return raw.trim() === "" ? null : raw;
+};
+
+const readTeamSizes = (
+  source: Body,
+  position: number,
+  mode: CompetitionMode | null,
+): Pick<RepostCategoryInput, "minTeamSize" | "maxTeamSize"> => {
+  if (mode !== "team" && mode !== "both") return { minTeamSize: null, maxTeamSize: null };
+  const minRef = fieldRef(position, "minTeamSize");
+  const maxRef = fieldRef(position, "maxTeamSize");
+  const minTeamSize = readWholeNumber(source, "minTeamSize", minRef, MAX_TEAM_SIZE);
+  const maxTeamSize = readWholeNumber(source, "maxTeamSize", maxRef, MAX_TEAM_SIZE);
+  if (minTeamSize === 0) throw invalidRepostValue(minRef.key, `${minRef.label} minimal 1.`);
+  if (maxTeamSize === 0) throw invalidRepostValue(maxRef.key, `${maxRef.label} minimal 1.`);
+  if (minTeamSize !== null && maxTeamSize !== null && minTeamSize > maxTeamSize) {
+    throw invalidRepostValue(
+      minRef.key,
+      `${minRef.label} tidak boleh melebihi ${maxRef.label.toLowerCase()}.`,
+    );
+  }
+  return { minTeamSize, maxTeamSize };
+};
+
+const readFeeWave = (raw: unknown, position: number, wave: number): RepostFeeWaveInput => {
+  const amountRef: FieldRef = {
+    key: feeWaveFieldKey(position, wave, "amount"),
+    label: REPOST_FEE_WAVE_FIELD_LABELS.amount,
+  };
+  const endsOnRef: FieldRef = {
+    key: feeWaveFieldKey(position, wave, "endsOn"),
+    label: REPOST_FEE_WAVE_FIELD_LABELS.endsOn,
+  };
+  if (!isBody(raw)) {
+    throw invalidRepostValue(
+      amountRef.key,
+      `${REPOST_CATEGORY_FIELD_LABELS.feeWaves} tidak valid.`,
+    );
+  }
+  const amount = readWholeNumber(raw, "amount", amountRef, MAX_MONEY_AMOUNT);
+  if (amount === null) throw invalidRepostValue(amountRef.key, `${amountRef.label} wajib diisi.`);
+  return { amount, endsOn: readDate(raw, "endsOn", endsOnRef) };
+};
+
+// The price list is checked as a whole: the open-ended row is the last, end dates rise, and none
+// falls after the cabang's close date.
+const assertFeeWavesInOrder = (
+  waves: readonly RepostFeeWaveInput[],
+  position: number,
+  closeDate: string | null,
+): void => {
+  let previousEnd: string | null = null;
+  waves.forEach((wave, index) => {
+    const endKey = feeWaveFieldKey(position, index, "endsOn");
+    if (wave.endsOn === null) {
+      if (index !== waves.length - 1) {
+        throw invalidRepostValue(
+          endKey,
+          "Hanya gelombang terakhir yang boleh tanpa tanggal akhir.",
+        );
+      }
+      return;
+    }
+    if (previousEnd !== null && wave.endsOn <= previousEnd) {
+      throw invalidRepostValue(endKey, "Tanggal akhir gelombang harus makin lambat.");
+    }
+    if (closeDate !== null && wave.endsOn > closeDate) {
+      throw invalidRepostValue(
+        endKey,
+        "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran cabang.",
+      );
+    }
+    previousEnd = wave.endsOn;
+  });
+};
+
+const readFeeWaves = (
+  source: Body,
+  position: number,
+  feeState: RepostCategoryInput["feeState"],
+  closeDate: string | null,
+): RepostFeeWaveInput[] => {
+  if (feeState !== "stated") return [];
+  const ref = fieldRef(position, "feeWaves");
+  const raw = source.feeWaves ?? [];
+  if (!Array.isArray(raw)) throw invalidRepostValue(ref.key, `${ref.label} harus berupa daftar.`);
+  if (raw.length === 0) {
+    throw invalidRepostValue(ref.key, "Isi minimal satu biaya untuk cabang berbayar.");
+  }
+  if (raw.length > MAX_REPOST_FEE_WAVES) {
+    throw invalidRepostValue(ref.key, `${ref.label} maksimal ${MAX_REPOST_FEE_WAVES}.`);
+  }
+  const waves = raw.map((wave, index) => readFeeWave(wave, position, index));
+  assertFeeWavesInOrder(waves, position, closeDate);
+  return waves;
+};
+
+const readPrizes = (
+  source: Body,
+  position: number,
+): Pick<RepostCategoryInput, "prizeTotalAmount" | "prizeFirstAmount"> => {
+  const prizeTotalAmount = readPositiveAmount(source, position, "prizeTotalAmount");
+  const prizeFirstAmount = readPositiveAmount(source, position, "prizeFirstAmount");
+  if (
+    prizeTotalAmount !== null &&
+    prizeFirstAmount !== null &&
+    prizeFirstAmount > prizeTotalAmount
+  ) {
+    throw invalidRepostValue(
+      fieldRef(position, "prizeFirstAmount").key,
+      `${REPOST_CATEGORY_FIELD_LABELS.prizeFirstAmount} tidak boleh melebihi total hadiah.`,
+    );
+  }
+  return { prizeTotalAmount, prizeFirstAmount };
+};
+
+const readCategory = (raw: unknown, position: number): RepostCategoryInput => {
+  if (!isBody(raw)) {
+    throw invalidRepostValue(categoryFieldKey(position, "title"), "Cabang lomba tidak valid.");
+  }
+  const mode = readChoice(raw, "mode", fieldRef(position, "mode"), COMPETITION_MODE_VALUES);
+  const feeState = readChoice(
+    raw,
+    "feeState",
+    fieldRef(position, "feeState"),
+    repostFeeStateEnum.enumValues,
+  );
+  const feeBasis =
+    feeState === "stated"
+      ? readChoice(raw, "feeBasis", fieldRef(position, "feeBasis"), repostFeeBasisEnum.enumValues)
+      : null;
+  const registrationEnd = readDateAndTime(
+    raw,
+    "registrationEnd",
+    fieldRef(position, "registrationEnd"),
+  );
+
+  return {
+    title: readText(raw, "title", fieldRef(position, "title"), MAX_CATEGORY_TITLE_LENGTH) ?? "",
+    registrationEnd,
+    submissionDeadline: readDateAndTime(
+      raw,
+      "submissionDeadline",
+      fieldRef(position, "submissionDeadline"),
+    ),
+    audience: readAudience(raw, position),
+    mode,
+    ...readTeamSizes(raw, position, mode),
+    feeState,
+    feeBasis,
+    feeWaves: readFeeWaves(raw, position, feeState, registrationEnd?.date ?? null),
+    ...readPrizes(raw, position),
+    topics: readTopics(raw, position),
+    description: readDescription(raw, position),
+  };
+};
+
+/** The cabang list of a request, each one checked against itself. Whether it is complete is a later question. */
+export const readCategories = (raw: unknown): RepostCategoryInput[] => {
+  if (!Array.isArray(raw)) {
+    throw invalidRepostValue("categories", "Cabang lomba harus berupa daftar.");
+  }
+  if (raw.length > MAX_REPOST_CATEGORIES) {
+    throw invalidRepostValue("categories", `Maksimal ${MAX_REPOST_CATEGORIES} cabang lomba.`);
+  }
+  return raw.map(readCategory);
+};
+
+/** The request keys a published repost still lacks in its cabang list. */
+export const findMissingCategoryFields = (categories: readonly RepostCategoryInput[]): string[] => {
+  if (categories.length === 0 || categories.length > MAX_REPOST_CATEGORIES) return ["categories"];
+  const missing: string[] = [];
+  categories.forEach((category, position) => {
+    if (category.title.trim() === "") missing.push(categoryFieldKey(position, "title"));
+    if (category.registrationEnd === null) {
+      missing.push(categoryFieldKey(position, "registrationEnd"));
+    }
+    if (category.audience.length === 0) missing.push(categoryFieldKey(position, "audience"));
+    if (category.feeState === null) missing.push(categoryFieldKey(position, "feeState"));
+    if (category.feeState === "stated" && category.feeWaves.length === 0) {
+      missing.push(categoryFieldKey(position, "feeWaves"));
+    }
+    if (category.topics.length < 1 || category.topics.length > MAX_COMPETITION_TOPICS) {
+      missing.push(categoryFieldKey(position, "topics"));
+    }
+  });
+  return missing;
+};
+
+export const closeInstantOf = (close: DateAndTime): Date =>
+  wibInstant(close.date, close.time ?? END_OF_DAY_WIB);
+
+export type RepostClose = { at: Date; hasTime: boolean };
+
+/** The latest cabang close and its has-time flag, the first in order on a tie. Null with no close. */
+export const latestCategoryClose = (
+  categories: readonly RepostCategoryInput[],
+): RepostClose | null => {
+  let latest: RepostClose | null = null;
+  for (const category of categories) {
+    if (category.registrationEnd === null) continue;
+    const at = closeInstantOf(category.registrationEnd);
+    if (latest === null || at.getTime() > latest.at.getTime()) {
+      latest = { at, hasTime: category.registrationEnd.time !== null };
+    }
+  }
+  return latest;
+};

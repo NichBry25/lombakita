@@ -28,6 +28,12 @@ const ADMIN_LINKS = [
     icon: "trophy" as const,
   },
   {
+    href: "/admin/reposts",
+    label: "Repost lomba",
+    description: "Tayangkan lomba dari postingan platform lain atas nama Info Lomba.",
+    icon: "link" as const,
+  },
+  {
     href: "/admin/payments",
     label: "Pembayaran tertahan",
     description:

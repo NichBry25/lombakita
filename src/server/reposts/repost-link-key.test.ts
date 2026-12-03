@@ -1,0 +1,61 @@
+// @vitest-environment node
+
+import { describe, expect, it } from "vitest";
+import { cleanRepostLink, repostLinkKey } from "@/server/reposts/repost-link-key";
+
+describe("repostLinkKey", () => {
+  it("maps one post written two ways to one key", () => {
+    const shared =
+      "https://www.Instagram.com/p/Cabc123/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==";
+    const plain = "http://instagram.com/p/Cabc123";
+
+    expect(repostLinkKey(shared)).toBe(repostLinkKey(plain));
+    expect(repostLinkKey(shared)).toBe("instagram.com/p/Cabc123");
+  });
+
+  it("ignores a trailing slash, a leading www and the case of the site name", () => {
+    expect(repostLinkKey("https://WWW.Lomba.Example/Daftar/")).toBe("lomba.example/Daftar");
+    expect(repostLinkKey("https://lomba.example/Daftar")).toBe("lomba.example/Daftar");
+  });
+
+  it("drops every tracking parameter and keeps the other ones in order", () => {
+    const link =
+      "https://lomba.example/daftar?utm_campaign=x&id=7&fbclid=1&gclid=2&si=3&ref=4&igshid=5&lang=id";
+
+    expect(repostLinkKey(link)).toBe("lomba.example/daftar?id=7&lang=id");
+  });
+
+  it("keeps two different posts apart", () => {
+    expect(repostLinkKey("https://instagram.com/p/AAA")).not.toBe(
+      repostLinkKey("https://instagram.com/p/BBB"),
+    );
+    expect(repostLinkKey("https://lomba.example/daftar?id=7")).not.toBe(
+      repostLinkKey("https://lomba.example/daftar?id=8"),
+    );
+  });
+
+  it("keeps the path case, because paths are case sensitive", () => {
+    expect(repostLinkKey("https://instagram.com/p/AbC")).not.toBe(
+      repostLinkKey("https://instagram.com/p/abc"),
+    );
+  });
+
+  it("refuses text that is not an http or https address", () => {
+    expect(repostLinkKey("mailto:a@b.example")).toBeNull();
+    expect(repostLinkKey("javascript:alert(1)")).toBeNull();
+    expect(repostLinkKey("not a link")).toBeNull();
+    expect(repostLinkKey("https://user:pass@lomba.example/")).toBeNull();
+  });
+});
+
+describe("cleanRepostLink", () => {
+  it("stores the link as typed, trimmed", () => {
+    expect(cleanRepostLink("  https://lomba.example/Daftar?x=1  ")).toBe(
+      "https://lomba.example/Daftar?x=1",
+    );
+  });
+
+  it("refuses what has no key", () => {
+    expect(cleanRepostLink("ftp://lomba.example")).toBeNull();
+  });
+});

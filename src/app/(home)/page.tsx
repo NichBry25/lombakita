@@ -93,10 +93,10 @@ export default async function HomePage() {
         <div className="content-shell">
           <div className="brand-band home-organizer-cta">
             <div className="stack-sm">
-              <h2>Buat ruang kerja institusi untuk menerbitkan kompetisi</h2>
+              <h2>Tambahkan lomba yang kamu kelola atau temukan</h2>
             </div>
-            <ButtonLink href="/recruiter-dashboard" variant="primary" size="lg" prefetch={false}>
-              Buka ruang kerja
+            <ButtonLink href="/tambah-lomba" variant="primary" size="lg" prefetch={false}>
+              Tambah lomba
               <Icon name="arrow-right" size="md" />
             </ButtonLink>
           </div>

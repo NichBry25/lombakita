@@ -10,8 +10,10 @@ import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   assertCompetitionAccess,
+  assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
   assertPublicFieldsUnchangedByRemovedHost,
+  competitionNotHostedError,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import {
@@ -108,6 +110,7 @@ export const setCompetitionTopicsForEditor = async (
   db: Database = getDb(),
 ): Promise<CompetitionTopic[]> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
   assertCompetitionNotFrozenForOrganizer(competition);
   const topics = parseCompetitionTopicsInput(topicsFieldOf(payload));
   assertPublishedCompetitionKeepsATopic(competition, topics);

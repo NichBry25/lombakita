@@ -21,6 +21,14 @@ const EVENT_NAMES: Record<string, string> = {
   "document_request.deadline_extended": "Tenggat permintaan diperpanjang",
   "document_request.cancelled": "Permintaan dokumen dibatalkan",
   "document_request.file_accessed": "Berkas permintaan dokumen dibuka",
+  "repost.created": "Repost dibuat",
+  "repost.updated": "Repost diubah",
+  "repost.published": "Repost ditayangkan",
+  "repost.taken_down": "Repost diturunkan",
+  "repost.draft_deleted": "Draf repost dihapus",
+  "repost.image_attached": "Gambar repost ditambahkan",
+  "repost.image_removed": "Gambar repost dihapus",
+  "repost.images_reordered": "Urutan gambar repost diubah",
 };
 
 const DOCUMENT_REVIEW_VERDICT_LABELS: Record<string, string> = {

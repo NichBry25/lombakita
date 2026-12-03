@@ -7,8 +7,10 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitionRounds } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
+  assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
   assertPublicFieldsUnchangedByRemovedHost,
+  competitionNotHostedError,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
@@ -89,6 +91,7 @@ export const setCompetitionRoundsForEditor = async (
   db: Database = getDb(),
 ): Promise<CompetitionRoundRecord[]> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
   assertCompetitionNotFrozenForOrganizer(competition);
   const rounds: CompetitionRoundInput[] = parseCompetitionRoundsInput(payload);
   await assertRoundsUnchangedByRemovedHost(actorUserId, competition, rounds, db);

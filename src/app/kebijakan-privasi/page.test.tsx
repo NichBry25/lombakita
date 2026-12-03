@@ -31,7 +31,7 @@ function listItemsAfter(html: string, lead: string): string[] {
   const leadAt = html.indexOf(lead);
   expect(leadAt, `the document does not contain ${lead}`).toBeGreaterThanOrEqual(0);
 
-  const listStart = html.indexOf('<ul class="document-list">', leadAt);
+  const listStart = html.indexOf('<ul class="document-list bullet-list">', leadAt);
   const listEnd = html.indexOf("</ul>", listStart);
   const list = html.slice(listStart, listEnd);
 
@@ -65,7 +65,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 1.6</span>");
+    expect(html).toContain("<span>Versi 1.7</span>");
     expect(html).toContain("<span>Berlaku sejak 1 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 1 Desember 2026</span>");
   });
@@ -113,15 +113,16 @@ describe("PrivacyPage", () => {
       ]);
     });
 
-    it("names one kind of file deleted automatically, the documents a host asked for", () => {
+    it("names what is deleted automatically, the documents a host asked for and the takedown request email", () => {
       const html = renderPage();
 
-      expect(html).toContain(
-        "Ada satu jenis berkas yang dihapus otomatis, dan ada yang tidak dihapus otomatis sama sekali.",
-      );
+      expect(html).not.toContain("Bagian ini menyebutkan apa adanya");
+      expect(html).not.toContain("Ada data yang dihapus otomatis");
+      expect(html).not.toContain("Ada satu jenis berkas");
       expect(html).not.toContain("Ada dua jenis berkas");
       expect(listItemsAfter(html, "<strong>Dihapus otomatis.</strong>")).toEqual([
         "dokumen yang diminta penyelenggara pada sebuah kompetisi, 90 hari setelah kompetisi berakhir.",
+        "email dalam permintaan penurunan info lomba, 30 hari setelah permintaan diputuskan.",
       ]);
     });
 
@@ -284,11 +285,36 @@ describe("PrivacyPage", () => {
       expect(html).not.toContain("pemilik atau staf");
     });
 
-    it("numbers the policy change clause 13", () => {
+    it("numbers the policy change clause 14", () => {
       const html = renderPage();
 
-      expect(html).toContain(">13. Perubahan kebijakan<");
-      expect(html).not.toContain(">11. Perubahan kebijakan<");
+      expect(html).toContain(">14. Perubahan kebijakan<");
+      expect(html).not.toContain(">13. Perubahan kebijakan<");
+    });
+
+    it("lists what is kept about competition info from other organisers", () => {
+      const html = renderPage();
+
+      expect(html).toContain(">13. Info lomba dari pihak lain<");
+      expect(html).toContain(
+        "Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat ditampilkan ulang.",
+      );
+      expect(html).toContain(
+        "Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan tersebut. Email dihapus otomatis setelah lewat 30 hari sejak permintaan diputuskan, sedangkan alasan dan keputusannya tetap disimpan.",
+      );
+      expect(html).toContain(
+        "Dokumen yang diunggah untuk klaim listing disimpan sampai akun pengunggah dihapus.",
+      );
+      expect(html).toContain(
+        "Akun yang membagikan info lomba tidak ditampilkan ke publik, tetapi tercatat untuk tim Lombakita.",
+      );
+    });
+
+    it("does not mention poster images sent to an AI service", () => {
+      const html = renderPage();
+
+      expect(html).not.toContain("penyedia layanan AI");
+      expect(html).not.toContain("Gambar poster");
     });
   });
 
@@ -343,5 +369,33 @@ describe("PrivacyPage", () => {
           "laporannya tetap disimpan tanpa data yang mengidentifikasi pelapor.",
       );
     });
+  });
+
+  it("lists every section in the contents, in order, linked to its id", () => {
+    const html = renderPage();
+    const contents = html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
+    const contentsHrefs = [...contents.matchAll(/<a href="#([^"]+)"/g)].map((match) => match[1]);
+    const sectionIds = [...html.matchAll(/<h2 id="([^"]+)" class="section-title">/g)]
+      .map((match) => match[1])
+      .filter((id) => id !== "isi-kebijakan");
+    const sectionCount = (html.match(/<section class="stack-md document-clause">/g) ?? []).length;
+
+    expect(contentsHrefs).toEqual(sectionIds);
+    expect(contentsHrefs).toHaveLength(sectionCount);
+  });
+
+  it("shows bullets on every unordered list and numbers on every ordered list", () => {
+    const html = renderPage();
+    const unorderedTags = html.match(/<ul[^>]*>/g) ?? [];
+    const orderedTags = html.match(/<ol[^>]*>/g) ?? [];
+
+    expect(unorderedTags.length).toBeGreaterThan(0);
+    for (const tag of unorderedTags) {
+      expect(tag).toMatch(/class="[^"]*\bbullet-list\b[^"]*"/);
+    }
+    expect(orderedTags.length).toBeGreaterThan(0);
+    for (const tag of orderedTags) {
+      expect(tag).toMatch(/class="[^"]*\bprose-list\b[^"]*"/);
+    }
   });
 });

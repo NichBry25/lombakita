@@ -1277,8 +1277,8 @@ export const competitions = pgTable(
   ],
 );
 
-// A person named on a repost as someone to ask. They are not users, so a takedown removes them
-// and an account deletion never does.
+// A person named on a repost as someone to ask. They are not users, so a takedown removes them,
+// and the de-identification removes those of the reposts it takes down.
 export const repostContacts = pgTable(
   "repost_contacts",
   {
@@ -1327,7 +1327,7 @@ export const repostTakedownRequests = pgTable(
     competitionId: text("competition_id")
       .notNull()
       .references(() => competitions.id, { onDelete: "cascade" }),
-    requesterEmail: text("requester_email").notNull(),
+    requesterEmail: text("requester_email"),
     reason: text("reason").notNull(),
     scope: repostTakedownScopeEnum("scope").notNull(),
     contactId: text("contact_id").references(() => repostContacts.id, { onDelete: "set null" }),
@@ -1338,7 +1338,17 @@ export const repostTakedownRequests = pgTable(
     decidedAt: timestamp("decided_at", { mode: "date", withTimezone: true }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index("repost_takedown_requests_competition_id_idx").on(table.competitionId)],
+  (table) => [
+    check(
+      "repost_takedown_requests_open_email_chk",
+      sql`${table.requesterEmail} IS NOT NULL OR ${table.status} <> 'open'`,
+    ),
+    check(
+      "repost_takedown_requests_decided_at_chk",
+      sql`(${table.status} = 'open') = (${table.decidedAt} IS NULL)`,
+    ),
+    index("repost_takedown_requests_competition_id_idx").on(table.competitionId),
+  ],
 );
 
 export const repostClaims = pgTable(

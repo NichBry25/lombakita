@@ -9,6 +9,7 @@ const NOW = new Date("2026-12-01T10:00:00Z");
 const HOUR_MS = 3_600_000;
 
 type EligibilityRow = {
+  channel: "hosted" | "staff_repost" | "manual_repost";
   cancelledAt: Date | null;
   resultAnnouncementAt: Date | null;
   registrationId: string | null;
@@ -16,6 +17,7 @@ type EligibilityRow = {
 };
 
 const OPEN_ROW: EligibilityRow = {
+  channel: "hosted",
   cancelledAt: null,
   resultAnnouncementAt: new Date(NOW.getTime() - HOUR_MS),
   registrationId: "reg_1",

@@ -1,0 +1,1489 @@
+// @vitest-environment node
+
+// The takedown requests and the staff decisions on a repost, through the real route handlers
+// against real rows. The session and the connection are staged per request (this process has
+// neither a cookie nor a pooled client), and the role gate is the real assertSessionRole. The
+// internet-address bound runs over an in-memory fixed window in place of Redis. Every test runs in a
+// transaction that is rolled back. Every repost is built through the staff routes or the manual
+// routes. A row is written directly only for the accounts and workspaces, for one report in each
+// report test, for a cross-column link that no save reaches, and for a hosted competition. Each
+// such place says so.
+
+import { randomUUID } from "node:crypto";
+import { TransactionRollbackError, and, asc, eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as schema from "@/server/db/schema";
+import type { Database } from "@/server/db/client";
+import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
+import type { AppRole } from "@/lib/access/roles";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+
+const routeState = vi.hoisted(() => ({
+  transaction: null as Database | null,
+  actorUserId: null as string | null,
+  actorRole: "platform_ops" as string,
+  storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
+  deletedKeys: [] as string[],
+  windowCounts: new Map<string, number>(),
+}));
+
+vi.mock("@/server/async/enqueue", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
+  const spiedEnqueues = Object.fromEntries(
+    Object.keys(actual)
+      .filter((name) => name.startsWith("enqueue"))
+      .map((name) => [name, vi.fn(async () => ({}))]),
+  );
+  return { ...actual, ...spiedEnqueues };
+});
+
+vi.mock("@/server/storage/r2.client", () => ({
+  isR2Available: () => true,
+  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
+  headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
+  deleteObject: async (fileKey: string) => {
+    routeState.deletedKeys.push(fileKey);
+  },
+}));
+
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return {
+    ...actual,
+    getDb: () => routeState.transaction ?? actual.getDb(),
+  };
+});
+
+vi.mock("@/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  requireSessionRole: async (allowedRoles: readonly AppRole[]) => {
+    if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
+    const session = {
+      user: {
+        id: routeState.actorUserId,
+        role: routeState.actorRole,
+        verifiedRoles: [],
+        mfaStatus: "satisfied",
+      },
+    } as unknown as AuthenticatedSession;
+    return assertSessionRole(session, allowedRoles);
+  },
+}));
+
+// A fixed window kept in memory: the first `limit` calls of a key are allowed and the rest refused.
+vi.mock("@/server/redis/rate-limit", () => ({
+  checkFixedWindowLimit: async (input: { key: string; limit: number; windowSeconds: number }) => {
+    const count = (routeState.windowCounts.get(input.key) ?? 0) + 1;
+    routeState.windowCounts.set(input.key, count);
+    return count <= input.limit
+      ? { allowed: true, retryAfterSeconds: 0 }
+      : { allowed: false, retryAfterSeconds: input.windowSeconds };
+  },
+}));
+
+import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { POST as manualCreateRoute } from "@/app/api/v1/reposts/route";
+import { PATCH as manualPatchRoute } from "@/app/api/v1/reposts/[competitionId]/route";
+import { POST as manualPublishRoute } from "@/app/api/v1/reposts/[competitionId]/publish/route";
+import { POST as manualImageUploadRoute } from "@/app/api/v1/reposts/[competitionId]/image-upload-url/route";
+import { POST as manualAttachImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/route";
+import { POST as staffCreateRoute } from "@/app/api/platform-ops/reposts/route";
+import {
+  DELETE as staffDeleteRoute,
+  PATCH as staffPatchRoute,
+} from "@/app/api/platform-ops/reposts/[competitionId]/route";
+import { POST as staffPublishRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
+import { POST as staffTakedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
+import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
+import { POST as staffAttachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
+import { POST as requestTakedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown-requests/route";
+import { GET as queueRoute } from "@/app/api/platform-ops/reposts/takedown-requests/route";
+import { POST as decideRoute } from "@/app/api/platform-ops/reposts/takedown-requests/[requestId]/route";
+import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
+import {
+  getPublicCompetitionDetail,
+  listPublicCompetitions,
+} from "@/server/competitions/competition-public-service";
+import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import {
+  releaseRepostLinks,
+  REPOST_MODERATION_AUDIT_EVENTS,
+  takedownRepostForReports,
+} from "@/server/reposts/repost-moderation-service";
+import { loadRepostContacts } from "@/server/reposts/repost-write-steps";
+import {
+  COMPETITION_INDEX_COLUMNS,
+  publishedCompetitionsFilter,
+} from "@/server/search/competition-index-documents";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const BASE_TITLE = "Lomba Uji Penurunan";
+const LOMBA_DESCRIPTION = "Deskripsi lomba uji lama.";
+const CABANG_ONE_DESCRIPTION = "Deskripsi cabang satu lama.";
+const CABANG_TWO_TITLE = "Cabang Rencana Bisnis";
+const CABANG_TWO_DESCRIPTION = "Deskripsi cabang dua lama.";
+const CONTACT_ONE = { name: "Sari Panitia Lama", phone: "081234567890", roleLabel: "Humas" };
+const CONTACT_TWO = { name: "Budi Pendamping Lama", phone: "081298765432", roleLabel: "Ketua" };
+const REQUESTER_EMAIL = "penyelenggara.nyata@contoh.test";
+const REQUEST_REASON = "Kami penyelenggara asli dan tidak mengizinkan unggahan ulang ini.";
+const STAFF_NOTE = "Diperiksa staf lewat surel penyelenggara.";
+const REQUESTER_IP = "198.51.100.9";
+
+const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
+const db = client ? drizzle(client, { schema }) : null;
+afterAll(async () => {
+  await client?.end();
+});
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const inRollback = async (test: (tx: Database) => Promise<void>): Promise<void> => {
+  if (!db) throw new Error("No test database");
+  try {
+    await db.transaction(async (tx) => {
+      routeState.transaction = tx as unknown as Database;
+      await test(tx as unknown as Database);
+      (tx as Tx).rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  } finally {
+    routeState.transaction = null;
+  }
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  routeState.transaction = null;
+  routeState.actorUserId = null;
+  routeState.actorRole = "platform_ops";
+  routeState.storedObjects.clear();
+  routeState.deletedKeys.length = 0;
+  routeState.windowCounts.clear();
+});
+
+const freshPart = (): string => randomUUID().slice(0, 8);
+
+// ── Planted rows ─────────────────────────────────────────────────────────────────────────────
+
+type SeededUser = { id: string; name: string; email: string };
+
+// Planted directly: the account seeds. An elevated account is the one fact isPublishTrustSatisfied
+// reads for a workspace the account runs.
+const seedUser = async (
+  tx: Database,
+  label: string,
+  options: { role?: AppRole; isElevated?: boolean } = {},
+): Promise<SeededUser> => {
+  const suffix = freshPart();
+  const name = `Nama ${label} ${suffix}`;
+  const email = `${label}_${suffix}@example.test`;
+  const now = new Date();
+  const [row] = await tx
+    .insert(schema.users)
+    .values({
+      name,
+      email,
+      username: `${label}_${suffix}`,
+      role: options.role ?? "candidate",
+      emailVerified: now,
+      candidateVerifiedAt: now,
+      ...(options.isElevated
+        ? { recruiterVerifiedAt: now, recruiterVerificationTier: "elevated" as const }
+        : {}),
+    })
+    .returning({ id: schema.users.id });
+  if (!row) throw new Error("No user row");
+  return { id: row.id, name, email };
+};
+
+// Planted directly: a workspace seed.
+const seedWorkspace = async (tx: Database, displayName: string): Promise<string> => {
+  const [row] = await tx
+    .insert(schema.institutions)
+    .values({ displayName, slug: `ruang-${freshPart()}`, institutionType: "company" })
+    .returning({ id: schema.institutions.id });
+  if (!row) throw new Error("No workspace row");
+  return row.id;
+};
+
+// Planted directly: a membership seed.
+const seedMembership = async (
+  tx: Database,
+  institutionId: string,
+  userId: string,
+  membershipRole: "institution_owner" | "institution_staff" | "institution_member",
+): Promise<void> => {
+  await tx.insert(schema.institutionMemberships).values({ institutionId, userId, membershipRole });
+};
+
+const houseWorkspaceOf = async (tx: Database) => {
+  const [row] = await tx
+    .select({ id: schema.institutions.id, slug: schema.institutions.slug })
+    .from(schema.institutions)
+    .where(eq(schema.institutions.isHouseWorkspace, true));
+  if (!row) throw new Error("No house workspace row");
+  return row;
+};
+
+const rowOf = async (tx: Database, competitionId: string) => {
+  const [row] = await tx
+    .select()
+    .from(schema.competitions)
+    .where(eq(schema.competitions.id, competitionId));
+  if (!row) throw new Error("No competition row");
+  return row;
+};
+
+const requestRowOf = async (tx: Database, requestId: string) => {
+  const [row] = await tx
+    .select()
+    .from(schema.repostTakedownRequests)
+    .where(eq(schema.repostTakedownRequests.id, requestId));
+  if (!row) throw new Error("No request row");
+  return row;
+};
+
+const requestRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.repostTakedownRequests)
+    .where(eq(schema.repostTakedownRequests.competitionId, competitionId));
+
+const contactRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.repostContacts)
+    .where(eq(schema.repostContacts.competitionId, competitionId))
+    .orderBy(asc(schema.repostContacts.sortOrder));
+
+const categoryRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId))
+    .orderBy(asc(schema.competitionCategories.position));
+
+const imageRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.competitionRepostImages)
+    .where(eq(schema.competitionRepostImages.competitionId, competitionId))
+    .orderBy(asc(schema.competitionRepostImages.position));
+
+const auditRowsOf = (tx: Database, competitionId: string, eventType: string) =>
+  tx
+    .select()
+    .from(schema.platformOpsAuditLogs)
+    .where(
+      and(
+        eq(schema.platformOpsAuditLogs.eventType, eventType),
+        sql`${schema.platformOpsAuditLogs.metadata}->>'competitionId' = ${competitionId}`,
+      ),
+    );
+
+// ── Calls through the real handlers ──────────────────────────────────────────────────────────
+
+type ReplyBody = {
+  id: string;
+  repost: { id: string; slug: string; status: string };
+  request: { id: string; status: string };
+  error: { code: string; message: string; details: { fields: string[] } };
+  fileKey: string;
+  image: { id: string; position: number };
+  queue: {
+    requests: {
+      id: string;
+      scope: string;
+      contact: { id: string; name: string } | null;
+      contactChoices: { id: string; name: string }[];
+      repostContent: {
+        images: { id: string }[];
+        description: string;
+        categories: { id: string; title: string }[];
+      } | null;
+    }[];
+    takenDown: { competitionId: string; takenDownKind: string }[];
+  };
+};
+
+type Reply = { status: number; body: ReplyBody };
+
+const reply = async (response: Response): Promise<Reply> => ({
+  status: response.status,
+  body: (await response.json()) as ReplyBody,
+});
+
+const jsonRequest = (method: string, body?: unknown, headers: Record<string, string> = {}) =>
+  new Request("http://localhost/api/test", {
+    method,
+    headers: {
+      "content-type": "application/json",
+      ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
+      ...headers,
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
+
+const requestParamsOf = (requestId: string) => ({ params: Promise.resolve({ requestId }) });
+
+const actAs = (user: { id: string }, role: AppRole): void => {
+  routeState.actorUserId = user.id;
+  routeState.actorRole = role;
+};
+
+type WholeRequest = { scope: "whole_listing" };
+type ContactRequest = { scope: "own_contact_only"; contactId?: string };
+
+const requestTakedown = async (
+  competitionId: string,
+  scope: WholeRequest | ContactRequest = { scope: "whole_listing" },
+  address = REQUESTER_IP,
+  requesterEmail = REQUESTER_EMAIL,
+): Promise<Reply> =>
+  reply(
+    await requestTakedownRoute(
+      jsonRequest(
+        "POST",
+        { requesterEmail, reason: REQUEST_REASON, ...scope },
+        { "x-forwarded-for": address },
+      ),
+      paramsOf(competitionId),
+    ),
+  );
+
+const decide = async (requestId: string, body: unknown): Promise<Reply> =>
+  reply(await decideRoute(jsonRequest("POST", body), requestParamsOf(requestId)));
+
+// ── A complete repost, written through the create, save and image routes ─────────────────────
+
+const futureDate = (days: number): string =>
+  new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+
+const yesterdayInWib = (): string =>
+  new Date(Date.now() + WIB_OFFSET_MS - DAY_MS).toISOString().slice(0, 10);
+
+type Body = Record<string, unknown>;
+
+const cabangOne = (): Body => ({
+  title: "Cabang Olimpiade",
+  registrationEnd: { date: futureDate(10), time: null },
+  audience: ["sma_smk"],
+  mode: "individual",
+  feeState: "free",
+  topics: ["olympiad"],
+  description: CABANG_ONE_DESCRIPTION,
+});
+
+const cabangTwo = (): Body => ({
+  title: CABANG_TWO_TITLE,
+  registrationEnd: { date: futureDate(20), time: null },
+  audience: ["mahasiswa"],
+  mode: "team",
+  minTeamSize: 2,
+  maxTeamSize: 4,
+  feeState: "stated",
+  feeBasis: "per_team",
+  feeWaves: [
+    { amount: 50000, endsOn: yesterdayInWib() },
+    { amount: 75000, endsOn: null },
+  ],
+  topics: ["business"],
+  description: CABANG_TWO_DESCRIPTION,
+});
+
+const cabangThree = (): Body => ({
+  title: "Cabang Terbuka",
+  registrationEnd: { date: futureDate(3), time: null },
+  audience: ["umum"],
+  feeState: "not_stated",
+  topics: ["olympiad"],
+});
+
+const lombaFields = (overrides: Body = {}): Body => ({
+  title: BASE_TITLE,
+  organizerDisplayName: "Himpunan Uji",
+  organizerWebsiteUrl: "https://himpunan.example",
+  sourcePlatform: "instagram",
+  sourceAccount: "@himpunanuji",
+  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+  location: "online",
+  description: LOMBA_DESCRIPTION,
+  contacts: [CONTACT_ONE, CONTACT_TWO],
+  categories: [cabangOne(), cabangTwo(), cabangThree()],
+  ...overrides,
+});
+
+type RouteContext = { params: Promise<{ competitionId: string }> };
+
+type Lane = {
+  create: (request: Request) => Promise<Response>;
+  patch: (request: Request, context: RouteContext) => Promise<Response>;
+  publish: (request: Request, context: RouteContext) => Promise<Response>;
+  imageUpload: (request: Request, context: RouteContext) => Promise<Response>;
+  attachImage: (request: Request, context: RouteContext) => Promise<Response>;
+};
+
+const staffLane: Lane = {
+  create: staffCreateRoute,
+  patch: staffPatchRoute,
+  publish: staffPublishRoute,
+  imageUpload: staffImageUploadRoute,
+  attachImage: staffAttachImageRoute,
+};
+
+const manualLane: Lane = {
+  create: manualCreateRoute,
+  patch: manualPatchRoute,
+  publish: manualPublishRoute,
+  imageUpload: manualImageUploadRoute,
+  attachImage: manualAttachImageRoute,
+};
+
+// Grants and stores one image through the routes, the way the form does, and returns the attach
+// answer so a caller can read a refusal.
+const uploadAndTryToAttachImage = async (lane: Lane, competitionId: string): Promise<Reply> => {
+  const grant = await reply(
+    await lane.imageUpload(
+      jsonRequest("POST", { mimeType: "image/png", sizeBytes: 2000 }),
+      paramsOf(competitionId),
+    ),
+  );
+  expect(grant.status).toBe(201);
+  routeState.storedObjects.set(grant.body.fileKey, { sizeBytes: 2000, contentType: "image/png" });
+  return reply(
+    await lane.attachImage(
+      jsonRequest("POST", { fileKey: grant.body.fileKey }),
+      paramsOf(competitionId),
+    ),
+  );
+};
+
+const attachImage = async (lane: Lane, competitionId: string): Promise<string> => {
+  const attached = await uploadAndTryToAttachImage(lane, competitionId);
+  expect(attached.status).toBe(201);
+  return attached.body.image.id;
+};
+
+const createBaseDraft = async (lane: Lane, fields: Body = lombaFields()): Promise<string> => {
+  const created = await reply(await lane.create(jsonRequest("POST", fields)));
+  expect(created.status).toBe(201);
+  return created.body.repost.id;
+};
+
+const publish = async (lane: Lane, competitionId: string): Promise<Reply> =>
+  reply(await lane.publish(jsonRequest("POST"), paramsOf(competitionId)));
+
+// The poster or staff session is staged by the caller. The base Lomba has 3 cabang, 2 contacts and
+// 2 images.
+const createPublishedBase = async (
+  lane: Lane,
+  fields: Body = lombaFields(),
+): Promise<{ competitionId: string; imageIds: string[] }> => {
+  const competitionId = await createBaseDraft(lane, fields);
+  const imageIds = [await attachImage(lane, competitionId), await attachImage(lane, competitionId)];
+  expect((await publish(lane, competitionId)).status).toBe(200);
+  return { competitionId, imageIds };
+};
+
+const seedStaff = async (tx: Database, label = "staf"): Promise<SeededUser> => {
+  const staff = await seedUser(tx, label, { role: "platform_ops" });
+  actAs(staff, "platform_ops");
+  return staff;
+};
+
+const seedPoster = async (tx: Database, label = "pengunggah"): Promise<SeededUser> => {
+  const poster = await seedUser(tx, label);
+  actAs(poster, "candidate");
+  return poster;
+};
+
+const describeDb = describe.skipIf(skipWithoutDatabase);
+
+// ── The request form ─────────────────────────────────────────────────────────────────────────
+
+describeDb("the takedown request of a repost (real database)", () => {
+  it("request is stored without a session", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      routeState.actorUserId = null;
+
+      const stored = await requestTakedown(competitionId, { scope: "whole_listing" });
+
+      expect(stored.status).toBe(201);
+      const row = await requestRowOf(tx, stored.body.id);
+      expect(row.status).toBe("open");
+      expect(row.scope).toBe("whole_listing");
+      expect(row.requesterEmail).toBe(REQUESTER_EMAIL);
+      expect(row.competitionId).toBe(competitionId);
+      expect(row.decidedByUserId).toBeNull();
+      expect(Object.keys(row).filter((column) => /ip|address/i.test(column))).toEqual([]);
+      expect(Object.values(row).map(String).join("|")).not.toContain(REQUESTER_IP);
+    });
+  });
+
+  it("request is refused on a draft, a taken-down, a deleted and a hosted competition", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const draftId = await createBaseDraft(staffLane);
+      const { competitionId: takenDownId } = await createPublishedBase(staffLane);
+      const takenDown = await reply(
+        await staffTakedownRoute(
+          jsonRequest("POST", { reason: "Diturunkan staf." }),
+          paramsOf(takenDownId),
+        ),
+      );
+      expect(takenDown.status).toBe(200);
+      const deletedId = await createBaseDraft(staffLane);
+      const deleted = await reply(
+        await staffDeleteRoute(jsonRequest("DELETE"), paramsOf(deletedId)),
+      );
+      expect(deleted.status).toBe(200);
+      // Planted directly: a hosted competition has no route in this step.
+      const [hosted] = await tx
+        .insert(schema.competitions)
+        .values({
+          institutionId: (await houseWorkspaceOf(tx)).id,
+          createdByUserId: staff.id,
+          slug: `hosted-${freshPart()}`,
+          title: "Lomba Hosted Uji",
+          status: "published",
+          publishedAt: new Date(),
+        })
+        .returning({ id: schema.competitions.id });
+      if (!hosted) throw new Error("No hosted row");
+      routeState.actorUserId = null;
+
+      const replies = [
+        await requestTakedown(draftId),
+        await requestTakedown(takenDownId),
+        await requestTakedown(deletedId),
+        await requestTakedown(hosted.id),
+      ];
+
+      for (const refused of replies) {
+        expect(refused.status).toBe(404);
+        expect(refused.body.error.code).toBe("repost_not_found");
+      }
+      for (const competitionId of [draftId, takenDownId, deletedId, hosted.id]) {
+        expect(await requestRowsOf(tx, competitionId)).toHaveLength(0);
+      }
+    });
+  });
+
+  it("request with a contact of another competition is refused", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const { competitionId: otherId } = await createPublishedBase(staffLane);
+      const [foreignContact] = await contactRowsOf(tx, otherId);
+      if (!foreignContact) throw new Error("No contact row");
+      routeState.actorUserId = null;
+
+      const refused = await requestTakedown(competitionId, {
+        scope: "own_contact_only",
+        contactId: foreignContact.id,
+      });
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.code).toBe("repost_takedown_contact_mismatch");
+      expect(await requestRowsOf(tx, competitionId)).toHaveLength(0);
+    });
+  });
+
+  it("the sixth request from one address in an hour is refused", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      routeState.actorUserId = null;
+
+      const answers: number[] = [];
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const sender = `pengirim.${attempt}@contoh.test`;
+        const answer = await requestTakedown(
+          competitionId,
+          { scope: "whole_listing" },
+          REQUESTER_IP,
+          sender,
+        );
+        answers.push(answer.status);
+      }
+
+      expect(answers).toEqual([201, 201, 201, 201, 201, 429]);
+      expect(await requestRowsOf(tx, competitionId)).toHaveLength(5);
+    });
+  });
+
+  it("twenty requests from other senders do not block a new sender, and a sender with an open request gets the id of that request", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      routeState.actorUserId = null;
+
+      for (let sender = 0; sender < 20; sender += 1) {
+        const stored = await requestTakedown(
+          competitionId,
+          { scope: "whole_listing" },
+          `198.51.100.${sender + 10}`,
+          `pengirim.${sender}@contoh.test`,
+        );
+        expect(stored.status).toBe(201);
+      }
+      const newSender = await requestTakedown(
+        competitionId,
+        { scope: "whole_listing" },
+        "198.51.100.200",
+        "penyelenggara.baru@contoh.test",
+      );
+      const [openRequest] = (await requestRowsOf(tx, competitionId)).filter(
+        (row) => row.requesterEmail === "pengirim.3@contoh.test",
+      );
+      const repeated = await requestTakedown(
+        competitionId,
+        { scope: "whole_listing" },
+        "198.51.100.201",
+        "pengirim.3@contoh.test",
+      );
+
+      expect(newSender.status).toBe(201);
+      expect(repeated.status).toBe(201);
+      expect(repeated.body.id).toBe(openRequest?.id);
+      expect(await requestRowsOf(tx, competitionId)).toHaveLength(21);
+    });
+  });
+
+  it("a second request from one email answers 201 with the open request and writes no row, whatever the scope", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const [contact] = await contactRowsOf(tx, competitionId);
+      if (!contact) throw new Error("No contact row");
+      routeState.actorUserId = null;
+      const whole = await requestTakedown(competitionId, { scope: "whole_listing" });
+      const ofContact = await requestTakedown(
+        competitionId,
+        { scope: "own_contact_only", contactId: contact.id },
+        REQUESTER_IP,
+        "kontak.panitia@contoh.test",
+      );
+      expect(whole.status).toBe(201);
+      expect(ofContact.status).toBe(201);
+
+      const repeatedWhole = await requestTakedown(
+        competitionId,
+        { scope: "whole_listing" },
+        "198.51.100.51",
+      );
+      const repeatedWholeAsContact = await requestTakedown(
+        competitionId,
+        { scope: "own_contact_only", contactId: contact.id },
+        "198.51.100.52",
+      );
+      const repeatedContact = await requestTakedown(
+        competitionId,
+        { scope: "own_contact_only", contactId: contact.id },
+        "198.51.100.53",
+        "kontak.panitia@contoh.test",
+      );
+      const repeatedContactAsWhole = await requestTakedown(
+        competitionId,
+        { scope: "whole_listing" },
+        "198.51.100.54",
+        "kontak.panitia@contoh.test",
+      );
+
+      expect(repeatedWhole).toEqual({ status: 201, body: { id: whole.body.id } });
+      expect(repeatedWholeAsContact).toEqual({ status: 201, body: { id: whole.body.id } });
+      expect(repeatedContact).toEqual({ status: 201, body: { id: ofContact.body.id } });
+      expect(repeatedContactAsWhole).toEqual({ status: 201, body: { id: ofContact.body.id } });
+      expect(await requestRowsOf(tx, competitionId)).toHaveLength(2);
+    });
+  });
+
+  it("a request a sender with an open request has no contact for is refused as it is for a sender with none", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      routeState.actorUserId = null;
+      expect((await requestTakedown(competitionId)).status).toBe(201);
+
+      const fromOpenSender = await requestTakedown(competitionId, { scope: "own_contact_only" });
+      const fromNewSender = await requestTakedown(
+        competitionId,
+        { scope: "own_contact_only" },
+        REQUESTER_IP,
+        "belum.pernah@contoh.test",
+      );
+
+      expect(fromOpenSender.status).toBe(400);
+      expect(fromOpenSender.body.error.code).toBe("repost_takedown_contact_required");
+      expect(fromNewSender.status).toBe(400);
+      expect(fromNewSender.body.error.code).toBe("repost_takedown_contact_required");
+    });
+  });
+
+  it("the 201st request stored for a competition within a day is refused and the 200 before it are kept", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      routeState.actorUserId = null;
+
+      for (let sender = 0; sender < 200; sender += 1) {
+        const stored = await requestTakedown(
+          competitionId,
+          { scope: "whole_listing" },
+          `203.0.113.${sender + 1}`,
+          `pengirim.${sender}@contoh.test`,
+        );
+        expect(stored.status).toBe(201);
+      }
+      const refused = await requestTakedown(
+        competitionId,
+        { scope: "whole_listing" },
+        "203.0.9.9",
+        "pengirim.baru@contoh.test",
+      );
+
+      expect(refused.status).toBe(429);
+      expect(refused.body.error.code).toBe("rate_limited");
+      expect(await requestRowsOf(tx, competitionId)).toHaveLength(200);
+    });
+  }, 120_000);
+
+  it("requests older than a day do not count against the ceiling of a competition", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const longAgo = new Date(Date.now() - 2 * DAY_MS);
+      // Planted directly: only a stored row with an old date can stand for a day that has passed.
+      await tx.insert(schema.repostTakedownRequests).values(
+        Array.from({ length: 200 }, (_, index) => ({
+          competitionId,
+          requesterEmail: `lama.${index}@contoh.test`,
+          reason: REQUEST_REASON,
+          scope: "whole_listing" as const,
+          status: "dismissed" as const,
+          decidedAt: longAgo,
+          createdAt: longAgo,
+        })),
+      );
+      routeState.actorUserId = null;
+
+      const stored = await requestTakedown(competitionId);
+
+      expect(stored.status).toBe(201);
+    });
+  });
+
+  it("a sender whose request was decided may send another", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const first = await requestTakedown(competitionId);
+      expect(first.status).toBe(201);
+      const dismissed = await decide(first.body.id, { action: "dismiss", note: null });
+      expect(dismissed.status).toBe(200);
+      routeState.actorUserId = null;
+
+      const again = await requestTakedown(
+        competitionId,
+        { scope: "whole_listing" },
+        "198.51.100.77",
+      );
+
+      expect(again.status).toBe(201);
+    });
+  });
+
+  it("a request on a repost in a suspended workspace answers as not found", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const house = await houseWorkspaceOf(tx);
+      // Planted directly: the suspension screen is not a route of this step.
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, house.id));
+      routeState.actorUserId = null;
+
+      const refused = await requestTakedown(competitionId);
+
+      expect(refused.status).toBe(404);
+      expect(await requestRowsOf(tx, competitionId)).toHaveLength(0);
+    });
+  });
+
+  it("a poster's save that leaves a contact unchanged keeps the request on it, so staff can remove that contact", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedPoster(tx);
+      const { competitionId } = await createPublishedBase(manualLane);
+      const [first, second] = await contactRowsOf(tx, competitionId);
+      if (!first || !second) throw new Error("No contact rows");
+      routeState.actorUserId = null;
+      const requested = await requestTakedown(competitionId, {
+        scope: "own_contact_only",
+        contactId: first.id,
+      });
+      expect(requested.status).toBe(201);
+      actAs(poster, "candidate");
+
+      const saved = await reply(
+        await manualPatchRoute(
+          jsonRequest("PATCH", {
+            description: "Deskripsi setelah disimpan.",
+            contacts: [CONTACT_ONE, CONTACT_TWO],
+          }),
+          paramsOf(competitionId),
+        ),
+      );
+
+      expect(saved.status).toBe(200);
+      const afterSave = await contactRowsOf(tx, competitionId);
+      expect(afterSave.map((contact) => contact.id)).toEqual([first.id, second.id]);
+      expect((await requestRowOf(tx, requested.body.id)).contactId).toBe(first.id);
+
+      await seedStaff(tx);
+      const decided = await decide(requested.body.id, { action: "remove_contact", note: null });
+
+      expect(decided.status).toBe(200);
+      const remaining = await contactRowsOf(tx, competitionId);
+      expect(remaining.map((contact) => contact.id)).toEqual([second.id]);
+    });
+  });
+
+  it("staff remove a contact they pick after the poster changed the role label of the requested one", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedPoster(tx);
+      const { competitionId } = await createPublishedBase(manualLane);
+      const [first, second] = await contactRowsOf(tx, competitionId);
+      if (!first || !second) throw new Error("No contact rows");
+      routeState.actorUserId = null;
+      const requested = await requestTakedown(competitionId, {
+        scope: "own_contact_only",
+        contactId: first.id,
+      });
+      expect(requested.status).toBe(201);
+      actAs(poster, "candidate");
+      const relabelled = { ...CONTACT_ONE, roleLabel: "Ketua panitia" };
+      const saved = await reply(
+        await manualPatchRoute(
+          jsonRequest("PATCH", { contacts: [relabelled, CONTACT_TWO] }),
+          paramsOf(competitionId),
+        ),
+      );
+      expect(saved.status).toBe(200);
+      expect((await requestRowOf(tx, requested.body.id)).contactId).toBeNull();
+      const [relabelledRow] = await contactRowsOf(tx, competitionId);
+      if (!relabelledRow) throw new Error("No contact row");
+      await seedStaff(tx);
+
+      const queue = await reply(await queueRoute());
+      const queued = queue.body.queue.requests.find((request) => request.id === requested.body.id);
+      const decided = await decide(requested.body.id, {
+        action: "remove_contact",
+        note: null,
+        contactId: relabelledRow.id,
+      });
+
+      expect(queued?.contact).toBeNull();
+      expect(queued?.contactChoices.map((contact) => contact.id)).toEqual([
+        relabelledRow.id,
+        second.id,
+      ]);
+      expect(decided.status).toBe(200);
+      expect((await contactRowsOf(tx, competitionId)).map((contact) => contact.id)).toEqual([
+        second.id,
+      ]);
+      expect((await requestRowOf(tx, requested.body.id)).status).toBe("done");
+    });
+  });
+
+  it("staff cannot pick a contact of another competition, and a request without a pick still refuses", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedPoster(tx);
+      const { competitionId } = await createPublishedBase(manualLane);
+      const [first] = await contactRowsOf(tx, competitionId);
+      if (!first) throw new Error("No contact row");
+      routeState.actorUserId = null;
+      const requested = await requestTakedown(competitionId, {
+        scope: "own_contact_only",
+        contactId: first.id,
+      });
+      actAs(poster, "candidate");
+      await manualPatchRoute(
+        jsonRequest("PATCH", { contacts: [{ ...CONTACT_ONE, roleLabel: "Ketua panitia" }] }),
+        paramsOf(competitionId),
+      );
+      await seedStaff(tx);
+      const { competitionId: otherId } = await createPublishedBase(staffLane);
+      const [foreign] = await contactRowsOf(tx, otherId);
+      if (!foreign) throw new Error("No contact row");
+
+      const pickedForeign = await decide(requested.body.id, {
+        action: "remove_contact",
+        note: null,
+        contactId: foreign.id,
+      });
+      const pickedNothing = await decide(requested.body.id, {
+        action: "remove_contact",
+        note: null,
+      });
+
+      expect(pickedForeign.status).toBe(409);
+      expect(pickedForeign.body.error.code).toBe("repost_contact_changed");
+      expect(pickedNothing.status).toBe(409);
+      expect(pickedNothing.body.error.code).toBe("repost_contact_changed");
+      expect((await contactRowsOf(tx, otherId)).map((contact) => contact.id)).toContain(foreign.id);
+      expect((await requestRowOf(tx, requested.body.id)).status).toBe("open");
+    });
+  });
+
+  it("a save that drops, reorders and adds contacts keeps the id of each one that stays", async () => {
+    await inRollback(async (tx) => {
+      await seedPoster(tx);
+      const { competitionId } = await createPublishedBase(manualLane);
+      const [first, second] = await contactRowsOf(tx, competitionId);
+      if (!first || !second) throw new Error("No contact rows");
+      const added = { name: "Rina Tambahan", phone: "081200000000", roleLabel: "Bendahara" };
+
+      const saved = await reply(
+        await manualPatchRoute(
+          jsonRequest("PATCH", { contacts: [CONTACT_TWO, added] }),
+          paramsOf(competitionId),
+        ),
+      );
+
+      expect(saved.status).toBe(200);
+      const after = await contactRowsOf(tx, competitionId);
+      expect(after.map((contact) => contact.name)).toEqual([CONTACT_TWO.name, added.name]);
+      expect(after[0]?.id).toBe(second.id);
+      expect(after.map((contact) => contact.id)).not.toContain(first.id);
+    });
+  });
+});
+
+// ── Staff decisions on a request ─────────────────────────────────────────────────────────────
+
+describeDb("the staff decision on a takedown request (real database)", () => {
+  it("take down on a request", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const house = await houseWorkspaceOf(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const slug = (await rowOf(tx, competitionId)).slug;
+      const [firstContact] = await contactRowsOf(tx, competitionId);
+      if (!firstContact) throw new Error("No contact row");
+      const whole = await requestTakedown(competitionId, { scope: "whole_listing" });
+      const ofContact = await requestTakedown(
+        competitionId,
+        { scope: "own_contact_only", contactId: firstContact.id },
+        REQUESTER_IP,
+        "kontak.panitia@contoh.test",
+      );
+      const listedBefore = await listPublicCompetitions(
+        { institutionSlug: house.slug, q: CABANG_TWO_TITLE, status: "all" },
+        tx,
+      );
+      expect(listedBefore.data.map((item) => item.id)).toContain(competitionId);
+      vi.mocked(enqueueCompetitionSearchSync).mockClear();
+
+      const decided = await decide(whole.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      const row = await rowOf(tx, competitionId);
+      expect(row.takenDownKind).toBe("organizer_request");
+      expect(row.takenDownReason).toBe(STAFF_NOTE);
+      expect(row.takenDownByUserId).toBe(staff.id);
+      expect(row.takenDownAt).not.toBeNull();
+      expect(row.linksReleasedAt).toBeNull();
+      expect(await contactRowsOf(tx, competitionId)).toHaveLength(0);
+      for (const requestId of [whole.body.id, ofContact.body.id]) {
+        const request = await requestRowOf(tx, requestId);
+        expect(request.status).toBe("done");
+        expect(request.decidedByUserId).toBe(staff.id);
+      }
+      const listed = await listPublicCompetitions({ institutionSlug: house.slug, limit: 50 }, tx);
+      const listedByCabang = await listPublicCompetitions(
+        { institutionSlug: house.slug, q: CABANG_TWO_TITLE, status: "all" },
+        tx,
+      );
+      const indexRows = await tx
+        .select(COMPETITION_INDEX_COLUMNS)
+        .from(schema.competitions)
+        .innerJoin(
+          schema.institutions,
+          eq(schema.institutions.id, schema.competitions.institutionId),
+        )
+        .where(and(eq(schema.competitions.id, competitionId), publishedCompetitionsFilter()));
+      expect(listed.data.map((item) => item.id)).not.toContain(competitionId);
+      expect(listedByCabang.data.map((item) => item.id)).not.toContain(competitionId);
+      expect(await getPublicCompetitionDetail(house.slug, slug, tx)).toBeNull();
+      expect(indexRows).toHaveLength(0);
+      expect(await categoryRowsOf(tx, competitionId)).toHaveLength(3);
+      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+        competitionId,
+        action: "remove",
+      });
+    });
+  });
+
+  it("take down keeps the link blocked until release", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const suffix = freshPart();
+      const heldUrl = `https://lomba.example/daftar/${suffix}`;
+      const { competitionId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ registrationUrl: heldUrl }),
+      );
+      const held = await rowOf(tx, competitionId);
+      const request = await requestTakedown(competitionId);
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+      expect(decided.status).toBe(200);
+      const sameLinkDraft = await reply(
+        await staffLane.create(jsonRequest("POST", lombaFields({ registrationUrl: heldUrl }))),
+      );
+      const newDraftId = await createBaseDraft(staffLane);
+      // Planted directly: the draft holds, in its original column, the key the removed repost holds
+      // in its registration column. The two indexes do not see it, so the publish check is what
+      // stands between this draft and the same competition again.
+      await tx
+        .update(schema.competitions)
+        .set({ originalPostUrlKey: held.registrationUrlKey })
+        .where(eq(schema.competitions.id, newDraftId));
+
+      const refused = await publish(staffLane, newDraftId);
+      await releaseRepostLinks(staff.id, competitionId, tx);
+      const afterRelease = await publish(staffLane, newDraftId);
+
+      expect(sameLinkDraft.status).toBe(409);
+      expect(sameLinkDraft.body.error.code).toBe("repost_link_removed");
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_link_removed");
+      expect(afterRelease.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).linksReleasedByUserId).toBe(staff.id);
+    });
+  });
+
+  it("remove contact deletes only that contact", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId, imageIds } = await createPublishedBase(staffLane);
+      const [firstContact, secondContact] = await contactRowsOf(tx, competitionId);
+      const [, secondCabang] = await categoryRowsOf(tx, competitionId);
+      const removedKey = (await imageRowsOf(tx, competitionId))[0]?.r2Key;
+      if (!firstContact || !secondContact || !secondCabang) throw new Error("No base rows");
+      const request = await requestTakedown(competitionId, {
+        scope: "own_contact_only",
+        contactId: firstContact.id,
+      });
+      vi.mocked(enqueueCompetitionSearchSync).mockClear();
+
+      const decided = await decide(request.body.id, {
+        action: "remove_contact",
+        removeImageIds: [imageIds[0]],
+        description: "Deskripsi lomba baru.",
+        categoryDescriptions: { [secondCabang.id]: "Deskripsi cabang dua baru." },
+      });
+
+      expect(decided.status).toBe(200);
+      const contacts = await contactRowsOf(tx, competitionId);
+      expect(contacts.map((contact) => contact.id)).toEqual([secondContact.id]);
+      const images = await imageRowsOf(tx, competitionId);
+      expect(images.map((image) => image.id)).toEqual([imageIds[1]]);
+      expect(images[0]?.position).toBe(0);
+      expect(routeState.deletedKeys).toEqual([removedKey]);
+      expect((await rowOf(tx, competitionId)).description).toBe("Deskripsi lomba baru.");
+      const cabang = await categoryRowsOf(tx, competitionId);
+      expect(cabang.map((row) => row.description)).toEqual([
+        CABANG_ONE_DESCRIPTION,
+        "Deskripsi cabang dua baru.",
+        null,
+      ]);
+      expect((await requestRowOf(tx, request.body.id)).status).toBe("done");
+      expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
+      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+        competitionId,
+        action: "upsert",
+      });
+    });
+  });
+
+  it("remove contact after the contact changed is refused", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedPoster(tx);
+      const { competitionId } = await createPublishedBase(manualLane);
+      const [firstContact] = await contactRowsOf(tx, competitionId);
+      if (!firstContact) throw new Error("No contact row");
+      routeState.actorUserId = null;
+      const request = await requestTakedown(competitionId, {
+        scope: "own_contact_only",
+        contactId: firstContact.id,
+      });
+      actAs(poster, "candidate");
+      const replaced = await reply(
+        await manualLane.patch(
+          jsonRequest("PATCH", { contacts: [{ name: "Kontak Pengganti" }] }),
+          paramsOf(competitionId),
+        ),
+      );
+      expect(replaced.status).toBe(200);
+      await seedStaff(tx);
+
+      const refused = await decide(request.body.id, { action: "remove_contact" });
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_contact_changed");
+      expect((await requestRowOf(tx, request.body.id)).status).toBe("open");
+      expect((await contactRowsOf(tx, competitionId)).map((contact) => contact.name)).toEqual([
+        "Kontak Pengganti",
+      ]);
+      expect(await imageRowsOf(tx, competitionId)).toHaveLength(2);
+      expect((await rowOf(tx, competitionId)).description).toBe(LOMBA_DESCRIPTION);
+    });
+  });
+
+  it("poster cannot put back what staff removed", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedPoster(tx);
+      const { competitionId } = await createPublishedBase(manualLane);
+      const [firstContact] = await contactRowsOf(tx, competitionId);
+      if (!firstContact) throw new Error("No contact row");
+      routeState.actorUserId = null;
+      const request = await requestTakedown(competitionId, {
+        scope: "own_contact_only",
+        contactId: firstContact.id,
+      });
+      await seedStaff(tx);
+      const decided = await decide(request.body.id, { action: "remove_contact" });
+      expect(decided.status).toBe(200);
+      actAs(poster, "candidate");
+      const storedContacts = await loadRepostContacts(tx, competitionId);
+      const storedCategories = await loadRepostCategories(tx, competitionId);
+      const save = async (body: Body): Promise<Reply> =>
+        reply(await manualLane.patch(jsonRequest("PATCH", body), paramsOf(competitionId)));
+
+      const addedContact = await save({ contacts: [...storedContacts, { name: "Kontak Baru" }] });
+      const addedImage = await uploadAndTryToAttachImage(manualLane, competitionId);
+      const changedCabang = await save({
+        categories: storedCategories.map((category, position) =>
+          position === 1
+            ? { ...category, description: "Deskripsi cabang diubah pengunggah." }
+            : category,
+        ),
+      });
+      const resent = await save({
+        description: LOMBA_DESCRIPTION,
+        contacts: storedContacts,
+        categories: storedCategories,
+      });
+
+      expect(addedContact.status).toBe(409);
+      expect(addedContact.body.error.code).toBe("repost_field_locked");
+      expect(addedContact.body.error.details.fields).toEqual(["contacts"]);
+      expect(addedImage.status).toBe(409);
+      expect(addedImage.body.error.code).toBe("repost_field_locked");
+      expect(addedImage.body.error.details.fields).toEqual(["images"]);
+      expect(changedCabang.status).toBe(409);
+      expect(changedCabang.body.error.code).toBe("repost_field_locked");
+      expect(changedCabang.body.error.details.fields).toEqual(["categoryDescriptions"]);
+      expect(resent.status).toBe(200);
+      expect(await contactRowsOf(tx, competitionId)).toHaveLength(1);
+      expect(await imageRowsOf(tx, competitionId)).toHaveLength(2);
+    });
+  });
+
+  it("dismiss", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const request = await requestTakedown(competitionId);
+
+      const dismissed = await decide(request.body.id, { action: "dismiss", note: STAFF_NOTE });
+
+      expect(dismissed.status).toBe(200);
+      const row = await requestRowOf(tx, request.body.id);
+      expect(row.status).toBe("dismissed");
+      expect(row.decidedByUserId).toBe(staff.id);
+      const repost = await rowOf(tx, competitionId);
+      expect(repost.takenDownAt).toBeNull();
+      expect(repost.status).toBe("published");
+      expect(await contactRowsOf(tx, competitionId)).toHaveLength(2);
+      expect(await imageRowsOf(tx, competitionId)).toHaveLength(2);
+    });
+  });
+
+  it("an answered request is refused", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const request = await requestTakedown(competitionId);
+      expect((await decide(request.body.id, { action: "dismiss" })).status).toBe(200);
+
+      const again = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(again.status).toBe(409);
+      expect(again.body.error.code).toBe("repost_request_not_open");
+      expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
+    });
+  });
+
+  it("the queue lists the open requests with the contact and the reposts taken down", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const { competitionId: downId } = await createPublishedBase(staffLane);
+      const [firstContact] = await contactRowsOf(tx, competitionId);
+      if (!firstContact) throw new Error("No contact row");
+      const ofContact = await requestTakedown(competitionId, {
+        scope: "own_contact_only",
+        contactId: firstContact.id,
+      });
+      const downRequest = await requestTakedown(downId);
+      await decide(downRequest.body.id, { action: "take_down", note: STAFF_NOTE });
+
+      const queue = await reply(await queueRoute());
+
+      expect(queue.status).toBe(200);
+      const listed = queue.body.queue.requests.filter(
+        (request) => request.id === ofContact.body.id,
+      );
+      expect(listed).toHaveLength(1);
+      expect(listed[0]?.contact?.name).toBe(CONTACT_ONE.name);
+      expect(listed[0]?.repostContent?.images).toHaveLength(2);
+      expect(listed[0]?.repostContent?.description).toBe(LOMBA_DESCRIPTION);
+      expect(listed[0]?.repostContent?.categories).toHaveLength(3);
+      expect(queue.body.queue.requests.map((request) => request.id)).not.toContain(
+        downRequest.body.id,
+      );
+      expect(queue.body.queue.takenDown).toContainEqual(
+        expect.objectContaining({ competitionId: downId, takenDownKind: "organizer_request" }),
+      );
+    });
+  });
+});
+
+// ── Staff take down for reports, release and restore ─────────────────────────────────────────
+
+// Planted directly: one report, because filing a report is a signed-in reporter's action on the
+// public page and this step does not touch it.
+const plantOpenReport = async (tx: Database, competitionId: string): Promise<string> => {
+  const reporter = await seedUser(tx, "pelapor");
+  const [report] = await tx
+    .insert(schema.competitionReports)
+    .values({
+      competitionId,
+      reporterUserId: reporter.id,
+      reason: "informasi_palsu",
+    })
+    .returning({ id: schema.competitionReports.id });
+  if (!report) throw new Error("No report row");
+  return report.id;
+};
+
+describeDb("the staff take down for reports, the release and the restore (real database)", () => {
+  it("report take down", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const reportId = await plantOpenReport(tx, competitionId);
+      vi.mocked(enqueueCompetitionSearchSync).mockClear();
+
+      await takedownRepostForReports(staff.id, competitionId, STAFF_NOTE, false, tx);
+
+      const row = await rowOf(tx, competitionId);
+      expect(row.takenDownKind).toBe("staff");
+      expect(row.takenDownReason).toBe(STAFF_NOTE);
+      expect(row.takenDownByUserId).toBe(staff.id);
+      expect(await contactRowsOf(tx, competitionId)).toHaveLength(0);
+      const [report] = await tx
+        .select()
+        .from(schema.competitionReports)
+        .where(eq(schema.competitionReports.id, reportId));
+      expect(report?.status).toBe("actioned");
+      expect(report?.handledByUserId).toBe(staff.id);
+      expect(report?.handlingNote).toBe(STAFF_NOTE);
+      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+        competitionId,
+        action: "remove",
+      });
+    });
+  });
+
+  it("restore", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const house = await houseWorkspaceOf(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      await plantOpenReport(tx, competitionId);
+      await takedownRepostForReports(staff.id, competitionId, STAFF_NOTE, true, tx);
+      const slug = (await rowOf(tx, competitionId)).slug;
+      vi.mocked(enqueueCompetitionSearchSync).mockClear();
+
+      const restored = await reply(
+        await restoreRoute(jsonRequest("POST"), paramsOf(competitionId)),
+      );
+
+      expect(restored.status).toBe(200);
+      const row = await rowOf(tx, competitionId);
+      expect(row.takenDownAt).toBeNull();
+      expect(row.takenDownKind).toBeNull();
+      expect(row.takenDownReason).toBeNull();
+      expect(row.takenDownByUserId).toBeNull();
+      expect(row.linksReleasedAt).toBeNull();
+      expect(row.linksReleasedByUserId).toBeNull();
+      expect(await contactRowsOf(tx, competitionId)).toHaveLength(0);
+      expect(await getPublicCompetitionDetail(house.slug, slug, tx)).not.toBeNull();
+      const listed = await listPublicCompetitions({ institutionSlug: house.slug, limit: 50 }, tx);
+      expect(listed.data.map((item) => item.id)).toContain(competitionId);
+      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+        competitionId,
+        action: "upsert",
+      });
+    });
+  });
+
+  it("restore refuses a repost taken down on a request", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const request = await requestTakedown(competitionId);
+      await decide(request.body.id, { action: "take_down", note: STAFF_NOTE });
+
+      const refused = await reply(await restoreRoute(jsonRequest("POST"), paramsOf(competitionId)));
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_not_restorable");
+      expect((await rowOf(tx, competitionId)).takenDownKind).toBe("organizer_request");
+    });
+  });
+});
+
+// ── Who may decide ───────────────────────────────────────────────────────────────────────────
+
+describeDb("the operator conflicts of a staff decision (real database)", () => {
+  it("operator conflicts are refused", async () => {
+    await inRollback(async (tx) => {
+      const owner = await seedUser(tx, "pemilik", { isElevated: true });
+      actAs(owner, "candidate");
+      const workspaceId = await seedWorkspace(tx, "Himpunan Resmi");
+      await seedMembership(tx, workspaceId, owner.id, "institution_owner");
+      const { competitionId: workspacePostId } = await createPublishedBase(
+        manualLane,
+        lombaFields({ postAsInstitutionId: workspaceId, organizerDisplayName: "Himpunan Resmi" }),
+      );
+      const member = await seedUser(tx, "operator_anggota", { role: "platform_ops" });
+      await seedMembership(tx, workspaceId, member.id, "institution_member");
+      const ownPoster = await seedUser(tx, "operator_pengunggah", { role: "platform_ops" });
+      actAs(ownPoster, "platform_ops");
+      const { competitionId: ownPostId } = await createPublishedBase(manualLane);
+      routeState.actorUserId = null;
+      const onWorkspacePost = await requestTakedown(workspacePostId);
+      const onOwnPost = await requestTakedown(ownPostId);
+
+      actAs(member, "platform_ops");
+      const asMember = await decide(onWorkspacePost.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+      });
+      actAs(ownPoster, "platform_ops");
+      const asPoster = await decide(onOwnPost.body.id, { action: "take_down", note: STAFF_NOTE });
+
+      expect(asMember.status).toBe(403);
+      expect(asMember.body.error.code).toBe("operator_actor_conflicted");
+      expect(asPoster.status).toBe(403);
+      expect(asPoster.body.error.code).toBe("operator_actor_is_target");
+      for (const [competitionId, requestId] of [
+        [workspacePostId, onWorkspacePost.body.id],
+        [ownPostId, onOwnPost.body.id],
+      ] as const) {
+        expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
+        expect((await requestRowOf(tx, requestId)).status).toBe("open");
+        expect(await contactRowsOf(tx, competitionId)).toHaveLength(2);
+      }
+    });
+  });
+});
+
+// ── The audit trail ──────────────────────────────────────────────────────────────────────────
+
+describeDb("the audit rows of the staff decisions (real database)", () => {
+  it("audit holds ids only", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const house = await houseWorkspaceOf(tx);
+      const takenDownBase = await createPublishedBase(staffLane);
+      const removedBase = await createPublishedBase(staffLane);
+      const dismissedBase = await createPublishedBase(staffLane);
+      const reportedBase = await createPublishedBase(staffLane);
+      const [removedContact] = await contactRowsOf(tx, removedBase.competitionId);
+      if (!removedContact) throw new Error("No contact row");
+      const takeDownRequest = await requestTakedown(takenDownBase.competitionId);
+      const removeRequest = await requestTakedown(removedBase.competitionId, {
+        scope: "own_contact_only",
+        contactId: removedContact.id,
+      });
+      const dismissRequest = await requestTakedown(dismissedBase.competitionId);
+      await plantOpenReport(tx, reportedBase.competitionId);
+
+      await decide(takeDownRequest.body.id, { action: "take_down", note: STAFF_NOTE });
+      await decide(removeRequest.body.id, {
+        action: "remove_contact",
+        removeImageIds: [removedBase.imageIds[0]],
+        note: STAFF_NOTE,
+      });
+      await decide(dismissRequest.body.id, { action: "dismiss", note: STAFF_NOTE });
+      await takedownRepostForReports(staff.id, reportedBase.competitionId, STAFF_NOTE, false, tx);
+      await releaseRepostLinks(staff.id, reportedBase.competitionId, tx);
+      await releaseRepostLinks(staff.id, reportedBase.competitionId, tx);
+      await restoreRoute(jsonRequest("POST"), paramsOf(reportedBase.competitionId));
+
+      const events = REPOST_MODERATION_AUDIT_EVENTS;
+      const expected: [string, string][] = [
+        [takenDownBase.competitionId, events.takedownRequestDecided],
+        [removedBase.competitionId, events.takedownRequestDecided],
+        [dismissedBase.competitionId, events.takedownRequestDecided],
+        [reportedBase.competitionId, events.takenDown],
+        [reportedBase.competitionId, events.linksReleased],
+        [reportedBase.competitionId, events.restored],
+      ];
+      const personalText = [
+        CONTACT_ONE.name,
+        CONTACT_TWO.name,
+        CONTACT_ONE.phone,
+        CONTACT_TWO.phone,
+        REQUESTER_EMAIL,
+        REQUEST_REASON,
+      ];
+      for (const [competitionId, eventType] of expected) {
+        const rows = await auditRowsOf(tx, competitionId, eventType);
+        expect(rows, `${eventType} of ${competitionId}`).toHaveLength(1);
+        expect(rows[0]?.targetInstitutionId).toBe(house.id);
+        expect(rows[0]?.actorUserId).toBe(staff.id);
+        const metadata = JSON.stringify(rows[0]?.metadata);
+        for (const text of personalText) expect(metadata).not.toContain(text);
+      }
+    });
+  });
+});

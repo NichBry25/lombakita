@@ -1,0 +1,480 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/reposts/repost-manual-service");
+
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { formatWibDateStamp } from "@/lib/dates/date-format";
+import { getDb, type Database } from "@/server/db/client";
+import {
+  competitions,
+  institutionMemberships,
+  institutions,
+  repostContacts,
+  repostTakedownRequests,
+} from "@/server/db/schema";
+import { isPublishTrustSatisfied } from "@/server/host-trust/publish-trust";
+import type { RepostEditor } from "@/server/reposts/repost-access";
+import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { RepostError } from "@/server/reposts/repost-error";
+import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
+import { listRepostImages } from "@/server/reposts/repost-image-service";
+import {
+  assertAccountMayActOnReposts,
+  fieldLockedError,
+  isLockedByContactRemoval,
+  MANUAL_REPOST_AUDIT_ACTIONS,
+  runManualRepostMutation,
+  writeManualAuditRow,
+} from "@/server/reposts/repost-manual-mutation";
+import {
+  assertRepostNotTakenDown,
+  withDatabaseRefusalsMapped,
+  type TransactionClient,
+} from "@/server/reposts/repost-staff-mutation";
+import type { StaffRepostListItem } from "@/server/reposts/repost-staff-service";
+import {
+  assertEditorMayEditRepost,
+  loadHouseWorkspaceId,
+  loadRepost,
+} from "@/server/reposts/repost-store";
+import {
+  changedLombaFields,
+  createDraftWithFreeSlug,
+  loadRepostContacts,
+  publishRepostDraft,
+  requestSearchSync,
+  writeRepostInput,
+  type RepostEditDetail,
+} from "@/server/reposts/repost-write-steps";
+
+const POSTER_TAKEDOWN_REASON = "Diturunkan oleh pengunggah.";
+
+const WITHOUT_HOST_TRUST_CHECK = { requireHostTrust: false } as const;
+
+// Facts of the source that only platform_ops change once the repost is live, because a claim
+// compares an organiser against them.
+const FIELDS_LOCKED_AFTER_PUBLISH: readonly string[] = [
+  "organizerWebsiteUrl",
+  "sourcePlatform",
+  "sourcePlatformOther",
+  "sourceAccount",
+  "originalPostUrl",
+];
+
+const ORGANIZER_NAME_FIELD = "organizerDisplayName";
+
+export type PostAsWorkspace = { institutionId: string; displayName: string };
+
+export type ManualRepostListItem = StaffRepostListItem & { isHouseWorkspace: boolean };
+
+export type ManualRepostDetail = RepostEditDetail & {
+  workspaceDisplayName: string;
+  isHouseWorkspace: boolean;
+};
+
+const postAsRefusedError = (): RepostError =>
+  new RepostError(
+    "repost_post_as_refused",
+    403,
+    "Kamu tidak bisa memposting atas nama ruang kerja ini.",
+  );
+
+/** The workspaces the poster may post as: active owner or staff, not suspended, and trusted to publish. */
+export const listPostAsWorkspaces = async (
+  posterUserId: string,
+  db: Database = getDb(),
+): Promise<PostAsWorkspace[]> => {
+  const memberOf = await db
+    .select({ institutionId: institutions.id, displayName: institutions.displayName })
+    .from(institutionMemberships)
+    .innerJoin(institutions, eq(institutions.id, institutionMemberships.institutionId))
+    .where(
+      and(
+        eq(institutionMemberships.userId, posterUserId),
+        eq(institutionMemberships.status, "active"),
+        inArray(institutionMemberships.membershipRole, ["institution_owner", "institution_staff"]),
+        eq(institutions.isHouseWorkspace, false),
+        isNull(institutions.suspendedAt),
+      ),
+    )
+    .orderBy(asc(institutions.displayName));
+
+  const trusted: PostAsWorkspace[] = [];
+  for (const workspace of memberOf) {
+    if (await isPublishTrustSatisfied(posterUserId, workspace.institutionId, db)) {
+      trusted.push(workspace);
+    }
+  }
+  return trusted;
+};
+
+type DraftTarget = { institutionId: string; lockedOrganizerName: string | null };
+
+const resolveDraftTarget = async (
+  posterUserId: string,
+  postAsInstitutionId: string | null,
+  db: Database,
+): Promise<DraftTarget> => {
+  if (postAsInstitutionId === null) {
+    return { institutionId: await loadHouseWorkspaceId(db), lockedOrganizerName: null };
+  }
+  const workspaces = await listPostAsWorkspaces(posterUserId, db);
+  const chosen = workspaces.find((workspace) => workspace.institutionId === postAsInstitutionId);
+  if (!chosen) throw postAsRefusedError();
+  return { institutionId: chosen.institutionId, lockedOrganizerName: chosen.displayName };
+};
+
+const assertOrganizerNameMatchesWorkspace = (input: RepostInput, workspaceName: string): void => {
+  const given = input.organizerDisplayName;
+  if (given === undefined || given === null || given === "") return;
+  if (given !== workspaceName) throw fieldLockedError([ORGANIZER_NAME_FIELD]);
+};
+
+const insertEmptyManualDraft = async (
+  tx: TransactionClient,
+  posterUserId: string,
+  institutionId: string,
+  slug: string,
+  title: string,
+  now: Date,
+): Promise<RepostRow> => {
+  const [row] = await tx
+    .insert(competitions)
+    .values({
+      institutionId,
+      createdByUserId: posterUserId,
+      channel: "manual_repost",
+      status: "draft",
+      slug,
+      title,
+      sourceTakenOn: formatWibDateStamp(now),
+    })
+    .returning();
+  if (!row) throw new Error("Failed to create the repost draft");
+  return row;
+};
+
+/**
+ * Creates a manual repost draft and saves the given fields on it. Without a workspace it goes into
+ * the house workspace. With one, the organiser name is the workspace's own name.
+ */
+export const createManualRepostDraft = async (
+  poster: RepostEditor,
+  input: RepostInput,
+  postAsInstitutionId: string | null,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<RepostRow> => {
+  await assertAccountMayActOnReposts(poster.userId, db);
+  const target = await resolveDraftTarget(poster.userId, postAsInstitutionId, db);
+  let savedInput = input;
+  if (target.lockedOrganizerName !== null) {
+    assertOrganizerNameMatchesWorkspace(input, target.lockedOrganizerName);
+    savedInput = { ...input, organizerDisplayName: target.lockedOrganizerName };
+  }
+
+  return createDraftWithFreeSlug(input.title ?? "", target.institutionId, db, (slug) =>
+    withDatabaseRefusalsMapped(() =>
+      db.transaction(async (tx) => {
+        const empty = await insertEmptyManualDraft(
+          tx,
+          poster.userId,
+          target.institutionId,
+          slug,
+          input.title ?? "",
+          now,
+        );
+        const { saved } = await writeRepostInput(tx, empty, savedInput);
+        await writeManualAuditRow(
+          { tx, poster, repost: saved },
+          MANUAL_REPOST_AUDIT_ACTIONS.created,
+          { fields: Object.keys(savedInput) },
+        );
+        return saved;
+      }),
+    ),
+  );
+};
+
+const isHouseWorkspaceId = async (db: Pick<Database, "select">, institutionId: string) => {
+  const [row] = await db
+    .select({ isHouseWorkspace: institutions.isHouseWorkspace })
+    .from(institutions)
+    .where(eq(institutions.id, institutionId))
+    .limit(1);
+  return row?.isHouseWorkspace === true;
+};
+
+const assertNoLockedFieldChanged = (
+  repost: RepostRow,
+  changedFields: readonly string[],
+  isHouseWorkspace: boolean,
+): void => {
+  const locked = changedFields.filter((field) => {
+    if (field === ORGANIZER_NAME_FIELD) return !isHouseWorkspace;
+    return repost.status === "published" && FIELDS_LOCKED_AFTER_PUBLISH.includes(field);
+  });
+  if (locked.length > 0) throw fieldLockedError(locked);
+};
+
+const sameJson = (left: unknown, right: unknown): boolean =>
+  JSON.stringify(left) === JSON.stringify(right);
+
+// The fields of a save that differ from what is stored among those staff alone may change once they
+// removed the poster's own contact. A save that sends back the stored values changes none.
+const findFieldsChangedAgainstContactRemoval = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  input: RepostInput,
+  changedFields: readonly string[],
+): Promise<string[]> => {
+  const changed: string[] = [];
+  if (changedFields.includes("description")) changed.push("description");
+  if (input.contacts !== undefined) {
+    const storedContacts = await loadRepostContacts(tx, repost.id);
+    if (!sameJson(storedContacts, input.contacts)) changed.push("contacts");
+  }
+  if (input.categories !== undefined) {
+    const storedCategories = await loadRepostCategories(tx, repost.id);
+    const storedDescriptions = storedCategories.map((category) => category.description);
+    const sentDescriptions = input.categories.map((category) => category.description);
+    if (!sameJson(storedDescriptions, sentDescriptions)) changed.push("categoryDescriptions");
+  }
+  return changed;
+};
+
+const assertSaveKeepsWhatStaffRemoved = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  input: RepostInput,
+  changedFields: readonly string[],
+): Promise<void> => {
+  if (!(await isLockedByContactRemoval(tx, repost.id))) return;
+  const locked = await findFieldsChangedAgainstContactRemoval(tx, repost, input, changedFields);
+  if (locked.length > 0) throw fieldLockedError(locked);
+};
+
+/** Saves fields of a draft or a published repost. After publish the source facts stay as they were. */
+export const updateManualRepost = (
+  poster: RepostEditor,
+  competitionId: string,
+  input: RepostInput,
+  db: Database = getDb(),
+): Promise<RepostRow> =>
+  runManualRepostMutation(poster, competitionId, db, async (mutation) => {
+    const { tx, repost } = mutation;
+    assertRepostNotTakenDown(repost);
+    const changedFields = changedLombaFields(repost, buildRepostPatch(repost, input));
+    const isHouseWorkspace = await isHouseWorkspaceId(tx, repost.institutionId);
+    assertNoLockedFieldChanged(repost, changedFields, isHouseWorkspace);
+    await assertSaveKeepsWhatStaffRemoved(tx, repost, input, changedFields);
+
+    const { saved, auditMetadata } = await writeRepostInput(tx, repost, input);
+    await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.updated, auditMetadata);
+    if (saved.status === "published") requestSearchSync(saved.id, "upsert");
+    return saved;
+  });
+
+// A draft saved as a workspace stays that workspace's, so its trust is read again at publish: the
+// poster's tier or the workspace may have changed since the draft was made.
+const assertMayPostAsWorkspaceOfDraft = async (
+  poster: RepostEditor,
+  repost: RepostRow,
+  db: Database,
+): Promise<void> => {
+  if (await isHouseWorkspaceId(db, repost.institutionId)) return;
+  if (await isPublishTrustSatisfied(poster.userId, repost.institutionId, db)) return;
+  throw postAsRefusedError();
+};
+
+/** Publishes a complete draft. There is no staff check and no daily limit. */
+export const publishManualRepost = (
+  poster: RepostEditor,
+  competitionId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<RepostRow> =>
+  runManualRepostMutation(poster, competitionId, db, async (mutation) => {
+    await assertMayPostAsWorkspaceOfDraft(poster, mutation.repost, db);
+    const published = await publishRepostDraft(mutation.tx, mutation.repost, now);
+    await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.published);
+    requestSearchSync(published.id, "upsert");
+    return published;
+  });
+
+// While the organiser's own whole-listing request is open the takedown answers it, so it is written
+// as the organiser's and keeps the links held.
+const takedownKindFor = async (
+  tx: TransactionClient,
+  competitionId: string,
+): Promise<"organizer_request" | "poster"> => {
+  const [openRequest] = await tx
+    .select({ id: repostTakedownRequests.id })
+    .from(repostTakedownRequests)
+    .where(
+      and(
+        eq(repostTakedownRequests.competitionId, competitionId),
+        eq(repostTakedownRequests.status, "open"),
+        eq(repostTakedownRequests.scope, "whole_listing"),
+      ),
+    )
+    .limit(1);
+  return openRequest ? "organizer_request" : "poster";
+};
+
+// The takedown answers every request that waits on the repost, as the staff takedown does.
+const closeEveryOpenRequestAnsweredByTakedown = async (
+  tx: TransactionClient,
+  competitionId: string,
+  posterUserId: string,
+  now: Date,
+): Promise<void> => {
+  await tx
+    .update(repostTakedownRequests)
+    .set({ status: "done", decidedByUserId: posterUserId, decidedAt: now })
+    .where(
+      and(
+        eq(repostTakedownRequests.competitionId, competitionId),
+        eq(repostTakedownRequests.status, "open"),
+      ),
+    );
+};
+
+/** Takes a published, unclaimed repost down as its poster and deletes the contacts it listed. */
+export const takedownManualRepost = (
+  poster: RepostEditor,
+  competitionId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<RepostRow> =>
+  runManualRepostMutation(
+    poster,
+    competitionId,
+    db,
+    async (mutation) => {
+      const { tx, repost } = mutation;
+      if (repost.status !== "published") {
+        throw new RepostError(
+          "repost_not_published",
+          409,
+          "Hanya repost yang tayang bisa diturunkan.",
+        );
+      }
+      assertRepostNotTakenDown(repost);
+
+      const kind = await takedownKindFor(tx, repost.id);
+      const [taken] = await tx
+        .update(competitions)
+        .set({
+          takenDownAt: now,
+          takenDownKind: kind,
+          takenDownReason: POSTER_TAKEDOWN_REASON,
+          takenDownByUserId: poster.userId,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(competitions.id, repost.id),
+            isNull(competitions.takenDownAt),
+            isNull(competitions.claimedAt),
+          ),
+        )
+        .returning();
+      if (!taken)
+        throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
+
+      await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+      await closeEveryOpenRequestAnsweredByTakedown(tx, repost.id, poster.userId, now);
+      await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.takenDown, { kind });
+      requestSearchSync(taken.id, "remove");
+      return taken;
+    },
+    WITHOUT_HOST_TRUST_CHECK,
+  );
+
+/** Deletes a draft. A published repost is taken down and never deleted. */
+export const deleteManualRepostDraft = (
+  poster: RepostEditor,
+  competitionId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<void> =>
+  runManualRepostMutation(
+    poster,
+    competitionId,
+    db,
+    async (mutation) => {
+      const { tx, repost } = mutation;
+      if (repost.status !== "draft") {
+        throw new RepostError("repost_not_draft", 409, "Hanya draf yang bisa dihapus.");
+      }
+
+      await tx
+        .update(competitions)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")));
+      await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+      await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.draftDeleted);
+    },
+    WITHOUT_HOST_TRUST_CHECK,
+  );
+
+/** What the poster posted and nobody has claimed, drafts first and the newest change first. */
+export const listMyManualReposts = (
+  posterUserId: string,
+  db: Database = getDb(),
+): Promise<ManualRepostListItem[]> =>
+  db
+    .select({
+      id: competitions.id,
+      title: competitions.title,
+      status: competitions.status,
+      registrationEndAt: competitions.registrationEndAt,
+      takenDownAt: competitions.takenDownAt,
+      claimedAt: competitions.claimedAt,
+      updatedAt: competitions.updatedAt,
+      isHouseWorkspace: institutions.isHouseWorkspace,
+    })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(
+      and(
+        eq(competitions.channel, "manual_repost"),
+        eq(competitions.createdByUserId, posterUserId),
+        isNull(competitions.deletedAt),
+        isNull(competitions.claimedAt),
+      ),
+    )
+    .orderBy(sql`${competitions.status} = 'draft' DESC`, desc(competitions.updatedAt));
+
+/** One manual repost with the parts the form edits, for a reader who may edit it. */
+export const getManualRepostDetail = async (
+  poster: RepostEditor,
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<ManualRepostDetail> => {
+  const repost = await loadRepost(db, competitionId);
+  if (repost.channel !== "manual_repost") {
+    throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
+  }
+  await assertEditorMayEditRepost(db, poster, repost);
+
+  const [workspace] = await db
+    .select({
+      displayName: institutions.displayName,
+      isHouseWorkspace: institutions.isHouseWorkspace,
+    })
+    .from(institutions)
+    .where(eq(institutions.id, repost.institutionId))
+    .limit(1);
+  if (!workspace) throw new Error("The workspace of the repost does not exist");
+
+  return {
+    repost,
+    categories: await loadRepostCategories(db, competitionId),
+    contacts: await loadRepostContacts(db, competitionId),
+    images: await listRepostImages(competitionId, db),
+    workspaceDisplayName: workspace.displayName,
+    isHouseWorkspace: workspace.isHouseWorkspace,
+  };
+};

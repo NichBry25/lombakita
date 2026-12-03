@@ -13,7 +13,9 @@ import {
 } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
+  assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
+  competitionNotHostedError,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
@@ -297,6 +299,7 @@ export const setCompetitionRequiredDocumentsForEditor = async (
   now: Date = new Date(),
 ): Promise<SetRequiredDocumentsResult> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
   assertCompetitionNotFrozenForOrganizer(competition);
   const documents = parseCompetitionRequiredDocumentsInput(payload);
 

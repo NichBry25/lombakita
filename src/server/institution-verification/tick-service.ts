@@ -314,7 +314,7 @@ const assertNoClosureOnOtherWorkspacesOf = async (
   if (closure.closed) throw buildPathAClosedRefusal(closure);
 };
 
-const readUsableOrganizationEmailDomain = async (
+export const readUsableOrganizationEmailDomain = async (
   tx: TransactionClient,
   userId: string,
 ): Promise<string | null> => {

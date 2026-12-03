@@ -16,12 +16,16 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   or,
   sql,
+  type AnyColumn,
   type SQL,
 } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionCategories,
+  competitionCategoryTopics,
   competitions,
   competitionPrizes,
   competitionRegistrations,
@@ -71,6 +75,17 @@ import {
   type CompetitionParticipationState,
 } from "@/lib/competitions/competition-participation";
 import { countCompetitionParticipantEntries } from "@/server/competitions/competition-participation-service";
+import {
+  channelValueSql,
+  repostCategoryCountSql,
+  repostCoverImageKeySql,
+  repostFirstTopicSql,
+  repostOrganizerLineSql,
+  repostSharedModeSql,
+  repostTodayPriceSql,
+} from "@/server/reposts/repost-public-sql";
+
+export type PublicCompetitionChannel = (typeof competitions.$inferSelect)["channel"];
 
 // Whether the competition has any published result. A correlated EXISTS rather than a join, so a
 // listing page costs one extra scalar per row instead of a second query per competition. The outer
@@ -97,8 +112,14 @@ const PUBLIC_LISTING_COLUMNS = {
   slug: competitions.slug,
   title: competitions.title,
   description: competitions.description,
-  primaryTopic: competitionPrimaryTopicSql,
-  mode: competitions.mode,
+  channel: competitions.channel,
+  // A repost reads the values of its cabang: the first topic of the first cabang, the mode they
+  // share, and the organiser it names in place of the house workspace.
+  primaryTopic: channelValueSql<CompetitionTopic | null>(
+    competitionPrimaryTopicSql,
+    repostFirstTopicSql,
+  ),
+  mode: channelValueSql<CompetitionMode | null>(competitions.mode, repostSharedModeSql),
   location: competitions.location,
   minTeamSize: competitions.minTeamSize,
   maxTeamSize: competitions.maxTeamSize,
@@ -114,7 +135,10 @@ const PUBLIC_LISTING_COLUMNS = {
   updatedAt: competitions.updatedAt,
   isFeatured: competitions.isFeatured,
   institutionSlug: institutions.slug,
-  institutionDisplayName: institutions.displayName,
+  institutionDisplayName: channelValueSql<string>(institutions.displayName, repostOrganizerLineSql),
+  categoryCount: channelValueSql<number>(sql`0`, repostCategoryCountSql),
+  // The key of the card image of a repost, signed after the read and never put on the item.
+  coverImageR2Key: channelValueSql<string | null>(sql`null`, repostCoverImageKeySql),
   // The key of the logo a card shows, read in the listing query itself so a page of results costs
   // no further read.
   institutionLogoR2Key: institutions.logoR2Key,
@@ -125,6 +149,9 @@ type PublicListingRow = {
   slug: string;
   title: string;
   description: string;
+  channel: PublicCompetitionChannel;
+  categoryCount: number;
+  coverImageR2Key: string | null;
   primaryTopic: CompetitionTopic | null;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
@@ -151,18 +178,22 @@ type PublicListingRow = {
 const mapPublicListingRow = (
   row: PublicListingRow,
   institutionLogoUrl: string | null,
+  coverImageUrl: string | null,
 ): PublicCompetitionItem => {
   const {
     institutionDisplayName,
-    // Destructured only to keep the storage key off the public item.
+    // Destructured only to keep the storage keys off the public item.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     institutionLogoR2Key: _institutionLogoR2Key,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    coverImageR2Key: _coverImageR2Key,
     ...rest
   } = row;
   return {
     ...rest,
     institutionName: institutionDisplayName,
     institutionLogoUrl,
+    coverImageUrl,
   };
 };
 
@@ -191,11 +222,14 @@ const toPublicCompetitionItems = async (
   rows: PublicListingRow[],
 ): Promise<PublicCompetitionItem[]> => {
   const logoKeys = rows.map((row) => row.institutionLogoR2Key);
-  const signedLogoUrls = await signListingLogoUrls(logoKeys);
+  const [signedLogoUrls, coverImageUrls] = await Promise.all([
+    signListingLogoUrls(logoKeys),
+    Promise.all(rows.map((row) => resolveOrganizerLogoUrl(row.coverImageR2Key))),
+  ]);
   return rows.map((row, index) => {
     const logoKey = logoKeys[index];
     const logoUrl = logoKey ? (signedLogoUrls.get(logoKey) ?? null) : null;
-    return mapPublicListingRow(row, logoUrl);
+    return mapPublicListingRow(row, logoUrl, coverImageUrls[index] ?? null);
   });
 };
 
@@ -221,8 +255,14 @@ export type PublicCompetitionItem = {
   updatedAt: Date;
   isFeatured: boolean;
   institutionSlug: string;
+  // On a repost, the organiser line it names.
   institutionName: string;
   institutionLogoUrl: string | null;
+  channel: PublicCompetitionChannel;
+  // The number of cabang lomba of a repost, 0 on a hosted competition.
+  categoryCount: number;
+  // A signed address for the first image of a repost, null on a hosted competition.
+  coverImageUrl: string | null;
 };
 
 export type PublicListingSort = "deadline_asc" | "deadline_desc" | "created_desc";
@@ -298,6 +338,8 @@ const resolvePage = (raw: number | undefined): number => {
 // controls and which cancels every registration) — withholding here changes public visibility
 // only and leaves competition status, registrations, and results untouched.
 //
+// A taken-down repost stays a published row, so the takedown is its own term here.
+//
 // Callers must join `institutions`. Meilisearch carries no suspension field, so the search path
 // enforces this at DB hydration, the same way it re-checks published status rather than trusting
 // the index.
@@ -305,6 +347,7 @@ export const buildPublicVisibilityCondition = (): SQL =>
   and(
     eq(competitions.status, "published"),
     isNull(competitions.deletedAt),
+    isNull(competitions.takenDownAt),
     isNull(institutions.suspendedAt),
   )!;
 
@@ -333,28 +376,61 @@ const buildDbOrderBy = (sort: PublicListingSort) => {
   return [...FEATURED_SORT_EXPRS, desc(competitions.createdAt)]; // created_desc default
 };
 
+// One condition for both kinds of row. A hosted competition keeps the condition it always had. A
+// repost is read through its cabang, and a repost matches a narrowing filter when any one of its
+// cabang matches, so a cabang without the filtered field never matches.
+const forEitherChannel = (hosted: SQL, repost: SQL): SQL =>
+  or(
+    and(eq(competitions.channel, "hosted"), hosted),
+    and(ne(competitions.channel, "hosted"), repost),
+  )!;
+
+// True when any cabang of the outer competition meets the condition, which is written on the columns
+// of competition_categories. The outer reference is the literal `competitions.id`, for the reason
+// given above competitionHasPublishedResultSql.
+const anyCabangMeets = (condition: SQL): SQL => sql`exists (
+  select 1 from ${competitionCategories}
+  where ${competitionCategories.competitionId} = competitions.id
+    and ${condition}
+)`;
+
 // Registration-phase filter. Absent/unknown status returns the default "hide expired" clause,
 // so the un-filtered listing is unchanged. Only status="closed" surfaces past-deadline
-// competitions. "closing" = under 7 days left, matching the competition card badge window.
+// competitions. "closing" = under 7 days left, matching the competition card badge window. Open
+// and closing read the close of each cabang of a repost. The others read the close of the whole
+// competition, which a repost keeps equal to its latest cabang close.
 const buildStatusCondition = (status: string | undefined): SQL => {
   const start = competitions.registrationStartAt;
   const end = competitions.registrationEndAt;
+  const cabangEnd = competitionCategories.registrationEndAt;
   if (status === "upcoming") {
     return and(isNotNull(start), gt(start, sql`now()`))!;
   }
   if (status === "open") {
-    return and(
+    const hosted = and(
       or(isNull(start), lte(start, sql`now()`))!,
       or(isNull(end), gte(end, sql`now() + interval '7 days'`))!,
     )!;
+    const repost = and(
+      or(isNull(start), lte(start, sql`now()`))!,
+      anyCabangMeets(gte(cabangEnd, sql`now() + interval '7 days'`)),
+    )!;
+    return forEitherChannel(hosted, repost);
   }
   if (status === "closing") {
-    return and(
+    const hosted = and(
       or(isNull(start), lte(start, sql`now()`))!,
       isNotNull(end),
       gte(end, sql`now()`),
       lt(end, sql`now() + interval '7 days'`),
     )!;
+    const repost = and(
+      or(isNull(start), lte(start, sql`now()`))!,
+      anyCabangMeets(
+        and(gte(cabangEnd, sql`now()`), lt(cabangEnd, sql`now() + interval '7 days'`))!,
+      ),
+    )!;
+    return forEitherChannel(hosted, repost);
   }
   if (status === "closed") {
     return and(isNotNull(end), lt(end, sql`now()`))!;
@@ -379,10 +455,29 @@ const DEFAULT_TEAM_MINIMUM = 2;
 export const buildTeamRangeCondition = (filters: PublicListingFilters): SQL | undefined => {
   const range = readTeamRange(filters);
   if (!isTeamRangeNarrowed(range)) return undefined;
+  return buildTeamRangeConditionOn(range, HOSTED_TEAM_COLUMNS);
+};
 
-  const mode = competitions.mode;
-  const minTeamSize = competitions.minTeamSize;
-  const maxTeamSize = competitions.maxTeamSize;
+type TeamColumns = { mode: AnyColumn; minTeamSize: AnyColumn; maxTeamSize: AnyColumn };
+
+const HOSTED_TEAM_COLUMNS: TeamColumns = {
+  mode: competitions.mode,
+  minTeamSize: competitions.minTeamSize,
+  maxTeamSize: competitions.maxTeamSize,
+};
+
+const CABANG_TEAM_COLUMNS: TeamColumns = {
+  mode: competitionCategories.mode,
+  minTeamSize: competitionCategories.minTeamSize,
+  maxTeamSize: competitionCategories.maxTeamSize,
+};
+
+// The team range rule, written on the mode and size columns it is read from: the ones of a hosted
+// competition, or the ones of a cabang.
+const buildTeamRangeConditionOn = (
+  range: ReturnType<typeof readTeamRange>,
+  { mode, minTeamSize, maxTeamSize }: TeamColumns,
+): SQL => {
   const reachesRangeStart = or(isNull(maxTeamSize), gte(maxTeamSize, range.min))!;
 
   const individualFits = range.min <= TEAM_SIZE_LOWEST ? eq(mode, "individual") : undefined;
@@ -397,7 +492,16 @@ export const buildTeamRangeCondition = (filters: PublicListingFilters): SQL | un
         );
   const teamFits = and(eq(mode, "team"), teamStartsInsideRange, reachesRangeStart)!;
 
-  return or(individualFits, bothFits, teamFits);
+  return or(individualFits, bothFits, teamFits)!;
+};
+
+const buildListingTeamRangeCondition = (filters: PublicListingFilters): SQL | undefined => {
+  const range = readTeamRange(filters);
+  if (!isTeamRangeNarrowed(range)) return undefined;
+  return forEitherChannel(
+    buildTeamRangeConditionOn(range, HOSTED_TEAM_COLUMNS),
+    anyCabangMeets(buildTeamRangeConditionOn(range, CABANG_TEAM_COLUMNS)),
+  );
 };
 
 // Fee filter (DB-only; the Meilisearch index carries no fee). Paid and free are the two halves of
@@ -441,6 +545,43 @@ export const buildFeeCondition = (filters: PublicListingFilters): SQL | undefine
   return buildPaidFeeRangeCondition(fee);
 };
 
+// A cabang's price is the one it charges today (repostTodayPriceSql). A cabang with no price today
+// is in no fee range, free or paid, and so is one whose fee is not stated.
+const CABANG_TODAY_PRICE_SQL = repostTodayPriceSql({
+  id: competitionCategories.id,
+  feeState: competitionCategories.feeState,
+});
+
+const buildCabangFreeCondition = (): SQL => anyCabangMeets(sql`${CABANG_TODAY_PRICE_SQL} = 0`);
+
+const buildCabangPaidRangeCondition = (fee: FeeRange): SQL => {
+  const startsAtLowerEnd =
+    fee.min > FEE_LOWEST ? sql`${CABANG_TODAY_PRICE_SQL} >= ${fee.min}` : undefined;
+  const endsAtUpperEnd =
+    fee.max < FEE_HIGHEST ? sql`${CABANG_TODAY_PRICE_SQL} <= ${fee.max}` : undefined;
+  return anyCabangMeets(
+    and(
+      eq(competitionCategories.feeState, "stated"),
+      sql`${CABANG_TODAY_PRICE_SQL} > 0`,
+      startsAtLowerEnd,
+      endsAtUpperEnd,
+    )!,
+  );
+};
+
+const buildCabangFeeCondition = (fee: FeeRange): SQL => {
+  if (fee.max === FEE_LOWEST) return buildCabangFreeCondition();
+  if (fee.min === FEE_LOWEST)
+    return or(buildCabangFreeCondition(), buildCabangPaidRangeCondition(fee))!;
+  return buildCabangPaidRangeCondition(fee);
+};
+
+const buildListingFeeCondition = (filters: PublicListingFilters): SQL | undefined => {
+  const fee = readFeeRange(filters);
+  if (!isFeeRangeNarrowed(fee)) return undefined;
+  return forEitherChannel(buildFeeCondition(filters)!, buildCabangFeeCondition(fee));
+};
+
 // Location filter (DB-only; the Meilisearch index carries no location). One chosen value shows only
 // competitions stored with that value: online is online only, offline is offline only and hybrid is
 // hybrid only. The value is parsed here with the enum guard, so a raw API value never reaches the
@@ -462,6 +603,15 @@ export const buildAudienceCondition = (filters: PublicListingFilters): SQL | und
   const levels = parseAudienceFilterParam(filters.audience);
   if (levels.length === 0) return undefined;
   return arrayOverlaps(competitions.audience, [...levels, "umum"]);
+};
+
+const buildListingAudienceCondition = (filters: PublicListingFilters): SQL | undefined => {
+  const levels = parseAudienceFilterParam(filters.audience);
+  if (levels.length === 0) return undefined;
+  return forEitherChannel(
+    buildAudienceCondition(filters)!,
+    anyCabangMeets(arrayOverlaps(competitionCategories.audience, [...levels, "umum"])),
+  );
 };
 
 // A query with no letters or digits (e.g. only punctuation like ";") carries no searchable
@@ -492,11 +642,33 @@ const readPickedTopics = (filters: PublicListingFilters): CompetitionTopic[] => 
 const buildTopicCondition = (filters: PublicListingFilters): SQL | undefined => {
   const pickedTopics = readPickedTopics(filters);
   if (pickedTopics.length === 0) return undefined;
-  return sql`exists (
+  const hostedHasTopic = sql`exists (
     select 1 from ${competitionTopics}
     where ${competitionTopics.competitionId} = competitions.id
       and ${inArray(competitionTopics.topic, pickedTopics)}
   )`;
+  const cabangHasTopic = sql`exists (
+    select 1 from ${competitionCategoryTopics}
+    where ${competitionCategoryTopics.categoryId} = ${competitionCategories.id}
+      and ${inArray(competitionCategoryTopics.topic, pickedTopics)}
+  )`;
+  return forEitherChannel(hostedHasTopic, anyCabangMeets(cabangHasTopic));
+};
+
+// A repost is also found by the organiser it names and by the title of any of its cabang.
+const buildTextCondition = (term: string): SQL => {
+  const titleOrDescription = [
+    ilike(competitions.title, term),
+    ilike(competitions.description, term),
+  ];
+  return forEitherChannel(
+    or(...titleOrDescription)!,
+    or(
+      ...titleOrDescription,
+      ilike(competitions.organizerDisplayName, term),
+      anyCabangMeets(ilike(competitionCategories.title, term)),
+    )!,
+  );
 };
 
 const buildDbWhere = (filters: PublicListingFilters) => {
@@ -504,8 +676,7 @@ const buildDbWhere = (filters: PublicListingFilters) => {
 
   if (filters.q?.trim()) {
     if (hasSearchableQuery(filters.q)) {
-      const term = `%${filters.q.trim()}%`;
-      conditions.push(or(ilike(competitions.title, term), ilike(competitions.description, term))!);
+      conditions.push(buildTextCondition(`%${filters.q.trim()}%`));
     } else {
       // Token-less query (punctuation/symbols only) cannot match any competition.
       conditions.push(sql`false`);
@@ -515,11 +686,11 @@ const buildDbWhere = (filters: PublicListingFilters) => {
   if (topicCondition) {
     conditions.push(topicCondition);
   }
-  const teamRangeCondition = buildTeamRangeCondition(filters);
+  const teamRangeCondition = buildListingTeamRangeCondition(filters);
   if (teamRangeCondition) {
     conditions.push(teamRangeCondition);
   }
-  const feeCondition = buildFeeCondition(filters);
+  const feeCondition = buildListingFeeCondition(filters);
   if (feeCondition) {
     conditions.push(feeCondition);
   }
@@ -527,7 +698,7 @@ const buildDbWhere = (filters: PublicListingFilters) => {
   if (locationCondition) {
     conditions.push(locationCondition);
   }
-  const audienceCondition = buildAudienceCondition(filters);
+  const audienceCondition = buildListingAudienceCondition(filters);
   if (audienceCondition) {
     conditions.push(audienceCondition);
   }
@@ -753,6 +924,7 @@ const PUBLIC_DETAIL_COLUMNS = {
   slug: competitions.slug,
   title: competitions.title,
   description: competitions.description,
+  channel: competitions.channel,
   mode: competitions.mode,
   location: competitions.location,
   audience: competitions.audience,
@@ -778,6 +950,7 @@ const PUBLIC_DETAIL_COLUMNS = {
   institutionId: institutions.id,
   institutionSlug: institutions.slug,
   institutionDisplayName: institutions.displayName,
+  institutionIsHouseWorkspace: institutions.isHouseWorkspace,
   institutionLogoR2Key: institutions.logoR2Key,
   institutionAbout: institutions.about,
   // The institution's contact details are deliberately NOT read here. They are gated on
@@ -806,6 +979,7 @@ export type PublicCompetitionDetail = {
   slug: string;
   title: string;
   description: string;
+  channel: PublicCompetitionChannel;
   topics: CompetitionTopic[];
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
@@ -851,6 +1025,8 @@ export type PublicCompetitionDetail = {
   organizer: {
     slug: string;
     name: string;
+    // True for the workspace that holds reposts. Its name and its page are never shown.
+    isHouseWorkspace: boolean;
     logoUrl: string | null;
     about: string | null;
     websiteUrl: string | null;
@@ -985,6 +1161,7 @@ export const getPublicCompetitionDetail = async (
     slug: row.slug,
     title: row.title,
     description: row.description,
+    channel: row.channel,
     topics,
     mode: row.mode,
     location: row.location,
@@ -1021,6 +1198,7 @@ export const getPublicCompetitionDetail = async (
     organizer: {
       slug: row.institutionSlug,
       name: row.institutionDisplayName,
+      isHouseWorkspace: row.institutionIsHouseWorkspace,
       logoUrl,
       about: row.institutionAbout,
       websiteUrl: row.institutionWebsiteUrl,

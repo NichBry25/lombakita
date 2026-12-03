@@ -189,6 +189,7 @@ const makeDb = (
 
 const baseCompetition = (overrides: Record<string, unknown> = {}) => ({
   id: "comp_1",
+  channel: "hosted" as const,
   title: "Hackathon 2026",
   status: "published" as const,
   mode: "team" as const,

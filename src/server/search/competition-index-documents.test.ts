@@ -217,6 +217,10 @@ describe("publishedCompetitionsFilter", () => {
     expect(compiled().sql).toContain('"competitions"."deleted_at" is null');
   });
 
+  it("publishedCompetitionsFilter excludes taken-down reposts", () => {
+    expect(compiled().sql).toContain('"competitions"."taken_down_at" is null');
+  });
+
   it("excludes frozen rows", () => {
     expect(compiled().sql).toContain('"competitions"."frozen_at" is null');
   });

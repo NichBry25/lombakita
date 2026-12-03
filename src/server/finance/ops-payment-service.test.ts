@@ -121,7 +121,12 @@ const makeTx = (reads: SelectRows[], updateReturns: SelectRows[] = []) => {
 };
 
 describe("cancelCompetitionAsOps operator integrity", () => {
-  const competition = { id: "comp_1", institutionId: "inst_1", status: "published" };
+  const competition = {
+    id: "comp_1",
+    institutionId: "inst_1",
+    channel: "hosted",
+    status: "published",
+  };
 
   // Reads in call order: the acting account, the competition, the institution-relationship reads.
   const makeCancelDb = (
@@ -281,7 +286,7 @@ describe("voidPaymentProofAsOps operator integrity", () => {
     if (partiesRows.length > 0) {
       reads.push(...(extras.relationshipReads ?? NO_INSTITUTION_RELATIONSHIP_READS));
     }
-    reads.push(extras.competitionRows ?? [{ institutionId: "inst_1" }]);
+    reads.push(extras.competitionRows ?? [{ institutionId: "inst_1", channel: "hosted" }]);
     return makeTx(reads);
   };
 

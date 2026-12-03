@@ -1,0 +1,821 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/reposts/repost-moderation-service");
+
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { getDb, type Database } from "@/server/db/client";
+import {
+  competitionCategories,
+  competitionReports,
+  competitionRepostImages,
+  competitions,
+  institutions,
+  repostContacts,
+  repostTakedownRequests,
+} from "@/server/db/schema";
+import {
+  assertOperatorHasNoInstitutionRelationship,
+  OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+} from "@/server/institution-verification/operator-institution-conflict";
+import {
+  OperatorActorError,
+  resolvePlatformOpsActor,
+  type ResolvedPlatformOpsActor,
+} from "@/server/platform-ops/operator-actor";
+import { isTakenDownByClaim } from "@/server/reposts/repost-claim-approval";
+import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
+import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+import type { RepostRow } from "@/server/reposts/repost-fields";
+import {
+  deleteObjectAfterCommit,
+  listRepostImages,
+  rewriteImagesInOrder,
+  type RepostImageView,
+} from "@/server/reposts/repost-image-service";
+import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
+import {
+  assertRepostNotTakenDown,
+  withDatabaseRefusalsMapped,
+  writeAuditRow,
+  type TransactionClient,
+} from "@/server/reposts/repost-staff-mutation";
+import { enqueueTakedownNotice, posterOf } from "@/server/reposts/repost-notice-enqueue";
+import {
+  assertRepostWorkspaceNotSuspended,
+  loadRepostForUpdate,
+} from "@/server/reposts/repost-store";
+import { requestSearchSync } from "@/server/reposts/repost-write-steps";
+
+export const REPOST_MODERATION_AUDIT_EVENTS = {
+  takedownRequestDecided: "platform_ops_repost_takedown_request_decided",
+  takenDown: "platform_ops_repost_moderation_taken_down",
+  linksReleased: "platform_ops_repost_links_released",
+  restored: "platform_ops_repost_restored",
+} as const;
+
+const MAX_NOTE_LENGTH = 1000;
+const NOTE_FIELD = { key: "note", label: "Catatan" };
+
+export type TakedownDecision =
+  | { action: "take_down"; note: string; releaseLinks: boolean }
+  | {
+      action: "remove_contact";
+      note: string | null;
+      // Staff's pick among the contacts of the repost, used only when the request's own contact is gone.
+      contactId: string | null;
+      removeImageIds: string[];
+      description: string | null;
+      categoryDescriptions: Record<string, string | null>;
+    }
+  | { action: "dismiss"; note: string | null };
+
+export type TakedownQueueContact = { id: string; name: string; roleLabel: string | null };
+
+export type TakedownQueueRepostContent = {
+  images: RepostImageView[];
+  description: string;
+  categories: { id: string; title: string; description: string | null }[];
+};
+
+export type TakedownQueueRequest = {
+  id: string;
+  competitionId: string;
+  title: string;
+  publicPath: string;
+  channel: RepostRow["channel"];
+  scope: "whole_listing" | "own_contact_only";
+  requesterEmail: string;
+  reason: string;
+  createdAt: Date;
+  // Only for own_contact_only. Null when the contact the request named no longer exists.
+  contact: TakedownQueueContact | null;
+  // The contacts staff may pick from when `contact` is null. Empty otherwise.
+  contactChoices: TakedownQueueContact[];
+  // Only for own_contact_only: what staff may correct in the same action.
+  repostContent: TakedownQueueRepostContent | null;
+};
+
+export type TakedownQueueRepost = {
+  competitionId: string;
+  title: string;
+  channel: RepostRow["channel"];
+  takenDownKind: NonNullable<RepostRow["takenDownKind"]>;
+  takenDownAt: Date;
+  linksReleasedAt: Date | null;
+  // True when an approved or overturned take_down claim stands behind an organizer_request takedown.
+  takenDownByClaim: boolean;
+};
+
+export type TakedownQueue = { requests: TakedownQueueRequest[]; takenDown: TakedownQueueRepost[] };
+
+export type ModerationContext = {
+  tx: TransactionClient;
+  actor: ResolvedPlatformOpsActor;
+  repost: RepostRow;
+};
+
+const notNullOrInvalid = (value: string | null, field: string, message: string): string => {
+  if (value === null) throw invalidRepostValue(field, message);
+  return value;
+};
+
+export const readRequiredNote = (body: Body): string =>
+  notNullOrInvalid(
+    readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH),
+    "note",
+    "Catatan wajib diisi.",
+  );
+
+export const readOptionalNote = (body: Body): string | null =>
+  readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH);
+
+const readReleaseLinks = (body: Body): boolean => {
+  const { releaseLinks } = body;
+  if (releaseLinks === undefined) return false;
+  if (typeof releaseLinks !== "boolean") {
+    throw invalidRepostValue("releaseLinks", "Pilihan bebaskan tautan tidak valid.");
+  }
+  return releaseLinks;
+};
+
+const readChosenContactId = (body: Body): string | null => {
+  const { contactId } = body;
+  if (contactId === undefined || contactId === null) return null;
+  if (typeof contactId !== "string") throw invalidRepostValue("contactId", "Kontak tidak valid.");
+  return contactId;
+};
+
+export const readImageIds = (body: Body): string[] => {
+  const { removeImageIds } = body;
+  if (removeImageIds === undefined) return [];
+  if (!Array.isArray(removeImageIds) || !removeImageIds.every((id) => typeof id === "string")) {
+    throw invalidRepostValue("removeImageIds", "Daftar gambar tidak valid.");
+  }
+  return removeImageIds;
+};
+
+const assertDescriptionFits = (text: string, field: string): void => {
+  if (text.length > MAX_REPOST_DESCRIPTION_LENGTH) {
+    throw invalidRepostValue(
+      field,
+      `Deskripsi maksimal ${MAX_REPOST_DESCRIPTION_LENGTH} karakter.`,
+    );
+  }
+};
+
+export const readLombaDescription = (body: Body): string | null => {
+  const { description } = body;
+  if (description === undefined || description === null) return null;
+  if (typeof description !== "string") {
+    throw invalidRepostValue("description", "Deskripsi harus berupa teks.");
+  }
+  assertDescriptionFits(description, "description");
+  return description;
+};
+
+export const readCategoryDescriptions = (body: Body): Record<string, string | null> => {
+  const { categoryDescriptions } = body;
+  if (categoryDescriptions === undefined) return {};
+  if (!isBody(categoryDescriptions)) {
+    throw invalidRepostValue("categoryDescriptions", "Deskripsi cabang tidak valid.");
+  }
+  const descriptions: Record<string, string | null> = {};
+  for (const [categoryId, text] of Object.entries(categoryDescriptions)) {
+    if (text !== null && typeof text !== "string") {
+      throw invalidRepostValue("categoryDescriptions", "Deskripsi cabang harus berupa teks.");
+    }
+    if (text !== null) assertDescriptionFits(text, "categoryDescriptions");
+    descriptions[categoryId] = text === null || text.trim() === "" ? null : text;
+  }
+  return descriptions;
+};
+
+const parseTakedownDecision = (input: unknown): TakedownDecision => {
+  if (!isBody(input)) throw invalidRepostValue("body", "Isi permintaan tidak valid.");
+  if (input.action === "take_down") {
+    return {
+      action: "take_down",
+      note: readRequiredNote(input),
+      releaseLinks: readReleaseLinks(input),
+    };
+  }
+  if (input.action === "remove_contact") {
+    return {
+      action: "remove_contact",
+      note: readOptionalNote(input),
+      contactId: readChosenContactId(input),
+      removeImageIds: readImageIds(input),
+      description: readLombaDescription(input),
+      categoryDescriptions: readCategoryDescriptions(input),
+    };
+  }
+  if (input.action === "dismiss") return { action: "dismiss", note: readOptionalNote(input) };
+  throw invalidRepostValue("action", "Pilih keputusan untuk permintaan ini.");
+};
+
+export const operatorIsPosterError = (): OperatorActorError =>
+  new OperatorActorError(
+    "operator_actor_is_target",
+    403,
+    "Akun ini tidak bisa memutuskan repost yang diunggahnya sendiri.",
+  );
+
+export const assertOperatorDidNotPostRepost = (
+  actor: ResolvedPlatformOpsActor,
+  repost: RepostRow,
+): void => {
+  if (repost.channel === "manual_repost" && repost.createdByUserId === actor.userId) {
+    throw operatorIsPosterError();
+  }
+};
+
+// Every staff decision on a repost runs here. canEditRepost is not asked: staff decide manual and
+// claimed reposts too, and the operator conflict rules take its place.
+const runModeration = <T>(
+  actorUserId: string,
+  competitionId: string,
+  db: Database,
+  work: (context: ModerationContext) => Promise<T>,
+): Promise<T> =>
+  withDatabaseRefusalsMapped(() =>
+    db.transaction(async (tx) => {
+      const actor = await resolvePlatformOpsActor(tx, actorUserId);
+      const repost = await loadRepostForUpdate(tx, competitionId);
+      await assertOperatorHasNoInstitutionRelationship(
+        tx,
+        actor,
+        repost.institutionId,
+        OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+      );
+      assertOperatorDidNotPostRepost(actor, repost);
+      return work({ tx, actor, repost });
+    }),
+  );
+
+const requestNotOpenError = (): RepostError =>
+  new RepostError("repost_request_not_open", 409, "Permintaan ini sudah diputuskan.");
+
+const contactChangedError = (): RepostError =>
+  new RepostError("repost_contact_changed", 409, "Kontak sudah berubah.");
+
+type OpenRequestClosure = {
+  status: "done" | "dismissed";
+  actor: ResolvedPlatformOpsActor;
+  now: Date;
+};
+
+// The compare-and-set on status is what makes a second decision of one request refuse.
+const closeRequest = async (
+  { tx, repost }: ModerationContext,
+  requestId: string,
+  closure: OpenRequestClosure,
+) => {
+  const [closed] = await tx
+    .update(repostTakedownRequests)
+    .set({ status: closure.status, decidedByUserId: closure.actor.userId, decidedAt: closure.now })
+    .where(
+      and(
+        eq(repostTakedownRequests.id, requestId),
+        eq(repostTakedownRequests.competitionId, repost.id),
+        eq(repostTakedownRequests.status, "open"),
+      ),
+    )
+    .returning();
+  if (!closed) throw requestNotOpenError();
+  return closed;
+};
+
+const closeEveryOpenRequestOfRepost = async (
+  { tx, repost, actor }: ModerationContext,
+  now: Date,
+): Promise<void> => {
+  await tx
+    .update(repostTakedownRequests)
+    .set({ status: "done", decidedByUserId: actor.userId, decidedAt: now })
+    .where(
+      and(
+        eq(repostTakedownRequests.competitionId, repost.id),
+        eq(repostTakedownRequests.status, "open"),
+      ),
+    );
+};
+
+type TakedownWrite = {
+  kind: "organizer_request" | "staff";
+  reason: string;
+  releaseLinks: boolean;
+  now: Date;
+};
+
+// Every takedown deletes the contacts in the same transaction, so a removed repost never keeps a
+// name or a number.
+const writeTakedown = async (
+  { tx, actor, repost }: ModerationContext,
+  write: TakedownWrite,
+): Promise<void> => {
+  assertRepostNotTakenDown(repost);
+  const linkRelease = write.releaseLinks
+    ? { linksReleasedAt: write.now, linksReleasedByUserId: actor.userId }
+    : {};
+  const [taken] = await tx
+    .update(competitions)
+    .set({
+      takenDownAt: write.now,
+      takenDownKind: write.kind,
+      takenDownReason: write.reason,
+      takenDownByUserId: actor.userId,
+      updatedAt: write.now,
+      ...linkRelease,
+    })
+    .where(and(eq(competitions.id, repost.id), isNull(competitions.takenDownAt)))
+    .returning({ id: competitions.id });
+  if (!taken) {
+    throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
+  }
+  await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+};
+
+const deleteRepostContact = async (
+  { tx }: ModerationContext,
+  competitionId: string,
+  contactId: string,
+): Promise<boolean> => {
+  const deleted = await tx
+    .delete(repostContacts)
+    .where(and(eq(repostContacts.id, contactId), eq(repostContacts.competitionId, competitionId)))
+    .returning({ id: repostContacts.id });
+  return deleted.length > 0;
+};
+
+// The contact the request named, or the one staff picked when an edit of the poster detached the
+// request from it. Either is deleted only from the contacts of this repost.
+const deleteNamedContact = async (
+  context: ModerationContext,
+  request: { competitionId: string; contactId: string | null },
+  chosenContactId: string | null,
+): Promise<string> => {
+  const contactId = request.contactId ?? chosenContactId;
+  if (contactId === null) throw contactChangedError();
+  const isDeleted = await deleteRepostContact(context, request.competitionId, contactId);
+  if (!isDeleted) throw contactChangedError();
+  return contactId;
+};
+
+export const removeImagesAndCloseGap = async (
+  { tx, repost }: ModerationContext,
+  imageIds: readonly string[],
+): Promise<{ removedIds: string[]; removedKeys: string[] }> => {
+  if (imageIds.length === 0) return { removedIds: [], removedKeys: [] };
+  const images = await tx
+    .select()
+    .from(competitionRepostImages)
+    .where(eq(competitionRepostImages.competitionId, repost.id))
+    .orderBy(asc(competitionRepostImages.position));
+  const removed = images.filter((image) => imageIds.includes(image.id));
+  if (removed.length !== new Set(imageIds).size) {
+    throw new RepostError("repost_image_not_found", 404, "Gambar tidak ditemukan.");
+  }
+  const kept = images.filter((image) => !imageIds.includes(image.id));
+  await rewriteImagesInOrder(tx, repost.id, kept);
+  return {
+    removedIds: removed.map((image) => image.id),
+    removedKeys: removed.map((image) => image.r2Key),
+  };
+};
+
+export const writeDescriptions = async (
+  { tx, repost }: ModerationContext,
+  edit: Pick<
+    Extract<TakedownDecision, { action: "remove_contact" }>,
+    "description" | "categoryDescriptions"
+  >,
+  now: Date,
+): Promise<void> => {
+  if (edit.description !== null) {
+    await tx
+      .update(competitions)
+      .set({ description: edit.description, updatedAt: now })
+      .where(eq(competitions.id, repost.id));
+  }
+  for (const [categoryId, description] of Object.entries(edit.categoryDescriptions)) {
+    const updated = await tx
+      .update(competitionCategories)
+      .set({ description, updatedAt: now })
+      .where(
+        and(
+          eq(competitionCategories.id, categoryId),
+          eq(competitionCategories.competitionId, repost.id),
+        ),
+      )
+      .returning({ id: competitionCategories.id });
+    if (updated.length === 0) {
+      throw invalidRepostValue("categoryDescriptions", "Cabang tidak ditemukan di lomba ini.");
+    }
+  }
+};
+
+type DecisionOutcome = {
+  status: "done" | "dismissed";
+  searchSync: "upsert" | "remove" | null;
+  removedImageKeys: string[];
+  // The poster to tell of a takedown, read inside the transaction. Null when nobody is told.
+  posterToTell: string | null;
+};
+
+const decideTakeDown = async (
+  context: ModerationContext,
+  requestId: string,
+  decision: Extract<TakedownDecision, { action: "take_down" }>,
+  now: Date,
+): Promise<DecisionOutcome> => {
+  await closeRequest(context, requestId, { status: "done", actor: context.actor, now });
+  await writeTakedown(context, {
+    kind: "organizer_request",
+    reason: decision.note,
+    releaseLinks: decision.releaseLinks,
+    now,
+  });
+  await closeEveryOpenRequestOfRepost(context, now);
+  await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided, {
+    reason: decision.note,
+    metadata: { requestId, decision: "take_down", linksReleased: decision.releaseLinks },
+  });
+  return {
+    status: "done",
+    searchSync: "remove",
+    removedImageKeys: [],
+    posterToTell: posterOf(context.repost),
+  };
+};
+
+const decideRemoveContact = async (
+  context: ModerationContext,
+  requestId: string,
+  decision: Extract<TakedownDecision, { action: "remove_contact" }>,
+  now: Date,
+): Promise<DecisionOutcome> => {
+  const request = await closeRequest(context, requestId, {
+    status: "done",
+    actor: context.actor,
+    now,
+  });
+  if (request.scope !== "own_contact_only") {
+    throw invalidRepostValue("action", "Hapus kontak hanya untuk permintaan hapus kontak.");
+  }
+  const contactId = await deleteNamedContact(context, request, decision.contactId);
+  const images = await removeImagesAndCloseGap(context, decision.removeImageIds);
+  await writeDescriptions(context, decision, now);
+  await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided, {
+    reason: decision.note ?? undefined,
+    metadata: { requestId, contactId, imageIds: images.removedIds, decision: "remove_contact" },
+  });
+  const isLive = context.repost.takenDownAt === null;
+  return {
+    status: "done",
+    searchSync: isLive ? "upsert" : null,
+    removedImageKeys: images.removedKeys,
+    posterToTell: null,
+  };
+};
+
+const decideDismiss = async (
+  context: ModerationContext,
+  requestId: string,
+  decision: Extract<TakedownDecision, { action: "dismiss" }>,
+  now: Date,
+): Promise<DecisionOutcome> => {
+  await closeRequest(context, requestId, { status: "dismissed", actor: context.actor, now });
+  await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided, {
+    reason: decision.note ?? undefined,
+    metadata: { requestId, decision: "dismiss" },
+  });
+  return { status: "dismissed", searchSync: null, removedImageKeys: [], posterToTell: null };
+};
+
+const applyDecision = (
+  context: ModerationContext,
+  requestId: string,
+  decision: TakedownDecision,
+  now: Date,
+): Promise<DecisionOutcome> => {
+  if (decision.action === "take_down") return decideTakeDown(context, requestId, decision, now);
+  if (decision.action === "remove_contact") {
+    return decideRemoveContact(context, requestId, decision, now);
+  }
+  return decideDismiss(context, requestId, decision, now);
+};
+
+const findCompetitionIdOfRequest = async (db: Database, requestId: string): Promise<string> => {
+  const [request] = await db
+    .select({ competitionId: repostTakedownRequests.competitionId })
+    .from(repostTakedownRequests)
+    .where(eq(repostTakedownRequests.id, requestId))
+    .limit(1);
+  if (!request) throw new RepostError("repost_not_found", 404, "Permintaan tidak ditemukan.");
+  return request.competitionId;
+};
+
+/**
+ * Decides one open takedown request. "Turunkan repost" closes every open request of the
+ * competition, "Hapus kontak" deletes the one contact the request named and may correct images and
+ * descriptions in the same transaction, and "Tolak" only closes the request.
+ */
+export const decideTakedownRequest = async (
+  actorUserId: string,
+  requestId: string,
+  decisionInput: unknown,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<{ id: string; status: "done" | "dismissed" }> => {
+  const decision = parseTakedownDecision(decisionInput);
+  const competitionId = await findCompetitionIdOfRequest(db, requestId);
+  const outcome = await runModeration(actorUserId, competitionId, db, (context) =>
+    applyDecision(context, requestId, decision, now),
+  );
+  await Promise.all(
+    outcome.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
+  );
+  if (outcome.searchSync !== null) requestSearchSync(competitionId, outcome.searchSync);
+  await enqueueTakedownNotice(competitionId, outcome.posterToTell);
+  return { id: requestId, status: outcome.status };
+};
+
+/**
+ * Takes a repost down because of the reports on it. Every open report of the competition becomes
+ * actioned with the staff note.
+ */
+export const takedownRepostForReports = async (
+  actorUserId: string,
+  competitionId: string,
+  noteInput: unknown,
+  releaseLinks: boolean,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<void> => {
+  const note = readRequiredNote({ note: noteInput });
+  const posterToTell = await runModeration(actorUserId, competitionId, db, async (context) => {
+    await writeTakedown(context, { kind: "staff", reason: note, releaseLinks, now });
+    const actioned = await context.tx
+      .update(competitionReports)
+      .set({
+        status: "actioned",
+        handledByUserId: context.actor.userId,
+        handledAt: now,
+        handlingNote: note,
+      })
+      .where(
+        and(
+          eq(competitionReports.competitionId, competitionId),
+          eq(competitionReports.status, "open"),
+        ),
+      )
+      .returning({ id: competitionReports.id });
+    await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takenDown, {
+      reason: note,
+      metadata: {
+        reportIds: actioned.map((report) => report.id),
+        decision: "report_take_down",
+        linksReleased: releaseLinks,
+      },
+    });
+    return posterOf(context.repost);
+  });
+  requestSearchSync(competitionId, "remove");
+  await enqueueTakedownNotice(competitionId, posterToTell);
+};
+
+/**
+ * Frees the links of a taken-down repost so the organiser can post the competition again. A second
+ * call changes nothing and writes no second audit row.
+ */
+export const releaseRepostLinks = async (
+  actorUserId: string,
+  competitionId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<void> => {
+  await runModeration(actorUserId, competitionId, db, async (context) => {
+    const { tx, actor, repost } = context;
+    if (repost.takenDownAt === null) {
+      throw new RepostError("repost_not_taken_down", 409, "Repost ini belum diturunkan.");
+    }
+    if (repost.linksReleasedAt !== null) return;
+    await tx
+      .update(competitions)
+      .set({ linksReleasedAt: now, linksReleasedByUserId: actor.userId, updatedAt: now })
+      .where(and(eq(competitions.id, repost.id), isNull(competitions.linksReleasedAt)));
+    await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.linksReleased, {
+      metadata: { decision: "release_links" },
+    });
+  });
+};
+
+// A takedown on a request is final. A takedown by staff, or by a take_down claim, can be undone.
+export const isRestorable = (repost: RepostRow): boolean => {
+  if (repost.takenDownAt === null) return false;
+  if (repost.takenDownKind === "staff") return true;
+  return isTakenDownByClaim(repost);
+};
+
+/**
+ * Puts a repost that staff or a take_down claim took down back on air. It has no contacts until
+ * someone adds them, and it is refused when another repost took one of its links in the meantime. A
+ * takedown by a claim also gives up the claim columns it stamped, so the repost is unclaimed again
+ * and its poster can edit it. The claim row keeps its status.
+ */
+export const restoreRepost = async (
+  actorUserId: string,
+  competitionId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<void> => {
+  await runModeration(actorUserId, competitionId, db, async (context) => {
+    const { tx, repost } = context;
+    if (!isRestorable(repost)) {
+      throw new RepostError("repost_not_restorable", 409, "Repost ini tidak bisa dipulihkan.");
+    }
+    await assertRepostWorkspaceNotSuspended(tx, repost);
+    await assertRepostLinksFree(
+      tx,
+      repost.id,
+      [repost.originalPostUrlKey, repost.registrationUrlKey],
+      "listings_only",
+    );
+    const claimColumnsToClear = isTakenDownByClaim(repost)
+      ? { claimedAt: null, claimedByUserId: null }
+      : {};
+    await tx
+      .update(competitions)
+      .set({
+        takenDownAt: null,
+        takenDownKind: null,
+        takenDownReason: null,
+        takenDownByUserId: null,
+        linksReleasedAt: null,
+        linksReleasedByUserId: null,
+        ...claimColumnsToClear,
+        updatedAt: now,
+      })
+      .where(and(eq(competitions.id, repost.id), isNotNull(competitions.takenDownAt)));
+    await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.restored, {
+      metadata: { decision: "restore" },
+    });
+  });
+  requestSearchSync(competitionId, "upsert");
+};
+
+type OpenRequestRow = {
+  id: string;
+  competitionId: string;
+  title: string;
+  lombaDescription: string;
+  institutionSlug: string;
+  competitionSlug: string;
+  channel: RepostRow["channel"];
+  scope: "whole_listing" | "own_contact_only";
+  requesterEmail: string | null;
+  reason: string;
+  createdAt: Date;
+  contactId: string | null;
+  contactName: string | null;
+  contactRoleLabel: string | null;
+};
+
+const selectOpenRequests = (tx: TransactionClient): Promise<OpenRequestRow[]> =>
+  tx
+    .select({
+      id: repostTakedownRequests.id,
+      competitionId: competitions.id,
+      title: competitions.title,
+      lombaDescription: competitions.description,
+      institutionSlug: institutions.slug,
+      competitionSlug: competitions.slug,
+      channel: competitions.channel,
+      scope: repostTakedownRequests.scope,
+      requesterEmail: repostTakedownRequests.requesterEmail,
+      reason: repostTakedownRequests.reason,
+      createdAt: repostTakedownRequests.createdAt,
+      contactId: repostContacts.id,
+      contactName: repostContacts.name,
+      contactRoleLabel: repostContacts.roleLabel,
+    })
+    .from(repostTakedownRequests)
+    .innerJoin(competitions, eq(competitions.id, repostTakedownRequests.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .leftJoin(repostContacts, eq(repostContacts.id, repostTakedownRequests.contactId))
+    .where(eq(repostTakedownRequests.status, "open"))
+    .orderBy(asc(repostTakedownRequests.createdAt), asc(repostTakedownRequests.id));
+
+export const loadRepostContent = async (
+  tx: TransactionClient,
+  row: Pick<OpenRequestRow, "competitionId" | "lombaDescription">,
+): Promise<TakedownQueueRepostContent> => {
+  const categories = await tx
+    .select({
+      id: competitionCategories.id,
+      title: competitionCategories.title,
+      description: competitionCategories.description,
+    })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.competitionId, row.competitionId))
+    .orderBy(asc(competitionCategories.position));
+  const images = await listRepostImages(row.competitionId, tx);
+  return { images, description: row.lombaDescription, categories };
+};
+
+const contactOf = (row: OpenRequestRow): TakedownQueueContact | null => {
+  if (row.scope !== "own_contact_only") return null;
+  if (row.contactId === null || row.contactName === null) return null;
+  return { id: row.contactId, name: row.contactName, roleLabel: row.contactRoleLabel };
+};
+
+const loadContactChoices = async (
+  tx: TransactionClient,
+  row: OpenRequestRow,
+): Promise<TakedownQueueContact[]> => {
+  if (row.scope !== "own_contact_only" || row.contactId !== null) return [];
+  return tx
+    .select({
+      id: repostContacts.id,
+      name: repostContacts.name,
+      roleLabel: repostContacts.roleLabel,
+    })
+    .from(repostContacts)
+    .where(eq(repostContacts.competitionId, row.competitionId))
+    .orderBy(asc(repostContacts.sortOrder), asc(repostContacts.id));
+};
+
+const toQueueRequest = async (
+  tx: TransactionClient,
+  row: OpenRequestRow,
+): Promise<TakedownQueueRequest> => {
+  const isContactRequest = row.scope === "own_contact_only";
+  return {
+    id: row.id,
+    competitionId: row.competitionId,
+    title: row.title,
+    publicPath: `/competitions/${row.institutionSlug}/${row.competitionSlug}`,
+    channel: row.channel,
+    scope: row.scope,
+    // The database check keeps the email of every open request, so the fallback never shows.
+    requesterEmail: row.requesterEmail ?? "Email dihapus",
+    reason: row.reason,
+    createdAt: row.createdAt,
+    contact: contactOf(row),
+    contactChoices: await loadContactChoices(tx, row),
+    repostContent: isContactRequest ? await loadRepostContent(tx, row) : null,
+  };
+};
+
+const selectTakenDownReposts = async (tx: TransactionClient): Promise<TakedownQueueRepost[]> => {
+  const rows = await tx
+    .select({
+      competitionId: competitions.id,
+      title: competitions.title,
+      channel: competitions.channel,
+      takenDownKind: competitions.takenDownKind,
+      takenDownAt: competitions.takenDownAt,
+      takenDownByUserId: competitions.takenDownByUserId,
+      claimedAt: competitions.claimedAt,
+      claimedByUserId: competitions.claimedByUserId,
+      linksReleasedAt: competitions.linksReleasedAt,
+    })
+    .from(competitions)
+    .where(
+      and(
+        isNotNull(competitions.takenDownAt),
+        isNull(competitions.deletedAt),
+        isNotNull(competitions.takenDownKind),
+      ),
+    )
+    .orderBy(desc(competitions.takenDownAt), desc(competitions.id));
+  return rows.flatMap((row) =>
+    row.takenDownAt === null || row.takenDownKind === null || row.channel === "hosted"
+      ? []
+      : [
+          {
+            competitionId: row.competitionId,
+            title: row.title,
+            channel: row.channel,
+            takenDownAt: row.takenDownAt,
+            takenDownKind: row.takenDownKind,
+            linksReleasedAt: row.linksReleasedAt,
+            takenDownByClaim: isTakenDownByClaim(row),
+          },
+        ],
+  );
+};
+
+/** The open takedown requests, oldest first, and the reposts that are taken down, newest first. */
+export const listTakedownQueue = async (
+  actorUserId: string,
+  db: Database = getDb(),
+): Promise<TakedownQueue> =>
+  db.transaction(async (tx) => {
+    await resolvePlatformOpsActor(tx, actorUserId);
+    const openRows = await selectOpenRequests(tx);
+    const requests: TakedownQueueRequest[] = [];
+    for (const row of openRows) requests.push(await toQueueRequest(tx, row));
+    return { requests, takenDown: await selectTakenDownReposts(tx) };
+  });

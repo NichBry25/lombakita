@@ -82,6 +82,7 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   title: "Lomba X",
   description: "Deskripsi",
   status: "draft",
+  channel: "hosted",
   mode: null,
   location: null,
   minTeamSize: null,

@@ -14,6 +14,8 @@ import {
   type ParticipantRemovalUndonePayload,
   type ParticipantRemovedPayload,
   type PaymentProofSubmittedPayload,
+  type RepostNoticePayload,
+  type SavedListingReminderPayload,
   type TeamCancelledBelowMinimumPayload,
   type TeamCaptainChangedPayload,
   type TeamCaptainOfferAnsweredPayload,
@@ -606,6 +608,43 @@ export const enqueueTeamCaptainOfferAnswered = async (
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.teamCaptainOfferAnswered,
     idempotencyKey: input.offerId,
+    payload: { ...input },
+  });
+};
+
+// Keyed by the recipient, the competition, the kind and the decision time, so each decision tells
+// each recipient once. Two UUIDs, a kind and a time exceed the job id length limit of
+// sanitizeIdempotencyKey, so a digest of them keeps every part in the key. Fire-and-forget from the
+// takedown and claim decisions; callers must catch errors.
+export const enqueueRepostNotice = async (
+  input: RepostNoticePayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.repostNotice>> => {
+  const keyParts = [input.recipientUserId, input.competitionId, input.kind, String(input.epoch)];
+  const digest = createHash("sha256").update(keyParts.join(":")).digest("hex").slice(0, 32);
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.repostNotice,
+    idempotencyKey: digest,
+    payload: { ...input },
+  });
+};
+
+// Keyed by the account, the competition, both kinds and the close time. Those are two UUIDs and
+// three more parts, which exceed the job id length limit of sanitizeIdempotencyKey, so a digest of
+// them keeps every part in the key. Fire-and-forget from the sweep; callers must catch errors.
+export const enqueueSavedListingReminder = async (
+  input: SavedListingReminderPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.savedListingReminder>> => {
+  const keyParts = [
+    input.userId,
+    input.competitionId,
+    input.deadlineKind,
+    input.reminderKind,
+    input.closeAt,
+  ];
+  const digest = createHash("sha256").update(keyParts.join(":")).digest("hex").slice(0, 32);
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.savedListingReminder,
+    idempotencyKey: digest,
     payload: { ...input },
   });
 };

@@ -5,7 +5,10 @@ assertServerOnly("server/competitions/competition-freeze-service");
 import { and, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import { competitionReports, competitions, institutions } from "@/server/db/schema";
-import { assertCompetitionAccess } from "@/server/competitions/competition-access";
+import {
+  assertCompetitionAccess,
+  assertCompetitionIsHosted,
+} from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { cancelActiveRegistrationsOfCancelledCompetition } from "@/server/competitions/competition-participation-service";
@@ -79,10 +82,14 @@ const dispatchFreezeEffects = (
   }
 };
 
+const refuseNotHosted = (code: "competition_not_hosted", message: string): CompetitionFreezeError =>
+  new CompetitionFreezeError(code, 409, message);
+
 const readCompetitionForFreeze = async (tx: TransactionClient, competitionId: string) => {
   const [competition] = await tx
     .select({
       institutionId: competitions.institutionId,
+      channel: competitions.channel,
       status: competitions.status,
       cancelledAt: competitions.cancelledAt,
       deletedAt: competitions.deletedAt,
@@ -200,6 +207,7 @@ export const freezeCompetition = async (
     await acquireCompetitionParticipationLock(tx, competitionId);
 
     const competition = await readCompetitionForFreeze(tx, competitionId);
+    assertCompetitionIsHosted(competition, refuseNotHosted);
 
     await assertOperatorHasNoInstitutionRelationship(
       tx,
@@ -251,6 +259,7 @@ const readFrozenCompetitionWithWorkspace = async (tx: TransactionClient, competi
   const [competition] = await tx
     .select({
       institutionId: competitions.institutionId,
+      channel: competitions.channel,
       frozenAt: competitions.frozenAt,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
@@ -294,6 +303,7 @@ export const liftCompetitionFreeze = async (
     await acquireCompetitionParticipationLock(tx, competitionId);
 
     const competition = await readFrozenCompetitionWithWorkspace(tx, competitionId);
+    assertCompetitionIsHosted(competition, refuseNotHosted);
 
     await assertOperatorHasNoInstitutionRelationship(
       tx,
@@ -409,7 +419,8 @@ export const showCompetitionAgain = async (
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<{ competitionId: string }> => {
-  await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, refuseNotHosted);
 
   const [shownRow] = await db
     .update(competitions)
@@ -446,12 +457,12 @@ const fraudCancelRetryError = (): CompetitionFreezeError =>
     "The workspace's competitions changed while the cancellation took its locks. Try again",
   );
 
-const readInstitutionIdOfCompetition = async (
+const readInstitutionAndChannelOfCompetition = async (
   tx: TransactionClient,
   competitionId: string,
-): Promise<string> => {
+) => {
   const [competition] = await tx
-    .select({ institutionId: competitions.institutionId })
+    .select({ institutionId: competitions.institutionId, channel: competitions.channel })
     .from(competitions)
     .where(eq(competitions.id, competitionId))
     .limit(1);
@@ -460,7 +471,7 @@ const readInstitutionIdOfCompetition = async (
     throw new CompetitionFreezeError("competition_not_found", 404, "Competition not found");
   }
 
-  return competition.institutionId;
+  return competition;
 };
 
 const readCompetitionForFraudCancel = async (tx: TransactionClient, competitionId: string) => {
@@ -555,6 +566,7 @@ const freezeLiveCompetitionsOfInstitution = async (
     .where(
       and(
         isLiveCompetitionOfInstitution(institutionId, freeze.now),
+        eq(competitions.channel, "hosted"),
         eq(competitions.status, "published"),
         isNull(competitions.cancelledAt),
         isNull(competitions.frozenAt),
@@ -631,7 +643,9 @@ export const cancelCompetitionForFraud = async (
 
   const frozenCompetitions = await db.transaction(async (tx) => {
     const actor = await resolvePlatformOpsActor(tx, actorUserId);
-    const institutionId = await readInstitutionIdOfCompetition(tx, competitionId);
+    const target = await readInstitutionAndChannelOfCompetition(tx, competitionId);
+    assertCompetitionIsHosted(target, refuseNotHosted);
+    const { institutionId } = target;
 
     await lockInstitutionCompetitionsForPlaceCheck(tx, institutionId, fraudCancelRetryError);
 

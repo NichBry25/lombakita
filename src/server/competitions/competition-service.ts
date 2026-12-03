@@ -47,6 +47,7 @@ import {
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
+import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
@@ -58,6 +59,7 @@ import {
   assertCompetitionAccess,
   assertCompetitionHasAudience,
   assertCompetitionHasOrganizerContact,
+  assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
   assertCompetitionRead,
   assertInstitutionNameChecked,
@@ -65,10 +67,13 @@ import {
   assertInstitutionVerified,
   assertPublicFieldsUnchangedByRemovedHost,
   assertUnpublishNotByRemovedHost,
+  competitionNotHostedError,
   hasActiveRegistrationsForCompetition,
   MEMBER_ROLES,
   PUBLIC_COMPETITION_COLUMNS,
+  withoutPosterIdOfRepost,
   type CompetitionRow,
+  type CompetitionRowForResponse,
 } from "@/server/competitions/competition-access";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import {
@@ -86,10 +91,10 @@ assertServerOnly("server/competitions/competition-service");
 type DbOrTx = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 const PAGE_SIZE = 20;
-const MAX_SLUG_ATTEMPTS = 20;
+export const MAX_SLUG_ATTEMPTS = 20;
 const FALLBACK_SLUG_BASE = "kompetisi";
 
-const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
+export const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
   if (!error || typeof error !== "object") return false;
   const e = error as {
     code?: string;
@@ -112,7 +117,29 @@ const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
   return detail.includes("(institution_id, slug)") || detail.includes("(slug)");
 };
 
-const buildSlugCandidate = (base: string, attempt: number): string => {
+const slugHeldByAnotherCompetitionError = (): CompetitionError =>
+  new CompetitionError(
+    "competition_slug_taken",
+    409,
+    "slug is already used by another competition in this institution",
+    { fields: ["slug"] },
+  );
+
+// An old address that points at a moved competition has no unique index behind it, so the slug of
+// an edit is read against it here.
+const assertSlugChangeNotHeldByRedirect = async (
+  competition: { institutionId: string; slug: string },
+  patch: CompetitionPatchInput,
+  db: Database,
+): Promise<void> => {
+  const newSlug = patch.slug;
+  if (newSlug === undefined || newSlug === competition.slug) return;
+  if (await isCompetitionAddressTaken(db, competition.institutionId, newSlug)) {
+    throw slugHeldByAnotherCompetitionError();
+  }
+};
+
+export const buildSlugCandidate = (base: string, attempt: number): string => {
   if (attempt === 0) return base;
   const suffix = `-${attempt + 1}`;
   const safeBase =
@@ -122,7 +149,7 @@ const buildSlugCandidate = (base: string, attempt: number): string => {
   return `${safeBase.replace(/-+$/g, "")}${suffix}`;
 };
 
-const deriveSlugBaseFromTitle = (title: string): string => {
+export const deriveSlugBaseFromTitle = (title: string): string => {
   const normalized = normalizeCompetitionSlug(title);
   return normalized.length >= 3 ? normalized : FALLBACK_SLUG_BASE;
 };
@@ -285,6 +312,10 @@ export const createCompetitionDraft = async (
 
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
     const candidate = buildSlugCandidate(baseSlug, attempt);
+    if (await isCompetitionAddressTaken(db, institutionId, candidate)) {
+      if (input.slug) throw slugHeldByAnotherCompetitionError();
+      continue;
+    }
     try {
       return await db.transaction(async (tx) => {
         const [row] = await tx
@@ -350,7 +381,7 @@ export const listCompetitionsForMember = async (
   actorUserId: string,
   filters: CompetitionListFilters,
   db: Database = getDb(),
-): Promise<{ competitions: CompetitionRow[]; total: number; page: number }> => {
+): Promise<{ competitions: CompetitionRowForResponse[]; total: number; page: number }> => {
   const { institutionId } = await requireInstitutionMembershipBySlug(
     actorUserId,
     filters.institutionSlug,
@@ -381,7 +412,7 @@ export const listCompetitionsForMember = async (
     .from(competitions)
     .where(where);
 
-  return { competitions: rows, total: countRow?.count ?? 0, page };
+  return { competitions: rows.map(withoutPosterIdOfRepost), total: countRow?.count ?? 0, page };
 };
 
 export const getCompetitionForReader = async (
@@ -389,9 +420,10 @@ export const getCompetitionForReader = async (
   actorRole: string,
   competitionId: string,
   db: Database = getDb(),
-): Promise<CompetitionRow> => {
+): Promise<CompetitionRowForResponse> => {
   const { competition } = await assertCompetitionRead(actorUserId, actorRole, competitionId, db);
-  return competition;
+  if (actorRole === "platform_ops") return competition;
+  return withoutPosterIdOfRepost(competition);
 };
 
 // True when the patch writes a slug that differs from the stored one. The unique index on
@@ -802,6 +834,8 @@ const updatePublishedCompetition = async (
     return competition;
   }
 
+  await assertSlugChangeNotHeldByRedirect(competition, patch, db);
+
   // The app clock, which every reader of an invite's expiry compares with.
   const now = new Date();
   let updated: CompetitionRow;
@@ -896,6 +930,7 @@ export const updateCompetitionDraft = async (
   db: Database = getDb(),
 ): Promise<CompetitionRow> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
 
   // Published competitions are edited in place through the classifier, which judges each change by
   // its field and direction.
@@ -984,6 +1019,8 @@ export const updateCompetitionDraft = async (
     return competition;
   }
 
+  await assertSlugChangeNotHeldByRedirect(competition, patch, db);
+
   const movedClose = closeMovedByPatch(patch, competition);
   const lockStrength = patchChangesSlug(patch, competition) ? "key_update" : "no_key_update";
   // The app clock, which every reader of an invite's expiry compares with.
@@ -1029,6 +1066,7 @@ export const softDeleteCompetitionDraft = async (
   db: Database = getDb(),
 ): Promise<void> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
 
   if (competition.status !== "draft") {
     throw new CompetitionError(
@@ -1044,7 +1082,7 @@ export const softDeleteCompetitionDraft = async (
     .where(eq(competitions.id, competitionId));
 };
 
-export type StatusTransitionResult = { competition: CompetitionRow };
+export type StatusTransitionResult = { competition: CompetitionRowForResponse };
 
 export const transitionCompetitionStatus = async (
   actorUserId: string,
@@ -1197,11 +1235,11 @@ export const transitionCompetitionStatus = async (
     });
   });
 
-  return { competition: row };
+  return { competition: withoutPosterIdOfRepost(row) };
 };
 
 export type UnpublishCompetitionResult = {
-  competition: CompetitionRow;
+  competition: CompetitionRowForResponse;
   cancelledCount: number;
 };
 
@@ -1218,7 +1256,13 @@ export const unpublishCompetition = async (
   db: Database = getDb(),
   now?: Date,
 ): Promise<UnpublishCompetitionResult> => {
-  await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  const { competition: accessedCompetition } = await assertCompetitionAccess(
+    actorUserId,
+    competitionId,
+    "member",
+    db,
+  );
+  assertCompetitionIsHosted(accessedCompetition, competitionNotHostedError);
   await assertUnpublishNotByRemovedHost(actorUserId, db);
 
   const result = await db.transaction(async (tx) => {
@@ -1361,5 +1405,8 @@ export const unpublishCompetition = async (
     },
   );
 
-  return { competition: result.competition, cancelledCount: result.cancelledCount };
+  return {
+    competition: withoutPosterIdOfRepost(result.competition),
+    cancelledCount: result.cancelledCount,
+  };
 };

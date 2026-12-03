@@ -5,6 +5,7 @@ assertServerOnly("server/featured/featured-placement-service");
 import { eq } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions } from "@/server/db/schema";
+import { assertCompetitionIsHosted } from "@/server/competitions/competition-access";
 import { logger } from "@/lib/logger";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
 import {
@@ -16,7 +17,10 @@ import {
   resolvePlatformOpsActor,
 } from "@/server/platform-ops/operator-actor";
 
-export type FeaturedPlacementErrorCode = "competition_not_found" | "competition_not_published";
+export type FeaturedPlacementErrorCode =
+  | "competition_not_found"
+  | "competition_not_published"
+  | "competition_not_hosted";
 
 export class FeaturedPlacementError extends Error {
   constructor(
@@ -71,6 +75,7 @@ export const setFeaturedPlacement = async (
         id: competitions.id,
         status: competitions.status,
         institutionId: competitions.institutionId,
+        channel: competitions.channel,
       })
       .from(competitions)
       .where(eq(competitions.id, competitionId))
@@ -79,6 +84,10 @@ export const setFeaturedPlacement = async (
     if (!row) {
       throw new FeaturedPlacementError("competition_not_found", 404, "Competition not found");
     }
+    assertCompetitionIsHosted(
+      row,
+      (code, message) => new FeaturedPlacementError(code, 409, message),
+    );
 
     await assertOperatorHasNoInstitutionRelationship(
       tx,

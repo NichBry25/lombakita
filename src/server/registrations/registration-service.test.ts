@@ -54,6 +54,7 @@ import { RegistrationError } from "./registration-core";
 
 type CompetitionRow = {
   id: string;
+  channel: "hosted" | "staff_repost" | "manual_repost";
   status: "draft" | "published" | "archived";
   mode: "individual" | "team" | "both" | null;
   registrationEndAt: Date | null;
@@ -84,6 +85,7 @@ const NOW = new Date("2026-05-10T12:00:00.000Z");
 
 const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRow => ({
   id: "comp_1",
+  channel: "hosted",
   status: "published",
   mode: "individual",
   registrationEndAt: FUTURE,

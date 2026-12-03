@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
 import { ButtonLink, Fact, Feedback, Icon, IconButtonLink, LinkPendingSlot } from "@/components/ui";
@@ -42,6 +42,13 @@ import {
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
 import { isCompetitionHost } from "@/server/competitions/competition-access";
 import { hasViewerReportedCompetition } from "@/server/competitions/competition-report-service";
+import {
+  findRedirectTarget,
+  getPublicRepostDetail,
+  isTakenDownRepostAt,
+} from "@/server/reposts/repost-public-read";
+import { RepostDetail } from "./repost-detail";
+import { RepostRemoved } from "./repost-removed";
 import { RegisterStickyBar } from "./register-sticky-bar";
 import { shouldShowRegisterBar } from "./register-bar-rule";
 import { RegistrationButton } from "./registration-button";
@@ -210,18 +217,51 @@ function CompetitionRail({ heading, items }: { heading: string; items: PublicCom
 // be added rather than mid-word in someone else's UI.
 const SHARE_DESCRIPTION_LIMIT = 200;
 
-const toShareDescription = (competition: PublicCompetitionDetail): string => {
-  const collapsed = competition.description.replace(/\s+/g, " ").trim();
+const summarizeDescription = (description: string): string => {
+  const collapsed = description.replace(/\s+/g, " ").trim();
+  return collapsed.length > SHARE_DESCRIPTION_LIMIT
+    ? `${collapsed.slice(0, SHARE_DESCRIPTION_LIMIT).trimEnd()}…`
+    : collapsed;
+};
 
-  const summary =
-    collapsed.length > SHARE_DESCRIPTION_LIMIT
-      ? `${collapsed.slice(0, SHARE_DESCRIPTION_LIMIT).trimEnd()}…`
-      : collapsed;
+const toShareDescription = (competition: PublicCompetitionDetail): string => {
+  const summary = summarizeDescription(competition.description);
 
   return summary.length > 0
     ? summary
     : `${competition.title}, diselenggarakan ${competition.organizer.name} di Lombakita.`;
 };
+
+const REMOVED_REPOST_TITLE = "Info lomba sudah diturunkan · Lombakita";
+
+// A competition without a channel is a hosted one, as in a record that predates reposts.
+const isRepostChannel = (channel: PublicCompetitionDetail["channel"] | undefined): boolean =>
+  channel === "staff_repost" || channel === "manual_repost";
+
+// No Open Graph image: the poster address is signed for one hour, and a link preview fetches it
+// later than that.
+async function buildRepostMetadata(
+  competition: PublicCompetitionDetail,
+  institutionSlug: string,
+  slug: string,
+): Promise<Metadata> {
+  const repost = await getPublicRepostDetail(competition.id);
+  const organizerLine = repost?.organizerLine ?? competition.organizer.name;
+  const title = `${competition.title} · ${organizerLine} · Lombakita`;
+  const description =
+    summarizeDescription(competition.description) || `Info lomba dari ${organizerLine}.`;
+  const path = `/competitions/${institutionSlug}/${slug}`;
+  const withheldFromIndex = competition.underReview || competition.registrationPaused;
+
+  return {
+    title,
+    description,
+    robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,
+    alternates: { canonical: path },
+    openGraph: { title, description, url: path, type: "article", siteName: "Lombakita" },
+    twitter: { card: "summary", title, description },
+  };
+}
 
 /**
  * Per-competition title, description and Open Graph tags.
@@ -244,7 +284,14 @@ export async function generateMetadata({
   const competition = await getPublicCompetitionDetail(institutionSlug, slug);
 
   if (!competition) {
+    if (await isTakenDownRepostAt(institutionSlug, slug)) {
+      return { title: REMOVED_REPOST_TITLE, robots: NON_INDEXABLE_ROBOTS };
+    }
     return { title: "Kompetisi tidak ditemukan · Lombakita" };
+  }
+
+  if (isRepostChannel(competition.channel)) {
+    return buildRepostMetadata(competition, institutionSlug, slug);
   }
 
   const title = `${competition.title} · ${competition.organizer.name} · Lombakita`;
@@ -277,19 +324,101 @@ export async function generateMetadata({
   };
 }
 
+type CurrentSession = Awaited<ReturnType<typeof getCurrentSession>>;
+
+// No live competition holds this address. A repost that was taken down answers with the removed
+// page, a competition that moved answers with a permanent redirect to its current address, and
+// anything else is not found.
+async function answerForMissingCompetition(institutionSlug: string, slug: string) {
+  if (await isTakenDownRepostAt(institutionSlug, slug)) return <RepostRemoved />;
+
+  const target = await findRedirectTarget(institutionSlug, slug);
+  if (target) {
+    permanentRedirect(`/competitions/${target.institutionSlug}/${target.competitionSlug}`);
+  }
+  notFound();
+}
+
+// The page of a repost. It reads and renders none of what only a hosted competition has: reviews,
+// the review form, the organizer verification, the register bar or a registration button.
+async function renderRepostPage(
+  competition: PublicCompetitionDetail,
+  session: CurrentSession,
+  institutionSlug: string,
+  slug: string,
+) {
+  const repost = await getPublicRepostDetail(competition.id);
+  if (!repost) notFound();
+
+  const competitionPath = `/competitions/${institutionSlug}/${slug}`;
+  const signInPath = `/auth/login?callbackUrl=${encodeURIComponent(competitionPath)}`;
+  const isCandidate = sessionHasRole(
+    session?.user?.role,
+    session?.user?.verifiedRoles,
+    "candidate",
+  );
+  const isHost = session?.user ? await isCompetitionHost(session.user.id, competition.id) : false;
+  const viewerHasReported =
+    session?.user && !isHost
+      ? await hasViewerReportedCompetition(session.user.id, competition.id)
+      : false;
+  const initialSaved = isCandidate
+    ? await isSavedCompetition(session!.user.id, competition.id)
+    : false;
+  const viewer = session?.user
+    ? { userId: session.user.id, isCandidate, initialSaved, viewerHasReported, isHost }
+    : null;
+
+  const firstTopic = repost.categories[0]?.topics[0];
+  const showsOrganizerRail = !competition.organizer.isHouseWorkspace;
+  const [organizerRailResult, relatedRailResult] = await Promise.all([
+    showsOrganizerRail
+      ? listPublicCompetitions({ institutionSlug, limit: 4 })
+      : Promise.resolve(null),
+    listPublicCompetitions(firstTopic ? { topics: [firstTopic], limit: 8 } : { limit: 8 }),
+  ]);
+  const organizerRail = (organizerRailResult?.data ?? [])
+    .filter((c) => c.slug !== slug)
+    .slice(0, 3);
+  const organizerRailIds = new Set(organizerRail.map((c) => c.id));
+  const relatedRail = relatedRailResult.data
+    .filter((c) => !(c.institutionSlug === institutionSlug && c.slug === slug))
+    .filter((c) => !organizerRailIds.has(c.id))
+    .slice(0, 3);
+
+  return (
+    <main>
+      <RepostDetail
+        competition={competition}
+        repost={repost}
+        viewer={viewer}
+        signInPath={signInPath}
+        now={new Date()}
+      />
+      {showsOrganizerRail ? (
+        <CompetitionRail heading={`Lainnya dari ${repost.organizerLine}`} items={organizerRail} />
+      ) : null}
+      <CompetitionRail heading="Kompetisi serupa" items={relatedRail} />
+    </main>
+  );
+}
+
 export default async function CompetitionDetailPage({
   params,
 }: {
   params: Promise<{ institutionSlug: string; slug: string }>;
 }) {
   const { institutionSlug, slug } = await params;
-  const [competition, session, institutionVerification] = await Promise.all([
+  const [competition, session] = await Promise.all([
     getPublicCompetitionDetail(institutionSlug, slug),
     getCurrentSession(),
-    loadInstitutionVerificationSummaryBySlug(institutionSlug),
   ]);
 
-  if (!competition) notFound();
+  if (!competition) return answerForMissingCompetition(institutionSlug, slug);
+
+  if (isRepostChannel(competition.channel)) {
+    return renderRepostPage(competition, session, institutionSlug, slug);
+  }
 
   const isHostOfCompetition = session?.user
     ? await isCompetitionHost(session.user.id, competition.id)
@@ -333,12 +462,14 @@ export default async function CompetitionDetailPage({
   const audienceText = formatAudienceLabels(competition.audience) || NOT_FILLED_IN_TEXT;
 
   const firstTopic = competition.topics[0];
-  const [organizerRailResult, relatedRailResult, reviewSummary, reviews] = await Promise.all([
-    listPublicCompetitions({ institutionSlug, limit: 4 }),
-    listPublicCompetitions(firstTopic ? { topics: [firstTopic], limit: 8 } : { limit: 8 }),
-    getReviewSummary(competition.id),
-    listPublicReviews(competition.id),
-  ]);
+  const [organizerRailResult, relatedRailResult, reviewSummary, reviews, institutionVerification] =
+    await Promise.all([
+      listPublicCompetitions({ institutionSlug, limit: 4 }),
+      listPublicCompetitions(firstTopic ? { topics: [firstTopic], limit: 8 } : { limit: 8 }),
+      getReviewSummary(competition.id),
+      listPublicReviews(competition.id),
+      loadInstitutionVerificationSummaryBySlug(institutionSlug),
+    ]);
 
   const reviewEligibility = isCandidate
     ? await resolveReviewEligibility(session!.user.id, competition.id, new Date())

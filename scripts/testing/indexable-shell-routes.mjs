@@ -27,7 +27,7 @@ export const INDEXABLE_SHELL_ROUTES = [
   {
     path: "/",
     // The organiser call to action heading rather than the hero: the `<h1>` wraps two words in a `<span>` for the brand marker, so its text is not contiguous, and this section renders for every visitor.
-    needle: "Buat ruang kerja institusi untuk menerbitkan kompetisi",
+    needle: "Tambahkan lomba yang kamu kelola atau temukan",
     label: "the organiser call to action heading",
   },
   {

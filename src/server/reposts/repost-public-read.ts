@@ -1,0 +1,257 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/reposts/repost-public-read");
+
+import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { getDb, type Database } from "@/server/db/client";
+import {
+  competitionAddressRedirects,
+  competitionCategories,
+  competitionCategoryFeeWaves,
+  competitionCategoryTopics,
+  competitions,
+  institutions,
+  repostContacts,
+  type CompetitionAudience,
+  type CompetitionLocation,
+  type CompetitionMode,
+  type CompetitionTopic,
+} from "@/server/db/schema";
+import { listRepostImages, type RepostImageView } from "@/server/reposts/repost-image-service";
+import {
+  repostOrganizerLineSql,
+  repostTodayPriceSql,
+  repostTodayWavePositionSql,
+} from "@/server/reposts/repost-public-sql";
+
+type FeeState = (typeof competitionCategories.$inferSelect)["feeState"];
+type FeeBasis = (typeof competitionCategories.$inferSelect)["feeBasis"];
+type SourcePlatform = (typeof competitions.$inferSelect)["sourcePlatform"];
+
+export type RepostFeeWaveView = {
+  amount: number;
+  // The last WIB calendar day of this price as YYYY-MM-DD, null for the open-ended wave.
+  endsOn: string | null;
+  isCurrent: boolean;
+};
+
+export type RepostCategoryView = {
+  title: string;
+  registrationEndAt: Date | null;
+  registrationEndHasTime: boolean | null;
+  submissionDeadlineAt: Date | null;
+  submissionDeadlineHasTime: boolean | null;
+  audience: CompetitionAudience[] | null;
+  mode: CompetitionMode | null;
+  minTeamSize: number | null;
+  maxTeamSize: number | null;
+  feeState: FeeState;
+  feeBasis: FeeBasis;
+  feeWaves: RepostFeeWaveView[];
+  // Whole rupiah. 0 for a free cabang, null when nothing is stated for today.
+  todayPrice: number | null;
+  prizeTotalAmount: number | null;
+  prizeFirstAmount: number | null;
+  topics: CompetitionTopic[];
+  description: string | null;
+};
+
+export type RepostContactView = {
+  id: string;
+  name: string;
+  phone: string | null;
+  roleLabel: string | null;
+};
+
+export type PublicRepostDetail = {
+  organizerLine: string;
+  organizerWebsiteUrl: string | null;
+  sourcePlatform: SourcePlatform;
+  sourcePlatformOther: string | null;
+  sourceAccount: string | null;
+  // The day the source was read, as YYYY-MM-DD.
+  sourceTakenOn: string | null;
+  originalPostUrl: string | null;
+  registrationUrl: string | null;
+  guidebookUrl: string | null;
+  location: CompetitionLocation | null;
+  locationCity: string | null;
+  // Set once an organiser claimed the repost and it moved into their workspace.
+  claimedAt: Date | null;
+  images: RepostImageView[];
+  contacts: RepostContactView[];
+  categories: RepostCategoryView[];
+};
+
+const selectRepostColumns = (db: Database, competitionId: string) =>
+  db
+    .select({
+      organizerLine: sql<string>`${repostOrganizerLineSql}`,
+      organizerWebsiteUrl: competitions.organizerWebsiteUrl,
+      sourcePlatform: competitions.sourcePlatform,
+      sourcePlatformOther: competitions.sourcePlatformOther,
+      sourceAccount: competitions.sourceAccount,
+      sourceTakenOn: competitions.sourceTakenOn,
+      originalPostUrl: competitions.originalPostUrl,
+      registrationUrl: competitions.registrationUrl,
+      guidebookUrl: competitions.guidebookUrl,
+      location: competitions.location,
+      locationCity: competitions.locationCity,
+      claimedAt: competitions.claimedAt,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+
+const selectContacts = (db: Database, competitionId: string): Promise<RepostContactView[]> =>
+  db
+    .select({
+      id: repostContacts.id,
+      name: repostContacts.name,
+      phone: repostContacts.phone,
+      roleLabel: repostContacts.roleLabel,
+    })
+    .from(repostContacts)
+    .where(eq(repostContacts.competitionId, competitionId))
+    .orderBy(asc(repostContacts.sortOrder));
+
+// The price columns are nested in another template: a select that names one table strips the table
+// name from the columns of a top-level fragment (repost-public-sql.ts).
+const selectCategoryRows = (db: Database, competitionId: string) =>
+  db
+    .select({
+      ...getTableColumns(competitionCategories),
+      todayWavePosition: sql<
+        number | null
+      >`${repostTodayWavePositionSql(competitionCategories.id)}`,
+      todayPrice: sql<number | null>`${repostTodayPriceSql({
+        id: competitionCategories.id,
+        feeState: competitionCategories.feeState,
+      })}`.mapWith((value) => (value === null ? null : Number(value))),
+    })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.competitionId, competitionId))
+    .orderBy(asc(competitionCategories.position));
+
+type CategoryRow = Awaited<ReturnType<typeof selectCategoryRows>>[number];
+
+const toCategoryView = (
+  row: CategoryRow,
+  topics: CompetitionTopic[],
+  waves: { position: number; amount: number; endsOn: string | null }[],
+): RepostCategoryView => ({
+  title: row.title,
+  registrationEndAt: row.registrationEndAt,
+  registrationEndHasTime: row.registrationEndHasTime,
+  submissionDeadlineAt: row.submissionDeadlineAt,
+  submissionDeadlineHasTime: row.submissionDeadlineHasTime,
+  audience: row.audience,
+  mode: row.mode,
+  minTeamSize: row.minTeamSize,
+  maxTeamSize: row.maxTeamSize,
+  feeState: row.feeState,
+  feeBasis: row.feeBasis,
+  feeWaves: waves.map((wave) => ({
+    amount: wave.amount,
+    endsOn: wave.endsOn,
+    isCurrent: wave.position === row.todayWavePosition,
+  })),
+  todayPrice: row.todayPrice,
+  prizeTotalAmount: row.prizeTotalAmount,
+  prizeFirstAmount: row.prizeFirstAmount,
+  topics,
+  description: row.description,
+});
+
+const loadCategoryViews = async (
+  db: Database,
+  competitionId: string,
+): Promise<RepostCategoryView[]> => {
+  const rows = await selectCategoryRows(db, competitionId);
+  if (rows.length === 0) return [];
+
+  const categoryIds = rows.map((row) => row.id);
+  const topicRows = await db
+    .select()
+    .from(competitionCategoryTopics)
+    .where(inArray(competitionCategoryTopics.categoryId, categoryIds))
+    .orderBy(asc(competitionCategoryTopics.position));
+  const waveRows = await db
+    .select()
+    .from(competitionCategoryFeeWaves)
+    .where(inArray(competitionCategoryFeeWaves.categoryId, categoryIds))
+    .orderBy(asc(competitionCategoryFeeWaves.position));
+
+  return rows.map((row) =>
+    toCategoryView(
+      row,
+      topicRows.filter((topic) => topic.categoryId === row.id).map((topic) => topic.topic),
+      waveRows.filter((wave) => wave.categoryId === row.id),
+    ),
+  );
+};
+
+/**
+ * Everything the page of a published repost shows beyond the competition row: the shared values, the
+ * images, the contacts and every cabang. The caller has already shown the repost is public, so this
+ * read applies no visibility rule of its own.
+ */
+export const getPublicRepostDetail = async (
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<PublicRepostDetail | null> => {
+  const [row] = await selectRepostColumns(db, competitionId);
+  if (!row) return null;
+
+  const [images, contacts, categories] = await Promise.all([
+    listRepostImages(competitionId, db),
+    selectContacts(db, competitionId),
+    loadCategoryViews(db, competitionId),
+  ]);
+  return { ...row, images, contacts, categories };
+};
+
+/** True when a repost that was taken down is the competition that holds this address. */
+export const isTakenDownRepostAt = async (
+  institutionSlug: string,
+  competitionSlug: string,
+  db: Database = getDb(),
+): Promise<boolean> => {
+  const [row] = await db
+    .select({ id: competitions.id })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(
+      and(
+        eq(institutions.slug, institutionSlug),
+        eq(competitions.slug, competitionSlug),
+        isNull(competitions.deletedAt),
+        isNotNull(competitions.takenDownAt),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+};
+
+export type RedirectTarget = { institutionSlug: string; competitionSlug: string };
+
+/** The current address of the competition an old address points at, when that competition is not deleted. */
+export const findRedirectTarget = async (
+  institutionSlug: string,
+  competitionSlug: string,
+  db: Database = getDb(),
+): Promise<RedirectTarget | null> => {
+  const [row] = await db
+    .select({ institutionSlug: institutions.slug, competitionSlug: competitions.slug })
+    .from(competitionAddressRedirects)
+    .innerJoin(competitions, eq(competitions.id, competitionAddressRedirects.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(
+      and(
+        eq(competitionAddressRedirects.oldInstitutionSlug, institutionSlug),
+        eq(competitionAddressRedirects.oldCompetitionSlug, competitionSlug),
+        isNull(competitions.deletedAt),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+};

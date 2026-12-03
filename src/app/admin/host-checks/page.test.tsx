@@ -21,6 +21,14 @@ vi.mock("@/components/admin/report-queue", () => ({
   ReportQueue: () => <p>ReportQueue stub</p>,
 }));
 
+vi.mock("@/components/admin/repost-takedown-queue", () => ({
+  RepostTakedownQueue: () => <p>RepostTakedownQueue stub</p>,
+}));
+
+vi.mock("@/components/admin/repost-claim-queue", () => ({
+  RepostClaimQueue: () => <p>RepostClaimQueue stub</p>,
+}));
+
 type SearchParams = { tab?: string | string[] };
 
 const renderPage = async (searchParams: SearchParams) => {
@@ -79,6 +87,30 @@ describe("the staff queue page", () => {
     expect(isSelected("Pemeriksaan penyelenggara")).toBe("true");
     expect(screen.queryByRole("tab", { name: "Penghapusan" })).toBeNull();
     const tabNames = screen.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(tabNames).toEqual(["Pemeriksaan penyelenggara", "Centang", "Laporan"]);
+    expect(tabNames).toEqual([
+      "Pemeriksaan penyelenggara",
+      "Centang",
+      "Laporan",
+      "Penurunan",
+      "Klaim",
+    ]);
+  });
+
+  it("opens the Penurunan tab with the takedown queue", async () => {
+    await renderPage({ tab: "penurunan" });
+
+    expect(isSelected("Penurunan")).toBe("true");
+    expect(isSelected("Laporan")).toBe("false");
+    expect(screen.getByText("RepostTakedownQueue stub")).toBeTruthy();
+    expect(screen.queryByText("ReportQueue stub")).toBeNull();
+  });
+
+  it("opens the Klaim tab with the claim queue", async () => {
+    await renderPage({ tab: "klaim" });
+
+    expect(isSelected("Klaim")).toBe("true");
+    expect(isSelected("Penurunan")).toBe("false");
+    expect(screen.getByText("RepostClaimQueue stub")).toBeTruthy();
+    expect(screen.queryByText("RepostTakedownQueue stub")).toBeNull();
   });
 });

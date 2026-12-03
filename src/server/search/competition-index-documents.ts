@@ -5,6 +5,12 @@ assertServerOnly("server/search/competition-index-documents");
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { competitions, competitionTopics, institutions } from "@/server/db/schema";
 import type { CompetitionIndexDocument } from "@/server/search/competition-index";
+import {
+  channelValueSql,
+  repostOrganizerLineSql,
+  repostSharedModeSql,
+  repostTopicTokensSql,
+} from "@/server/reposts/repost-public-sql";
 
 /**
  * How a competition row becomes an index document, in one place.
@@ -31,14 +37,15 @@ export const COMPETITION_INDEX_COLUMNS = {
   id: competitions.id,
   title: competitions.title,
   slug: competitions.slug,
-  topics: competitionTopicTokensSql,
-  mode: competitions.mode,
+  // A repost takes these three from its cabang and from the organiser it names.
+  topics: channelValueSql<string[]>(competitionTopicTokensSql, repostTopicTokensSql),
+  mode: channelValueSql<string | null>(competitions.mode, repostSharedModeSql),
   registrationEndAt: competitions.registrationEndAt,
   createdAt: competitions.createdAt,
   isFeatured: competitions.isFeatured,
   featuredOrder: competitions.featuredOrder,
   institutionSlug: institutions.slug,
-  institutionDisplayName: institutions.displayName,
+  institutionDisplayName: channelValueSql<string>(institutions.displayName, repostOrganizerLineSql),
 } as const;
 
 export type CompetitionIndexRow = {
@@ -56,17 +63,19 @@ export type CompetitionIndexRow = {
 };
 
 /**
- * Which competitions belong in the index: published, not soft-deleted, not frozen and not waiting
- * for the date check.
+ * Which competitions belong in the index: published, not soft-deleted, not taken down, not frozen
+ * and not waiting for the date check.
  *
  * Shared so a rebuild cannot index a population the sync job would not have written. A rebuild that
  * included drafts would publish them to every search result at once. A frozen or waiting
- * competition is off the public list, so the sync job deletes its document through this filter.
+ * competition is off the public list, so the sync job deletes its document through this filter. A
+ * taken-down repost stays a published row, so the takedown is its own term.
  */
 export const publishedCompetitionsFilter = () =>
   and(
     eq(competitions.status, "published"),
     isNull(competitions.deletedAt),
+    isNull(competitions.takenDownAt),
     isNull(competitions.frozenAt),
     isNull(competitions.dateCheckRequiredAt),
   );

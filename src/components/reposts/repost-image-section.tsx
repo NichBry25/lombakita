@@ -1,0 +1,258 @@
+"use client";
+
+import { useRef, useState, type ChangeEvent } from "react";
+import { Button, FormError, Icon, IconButton } from "@/components/ui";
+import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
+import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
+import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { REPOST_IMAGE_RULES } from "@/lib/reposts/repost-image-rules";
+import { MAX_REPOST_IMAGES } from "@/lib/reposts/repost-limits";
+
+export type RepostImageItem = { id: string; previewUrl: string | null };
+
+type RepostImageSectionProps = {
+  competitionId: string | null;
+  apiBasePath: string;
+  initialImages: RepostImageItem[];
+  expectedUserId: string | null;
+};
+
+const UPLOAD_FALLBACK = "Gambar gagal diunggah. Coba lagi.";
+const REMOVE_FALLBACK = "Gagal menghapus gambar. Coba lagi.";
+const REORDER_FALLBACK = "Gagal mengubah urutan gambar. Coba lagi.";
+const IMAGE_INPUT_ID = "repost-image-input";
+
+const fileRefusalOf = (file: File): string | null => {
+  const allowedTypes: readonly string[] = REPOST_IMAGE_RULES.mimeTypes;
+  if (!allowedTypes.includes(file.type)) return "Gambar harus berupa JPEG, PNG, atau WebP.";
+  if (file.size > REPOST_IMAGE_RULES.maxBytes) return "Ukuran gambar melebihi 8 MB.";
+  return null;
+};
+
+const movedImages = (images: RepostImageItem[], from: number, to: number): RepostImageItem[] => {
+  const reordered = [...images];
+  const [moved] = reordered.splice(from, 1);
+  reordered.splice(to, 0, moved!);
+  return reordered;
+};
+
+export function RepostImageSection({
+  competitionId,
+  apiBasePath,
+  initialImages,
+  expectedUserId,
+}: RepostImageSectionProps) {
+  const { openModal } = useModal();
+  const { addToast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [images, setImages] = useState(initialImages);
+  const [error, setError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const isBusy = pendingAction !== null;
+  const isFull = images.length >= MAX_REPOST_IMAGES;
+
+  const uploadOne = async (file: File): Promise<RepostImageItem | null> => {
+    const grantResponse = await repostApiFetch(
+      expectedUserId,
+      `${apiBasePath}/${competitionId}/image-upload-url`,
+      jsonRequest("POST", { mimeType: file.type, sizeBytes: file.size }),
+    );
+    if (!grantResponse.ok) {
+      setError((await toRefusal(grantResponse, UPLOAD_FALLBACK)).message);
+      return null;
+    }
+    const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
+    const put = await fetch(grant.uploadUrl, {
+      method: "PUT",
+      headers: { "content-type": file.type },
+      body: file,
+    });
+    if (!put.ok) {
+      setError(UPLOAD_FALLBACK);
+      return null;
+    }
+    const attachResponse = await repostApiFetch(
+      expectedUserId,
+      `${apiBasePath}/${competitionId}/images`,
+      jsonRequest("POST", { fileKey: grant.fileKey }),
+    );
+    if (!attachResponse.ok) {
+      setError((await toRefusal(attachResponse, UPLOAD_FALLBACK)).message);
+      return null;
+    }
+    const attached = (await attachResponse.json()) as { image: RepostImageItem };
+    return attached.image;
+  };
+
+  const uploadFiles = async (files: File[]) => {
+    setError(null);
+    setPendingAction("upload");
+    try {
+      let count = images.length;
+      for (const file of files) {
+        if (count >= MAX_REPOST_IMAGES) {
+          setError(errorMessageFor("repost_image_limit", {}, UPLOAD_FALLBACK));
+          return;
+        }
+        const refusal = fileRefusalOf(file);
+        if (refusal) {
+          setError(refusal);
+          return;
+        }
+        const image = await uploadOne(file);
+        if (image === null) return;
+        count += 1;
+        setImages((previous) => [...previous, image]);
+      }
+    } catch {
+      setError(NETWORK_ERROR_MESSAGE);
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const chooseFiles = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (files.length > 0) void uploadFiles(files);
+  };
+
+  const move = async (from: number, to: number) => {
+    const reordered = movedImages(images, from, to);
+    setError(null);
+    setPendingAction(`move:${images[from]!.id}:${to < from ? "left" : "right"}`);
+    try {
+      const response = await repostApiFetch(
+        expectedUserId,
+        `${apiBasePath}/${competitionId}/images/order`,
+        jsonRequest("PUT", { imageIds: reordered.map((image) => image.id) }),
+      );
+      if (!response.ok) {
+        setError((await toRefusal(response, REORDER_FALLBACK)).message);
+        return;
+      }
+      setImages(reordered);
+    } catch {
+      setError(NETWORK_ERROR_MESSAGE);
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const sendRemove = async (imageId: string): Promise<ModalOutcome> => {
+    try {
+      const response = await repostApiFetch(
+        expectedUserId,
+        `${apiBasePath}/${competitionId}/images/${imageId}`,
+        jsonRequest("DELETE"),
+      );
+      if (!response.ok) {
+        return { ok: false, message: (await toRefusal(response, REMOVE_FALLBACK)).message };
+      }
+    } catch {
+      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+    }
+    setImages((previous) => previous.filter((image) => image.id !== imageId));
+    addToast({ type: "success", message: "Gambar dihapus." });
+    return { ok: true };
+  };
+
+  const openRemove = (imageId: string, number: number) => {
+    openModal({
+      title: `Hapus gambar ${number}`,
+      body: "Gambar ini dilepas dari lomba dan berkasnya dihapus.",
+      alert: true,
+      actions: [
+        { label: "Batal" },
+        { label: "Hapus gambar", variant: "primary", onClick: () => sendRemove(imageId) },
+      ],
+    });
+  };
+
+  return (
+    <section className="content-section stack-md" aria-labelledby="repost-images-heading">
+      <div className="section-heading">
+        <div>
+          <h2 id="repost-images-heading">Gambar</h2>
+        </div>
+        <span className="muted-copy" id="repost-image-count">
+          {`${images.length} dari ${MAX_REPOST_IMAGES} gambar`}
+        </span>
+      </div>
+      <p className="form-help">
+        Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu.
+      </p>
+      {competitionId === null ? (
+        <p className="form-help">Gambar bisa diunggah setelah draf pertama tersimpan.</p>
+      ) : (
+        <>
+          {images.length > 0 ? (
+            <ul className="repost-image-grid">
+              {images.map((image, index) => (
+                <li key={image.id} className="repost-image-tile">
+                  {image.previewUrl ? (
+                    // The address is a short-lived presigned link, so the optimiser cannot cache it.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={image.previewUrl} alt={`Gambar ${index + 1}`} loading="lazy" />
+                  ) : (
+                    <span className="muted-copy">Pratinjau tidak tersedia.</span>
+                  )}
+                  <div className="repost-image-tile-actions">
+                    <IconButton
+                      variant="outline"
+                      icon="arrow-left"
+                      label={`Geser gambar ${index + 1} ke kiri`}
+                      disabled={index === 0 || isBusy}
+                      loading={pendingAction === `move:${image.id}:left`}
+                      onClick={() => void move(index, index - 1)}
+                    />
+                    <IconButton
+                      variant="outline"
+                      icon="arrow-right"
+                      label={`Geser gambar ${index + 1} ke kanan`}
+                      disabled={index === images.length - 1 || isBusy}
+                      loading={pendingAction === `move:${image.id}:right`}
+                      onClick={() => void move(index, index + 1)}
+                    />
+                    <IconButton
+                      variant="outline"
+                      icon="trash"
+                      label={`Hapus gambar ${index + 1}`}
+                      disabled={isBusy}
+                      onClick={() => openRemove(image.id, index + 1)}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted-copy">Belum ada gambar.</p>
+          )}
+          <input
+            id={IMAGE_INPUT_ID}
+            ref={fileInputRef}
+            type="file"
+            hidden
+            multiple
+            accept={REPOST_IMAGE_RULES.mimeTypes.join(",")}
+            onChange={chooseFiles}
+          />
+          <div className="cluster">
+            <Button
+              variant="outline"
+              leadingIcon={<Icon name="upload" />}
+              loading={pendingAction === "upload"}
+              disabled={isFull || (isBusy && pendingAction !== "upload")}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Unggah gambar
+            </Button>
+          </div>
+          <p className="form-help">JPEG, PNG, atau WebP, maksimal 8 MB per gambar.</p>
+          {error ? <FormError id="repost-image-error">{error}</FormError> : null}
+        </>
+      )}
+    </section>
+  );
+}

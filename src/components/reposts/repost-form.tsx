@@ -1,0 +1,474 @@
+"use client";
+
+import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Button,
+  Feedback,
+  FormActionBar,
+  FormField,
+  FormLabel,
+  FormTextareaWithLimit,
+  IconButtonLink,
+  focusFirstInvalidField,
+  usePageTransition,
+} from "@/components/ui";
+import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
+import { RepostCategoriesSection } from "@/components/reposts/repost-categories-section";
+import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
+import {
+  RepostLombaSection,
+  type RepostPostAsControl,
+} from "@/components/reposts/repost-form-fields";
+import { jsonRequest, toRefusal, type Refusal } from "@/components/reposts/repost-form-refusal";
+import {
+  emptyCategory,
+  toRepostRequestBody,
+  type RepostCategoryValues,
+  type RepostFormValues,
+} from "@/components/reposts/repost-form-values";
+import {
+  RepostImageSection,
+  type RepostImageItem,
+} from "@/components/reposts/repost-image-section";
+import { formatWibDateStamp } from "@/lib/dates/date-format";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
+
+export type RepostFormStatus = "new" | "draft" | "published";
+
+export type RepostPostAsOption = { institutionId: string; displayName: string };
+
+// The poster form: who the page was rendered for, the workspaces the poster may post as, and the
+// organiser name a saved workspace post is locked to. Staff pass no poster.
+export type RepostPoster = {
+  expectedUserId: string;
+  postAsOptions: RepostPostAsOption[];
+  lockedOrganizerName: string | null;
+};
+
+type RepostFormProps = {
+  competitionId: string | null;
+  status: RepostFormStatus;
+  initialValues: RepostFormValues;
+  initialImages?: RepostImageItem[];
+  apiBasePath: string;
+  listHref: string;
+  editHrefBase: string;
+  poster?: RepostPoster | null;
+};
+
+const POST_AS_NONE_LABEL = "Akun saya (nama tidak ditampilkan)";
+
+const SAVE_FALLBACK = "Gagal menyimpan repost. Coba lagi.";
+const PUBLISH_FALLBACK = "Gagal menayangkan repost. Coba lagi.";
+const TAKEDOWN_FALLBACK = "Gagal menurunkan repost. Coba lagi.";
+const DELETE_FALLBACK = "Gagal menghapus draf. Coba lagi.";
+const TAKEDOWN_FORM_ID = "repost-takedown-form";
+const TAKEDOWN_REASON_ID = "repost-takedown-reason";
+const TAKEDOWN_REASON_MAX_LENGTH = 1000;
+
+// A request key names a cabang field, while the card edits it through one or two form values.
+const ERROR_FIELD_OF_CATEGORY_VALUE: Partial<Record<keyof RepostCategoryValues, string>> = {
+  registrationEndDate: "registrationEnd",
+  registrationEndTime: "registrationEnd",
+  submissionDate: "submissionDeadline",
+  submissionTime: "submissionDeadline",
+};
+
+const withoutErrorsOfCategoryField = (
+  errors: RepostFieldErrors,
+  position: number,
+  field: string,
+): RepostFieldErrors => {
+  const base = `categories.${position}.${field}`;
+  const kept: RepostFieldErrors = {};
+  for (const [key, message] of Object.entries(errors)) {
+    const isThisField = key === base || key.startsWith(`${base}.`);
+    if (!isThisField) kept[key] = message;
+  }
+  return kept;
+};
+
+const withoutCategoryErrors = (errors: RepostFieldErrors): RepostFieldErrors => {
+  const kept: RepostFieldErrors = {};
+  for (const [key, message] of Object.entries(errors)) {
+    if (!key.startsWith("categories.")) kept[key] = message;
+  }
+  return kept;
+};
+
+const withAtLeastOneCategory = (values: RepostFormValues): RepostFormValues =>
+  values.categories.length > 0 ? values : { ...values, categories: [emptyCategory(values.title)] };
+
+const withLockedOrganizerName = (
+  values: RepostFormValues,
+  poster: RepostPoster | null,
+): RepostFormValues => {
+  if (poster === null || poster.lockedOrganizerName === null) return values;
+  return { ...values, organizerDisplayName: poster.lockedOrganizerName };
+};
+
+const postAsChoicesOf = (options: RepostPostAsOption[]) => [
+  { value: "", label: POST_AS_NONE_LABEL },
+  ...options.map((option) => ({ value: option.institutionId, label: option.displayName })),
+];
+
+function TakedownReasonForm({
+  formId,
+  onSubmit,
+}: {
+  formId: string;
+  onSubmit: (reason: string) => Promise<ModalOutcome>;
+}) {
+  const runModalTask = useModalTask();
+  const [reason, setReason] = useState("");
+  const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
+  const trimmedReason = reason.trim();
+  const showsError = hasTriedToSubmit && trimmedReason.length === 0;
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setHasTriedToSubmit(true);
+    if (trimmedReason.length === 0) return;
+    void runModalTask(() => onSubmit(trimmedReason));
+  };
+
+  return (
+    <form id={formId} noValidate onSubmit={submit} className="stack-md">
+      <p>Repost turun dari halaman publik dan tautannya tetap terkunci.</p>
+      <FormField>
+        <FormLabel htmlFor={TAKEDOWN_REASON_ID} required>
+          Alasan
+        </FormLabel>
+        <FormTextareaWithLimit
+          id={TAKEDOWN_REASON_ID}
+          value={reason}
+          maxLength={TAKEDOWN_REASON_MAX_LENGTH}
+          rows={4}
+          error={showsError ? "Isi alasan penurunan." : undefined}
+          onChange={(event) => setReason(event.target.value)}
+        />
+      </FormField>
+    </form>
+  );
+}
+
+export function RepostForm({
+  competitionId,
+  status,
+  initialValues,
+  initialImages = [],
+  apiBasePath,
+  listHref,
+  editHrefBase,
+  poster = null,
+}: RepostFormProps) {
+  const router = useRouter();
+  const { openModal } = useModal();
+  const { addToast } = useToast();
+  const { runAndNavigate } = usePageTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+  const expectedUserId = poster?.expectedUserId ?? null;
+  const [values, setValues] = useState(() =>
+    withAtLeastOneCategory(withLockedOrganizerName(initialValues, poster)),
+  );
+  const [postAsInstitutionId, setPostAsInstitutionId] = useState("");
+  const [today] = useState(() => formatWibDateStamp(new Date()));
+  const [caption, setCaption] = useState("");
+  const [errors, setErrors] = useState<RepostFieldErrors>({});
+  const [formRefusal, setFormRefusal] = useState<Refusal | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const changeValue = <K extends keyof RepostFormValues>(key: K, value: RepostFormValues[K]) => {
+    setValues((previous) => {
+      const next = { ...previous, [key]: value };
+      const first = next.categories[0];
+      if (key === "title" && first && !first.titleEdited) {
+        next.categories = [{ ...first, title: String(value) }, ...next.categories.slice(1)];
+      }
+      return next;
+    });
+    setErrors((previous) => ({ ...previous, [key]: undefined }));
+  };
+
+  const changeCategory = (position: number, patch: Partial<RepostCategoryValues>) => {
+    setValues((previous) => ({
+      ...previous,
+      categories: previous.categories.map((category, at) =>
+        at === position ? { ...category, ...patch } : category,
+      ),
+    }));
+    setErrors((previous) => {
+      let remaining = previous;
+      for (const field of Object.keys(patch) as (keyof RepostCategoryValues)[]) {
+        const errorField = ERROR_FIELD_OF_CATEGORY_VALUE[field] ?? field;
+        remaining = withoutErrorsOfCategoryField(remaining, position, errorField);
+      }
+      return remaining;
+    });
+  };
+
+  const postAsOptions = poster?.postAsOptions ?? [];
+  const canChoosePostAs = status === "new" && postAsOptions.length > 0;
+  const isOrganizerNameLocked =
+    poster !== null && (poster.lockedOrganizerName !== null || postAsInstitutionId !== "");
+
+  const choosePostAs = (institutionId: string) => {
+    setPostAsInstitutionId(institutionId);
+    const chosen = postAsOptions.find((option) => option.institutionId === institutionId);
+    changeValue("organizerDisplayName", chosen?.displayName ?? "");
+  };
+
+  const postAsControl: RepostPostAsControl | null = canChoosePostAs
+    ? {
+        options: postAsChoicesOf(postAsOptions),
+        value: postAsInstitutionId,
+        onChange: choosePostAs,
+      }
+    : null;
+
+  const changeCategoryStructure = (categories: RepostCategoryValues[]) => {
+    setValues((previous) => ({ ...previous, categories }));
+    setErrors(withoutCategoryErrors);
+  };
+
+  const showRefusal = (refusal: Refusal) => {
+    setFormRefusal(refusal);
+    setErrors(refusal.fieldErrors);
+    requestAnimationFrame(() => focusFirstInvalidField(formRef.current));
+  };
+
+  const clearRefusal = () => {
+    setFormRefusal(null);
+    setErrors({});
+  };
+
+  // Returns the id the repost was saved under, or null once the refusal is on screen.
+  const saveRepost = async (): Promise<string | null> => {
+    const isNew = competitionId === null;
+    const url = isNew ? apiBasePath : `${apiBasePath}/${competitionId}`;
+    const requestBody = toRepostRequestBody(values);
+    const choosesWorkspace = isNew && postAsInstitutionId !== "";
+    const body = choosesWorkspace ? { ...requestBody, postAsInstitutionId } : requestBody;
+    try {
+      const response = await repostApiFetch(
+        expectedUserId,
+        url,
+        jsonRequest(isNew ? "POST" : "PATCH", body),
+      );
+      if (!response.ok) {
+        showRefusal(await toRefusal(response, SAVE_FALLBACK));
+        return null;
+      }
+      const payload = (await response.json()) as { repost: { id: string } };
+      return payload.repost.id;
+    } catch {
+      showRefusal({ message: NETWORK_ERROR_MESSAGE, fieldErrors: {}, listingPath: null });
+      return null;
+    }
+  };
+
+  const save = async () => {
+    clearRefusal();
+    setIsSaving(true);
+    try {
+      const savedId = await saveRepost();
+      if (savedId === null) return;
+      addToast({ type: "success", message: "Repost tersimpan." });
+      if (competitionId === null) router.push(`${editHrefBase}/${savedId}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const publishAfterSave = async (): Promise<boolean> => {
+    clearRefusal();
+    const savedId = await saveRepost();
+    if (savedId === null) return false;
+    try {
+      const response = await repostApiFetch(
+        expectedUserId,
+        `${apiBasePath}/${savedId}/publish`,
+        jsonRequest("POST"),
+      );
+      if (!response.ok) {
+        showRefusal(await toRefusal(response, PUBLISH_FALLBACK));
+        return false;
+      }
+    } catch {
+      showRefusal({ message: NETWORK_ERROR_MESSAGE, fieldErrors: {}, listingPath: null });
+      return false;
+    }
+    addToast({ type: "success", message: "Repost tayang." });
+    router.push(listHref);
+    return true;
+  };
+
+  const publish = () => {
+    void runAndNavigate(publishAfterSave, { message: "Menayangkan repost" });
+  };
+
+  const sendTakedown = async (body: { reason?: string }): Promise<ModalOutcome> => {
+    try {
+      const response = await repostApiFetch(
+        expectedUserId,
+        `${apiBasePath}/${competitionId}/takedown`,
+        jsonRequest("POST", body),
+      );
+      if (!response.ok) {
+        return { ok: false, message: (await toRefusal(response, TAKEDOWN_FALLBACK)).message };
+      }
+    } catch {
+      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+    }
+    addToast({ type: "success", message: "Repost diturunkan." });
+    router.push(listHref);
+    return { ok: true };
+  };
+
+  const openStaffTakedown = () => {
+    openModal({
+      title: "Turunkan repost",
+      wide: true,
+      formId: TAKEDOWN_FORM_ID,
+      body: (
+        <TakedownReasonForm
+          formId={TAKEDOWN_FORM_ID}
+          onSubmit={(reason) => sendTakedown({ reason })}
+        />
+      ),
+      actions: [{ label: "Batal" }, { label: "Turunkan repost", variant: "primary" }],
+    });
+  };
+
+  const openPosterTakedown = () => {
+    openModal({
+      title: "Turunkan repost",
+      body: "Info lomba ini hilang dari Lombakita dan tidak bisa ditayangkan lagi.",
+      alert: true,
+      actions: [
+        { label: "Batal" },
+        { label: "Turunkan repost", variant: "primary", onClick: () => sendTakedown({}) },
+      ],
+    });
+  };
+
+  const openTakedown = poster === null ? openStaffTakedown : openPosterTakedown;
+
+  const sendDelete = async (): Promise<ModalOutcome> => {
+    try {
+      const response = await repostApiFetch(
+        expectedUserId,
+        `${apiBasePath}/${competitionId}`,
+        jsonRequest("DELETE"),
+      );
+      if (!response.ok) {
+        return { ok: false, message: (await toRefusal(response, DELETE_FALLBACK)).message };
+      }
+    } catch {
+      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+    }
+    addToast({ type: "success", message: "Draf dihapus." });
+    router.push(listHref);
+    return { ok: true };
+  };
+
+  const openDelete = () => {
+    openModal({
+      title: "Hapus draf",
+      body: "Draf ini dihapus dan tautannya bebas dipakai lagi.",
+      alert: true,
+      actions: [
+        { label: "Batal" },
+        { label: "Hapus draf", variant: "primary", onClick: sendDelete },
+      ],
+    });
+  };
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void save();
+  };
+
+  const isPublished = status === "published";
+
+  return (
+    <form
+      id="repost-form"
+      ref={formRef}
+      noValidate
+      onSubmit={submit}
+      className="competition-edit-form stack-lg"
+    >
+      {formRefusal ? (
+        <Feedback tone="error" id="repost-form-refusal">
+          {formRefusal.message}
+          {formRefusal.listingPath ? (
+            <>
+              {" "}
+              <a href={formRefusal.listingPath}>Lihat listing</a>
+            </>
+          ) : null}
+        </Feedback>
+      ) : null}
+      {isPublished ? (
+        <Feedback tone="info">
+          Repost ini tayang. Perubahan langsung terlihat di halaman publik.
+        </Feedback>
+      ) : null}
+      <RepostLombaSection
+        values={values}
+        errors={errors}
+        onChange={changeValue}
+        caption={caption}
+        onCaptionChange={setCaption}
+        postAs={postAsControl}
+        isOrganizerNameLocked={isOrganizerNameLocked}
+      />
+      <RepostCategoriesSection
+        categories={values.categories}
+        errors={errors}
+        today={today}
+        onStructureChange={changeCategoryStructure}
+        onCategoryChange={changeCategory}
+      />
+      <RepostImageSection
+        competitionId={competitionId}
+        apiBasePath={apiBasePath}
+        initialImages={initialImages}
+        expectedUserId={expectedUserId}
+      />
+      {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
+      <FormActionBar>
+        <IconButtonLink
+          href={listHref}
+          label="Kembali ke daftar repost"
+          icon="arrow-left"
+          variant="outline"
+        />
+        <div className="form-action-bar-end">
+          {status === "draft" ? (
+            <Button variant="outline" onClick={openDelete} disabled={isSaving}>
+              Hapus draf
+            </Button>
+          ) : null}
+          {isPublished ? (
+            <Button variant="outline" onClick={openTakedown} disabled={isSaving}>
+              Turunkan
+            </Button>
+          ) : null}
+          <Button type="submit" variant={isPublished ? "primary" : "outline"} loading={isSaving}>
+            Simpan
+          </Button>
+          {status === "draft" ? (
+            <Button variant="primary" onClick={publish} disabled={isSaving}>
+              Tayangkan
+            </Button>
+          ) : null}
+        </div>
+      </FormActionBar>
+    </form>
+  );
+}

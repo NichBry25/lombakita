@@ -1,0 +1,553 @@
+// @vitest-environment node
+
+// What the public reads return for a repost with several cabang lomba, against real rows. Every
+// repost is built through the staff routes (draft, update with its cabang, publish), so the rows
+// under test are the rows production writes. A row is planted directly only where no production
+// path reaches it yet, and each such place says so. Every test runs in a transaction that is rolled
+// back.
+//
+// The fee ranges use the ends of the 25000 step of the slider: readFeeRange reads an amount off the
+// step as the end of the track, which narrows nothing.
+
+import { randomUUID } from "node:crypto";
+import { TransactionRollbackError, and, asc, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as schema from "@/server/db/schema";
+import type { Database } from "@/server/db/client";
+import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
+import type { AppRole } from "@/lib/access/roles";
+import { FEE_LOWEST } from "@/lib/competitions/fee-range";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+
+const routeState = vi.hoisted(() => ({
+  transaction: null as Database | null,
+  actorUserId: null as string | null,
+  actorRole: "platform_ops" as string,
+}));
+
+vi.mock("@/server/async/enqueue", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
+  const spiedEnqueues = Object.fromEntries(
+    Object.keys(actual)
+      .filter((name) => name.startsWith("enqueue"))
+      .map((name) => [name, vi.fn(async () => ({}))]),
+  );
+  return { ...actual, ...spiedEnqueues };
+});
+
+vi.mock("@/server/storage/r2.client", () => ({
+  isR2Available: () => true,
+  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
+  headObject: async () => null,
+  deleteObject: async () => undefined,
+}));
+
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return { ...actual, getDb: () => routeState.transaction ?? actual.getDb() };
+});
+
+vi.mock("@/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  requireSessionRole: async (allowedRoles: readonly AppRole[]) => {
+    if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
+    const session = {
+      user: {
+        id: routeState.actorUserId,
+        role: routeState.actorRole,
+        verifiedRoles: [],
+        mfaStatus: "satisfied",
+      },
+    } as unknown as AuthenticatedSession;
+    return assertSessionRole(session, allowedRoles);
+  },
+}));
+
+import { POST as createRoute } from "@/app/api/platform-ops/reposts/route";
+import { PATCH as patchRoute } from "@/app/api/platform-ops/reposts/[competitionId]/route";
+import { POST as publishRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
+import { POST as takedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
+import {
+  getPublicCompetitionDetail,
+  listPublicCompetitions,
+  listSitemapCompetitions,
+  type PublicListingFilters,
+} from "@/server/competitions/competition-public-service";
+import {
+  COMPETITION_INDEX_COLUMNS,
+  publishedCompetitionsFilter,
+  toCompetitionIndexDocument,
+} from "@/server/search/competition-index-documents";
+import {
+  listSavedCompetitions,
+  saveCompetition,
+} from "@/server/saved-competitions/saved-competition-service";
+import {
+  findRedirectTarget,
+  getPublicRepostDetail,
+  isTakenDownRepostAt,
+} from "@/server/reposts/repost-public-read";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
+const db = client ? drizzle(client, { schema }) : null;
+afterAll(async () => {
+  await client?.end();
+});
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const inRollback = async (test: (tx: Database) => Promise<void>): Promise<void> => {
+  if (!db) throw new Error("No test database");
+  try {
+    await db.transaction(async (tx) => {
+      routeState.transaction = tx as unknown as Database;
+      await test(tx as unknown as Database);
+      (tx as Tx).rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  } finally {
+    routeState.transaction = null;
+  }
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  routeState.transaction = null;
+  routeState.actorUserId = null;
+  routeState.actorRole = "platform_ops";
+});
+
+const freshPart = (): string => randomUUID().slice(0, 8);
+
+// ── Planted rows ─────────────────────────────────────────────────────────────────────────────
+
+// Planted directly: no sign-up path creates a platform_ops or a candidate account here.
+const seedUser = async (tx: Database, label: string, role: AppRole): Promise<string> => {
+  const suffix = freshPart();
+  const [row] = await tx
+    .insert(schema.users)
+    .values({
+      email: `${label}_${suffix}@example.test`,
+      username: `${label}_${suffix}`,
+      role,
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: schema.users.id });
+  if (!row) throw new Error("No user row");
+  return row.id;
+};
+
+const stageStaff = async (tx: Database): Promise<void> => {
+  routeState.actorUserId = await seedUser(tx, "ops_public", "platform_ops");
+  routeState.actorRole = "platform_ops";
+};
+
+const houseWorkspaceOf = async (tx: Database) => {
+  const [row] = await tx
+    .select({ id: schema.institutions.id, slug: schema.institutions.slug })
+    .from(schema.institutions)
+    .where(eq(schema.institutions.isHouseWorkspace, true));
+  if (!row) throw new Error("No house workspace row");
+  return row;
+};
+
+const rowOf = async (tx: Database, competitionId: string) => {
+  const [row] = await tx
+    .select()
+    .from(schema.competitions)
+    .where(eq(schema.competitions.id, competitionId));
+  if (!row) throw new Error("No competition row");
+  return row;
+};
+
+const categoryRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId))
+    .orderBy(asc(schema.competitionCategories.position));
+
+// ── Calls through the real handlers ──────────────────────────────────────────────────────────
+
+const jsonRequest = (method: string, body?: unknown): Request =>
+  new Request("http://localhost/api/platform-ops/reposts", {
+    method,
+    headers: { "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
+
+type ReplyBody = { repost: { id: string } };
+
+const replyOf = async (response: Response): Promise<{ status: number; body: ReplyBody }> => ({
+  status: response.status,
+  body: (await response.json()) as ReplyBody,
+});
+
+const postDraft = async (body: unknown) => replyOf(await createRoute(jsonRequest("POST", body)));
+
+const patchRepost = async (competitionId: string, body: unknown) =>
+  replyOf(await patchRoute(jsonRequest("PATCH", body), paramsOf(competitionId)));
+
+const publishRepost = async (competitionId: string) =>
+  replyOf(await publishRoute(jsonRequest("POST"), paramsOf(competitionId)));
+
+const takedownRepost = async (competitionId: string, body: unknown) =>
+  replyOf(await takedownRoute(jsonRequest("POST", body), paramsOf(competitionId)));
+
+// ── The Lomba under test ─────────────────────────────────────────────────────────────────────
+
+const futureDate = (days: number): string =>
+  new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+
+const yesterdayInWib = (): string =>
+  new Date(Date.now() + WIB_OFFSET_MS - DAY_MS).toISOString().slice(0, 10);
+
+type Body = Record<string, unknown>;
+
+const cabangA = (overrides: Body = {}): Body => ({
+  title: "Cabang Olimpiade",
+  registrationEnd: { date: futureDate(10), time: null },
+  audience: ["sma_smk"],
+  mode: "individual",
+  feeState: "free",
+  topics: ["olympiad"],
+  ...overrides,
+});
+
+const cabangB = (title: string, overrides: Body = {}): Body => ({
+  title,
+  registrationEnd: { date: futureDate(20), time: null },
+  audience: ["mahasiswa"],
+  mode: "team",
+  minTeamSize: 2,
+  maxTeamSize: 4,
+  feeState: "stated",
+  feeBasis: "per_team",
+  feeWaves: [
+    { amount: 50000, endsOn: yesterdayInWib() },
+    { amount: 75000, endsOn: null },
+  ],
+  topics: ["business"],
+  ...overrides,
+});
+
+const cabangC = (overrides: Body = {}): Body => ({
+  title: "Cabang Terbuka",
+  registrationEnd: { date: futureDate(3), time: null },
+  audience: ["umum"],
+  feeState: "not_stated",
+  topics: ["olympiad"],
+  ...overrides,
+});
+
+const THREE_CABANG_B_TITLE = "Cabang Rencana Bisnis";
+
+const threeCabang = (): Body[] => [cabangA(), cabangB(THREE_CABANG_B_TITLE), cabangC()];
+
+const lombaFields = (overrides: Body = {}): Body => ({
+  title: "Lomba Uji Cabang",
+  organizerDisplayName: "Himpunan Uji",
+  sourcePlatform: "instagram",
+  sourceAccount: "@himpunanuji",
+  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+  location: "online",
+  categories: threeCabang(),
+  ...overrides,
+});
+
+// The staff session is staged by the caller. The repost is written by the create route and
+// published by the publish route.
+const publishLomba = async (overrides: Body = {}): Promise<string> => {
+  const created = await postDraft(lombaFields(overrides));
+  expect(created.status).toBe(201);
+  const competitionId = created.body.repost.id;
+  const published = await publishRepost(competitionId);
+  expect(published.status).toBe(200);
+  return competitionId;
+};
+
+const listedIds = async (tx: Database, filters: PublicListingFilters): Promise<string[]> => {
+  const house = await houseWorkspaceOf(tx);
+  const result = await listPublicCompetitions(
+    { institutionSlug: house.slug, limit: 50, ...filters },
+    tx,
+  );
+  return result.data.map((item) => item.id);
+};
+
+const describeDb = describe.skipIf(skipWithoutDatabase);
+
+describeDb("the public list of a repost with several cabang lomba", () => {
+  it("repost matches a topic filter through one cabang", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+
+      expect(await listedIds(tx, { topics: ["business"] })).toContain(competitionId);
+    });
+  });
+
+  it("repost matches an audience filter through one cabang", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+
+      expect(await listedIds(tx, { audience: "mahasiswa" })).toContain(competitionId);
+      expect(await listedIds(tx, { audience: "tk" })).toContain(competitionId);
+    });
+  });
+
+  it("repost with no cabang of the audience and no umum is left out", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+      const changed = await patchRepost(competitionId, {
+        categories: [cabangA(), cabangB(THREE_CABANG_B_TITLE), cabangC({ audience: ["smp"] })],
+      });
+      expect(changed.status).toBe(200);
+
+      expect(await listedIds(tx, { audience: "tk" })).not.toContain(competitionId);
+    });
+  });
+
+  it("repost matches a team range through one cabang", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+
+      expect(await listedIds(tx, { teamMin: "3", teamMax: "3" })).toContain(competitionId);
+    });
+  });
+
+  it("cabang without a mode never matches a team range", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({ categories: [cabangC()] });
+
+      expect(await listedIds(tx, { teamMin: "2", teamMax: "2" })).not.toContain(competitionId);
+    });
+  });
+
+  it("today's price is the current wave", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+
+      expect(await listedIds(tx, { feeMin: "75000", feeMax: "75000" })).toContain(competitionId);
+      expect(await listedIds(tx, { feeMin: "25000", feeMax: "50000" })).not.toContain(
+        competitionId,
+      );
+    });
+  });
+
+  it("free fee filter matches a free cabang", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+
+      expect(await listedIds(tx, { feeMax: String(FEE_LOWEST) })).toContain(competitionId);
+    });
+  });
+
+  it("not stated fee matches no fee filter", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({ categories: [cabangC()] });
+
+      expect(await listedIds(tx, { feeMax: String(FEE_LOWEST) })).not.toContain(competitionId);
+      expect(await listedIds(tx, { feeMin: "25000" })).not.toContain(competitionId);
+    });
+  });
+
+  it("status closing reads the cabang closes", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+
+      expect(await listedIds(tx, { status: "closing" })).toContain(competitionId);
+      expect(await listedIds(tx, { status: "open" })).toContain(competitionId);
+    });
+  });
+
+  it("location filter leaves out a repost without a location", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({ location: null });
+
+      expect(await listedIds(tx, { location: "online" })).not.toContain(competitionId);
+    });
+  });
+
+  it("database text search finds a cabang title", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+      const house = await houseWorkspaceOf(tx);
+
+      // A status keeps the query on the database path, as it does for every narrowing filter.
+      const result = await listPublicCompetitions(
+        { institutionSlug: house.slug, q: THREE_CABANG_B_TITLE, status: "all" },
+        tx,
+      );
+
+      expect(result.meta.searchEngine).toBe("db");
+      expect(result.data.map((item) => item.id)).toContain(competitionId);
+    });
+  });
+});
+
+describeDb("a taken-down or hidden repost", () => {
+  it("taken-down repost leaves every public read", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+      const row = await rowOf(tx, competitionId);
+      const house = await houseWorkspaceOf(tx);
+      const candidateId = await seedUser(tx, "candidate_saver", "candidate");
+      await saveCompetition(candidateId, competitionId, tx);
+      expect((await listSavedCompetitions(candidateId, {}, tx)).data).toHaveLength(1);
+
+      const taken = await takedownRepost(competitionId, { reason: "Lomba dibatalkan." });
+      expect(taken.status).toBe(200);
+
+      const listed = await listPublicCompetitions(
+        { institutionSlug: house.slug, status: "all" },
+        tx,
+      );
+      expect(listed.data.map((item) => item.id)).not.toContain(competitionId);
+      expect(listed.meta.total).toBe(listed.data.length);
+      expect(await getPublicCompetitionDetail(house.slug, row.slug, tx)).toBeNull();
+      const sitemap = await listSitemapCompetitions(tx);
+      expect(sitemap.map((entry) => entry.slug)).not.toContain(row.slug);
+      const saved = await listSavedCompetitions(candidateId, {}, tx);
+      expect(saved.data).toHaveLength(0);
+      expect(saved.meta.total).toBe(0);
+      expect(await isTakenDownRepostAt(house.slug, row.slug, tx)).toBe(true);
+      const indexRows = await tx
+        .select(COMPETITION_INDEX_COLUMNS)
+        .from(schema.competitions)
+        .innerJoin(
+          schema.institutions,
+          eq(schema.institutions.id, schema.competitions.institutionId),
+        )
+        .where(and(eq(schema.competitions.id, competitionId), publishedCompetitionsFilter()));
+      expect(indexRows).toHaveLength(0);
+    });
+  });
+
+  it("repost of a suspended workspace is hidden", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+      const row = await rowOf(tx, competitionId);
+      const house = await houseWorkspaceOf(tx);
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, house.id));
+
+      expect(await listedIds(tx, {})).not.toContain(competitionId);
+      expect(await getPublicCompetitionDetail(house.slug, row.slug, tx)).toBeNull();
+    });
+  });
+});
+
+describeDb("what the public reads return for a published repost", () => {
+  it("list item of a repost", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const named = await publishLomba();
+      const unnamed = await publishLomba({ organizerDisplayName: null });
+      const house = await houseWorkspaceOf(tx);
+
+      const result = await listPublicCompetitions(
+        { institutionSlug: house.slug, limit: 50, status: "all" },
+        tx,
+      );
+
+      const namedItem = result.data.find((item) => item.id === named);
+      const unnamedItem = result.data.find((item) => item.id === unnamed);
+      expect(namedItem?.institutionName).toBe("Himpunan Uji");
+      expect(unnamedItem?.institutionName).toBe("@himpunanuji");
+      expect(namedItem?.primaryTopic).toBe("olympiad");
+      expect(namedItem?.mode).toBeNull();
+      expect(namedItem?.categoryCount).toBe(3);
+      expect(namedItem?.channel).toBe("staff_repost");
+    });
+  });
+
+  it("search document of a repost", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+      const categories = await categoryRowsOf(tx, competitionId);
+
+      const [indexRow] = await tx
+        .select(COMPETITION_INDEX_COLUMNS)
+        .from(schema.competitions)
+        .innerJoin(
+          schema.institutions,
+          eq(schema.institutions.id, schema.competitions.institutionId),
+        )
+        .where(and(eq(schema.competitions.id, competitionId), publishedCompetitionsFilter()));
+      if (!indexRow) throw new Error("No index row");
+      const document = toCompetitionIndexDocument(indexRow);
+
+      const closeOfB = categories[1]?.registrationEndAt;
+      expect(document.topics).toEqual(["olympiad", "business"]);
+      expect(document.institutionName).toBe("Himpunan Uji");
+      expect(document.mode).toBeNull();
+      expect(document.deadline).toBe(Math.floor((closeOfB as Date).getTime() / 1000));
+    });
+  });
+
+  it("repost detail read", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+
+      const detail = await getPublicRepostDetail(competitionId, tx);
+
+      expect(detail?.categories).toHaveLength(3);
+      const [categoryA, categoryB, categoryC] = detail?.categories ?? [];
+      expect(categoryA?.title).toBe("Cabang Olimpiade");
+      expect(categoryB?.title).toBe(THREE_CABANG_B_TITLE);
+      expect(categoryB?.feeWaves.map((wave) => wave.isCurrent)).toEqual([false, true]);
+      expect(categoryB?.todayPrice).toBe(75000);
+      expect(categoryA?.todayPrice).toBe(0);
+      expect(categoryC?.todayPrice).toBeNull();
+    });
+  });
+
+  it("redirect target", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+      const row = await rowOf(tx, competitionId);
+      const house = await houseWorkspaceOf(tx);
+      const oldCompetitionSlug = `lama-${freshPart()}`;
+      // Planted directly: no service moves a competition's address yet.
+      await tx.insert(schema.competitionAddressRedirects).values({
+        oldInstitutionSlug: "slug-lama",
+        oldCompetitionSlug,
+        competitionId,
+      });
+
+      expect(await findRedirectTarget("slug-lama", oldCompetitionSlug, tx)).toEqual({
+        institutionSlug: house.slug,
+        competitionSlug: row.slug,
+      });
+      expect(await findRedirectTarget("slug-lama", `tanpa-${freshPart()}`, tx)).toBeNull();
+    });
+  });
+});

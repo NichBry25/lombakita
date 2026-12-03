@@ -51,6 +51,8 @@ import {
   R2_PREFIX_PROFILE_CERTIFICATIONS,
   R2_PREFIX_RECRUITER_VERIFICATION,
   R2_PREFIX_REGISTRATION_DOCUMENTS,
+  R2_PREFIX_REPOST_CLAIMS,
+  R2_PREFIX_REPOST_POSTERS,
   R2_PREFIX_RESUMES,
   R2_PREFIX_SUBMISSIONS,
   R2_PREFIX_VERIFICATION,
@@ -1751,6 +1753,15 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     reason: "identity documents a recruiter uploaded to verify; the most sensitive objects here",
   },
   {
+    prefix: R2_PREFIX_REPOST_CLAIMS,
+    reachedByDeletion: true,
+    scope: "user",
+    module: "src/server/reposts/repost-claim-service.ts",
+    keyColumns: ["repost_claims.document_r2_keys"],
+    reachedBy: "the user id in the prefix; the claim rows name the exact keys in document_r2_keys",
+    reason: "claim proof documents, keyed by the claimant",
+  },
+  {
     prefix: R2_PREFIX_SUBMISSIONS,
     reachedByDeletion: true,
     scope: "registration",
@@ -1825,6 +1836,15 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     reachedBy:
       "nothing — institution-scoped; the rows survive a user deletion and so do the objects",
     reason: "institution legal documents; institution-scoped",
+  },
+  {
+    prefix: R2_PREFIX_REPOST_POSTERS,
+    reachedByDeletion: false,
+    scope: "competition",
+    module: "src/server/reposts/repost-image-service.ts",
+    keyColumns: ["competition_repost_images.r2_key"],
+    reachedBy: "nothing — competition-scoped, and no user's deletion reaches it",
+    reason: "repost images; keyed by the competition, not by the uploader",
   },
 ]);
 
@@ -1964,7 +1984,8 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     survival: "detached",
     reason:
       "child of `competitions`, which survives; nothing reaches it. The two old slugs are the " +
-      "address a listing used to have, and a slug is one namespace with usernames",
+      "address a listing used to have, and a slug is one namespace with usernames. The " +
+      "de-identification deletes the rows naming a slug it renames",
   },
   {
     store: "competition_categories",
@@ -2209,15 +2230,18 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "IN THE CLOSURE BY `claimant_user_id`, AND STILL A SURVIVOR. The deleted person's own claims " +
       "cascade away; a claim another person made that this person decided keeps its row, because " +
       "`decided_by_user_id` is SET NULL. What survives there is the other claimant's `proof_value` " +
-      "and `document_r2_keys`",
+      "and `document_r2_keys`. The de-identification action clears `document_r2_keys` on the " +
+      "account's own claims, deletes the objects under the account's prefix and refuses its open " +
+      "claims",
   },
   {
     store: "repost_contacts",
     survival: "detached",
     reason:
       "child of `competitions`, which survives; nothing reaches it. These are people named on a " +
-      "listing who are not users: a takedown of the listing removes them and an account deletion " +
-      "never does. `name`, `phone` and `role_label` stay with the listing",
+      "listing who are not users: a takedown of the listing removes them, and the " +
+      "de-identification deletes the contacts of every repost it takes down in a workspace the " +
+      "account owned alone. Every other `name`, `phone` and `role_label` stays with the listing",
   },
   {
     store: "repost_takedown_requests",
@@ -2225,7 +2249,9 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     reason:
       "child of `competitions`, which survives; `decided_by_user_id` is SET NULL. The requester " +
       "may be a user: their email stays in `requester_email` after the account is deleted, and so " +
-      "does the `reason` they wrote, until the retention the privacy text names",
+      "does the `reason` they wrote, until 30 days after the request is decided (by staff, by the " +
+      "poster's takedown or by an account de-identification), when the daily retention job empties " +
+      "`requester_email`; an open request keeps it until it is decided; the `reason` stays",
   },
   {
     store: "team_captain_offers",

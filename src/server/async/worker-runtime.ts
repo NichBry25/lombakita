@@ -26,6 +26,7 @@ import { registerPaymentExpirySchedule } from "@/server/async/payment-expiry-sch
 import { registerEmailEgressSchedule } from "@/server/async/email-egress-scheduler";
 import { registerTeamCloseCheckSchedule } from "@/server/async/team-close-check-scheduler";
 import { registerNameProofSweepSchedule } from "@/server/async/name-proof-scheduler";
+import { registerSavedListingReminderSchedule } from "@/server/async/saved-listing-reminder-scheduler";
 import { captureWorkerJobFailure } from "@/server/observability/worker-sentry";
 import { createBullmqRedisClient } from "@/server/redis/client";
 
@@ -272,6 +273,16 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerTeamCloseCheckSchedule();
     } catch (error) {
       logger.error("Team close check schedule registration failed", {
+        detail: toSafeErrorMessage(error),
+      });
+    }
+
+    // Its own try, on the same reasoning as the blocks above: the saved listing reminder sweep is
+    // unrelated to the other scheduled jobs.
+    try {
+      await registerSavedListingReminderSchedule();
+    } catch (error) {
+      logger.error("Saved listing reminder schedule registration failed", {
         detail: toSafeErrorMessage(error),
       });
     }

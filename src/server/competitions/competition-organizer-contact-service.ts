@@ -12,7 +12,9 @@ import {
 } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
+  assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
+  competitionNotHostedError,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
@@ -186,6 +188,7 @@ export const setCompetitionOrganizerContactForEditor = async (
   db: Database = getDb(),
 ): Promise<OrganizerContact> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
   assertCompetitionNotFrozenForOrganizer(competition);
   const contact = parseOrganizerContactInput(payload);
   await db.transaction(async (tx) => {

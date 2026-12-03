@@ -14,6 +14,14 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
   mfa_challenge_required: "Selesaikan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
   rate_limited: "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
   competition_host_check_pending: HOST_CHECK_PENDING_LOCK_MESSAGE,
+  competition_not_hosted:
+    "Lomba ini dikelola di luar Lombakita. Pendaftaran dan pembayaran dilakukan lewat tautan penyelenggara.",
+  repost_link_exists: "Lomba ini sudah ada di Lombakita.",
+  repost_link_removed: "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
+  repost_claimed: "Repost ini sudah diklaim penyelenggara.",
+  repost_registration_closed: "Pendaftaran lomba ini sudah ditutup.",
+  repost_image_limit: "Maksimal 10 gambar per lomba.",
+  repost_incomplete: "Data lomba belum lengkap. Periksa setiap cabang.",
 };
 
 export const NETWORK_ERROR_MESSAGE = "Gagal mengirim permintaan karena gangguan koneksi.";

@@ -9,6 +9,7 @@ import {
 import { logger } from "@/lib/logger";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import {
+  assertInstitutionIsNotHouseWorkspace,
   assertValidTransition,
   isVerificationStatus,
   VerificationError,
@@ -85,10 +86,11 @@ export const listInstitutionsForPlatformOps = async (options: {
   const page = Math.max(1, options.page ?? 1);
   const offset = (page - 1) * PAGE_SIZE;
 
-  const statusWhere =
+  const statusFilter =
     typeof options.statusFilter === "string" && isVerificationStatus(options.statusFilter)
       ? eq(institutions.verificationStatus, options.statusFilter)
       : undefined;
+  const statusWhere = and(eq(institutions.isHouseWorkspace, false), statusFilter);
 
   const rows = await db
     .select({
@@ -374,6 +376,7 @@ export const verifyInstitution = async (options: {
         institutionType: institutions.institutionType,
         verificationStatus: institutions.verificationStatus,
         slug: institutions.slug,
+        isHouseWorkspace: institutions.isHouseWorkspace,
       })
       .from(institutions)
       .where(eq(institutions.id, options.institutionId))
@@ -382,6 +385,7 @@ export const verifyInstitution = async (options: {
     if (!row) {
       throw new VerificationError("verification_not_found", 404, "Institution not found");
     }
+    assertInstitutionIsNotHouseWorkspace(row);
 
     // NOBODY DECIDES THEIR OWN INSTITUTION. The three relationships that make an operator conflicted,
     // and why each is read in ANY status, are declared in the rule itself

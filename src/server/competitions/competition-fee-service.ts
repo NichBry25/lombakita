@@ -8,9 +8,11 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitions, type CompetitionStatus } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
+  assertCompetitionIsHosted,
   assertCompetitionNotFrozen,
   assertInstitutionVerified,
   competitionFrozenError,
+  competitionNotHostedError,
   hasActiveRegistrationsForCompetition,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
@@ -101,6 +103,7 @@ export const setCompetitionFee = async (
   now: Date = new Date(),
 ): Promise<void> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "admin", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
 
   const feeAmount = input.feeAmount ?? 0;
 
@@ -244,6 +247,7 @@ export const setCompetitionPaymentWindow = async (
   db: Database = getDb(),
 ): Promise<void> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
 
   if (!isValidPaymentWindowDays(paymentWindowDays)) {
     throw new CompetitionError(

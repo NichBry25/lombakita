@@ -43,8 +43,12 @@ import { logger } from "@/lib/logger";
 // The mocked DB rows carry the raw projection shape, not the output shape: institutionName on
 // the result is read from institutionDisplayName, and institutionLogoUrl is signed from the logo
 // key column.
-type RawListingRow = Omit<PublicCompetitionItem, "institutionName" | "institutionLogoUrl"> & {
+type RawListingRow = Omit<
+  PublicCompetitionItem,
+  "institutionName" | "institutionLogoUrl" | "coverImageUrl"
+> & {
   institutionLogoR2Key: string | null;
+  coverImageR2Key: string | null;
   institutionDisplayName: string;
 };
 
@@ -95,6 +99,9 @@ const makeRow = (overrides: Partial<RawListingRow> = {}): RawListingRow => ({
   institutionSlug: "lk-univ",
   institutionDisplayName: "Universitas LK",
   institutionLogoR2Key: null,
+  channel: "hosted",
+  categoryCount: 0,
+  coverImageR2Key: null,
   ...overrides,
 });
 
@@ -1276,6 +1283,8 @@ describe("listPublicCompetitions — the filters reach the database query", () =
 
     const sql = withoutPlaceholderNumbers(compiled.sql);
     expect(sql.startsWith(`(${withoutPlaceholderNumbers(visibility.sql)} and `)).toBe(true);
-    expect(sql.endsWith(` and ${withoutPlaceholderNumbers(range.sql)})`)).toBe(true);
+    expect(sql).toContain(
+      `"competitions"."channel" = $ and ${withoutPlaceholderNumbers(range.sql)}`,
+    );
   });
 });

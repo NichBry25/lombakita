@@ -513,6 +513,7 @@ describe("the stores outside Postgres", () => {
       "resumes/{userId}/",
       "profile-certifications/{userId}/",
       "recruiter-verification/{userId}/{submissionId}/",
+      "repost-claims/{userId}/{claimId}/",
     ]);
   });
 
@@ -533,6 +534,7 @@ describe("the stores outside Postgres", () => {
       "resumes/{userId}/",
       "profile-certifications/{userId}/",
       "recruiter-verification/{userId}/{submissionId}/",
+      "repost-claims/{userId}/{claimId}/",
       "submissions/{competitionId}/{registrationId}/",
       "registration-documents/{competitionId}/{registrationId}/{requestId}/",
     ]);
@@ -542,6 +544,7 @@ describe("the stores outside Postgres", () => {
       "institution-logos/{institutionId}/",
       "institution-banners/{institutionId}/",
       "verification/{institutionId}/{submissionId}/",
+      "repost-posters/{competitionId}/",
     ]);
 
     // The two sets partition the declared prefixes, so a prefix cannot be silently in neither.
@@ -579,6 +582,7 @@ describe("the stores outside Postgres", () => {
       "resumes/{userId}/",
       "profile-certifications/{userId}/",
       "recruiter-verification/{userId}/{submissionId}/",
+      "repost-claims/{userId}/{claimId}/",
       "submissions/{competitionId}/{registrationId}/",
       "registration-documents/{competitionId}/{registrationId}/{requestId}/",
       "payment-proofs/{competitionId}/{paymentId}/",
@@ -586,6 +590,7 @@ describe("the stores outside Postgres", () => {
       "institution-logos/{institutionId}/",
       "institution-banners/{institutionId}/",
       "verification/{institutionId}/{submissionId}/",
+      "repost-posters/{competitionId}/",
     ]);
   });
 

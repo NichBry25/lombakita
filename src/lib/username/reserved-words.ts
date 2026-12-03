@@ -39,6 +39,9 @@ export const RESERVED_WORDS: readonly string[] = [
   "admin",
   "api",
   "static",
+  "repost",
+  "klaim",
+  "tambah-lomba",
   // Live top-level App Router segments added per the same-commit convention above.
   "invitations",
   "protected",
@@ -90,8 +93,8 @@ export const RESERVED_WORDS: readonly string[] = [
   // the bare word keeps the `user_NNNN` fallback namespace synthetic-only and
   // stops a real account from claiming the ambiguous bare `user` handle.
   "user",
-  // The platform's own listings workspace, reachable at /institution/info-lomba. Its username
-  // form is reserved too, so no account can present itself as that brand.
+  // The platform's own listings workspace holds the slug info-lomba. Its username form is
+  // reserved too, so no account can present itself as that brand.
   "info_lomba",
   "info-lomba",
 ];

@@ -272,10 +272,18 @@ async function StreamedCompetitionDetail({
     klass: "D",
     files: [DETAIL_PAGE],
     mutate: () => {
+      // The repost branch carries the same robots line, so the anchor runs on to the hosted
+      // branch's Open Graph block, which is the only one that opens with `title,` on its own line.
       substituteOnce(
         DETAIL_PAGE,
-        "    robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,",
-        '    robots: slug === "seed-open" ? INDEXABLE_ROBOTS : NON_INDEXABLE_ROBOTS,',
+        "    robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,\n" +
+          "    alternates: { canonical: path },\n" +
+          "    openGraph: {\n" +
+          "      title,",
+        '    robots: slug === "seed-open" ? INDEXABLE_ROBOTS : NON_INDEXABLE_ROBOTS,\n' +
+          "    alternates: { canonical: path },\n" +
+          "    openGraph: {\n" +
+          "      title,",
       );
     },
     appliedMarkers: ['slug === "seed-open" ? INDEXABLE_ROBOTS : NON_INDEXABLE_ROBOTS'],

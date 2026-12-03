@@ -152,6 +152,7 @@ const COMPETITION_CONTEXT = [
     title: "Olimpiade Sains",
     displayName: "SMAN 3 Bandung",
     eventStartAt: null,
+    channel: "hosted",
   },
 ];
 

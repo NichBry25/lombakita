@@ -1,0 +1,3 @@
+ALTER TABLE "repost_takedown_requests" ALTER COLUMN "requester_email" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "repost_takedown_requests" ADD CONSTRAINT "repost_takedown_requests_open_email_chk" CHECK ("repost_takedown_requests"."requester_email" IS NOT NULL OR "repost_takedown_requests"."status" <> 'open');--> statement-breakpoint
+ALTER TABLE "repost_takedown_requests" ADD CONSTRAINT "repost_takedown_requests_decided_at_chk" CHECK (("repost_takedown_requests"."status" = 'open') = ("repost_takedown_requests"."decided_at" IS NULL));

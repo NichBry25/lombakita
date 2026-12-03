@@ -1,13 +1,16 @@
 import { eq, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
-import { institutions } from "@/server/db/schema";
+import { competitionAddressRedirects, institutions } from "@/server/db/schema";
 import { enqueueTickNoticeAfterCommit } from "@/server/institution-verification/name-check-service";
 import {
   assertOperatorHasNoInstitutionRelationship,
   OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
 } from "@/server/institution-verification/operator-institution-conflict";
 import { writeTickTransition } from "@/server/institution-verification/tick-transition";
-import { VerificationError } from "@/server/institution-verification/verification-core";
+import {
+  assertInstitutionIsNotHouseWorkspace,
+  VerificationError,
+} from "@/server/institution-verification/verification-core";
 import {
   InstitutionWorkspaceInputError,
   parseInstitutionWorkspaceSettingsPatch,
@@ -49,6 +52,7 @@ type InstitutionBeforeRename = {
   verificationStatus: string;
   tickPath: string | null;
   tickDomain: string | null;
+  isHouseWorkspace: boolean;
 };
 
 type RenameOutcome = {
@@ -72,6 +76,7 @@ const readInstitutionBeforeRename = async (
       verificationStatus: institutions.verificationStatus,
       tickPath: institutions.tickPath,
       tickDomain: institutions.tickDomain,
+      isHouseWorkspace: institutions.isHouseWorkspace,
     })
     .from(institutions)
     .where(eq(institutions.id, institutionId))
@@ -80,6 +85,17 @@ const readInstitutionBeforeRename = async (
     throw new VerificationError("verification_not_found", 404, "Institution not found");
   }
   return row;
+};
+
+// The old slug is free to be taken by another workspace, and a redirect left on it would send that
+// workspace's visitors to a competition of this one.
+const deleteRedirectsFromOldSlug = async (
+  tx: TransactionClient,
+  oldInstitutionSlug: string,
+): Promise<void> => {
+  await tx
+    .delete(competitionAddressRedirects)
+    .where(eq(competitionAddressRedirects.oldInstitutionSlug, oldInstitutionSlug));
 };
 
 const trimmedReasonOrRefuse = (reason: string): string => {
@@ -135,6 +151,7 @@ const renameInstitutionInTransaction = async (
 ): Promise<RenameOutcome> => {
   const actor = await resolvePlatformOpsActor(tx, staffUserId);
   const row = await readInstitutionBeforeRename(tx, institutionId);
+  assertInstitutionIsNotHouseWorkspace(row);
   await assertOperatorHasNoInstitutionRelationship(
     tx,
     actor,
@@ -156,6 +173,7 @@ const renameInstitutionInTransaction = async (
 
   updates.updatedAt = sql`now()`;
   await writeWorkspaceSettingsRow(tx, institutionId, updates);
+  if (updates.slug !== undefined) await deleteRedirectsFromOldSlug(tx, row.slug);
 
   await markNameCheckedOnPathATick(tx, row, institutionId, actor.userId, reason);
 
