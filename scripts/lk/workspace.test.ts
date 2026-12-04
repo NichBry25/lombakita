@@ -27,6 +27,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { readLkSettings, type LkSettings } from "./lk-settings";
 import { checkMerge } from "./merge-check";
+import { readPortOfThisWorkspace } from "./workspace-dev";
 import {
   checkWorkspace,
   listWorkspaces,
@@ -367,6 +368,30 @@ describe("check", () => {
       exitCode: 1,
       lines: ["LK REFUSED: missing or broken link .env.local"],
     });
+  });
+
+  it("check refuses an extra workspace that has no record file", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+    unlinkSync(join(folder, ".lk-workspace.json"));
+
+    expect(checkWorkspace({ folder })).toEqual({
+      exitCode: 1,
+      lines: ["LK REFUSED: missing or broken link .lk-workspace.json"],
+    });
+  });
+
+  it("lk:dev reads the port of a workspace and refuses one without a record", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+
+    expect(readPortOfThisWorkspace(fixture.main)).toBe(3000);
+    expect(readPortOfThisWorkspace(folder)).toBe(3001);
+
+    unlinkSync(join(folder, ".lk-workspace.json"));
+    expect(() => readPortOfThisWorkspace(folder)).toThrow(
+      "LK REFUSED: no .lk-workspace.json in this workspace, so its port is unknown",
+    );
   });
 
   it("check names a record that cannot be parsed", () => {

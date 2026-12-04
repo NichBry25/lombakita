@@ -3,8 +3,8 @@
  *
  * Run: npm run lk:dev
  *
- * The port is the `port` of `.lk-workspace.json` in the current folder, and `mainPort` of
- * `lk.settings.json` when there is no such file, which is the main checkout. Plain `npm run dev`
+ * The main checkout, as git names it, takes `mainPort` of `lk.settings.json`. Any other folder takes
+ * the `port` of its `.lk-workspace.json` and is refused when it has none. Plain `npm run dev`
  * keeps port 3000 for every machine and for CI.
  */
 
@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { mainCheckoutRootOf, readLkSettings } from "./lk-settings";
+import { canonical } from "./workspace";
 
 const WORKSPACE_RECORD_FILE = ".lk-workspace.json";
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM"] as const;
@@ -22,17 +23,22 @@ const SIGNAL_EXIT_BASE = 128;
 const SPAWN_FAILED_EXIT = 127;
 
 export const readPortOfThisWorkspace = (folder: string): number => {
-  const recordPath = join(folder, WORKSPACE_RECORD_FILE);
-  if (existsSync(recordPath)) {
-    const record: unknown = JSON.parse(readFileSync(recordPath, "utf8"));
-    const port = (record as { port?: unknown }).port;
-    if (typeof port !== "number") {
-      throw new Error(`${WORKSPACE_RECORD_FILE} in ${folder} has no numeric port`);
-    }
-    return port;
-  }
   const mainRoot = mainCheckoutRootOf(folder);
-  return readLkSettings(mainRoot, process.env).mainPort;
+  if (canonical(folder) === canonical(mainRoot)) {
+    return readLkSettings(mainRoot, process.env).mainPort;
+  }
+  const recordPath = join(folder, WORKSPACE_RECORD_FILE);
+  if (!existsSync(recordPath)) {
+    throw new Error(
+      `LK REFUSED: no ${WORKSPACE_RECORD_FILE} in this workspace, so its port is unknown`,
+    );
+  }
+  const record: unknown = JSON.parse(readFileSync(recordPath, "utf8"));
+  const port = (record as { port?: unknown }).port;
+  if (typeof port !== "number") {
+    throw new Error(`${WORKSPACE_RECORD_FILE} in ${folder} has no numeric port`);
+  }
+  return port;
 };
 
 /** The next binary of the installed next package, found through the package's own folder. */

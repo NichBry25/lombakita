@@ -222,7 +222,11 @@ const addWorktree = (mainRoot: string, name: string, folder: string): void => {
 
 /** A branch whose .gitignore lacks the record file would otherwise read as dirty in every status check. */
 const excludeRecordFileFromStatus = (mainRoot: string): void => {
-  const commonFolder = runGit(mainRoot, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const commonFolder = runGit(mainRoot, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ]);
   const excludePath = join(commonFolder, "info", "exclude");
   const current = readTextIfPresent(excludePath) ?? "";
   if (current.split("\n").includes(RECORD_EXCLUDE_LINE)) return;
@@ -308,9 +312,12 @@ const brokenFilesOfExtraWorkspace = (folder: string): string[] => {
   return broken;
 };
 
+const isMainCheckout = (folder: string): boolean =>
+  canonical(folder) === canonical(mainCheckoutRootOf(folder));
+
 export const checkWorkspace = (input: { folder: string }): WorkspaceResult => {
   const { folder } = input;
-  const isExtra = lstatOrUndefined(join(folder, WORKSPACE_RECORD_FILE)) !== undefined;
+  const isExtra = !isMainCheckout(folder);
   const broken = brokenLinksIn(folder);
   if (isExtra) broken.push(...brokenFilesOfExtraWorkspace(folder));
   if (broken.length > 0) {
