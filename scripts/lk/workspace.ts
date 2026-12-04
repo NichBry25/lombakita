@@ -10,8 +10,8 @@
  * `remove` never deletes what a link points at, never passes `--force` to git, never deletes the
  * branch and never calls a recursive delete: it unlinks the links itself, deletes the files it
  * wrote, and leaves the rest to `git worktree remove`. It refuses first when git reports any file
- * that is modified, staged, untracked or ignored beyond the installed packages, the build folder
- * and the files `new` made.
+ * that is modified, staged, untracked or ignored beyond the installed packages, the build folder,
+ * the regenerated build files and the files `new` made.
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -36,6 +36,7 @@ import { mainCheckoutRootOf, readLkSettings, type LkSettings } from "./lk-settin
 
 const WORKSPACE_RECORD_FILE = ".lk-workspace.json";
 const ENV_FILE_NAME = ".env.development.local";
+const NEXT_ENV_FILE_NAME = "next-env.d.ts";
 const RECORD_EXCLUDE_LINE = `/${WORKSPACE_RECORD_FILE}`;
 const DELETABLE_FOLDER_NAMES = ["node_modules", ".next"];
 const MAX_LISTED_PATHS = 20;
@@ -407,10 +408,19 @@ const portFileIsAsNewWroteIt = (folder: string): boolean => {
   return readFileSync(path, "utf8") === portFileTextFor(record.port);
 };
 
+/** Files that the dev server, the type checker and the file manager write again on their own. */
+const isRegeneratedBuildFile = (path: string): boolean => {
+  const fileName = basename(path);
+  return (
+    path === NEXT_ENV_FILE_NAME || fileName.endsWith(".tsbuildinfo") || fileName === ".DS_Store"
+  );
+};
+
 const isLeftoverThatRemoveMayDelete = (folder: string, entry: StatusEntry): boolean => {
   if (entry.code !== "??" && entry.code !== "!!") return false;
   const { path } = entry;
   if (DELETABLE_FOLDER_NAMES.some((folderName) => isUnderFolder(path, folderName))) return true;
+  if (isRegeneratedBuildFile(path)) return true;
   if (path === WORKSPACE_RECORD_FILE) return true;
   if (path === ENV_FILE_NAME) return portFileIsAsNewWroteIt(folder);
   const isLinkPosition = (LINKED_PATHS as readonly string[]).includes(path);

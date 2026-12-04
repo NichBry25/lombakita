@@ -58,6 +58,9 @@ const IGNORED_PATHS = [
   "/.next",
   "/.handoff/",
   "/out/",
+  "/next-env.d.ts",
+  "*.tsbuildinfo",
+  ".DS_Store",
 ];
 
 const SECRET_TEXT = "fixture-secret";
@@ -484,6 +487,22 @@ describe("remove", () => {
     writeFileSync(join(folder, "node_modules", "pkg", "index.js"), "module.exports = 1;\n");
     mkdirSync(join(folder, ".next"));
     writeFileSync(join(folder, ".next", "build-id"), "abc\n");
+
+    const result = removeFromMain("trial-a");
+
+    expect(result).toEqual({
+      exitCode: 0,
+      lines: ["LK WORKSPACE REMOVED: trial-a; branch trial-a kept"],
+    });
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  it("remove deletes regenerated build files", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+    writeFileSync(join(folder, "next-env.d.ts"), '/// <reference types="next" />\n');
+    writeFileSync(join(folder, "tsconfig.tsbuildinfo"), "{}\n");
+    writeFileSync(join(folder, ".DS_Store"), "x");
 
     const result = removeFromMain("trial-a");
 
