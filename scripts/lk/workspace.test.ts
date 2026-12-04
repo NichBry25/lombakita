@@ -255,9 +255,9 @@ describe("new", () => {
 
     expect(makeWorkspace("trial-b").exitCode).toBe(0);
     const full = makeWorkspace("trial-c");
-    expectRefused(full, "3 workspaces exist and the limit is 3");
     expect(existsSync(folderOf("trial-c"))).toBe(false);
     expect(branchNames()).not.toContain("trial-c");
+    expectRefused(full, "3 workspaces exist and the limit is 3");
   });
 
   it("new refuses a name whose branch already exists locally or on origin", () => {
@@ -349,24 +349,26 @@ describe("remove", () => {
     const folder = folderOf("trial-a");
 
     writeFileSync(join(folder, "README.md"), "edited\n");
-    expectRefused(removeFromMain("trial-a"), "trial-a has uncommitted changes");
+    const dirty = removeFromMain("trial-a");
     expect(existsSync(folder)).toBe(true);
+    expect(readFileSync(join(folder, "README.md"), "utf8")).toBe("edited\n");
+    expect(lstatSync(join(folder, "docs")).isSymbolicLink()).toBe(true);
+    expectRefused(dirty, "trial-a has uncommitted changes");
     writeFileSync(join(folder, "README.md"), "fixture\n");
 
     const noteFolder = join(folder, ".work", "x");
     mkdirSync(noteFolder, { recursive: true });
     writeFileSync(join(noteFolder, "note.md"), "keep me\n");
-    expectRefused(
-      removeFromMain("trial-a"),
-      "trial-a has work folders in .work; archive or delete them first",
-    );
+    const withNotes = removeFromMain("trial-a");
     expect(existsSync(join(noteFolder, "note.md"))).toBe(true);
+    expectRefused(withNotes, "trial-a has work folders in .work; archive or delete them first");
     unlinkSync(join(noteFolder, "note.md"));
 
     commitInWorkspace("trial-a", "unpushed.txt");
-    expectRefused(removeFromMain("trial-a"), "branch trial-a has commits that are not on origin");
+    const unpushed = removeFromMain("trial-a");
     expect(existsSync(folder)).toBe(true);
     expect(existsSync(join(folder, "unpushed.txt"))).toBe(true);
+    expectRefused(unpushed, "branch trial-a has commits that are not on origin");
   });
 
   it("remove deletes the worktree and never what its links point at", () => {
