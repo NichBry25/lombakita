@@ -67,3 +67,4 @@ docs/lombakita-ui-guide/
 # Session handoff notes (local only)
 /.handoff/
 /lk.settings.local.json
+/.lk-workspace.json

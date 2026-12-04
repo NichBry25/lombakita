@@ -44,6 +44,8 @@
     "lk:check-prompt": "node --import tsx scripts/lk/check-prompt.ts",
     "lk:qa": "node --import tsx scripts/lk/qa-part.ts",
     "lk:usage": "node --import tsx scripts/lk/usage-summary.ts",
+    "lk:workspace": "node --import tsx scripts/lk/workspace.ts",
+    "lk:dev": "node --import tsx scripts/lk/workspace-dev.ts",
     "verify:assertion-strength": "node --import tsx scripts/testing/assertion-strength.ts",
     "verify:branch-protection": "node scripts/testing/verify-branch-protection.mjs",
     "verify:reflow-only": "node --import tsx scripts/testing/prove-reflow-only.ts",
