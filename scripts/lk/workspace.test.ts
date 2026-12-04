@@ -193,6 +193,13 @@ const expectRefused = (result: WorkspaceResult, line: string): void => {
   expect(result.lines).toEqual([`LK REFUSED: ${line}`]);
 };
 
+const expectLinksAndRecordStillThere = (folder: string): void => {
+  for (const path of ["docs", ".claude", "CLAUDE.md", "AGENTS.md", ".env.local"]) {
+    expect(lstatSync(join(folder, path)).isSymbolicLink(), path).toBe(true);
+  }
+  expect(existsSync(join(folder, ".lk-workspace.json"))).toBe(true);
+};
+
 const commitInWorkspace = (name: string, fileName: string): void => {
   const folder = folderOf(name);
   writeFileSync(join(folder, fileName), `${fileName}\n`);
@@ -434,6 +441,7 @@ describe("remove", () => {
     const unpushed = removeFromMain("trial-a");
     expect(existsSync(folder)).toBe(true);
     expect(existsSync(join(folder, "unpushed.txt"))).toBe(true);
+    expectLinksAndRecordStillThere(folder);
     expectRefused(unpushed, "branch trial-a has commits that are not on origin");
   });
 
@@ -526,6 +534,7 @@ describe("remove", () => {
     expect(existsSync(folder)).toBe(true);
     expect(git(folder, "cat-file", "-t", detachedCommit)).toBe("commit");
     expect(existsSync(join(folder, "detached.txt"))).toBe(true);
+    expectLinksAndRecordStillThere(folder);
     expectRefused(refused, "trial-a has a detached HEAD checked out, not branch trial-a");
   });
 
@@ -539,6 +548,7 @@ describe("remove", () => {
 
     expect(existsSync(folder)).toBe(true);
     expect(existsSync(join(folder, "other.txt"))).toBe(true);
+    expectLinksAndRecordStillThere(folder);
     expectRefused(refused, "trial-a has other checked out, not branch trial-a");
   });
 
