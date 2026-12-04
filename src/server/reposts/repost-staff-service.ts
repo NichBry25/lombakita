@@ -120,7 +120,7 @@ const parseTakedownReason = (reason: unknown): string => {
 
 /**
  * Takes a published repost down as staff and deletes the contacts it listed. The links are freed
- * unless the organiser's own request is open or the repost is claimed, as planStaffTakedown decides.
+ * unless the organiser's own request is open, as planStaffTakedown decides.
  * An open request stays open for staff to decide.
  */
 export const takedownRepostAsStaff = (

@@ -20,9 +20,6 @@ import {
 } from "@/server/reposts/repost-staff-mutation";
 import { assertEditorMayEditRepost, loadRepostForUpdate } from "@/server/reposts/repost-store";
 
-// The claim staff service still imports the list from here.
-export { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
-
 export const MANUAL_REPOST_AUDIT_ACTIONS = {
   created: "repost.created",
   updated: "repost.updated",

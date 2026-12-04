@@ -447,8 +447,19 @@ const decideTakeDown = async (
   decision: Extract<TakedownDecision, { action: "take_down" }>,
   now: Date,
 ): Promise<DecisionOutcome> => {
-  await closeRequest(context, requestId, { status: "done", actor: context.actor, now });
-  if (isTakenDownByStaff(context.repost)) {
+  const request = await closeRequest(context, requestId, {
+    status: "done",
+    actor: context.actor,
+    now,
+  });
+  const isConversion = isTakenDownByStaff(context.repost);
+  if (isConversion && request.scope !== "whole_listing") {
+    throw invalidRepostValue(
+      "action",
+      "Repost ini sudah diturunkan. Permintaan ini hanya bisa ditolak.",
+    );
+  }
+  if (isConversion) {
     await convertStaffTakedownToOrganizerRequest(context, decision, now);
   } else {
     await writeTakedown(context, {
@@ -459,9 +470,17 @@ const decideTakeDown = async (
     });
   }
   await closeEveryOpenRequestOfRepost(context, now);
+  const conversion = isConversion
+    ? { convertedFromKind: "staff", previousReason: context.repost.takenDownReason }
+    : {};
   await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided, {
     reason: decision.note,
-    metadata: { requestId, decision: "take_down", linksReleased: decision.releaseLinks },
+    metadata: {
+      requestId,
+      decision: "take_down",
+      linksReleased: decision.releaseLinks,
+      ...conversion,
+    },
   });
   return {
     status: "done",

@@ -1545,7 +1545,7 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("a staff repost takedown of a claimed repost keeps the links", async () => {
+    it("a staff repost takedown of a claimed repost is refused and writes nothing", async () => {
       await inRollback(async (tx) => {
         const staffId = await stageStaff(tx);
         const link = `https://instagram.com/p/${freshPart()}`;

@@ -1037,6 +1037,13 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       expect(row.takenDownByUserId).toBe(staff.id);
       expect(row.takenDownAt).not.toBeNull();
       expect(row.linksReleasedAt).toBeNull();
+      const [decisionAudit] = await auditRowsOf(
+        tx,
+        competitionId,
+        REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided,
+      );
+      expect(decisionAudit?.metadata).not.toHaveProperty("convertedFromKind");
+      expect(decisionAudit?.metadata).not.toHaveProperty("previousReason");
       expect(await contactRowsOf(tx, competitionId)).toHaveLength(0);
       for (const requestId of [whole.body.id, ofContact.body.id]) {
         const request = await requestRowOf(tx, requestId);
@@ -1499,9 +1506,51 @@ describeDb("the staff take down for reports, the release and the restore (real d
       expect(row.takenDownByUserId).toBe(staff.id);
       expect(row.linksReleasedAt).toBeNull();
       expect((await requestRowOf(tx, filed.body.id)).status).toBe("done");
+      const [decisionAudit] = await auditRowsOf(
+        tx,
+        competitionId,
+        REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided,
+      );
+      expect(decisionAudit?.metadata).toMatchObject({
+        convertedFromKind: "staff",
+        previousReason: STAFF_NOTE,
+      });
       const refused = await reply(await restoreRoute(jsonRequest("POST"), paramsOf(competitionId)));
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_not_restorable");
+    });
+  });
+
+  it("a contact request on a staff takedown cannot make it final", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const [firstContact] = await contactRowsOf(tx, competitionId);
+      if (!firstContact) throw new Error("No contact row");
+      routeState.actorUserId = null;
+      const filed = await requestTakedown(
+        competitionId,
+        { scope: "own_contact_only", contactId: firstContact.id },
+        REQUESTER_IP,
+        "kontak.panitia@contoh.test",
+      );
+      expect(filed.status).toBe(201);
+      actAs(staff, "platform_ops");
+      expect((await takeDownForReports(competitionId)).status).toBe(200);
+
+      const decided = await decide(filed.body.id, { action: "take_down", note: STAFF_NOTE });
+
+      expect(decided.status).toBe(400);
+      expect(decided.body.error.code).toBe("repost_invalid_value");
+      expect(decided.body.error.message).toBe(
+        "Repost ini sudah diturunkan. Permintaan ini hanya bisa ditolak.",
+      );
+      expect((await rowOf(tx, competitionId)).takenDownKind).toBe("staff");
+      expect((await requestRowOf(tx, filed.body.id)).status).toBe("open");
+      const restored = await reply(
+        await restoreRoute(jsonRequest("POST"), paramsOf(competitionId)),
+      );
+      expect(restored.status).toBe(200);
     });
   });
 

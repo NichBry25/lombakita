@@ -31,10 +31,8 @@ import {
   type ClaimApprovalOutcome,
 } from "@/server/reposts/repost-claim-approval";
 import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
-import {
-  MANUAL_REPOST_AUDIT_ACTIONS,
-  SOURCE_FIELDS_LOCKED_BY_CLAIM,
-} from "@/server/reposts/repost-manual-mutation";
+import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
+import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import { parseRepostInput, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";

@@ -249,6 +249,24 @@ describeDb("the share image of a repost", () => {
     });
   });
 
+  it("answers 404 when the address carries a query string", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, await coloredPng(800, 500));
+      await publishRepost(competitionId);
+      const withQuery = await shareImageRoute(
+        new Request(`http://localhost/api/v1/reposts/${competitionId}/share-image?n=1`),
+        paramsOf(competitionId),
+      );
+
+      const plain = await getShareImage(competitionId);
+
+      expect(plain.status).toBe(200);
+      await expectNotFoundWithNoBody(withQuery);
+    });
+  });
+
   it("does not enlarge a poster narrower than 1200 px", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
