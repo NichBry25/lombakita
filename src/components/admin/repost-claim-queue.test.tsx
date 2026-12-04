@@ -44,10 +44,13 @@ const baseClaim: ClaimQueueItem = {
   target: { displayName: "Himpunan Resmi", publicPath: "/institution/himpunan-resmi" },
   competition: baseCompetition,
   manualRepostMark: null,
+  sourceChangedAfterPublishAt: null,
   staffCheck: null,
   approvedClaim: null,
   overturnContent: null,
 };
+
+const SOURCE_CHANGED_AT = "2027-01-05T05:00:00.000Z";
 
 const MANUAL_STAFF_CHECK_CLAIM: ClaimQueueItem = {
   ...baseClaim,
@@ -219,6 +222,20 @@ describe("what the queue shows", () => {
     expect(email.queryByText(MANUAL_STAFF_CHECK)).toBeNull();
     expect(email.queryByText(STAFF_STAFF_CHECK)).toBeNull();
     expect(email.queryByText(INSTAGRAM_CHECK)).toBeNull();
+  });
+
+  it("shows Diubah setelah tayang with the date when a source field changed after publish", async () => {
+    await showQueue([{ ...baseClaim, sourceChangedAfterPublishAt: SOURCE_CHANGED_AT }]);
+
+    const label = within(cardOf("Lomba Dasar Uji")).getByText("Diubah setelah tayang");
+    const date = label.parentElement?.querySelector("time");
+    expect(date?.getAttribute("datetime")).toBe(SOURCE_CHANGED_AT);
+  });
+
+  it("shows no change line when none changed", async () => {
+    await showQueue([baseClaim]);
+
+    expect(within(cardOf("Lomba Dasar Uji")).queryByText("Diubah setelah tayang")).toBeNull();
   });
 
   it("says nothing waits when the queue is empty", async () => {

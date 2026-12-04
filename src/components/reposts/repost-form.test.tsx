@@ -20,6 +20,7 @@ import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
+import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 
 const routerPush = vi.fn();
 
@@ -410,8 +411,14 @@ const renderPosterForm = (options: {
   poster?: RepostPoster | null;
   status?: RepostFormStatus;
   values?: Partial<RepostFormValues>;
+  areSourceFieldsLocked?: boolean;
 }) => {
-  const { poster = posterOf(), status = "new", values = {} } = options;
+  const {
+    poster = posterOf(),
+    status = "new",
+    values = {},
+    areSourceFieldsLocked = false,
+  } = options;
   return render(
     <UIPrimitivesProvider>
       <PageTransitionProvider>
@@ -423,6 +430,7 @@ const renderPosterForm = (options: {
           listHref="/repost"
           editHrefBase="/repost"
           poster={poster}
+          areSourceFieldsLocked={areSourceFieldsLocked}
         />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
@@ -689,6 +697,36 @@ const websiteInput = () =>
   screen.getByLabelText(labelWithMarker("Tautan situs lomba", "opsional")) as HTMLInputElement;
 
 const readingPanel = () => screen.findByRole("region", { name: READING_HEADING });
+
+const LOCKED_SOURCE_VALUES = {
+  organizerWebsiteUrl: "https://himpunan.example",
+  originalPostUrl: "https://instagram.com/p/abc",
+  sourcePlatform: "instagram",
+  sourceAccount: "@himpunanuji",
+};
+
+const EXPECTED_LOCKED_SOURCE_DISPLAY = {
+  "Situs penyelenggara": "https://himpunan.example",
+  "Tautan postingan asli": "https://instagram.com/p/abc",
+  Platform: "Instagram",
+  "Akun sumber": "@himpunanuji",
+};
+
+// The five fields as the form shows them, read by their label.
+const sourceFieldValues = (): Record<string, string> => {
+  const labelOf: [string, RegExp][] = [
+    ["Situs penyelenggara", labelWithMarker("Situs penyelenggara", "opsional")],
+    ["Tautan postingan asli", labelWithMarker("Tautan postingan asli", "wajib")],
+    ["Platform", labelWithMarker("Platform", "wajib")],
+    ["Akun sumber", labelWithMarker("Akun sumber", "wajib")],
+  ];
+  return Object.fromEntries(
+    labelOf.map(([name, label]) => [
+      name,
+      (screen.getByLabelText(label) as HTMLInputElement).value,
+    ]),
+  );
+};
 
 describe("the Isi dari postingan control", () => {
   it("is absent before the first save and says it can be used after the first draft is saved", () => {
@@ -1179,6 +1217,33 @@ describe("the copy of every reading and upload address refusal", () => {
   });
 });
 
+describe("the five source fields under a claim", () => {
+  it("shows the five fields read-only with the claim line when locked", () => {
+    renderPosterForm({
+      status: "published",
+      areSourceFieldsLocked: true,
+      values: { ...LOCKED_SOURCE_VALUES },
+    });
+
+    expect(screen.getByText(SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE)).toBeTruthy();
+    expect(sourceFieldValues()).toEqual(EXPECTED_LOCKED_SOURCE_DISPLAY);
+    for (const label of Object.keys(EXPECTED_LOCKED_SOURCE_DISPLAY)) {
+      const field = screen.getByLabelText(new RegExp(`^${label} `)) as HTMLInputElement;
+      expect(field.disabled, label).toBe(true);
+    }
+  });
+
+  it("keeps the five fields editable and shows no claim line when open", () => {
+    renderPosterForm({ status: "published", values: { ...LOCKED_SOURCE_VALUES } });
+
+    expect(screen.queryByText(SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE)).toBeNull();
+    const account = screen.getByLabelText(
+      labelWithMarker("Akun sumber", "wajib"),
+    ) as HTMLInputElement;
+    expect(account.disabled).toBe(false);
+  });
+});
+
 describe("using what the reading found", () => {
   it("shows the proposal in a panel and changes nothing until Pakai is pressed", async () => {
     answerByUrl({
@@ -1372,6 +1437,44 @@ describe("using what the reading found", () => {
     expect(within(panel).queryByRole("checkbox", { name: "Nama penyelenggara" })).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
     expect(organizerNameInput().value).toBe("Himpunan Mahasiswa Informatika");
+  });
+
+  it("leaves the five fields out of the reading proposal when locked", async () => {
+    answerByUrl({
+      "/api/v1/reposts/repost-1/reading": () =>
+        jsonResponse(
+          200,
+          readingResultOf({
+            proposal: {
+              title: "Lomba Esai Nasional",
+              organizerWebsiteUrl: "https://baru.example",
+              originalPostUrl: "https://instagram.com/p/baru",
+              sourcePlatform: "tiktok",
+              sourceAccount: "@akunbaru",
+            },
+          }),
+        ),
+    });
+    renderPosterForm({
+      status: "published",
+      areSourceFieldsLocked: true,
+      values: { title: "", ...LOCKED_SOURCE_VALUES },
+    });
+    fireEvent.click(readButton());
+    const panel = await readingPanel();
+
+    for (const name of [
+      "Situs penyelenggara",
+      "Tautan postingan asli",
+      "Platform",
+      "Akun sumber",
+    ]) {
+      expect(within(panel).queryByRole("checkbox", { name }), name).toBeNull();
+    }
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    expect(lombaTitleInput().value).toBe("Lomba Esai Nasional");
+    expect(sourceFieldValues()).toEqual(EXPECTED_LOCKED_SOURCE_DISPLAY);
   });
 
   it("names a left-out image by the number the form shows it under", async () => {

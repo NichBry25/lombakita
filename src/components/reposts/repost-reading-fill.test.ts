@@ -40,6 +40,23 @@ describe("proposalToFormValues", () => {
     expect(proposalToFormValues(proposal)).toEqual({ title: "Lomba Esai Nasional" });
   });
 
+  it("leaves the five fields out of the proposal when locked", () => {
+    const proposal: RepostInput = {
+      title: "Lomba Esai Nasional",
+      organizerWebsiteUrl: "https://himpunan.example/",
+      originalPostUrl: "https://instagram.example/p/abc",
+      sourcePlatform: "other",
+      sourcePlatformOther: "Forum Kampus",
+      sourceAccount: "@himpunan",
+      sourceTakenOn: "2026-12-01",
+    };
+
+    expect(proposalToFormValues(proposal, { areSourceFieldsLocked: true })).toEqual({
+      title: "Lomba Esai Nasional",
+      sourceTakenOn: "2026-12-01",
+    });
+  });
+
   it("maps every Lomba field a reading can propose to the string the form holds", () => {
     const proposal: RepostInput = {
       title: "Lomba Esai Nasional",

@@ -57,7 +57,14 @@ type CreatedInstitutionResponse = {
   };
 };
 
-export const InstitutionWorkspaceShell = ({ expectedUserId }: { expectedUserId: string }) => {
+// returnPath is a same-site path the server page has already checked, or null for no return.
+export const InstitutionWorkspaceShell = ({
+  expectedUserId,
+  returnPath,
+}: {
+  expectedUserId: string;
+  returnPath: string | null;
+}) => {
   const router = useRouter();
   const [displayName, setDisplayName] = useState("");
   const [slug, setSlug] = useState("");
@@ -157,7 +164,7 @@ export const InstitutionWorkspaceShell = ({ expectedUserId }: { expectedUserId: 
     const data = (await response.json()) as CreatedInstitutionResponse;
     addToast({ type: "success", message: "Institusi berhasil dibuat." });
     setIsCreating(false);
-    router.replace(`/institution/${data.institution.slug}`);
+    router.replace(returnPath ?? `/institution/${data.institution.slug}`);
     return true;
   };
 

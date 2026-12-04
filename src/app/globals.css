@@ -4591,7 +4591,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 /*
  * Every card is the same height because each part has a fixed size: the 4:5 cover, one line for
  * the mode and location pills (kept even when there are none), two lines for the title (kept even when it takes
- * one), one line for the organiser, and the deadline pill at the bottom.
+ * one), one line for the organiser, one line for the fee, and the deadline pill at the bottom.
  */
 .competition-card-badges {
   display: flex;
@@ -4646,6 +4646,17 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-ink-soft);
   font-size: var(--text-meta);
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.competition-fee {
+  margin: var(--space-0);
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

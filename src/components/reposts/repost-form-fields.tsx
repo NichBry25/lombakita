@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import {
   Button,
+  Feedback,
   FormField,
   FormInput,
   FormLabel,
@@ -26,6 +27,7 @@ import {
 import { COMPETITION_LOCATION_OPTIONS } from "@/lib/competitions/locations";
 import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 
 export type RepostSectionProps = {
   values: RepostFormValues;
@@ -57,7 +59,30 @@ type LombaTextFieldProps = RepostSectionProps & {
   type?: "text" | "url" | "date";
   help?: string;
   inputMode?: "url";
+  isLocked?: boolean;
 };
+
+// The one read-only rendering of a field, for the organiser name and the source facts alike.
+function LockedField({
+  field,
+  label,
+  value,
+  required = false,
+}: {
+  field: string;
+  label: string;
+  value: string;
+  required?: boolean;
+}) {
+  return (
+    <FormField>
+      <FormLabel htmlFor={fieldIdOf(field)} required={required} optional={!required}>
+        {label}
+      </FormLabel>
+      <FormInput id={fieldIdOf(field)} value={value} disabled />
+    </FormField>
+  );
+}
 
 function LombaTextField({
   values,
@@ -68,7 +93,18 @@ function LombaTextField({
   type,
   help,
   inputMode,
+  isLocked = false,
 }: LombaTextFieldProps) {
+  if (isLocked) {
+    return (
+      <LockedField
+        field={field}
+        label={REPOST_FIELD_LABELS[field]}
+        value={values[field]}
+        required={required}
+      />
+    );
+  }
   return (
     <RepostTextField
       errorKey={field}
@@ -84,40 +120,71 @@ function LombaTextField({
   );
 }
 
+function SourcePlatformField({
+  isLocked,
+  ...sectionProps
+}: RepostSectionProps & { isLocked: boolean }) {
+  const { values, errors, onChange } = sectionProps;
+  if (isLocked) {
+    const chosen = REPOST_SOURCE_PLATFORM_OPTIONS.find(
+      (option) => option.value === values.sourcePlatform,
+    );
+    return (
+      <LockedField
+        field="sourcePlatform"
+        label={REPOST_FIELD_LABELS.sourcePlatform}
+        value={chosen?.label ?? ""}
+        required
+      />
+    );
+  }
+  return (
+    <RepostChoiceField
+      errorKey="sourcePlatform"
+      errors={errors}
+      label={REPOST_FIELD_LABELS.sourcePlatform}
+      value={values.sourcePlatform}
+      onChange={(value) => onChange("sourcePlatform", value)}
+      options={REPOST_SOURCE_PLATFORM_OPTIONS}
+      required
+    />
+  );
+}
+
 function SourceGroup({
   caption,
   onCaptionChange,
   readingControl,
+  areSourceFieldsLocked,
   ...sectionProps
 }: RepostSectionProps & {
   caption: string;
   onCaptionChange: (caption: string) => void;
   readingControl: ReactNode;
+  areSourceFieldsLocked: boolean;
 }) {
-  const { values, errors, onChange } = sectionProps;
+  const { values } = sectionProps;
   const linkIsOptional = originalPostLinkIsOptional(values.sourcePlatform);
 
   return (
     <div className="stack-md">
       <h3 className="section-title">Postingan asli</h3>
       <div className="form-grid">
-        <RepostChoiceField
-          errorKey="sourcePlatform"
-          errors={errors}
-          label={REPOST_FIELD_LABELS.sourcePlatform}
-          value={values.sourcePlatform}
-          onChange={(value) => onChange("sourcePlatform", value)}
-          options={REPOST_SOURCE_PLATFORM_OPTIONS}
-          required
-        />
+        <SourcePlatformField {...sectionProps} isLocked={areSourceFieldsLocked} />
         {values.sourcePlatform === "other" ? (
-          <LombaTextField {...sectionProps} field="sourcePlatformOther" required />
+          <LombaTextField
+            {...sectionProps}
+            field="sourcePlatformOther"
+            required
+            isLocked={areSourceFieldsLocked}
+          />
         ) : null}
         <LombaTextField
           {...sectionProps}
           field="sourceAccount"
           required
           help="Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi."
+          isLocked={areSourceFieldsLocked}
         />
         <LombaTextField
           {...sectionProps}
@@ -126,6 +193,7 @@ function SourceGroup({
           inputMode="url"
           required={!linkIsOptional}
           help={linkIsOptional ? "Siaran WhatsApp tidak punya tautan publik." : undefined}
+          isLocked={areSourceFieldsLocked}
         />
         <LombaTextField {...sectionProps} field="sourceTakenOn" type="date" required />
       </div>
@@ -158,6 +226,7 @@ export type RepostPostAsControl = {
 type AboutGroupProps = RepostSectionProps & {
   postAs: RepostPostAsControl | null;
   isOrganizerNameLocked: boolean;
+  areSourceFieldsLocked: boolean;
 };
 
 function OrganizerNameField({
@@ -166,20 +235,20 @@ function OrganizerNameField({
 }: RepostSectionProps & { isLocked: boolean }) {
   if (!isLocked) return <LombaTextField {...sectionProps} field="organizerDisplayName" />;
   return (
-    <FormField>
-      <FormLabel htmlFor={fieldIdOf("organizerDisplayName")} optional>
-        {REPOST_FIELD_LABELS.organizerDisplayName}
-      </FormLabel>
-      <FormInput
-        id={fieldIdOf("organizerDisplayName")}
-        value={sectionProps.values.organizerDisplayName}
-        disabled
-      />
-    </FormField>
+    <LockedField
+      field="organizerDisplayName"
+      label={REPOST_FIELD_LABELS.organizerDisplayName}
+      value={sectionProps.values.organizerDisplayName}
+    />
   );
 }
 
-function AboutGroup({ postAs, isOrganizerNameLocked, ...sectionProps }: AboutGroupProps) {
+function AboutGroup({
+  postAs,
+  isOrganizerNameLocked,
+  areSourceFieldsLocked,
+  ...sectionProps
+}: AboutGroupProps) {
   const { values, errors, onChange } = sectionProps;
   const isOnline = values.location === "online";
 
@@ -198,7 +267,13 @@ function AboutGroup({ postAs, isOrganizerNameLocked, ...sectionProps }: AboutGro
         />
       ) : null}
       <OrganizerNameField {...sectionProps} isLocked={isOrganizerNameLocked} />
-      <LombaTextField {...sectionProps} field="organizerWebsiteUrl" type="url" inputMode="url" />
+      <LombaTextField
+        {...sectionProps}
+        field="organizerWebsiteUrl"
+        type="url"
+        inputMode="url"
+        isLocked={areSourceFieldsLocked}
+      />
       <FormField>
         <FormLabel htmlFor={fieldIdOf("description")} optional>
           {REPOST_FIELD_LABELS.description}
@@ -338,6 +413,7 @@ export function RepostLombaSection({
   readingControl,
   postAs = null,
   isOrganizerNameLocked = false,
+  areSourceFieldsLocked = false,
   ...sectionProps
 }: RepostSectionProps & {
   caption: string;
@@ -345,6 +421,7 @@ export function RepostLombaSection({
   readingControl: ReactNode;
   postAs?: RepostPostAsControl | null;
   isOrganizerNameLocked?: boolean;
+  areSourceFieldsLocked?: boolean;
 }) {
   return (
     <section className="content-section stack-lg" aria-labelledby="repost-lomba-heading">
@@ -353,13 +430,22 @@ export function RepostLombaSection({
           <h2 id="repost-lomba-heading">Info lomba</h2>
         </div>
       </div>
+      {areSourceFieldsLocked ? (
+        <Feedback tone="info">{SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE}</Feedback>
+      ) : null}
       <SourceGroup
         {...sectionProps}
         caption={caption}
         onCaptionChange={onCaptionChange}
         readingControl={readingControl}
+        areSourceFieldsLocked={areSourceFieldsLocked}
       />
-      <AboutGroup {...sectionProps} postAs={postAs} isOrganizerNameLocked={isOrganizerNameLocked} />
+      <AboutGroup
+        {...sectionProps}
+        postAs={postAs}
+        isOrganizerNameLocked={isOrganizerNameLocked}
+        areSourceFieldsLocked={areSourceFieldsLocked}
+      />
       <ScheduleGroup {...sectionProps} />
       <ContactsGroup {...sectionProps} />
     </section>

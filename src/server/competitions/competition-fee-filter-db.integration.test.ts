@@ -474,15 +474,26 @@ describe.skipIf(skipWithoutDatabase)("the fee filter and what is publicly visibl
 const hasMoneyField = (item: object): boolean =>
   Object.keys(item).some((key) => /fee|currency|amount/i.test(key));
 
-describe.skipIf(skipWithoutDatabase)("the list shows no fee", () => {
-  it("adds no fee or currency field to a list item, under any fee filter", async () => {
+describe.skipIf(skipWithoutDatabase)("the list shows the fee with its currency", () => {
+  it("carries a hosted fee with its currency on every hosted list item, under any fee filter", async () => {
     await inRollback(async (tx) => {
       const seed = await seedFeeListing(tx);
+      const seededByTitle = new Map(
+        LIVE_FEE_ROWS.map((row) => [liveTitleOf(row.label), row] as const),
+      );
 
       for (const filters of [{}, ...FEE_FILTERS_THAT_MATCH_SOMETHING]) {
         const items = await listItemsFor(tx, seed.institutionSlug, filters);
         expect(items.length, JSON.stringify(filters)).toBeGreaterThan(0);
-        expect(items.some(hasMoneyField), JSON.stringify(filters)).toBe(false);
+
+        for (const item of items) {
+          const seeded = seededByTitle.get(item.title);
+          expect(seeded, item.title).toBeDefined();
+          expect(item, item.title).toHaveProperty("feeAmount");
+          expect(item, item.title).toHaveProperty("feeCurrency");
+          expect(item.feeAmount, item.title).toBe(seeded!.feeAmount);
+          expect(item.feeCurrency, item.title).toBe(seeded!.feeCurrency);
+        }
       }
     });
   });
@@ -514,7 +525,7 @@ describe.skipIf(skipWithoutDatabase)("the list API route and the fee filter", ()
       expect(answer).toEqual({
         status: 200,
         titles: liveTitlesOf(["100000", "150000", "200000"]),
-        hasMoneyField: false,
+        hasMoneyField: true,
       });
     });
   });
@@ -548,7 +559,7 @@ describe.skipIf(skipWithoutDatabase)("the list API route and the fee filter", ()
       expect(answer).toEqual({
         status: 200,
         titles: liveTitlesOf(ALL_LABELS),
-        hasMoneyField: false,
+        hasMoneyField: true,
       });
     });
   });

@@ -8,6 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 import {
   ReportQueue,
@@ -365,19 +366,20 @@ describe("a report group of a repost", () => {
     expect(within(card).queryByRole("button", { name: "Turunkan repost" })).toBeNull();
   });
 
-  it("posts the note and Bebaskan tautan to the moderation takedown route", async () => {
+  it("posts only the note to the moderation takedown route and shows the links help", async () => {
     await showQueue({ groups: [REPOST_GROUP], frozen: [] });
 
     fireEvent.click(screen.getByRole("button", { name: "Turunkan repost" }));
     const dialog = screen.getByRole("dialog");
     typeNote(dialog, NOTE_TYPED);
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Bebaskan tautan" }));
+    expect(within(dialog).queryByRole("checkbox", { name: "Bebaskan tautan" })).toBeNull();
+    expect(within(dialog).getByText(STAFF_TAKEDOWN_LINKS_HELP)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Turunkan repost" }));
 
     await waitFor(() => {
       expect(postsTo("/api/platform-ops/reposts/repost_a/moderation-takedown")).toHaveLength(1);
     });
-    expect(posts()[0]?.body).toEqual({ note: NOTE_TRIMMED, releaseLinks: true });
+    expect(posts()[0]?.body).toEqual({ note: NOTE_TRIMMED });
   });
 });
 

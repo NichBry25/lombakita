@@ -95,7 +95,7 @@ export const REPOST_READING_ACCOUNT_HOUR_LIMIT = {
 
 /** The same readings in a day for one account, keyed by user id. FAIL CLOSED. */
 export const REPOST_READING_ACCOUNT_DAY_LIMIT = {
-  limit: 40,
+  limit: 50,
   windowSeconds: 24 * 60 * 60,
   keyPrefix: "rl:repost-reading-day:",
 } as const;
@@ -105,7 +105,7 @@ export const REPOST_READING_ACCOUNT_DAY_LIMIT = {
  * up to an unbounded bill. FAIL CLOSED.
  */
 export const REPOST_READING_PLATFORM_DAY_LIMIT = {
-  limit: 400,
+  limit: 10000,
   windowSeconds: 24 * 60 * 60,
   key: "rl:repost-reading-platform-day",
 } as const;

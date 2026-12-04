@@ -36,6 +36,7 @@ import {
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
+import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
 
 export type RepostFormStatus = "new" | "draft" | "published";
 
@@ -58,6 +59,7 @@ type RepostFormProps = {
   listHref: string;
   editHrefBase: string;
   poster?: RepostPoster | null;
+  areSourceFieldsLocked?: boolean;
 };
 
 const POST_AS_NONE_LABEL = "Akun saya (nama tidak ditampilkan)";
@@ -138,7 +140,7 @@ function TakedownReasonForm({
 
   return (
     <form id={formId} noValidate onSubmit={submit} className="stack-md">
-      <p>Repost turun dari halaman publik dan tautannya tetap terkunci.</p>
+      <p>Repost turun dari halaman publik. {STAFF_TAKEDOWN_LINKS_HELP}</p>
       <FormField>
         <FormLabel htmlFor={TAKEDOWN_REASON_ID} required>
           Alasan
@@ -165,6 +167,7 @@ export function RepostForm({
   listHref,
   editHrefBase,
   poster = null,
+  areSourceFieldsLocked = false,
 }: RepostFormProps) {
   const router = useRouter();
   const { openModal } = useModal();
@@ -442,11 +445,13 @@ export function RepostForm({
             caption={caption}
             currentValues={values}
             isOrganizerNameLocked={isOrganizerNameLocked}
+            areSourceFieldsLocked={areSourceFieldsLocked}
             onUseValues={applyReadingValues}
           />
         }
         postAs={postAsControl}
         isOrganizerNameLocked={isOrganizerNameLocked}
+        areSourceFieldsLocked={areSourceFieldsLocked}
       />
       <RepostCategoriesSection
         categories={values.categories}

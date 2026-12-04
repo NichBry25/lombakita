@@ -50,6 +50,7 @@ export type ClaimQueueItem = {
     organizerWebsiteUrl: string | null;
   };
   manualRepostMark: string | null;
+  sourceChangedAfterPublishAt: string | null;
   staffCheck: string | null;
   approvedClaim: { id: string; claimantName: string | null; claimAction: ClaimAction } | null;
   overturnContent: {
@@ -411,6 +412,12 @@ const claimRowsOf = (claim: ClaimQueueItem): { label: string; value: ReactNode }
           {competition.organizerWebsiteUrl}
         </ExternalLink>
       ),
+    });
+  }
+  if (claim.sourceChangedAfterPublishAt !== null) {
+    rows.push({
+      label: "Diubah setelah tayang",
+      value: <LocalDate value={claim.sourceChangedAfterPublishAt} format="longDate" />,
     });
   }
   if (claim.approvedClaim !== null) {

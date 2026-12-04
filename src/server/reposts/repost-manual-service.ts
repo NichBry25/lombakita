@@ -4,6 +4,10 @@ assertServerOnly("server/reposts/repost-manual-service");
 
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
+import {
+  SOURCE_FIELDS_LOCKED_BY_CLAIM,
+  SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE,
+} from "@/lib/reposts/repost-source-fields";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -19,6 +23,7 @@ import { RepostError } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
 import { listRepostImages } from "@/server/reposts/repost-image-service";
 import {
+  areSourceFieldsLockedByClaim,
   assertAccountMayActOnReposts,
   fieldLockedError,
   isLockedByContactRemoval,
@@ -37,6 +42,7 @@ import {
   loadHouseWorkspaceId,
   loadRepost,
 } from "@/server/reposts/repost-store";
+import { hasOpenWholeListingRequest } from "@/server/reposts/repost-takedown-kind";
 import {
   changedLombaFields,
   createDraftWithFreeSlug,
@@ -51,16 +57,6 @@ const POSTER_TAKEDOWN_REASON = "Diturunkan oleh pengunggah.";
 
 const WITHOUT_HOST_TRUST_CHECK = { requireHostTrust: false } as const;
 
-// Facts of the source that only platform_ops change once the repost is live, because a claim
-// compares an organiser against them.
-const FIELDS_LOCKED_AFTER_PUBLISH: readonly string[] = [
-  "organizerWebsiteUrl",
-  "sourcePlatform",
-  "sourcePlatformOther",
-  "sourceAccount",
-  "originalPostUrl",
-];
-
 const ORGANIZER_NAME_FIELD = "organizerDisplayName";
 
 export type PostAsWorkspace = { institutionId: string; displayName: string };
@@ -70,6 +66,7 @@ export type ManualRepostListItem = StaffRepostListItem & { isHouseWorkspace: boo
 export type ManualRepostDetail = RepostEditDetail & {
   workspaceDisplayName: string;
   isHouseWorkspace: boolean;
+  sourceFieldsLocked: boolean;
 };
 
 const postAsRefusedError = (): RepostError =>
@@ -205,16 +202,25 @@ const isHouseWorkspaceId = async (db: Pick<Database, "select">, institutionId: s
   return row?.isHouseWorkspace === true;
 };
 
-const assertNoLockedFieldChanged = (
-  repost: RepostRow,
+const assertOrganizerNameNotChangedInWorkspace = (
   changedFields: readonly string[],
   isHouseWorkspace: boolean,
 ): void => {
-  const locked = changedFields.filter((field) => {
-    if (field === ORGANIZER_NAME_FIELD) return !isHouseWorkspace;
-    return repost.status === "published" && FIELDS_LOCKED_AFTER_PUBLISH.includes(field);
-  });
-  if (locked.length > 0) throw fieldLockedError(locked);
+  if (isHouseWorkspace || !changedFields.includes(ORGANIZER_NAME_FIELD)) return;
+  throw fieldLockedError([ORGANIZER_NAME_FIELD]);
+};
+
+const assertSourceFieldsNotChangedUnderClaim = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  changedFields: readonly string[],
+): Promise<void> => {
+  const changedSourceFields = changedFields.filter((field) =>
+    SOURCE_FIELDS_LOCKED_BY_CLAIM.includes(field),
+  );
+  if (changedSourceFields.length === 0) return;
+  if (!(await areSourceFieldsLockedByClaim(tx, repost))) return;
+  throw fieldLockedError(changedSourceFields, SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE);
 };
 
 const sameJson = (left: unknown, right: unknown): boolean =>
@@ -254,7 +260,7 @@ const assertSaveKeepsWhatStaffRemoved = async (
   if (locked.length > 0) throw fieldLockedError(locked);
 };
 
-/** Saves fields of a draft or a published repost. After publish the source facts stay as they were. */
+/** Saves fields of a draft or a published repost. The source facts stay as they were while a claim stands. */
 export const updateManualRepost = (
   poster: RepostEditor,
   competitionId: string,
@@ -266,7 +272,8 @@ export const updateManualRepost = (
     assertRepostNotTakenDown(repost);
     const changedFields = changedLombaFields(repost, buildRepostPatch(repost, input));
     const isHouseWorkspace = await isHouseWorkspaceId(tx, repost.institutionId);
-    assertNoLockedFieldChanged(repost, changedFields, isHouseWorkspace);
+    assertOrganizerNameNotChangedInWorkspace(changedFields, isHouseWorkspace);
+    await assertSourceFieldsNotChangedUnderClaim(tx, repost, changedFields);
     await assertSaveKeepsWhatStaffRemoved(tx, repost, input, changedFields);
 
     const { saved, auditMetadata } = await writeRepostInput(tx, repost, input);
@@ -308,18 +315,7 @@ const takedownKindFor = async (
   tx: TransactionClient,
   competitionId: string,
 ): Promise<"organizer_request" | "poster"> => {
-  const [openRequest] = await tx
-    .select({ id: repostTakedownRequests.id })
-    .from(repostTakedownRequests)
-    .where(
-      and(
-        eq(repostTakedownRequests.competitionId, competitionId),
-        eq(repostTakedownRequests.status, "open"),
-        eq(repostTakedownRequests.scope, "whole_listing"),
-      ),
-    )
-    .limit(1);
-  return openRequest ? "organizer_request" : "poster";
+  return (await hasOpenWholeListingRequest(tx, competitionId)) ? "organizer_request" : "poster";
 };
 
 // The takedown answers every request that waits on the repost, as the staff takedown does.
@@ -476,5 +472,6 @@ export const getManualRepostDetail = async (
     images: await listRepostImages(competitionId, db),
     workspaceDisplayName: workspace.displayName,
     isHouseWorkspace: workspace.isHouseWorkspace,
+    sourceFieldsLocked: await areSourceFieldsLockedByClaim(db, repost),
   };
 };

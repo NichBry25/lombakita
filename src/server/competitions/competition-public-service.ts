@@ -79,9 +79,12 @@ import {
   channelValueSql,
   repostCategoryCountSql,
   repostCoverImageKeySql,
+  repostEveryCabangStatesPriceSql,
   repostFirstTopicSql,
+  repostLowestPriceTodaySql,
   repostOrganizerLineSql,
   repostSharedModeSql,
+  repostStatedPricesAllEqualSql,
   repostTodayPriceSql,
 } from "@/server/reposts/repost-public-sql";
 
@@ -105,8 +108,9 @@ const competitionPrimaryTopicSql = sql<CompetitionTopic | null>`(
 )`;
 
 // Public listing columns — includes institution display name joined from the institutions table.
-// The LISTING exposes neither fee_amount nor fee_currency (DEC-0022); the DETAIL projection below
-// exposes BOTH, together. isFeatured is exposed for placement UI.
+// The LISTING shows the fee, so it exposes fee_amount and fee_currency together, as the DETAIL
+// projection below does (DEC-0166). A repost carries the fee facts of its cabang instead.
+// isFeatured is exposed for placement UI.
 const PUBLIC_LISTING_COLUMNS = {
   id: competitions.id,
   slug: competitions.slug,
@@ -137,6 +141,17 @@ const PUBLIC_LISTING_COLUMNS = {
   institutionSlug: institutions.slug,
   institutionDisplayName: channelValueSql<string>(institutions.displayName, repostOrganizerLineSql),
   categoryCount: channelValueSql<number>(sql`0`, repostCategoryCountSql),
+  feeAmount: competitions.feeAmount,
+  feeCurrency: competitions.feeCurrency,
+  repostLowestPriceToday: channelValueSql<number | null>(
+    sql`null`,
+    repostLowestPriceTodaySql,
+  ).mapWith((value) => (value === null ? null : Number(value))),
+  repostEveryCabangStatesPrice: channelValueSql<boolean>(
+    sql`false`,
+    repostEveryCabangStatesPriceSql,
+  ),
+  repostStatedPricesAllEqual: channelValueSql<boolean>(sql`false`, repostStatedPricesAllEqualSql),
   // The key of the card image of a repost, signed after the read and never put on the item.
   coverImageR2Key: channelValueSql<string | null>(sql`null`, repostCoverImageKeySql),
   // The key of the logo a card shows, read in the listing query itself so a page of results costs
@@ -151,6 +166,11 @@ type PublicListingRow = {
   description: string;
   channel: PublicCompetitionChannel;
   categoryCount: number;
+  feeAmount: number | null;
+  feeCurrency: string | null;
+  repostLowestPriceToday: number | null;
+  repostEveryCabangStatesPrice: boolean;
+  repostStatedPricesAllEqual: boolean;
   coverImageR2Key: string | null;
   primaryTopic: CompetitionTopic | null;
   mode: CompetitionMode | null;
@@ -261,6 +281,15 @@ export type PublicCompetitionItem = {
   channel: PublicCompetitionChannel;
   // The number of cabang lomba of a repost, 0 on a hosted competition.
   categoryCount: number;
+  // A hosted competition's fee as stored, NULL and 0 both meaning free. A repost has none.
+  feeAmount: number | null;
+  feeCurrency: string | null;
+  // A repost's fee facts today across its cabang: the lowest price any states (0 when free, null
+  // when none states one), whether every cabang states one, and whether the stated prices are all
+  // one amount. False and null on a hosted competition.
+  repostLowestPriceToday: number | null;
+  repostEveryCabangStatesPrice: boolean;
+  repostStatedPricesAllEqual: boolean;
   // A signed address for the first image of a repost, null on a hosted competition.
   coverImageUrl: string | null;
 };

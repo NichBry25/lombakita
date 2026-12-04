@@ -44,11 +44,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const renderForm = () =>
+const renderForm = (returnPath: string | null = null) =>
   render(
     <UIPrimitivesProvider>
       <PageTransitionProvider>
-        <InstitutionWorkspaceShell expectedUserId="u1" />
+        <InstitutionWorkspaceShell expectedUserId="u1" returnPath={returnPath} />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
   );
@@ -126,6 +126,38 @@ describe("the workspace create form", () => {
       institutionType: "personal",
     });
     await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/institution/ruang-uji"));
+  });
+
+  it("returns to the checked path after a create", async () => {
+    fetchStub.mockResolvedValue(
+      jsonResponse(201, {
+        institution: { slug: "ruang-uji", displayName: "Ruang Uji", institutionType: "personal" },
+      }),
+    );
+    renderForm("/klaim/competition-1");
+
+    typeName("Ruang Uji");
+    pickKind("Pribadi");
+    pressCreate();
+
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/klaim/competition-1"));
+    expect(routerReplace).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes to the workspace page with no return path", async () => {
+    fetchStub.mockResolvedValue(
+      jsonResponse(201, {
+        institution: { slug: "ruang-uji", displayName: "Ruang Uji", institutionType: "personal" },
+      }),
+    );
+    renderForm(null);
+
+    typeName("Ruang Uji");
+    pickKind("Pribadi");
+    pressCreate();
+
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/institution/ruang-uji"));
+    expect(routerReplace).toHaveBeenCalledTimes(1);
   });
 
   it("shows the session-changed message when the create is refused for another account", async () => {

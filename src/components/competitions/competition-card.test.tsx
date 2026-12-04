@@ -26,6 +26,11 @@ const HOSTED_ITEM: CompetitionCardItem = {
   channel: "hosted",
   categoryCount: 0,
   coverImageUrl: null,
+  feeAmount: null,
+  feeCurrency: null,
+  repostLowestPriceToday: null,
+  repostEveryCabangStatesPrice: false,
+  repostStatedPricesAllEqual: false,
 };
 
 const REPOST_ITEM: CompetitionCardItem = {
@@ -79,5 +84,36 @@ describe("the card of a repost", () => {
     const html = render(REPOST_ITEM);
 
     expect(html).toContain("Himpunan Contoh");
+  });
+
+  it("shows the fee on a repost card", () => {
+    const html = render({
+      ...REPOST_ITEM,
+      repostLowestPriceToday: 0,
+      repostEveryCabangStatesPrice: true,
+      repostStatedPricesAllEqual: false,
+    });
+
+    expect(html).toContain('<p class="competition-fee">Mulai Gratis</p>');
+  });
+
+  it("says the fee is not stated on a repost card that gives no price", () => {
+    const html = render({ ...REPOST_ITEM, repostLowestPriceToday: null });
+
+    expect(html).toContain('<p class="competition-fee">Biaya tidak disebut</p>');
+  });
+});
+
+describe("the fee on a hosted card", () => {
+  it("shows the fee on a hosted card", () => {
+    const html = render({ ...HOSTED_ITEM, feeAmount: 75000, feeCurrency: "IDR" });
+
+    expect(html).toContain('<p class="competition-fee">Rp 75.000</p>');
+  });
+
+  it("says Gratis on a hosted card with no fee", () => {
+    const html = render({ ...HOSTED_ITEM, feeAmount: null, feeCurrency: null });
+
+    expect(html).toContain('<p class="competition-fee">Gratis</p>');
   });
 });

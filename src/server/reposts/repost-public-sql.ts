@@ -113,6 +113,32 @@ export const repostTodayPriceSql = (category: {
   end
 )`;
 
+// One row per cabang of the outer repost, holding what that cabang charges today. A stated cabang
+// whose waves have all ended holds NULL, the same as one that states nothing.
+const cabangTodayPricesSql = sql`(
+  select ${repostTodayPriceSql({
+    id: competitionCategories.id,
+    feeState: competitionCategories.feeState,
+  })} as price
+  from ${competitionCategories}
+  where ${competitionCategories.competitionId} = competitions.id
+) cabang_prices`;
+
+/** The lowest price any cabang states today, 0 for a free one, NULL when none states a price. */
+export const repostLowestPriceTodaySql = sql<
+  number | null
+>`(select min(price) from ${cabangTodayPricesSql})`;
+
+/** True when every cabang of the repost states a price today. */
+export const repostEveryCabangStatesPriceSql = sql<boolean>`(
+  select count(*) > 0 and count(price) = count(*) from ${cabangTodayPricesSql}
+)`;
+
+/** True when the prices the cabang state today are all one amount. */
+export const repostStatedPricesAllEqualSql = sql<boolean>`(
+  select count(distinct price) <= 1 from ${cabangTodayPricesSql}
+)`;
+
 /** One value for a hosted competition and another for a repost. */
 export const channelValueSql = <Value>(hosted: SQLWrapper, repost: SQLWrapper): SQL<Value> =>
   sql<Value>`case when ${competitions.channel} = 'hosted' then ${hosted} else ${repost} end`;

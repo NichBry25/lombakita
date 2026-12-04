@@ -28,6 +28,7 @@ const routeState = vi.hoisted(() => ({
   getDbCalls: 0,
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
   deletedKeys: [] as string[],
+  windowCounts: new Map<string, number>(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -77,7 +78,21 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
   },
 }));
 
+// A fixed window kept in memory: the first `limit` calls of a key are allowed and the rest refused.
+vi.mock("@/server/redis/rate-limit", () => ({
+  checkFixedWindowLimit: async (input: { key: string; limit: number; windowSeconds: number }) => {
+    const count = (routeState.windowCounts.get(input.key) ?? 0) + 1;
+    routeState.windowCounts.set(input.key, count);
+    return count <= input.limit
+      ? { allowed: true, retryAfterSeconds: 0 }
+      : { allowed: false, retryAfterSeconds: input.windowSeconds };
+  },
+}));
+
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
+import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
+import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
 import { POST as createRoute } from "@/app/api/v1/reposts/route";
 import {
   DELETE as deleteRoute,
@@ -94,6 +109,7 @@ import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
 } from "@/server/competitions/competition-public-service";
+import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { getPublicRepostDetail } from "@/server/reposts/repost-public-read";
 import {
@@ -140,6 +156,7 @@ beforeEach(() => {
   routeState.getDbCalls = 0;
   routeState.storedObjects.clear();
   routeState.deletedKeys.length = 0;
+  routeState.windowCounts.clear();
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -264,6 +281,8 @@ const imageRowsOf = (tx: Database, competitionId: string) =>
 // ── Calls through the real handlers ──────────────────────────────────────────────────────────
 
 type ReplyBody = {
+  claimId: string;
+  outcome: string;
   repost: { id: string; slug: string; status: string; publishedAt: string; takenDownAt: string };
   error: {
     code: string;
@@ -414,6 +433,74 @@ const stagePoster = async (tx: Database, label = "pengunggah"): Promise<SeededUs
   routeState.actorUserId = poster.id;
   routeState.actorRole = "candidate";
   return poster;
+};
+
+const actAs = (user: { id: string }, role: AppRole = "candidate"): void => {
+  routeState.actorUserId = user.id;
+  routeState.actorRole = role;
+};
+
+const ORGANIZER_DOMAIN = "himpunan.example";
+
+type Organizer = { user: SeededUser; workspaceId: string };
+
+// Planted directly: an organiser account with a confirmed organisation email and a workspace it
+// owns, because no route in this file writes either.
+const seedOrganizer = async (tx: Database, label: string): Promise<Organizer> => {
+  const user = await seedUser(tx, label);
+  await tx.insert(schema.hostOrganizationEmails).values({
+    userId: user.id,
+    email: `pengurus_${freshPart()}@${ORGANIZER_DOMAIN}`,
+    domain: ORGANIZER_DOMAIN,
+    confirmedAt: new Date(),
+  });
+  const workspaceId = await seedWorkspace(tx, `${WORKSPACE_NAME} ${freshPart()}`);
+  await seedMembership(tx, workspaceId, user.id, "institution_owner");
+  return { user, workspaceId };
+};
+
+const fileMoveClaim = async (
+  competitionId: string,
+  organizer: Organizer,
+  method: "organization_email" | "staff_check",
+): Promise<Reply> => {
+  actAs(organizer.user);
+  return reply(
+    await claimRoute(
+      jsonRequest("POST", {
+        method,
+        claimAction: "move",
+        targetInstitutionId: organizer.workspaceId,
+      }),
+      paramsOf(competitionId),
+    ),
+  );
+};
+
+const decideClaim = async (staff: SeededUser, claimId: string, body: Body): Promise<Reply> => {
+  actAs(staff, "platform_ops");
+  return reply(
+    await decideClaimRoute(jsonRequest("POST", body), { params: Promise.resolve({ claimId }) }),
+  );
+};
+
+const expectWebsiteLockedByClaim = async (
+  tx: Database,
+  competitionId: string,
+  editor: SeededUser,
+): Promise<void> => {
+  const before = (await rowOf(tx, competitionId)).organizerWebsiteUrl;
+  actAs(editor);
+
+  const refused = await patchRepost(competitionId, {
+    organizerWebsiteUrl: `https://situs.example/${freshPart()}`,
+  });
+
+  expect(refused.status).toBe(409);
+  expect(refused.body.error.code).toBe("repost_field_locked");
+  expect(refused.body.error.message).toBe(SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE);
+  expect(refused.body.error.details.fields).toEqual(["organizerWebsiteUrl"]);
+  expect((await rowOf(tx, competitionId)).organizerWebsiteUrl).toBe(before);
 };
 
 // The poster is staged by the caller. Returns the id of a draft with 3 cabang that passes every check.
@@ -731,34 +818,162 @@ describeDb("an account that is not the poster (real database)", () => {
 // ── After publish ────────────────────────────────────────────────────────────────────────────
 
 describeDb("what the poster may change (real database)", () => {
-  it("locked fields after publish", async () => {
+  it("edits the five fields of a published repost with no claim", async () => {
     await inRollback(async (tx) => {
       await stagePoster(tx);
-      const fields = lombaFields();
-      const { competitionId } = await createPublishedBase(fields);
+      const { competitionId } = await createPublishedBase();
+      const newLink = `https://instagram.com/p/${freshPart()}`;
+      const changes: Body = {
+        organizerWebsiteUrl: "https://situs.example/baru",
+        originalPostUrl: newLink,
+        sourcePlatform: "whatsapp",
+        sourceAccount: "@akunbaru",
+      };
 
-      const refused = await patchRepost(competitionId, { sourceAccount: "@akunbaru" });
-      const lockedChanges: [string, Body][] = [
-        ["organizerWebsiteUrl", { organizerWebsiteUrl: "https://situs.example/baru" }],
-        ["originalPostUrl", { originalPostUrl: `https://instagram.com/p/${freshPart()}` }],
-        ["sourcePlatform", { sourcePlatform: "whatsapp" }],
-      ];
-      const otherRefusals = [];
-      for (const [field, change] of lockedChanges) {
-        otherRefusals.push([field, await patchRepost(competitionId, change)] as const);
+      for (const [field, value] of Object.entries(changes)) {
+        const saved = await patchRepost(competitionId, { [field]: value });
+        expect(saved.status, field).toBe(200);
       }
-      const resent = await patchRepost(competitionId, fields);
+
+      const row = await rowOf(tx, competitionId);
+      expect(row.organizerWebsiteUrl).toBe("https://situs.example/baru");
+      expect(row.originalPostUrl).toBe(newLink);
+      expect(row.sourcePlatform).toBe("whatsapp");
+      expect(row.sourceAccount).toBe("@akunbaru");
+    });
+  });
+
+  it("a pending claim locks the five fields for every editor", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      const organizer = await seedOrganizer(tx, "penyelenggara");
+      const filed = await fileMoveClaim(competitionId, organizer, "staff_check");
+      expect(filed.body.outcome).toBe("pending");
+
+      await expectWebsiteLockedByClaim(tx, competitionId, poster);
+
+      actAs(poster);
+      const titleOnly = await patchRepost(competitionId, { title: "Judul yang diperbaiki" });
+      expect(titleOnly.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).title).toBe("Judul yang diperbaiki");
+    });
+  });
+
+  it("a refused claim unlocks the five fields", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      const organizer = await seedOrganizer(tx, "penyelenggara");
+      const filed = await fileMoveClaim(competitionId, organizer, "staff_check");
+      await expectWebsiteLockedByClaim(tx, competitionId, poster);
+      const staff = await seedUser(tx, "staf", { role: "platform_ops" });
+
+      const refused = await decideClaim(staff, filed.body.claimId, {
+        action: "refuse",
+        note: null,
+      });
+      actAs(poster);
+      const saved = await patchRepost(competitionId, {
+        organizerWebsiteUrl: "https://situs.example/baru",
+      });
+
+      expect(refused.status).toBe(200);
+      expect(saved.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).organizerWebsiteUrl).toBe(
+        "https://situs.example/baru",
+      );
+    });
+  });
+
+  it("a disputed claim locks the five fields for every editor and an overturn keeps them locked for the new owner", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      const first = await seedOrganizer(tx, "pertama");
+      const second = await seedOrganizer(tx, "kedua");
+      const staff = await seedUser(tx, "staf", { role: "platform_ops" });
+      const firstClaim = await fileMoveClaim(competitionId, first, "staff_check");
+      const approved = await decideClaim(staff, firstClaim.body.claimId, {
+        action: "approve",
+        note: null,
+      });
+      expect(approved.status).toBe(200);
+      const disputed = await fileMoveClaim(competitionId, second, "staff_check");
+      expect(disputed.body.outcome).toBe("disputed");
+      const workspaceStaff = await seedUser(tx, "anggota_staf");
+      await seedMembership(tx, first.workspaceId, workspaceStaff.id, "institution_staff");
+
+      await expectWebsiteLockedByClaim(tx, competitionId, first.user);
+      await expectWebsiteLockedByClaim(tx, competitionId, workspaceStaff);
+      const overturned = await decideClaim(staff, disputed.body.claimId, {
+        action: "overturn",
+        note: "Bukti kedua lebih kuat.",
+      });
+      actAs(first.user);
+      const previousOwner = await patchRepost(competitionId, { title: "Judul lama pemilik" });
+
+      expect(overturned.status).toBe(200);
+      expect(previousOwner.status).toBe(409);
+      expect(previousOwner.body.error.code).toBe("repost_claimed");
+      await expectWebsiteLockedByClaim(tx, competitionId, second.user);
+    });
+  });
+
+  it("a restored take-down claim unlocks the five fields", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const { competitionId } = await createPublishedBase();
+      const organizer = await seedOrganizer(tx, "penyelenggara");
+      actAs(organizer.user);
+      const filed = await reply(
+        await claimRoute(
+          jsonRequest("POST", { method: "staff_check", claimAction: "take_down" }),
+          paramsOf(competitionId),
+        ),
+      );
+      const staff = await seedUser(tx, "staf", { role: "platform_ops" });
+      const approved = await decideClaim(staff, filed.body.claimId, {
+        action: "approve",
+        note: null,
+      });
+      expect(approved.status).toBe(200);
+      const [claimed] = await tx
+        .select({
+          claimedAt: schema.competitions.claimedAt,
+          takenDownAt: schema.competitions.takenDownAt,
+        })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, competitionId));
+      expect(claimed?.claimedAt).not.toBeNull();
+      expect(claimed?.takenDownAt).not.toBeNull();
+      actAs(staff, "platform_ops");
+
+      const restored = await reply(
+        await restoreRoute(jsonRequest("POST"), paramsOf(competitionId)),
+      );
+      actAs(poster);
+      const saved = await patchRepost(competitionId, {
+        organizerWebsiteUrl: "https://situs.example/baru",
+      });
+
+      expect(restored.status).toBe(200);
+      expect(saved.status).toBe(200);
+    });
+  });
+
+  it("a changed original post link is refused when another listing holds it", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const heldLink = `https://instagram.com/p/${freshPart()}`;
+      await createPublishedBase(lombaFields({ originalPostUrl: heldLink }));
+      const { competitionId } = await createPublishedBase();
+
+      const refused = await patchRepost(competitionId, { originalPostUrl: heldLink });
 
       expect(refused.status).toBe(409);
-      expect(refused.body.error.code).toBe("repost_field_locked");
-      expect(refused.body.error.message).toBe("Kolom ini hanya bisa diubah oleh tim Lombakita.");
-      expect(refused.body.error.details.fields).toEqual(["sourceAccount"]);
-      for (const [field, other] of otherRefusals) {
-        expect(other.status, field).toBe(409);
-        expect(other.body.error.details.fields, field).toEqual([field]);
-      }
-      expect((await rowOf(tx, competitionId)).sourceAccount).toBe("@himpunanuji");
-      expect(resent.status).toBe(200);
+      expect(refused.body.error.code).toBe("repost_link_exists");
+      expect((await rowOf(tx, competitionId)).originalPostUrl).not.toBe(heldLink);
     });
   });
 

@@ -119,6 +119,11 @@ describe("the competition list", () => {
     institutionSlug: "lk-univ",
     institutionName: "LK University",
     institutionLogoUrl: "https://files.test/lk.png",
+    feeAmount: null,
+    feeCurrency: null,
+    repostLowestPriceToday: null,
+    repostEveryCabangStatesPrice: false,
+    repostStatedPricesAllEqual: false,
   };
 
   it("renders the shared card: logo in the badge, the organiser named, and no arrow", () => {

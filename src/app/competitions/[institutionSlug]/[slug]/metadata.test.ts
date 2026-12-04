@@ -47,7 +47,7 @@ beforeEach(() => {
   isTakenDownRepostAt.mockReset();
   isTakenDownRepostAt.mockResolvedValue(false);
   getPublicRepostDetail.mockReset();
-  getPublicRepostDetail.mockResolvedValue({ organizerLine: "Himpunan Uji" });
+  getPublicRepostDetail.mockResolvedValue({ organizerLine: "Himpunan Uji", images: [] });
 });
 
 describe("competition detail metadata", () => {
@@ -150,7 +150,7 @@ describe("competition detail metadata", () => {
     expect((metadata.twitter as { card?: string })?.card).toBe("summary");
   });
 
-  it("titles a repost after its organiser line and carries no Open Graph image", async () => {
+  it("titles a repost after its organiser line", async () => {
     getPublicCompetitionDetail.mockResolvedValue(
       competition({ channel: "staff_repost", description: "Deskripsi repost." }),
     );
@@ -159,8 +159,35 @@ describe("competition detail metadata", () => {
 
     expect(metadata.title).toBe("Hackathon Nusantara · Himpunan Uji · Lombakita");
     expect(metadata.description).toBe("Deskripsi repost.");
-    expect((metadata.openGraph as { images?: unknown })?.images).toBeUndefined();
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
+  });
+
+  it("a repost with a poster sets the share image and a large card", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(
+      competition({ id: "repost-1", channel: "staff_repost" }),
+    );
+    getPublicRepostDetail.mockResolvedValue({
+      organizerLine: "Himpunan Uji",
+      images: [{ id: "image-1", position: 0, previewUrl: null }],
+    });
+
+    const metadata = await generateMetadata({ params: params("lombakita", "repost") });
+
+    expect((metadata.openGraph as { images?: unknown })?.images).toEqual([
+      { url: "/api/v1/reposts/repost-1/share-image" },
+    ]);
+    expect((metadata.twitter as { card?: string })?.card).toBe("summary_large_image");
+  });
+
+  it("a repost with no poster keeps the text card", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(
+      competition({ id: "repost-1", channel: "staff_repost" }),
+    );
+
+    const metadata = await generateMetadata({ params: params("lombakita", "repost") });
+
+    expect((metadata.openGraph as { images?: unknown })?.images).toBeUndefined();
+    expect((metadata.twitter as { card?: string })?.card).toBe("summary");
   });
 
   it("falls back to the organiser line when a repost has no description", async () => {

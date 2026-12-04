@@ -45,6 +45,10 @@ import {
   assertRepostWorkspaceNotSuspended,
   loadRepostForUpdate,
 } from "@/server/reposts/repost-store";
+import {
+  closeEveryOpenRequestOfRepost,
+  planStaffTakedown,
+} from "@/server/reposts/repost-takedown-kind";
 import { requestSearchSync } from "@/server/reposts/repost-write-steps";
 
 export const REPOST_MODERATION_AUDIT_EVENTS = {
@@ -286,21 +290,6 @@ const closeRequest = async (
   return closed;
 };
 
-const closeEveryOpenRequestOfRepost = async (
-  { tx, repost, actor }: ModerationContext,
-  now: Date,
-): Promise<void> => {
-  await tx
-    .update(repostTakedownRequests)
-    .set({ status: "done", decidedByUserId: actor.userId, decidedAt: now })
-    .where(
-      and(
-        eq(repostTakedownRequests.competitionId, repost.id),
-        eq(repostTakedownRequests.status, "open"),
-      ),
-    );
-};
-
 type TakedownWrite = {
   kind: "organizer_request" | "staff";
   reason: string;
@@ -423,23 +412,75 @@ type DecisionOutcome = {
   posterToTell: string | null;
 };
 
+const isTakenDownByStaff = (repost: RepostRow): boolean =>
+  repost.takenDownAt !== null && repost.takenDownKind === "staff";
+
+// The staff takedown keeps its time and becomes the organiser's, so it is final from now on. The
+// links stay as they are unless the decision frees them.
+const convertStaffTakedownToOrganizerRequest = async (
+  { tx, actor, repost }: ModerationContext,
+  decision: Extract<TakedownDecision, { action: "take_down" }>,
+  now: Date,
+): Promise<void> => {
+  const linkRelease = decision.releaseLinks
+    ? { linksReleasedAt: now, linksReleasedByUserId: actor.userId }
+    : {};
+  const [converted] = await tx
+    .update(competitions)
+    .set({
+      takenDownKind: "organizer_request",
+      takenDownReason: decision.note,
+      takenDownByUserId: actor.userId,
+      updatedAt: now,
+      ...linkRelease,
+    })
+    .where(and(eq(competitions.id, repost.id), eq(competitions.takenDownKind, "staff")))
+    .returning({ id: competitions.id });
+  if (!converted) {
+    throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
+  }
+};
+
 const decideTakeDown = async (
   context: ModerationContext,
   requestId: string,
   decision: Extract<TakedownDecision, { action: "take_down" }>,
   now: Date,
 ): Promise<DecisionOutcome> => {
-  await closeRequest(context, requestId, { status: "done", actor: context.actor, now });
-  await writeTakedown(context, {
-    kind: "organizer_request",
-    reason: decision.note,
-    releaseLinks: decision.releaseLinks,
+  const request = await closeRequest(context, requestId, {
+    status: "done",
+    actor: context.actor,
     now,
   });
+  const isConversion = isTakenDownByStaff(context.repost);
+  if (isConversion && request.scope !== "whole_listing") {
+    throw invalidRepostValue(
+      "action",
+      "Repost ini sudah diturunkan. Permintaan ini hanya bisa ditolak.",
+    );
+  }
+  if (isConversion) {
+    await convertStaffTakedownToOrganizerRequest(context, decision, now);
+  } else {
+    await writeTakedown(context, {
+      kind: "organizer_request",
+      reason: decision.note,
+      releaseLinks: decision.releaseLinks,
+      now,
+    });
+  }
   await closeEveryOpenRequestOfRepost(context, now);
+  const conversion = isConversion
+    ? { convertedFromKind: "staff", previousReason: context.repost.takenDownReason }
+    : {};
   await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided, {
     reason: decision.note,
-    metadata: { requestId, decision: "take_down", linksReleased: decision.releaseLinks },
+    metadata: {
+      requestId,
+      decision: "take_down",
+      linksReleased: decision.releaseLinks,
+      ...conversion,
+    },
   });
   return {
     status: "done",
@@ -543,19 +584,26 @@ export const decideTakedownRequest = async (
 
 /**
  * Takes a repost down because of the reports on it. Every open report of the competition becomes
- * actioned with the staff note.
+ * actioned with the staff note. The links are freed unless the organiser's own request is open or
+ * the repost is claimed, as planStaffTakedown decides. An open request stays open for staff to
+ * decide.
  */
 export const takedownRepostForReports = async (
   actorUserId: string,
   competitionId: string,
   noteInput: unknown,
-  releaseLinks: boolean,
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<void> => {
   const note = readRequiredNote({ note: noteInput });
   const posterToTell = await runModeration(actorUserId, competitionId, db, async (context) => {
-    await writeTakedown(context, { kind: "staff", reason: note, releaseLinks, now });
+    const plan = await planStaffTakedown(context.tx, context.repost);
+    await writeTakedown(context, {
+      kind: plan.kind,
+      reason: note,
+      releaseLinks: plan.releaseLinks,
+      now,
+    });
     const actioned = await context.tx
       .update(competitionReports)
       .set({
@@ -576,7 +624,8 @@ export const takedownRepostForReports = async (
       metadata: {
         reportIds: actioned.map((report) => report.id),
         decision: "report_take_down",
-        linksReleased: releaseLinks,
+        kind: plan.kind,
+        linksReleased: plan.releaseLinks,
       },
     });
     return posterOf(context.repost);
@@ -640,7 +689,7 @@ export const restoreRepost = async (
       tx,
       repost.id,
       [repost.originalPostUrlKey, repost.registrationUrlKey],
-      "listings_only",
+      "reserving",
     );
     const claimColumnsToClear = isTakenDownByClaim(repost)
       ? { claimedAt: null, claimedByUserId: null }

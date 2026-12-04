@@ -238,8 +238,8 @@ const REMOVED_REPOST_TITLE = "Info lomba sudah diturunkan · Lombakita";
 const isRepostChannel = (channel: PublicCompetitionDetail["channel"] | undefined): boolean =>
   channel === "staff_repost" || channel === "manual_repost";
 
-// No Open Graph image: the poster address is signed for one hour, and a link preview fetches it
-// later than that.
+// The preview image is the share-image route, not the poster's own address: that address is signed
+// for one hour, and a link preview fetches it later than that.
 async function buildRepostMetadata(
   competition: PublicCompetitionDetail,
   institutionSlug: string,
@@ -252,14 +252,27 @@ async function buildRepostMetadata(
     summarizeDescription(competition.description) || `Info lomba dari ${organizerLine}.`;
   const path = `/competitions/${institutionSlug}/${slug}`;
   const withheldFromIndex = competition.underReview || competition.registrationPaused;
+  const hasPoster = (repost?.images.length ?? 0) > 0;
+  const shareImagePath = `/api/v1/reposts/${competition.id}/share-image`;
 
   return {
     title,
     description,
     robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,
     alternates: { canonical: path },
-    openGraph: { title, description, url: path, type: "article", siteName: "Lombakita" },
-    twitter: { card: "summary", title, description },
+    openGraph: {
+      title,
+      description,
+      url: path,
+      type: "article",
+      siteName: "Lombakita",
+      images: hasPoster ? [{ url: shareImagePath }] : undefined,
+    },
+    twitter: {
+      card: hasPoster ? "summary_large_image" : "summary",
+      title,
+      description,
+    },
   };
 }
 

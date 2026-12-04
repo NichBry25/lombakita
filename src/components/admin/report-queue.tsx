@@ -22,6 +22,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { COMPETITION_REPORT_REASON_LABELS } from "@/lib/competitions/competition-freeze-copy";
 import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
 import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
 import { RepostTakedownNoteForm } from "./repost-takedown-queue";
 
@@ -660,10 +661,11 @@ export function ReportQueue() {
         <RepostTakedownNoteForm
           formId={REPOST_TAKEDOWN_FORM_ID}
           sentence={REPOST_TAKEDOWN_SENTENCE}
-          onSubmit={(note, releaseLinks) =>
+          fixedLinksHelp={STAFF_TAKEDOWN_LINKS_HELP}
+          onSubmit={(note) =>
             sendDecision({
               url: `${REPOSTS_URL}/${encodeURIComponent(group.competitionId)}/moderation-takedown`,
-              body: { note, releaseLinks },
+              body: { note },
               successMessageOf: () => REPOST_TAKEN_DOWN_MESSAGE,
               fallback: DECISION_FALLBACK.repostTakedown,
             })

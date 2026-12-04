@@ -1809,8 +1809,15 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     scope: "institution",
     module: "src/server/institutions/payment-instructions-service.ts",
     keyColumns: ["institution_payment_instructions.qris_r2_key"],
-    reachedBy: "nothing — institution-scoped, and no user's deletion reaches it",
-    reason: "QRIS images; institution-scoped, not user data",
+    reachedBy:
+      "the by-hand deletion never reaches it, because it refuses a last owner at its " +
+      "preflight-owners step; the in-app account deletion removes it for a workspace the account " +
+      "owns alone (account-deidentification-service.ts, the loop over soleOwnedInstitutionIds), " +
+      "except the QRIS keys a finance payment instruction snapshot quotes " +
+      "(findReferencedPaymentInstructionKeys), which are kept",
+    reason:
+      "QRIS images; institution-scoped, so the by-hand deletion, which refuses a last owner, " +
+      "never reaches them",
   },
   {
     prefix: R2_PREFIX_INSTITUTION_LOGOS,
@@ -1818,8 +1825,13 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     scope: "institution",
     module: "src/server/institution-workspace/institution-media-service.ts",
     keyColumns: ["institutions.logo_r2_key"],
-    reachedBy: "nothing — institution-scoped, and no user's deletion reaches it",
-    reason: "institution logo; institution-scoped",
+    reachedBy:
+      "the by-hand deletion never reaches it, because it refuses a last owner at its " +
+      "preflight-owners step; the in-app account deletion removes it for a workspace the account " +
+      "owns alone (account-deidentification-service.ts, the loop over soleOwnedInstitutionIds)",
+    reason:
+      "institution logo; institution-scoped, so the by-hand deletion, which refuses a last owner, " +
+      "never reaches it",
   },
   {
     prefix: R2_PREFIX_INSTITUTION_BANNERS,
@@ -1827,8 +1839,13 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     scope: "institution",
     module: "src/server/institution-workspace/institution-media-service.ts",
     keyColumns: ["institutions.banner_r2_key"],
-    reachedBy: "nothing — institution-scoped, and no user's deletion reaches it",
-    reason: "institution banner; institution-scoped",
+    reachedBy:
+      "the by-hand deletion never reaches it, because it refuses a last owner at its " +
+      "preflight-owners step; the in-app account deletion removes it for a workspace the account " +
+      "owns alone (account-deidentification-service.ts, the loop over soleOwnedInstitutionIds)",
+    reason:
+      "institution banner; institution-scoped, so the by-hand deletion, which refuses a last " +
+      "owner, never reaches it",
   },
   {
     prefix: R2_PREFIX_VERIFICATION,
@@ -1837,8 +1854,12 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     module: "src/server/institution-verification/submission-service.ts",
     keyColumns: ["institution_verification_documents.r2_key"],
     reachedBy:
-      "nothing — institution-scoped; the rows survive a user deletion and so do the objects",
-    reason: "institution legal documents; institution-scoped",
+      "the by-hand deletion never reaches it, because it refuses a last owner at its " +
+      "preflight-owners step; the in-app account deletion removes it for a workspace the account " +
+      "owns alone (account-deidentification-service.ts, the loop over soleOwnedInstitutionIds)",
+    reason:
+      "institution legal documents; institution-scoped, so the by-hand deletion, which refuses " +
+      "a last owner, never reaches them",
   },
   {
     prefix: R2_PREFIX_REPOST_POSTERS,
