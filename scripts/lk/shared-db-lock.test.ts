@@ -273,6 +273,34 @@ describe("the run command", () => {
     30_000,
   );
 
+  it.skipIf(process.platform === "win32")(
+    "a holder that releases on signals exits 143 and removes its lock on SIGTERM",
+    async () => {
+      const libraryPath = join(REPOSITORY_ROOT, "scripts", "lk", "shared-db-lock.ts");
+      const holderScript = join(lockFolder, "signal-holder.ts");
+      writeFileSync(
+        holderScript,
+        [
+          `import { acquireSharedDatabaseLock, releaseOnTerminationSignals } from ${JSON.stringify(libraryPath)};`,
+          'void acquireSharedDatabaseLock({ lockFolder: process.env.LK_LOCK_FOLDER ?? "", command: "signal-holder" }).then((release) => {',
+          "  releaseOnTerminationSignals(release);",
+          '  console.log("held");',
+          "  setTimeout(() => {}, 10000);",
+          "});",
+        ].join("\n"),
+      );
+      const holder = startProcess(process.execPath, ["--import", "tsx", holderScript]);
+      await waitUntil(() => holder.stdout().includes("held"), 15_000, "the holder");
+
+      holder.process.kill("SIGTERM");
+      const exitCode = await holder.ended;
+
+      expect(exitCode).toBe(143);
+      expect(existsSync(lockDir)).toBe(false);
+    },
+    30_000,
+  );
+
   it("a run with no command prints usage and exits 2", () => {
     const result = spawnSync(process.execPath, RUN_ARGS, {
       cwd: REPOSITORY_ROOT,
