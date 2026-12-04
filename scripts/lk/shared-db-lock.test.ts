@@ -12,8 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { GlobalSetupContext } from "vitest/node";
 
 import { acquireSharedDatabaseLock } from "./shared-db-lock";
+import { setup as vitestGlobalSetup } from "./vitest-shared-db-lock";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const TOKEN_VARIABLE = "LK_SHARED_DB_LOCK_TOKEN";
@@ -354,6 +356,26 @@ describe("the callers of the lock", () => {
     release();
     expect(await vitestRun.ended).toBe(0);
   }, 120_000);
+
+  it("vitest in watch mode takes no lock", async () => {
+    const savedLockFolder = process.env.LK_LOCK_FOLDER;
+    process.env.LK_LOCK_FOLDER = lockFolder;
+    const watchProject = {
+      vitest: { config: { watch: true } },
+      config: { root: REPOSITORY_ROOT },
+    } as unknown as GlobalSetupContext;
+
+    try {
+      const teardown = await vitestGlobalSetup(watchProject);
+
+      expect(existsSync(lockDir)).toBe(false);
+      expect(() => teardown?.()).not.toThrow();
+      expect(existsSync(lockDir)).toBe(false);
+    } finally {
+      if (savedLockFolder === undefined) delete process.env.LK_LOCK_FOLDER;
+      else process.env.LK_LOCK_FOLDER = savedLockFolder;
+    }
+  });
 
   it("the database scripts and probe scripts go through the lock", () => {
     const packageJson = JSON.parse(readFileSync(join(REPOSITORY_ROOT, "package.json"), "utf8")) as {
