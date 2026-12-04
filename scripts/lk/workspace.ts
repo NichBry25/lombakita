@@ -8,15 +8,16 @@
  * it directly. A refusal is one line that starts `LK REFUSED: ` and exit code 1.
  *
  * `remove` never deletes what a link points at, never passes `--force` to git, never deletes the
- * branch and never calls a recursive delete: it unlinks the links itself, deletes the two files it
- * wrote, and leaves the rest to `git worktree remove`, which refuses a worktree that is not clean.
+ * branch and never calls a recursive delete: it unlinks the links itself, deletes the files it
+ * wrote, and leaves the rest to `git worktree remove`. It refuses first when git reports any file
+ * that is modified, staged, untracked or ignored beyond the installed packages, the build folder
+ * and the files `new` made.
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   statSync,
@@ -32,7 +33,9 @@ import { mainCheckoutRootOf, readLkSettings, type LkSettings } from "./lk-settin
 
 const WORKSPACE_RECORD_FILE = ".lk-workspace.json";
 const ENV_FILE_NAME = ".env.development.local";
-const WORK_FOLDER_NAME = ".work";
+const DELETABLE_FOLDER_NAMES = ["node_modules", ".next"];
+const MAX_LISTED_PATHS = 20;
+const STATUS_MAX_BUFFER_BYTES = 256 * 1024 * 1024;
 const NAME_PATTERN = /^[a-z]+(-[a-z]+)*$/;
 const MAIN_NAME = "main";
 export const MAIN_BRANCH_REF = "origin/main";
@@ -224,10 +227,14 @@ const linkSharedFiles = (mainRoot: string, folder: string): void => {
   }
 };
 
-const writePortFiles = (mainRoot: string, folder: string, name: string, port: number): void => {
+const portFileTextFor = (port: number): string => {
   const url = `http://localhost:${port}`;
   const envLines = [`APP_BASE_URL=${url}`, `AUTH_URL=${url}`, `NEXT_PUBLIC_APP_URL=${url}`];
-  writeFileSync(join(folder, ENV_FILE_NAME), `${envLines.join("\n")}\n`);
+  return `${envLines.join("\n")}\n`;
+};
+
+const writePortFiles = (mainRoot: string, folder: string, name: string, port: number): void => {
+  writeFileSync(join(folder, ENV_FILE_NAME), portFileTextFor(port));
   const record: WorkspaceRecord = { name, port, mainCheckout: mainRoot };
   writeFileSync(join(folder, WORKSPACE_RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`);
 };
@@ -324,21 +331,77 @@ const findExtraWorktree = (mainRoot: string, settings: LkSettings, name: string)
   return found as Worktree;
 };
 
-const holdsAnyFile = (folder: string): boolean => {
-  const stats = lstatOrUndefined(folder);
-  if (stats === undefined) return false;
-  if (!stats.isDirectory()) return true;
-  return readdirSync(folder).some((entry) => holdsAnyFile(join(folder, entry)));
+interface StatusEntry {
+  code: string;
+  path: string;
+}
+
+/** Asked with the untracked setting forced on, because the workspace's own git config may hide untracked files. */
+const readStatusEntries = (folder: string): StatusEntry[] => {
+  const output = execFileSync(
+    "git",
+    [
+      "-c",
+      "status.showUntrackedFiles=all",
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=all",
+      "--ignored",
+    ],
+    {
+      cwd: folder,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: STATUS_MAX_BUFFER_BYTES,
+    },
+  );
+  const fields = output.split("\0");
+  const entries: StatusEntry[] = [];
+  for (let index = 0; index < fields.length; index += 1) {
+    const field = fields[index] ?? "";
+    if (field === "") continue;
+    const code = field.slice(0, 2);
+    entries.push({ code, path: field.slice(3) });
+    if (code.includes("R") || code.includes("C")) index += 1;
+  }
+  return entries;
 };
 
-const refuseUncommittedChanges = (name: string, folder: string): void => {
-  if (runGit(folder, ["status", "--porcelain"]) === "") return;
-  refuse(`${name} has uncommitted changes`);
+const isUnderFolder = (path: string, folderName: string): boolean =>
+  path === folderName || path.startsWith(`${folderName}/`);
+
+const portFileIsAsNewWroteIt = (folder: string): boolean => {
+  const record = readWorkspaceRecord(folder);
+  if (record === undefined) return false;
+  const path = join(folder, ENV_FILE_NAME);
+  if (!resolvesToFile(path)) return false;
+  return readFileSync(path, "utf8") === portFileTextFor(record.port);
 };
 
-const refuseWorkFolderFiles = (name: string, folder: string): void => {
-  if (!holdsAnyFile(join(folder, WORK_FOLDER_NAME))) return;
-  refuse(`${name} has work folders in .work; archive or delete them first`);
+const isLeftoverThatRemoveMayDelete = (folder: string, entry: StatusEntry): boolean => {
+  if (entry.code !== "??" && entry.code !== "!!") return false;
+  const { path } = entry;
+  if (DELETABLE_FOLDER_NAMES.some((folderName) => isUnderFolder(path, folderName))) return true;
+  if (path === WORKSPACE_RECORD_FILE) return true;
+  if (path === ENV_FILE_NAME) return portFileIsAsNewWroteIt(folder);
+  const isLinkPosition = (LINKED_PATHS as readonly string[]).includes(path);
+  return isLinkPosition && lstatOrUndefined(join(folder, path))?.isSymbolicLink() === true;
+};
+
+const describePaths = (paths: string[]): string => {
+  const listed = paths.slice(0, MAX_LISTED_PATHS);
+  const hidden = paths.length - listed.length;
+  return (hidden > 0 ? [...listed, `and ${hidden} more`] : listed).join(", ");
+};
+
+const refuseFilesThatAreNotCommitted = (name: string, folder: string): void => {
+  const kept = readStatusEntries(folder).filter(
+    (entry) => !isLeftoverThatRemoveMayDelete(folder, entry),
+  );
+  if (kept.length === 0) return;
+  const paths = kept.map((entry) => entry.path);
+  refuse(`${name} holds files that are not committed: ${describePaths(paths)}`);
 };
 
 const refuseUnpushedCommits = (mainRoot: string, name: string): void => {
@@ -396,10 +459,9 @@ export const removeWorkspace = (input: RemoveWorkspaceInput): WorkspaceResult =>
     if (name === MAIN_NAME) refuse(`${MAIN_NAME} is the main checkout and is never removed`);
     const { folder } = findExtraWorktree(mainRoot, settings, name);
     if (isInside(currentFolder, folder)) refuse(`the current folder is inside ${name}`);
-    refuseUncommittedChanges(name, folder);
-    refuseWorkFolderFiles(name, folder);
-    refuseUnpushedCommits(mainRoot, name);
     refuseLinkThatIsNotALink(name, folder);
+    refuseFilesThatAreNotCommitted(name, folder);
+    refuseUnpushedCommits(mainRoot, name);
     unlinkLinksAndOwnFiles(folder);
     removeWorktree(mainRoot, folder);
     return succeed([`LK WORKSPACE REMOVED: ${name}; branch ${name} kept`]);

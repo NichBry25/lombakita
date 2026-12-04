@@ -53,6 +53,9 @@ const IGNORED_PATHS = [
   "/lk.settings.local.json",
   "/.work/",
   "/node_modules",
+  "/.next",
+  "/.handoff/",
+  "/out/",
 ];
 
 const SECRET_TEXT = "fixture-secret";
@@ -367,7 +370,7 @@ describe("remove", () => {
     expect(existsSync(folder)).toBe(true);
     expect(readFileSync(join(folder, "README.md"), "utf8")).toBe("edited\n");
     expect(lstatSync(join(folder, "docs")).isSymbolicLink()).toBe(true);
-    expectRefused(dirty, "trial-a has uncommitted changes");
+    expectRefused(dirty, "trial-a holds files that are not committed: README.md");
     writeFileSync(join(folder, "README.md"), "fixture\n");
 
     const noteFolder = join(folder, ".work", "x");
@@ -375,7 +378,7 @@ describe("remove", () => {
     writeFileSync(join(noteFolder, "note.md"), "keep me\n");
     const withNotes = removeFromMain("trial-a");
     expect(existsSync(join(noteFolder, "note.md"))).toBe(true);
-    expectRefused(withNotes, "trial-a has work folders in .work; archive or delete them first");
+    expectRefused(withNotes, "trial-a holds files that are not committed: .work/x/note.md");
     unlinkSync(join(noteFolder, "note.md"));
 
     commitInWorkspace("trial-a", "unpushed.txt");
@@ -383,6 +386,66 @@ describe("remove", () => {
     expect(existsSync(folder)).toBe(true);
     expect(existsSync(join(folder, "unpushed.txt"))).toBe(true);
     expectRefused(unpushed, "branch trial-a has commits that are not on origin");
+  });
+
+  it("remove refuses an untracked file hidden by the git config", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+    git(folder, "config", "status.showUntrackedFiles", "no");
+    writeFileSync(join(folder, "a.ts"), "export {};\n");
+
+    const refused = removeFromMain("trial-a");
+
+    expectRefused(refused, "trial-a holds files that are not committed: a.ts");
+    expect(existsSync(folder)).toBe(true);
+    expect(existsSync(join(folder, "a.ts"))).toBe(true);
+  });
+
+  it("remove refuses ignored local work", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+    mkdirSync(join(folder, ".handoff"));
+    mkdirSync(join(folder, "out"));
+    writeFileSync(join(folder, ".handoff", "notes.md"), "keep me\n");
+    writeFileSync(join(folder, "out", "x.txt"), "keep me too\n");
+
+    const refused = removeFromMain("trial-a");
+
+    expectRefused(
+      refused,
+      "trial-a holds files that are not committed: .handoff/notes.md, out/x.txt",
+    );
+    expect(existsSync(join(folder, ".handoff", "notes.md"))).toBe(true);
+    expect(existsSync(join(folder, "out", "x.txt"))).toBe(true);
+  });
+
+  it("remove refuses a changed port file", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+    const portFile = join(folder, ".env.development.local");
+    writeFileSync(portFile, `${readFileSync(portFile, "utf8")}MY_OWN_SETTING=1\n`);
+
+    const refused = removeFromMain("trial-a");
+
+    expectRefused(refused, "trial-a holds files that are not committed: .env.development.local");
+    expect(existsSync(portFile)).toBe(true);
+  });
+
+  it("remove deletes a clean workspace with installed packages", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+    mkdirSync(join(folder, "node_modules", "pkg"), { recursive: true });
+    writeFileSync(join(folder, "node_modules", "pkg", "index.js"), "module.exports = 1;\n");
+    mkdirSync(join(folder, ".next"));
+    writeFileSync(join(folder, ".next", "build-id"), "abc\n");
+
+    const result = removeFromMain("trial-a");
+
+    expect(result).toEqual({
+      exitCode: 0,
+      lines: ["LK WORKSPACE REMOVED: trial-a; branch trial-a kept"],
+    });
+    expect(existsSync(folder)).toBe(false);
   });
 
   it("remove deletes the worktree and never what its links point at", () => {
