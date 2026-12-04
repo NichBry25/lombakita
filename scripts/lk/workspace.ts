@@ -404,13 +404,15 @@ const refuseFilesThatAreNotCommitted = (name: string, folder: string): void => {
   refuse(`${name} holds files that are not committed: ${describePaths(paths)}`);
 };
 
-const refuseUnpushedCommits = (mainRoot: string, name: string): void => {
-  const unpushed = runGit(mainRoot, [
-    "rev-list",
-    `refs/heads/${name}`,
-    "--not",
-    "--remotes=origin",
-  ]);
+const refuseWrongCheckedOutBranch = (name: string, folder: string): void => {
+  const checkedOut = runGit(folder, ["branch", "--show-current"]);
+  if (checkedOut === name) return;
+  const described = checkedOut === "" ? "a detached HEAD" : checkedOut;
+  refuse(`${name} has ${described} checked out, not branch ${name}`);
+};
+
+const refuseUnpushedCommits = (name: string, folder: string): void => {
+  const unpushed = runGit(folder, ["rev-list", "HEAD", "--not", "--remotes=origin"]);
   if (unpushed === "") return;
   refuse(`branch ${name} has commits that are not on origin`);
 };
@@ -461,7 +463,8 @@ export const removeWorkspace = (input: RemoveWorkspaceInput): WorkspaceResult =>
     if (isInside(currentFolder, folder)) refuse(`the current folder is inside ${name}`);
     refuseLinkThatIsNotALink(name, folder);
     refuseFilesThatAreNotCommitted(name, folder);
-    refuseUnpushedCommits(mainRoot, name);
+    refuseWrongCheckedOutBranch(name, folder);
+    refuseUnpushedCommits(name, folder);
     unlinkLinksAndOwnFiles(folder);
     removeWorktree(mainRoot, folder);
     return succeed([`LK WORKSPACE REMOVED: ${name}; branch ${name} kept`]);

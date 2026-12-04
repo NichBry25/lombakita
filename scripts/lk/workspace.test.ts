@@ -448,6 +448,35 @@ describe("remove", () => {
     expect(existsSync(folder)).toBe(false);
   });
 
+  it("remove refuses a detached HEAD with a commit", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+    git(folder, "push", "origin", "trial-a");
+    git(folder, "switch", "--detach");
+    commitInWorkspace("trial-a", "detached.txt");
+    const detachedCommit = git(folder, "rev-parse", "HEAD");
+
+    const refused = removeFromMain("trial-a");
+
+    expectRefused(refused, "trial-a has a detached HEAD checked out, not branch trial-a");
+    expect(existsSync(folder)).toBe(true);
+    expect(git(folder, "cat-file", "-t", detachedCommit)).toBe("commit");
+    expect(existsSync(join(folder, "detached.txt"))).toBe(true);
+  });
+
+  it("remove refuses a switched branch", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+    git(folder, "switch", "-c", "other");
+    commitInWorkspace("trial-a", "other.txt");
+
+    const refused = removeFromMain("trial-a");
+
+    expectRefused(refused, "trial-a has other checked out, not branch trial-a");
+    expect(existsSync(folder)).toBe(true);
+    expect(existsSync(join(folder, "other.txt"))).toBe(true);
+  });
+
   it("remove deletes the worktree and never what its links point at", () => {
     makeWorkspace("trial-a");
     const folder = folderOf("trial-a");
