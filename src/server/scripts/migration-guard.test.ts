@@ -27,7 +27,11 @@ const mocks = vi.hoisted(() => ({
   end: vi.fn(),
 }));
 
-vi.mock("node:child_process", () => ({ spawnSync: mocks.spawnSync }));
+// The settings reader asks the real git for the main checkout, so only spawnSync is replaced.
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
+  spawnSync: mocks.spawnSync,
+}));
 
 vi.mock("postgres", () => ({
   default: vi.fn(() => ({ unsafe: mocks.unsafe, end: mocks.end })),

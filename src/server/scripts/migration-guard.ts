@@ -53,10 +53,7 @@ import {
 import { readFlagValue } from "@/server/scripts/env-file";
 import { isLoopbackUrl, parseDatabaseHost } from "../../../scripts/lib/local-database-host";
 import { readMachineSettings } from "../../../scripts/lk/lk-settings";
-import {
-  acquireSharedDatabaseLock,
-  releaseOnTerminationSignals,
-} from "../../../scripts/lk/shared-db-lock";
+import { acquireSharedDatabaseLock } from "../../../scripts/lk/shared-db-lock";
 
 /** The two variables that may name the migration target, in the order `drizzle.config.ts` prefers. */
 const URL_VARIABLES = ["MIGRATION_DATABASE_URL", "DATABASE_URL"] as const;
@@ -365,10 +362,6 @@ export const run = async (): Promise<void> => {
         command: "db:migrate:guarded",
       })
     : undefined;
-  const stopReleasingOnSignals =
-    releaseSharedDatabaseLock === undefined
-      ? undefined
-      : releaseOnTerminationSignals(releaseSharedDatabaseLock);
 
   try {
     // The verified URL, in the child's environment. `loadEnvFile` does not override a set variable,
@@ -382,7 +375,6 @@ export const run = async (): Promise<void> => {
     // refuse, so it exits 1 rather than reporting a status it never produced.
     process.exitCode = child.status ?? 1;
   } finally {
-    stopReleasingOnSignals?.();
     releaseSharedDatabaseLock?.();
   }
 };
