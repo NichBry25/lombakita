@@ -16,8 +16,10 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -27,13 +29,14 @@ import {
   writeFileSync,
   type Stats,
 } from "node:fs";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { mainCheckoutRootOf, readLkSettings, type LkSettings } from "./lk-settings";
 
 const WORKSPACE_RECORD_FILE = ".lk-workspace.json";
 const ENV_FILE_NAME = ".env.development.local";
+const RECORD_EXCLUDE_LINE = `/${WORKSPACE_RECORD_FILE}`;
 const DELETABLE_FOLDER_NAMES = ["node_modules", ".next"];
 const MAX_LISTED_PATHS = 20;
 const STATUS_MAX_BUFFER_BYTES = 256 * 1024 * 1024;
@@ -217,6 +220,17 @@ const addWorktree = (mainRoot: string, name: string, folder: string): void => {
   }
 };
 
+/** A branch whose .gitignore lacks the record file would otherwise read as dirty in every status check. */
+const excludeRecordFileFromStatus = (mainRoot: string): void => {
+  const commonFolder = runGit(mainRoot, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const excludePath = join(commonFolder, "info", "exclude");
+  const current = readTextIfPresent(excludePath) ?? "";
+  if (current.split("\n").includes(RECORD_EXCLUDE_LINE)) return;
+  const separator = current === "" || current.endsWith("\n") ? "" : "\n";
+  mkdirSync(dirname(excludePath), { recursive: true });
+  appendFileSync(excludePath, `${separator}${RECORD_EXCLUDE_LINE}\n`);
+};
+
 const linkSharedFiles = (mainRoot: string, folder: string): void => {
   symlinkSync(join(mainRoot, "docs"), join(folder, "docs"));
   symlinkSync("docs/.claude", join(folder, ".claude"));
@@ -270,6 +284,7 @@ export const newWorkspace = (input: NewWorkspaceInput): WorkspaceResult =>
     refuseTakenName(mainRoot, name, folder);
     const port = pickFreePort(mainRoot, settings);
     addWorktree(mainRoot, name, folder);
+    excludeRecordFileFromStatus(mainRoot);
     linkSharedFiles(mainRoot, folder);
     writePortFiles(mainRoot, folder, name, port);
     runInstall(install, folder);

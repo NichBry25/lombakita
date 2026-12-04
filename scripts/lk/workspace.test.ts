@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { readLkSettings, type LkSettings } from "./lk-settings";
+import { checkMerge } from "./merge-check";
 import {
   checkWorkspace,
   listWorkspaces,
@@ -234,6 +235,9 @@ describe("new", () => {
     const record: unknown = JSON.parse(readFileSync(join(folder, ".lk-workspace.json"), "utf8"));
     expect(record).toEqual({ name: "trial-a", port: 3001, mainCheckout: fixture.main });
 
+    expect(readFileSync(join(fixture.main, ".git", "info", "exclude"), "utf8")).toContain(
+      "\n/.lk-workspace.json\n",
+    );
     expect(fixture.installedFolders).toEqual([folder]);
     expect(lastLineOf(result)).toBe(
       `LK WORKSPACE READY: trial-a at ${folder} on branch trial-a, port 3001`,
@@ -302,6 +306,23 @@ describe("new", () => {
     expectRefused(second, "no free port in 3001");
     expect(existsSync(folderOf("trial-b"))).toBe(false);
     expect(branchNames()).not.toContain("trial-b");
+  });
+
+  it("a branch without the ignore line still reads clean", () => {
+    const withoutRecordLine = IGNORED_PATHS.filter((line) => line !== "/.lk-workspace.json");
+    writeFileSync(join(fixture.main, ".gitignore"), `${withoutRecordLine.join("\n")}\n`);
+    git(fixture.main, "add", ".gitignore");
+    git(fixture.main, "commit", "-m", "drop the record ignore line");
+    git(fixture.main, "push", "origin", "main");
+
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+
+    const listed = listWorkspaces({ mainRoot: fixture.main, settings: fixture.settings });
+    expect(listed.lines[1]).toBe(["trial-a", "trial-a", folder, "3001", "clean"].join("\t"));
+    const mergeCheck = checkMerge({ folder });
+    expect(mergeCheck.exitCode).toBe(0);
+    expect(removeFromMain("trial-a").exitCode).toBe(0);
   });
 
   it("a failed install leaves the workspace and deletes nothing", () => {
