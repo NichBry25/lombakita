@@ -53,7 +53,11 @@ import {
 import { readFlagValue } from "@/server/scripts/env-file";
 import { isLoopbackUrl, parseDatabaseHost } from "../../../scripts/lib/local-database-host";
 import { readMachineSettings } from "../../../scripts/lk/lk-settings";
-import { acquireSharedDatabaseLock } from "../../../scripts/lk/shared-db-lock";
+import {
+  acquireSharedDatabaseLock,
+  exitCodeOfSignal,
+  runChildHoldingSharedDatabaseLock,
+} from "../../../scripts/lk/shared-db-lock";
 
 /** The two variables that may name the migration target, in the order `drizzle.config.ts` prefers. */
 const URL_VARIABLES = ["MIGRATION_DATABASE_URL", "DATABASE_URL"] as const;
@@ -366,14 +370,17 @@ export const run = async (): Promise<void> => {
   try {
     // The verified URL, in the child's environment. `loadEnvFile` does not override a set variable,
     // so `drizzle.config.ts` resolves this one whatever the shell or the files said.
-    const child = spawnSync(drizzleKit, ["migrate"], {
-      stdio: "inherit",
-      env: { ...process.env, MIGRATION_DATABASE_URL: plan.url },
-    });
+    const { result: child, signal } = await runChildHoldingSharedDatabaseLock(() =>
+      spawnSync(drizzleKit, ["migrate"], {
+        stdio: "inherit",
+        env: { ...process.env, MIGRATION_DATABASE_URL: plan.url },
+      }),
+    );
 
-    // A child ended by a signal has a null status. It did not migrate successfully and it did not
-    // refuse, so it exits 1 rather than reporting a status it never produced.
-    process.exitCode = child.status ?? 1;
+    // A signal sent to this process waits for the migrator, so the lock is never freed under a
+    // migration that still runs. A child ended by a signal has a null status: it did not migrate
+    // successfully and it did not refuse, so it exits 1 rather than a status it never produced.
+    process.exitCode = signal === undefined ? (child.status ?? 1) : exitCodeOfSignal(signal);
   } finally {
     releaseSharedDatabaseLock?.();
   }

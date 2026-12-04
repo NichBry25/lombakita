@@ -301,6 +301,50 @@ describe("the run command", () => {
     30_000,
   );
 
+  it.skipIf(process.platform === "win32")(
+    "a signal to a holder waits for its child before the lock is freed",
+    async () => {
+      const libraryPath = join(REPOSITORY_ROOT, "scripts", "lk", "shared-db-lock.ts");
+      const holderScript = join(lockFolder, "child-holder.ts");
+      writeFileSync(
+        holderScript,
+        [
+          'import { spawnSync } from "node:child_process";',
+          `import { acquireSharedDatabaseLock, exitCodeOfSignal, runChildHoldingSharedDatabaseLock } from ${JSON.stringify(libraryPath)};`,
+          "const sleepingChild = [",
+          '  "-e",',
+          '  "setTimeout(() => console.log(\'child-ended \' + Date.now()), 3000)",',
+          "];",
+          "const holdWhileChildRuns = async (): Promise<void> => {",
+          '  const release = await acquireSharedDatabaseLock({ lockFolder: process.env.LK_LOCK_FOLDER ?? "", command: "child-holder" });',
+          "  try {",
+          "    const { result, signal } = await runChildHoldingSharedDatabaseLock(() =>",
+          '      spawnSync(process.execPath, sleepingChild, { stdio: "inherit" }),',
+          "    );",
+          "    process.exitCode = signal === undefined ? (result.status ?? 1) : exitCodeOfSignal(signal);",
+          "  } finally {",
+          "    release();",
+          "  }",
+          "};",
+          "void holdWhileChildRuns();",
+        ].join("\n"),
+      );
+      const holder = startProcess(process.execPath, ["--import", "tsx", holderScript]);
+      await waitUntil(() => existsSync(ownerPath), 15_000, "the holder to take the lock");
+      await sleep(1000);
+
+      holder.process.kill("SIGTERM");
+      await acquireHere({ command: "test-after-signal", pollMs: 100, log: () => {} });
+      const secondResolvedAt = Date.now();
+      const exitCode = await holder.ended;
+
+      const childEndedAt = Number(holder.stdout().trim().replace("child-ended ", ""));
+      expect(secondResolvedAt).toBeGreaterThanOrEqual(childEndedAt);
+      expect(exitCode).toBe(143);
+    },
+    60_000,
+  );
+
   it("a run inside a run passes through and ends", async () => {
     const outer = startRunCommand(
       process.execPath,

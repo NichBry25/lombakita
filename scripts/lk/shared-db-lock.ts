@@ -256,6 +256,46 @@ export const releaseOnTerminationSignals = (release: () => void): (() => void) =
   };
 };
 
+export interface ChildRunUnderLock<Result> {
+  result: Result;
+  signal: NodeJS.Signals | undefined;
+}
+
+/**
+ * A blocking spawn holds the event loop, so a signal's listener only runs after the child has ended.
+ * Waiting two turns of the loop makes that run happen before the listeners are removed.
+ */
+const letQueuedSignalsArrive = async (): Promise<void> => {
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+};
+
+export const exitCodeOfSignal = (signal: NodeJS.Signals): number =>
+  SIGNAL_EXIT_BASE + osConstants.signals[signal];
+
+/**
+ * For a holder whose child runs in a blocking spawn: SIGINT and SIGTERM do not end the holder while
+ * the child runs, they are only recorded. The holder releases its lock after the child has ended, so
+ * a signal never frees the lock under a child that still works. Returns the child's result and the
+ * first signal that arrived, for the caller to turn into its exit code.
+ */
+export const runChildHoldingSharedDatabaseLock = async <Result>(
+  spawnChild: () => Result,
+): Promise<ChildRunUnderLock<Result>> => {
+  let arrived: NodeJS.Signals | undefined;
+  const recordSignal = (signal: NodeJS.Signals): void => {
+    arrived ??= signal;
+  };
+  for (const signal of FORWARDED_SIGNALS) process.on(signal, recordSignal);
+  try {
+    const result = spawnChild();
+    await letQueuedSignalsArrive();
+    return { result, signal: arrived };
+  } finally {
+    for (const signal of FORWARDED_SIGNALS) process.off(signal, recordSignal);
+  }
+};
+
 const readCommandAfterDashes = (args: string[]): string[] | undefined => {
   if (args[0] !== "run" || args[1] !== "--" || args.length <= 2) return undefined;
   return args.slice(2);
