@@ -41,6 +41,12 @@ const WORDING_BY_KIND: Record<RepostNoticeKind, NoticeWording> = {
     bodyOf: ({ competitionTitle, takenDownReason }) =>
       `${competitionTitle} tidak lagi tampil di Lombakita. Alasan: ${asSentence(takenDownReason ?? "")}`,
   },
+  poster_takedown_final: {
+    audience: "poster",
+    title: "Penurunan repost kamu sekarang final",
+    bodyOf: ({ competitionTitle, takenDownReason }) =>
+      `${competitionTitle} sudah diturunkan sebelumnya. Penyelenggaranya meminta info ini diturunkan, jadi repost ini tidak bisa dipulihkan. Alasan: ${asSentence(takenDownReason ?? "")}`,
+  },
   poster_claimed: {
     audience: "poster",
     title: "Repost kamu sudah diambil alih penyelenggara",
@@ -120,7 +126,8 @@ export const processRepostNoticeJob = async (job: RepostNoticeJob): Promise<void
 
   // A restore after the enqueue leaves no reason to quote, and the notice would then say a repost
   // is down when it is live.
-  if (kind === "poster_taken_down" && competition.takenDownReason === null) {
+  const isTakedownNotice = kind === "poster_taken_down" || kind === "poster_takedown_final";
+  if (isTakedownNotice && competition.takenDownReason === null) {
     logNoticeNotSent(job, "competition_not_taken_down");
     return;
   }

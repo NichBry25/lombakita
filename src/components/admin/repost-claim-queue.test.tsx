@@ -377,6 +377,27 @@ describe("what each action posts", () => {
     ).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
+
+  it("shows the server's sentence when Batalkan klaim pertama is refused with repost_link_removed", async () => {
+    await showQueue(FULL_QUEUE);
+    const serverSentence =
+      "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.";
+    mockFetch.mockImplementationOnce(async () =>
+      jsonResponse({ error: { code: "repost_link_removed", message: serverSentence } }, 409),
+    );
+
+    fireEvent.click(
+      within(cardOf("Lomba Sengketa Uji")).getByRole("button", {
+        name: "Batalkan klaim pertama",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    typeNote(dialog, NOTE_TYPED);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan klaim pertama" }));
+
+    expect(await within(dialog).findByText(serverSentence)).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
 });
 
 describe("the claim documents", () => {

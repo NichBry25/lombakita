@@ -428,4 +428,20 @@ describe("what each action posts", () => {
     expect(await within(dialog).findByText(/Permintaan ini sudah diputuskan\./)).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
+
+  it("shows the server's sentence when Pulihkan is refused with repost_link_removed", async () => {
+    await showQueue(FULL_QUEUE);
+    const serverSentence =
+      "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.";
+    mockFetch.mockImplementationOnce(async () =>
+      jsonResponse({ error: { code: "repost_link_removed", message: serverSentence } }, 409),
+    );
+
+    fireEvent.click(within(cardOf("Repost Staf Turun")).getByRole("button", { name: "Pulihkan" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pulihkan" }));
+
+    expect(await within(dialog).findByText(serverSentence)).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
 });

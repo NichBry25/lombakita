@@ -367,6 +367,22 @@ describe("saving a new repost", () => {
     expect(routerPush).not.toHaveBeenCalled();
   });
 
+  it("shows the server's sentence when the link was removed", async () => {
+    const serverSentence = "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.";
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({ error: { code: "repost_link_removed", message: serverSentence } }),
+        { status: 409, headers: { "content-type": "application/json" } },
+      ),
+    );
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(screen.getByText(serverSentence)).toBeTruthy());
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
   it("puts a server error on the field of the cabang it names", async () => {
     fetchMock.mockResolvedValue(
       new Response(

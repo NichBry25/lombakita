@@ -489,6 +489,29 @@ describeDb("the notices of a takedown (real database)", () => {
     });
   });
 
+  it("a takedown request decided on a staff takedown tells the poster once, with the final notice and no further takedown notice", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, poster } = await createManualRepost(tx);
+      const requested = await requestWholeListingTakedown(competitionId);
+      expect(requested.status).toBe(201);
+      await actAsNewStaff(tx);
+      const reported = await takedownForReports(competitionId);
+      expect(reported.status).toBe(200);
+      expect(noticeCalls()).toEqual([noticeTo(poster.id, competitionId, "poster_taken_down")]);
+      vi.mocked(enqueueRepostNotice).mockClear();
+
+      const decided = await decideTakedown(requested.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownKind).toBe("organizer_request");
+      expect(noticeCalls()).toEqual([noticeTo(poster.id, competitionId, "poster_takedown_final")]);
+    });
+  });
+
   it("a takedown of a staff repost tells no poster", async () => {
     await inRollback(async (tx) => {
       const competitionId = await createStaffRepost(tx);

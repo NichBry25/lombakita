@@ -1624,6 +1624,122 @@ describeDb("the staff take down for reports, the release and the restore (real d
     });
   });
 
+  const saveStaffDraftWithLink = async (originalPostUrl: string): Promise<Reply> =>
+    reply(await staffLane.create(jsonRequest("POST", lombaFields({ originalPostUrl }))));
+
+  it("a save on the link of an organiser-request takedown says it was taken down at the organiser's request", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ originalPostUrl: sharedLink }),
+      );
+      const request = await requestTakedown(competitionId);
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+      expect(decided.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownKind).toBe("organizer_request");
+
+      const refused = await saveStaffDraftWithLink(sharedLink);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_link_removed");
+      expect(refused.body.error.message).toBe(
+        "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
+      );
+    });
+  });
+
+  it("a save on the link of a staff takedown whose whole-listing request waits says the organiser is asking for its removal", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ originalPostUrl: sharedLink }),
+      );
+      routeState.actorUserId = null;
+      expect((await requestTakedown(competitionId)).status).toBe(201);
+      actAs(staff, "platform_ops");
+      expect((await takeDownForReports(competitionId)).status).toBe(200);
+
+      const refused = await saveStaffDraftWithLink(sharedLink);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_link_removed");
+      expect(refused.body.error.message).toBe(
+        "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.",
+      );
+    });
+  });
+
+  it("a save on the link of a claimed repost taken down for reports says the organiser claimed it", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId } = await createPublishedBase(
+        staffLane,
+        lombaFields({
+          originalPostUrl: sharedLink,
+          organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
+        }),
+      );
+      const organizer = await seedOrganizer(tx);
+      actAs(organizer.user, "candidate");
+      const claimed = await reply(
+        await claimRoute(
+          jsonRequest("POST", {
+            method: "organization_email",
+            claimAction: "move",
+            targetInstitutionId: organizer.workspaceId,
+          }),
+          paramsOf(competitionId),
+        ),
+      );
+      expect(claimed.body.outcome).toBe("moved");
+      actAs(staff, "platform_ops");
+      expect((await takeDownForReports(competitionId)).status).toBe(200);
+
+      const refused = await saveStaffDraftWithLink(sharedLink);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_link_removed");
+      expect(refused.body.error.message).toBe(
+        "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
+      );
+    });
+  });
+
+  it("a save on the link of a staff takedown whose request was dismissed says the team took it down", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ originalPostUrl: sharedLink }),
+      );
+      routeState.actorUserId = null;
+      const filed = await requestTakedown(competitionId);
+      expect(filed.status).toBe(201);
+      actAs(staff, "platform_ops");
+      expect((await takeDownForReports(competitionId)).status).toBe(200);
+      const dismissed = await decide(filed.body.id, { action: "dismiss", note: STAFF_NOTE });
+      expect(dismissed.status).toBe(200);
+
+      const refused = await saveStaffDraftWithLink(sharedLink);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_link_removed");
+      expect(refused.body.error.message).toBe(
+        "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
+      );
+    });
+  });
+
   it("restore is refused while a removed listing holds the link through the other column", async () => {
     await inRollback(async (tx) => {
       await seedStaff(tx);

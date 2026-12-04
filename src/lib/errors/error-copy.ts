@@ -17,7 +17,6 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
   competition_not_hosted:
     "Lomba ini dikelola di luar Lombakita. Pendaftaran dan pembayaran dilakukan lewat tautan penyelenggara.",
   repost_link_exists: "Lomba ini sudah ada di Lombakita.",
-  repost_link_removed: "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
   repost_claimed: "Repost ini sudah diklaim penyelenggara.",
   repost_registration_closed: "Pendaftaran lomba ini sudah ditutup.",
   repost_image_limit: "Maksimal 10 gambar per lomba.",
