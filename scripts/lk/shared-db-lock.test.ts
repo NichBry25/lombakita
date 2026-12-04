@@ -301,6 +301,23 @@ describe("the run command", () => {
     30_000,
   );
 
+  it("a run inside a run passes through and ends", async () => {
+    const outer = startRunCommand(
+      process.execPath,
+      ...RUN_ARGS,
+      process.execPath,
+      "-e",
+      "console.log('inner-done')",
+    );
+
+    const outcome = await Promise.race([outer.ended, sleep(20_000).then(() => "timed out")]);
+
+    expect(outcome).toBe(0);
+    expect(outer.stdout()).toContain("inner-done");
+    expect(`${outer.stdout()}${outer.stderr()}`).not.toContain("LK WAITING");
+    expect(existsSync(lockDir)).toBe(false);
+  }, 30_000);
+
   it("a run with no command prints usage and exits 2", () => {
     const result = spawnSync(process.execPath, RUN_ARGS, {
       cwd: REPOSITORY_ROOT,
