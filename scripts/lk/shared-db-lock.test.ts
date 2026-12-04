@@ -313,7 +313,7 @@ describe("the run command", () => {
           `import { acquireSharedDatabaseLock, exitCodeOfSignal, runChildHoldingSharedDatabaseLock } from ${JSON.stringify(libraryPath)};`,
           "const sleepingChild = [",
           '  "-e",',
-          '  "setTimeout(() => console.log(\'child-ended \' + Date.now()), 3000)",',
+          "  \"setTimeout(() => console.log('child-ended ' + Date.now()), 3000)\",",
           "];",
           "const holdWhileChildRuns = async (): Promise<void> => {",
           '  const release = await acquireSharedDatabaseLock({ lockFolder: process.env.LK_LOCK_FOLDER ?? "", command: "child-holder" });',
