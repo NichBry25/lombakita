@@ -3,7 +3,8 @@ import { SESSION_MISMATCH_CODE, SESSION_MISMATCH_MESSAGE } from "@/lib/session/s
 
 // What a surface says when a request was refused. The server's own message is written for a log, so a
 // surface shows its own copy for the codes it expects, this shared copy for the codes any route can
-// send, and its own fallback sentence for everything else.
+// send, and its own fallback sentence for everything else. repost_link_removed has no entry here
+// because its server sentence is shown as written.
 const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
   [SESSION_MISMATCH_CODE]: SESSION_MISMATCH_MESSAGE,
   unauthenticated: "Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi.",
@@ -17,7 +18,6 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
   competition_not_hosted:
     "Lomba ini dikelola di luar Lombakita. Pendaftaran dan pembayaran dilakukan lewat tautan penyelenggara.",
   repost_link_exists: "Lomba ini sudah ada di Lombakita.",
-  repost_link_removed: "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
   repost_claimed: "Repost ini sudah diklaim penyelenggara.",
   repost_registration_closed: "Pendaftaran lomba ini sudah ditutup.",
   repost_image_limit: "Maksimal 10 gambar per lomba.",

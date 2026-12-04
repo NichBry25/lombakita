@@ -40,17 +40,20 @@ const enqueueNoticeSafely = async (request: NoticeRequest): Promise<void> => {
 const enqueuePosterNotice = async (
   posterUserId: string | null,
   competitionId: string,
-  kind: "poster_taken_down" | "poster_claimed",
+  kind: "poster_taken_down" | "poster_takedown_final" | "poster_claimed",
 ): Promise<void> => {
   if (posterUserId === null) return;
   await enqueueNoticeSafely({ recipientUserId: posterUserId, competitionId, kind });
 };
 
+export type TakedownNoticeKind = "poster_taken_down" | "poster_takedown_final";
+
 /** A staff takedown or a decided takedown request. The poster reads the stored reason when the job runs. */
 export const enqueueTakedownNotice = (
   competitionId: string,
   posterUserId: string | null,
-): Promise<void> => enqueuePosterNotice(posterUserId, competitionId, "poster_taken_down");
+  kind: TakedownNoticeKind = "poster_taken_down",
+): Promise<void> => enqueuePosterNotice(posterUserId, competitionId, kind);
 
 export type ClaimApprovalNoticeFacts = {
   competitionId: string;

@@ -170,12 +170,23 @@ const queueStateOf = (items: TakedownQueueItems | null): QueueState => {
   return { status: "ready", items };
 };
 
-const decisionRefusalOf = async (response: Response, fallback: string): Promise<string> => {
+// repost_link_removed has one of four sentences, chosen by the server at the refusal, so it is
+// shown as the server wrote it.
+export const refusalOfDecisionResponse = async (
+  response: Response,
+  surfaceCopy: Partial<Record<string, string>>,
+  fallback: string,
+): Promise<string> => {
   const payload = (await response.json().catch(() => null)) as {
-    error?: { code?: string };
+    error?: { code?: string; message?: string };
   } | null;
-  return errorMessageFor(payload?.error?.code, TAKEDOWN_DECISION_ERROR_COPY, fallback);
+  const code = payload?.error?.code;
+  if (code === "repost_link_removed") return payload?.error?.message ?? fallback;
+  return errorMessageFor(code, surfaceCopy, fallback);
 };
+
+const decisionRefusalOf = (response: Response, fallback: string): Promise<string> =>
+  refusalOfDecisionResponse(response, TAKEDOWN_DECISION_ERROR_COPY, fallback);
 
 // A refused submit moves focus to the first field it marks, after the render that marks it.
 export const useFocusOnRefusedSubmit = () => {

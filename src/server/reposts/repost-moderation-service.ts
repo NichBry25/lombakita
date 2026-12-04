@@ -40,7 +40,11 @@ import {
   writeAuditRow,
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
-import { enqueueTakedownNotice, posterOf } from "@/server/reposts/repost-notice-enqueue";
+import {
+  enqueueTakedownNotice,
+  posterOf,
+  type TakedownNoticeKind,
+} from "@/server/reposts/repost-notice-enqueue";
 import {
   assertRepostWorkspaceNotSuspended,
   loadRepostForUpdate,
@@ -410,6 +414,8 @@ type DecisionOutcome = {
   removedImageKeys: string[];
   // The poster to tell of a takedown, read inside the transaction. Null when nobody is told.
   posterToTell: string | null;
+  // Set only when the poster is told with other words than a plain takedown.
+  takedownNoticeKind?: TakedownNoticeKind;
 };
 
 const isTakenDownByStaff = (repost: RepostRow): boolean =>
@@ -487,6 +493,7 @@ const decideTakeDown = async (
     searchSync: "remove",
     removedImageKeys: [],
     posterToTell: posterOf(context.repost),
+    ...(isConversion ? { takedownNoticeKind: "poster_takedown_final" as const } : {}),
   };
 };
 
@@ -578,7 +585,7 @@ export const decideTakedownRequest = async (
     outcome.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
   );
   if (outcome.searchSync !== null) requestSearchSync(competitionId, outcome.searchSync);
-  await enqueueTakedownNotice(competitionId, outcome.posterToTell);
+  await enqueueTakedownNotice(competitionId, outcome.posterToTell, outcome.takedownNoticeKind);
   return { id: requestId, status: outcome.status };
 };
 

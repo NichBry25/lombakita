@@ -37,6 +37,7 @@ import {
   assertRepostNotTakenDown,
   REPOST_AUDIT_EVENTS,
   runStaffRepostMutation,
+  STAFF_EDITOR_ROLE,
   writeAuditRow,
 } from "@/server/reposts/repost-staff-mutation";
 import { assertEditorMayEditRepost, loadRepost } from "@/server/reposts/repost-store";
@@ -88,7 +89,9 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   await assertActorFamilyMayReadRepost(actor, repost, db);
   assertRepostNotTakenDown(repost);
   if (!isRepostReadingConfigured()) throw readingUnavailableError();
-  await assertReadingWithinBounds(editorOfReadingActor(actor).userId);
+  const editor = editorOfReadingActor(actor);
+  // Deliberate: a platform_ops reading touches no counter, so it also runs while Redis is down.
+  if (editor.role !== STAFF_EDITOR_ROLE) await assertReadingWithinBounds(editor.userId);
 
   const documentText = documentKey === null ? "" : await readReadingDocumentText(documentKey);
   const website = await readWebsitePage(websiteUrl);

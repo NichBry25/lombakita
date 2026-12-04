@@ -346,6 +346,7 @@ export type ParticipantRemovalUndonePayload = {
 
 export type RepostNoticeKind =
   | "poster_taken_down"
+  | "poster_takedown_final"
   | "poster_claimed"
   | "claimant_approved_move"
   | "claimant_approved_take_down"

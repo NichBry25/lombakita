@@ -7,6 +7,26 @@ const rateLimitedResponse = (code: string, retryAfterSeconds: string): Response 
     headers: { "content-type": "application/json", "Retry-After": retryAfterSeconds },
   });
 
+describe("the refusal of a link another repost holds", () => {
+  it("reads the sentence the server chose for a removed link", async () => {
+    const response = new Response(
+      JSON.stringify({
+        error: {
+          code: "repost_link_removed",
+          message: "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
+        },
+      }),
+      { status: 409, headers: { "content-type": "application/json" } },
+    );
+
+    const refusal = await toRefusal(response, "fallback");
+
+    expect(refusal.message).toBe(
+      "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
+    );
+  });
+});
+
 describe("the wait a rate limit refusal names", () => {
   it("reads in minutes below an hour, rounded up", async () => {
     const refusal = await toRefusal(

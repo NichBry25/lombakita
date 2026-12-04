@@ -17,11 +17,12 @@ import { useModal, useModalTask, useToast, type ModalOutcome } from "@/component
 import { LocalDate } from "@/components/ui/local-date";
 import {
   OptionalNoteForm,
+  refusalOfDecisionResponse,
   TAKEDOWN_DECISION_ERROR_COPY,
   useFocusOnRefusedSubmit,
 } from "@/components/admin/repost-takedown-queue";
 import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 
 // The queue as its route answers it. JSON carries the dates as ISO strings.
@@ -169,12 +170,8 @@ const queueStateOf = (claims: ClaimQueueItem[] | null): QueueState => {
   return { status: "ready", claims };
 };
 
-const refusalOf = async (response: Response, fallback: string): Promise<string> => {
-  const payload = (await response.json().catch(() => null)) as {
-    error?: { code?: string };
-  } | null;
-  return errorMessageFor(payload?.error?.code, CLAIM_DECISION_ERROR_COPY, fallback);
-};
+const refusalOf = (response: Response, fallback: string): Promise<string> =>
+  refusalOfDecisionResponse(response, CLAIM_DECISION_ERROR_COPY, fallback);
 
 const claimUrlOf = (claimId: string): string => `${QUEUE_URL}/${encodeURIComponent(claimId)}`;
 

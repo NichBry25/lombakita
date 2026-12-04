@@ -68,6 +68,14 @@ const KIND_CASES: KindCase[] = [
     body: "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat listing.",
   },
   {
+    kind: "poster_takedown_final",
+    competitionRow: TAKEN_DOWN_COMPETITION_ROW,
+    extra: {},
+    audience: "poster",
+    title: "Penurunan repost kamu sekarang final",
+    body: "Lomba Esai sudah diturunkan sebelumnya. Penyelenggaranya meminta info ini diturunkan, jadi repost ini tidak bisa dipulihkan. Alasan: Duplikat listing.",
+  },
+  {
     kind: "poster_claimed",
     competitionRow: LIVE_COMPETITION_ROW,
     extra: {},
@@ -217,6 +225,19 @@ describe("processRepostNoticeJob", () => {
     mockReads(LIVE_COMPETITION_ROW);
 
     await processRepostNoticeJob(noticeJob(payloadOf("poster_taken_down")));
+
+    expect(mockLoggerWarn).toHaveBeenCalledWith(
+      "notification.failed",
+      expect.objectContaining({ reason: "competition_not_taken_down" }),
+    );
+    expect(mockWriteNotification).not.toHaveBeenCalled();
+    expect(mockSendRepostNoticeEmail).not.toHaveBeenCalled();
+  });
+
+  it("sends no final takedown notice for a repost that was restored before the job ran", async () => {
+    mockReads(LIVE_COMPETITION_ROW);
+
+    await processRepostNoticeJob(noticeJob(payloadOf("poster_takedown_final")));
 
     expect(mockLoggerWarn).toHaveBeenCalledWith(
       "notification.failed",

@@ -30,6 +30,7 @@ const state = vi.hoisted(() => ({
   deleteAttempts: [] as string[],
   deleteFails: false,
   auditFails: false,
+  counterFails: false,
   presignedByteLengths: [] as Array<number | undefined>,
   windowCounts: new Map<string, number>(),
   storageReads: 0,
@@ -113,6 +114,7 @@ vi.mock("@/server/redis/rate-limit", async (importOriginal) => {
       limit: number;
       windowSeconds: number;
     }) => {
+      if (state.counterFails) return { decision: "unavailable" };
       const count = (state.windowCounts.get(params.key) ?? 0) + 1;
       state.windowCounts.set(params.key, count);
       if (count <= params.limit) return { decision: "allowed" };
@@ -154,6 +156,7 @@ import { POST as createStaffRoute } from "@/app/api/platform-ops/reposts/route";
 import { POST as staffReadingRoute } from "@/app/api/platform-ops/reposts/[competitionId]/reading/route";
 import {
   REPOST_READING_ACCOUNT_DAY_LIMIT,
+  REPOST_READING_ACCOUNT_HOUR_LIMIT,
   REPOST_READING_PLATFORM_DAY_LIMIT,
 } from "@/server/auth/rate-limit-constants";
 import { readingDocumentKeyPrefix } from "@/server/reposts/repost-reading-document";
@@ -218,6 +221,7 @@ beforeEach(() => {
   state.deleteAttempts.length = 0;
   state.deleteFails = false;
   state.auditFails = false;
+  state.counterFails = false;
   state.presignedByteLengths.length = 0;
   state.windowCounts.clear();
   state.storageReads = 0;
@@ -967,6 +971,77 @@ describeDb("the bound windows of a reading (real database)", () => {
       expect(refused.body.error.code).toBe("repost_reading_rate_limited");
       expect(refused.retryAfter).toBe(String(REPOST_READING_PLATFORM_DAY_LIMIT.windowSeconds));
       expect(state.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it("runs a platform_ops reading on the staff route after the account's hour window is spent, and adds to none of the three keys", async () => {
+    await inRollback(async (tx) => {
+      const operator = await seedUser(tx, "ops_baca", "platform_ops");
+      stageAs(operator, "platform_ops");
+      const competitionId = await createStaffDraft();
+      state.windowCounts.set(
+        `${REPOST_READING_ACCOUNT_HOUR_LIMIT.keyPrefix}${operator.id}`,
+        REPOST_READING_ACCOUNT_HOUR_LIMIT.limit,
+      );
+      state.create.mockResolvedValue(modelReply());
+      const windowCountsBefore = new Map(state.windowCounts);
+
+      const answer = await readStaff(competitionId);
+
+      expect(answer.status).toBe(200);
+      expect(state.create).toHaveBeenCalledTimes(1);
+      expect(state.windowCounts).toEqual(windowCountsBefore);
+    });
+  });
+
+  it("a platform_ops reading runs while the counter cannot count", async () => {
+    await inRollback(async (tx) => {
+      const operator = await seedUser(tx, "ops_baca", "platform_ops");
+      stageAs(operator, "platform_ops");
+      const staffDraftId = await createStaffDraft();
+      const candidate = await seedUser(tx, "pembaca_biasa");
+      stageAs(candidate);
+      const manualDraftId = await createManualDraft();
+      state.counterFails = true;
+      state.create.mockResolvedValue(modelReply());
+
+      stageAs(operator, "platform_ops");
+      const staffAnswer = await readStaff(staffDraftId);
+
+      expect(staffAnswer.status).toBe(200);
+      expect(state.create).toHaveBeenCalledTimes(1);
+
+      stageAs(candidate);
+      const candidateAnswer = await readManual(manualDraftId);
+
+      expect(candidateAnswer.status).toBe(503);
+      expect(candidateAnswer.body.error.code).toBe("repost_reading_unavailable");
+      expect(state.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("runs a platform_ops account's reading of its own manual repost on the poster route after the hour window is spent, adds to none of the three keys and writes no staff audit entry", async () => {
+    await inRollback(async (tx) => {
+      const operator = await seedUser(tx, "ops_baca", "platform_ops");
+      stageAs(operator, "platform_ops");
+      const competitionId = await createManualDraft();
+      state.windowCounts.set(
+        `${REPOST_READING_ACCOUNT_HOUR_LIMIT.keyPrefix}${operator.id}`,
+        REPOST_READING_ACCOUNT_HOUR_LIMIT.limit,
+      );
+      state.create.mockResolvedValue(modelReply());
+      const windowCountsBefore = new Map(state.windowCounts);
+
+      const answer = await readManual(competitionId);
+
+      expect(answer.status).toBe(200);
+      expect(state.create).toHaveBeenCalledTimes(1);
+      expect(state.windowCounts).toEqual(windowCountsBefore);
+      const readEntries = (await operatorAuditRowsOf(tx, competitionId)).filter(
+        (row) => row.eventType === REPOST_AUDIT_EVENTS.readByReader,
+      );
+      expect(readEntries).toHaveLength(0);
+      expect(readingLineOf()).toMatchObject({ competitionId, outcome: "ok" });
     });
   });
 });
