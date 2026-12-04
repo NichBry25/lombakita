@@ -46,6 +46,7 @@
     "lk:usage": "node --import tsx scripts/lk/usage-summary.ts",
     "lk:workspace": "node --import tsx scripts/lk/workspace.ts",
     "lk:dev": "node --import tsx scripts/lk/workspace-dev.ts",
+    "lk:controller-claim": "node --import tsx scripts/lk/controller-claim.ts",
     "verify:assertion-strength": "node --import tsx scripts/testing/assertion-strength.ts",
     "verify:branch-protection": "node scripts/testing/verify-branch-protection.mjs",
     "verify:reflow-only": "node --import tsx scripts/testing/prove-reflow-only.ts",
