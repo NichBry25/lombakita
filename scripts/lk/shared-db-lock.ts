@@ -25,7 +25,7 @@ import { constants as osConstants } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { readLkSettings } from "./lk-settings";
+import { readMachineSettings } from "./lk-settings";
 
 export const LOCK_TOKEN_ENV_VARIABLE = "LK_SHARED_DB_LOCK_TOKEN";
 
@@ -293,7 +293,7 @@ const runCommandUnderLock = async (
   commandLine: string[],
   repositoryRoot: string,
 ): Promise<number> => {
-  const { lockFolder } = readLkSettings(repositoryRoot, process.env);
+  const { lockFolder } = readMachineSettings(repositoryRoot, process.env);
   const release = await acquireSharedDatabaseLock({ lockFolder, command: commandLine.join(" ") });
   try {
     const [executable = "", ...args] = commandLine;

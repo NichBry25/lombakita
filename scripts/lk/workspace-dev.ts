@@ -14,8 +14,7 @@ import { constants as osConstants } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { readLkSettings } from "./lk-settings";
-import { mainCheckoutRootOf } from "./workspace";
+import { mainCheckoutRootOf, readLkSettings } from "./lk-settings";
 
 const WORKSPACE_RECORD_FILE = ".lk-workspace.json";
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM"] as const;

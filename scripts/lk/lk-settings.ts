@@ -13,9 +13,10 @@
  * the file and the key, so a typo stops a run instead of being ignored.
  */
 
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const SETTINGS_FILE = "lk.settings.json";
 const LOCAL_SETTINGS_FILE = "lk.settings.local.json";
@@ -157,4 +158,28 @@ export const readLkSettings = (repositoryRoot: string, env: NodeJS.ProcessEnv): 
     lockFolder: expandHomePrefix(lockFolder),
     workspaceFolder: resolve(repositoryRoot, settings.workspaceFolder),
   };
+};
+
+/** The folder above the git common folder, from whatever workspace `folder` is. */
+export const mainCheckoutRootOf = (folder: string): string => {
+  const commonFolder = execFileSync(
+    "git",
+    ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  ).trimEnd();
+  return dirname(commonFolder);
+};
+
+/**
+ * The settings of this machine, read from the main checkout so that every workspace sees the same
+ * per-machine override. A folder that is not in a repository reads its own files.
+ */
+export const readMachineSettings = (folder: string, env: NodeJS.ProcessEnv): LkSettings => {
+  let root = folder;
+  try {
+    root = mainCheckoutRootOf(folder);
+  } catch {
+    // git cannot name a common folder: `folder` is not in a repository.
+  }
+  return readLkSettings(root, env);
 };

@@ -25,10 +25,10 @@ import {
   writeFileSync,
   type Stats,
 } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { readLkSettings, type LkSettings } from "./lk-settings";
+import { mainCheckoutRootOf, readLkSettings, type LkSettings } from "./lk-settings";
 
 const WORKSPACE_RECORD_FILE = ".lk-workspace.json";
 const ENV_FILE_NAME = ".env.development.local";
@@ -141,12 +141,6 @@ const readWorkspaceRecord = (folder: string): WorkspaceRecord | undefined => {
   const path = join(folder, WORKSPACE_RECORD_FILE);
   if (!resolvesToFile(path)) return undefined;
   return parseWorkspaceRecord(readFileSync(path, "utf8"));
-};
-
-/** The folder above the git common folder, from whatever workspace `folder` is. */
-export const mainCheckoutRootOf = (folder: string): string => {
-  const commonFolder = runGit(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  return dirname(commonFolder);
 };
 
 const parseWorktreeBlock = (block: string, isMain: boolean): Worktree => {

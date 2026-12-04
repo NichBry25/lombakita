@@ -52,7 +52,7 @@ import {
 } from "@/server/scripts/database-identity";
 import { readFlagValue } from "@/server/scripts/env-file";
 import { isLoopbackUrl, parseDatabaseHost } from "../../../scripts/lib/local-database-host";
-import { readLkSettings } from "../../../scripts/lk/lk-settings";
+import { readMachineSettings } from "../../../scripts/lk/lk-settings";
 import {
   acquireSharedDatabaseLock,
   releaseOnTerminationSignals,
@@ -361,7 +361,7 @@ export const run = async (): Promise<void> => {
 
   const releaseSharedDatabaseLock = migrationTakesSharedDatabaseLock(plan)
     ? await acquireSharedDatabaseLock({
-        lockFolder: readLkSettings(REPOSITORY_ROOT, process.env).lockFolder,
+        lockFolder: readMachineSettings(REPOSITORY_ROOT, process.env).lockFolder,
         command: "db:migrate:guarded",
       })
     : undefined;

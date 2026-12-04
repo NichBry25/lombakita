@@ -5,12 +5,13 @@
  * file are the ones a real machine would have.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { readLkSettings } from "./lk-settings";
+import { readLkSettings, readMachineSettings } from "./lk-settings";
 
 const COMMITTED_SETTINGS = {
   lockFolder: "~/.lombakita/locks",
@@ -128,5 +129,30 @@ describe("readLkSettings", () => {
 
     expect(wrongTypeMessage.startsWith("LK SETTINGS:")).toBe(true);
     expect(wrongTypeMessage).toContain("lockFolder");
+  });
+});
+
+const git = (cwd: string, ...args: string[]): void => {
+  const identity = ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid"];
+  execFileSync("git", [...identity, ...args], { cwd, stdio: "ignore" });
+};
+
+describe("readMachineSettings", () => {
+  it("a workspace reads the main checkout's settings", () => {
+    const main = join(realpathSync(repositoryRoot), "main");
+    const worktree = join(realpathSync(repositoryRoot), "worktree");
+    git(repositoryRoot, "init", "--initial-branch=main", main);
+    writeFileSync(join(main, "lk.settings.json"), COMMITTED_FILE_TEXT);
+    git(main, "add", "lk.settings.json");
+    git(main, "commit", "-m", "first commit");
+    git(main, "worktree", "add", "-b", "trial-a", worktree);
+    const lockFolder = join(tmpdir(), "lk-settings-main-lock-folder");
+    writeFileSync(join(main, "lk.settings.local.json"), JSON.stringify({ lockFolder }));
+
+    expect(readMachineSettings(worktree, EMPTY_ENV).lockFolder).toBe(lockFolder);
+  });
+
+  it("a folder outside any repository reads its own files", () => {
+    expect(readMachineSettings(repositoryRoot, EMPTY_ENV).mainPort).toBe(3000);
   });
 });

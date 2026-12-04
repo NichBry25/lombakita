@@ -9,13 +9,13 @@
 
 import type { GlobalSetupContext } from "vitest/node";
 
-import { readLkSettings } from "./lk-settings";
+import { readMachineSettings } from "./lk-settings";
 import { acquireSharedDatabaseLock, releaseOnTerminationSignals } from "./shared-db-lock";
 
 export async function setup(project: GlobalSetupContext): Promise<(() => void) | undefined> {
   if (project.vitest.config.watch) return undefined;
 
-  const { lockFolder } = readLkSettings(project.config.root, process.env);
+  const { lockFolder } = readMachineSettings(project.config.root, process.env);
   const release = await acquireSharedDatabaseLock({ lockFolder, command: "vitest" });
   const stopReleasingOnSignals = releaseOnTerminationSignals(release);
 
