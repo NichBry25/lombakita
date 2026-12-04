@@ -10,7 +10,7 @@
 // place says so.
 
 import { randomUUID } from "node:crypto";
-import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -294,7 +294,7 @@ type ReplyBody = {
   id: string;
   url: string;
   claim: { id: string; outcome: string };
-  claims: { id: string; status: string }[];
+  claims: { id: string; status: string; sourceChangedAfterPublishAt: string | null }[];
   error: { code: string; message: string };
 };
 
@@ -1407,6 +1407,47 @@ describeDb("the documents of a claim (real database)", () => {
       expect(byId.get(waiting.claimId)?.status).toBe("pending");
       expect(byId.get(dispute.secondClaimId)?.status).toBe("disputed");
       expect(byId.has(dispute.firstClaimId)).toBe(false);
+    });
+  });
+
+  it("the claim queue returns the last source field change after publish", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId: editedId, poster: editor } = await createManualRepost(tx);
+      const { competitionId: titleOnlyId, poster: titleEditor } = await createManualRepost(tx);
+      // Planted directly: the transaction clock of this test is frozen at its start, so the
+      // publish time is moved back to leave the saves below after it, as they are in a real run.
+      await tx
+        .update(schema.competitions)
+        .set({ publishedAt: new Date(Date.now() - 60 * 60 * 1000) })
+        .where(inArray(schema.competitions.id, [editedId, titleOnlyId]));
+      actAs(editor);
+      const sourceEdit = await reply(
+        await manualPatchRoute(
+          jsonRequest("PATCH", { sourceAccount: "@akunbaru" }),
+          paramsOf(editedId),
+        ),
+      );
+      actAs(titleEditor);
+      const titleEdit = await reply(
+        await manualPatchRoute(
+          jsonRequest("PATCH", { title: "Judul yang diperbaiki" }),
+          paramsOf(titleOnlyId),
+        ),
+      );
+      const edited = await fileWaitingMove(tx, editedId, "pemohon_satu");
+      const titleOnly = await fileWaitingMove(tx, titleOnlyId, "pemohon_dua");
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const queue = await reply(await claimQueueRoute());
+
+      expect(sourceEdit.status).toBe(200);
+      expect(titleEdit.status).toBe(200);
+      const byId = new Map(queue.body.claims.map((claim) => [claim.id, claim]));
+      const changedAt = byId.get(edited.claimId)?.sourceChangedAfterPublishAt;
+      expect(changedAt).toBeTypeOf("string");
+      expect(Date.parse(changedAt ?? "")).not.toBeNaN();
+      expect(byId.get(titleOnly.claimId)?.sourceChangedAfterPublishAt).toBeNull();
     });
   });
 });

@@ -2,12 +2,13 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-claim-staff-service");
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { MAX_SLUG_ATTEMPTS } from "@/server/competitions/competition-service";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
+  institutionAuditLogs,
   institutions,
   repostClaims,
   repostContacts,
@@ -30,6 +31,10 @@ import {
   type ClaimApprovalOutcome,
 } from "@/server/reposts/repost-claim-approval";
 import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
+import {
+  MANUAL_REPOST_AUDIT_ACTIONS,
+  SOURCE_FIELDS_LOCKED_BY_CLAIM,
+} from "@/server/reposts/repost-manual-mutation";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import { parseRepostInput, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
@@ -143,6 +148,8 @@ export type ClaimQueueItem = {
   };
   // Set on every claim of a manual repost: its source and website were typed by the poster.
   manualRepostMark: string | null;
+  // When one of the source facts of the repost last changed after its first publish, or null.
+  sourceChangedAfterPublishAt: Date | null;
   // What staff confirm for this method. Null for organization_email, which shows the matched domain.
   staffCheck: string | null;
   // Only for a disputed claim: the claim that was approved first.
@@ -755,6 +762,41 @@ const readApprovedClaimsByCompetition = async (
   );
 };
 
+// The audit rows of the repost are found by the competition id in their metadata, because they sit
+// on whichever workspace owned the repost when the edit was saved.
+const readSourceChangeTimesAfterPublish = async (
+  tx: TransactionClient,
+  competitionIds: readonly string[],
+): Promise<Map<string, Date>> => {
+  if (competitionIds.length === 0) return new Map();
+  const sourceFieldNames = sql.join(
+    SOURCE_FIELDS_LOCKED_BY_CLAIM.map((field) => sql`${field}`),
+    sql`, `,
+  );
+  const rows = await tx
+    .select({
+      competitionId: competitions.id,
+      changedAt: sql<Date>`max(${institutionAuditLogs.createdAt})`.mapWith(
+        institutionAuditLogs.createdAt,
+      ),
+    })
+    .from(institutionAuditLogs)
+    .innerJoin(
+      competitions,
+      sql`${competitions.id} = ${institutionAuditLogs.metadata} ->> 'competitionId'`,
+    )
+    .where(
+      and(
+        inArray(competitions.id, [...competitionIds]),
+        eq(institutionAuditLogs.action, MANUAL_REPOST_AUDIT_ACTIONS.updated),
+        gt(institutionAuditLogs.createdAt, competitions.publishedAt),
+        sql`jsonb_exists_any(${institutionAuditLogs.metadata} -> 'fields', ARRAY[${sourceFieldNames}]::text[])`,
+      ),
+    )
+    .groupBy(competitions.id);
+  return new Map(rows.map((row) => [row.competitionId, row.changedAt]));
+};
+
 const staffCheckLineOf = (method: ClaimMethod, channel: RepostChannel): string | null => {
   if (method === "instagram_bio") return STAFF_CHECK_LINES.instagramBio;
   if (method === "organization_email") return null;
@@ -777,6 +819,7 @@ const toClaimQueueItem = async (
   tx: TransactionClient,
   row: OpenClaimRow,
   approvedClaims: ReadonlyMap<string, ApprovedClaimView>,
+  sourceChangeTimes: ReadonlyMap<string, Date>,
 ): Promise<ClaimQueueItem> => {
   const isDisputed = row.status === "disputed";
   const target =
@@ -805,6 +848,7 @@ const toClaimQueueItem = async (
       organizerWebsiteUrl: row.organizerWebsiteUrl,
     },
     manualRepostMark: row.channel === "manual_repost" ? MANUAL_REPOST_MARK : null,
+    sourceChangedAfterPublishAt: sourceChangeTimes.get(row.competitionId) ?? null,
     staffCheck: staffCheckLineOf(row.method, row.channel),
     approvedClaim: isDisputed ? (approvedClaims.get(row.competitionId) ?? null) : null,
     overturnContent: isDisputed ? await readOverturnContent(tx, row) : null,
@@ -823,7 +867,13 @@ export const listClaimQueue = (
       .filter((row) => row.status === "disputed")
       .map((row) => row.competitionId);
     const approvedClaims = await readApprovedClaimsByCompetition(tx, disputedCompetitionIds);
+    const sourceChangeTimes = await readSourceChangeTimesAfterPublish(
+      tx,
+      rows.map((row) => row.competitionId),
+    );
     const items: ClaimQueueItem[] = [];
-    for (const row of rows) items.push(await toClaimQueueItem(tx, row, approvedClaims));
+    for (const row of rows) {
+      items.push(await toClaimQueueItem(tx, row, approvedClaims, sourceChangeTimes));
+    }
     return items;
   });

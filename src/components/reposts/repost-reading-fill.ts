@@ -3,7 +3,10 @@ import {
   toCategoryValues,
   toContactValues,
 } from "@/components/reposts/repost-form-initial-values";
-import type { RepostFormValues } from "@/components/reposts/repost-form-values";
+import {
+  SOURCE_FIELDS_LOCKED_BY_CLAIM,
+  type RepostFormValues,
+} from "@/components/reposts/repost-form-values";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 
 const TEXT_FIELDS = [
@@ -26,10 +29,22 @@ const TEXT_FIELDS = [
   "description",
 ] as const satisfies readonly (keyof RepostFormValues & keyof RepostInput)[];
 
-/** The form values a reading proposes. A field the proposal does not hold is left out. */
-export const proposalToFormValues = (proposal: RepostInput): Partial<RepostFormValues> => {
+type ProposalOptions = { areSourceFieldsLocked?: boolean };
+
+const isLockedSourceField = (field: string): boolean =>
+  (SOURCE_FIELDS_LOCKED_BY_CLAIM as readonly string[]).includes(field);
+
+/**
+ * The form values a reading proposes. A field the proposal does not hold is left out, and so are
+ * the source fields while a claim locks them.
+ */
+export const proposalToFormValues = (
+  proposal: RepostInput,
+  { areSourceFieldsLocked = false }: ProposalOptions = {},
+): Partial<RepostFormValues> => {
   const proposed: Partial<RepostFormValues> = {};
   for (const field of TEXT_FIELDS) {
+    if (areSourceFieldsLocked && isLockedSourceField(field)) continue;
     const text = textOrEmpty(proposal[field] ?? null);
     if (text !== "") proposed[field] = text;
   }

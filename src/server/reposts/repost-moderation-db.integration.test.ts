@@ -103,6 +103,8 @@ import { POST as requestTakedownRoute } from "@/app/api/v1/reposts/[competitionI
 import { GET as queueRoute } from "@/app/api/platform-ops/reposts/takedown-requests/route";
 import { POST as decideRoute } from "@/app/api/platform-ops/reposts/takedown-requests/[requestId]/route";
 import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
+import { POST as moderationTakedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/moderation-takedown/route";
+import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
 import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
@@ -221,6 +223,23 @@ const seedMembership = async (
   await tx.insert(schema.institutionMemberships).values({ institutionId, userId, membershipRole });
 };
 
+const ORGANIZER_DOMAIN = "himpunan.example";
+
+// Planted directly: an organiser account with a confirmed organisation email and a workspace it
+// owns, because no route in this file writes either.
+const seedOrganizer = async (tx: Database): Promise<{ user: SeededUser; workspaceId: string }> => {
+  const user = await seedUser(tx, "penyelenggara");
+  await tx.insert(schema.hostOrganizationEmails).values({
+    userId: user.id,
+    email: `pengurus_${freshPart()}@${ORGANIZER_DOMAIN}`,
+    domain: ORGANIZER_DOMAIN,
+    confirmedAt: new Date(),
+  });
+  const workspaceId = await seedWorkspace(tx, `Himpunan Resmi ${freshPart()}`);
+  await seedMembership(tx, workspaceId, user.id, "institution_owner");
+  return { user, workspaceId };
+};
+
 const houseWorkspaceOf = async (tx: Database) => {
   const [row] = await tx
     .select({ id: schema.institutions.id, slug: schema.institutions.slug })
@@ -290,6 +309,7 @@ const auditRowsOf = (tx: Database, competitionId: string, eventType: string) =>
 
 type ReplyBody = {
   id: string;
+  outcome: string;
   repost: { id: string; slug: string; status: string };
   request: { id: string; status: string };
   error: { code: string; message: string; details: { fields: string[] } };
@@ -360,6 +380,13 @@ const requestTakedown = async (
 
 const decide = async (requestId: string, body: unknown): Promise<Reply> =>
   reply(await decideRoute(jsonRequest("POST", body), requestParamsOf(requestId)));
+
+// The staff session is staged by the caller.
+const takeDownForReports = async (
+  competitionId: string,
+  body: Body = { note: STAFF_NOTE },
+): Promise<Reply> =>
+  reply(await moderationTakedownRoute(jsonRequest("POST", body), paramsOf(competitionId)));
 
 // ── A complete repost, written through the create, save and image routes ─────────────────────
 
@@ -1310,7 +1337,7 @@ describeDb("the staff take down for reports, the release and the restore (real d
       const reportId = await plantOpenReport(tx, competitionId);
       vi.mocked(enqueueCompetitionSearchSync).mockClear();
 
-      await takedownRepostForReports(staff.id, competitionId, STAFF_NOTE, false, tx);
+      await takedownRepostForReports(staff.id, competitionId, STAFF_NOTE, tx);
 
       const row = await rowOf(tx, competitionId);
       expect(row.takenDownKind).toBe("staff");
@@ -1337,7 +1364,7 @@ describeDb("the staff take down for reports, the release and the restore (real d
       const house = await houseWorkspaceOf(tx);
       const { competitionId } = await createPublishedBase(staffLane);
       await plantOpenReport(tx, competitionId);
-      await takedownRepostForReports(staff.id, competitionId, STAFF_NOTE, true, tx);
+      await takedownRepostForReports(staff.id, competitionId, STAFF_NOTE, tx);
       const slug = (await rowOf(tx, competitionId)).slug;
       vi.mocked(enqueueCompetitionSearchSync).mockClear();
 
@@ -1361,6 +1388,157 @@ describeDb("the staff take down for reports, the release and the restore (real d
         competitionId,
         action: "upsert",
       });
+    });
+  });
+
+  it("a report-queue takedown frees the links", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ originalPostUrl: sharedLink }),
+      );
+
+      const taken = await takeDownForReports(competitionId);
+
+      expect(taken.status).toBe(200);
+      const row = await rowOf(tx, competitionId);
+      expect(row.takenDownKind).toBe("staff");
+      expect(row.linksReleasedAt).not.toBeNull();
+      expect(row.linksReleasedByUserId).toBe(staff.id);
+      const [audit] = await auditRowsOf(
+        tx,
+        competitionId,
+        REPOST_MODERATION_AUDIT_EVENTS.takenDown,
+      );
+      expect((audit?.metadata as { linksReleased?: boolean }).linksReleased).toBe(true);
+      const again = await reply(
+        await staffLane.create(jsonRequest("POST", lombaFields({ originalPostUrl: sharedLink }))),
+      );
+      expect(again.status).toBe(201);
+    });
+  });
+
+  it("a report-queue takedown ignores a stale releaseLinks key", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+
+      const taken = await takeDownForReports(competitionId, {
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(taken.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).linksReleasedAt).not.toBeNull();
+    });
+  });
+
+  it("a report-queue takedown with an open organiser request keeps the links and closes the request", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ originalPostUrl: sharedLink }),
+      );
+      routeState.actorUserId = null;
+      const filed = await requestTakedown(competitionId);
+      expect(filed.status).toBe(201);
+      actAs(staff, "platform_ops");
+
+      const taken = await takeDownForReports(competitionId);
+
+      expect(taken.status).toBe(200);
+      const row = await rowOf(tx, competitionId);
+      expect(row.takenDownKind).toBe("organizer_request");
+      expect(row.linksReleasedAt).toBeNull();
+      expect((await requestRowOf(tx, filed.body.id)).status).toBe("done");
+      const [audit] = await auditRowsOf(
+        tx,
+        competitionId,
+        REPOST_MODERATION_AUDIT_EVENTS.takenDown,
+      );
+      expect((audit?.metadata as { linksReleased?: boolean }).linksReleased).toBe(false);
+      const again = await reply(
+        await staffLane.create(jsonRequest("POST", lombaFields({ originalPostUrl: sharedLink }))),
+      );
+      expect(again.status).toBe(409);
+      expect(again.body.error.code).toBe("repost_link_removed");
+    });
+  });
+
+  it("a report-queue takedown of a claimed repost keeps the links", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId } = await createPublishedBase(
+        staffLane,
+        lombaFields({
+          originalPostUrl: sharedLink,
+          organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
+        }),
+      );
+      const organizer = await seedOrganizer(tx);
+      actAs(organizer.user, "candidate");
+      const claimed = await reply(
+        await claimRoute(
+          jsonRequest("POST", {
+            method: "organization_email",
+            claimAction: "move",
+            targetInstitutionId: organizer.workspaceId,
+          }),
+          paramsOf(competitionId),
+        ),
+      );
+      expect(claimed.body.outcome).toBe("moved");
+      actAs(staff, "platform_ops");
+
+      const taken = await takeDownForReports(competitionId);
+
+      expect(taken.status).toBe(200);
+      const row = await rowOf(tx, competitionId);
+      expect(row.takenDownKind).toBe("staff");
+      expect(row.claimedAt).not.toBeNull();
+      expect(row.linksReleasedAt).toBeNull();
+      const again = await reply(
+        await staffLane.create(jsonRequest("POST", lombaFields({ originalPostUrl: sharedLink }))),
+      );
+      expect(again.status).toBe(409);
+      expect(again.body.error.code).toBe("repost_link_removed");
+    });
+  });
+
+  it("restore is refused while a removed listing holds the link through the other column", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId: firstId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ originalPostUrl: sharedLink }),
+      );
+      expect((await takeDownForReports(firstId)).status).toBe(200);
+      const { competitionId: secondId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ registrationUrl: sharedLink }),
+      );
+      const request = await requestTakedown(secondId);
+      expect(
+        (await decide(request.body.id, { action: "take_down", note: STAFF_NOTE })).status,
+      ).toBe(200);
+      // Planted directly: a removed listing that is no longer published, which holds its links all
+      // the same and which only the reserving population of the restore check sees.
+      await tx
+        .update(schema.competitions)
+        .set({ status: "archived" })
+        .where(eq(schema.competitions.id, secondId));
+
+      const refused = await reply(await restoreRoute(jsonRequest("POST"), paramsOf(firstId)));
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_link_removed");
+      expect((await rowOf(tx, firstId)).takenDownAt).not.toBeNull();
     });
   });
 
@@ -1454,9 +1632,7 @@ describeDb("the audit rows of the staff decisions (real database)", () => {
         note: STAFF_NOTE,
       });
       await decide(dismissRequest.body.id, { action: "dismiss", note: STAFF_NOTE });
-      await takedownRepostForReports(staff.id, reportedBase.competitionId, STAFF_NOTE, false, tx);
-      await releaseRepostLinks(staff.id, reportedBase.competitionId, tx);
-      await releaseRepostLinks(staff.id, reportedBase.competitionId, tx);
+      await takedownRepostForReports(staff.id, reportedBase.competitionId, STAFF_NOTE, tx);
       await restoreRoute(jsonRequest("POST"), paramsOf(reportedBase.competitionId));
 
       const events = REPOST_MODERATION_AUDIT_EVENTS;
@@ -1465,7 +1641,6 @@ describeDb("the audit rows of the staff decisions (real database)", () => {
         [removedBase.competitionId, events.takedownRequestDecided],
         [dismissedBase.competitionId, events.takedownRequestDecided],
         [reportedBase.competitionId, events.takenDown],
-        [reportedBase.competitionId, events.linksReleased],
         [reportedBase.competitionId, events.restored],
       ];
       const personalText = [

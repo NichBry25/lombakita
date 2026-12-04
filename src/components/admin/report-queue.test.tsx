@@ -365,19 +365,24 @@ describe("a report group of a repost", () => {
     expect(within(card).queryByRole("button", { name: "Turunkan repost" })).toBeNull();
   });
 
-  it("posts the note and Bebaskan tautan to the moderation takedown route", async () => {
+  it("posts only the note to the moderation takedown route and shows the links help", async () => {
     await showQueue({ groups: [REPOST_GROUP], frozen: [] });
 
     fireEvent.click(screen.getByRole("button", { name: "Turunkan repost" }));
     const dialog = screen.getByRole("dialog");
     typeNote(dialog, NOTE_TYPED);
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Bebaskan tautan" }));
+    expect(within(dialog).queryByRole("checkbox", { name: "Bebaskan tautan" })).toBeNull();
+    expect(
+      within(dialog).getByText(
+        "Tautan repost ini langsung bebas dipakai lagi, kecuali ada permintaan penurunan dari penyelenggara atau repost ini sudah diklaim.",
+      ),
+    ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Turunkan repost" }));
 
     await waitFor(() => {
       expect(postsTo("/api/platform-ops/reposts/repost_a/moderation-takedown")).toHaveLength(1);
     });
-    expect(posts()[0]?.body).toEqual({ note: NOTE_TRIMMED, releaseLinks: true });
+    expect(posts()[0]?.body).toEqual({ note: NOTE_TRIMMED });
   });
 });
 

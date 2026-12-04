@@ -28,6 +28,7 @@ const routeState = vi.hoisted(() => ({
   getDbCalls: 0,
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
   deletedKeys: [] as string[],
+  windowCounts: new Map<string, number>(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -77,7 +78,19 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
   },
 }));
 
+// A fixed window kept in memory: the first `limit` calls of a key are allowed and the rest refused.
+vi.mock("@/server/redis/rate-limit", () => ({
+  checkFixedWindowLimit: async (input: { key: string; limit: number; windowSeconds: number }) => {
+    const count = (routeState.windowCounts.get(input.key) ?? 0) + 1;
+    routeState.windowCounts.set(input.key, count);
+    return count <= input.limit
+      ? { allowed: true, retryAfterSeconds: 0 }
+      : { allowed: false, retryAfterSeconds: input.windowSeconds };
+  },
+}));
+
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { POST as requestTakedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown-requests/route";
 import { POST as createRoute } from "@/app/api/platform-ops/reposts/route";
 import {
   DELETE as deleteRoute,
@@ -126,6 +139,7 @@ beforeEach(() => {
   routeState.getDbCalls = 0;
   routeState.storedObjects.clear();
   routeState.deletedKeys.length = 0;
+  routeState.windowCounts.clear();
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -1416,9 +1430,9 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("keeps a taken-down repost's link blocked for a new repost", async () => {
+    it("frees the link of a staff takedown for a new repost", async () => {
       await inRollback(async (tx) => {
-        await stageStaff(tx);
+        const staffId = await stageStaff(tx);
         const suffix = freshPart();
         const link = `https://instagram.com/p/${suffix}`;
         const competitionId = await createCompleteDraft(tx, { originalPostUrl: link });
@@ -1426,8 +1440,57 @@ describe.skipIf(skipWithoutDatabase)(
         await takedownRepost(competitionId, { reason: "Diminta penyelenggara." });
         const secondId = (await postDraft({})).body.repost.id as string;
 
+        const saved = await patchRepost(secondId, { originalPostUrl: link });
+
+        expect(saved.status).toBe(200);
+        const row = await rowOf(tx, competitionId);
+        expect(row.takenDownKind).toBe("staff");
+        expect(row.linksReleasedAt).not.toBeNull();
+        expect(row.linksReleasedByUserId).toBe(staffId);
+        const [audit] = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.takenDown);
+        expect((audit?.metadata as { linksReleased?: boolean }).linksReleased).toBe(true);
+      });
+    });
+
+    it("a staff repost takedown with an open organiser request keeps the links and closes the request", async () => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const suffix = freshPart();
+        const link = `https://instagram.com/p/${suffix}`;
+        const competitionId = await createCompleteDraft(tx, { originalPostUrl: link });
+        await publishRepost(competitionId);
+        const filed = await reply(
+          await requestTakedownRoute(
+            new Request("http://localhost/api/v1/reposts/request", {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.9" },
+              body: JSON.stringify({
+                requesterEmail: "penyelenggara.nyata@contoh.test",
+                reason: "Kami penyelenggara asli dan tidak mengizinkan unggahan ulang ini.",
+                scope: "whole_listing",
+              }),
+            }),
+            paramsOf(competitionId),
+          ),
+        );
+        expect(filed.status).toBe(201);
+        const requestId = (filed.body as unknown as { id: string }).id;
+
+        const taken = await takedownRepost(competitionId, { reason: "Diminta penyelenggara." });
+        const secondId = (await postDraft({})).body.repost.id as string;
         const refused = await patchRepost(secondId, { originalPostUrl: link });
 
+        expect(taken.status).toBe(200);
+        const row = await rowOf(tx, competitionId);
+        expect(row.takenDownKind).toBe("organizer_request");
+        expect(row.linksReleasedAt).toBeNull();
+        const [request] = await tx
+          .select()
+          .from(schema.repostTakedownRequests)
+          .where(eq(schema.repostTakedownRequests.id, requestId));
+        expect(request?.status).toBe("done");
+        const [audit] = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.takenDown);
+        expect((audit?.metadata as { linksReleased?: boolean }).linksReleased).toBe(false);
         expect(refused.status).toBe(409);
         expect(refused.body.error.code).toBe("repost_link_removed");
       });

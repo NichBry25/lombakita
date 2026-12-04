@@ -45,6 +45,10 @@ import {
   assertRepostWorkspaceNotSuspended,
   loadRepostForUpdate,
 } from "@/server/reposts/repost-store";
+import {
+  closeEveryOpenRequestOfRepost,
+  planStaffTakedown,
+} from "@/server/reposts/repost-takedown-kind";
 import { requestSearchSync } from "@/server/reposts/repost-write-steps";
 
 export const REPOST_MODERATION_AUDIT_EVENTS = {
@@ -284,21 +288,6 @@ const closeRequest = async (
     .returning();
   if (!closed) throw requestNotOpenError();
   return closed;
-};
-
-const closeEveryOpenRequestOfRepost = async (
-  { tx, repost, actor }: ModerationContext,
-  now: Date,
-): Promise<void> => {
-  await tx
-    .update(repostTakedownRequests)
-    .set({ status: "done", decidedByUserId: actor.userId, decidedAt: now })
-    .where(
-      and(
-        eq(repostTakedownRequests.competitionId, repost.id),
-        eq(repostTakedownRequests.status, "open"),
-      ),
-    );
 };
 
 type TakedownWrite = {
@@ -543,19 +532,26 @@ export const decideTakedownRequest = async (
 
 /**
  * Takes a repost down because of the reports on it. Every open report of the competition becomes
- * actioned with the staff note.
+ * actioned with the staff note. The links are freed unless the organiser's own request is open or
+ * the repost is claimed, as planStaffTakedown decides.
  */
 export const takedownRepostForReports = async (
   actorUserId: string,
   competitionId: string,
   noteInput: unknown,
-  releaseLinks: boolean,
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<void> => {
   const note = readRequiredNote({ note: noteInput });
   const posterToTell = await runModeration(actorUserId, competitionId, db, async (context) => {
-    await writeTakedown(context, { kind: "staff", reason: note, releaseLinks, now });
+    const plan = await planStaffTakedown(context.tx, context.repost);
+    await writeTakedown(context, {
+      kind: plan.kind,
+      reason: note,
+      releaseLinks: plan.releaseLinks,
+      now,
+    });
+    if (plan.kind === "organizer_request") await closeEveryOpenRequestOfRepost(context, now);
     const actioned = await context.tx
       .update(competitionReports)
       .set({
@@ -576,7 +572,7 @@ export const takedownRepostForReports = async (
       metadata: {
         reportIds: actioned.map((report) => report.id),
         decision: "report_take_down",
-        linksReleased: releaseLinks,
+        linksReleased: plan.releaseLinks,
       },
     });
     return posterOf(context.repost);
@@ -640,7 +636,7 @@ export const restoreRepost = async (
       tx,
       repost.id,
       [repost.originalPostUrlKey, repost.registrationUrlKey],
-      "listings_only",
+      "reserving",
     );
     const claimColumnsToClear = isTakenDownByClaim(repost)
       ? { claimedAt: null, claimedByUserId: null }

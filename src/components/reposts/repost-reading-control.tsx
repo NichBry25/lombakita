@@ -119,6 +119,7 @@ type RepostReadingControlProps = {
   caption: string;
   currentValues: RepostFormValues;
   isOrganizerNameLocked: boolean;
+  areSourceFieldsLocked?: boolean;
   onUseValues: (chosen: Partial<RepostFormValues>) => void;
 };
 
@@ -131,6 +132,7 @@ export function RepostReadingControl({
   caption,
   currentValues,
   isOrganizerNameLocked,
+  areSourceFieldsLocked = false,
   onUseValues,
 }: RepostReadingControlProps) {
   const { addToast } = useToast();
@@ -170,7 +172,7 @@ export function RepostReadingControl({
   };
 
   const showResult = (result: RepostReadingResult) => {
-    const proposed = proposalToFormValues(result.proposal);
+    const proposed = proposalToFormValues(result.proposal, { areSourceFieldsLocked });
     if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
     if (Object.keys(proposed).length === 0) {
       const skipLine = websiteSkipLineOf(result.websiteSkipReason);

@@ -21,6 +21,10 @@ import {
 } from "@/server/reposts/repost-staff-mutation";
 import { loadHouseWorkspaceId, loadRepost } from "@/server/reposts/repost-store";
 import {
+  closeEveryOpenRequestOfRepost,
+  planStaffTakedown,
+} from "@/server/reposts/repost-takedown-kind";
+import {
   createDraftWithFreeSlug,
   loadRepostContacts,
   publishRepostDraft,
@@ -117,7 +121,10 @@ const parseTakedownReason = (reason: unknown): string => {
   return text;
 };
 
-/** Takes a published repost down as staff and deletes the contacts it listed. */
+/**
+ * Takes a published repost down as staff and deletes the contacts it listed. The links are freed
+ * unless the organiser's own request is open or the repost is claimed, as planStaffTakedown decides.
+ */
 export const takedownRepostAsStaff = (
   actorUserId: string,
   competitionId: string,
@@ -137,14 +144,19 @@ export const takedownRepostAsStaff = (
     }
     assertRepostNotTakenDown(repost);
 
+    const plan = await planStaffTakedown(tx, repost);
+    const linkRelease = plan.releaseLinks
+      ? { linksReleasedAt: now, linksReleasedByUserId: actor.userId }
+      : {};
     const [taken] = await tx
       .update(competitions)
       .set({
         takenDownAt: now,
-        takenDownKind: "staff",
+        takenDownKind: plan.kind,
         takenDownReason: reason,
         takenDownByUserId: actor.userId,
         updatedAt: now,
+        ...linkRelease,
       })
       .where(and(eq(competitions.id, repost.id), isNull(competitions.takenDownAt)))
       .returning();
@@ -152,7 +164,11 @@ export const takedownRepostAsStaff = (
       throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
 
     await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
-    await writeAuditRow(context, REPOST_AUDIT_EVENTS.takenDown, { reason });
+    if (plan.kind === "organizer_request") await closeEveryOpenRequestOfRepost(context, now);
+    await writeAuditRow(context, REPOST_AUDIT_EVENTS.takenDown, {
+      reason,
+      metadata: { linksReleased: plan.releaseLinks },
+    });
     requestSearchSync(taken.id, "remove");
     return taken;
   });

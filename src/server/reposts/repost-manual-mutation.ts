@@ -2,9 +2,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-manual-mutation");
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
-import { institutionAuditLogs, repostTakedownRequests, users } from "@/server/db/schema";
+import {
+  institutionAuditLogs,
+  repostClaims,
+  repostTakedownRequests,
+  users,
+} from "@/server/db/schema";
 import { isHostTrustRemoved } from "@/server/host-trust/publish-trust";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { RepostError } from "@/server/reposts/repost-error";
@@ -25,6 +30,16 @@ export const MANUAL_REPOST_AUDIT_ACTIONS = {
   imageRemoved: "repost.image_removed",
   imagesReordered: "repost.images_reordered",
 } as const;
+
+// Facts of the source that a claim compares an organiser against, so no editor changes them while a
+// claim stands against the repost.
+export const SOURCE_FIELDS_LOCKED_BY_CLAIM: readonly string[] = [
+  "organizerWebsiteUrl",
+  "sourcePlatform",
+  "sourcePlatformOther",
+  "sourceAccount",
+  "originalPostUrl",
+];
 
 export const hostTrustRemovedError = (): RepostError =>
   new RepostError("host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba.");
@@ -62,10 +77,36 @@ export const assertRepostIsManual = (repost: RepostRow): void => {
   throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
 };
 
-export const fieldLockedError = (fields: string[]): RepostError =>
-  new RepostError("repost_field_locked", 409, "Kolom ini hanya bisa diubah oleh tim Lombakita.", {
-    fields,
-  });
+const FIELD_LOCKED_TO_STAFF_MESSAGE = "Kolom ini hanya bisa diubah oleh tim Lombakita.";
+
+export const FIELD_LOCKED_BY_CLAIM_MESSAGE =
+  "Kolom ini terkunci selama ada klaim atas info lomba ini.";
+
+export const fieldLockedError = (
+  fields: string[],
+  message: string = FIELD_LOCKED_TO_STAFF_MESSAGE,
+): RepostError => new RepostError("repost_field_locked", 409, message, { fields });
+
+/**
+ * True while a claim stands against this repost: one that is pending or disputed, or an approved one
+ * while the repost is still claimed. Read with the repost row locked, because claim filing takes the
+ * same row lock before it inserts the claim, so a save cannot slip in beside a claim.
+ */
+export const isLockedByClaim = async (
+  db: Pick<Database, "select">,
+  repost: Pick<RepostRow, "id" | "claimedAt">,
+): Promise<boolean> => {
+  const lockingStatuses: (typeof repostClaims.$inferSelect)["status"][] =
+    repost.claimedAt === null ? ["pending", "disputed"] : ["pending", "disputed", "approved"];
+  const [claim] = await db
+    .select({ id: repostClaims.id })
+    .from(repostClaims)
+    .where(
+      and(eq(repostClaims.competitionId, repost.id), inArray(repostClaims.status, lockingStatuses)),
+    )
+    .limit(1);
+  return claim !== undefined;
+};
 
 /**
  * True once staff decided a request to delete one contact of this repost. From then on the poster

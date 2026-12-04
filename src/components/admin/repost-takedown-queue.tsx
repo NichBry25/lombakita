@@ -193,11 +193,18 @@ type TakedownNoteFormProps = {
   formId: string;
   sentence: string;
   onSubmit: (note: string, releaseLinks: boolean) => Promise<ModalOutcome>;
+  // When set, the form has no "Bebaskan tautan" box and shows this line in its place.
+  fixedLinksHelp?: string;
 };
 
 // The pop-up footer submits this form. A missing note shows its field error and sends nothing. The
 // repost takedown of the report queue uses this form too.
-export function RepostTakedownNoteForm({ formId, sentence, onSubmit }: TakedownNoteFormProps) {
+export function RepostTakedownNoteForm({
+  formId,
+  sentence,
+  onSubmit,
+  fixedLinksHelp,
+}: TakedownNoteFormProps) {
   const runModalTask = useModalTask();
   const [note, setNote] = useState("");
   const [releaseLinks, setReleaseLinks] = useState(false);
@@ -232,15 +239,19 @@ export function RepostTakedownNoteForm({ formId, sentence, onSubmit }: TakedownN
           onChange={(event) => setNote(event.target.value)}
         />
       </FormField>
-      <FormField>
-        <CheckboxField
-          checked={releaseLinks}
-          onChange={(event) => setReleaseLinks(event.target.checked)}
-        >
-          Bebaskan tautan
-        </CheckboxField>
-        <FormHelp>{RELEASE_LINKS_HELP}</FormHelp>
-      </FormField>
+      {fixedLinksHelp === undefined ? (
+        <FormField>
+          <CheckboxField
+            checked={releaseLinks}
+            onChange={(event) => setReleaseLinks(event.target.checked)}
+          >
+            Bebaskan tautan
+          </CheckboxField>
+          <FormHelp>{RELEASE_LINKS_HELP}</FormHelp>
+        </FormField>
+      ) : (
+        <FormHelp>{fixedLinksHelp}</FormHelp>
+      )}
     </form>
   );
 }

@@ -71,6 +71,7 @@ export default async function EditManualRepostPage({
           apiBasePath={REPOST_API_PATH}
           listHref={LIST_HREF}
           editHrefBase={LIST_HREF}
+          areSourceFieldsLocked={detail.sourceFieldsLocked}
           poster={{
             expectedUserId: session.user.id,
             postAsOptions: [],

@@ -134,6 +134,9 @@ const FRAUD_SENTENCE =
 const REPOST_TAKEDOWN_SENTENCE =
   "Repost keluar dari daftar, halaman dan pencarian. Semua kontaknya dihapus dan semua laporan yang masih terbuka ditandai sudah ditindak.";
 
+const REPOST_TAKEDOWN_LINKS_HELP =
+  "Tautan repost ini langsung bebas dipakai lagi, kecuali ada permintaan penurunan dari penyelenggara atau repost ini sudah diklaim.";
+
 const CLOSED_MESSAGE = "Laporan ditutup.";
 const REPOST_TAKEN_DOWN_MESSAGE = "Repost diturunkan.";
 const FROZEN_MESSAGE = "Kompetisi dibekukan.";
@@ -660,10 +663,11 @@ export function ReportQueue() {
         <RepostTakedownNoteForm
           formId={REPOST_TAKEDOWN_FORM_ID}
           sentence={REPOST_TAKEDOWN_SENTENCE}
-          onSubmit={(note, releaseLinks) =>
+          fixedLinksHelp={REPOST_TAKEDOWN_LINKS_HELP}
+          onSubmit={(note) =>
             sendDecision({
               url: `${REPOSTS_URL}/${encodeURIComponent(group.competitionId)}/moderation-takedown`,
-              body: { note, releaseLinks },
+              body: { note },
               successMessageOf: () => REPOST_TAKEN_DOWN_MESSAGE,
               fallback: DECISION_FALLBACK.repostTakedown,
             })
