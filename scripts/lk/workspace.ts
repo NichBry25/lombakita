@@ -230,7 +230,12 @@ const linkSharedFiles = (mainRoot: string, folder: string): void => {
 
 const portFileTextFor = (port: number): string => {
   const url = `http://localhost:${port}`;
-  const envLines = [`APP_BASE_URL=${url}`, `AUTH_URL=${url}`, `NEXT_PUBLIC_APP_URL=${url}`];
+  const envLines = [
+    `APP_BASE_URL=${url}`,
+    `AUTH_URL=${url}`,
+    `NEXT_PUBLIC_APP_URL=${url}`,
+    `NEXTAUTH_URL=${url}`,
+  ];
   return `${envLines.join("\n")}\n`;
 };
 

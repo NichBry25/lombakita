@@ -229,7 +229,7 @@ describe("new", () => {
 
     const url = "http://localhost:3001";
     expect(readFileSync(join(folder, ".env.development.local"), "utf8")).toBe(
-      `APP_BASE_URL=${url}\nAUTH_URL=${url}\nNEXT_PUBLIC_APP_URL=${url}\n`,
+      `APP_BASE_URL=${url}\nAUTH_URL=${url}\nNEXT_PUBLIC_APP_URL=${url}\nNEXTAUTH_URL=${url}\n`,
     );
     const record: unknown = JSON.parse(readFileSync(join(folder, ".lk-workspace.json"), "utf8"));
     expect(record).toEqual({ name: "trial-a", port: 3001, mainCheckout: fixture.main });
