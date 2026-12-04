@@ -260,6 +260,20 @@ describe("new", () => {
     expectRefused(full, "3 workspaces exist and the limit is 3");
   });
 
+  it("new refuses a full machine even when a port is still free", () => {
+    const localSettings = { extraPorts: [3001, 3002, 3003] };
+    writeFileSync(join(fixture.main, "lk.settings.local.json"), JSON.stringify(localSettings));
+    fixture.settings = readLkSettings(fixture.main, EMPTY_ENV);
+    makeWorkspace("trial-a");
+    makeWorkspace("trial-b");
+
+    const third = makeWorkspace("trial-c");
+
+    expect(existsSync(folderOf("trial-c"))).toBe(false);
+    expect(branchNames()).not.toContain("trial-c");
+    expectRefused(third, "3 workspaces exist and the limit is 3");
+  });
+
   it("new refuses a name whose branch already exists locally or on origin", () => {
     git(fixture.main, "branch", "local-only");
     expectRefused(makeWorkspace("local-only"), "branch local-only already exists");
