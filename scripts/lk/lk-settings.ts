@@ -2,29 +2,48 @@
  * Reads the settings the lk scripts share: `lk.settings.json` at the repository root, then the
  * optional per-machine `lk.settings.local.json` next to it, then the environment.
  *
- * Each key a later source holds replaces the same key of an earlier one. The only key is
- * `lockFolder`, the folder that holds this machine's locks. A value that starts with `~/` is
- * resolved against the home folder, so one committed file serves every machine.
+ * Each key a later source holds replaces the same key of an earlier one. The keys are
+ * `lockFolder`, the folder that holds this machine's locks, `workspaceFolder`, the folder that
+ * holds the extra workspaces, `maxWorkspaces`, `mainPort` and `extraPorts`. A `lockFolder` that
+ * starts with `~/` is resolved against the home folder, so one committed file serves every
+ * machine. A `workspaceFolder` is resolved against the repository root the settings are read from.
  *
  * The files are read strictly. A key this file does not know, a file that is not a JSON object and
- * a `lockFolder` that is not a non-empty string are refused with an Error whose message starts
- * `LK SETTINGS: ` and names the file and the key, so a typo stops a run instead of being ignored.
+ * a key of the wrong type are refused with an Error whose message starts `LK SETTINGS: ` and names
+ * the file and the key, so a typo stops a run instead of being ignored.
  */
 
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 const SETTINGS_FILE = "lk.settings.json";
 const LOCAL_SETTINGS_FILE = "lk.settings.local.json";
 const LOCK_FOLDER_ENV_VARIABLE = "LK_LOCK_FOLDER";
-const KNOWN_KEYS = ["lockFolder"] as const;
+const KNOWN_KEYS = [
+  "lockFolder",
+  "workspaceFolder",
+  "maxWorkspaces",
+  "mainPort",
+  "extraPorts",
+] as const;
 const HOME_PREFIX = "~/";
+const HIGHEST_PORT = 65535;
 
 export interface LkSettings {
   /** Absolute path of the folder that holds this machine's locks. */
   lockFolder: string;
+  /** Absolute path of the folder that holds the extra workspaces. */
+  workspaceFolder: string;
+  /** How many workspaces may exist at once, the main checkout included. */
+  maxWorkspaces: number;
+  /** The dev server port of the main checkout. */
+  mainPort: number;
+  /** The dev server ports the extra workspaces take, in the order they are handed out. */
+  extraPorts: number[];
 }
+
+type SettingKey = (typeof KNOWN_KEYS)[number];
 
 const refuseSettings = (message: string): never => {
   throw new Error(`LK SETTINGS: ${message}`);
@@ -57,11 +76,60 @@ const readSettingsFile = (path: string, fileName: string): Record<string, unknow
   return parsed;
 };
 
-const requireNonEmptyString = (value: unknown, source: string): string => {
+const requireNonEmptyString = (value: unknown, source: string, key: SettingKey): string => {
   if (typeof value !== "string" || value === "") {
-    return refuseSettings(`${source} key lockFolder must be a non-empty string`);
+    return refuseSettings(`${source} key ${key} must be a non-empty string`);
   }
   return value;
+};
+
+const isPort = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= HIGHEST_PORT;
+
+const requirePort = (value: unknown, source: string, key: SettingKey): number => {
+  if (!isPort(value)) {
+    return refuseSettings(`${source} key ${key} must be a whole number from 1 to ${HIGHEST_PORT}`);
+  }
+  return value;
+};
+
+const requirePortList = (value: unknown, source: string, key: SettingKey): number[] => {
+  if (!Array.isArray(value) || !value.every(isPort)) {
+    return refuseSettings(
+      `${source} key ${key} must be a list of whole numbers from 1 to ${HIGHEST_PORT}`,
+    );
+  }
+  return value;
+};
+
+const requireWorkspaceLimit = (value: unknown, source: string, key: SettingKey): number => {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
+    return refuseSettings(`${source} key ${key} must be a whole number of at least 1`);
+  }
+  return value;
+};
+
+const checkSettings = (raw: Record<string, unknown>, source: string): Partial<LkSettings> => {
+  const checked: Partial<LkSettings> = {};
+  if ("lockFolder" in raw)
+    checked.lockFolder = requireNonEmptyString(raw.lockFolder, source, "lockFolder");
+  if ("workspaceFolder" in raw) {
+    checked.workspaceFolder = requireNonEmptyString(raw.workspaceFolder, source, "workspaceFolder");
+  }
+  if ("maxWorkspaces" in raw) {
+    checked.maxWorkspaces = requireWorkspaceLimit(raw.maxWorkspaces, source, "maxWorkspaces");
+  }
+  if ("mainPort" in raw) checked.mainPort = requirePort(raw.mainPort, source, "mainPort");
+  if ("extraPorts" in raw)
+    checked.extraPorts = requirePortList(raw.extraPorts, source, "extraPorts");
+  return checked;
+};
+
+const requireEveryKey = (merged: Partial<LkSettings>): LkSettings => {
+  for (const key of KNOWN_KEYS) {
+    if (merged[key] === undefined) refuseSettings(`${SETTINGS_FILE} lacks the key ${key}`);
+  }
+  return merged as LkSettings;
 };
 
 const expandHomePrefix = (folder: string): string => {
@@ -70,21 +138,23 @@ const expandHomePrefix = (folder: string): string => {
 };
 
 export const readLkSettings = (repositoryRoot: string, env: NodeJS.ProcessEnv): LkSettings => {
-  const committed = readSettingsFile(join(repositoryRoot, SETTINGS_FILE), SETTINGS_FILE);
-  let lockFolder = requireNonEmptyString(committed.lockFolder, SETTINGS_FILE);
+  const committedFile = readSettingsFile(join(repositoryRoot, SETTINGS_FILE), SETTINGS_FILE);
+  const merged = checkSettings(committedFile, SETTINGS_FILE);
 
   const localPath = join(repositoryRoot, LOCAL_SETTINGS_FILE);
   if (existsSync(localPath)) {
-    const local = readSettingsFile(localPath, LOCAL_SETTINGS_FILE);
-    if ("lockFolder" in local) {
-      lockFolder = requireNonEmptyString(local.lockFolder, LOCAL_SETTINGS_FILE);
-    }
+    const localFile = readSettingsFile(localPath, LOCAL_SETTINGS_FILE);
+    Object.assign(merged, checkSettings(localFile, LOCAL_SETTINGS_FILE));
   }
+
+  const settings = requireEveryKey(merged);
 
   const fromEnv = env[LOCK_FOLDER_ENV_VARIABLE];
-  if (fromEnv !== undefined && fromEnv !== "") {
-    lockFolder = fromEnv;
-  }
+  const lockFolder = fromEnv !== undefined && fromEnv !== "" ? fromEnv : settings.lockFolder;
 
-  return { lockFolder: expandHomePrefix(lockFolder) };
+  return {
+    ...settings,
+    lockFolder: expandHomePrefix(lockFolder),
+    workspaceFolder: resolve(repositoryRoot, settings.workspaceFolder),
+  };
 };

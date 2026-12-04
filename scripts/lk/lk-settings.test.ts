@@ -7,12 +7,31 @@
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { readLkSettings } from "./lk-settings";
 
-const COMMITTED_FILE_TEXT = `${JSON.stringify({ lockFolder: "~/.lombakita/locks" }, null, 2)}\n`;
+const COMMITTED_SETTINGS = {
+  lockFolder: "~/.lombakita/locks",
+  workspaceFolder: "../lombakita-ws",
+  maxWorkspaces: 3,
+  mainPort: 3000,
+  extraPorts: [3001, 3002],
+};
+
+const COMMITTED_FILE_TEXT = `${JSON.stringify(COMMITTED_SETTINGS, null, 2)}\n`;
+
+const WRONG_TYPE_CASES: ReadonlyArray<readonly [string, unknown]> = [
+  ["workspaceFolder", 5],
+  ["workspaceFolder", ""],
+  ["maxWorkspaces", "3"],
+  ["maxWorkspaces", 0],
+  ["mainPort", "3000"],
+  ["mainPort", 70000],
+  ["extraPorts", 3001],
+  ["extraPorts", [3001, "3002"]],
+];
 
 const EMPTY_ENV: NodeJS.ProcessEnv = { NODE_ENV: "test" };
 
@@ -56,6 +75,44 @@ describe("readLkSettings", () => {
     expect(
       readLkSettings(repositoryRoot, { ...EMPTY_ENV, LK_LOCK_FOLDER: folderB }).lockFolder,
     ).toBe(folderB);
+  });
+
+  it("reads the committed workspace defaults and resolves the workspace folder against the root", () => {
+    const settings = readLkSettings(repositoryRoot, EMPTY_ENV);
+
+    expect(settings.workspaceFolder).toBe(resolve(repositoryRoot, "../lombakita-ws"));
+    expect(settings.maxWorkspaces).toBe(3);
+    expect(settings.mainPort).toBe(3000);
+    expect(settings.extraPorts).toEqual([3001, 3002]);
+  });
+
+  it("a local file overrides each workspace key", () => {
+    const absoluteFolder = join(tmpdir(), "lk-settings-workspaces");
+    writeLocalFile({ workspaceFolder: absoluteFolder });
+    expect(readLkSettings(repositoryRoot, EMPTY_ENV).workspaceFolder).toBe(absoluteFolder);
+
+    writeLocalFile({ workspaceFolder: "sibling-ws" });
+    expect(readLkSettings(repositoryRoot, EMPTY_ENV).workspaceFolder).toBe(
+      resolve(repositoryRoot, "sibling-ws"),
+    );
+
+    writeLocalFile({ maxWorkspaces: 2 });
+    expect(readLkSettings(repositoryRoot, EMPTY_ENV).maxWorkspaces).toBe(2);
+
+    writeLocalFile({ mainPort: 4000 });
+    expect(readLkSettings(repositoryRoot, EMPTY_ENV).mainPort).toBe(4000);
+
+    writeLocalFile({ extraPorts: [4001] });
+    expect(readLkSettings(repositoryRoot, EMPTY_ENV).extraPorts).toEqual([4001]);
+  });
+
+  it.each(WRONG_TYPE_CASES)("refuses %s set to %j in the local file", (key, value) => {
+    writeLocalFile({ [key]: value });
+    const message = messageOfRefusal();
+
+    expect(message.startsWith("LK SETTINGS:")).toBe(true);
+    expect(message).toContain("lk.settings.local.json");
+    expect(message).toContain(key);
   });
 
   it("refuses an unknown key and a wrong type", () => {

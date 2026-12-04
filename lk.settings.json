@@ -1,3 +1,7 @@
 {
-  "lockFolder": "~/.lombakita/locks"
+  "lockFolder": "~/.lombakita/locks",
+  "workspaceFolder": "../lombakita-ws",
+  "maxWorkspaces": 3,
+  "mainPort": 3000,
+  "extraPorts": [3001, 3002]
 }
