@@ -184,8 +184,9 @@ const createRelease = (
     }
   };
   // A holder that ends by process.exit or an uncaught error still releases; a signal that ends it
-  // is the caller's to handle (the run command below does).
-  process.once("exit", release);
+  // is the caller's to handle (the run command below does). Prepended because vitest's own exit
+  // handler calls process.exit again, which skips every exit listener registered after it.
+  process.prependOnceListener("exit", release);
   return release;
 };
 
@@ -237,6 +238,22 @@ export const acquireSharedDatabaseLock = async (
     }
     await sleep(pollMs);
   }
+};
+
+/**
+ * For a holder that does its work in its own process: on SIGINT or SIGTERM it releases and exits
+ * with 128 plus the signal number. Returns the function that removes the handlers. Prepended for
+ * the reason given at the exit listener above.
+ */
+export const releaseOnTerminationSignals = (release: () => void): (() => void) => {
+  const handler = (signal: NodeJS.Signals): void => {
+    release();
+    process.exit(SIGNAL_EXIT_BASE + osConstants.signals[signal]);
+  };
+  for (const signal of FORWARDED_SIGNALS) process.prependListener(signal, handler);
+  return () => {
+    for (const signal of FORWARDED_SIGNALS) process.off(signal, handler);
+  };
 };
 
 const readCommandAfterDashes = (args: string[]): string[] | undefined => {
