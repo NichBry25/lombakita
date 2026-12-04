@@ -180,7 +180,7 @@ describe("acquireSharedDatabaseLock", () => {
     await acquireHere({ command: "test-three", pollMs: 100, log: (line) => lines.push(line) });
 
     expect(
-      lines.some((line) => line.startsWith(`LK STALE LOCK CLEARED: pid ${deadPid} is not running`)),
+      lines.some((line) => line === `LK STALE LOCK CLEARED: pid ${deadPid} is not running`),
     ).toBe(true);
     expect(readOwner().pid).toBe(process.pid);
   });

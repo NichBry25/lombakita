@@ -155,7 +155,7 @@ const clearDeadHolderLock = (
   }
 
   rmSync(asideDir, { recursive: true, force: true });
-  log(`LK STALE LOCK CLEARED: pid ${deadPid} is not running and try again`);
+  log(`LK STALE LOCK CLEARED: pid ${deadPid} is not running`);
   return true;
 };
 
