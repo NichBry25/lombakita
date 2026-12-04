@@ -22,23 +22,20 @@ const TOKEN_VARIABLE = "LK_SHARED_DB_LOCK_TOKEN";
 const WRAPPER_PREFIX = "node --import tsx scripts/lk/shared-db-lock.ts run -- ";
 const RUN_ARGS = ["--import", "tsx", "scripts/lk/shared-db-lock.ts", "run", "--"];
 const WAITING_PREFIX = "LK WAITING: shared database held by";
-const WRAPPED_SCRIPTS = [
-  "db:reset",
-  "db:seed",
-  "db:seed:payments",
-  "db:seed:operators",
-  "verify:register-probe",
-  "verify:guard-probes",
-  "verify:reindex-probe",
-  "verify:backfill-probe",
-  "verify:seed-probe",
-  "verify:price-claim-probe",
-  "verify:precondition-probe",
-  "verify:dec-conformance",
-  "verify:audit-probes",
-  "verify:shell-probe",
-  "verify:probe-list",
+/** A package script whose command names one of these paths reaches the shared database. */
+const PATHS_THAT_NEED_THE_LOCK = [
+  "scripts/testing/probes",
+  "scripts/reset",
+  "scripts/seed-test-matrix.ts",
+  "scripts/seed-manual-payment-lane.ts",
+  "scripts/seed-operator-accounts.ts",
+  "scripts/testing/run-probe-list.mjs",
 ];
+/**
+ * verify:concurrency is exempt from the classification: its command is a shell loop over files, so
+ * its own text cannot start with the wrapper.
+ */
+const EXEMPT_FROM_THE_LOCK_CLASSIFICATION = ["verify:concurrency"];
 const UNWRAPPED_SCRIPTS = ["dev", "build", "start", "test"];
 
 interface StartedProcess {
@@ -381,9 +378,18 @@ describe("the callers of the lock", () => {
     const packageJson = JSON.parse(readFileSync(join(REPOSITORY_ROOT, "package.json"), "utf8")) as {
       scripts: Record<string, string>;
     };
+    const lockedScripts = Object.entries(packageJson.scripts).filter(([name, command]) => {
+      const namesLockedPath = PATHS_THAT_NEED_THE_LOCK.some((path) => command.includes(path));
+      return namesLockedPath && !EXEMPT_FROM_THE_LOCK_CLASSIFICATION.includes(name);
+    });
 
-    for (const name of WRAPPED_SCRIPTS) {
-      expect(packageJson.scripts[name]?.startsWith(WRAPPER_PREFIX), name).toBe(true);
+    expect(lockedScripts.length).toBeGreaterThan(0);
+    const notWrapped = lockedScripts
+      .filter(([, command]) => !command.startsWith(WRAPPER_PREFIX))
+      .map(([name]) => name);
+    expect(notWrapped).toEqual([]);
+    for (const name of EXEMPT_FROM_THE_LOCK_CLASSIFICATION) {
+      expect(packageJson.scripts[name], name).toBeDefined();
     }
     for (const name of UNWRAPPED_SCRIPTS) {
       expect(packageJson.scripts[name]?.startsWith(WRAPPER_PREFIX), name).toBe(false);
