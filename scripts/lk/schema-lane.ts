@@ -84,7 +84,7 @@ const holdersAmong = (folder: string, branches: OpenBranch[]): LaneHolder[] => {
 };
 
 const fetchOrigin = (folder: string): void => {
-  runGit(folder, ["fetch", "origin"]);
+  runGit(folder, ["fetch", "--prune", "origin"]);
 };
 
 const checkSchemaLaneAfterFetch = (folder: string): SchemaLaneResult => {

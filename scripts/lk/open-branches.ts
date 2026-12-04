@@ -8,7 +8,7 @@
  * origin are never open.
  */
 
-import { canonical, listWorktrees, runGit } from "./workspace";
+import { listWorktrees, runGit } from "./workspace";
 
 const LOCAL_PREFIX = "refs/heads/";
 const ORIGIN_PREFIX = "refs/remotes/origin/";
@@ -18,8 +18,6 @@ export interface OpenBranch {
   name: string;
   /** The full ref to read the branch by: the local branch when a worktree has it checked out. */
   ref: string;
-  /** Whether the worktree at `repositoryRoot` has this branch checked out. */
-  checkedOutHere: boolean;
 }
 
 const isOpenName = (name: string): boolean => !NEVER_OPEN.has(name);
@@ -34,13 +32,11 @@ const originBranchNames = (repositoryRoot: string): string[] => {
 };
 
 const branchesCheckedOutInWorktrees = (repositoryRoot: string): OpenBranch[] => {
-  const here = canonical(repositoryRoot);
   const open: OpenBranch[] = [];
   for (const worktree of listWorktrees(repositoryRoot)) {
     const name = worktree.branch;
     if (name === undefined || !isOpenName(name)) continue;
-    const checkedOutHere = canonical(worktree.folder) === here;
-    open.push({ name, ref: `${LOCAL_PREFIX}${name}`, checkedOutHere });
+    open.push({ name, ref: `${LOCAL_PREFIX}${name}` });
   }
   return open;
 };
@@ -52,7 +48,7 @@ export const listOpenBranches = (repositoryRoot: string): OpenBranch[] => {
   }
   for (const name of originBranchNames(repositoryRoot)) {
     if (byName.has(name)) continue;
-    byName.set(name, { name, ref: `${ORIGIN_PREFIX}${name}`, checkedOutHere: false });
+    byName.set(name, { name, ref: `${ORIGIN_PREFIX}${name}` });
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 };

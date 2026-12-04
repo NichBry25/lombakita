@@ -174,7 +174,7 @@ const refuseBadName = (name: string): void => {
 
 const fetchOrigin = (mainRoot: string): void => {
   try {
-    runGit(mainRoot, ["fetch", "origin"]);
+    runGit(mainRoot, ["fetch", "--prune", "origin"]);
   } catch (error) {
     refuse(`git fetch origin failed: ${firstLineOf(error)}`);
   }

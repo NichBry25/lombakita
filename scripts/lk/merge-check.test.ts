@@ -72,6 +72,39 @@ describe("checkMerge", () => {
     );
   });
 
+  it("says commit, not commits, for one commit behind", () => {
+    const folderA = fixture.addBranchWorktree("ws-a");
+    fixture.commitFileToMainAndPush("src/m1.ts", "export {};\n");
+
+    const result = checkMerge({ folder: folderA });
+
+    expect(result.lines[0]).toBe(
+      "LK MERGE CHECK: ws-a is 1 commit behind origin/main; merge it into the branch before the pull request",
+    );
+  });
+
+  it("leaves a file this branch deleted out of the rerun line", () => {
+    fixture.commitFileToMainAndPush("src/gone.ts", "export const gone = 1;\n");
+    fixture.commitFileToMainAndPush("src/kept.ts", "export const kept = 1;\n");
+    const folderA = fixture.addBranchWorktree("ws-a");
+    const folderB = fixture.addBranchWorktree("ws-b");
+    fixture.git(folderA, "rm", "src/gone.ts");
+    fixture.git(folderA, "commit", "-m", "delete src/gone.ts");
+    fixture.commitFile(folderA, "src/kept.ts", "export const kept = 'a';\n");
+    fixture.commitFile(folderB, "src/gone.ts", "export const gone = 'b';\n");
+    fixture.commitFile(folderB, "src/kept.ts", "export const kept = 'b';\n");
+    fixture.git(folderB, "push", "origin", "ws-b");
+
+    const result = checkMerge({ folder: folderA });
+
+    expect(result.lines).toEqual([
+      NOT_BEHIND_LINE,
+      "LK OVERLAP: src/gone.ts also changed on ws-b",
+      "LK OVERLAP: src/kept.ts also changed on ws-b",
+      "LK RERUN: npx vitest related --run src/kept.ts",
+    ]);
+  });
+
   it("refuses a dirty working tree", () => {
     const folderA = fixture.addBranchWorktree("ws-a");
     const originFolder = fixture.git(fixture.main, "remote", "get-url", "origin");

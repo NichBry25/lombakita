@@ -40,8 +40,5 @@ describe("listOpenBranches", () => {
     expect(refOf("ws-a")).toBe("refs/heads/ws-a");
     expect(refOf("ws-c")).toBe("refs/heads/ws-c");
     expect(refOf("pushed-b")).toBe("refs/remotes/origin/pushed-b");
-
-    const hereNames = open.filter((branch) => branch.checkedOutHere).map((branch) => branch.name);
-    expect(hereNames).toEqual(["ws-a"]);
   });
 });

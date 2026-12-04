@@ -60,24 +60,36 @@ const branchesChangingEachFile = (
 
 const behindLineOf = (folder: string, branchName: string): string => {
   const behind = Number(runGit(folder, ["rev-list", "--count", `HEAD..${MAIN_BRANCH_REF}`]));
-  const line = `LK MERGE CHECK: ${branchName} is ${behind} commits behind ${MAIN_BRANCH_REF}`;
+  const commits = behind === 1 ? "commit" : "commits";
+  const line = `LK MERGE CHECK: ${branchName} is ${behind} ${commits} behind ${MAIN_BRANCH_REF}`;
   return behind > 0 ? `${line}; ${MERGE_ADVICE}` : line;
 };
 
-const overlapLinesOf = (byFile: Map<string, string[]>): string[] => {
+const filesDeletedSinceMain = (folder: string): Set<string> =>
+  new Set(
+    namesOf(
+      runGit(folder, ["diff", "--name-only", "--diff-filter=D", "-z", `${MAIN_BRANCH_REF}...HEAD`]),
+    ),
+  );
+
+/** A deleted file cannot be rerun, so it is named in an overlap line but left out of the rerun line. */
+const overlapLinesOf = (byFile: Map<string, string[]>, deleted: Set<string>): string[] => {
   const files = [...byFile.keys()].sort();
   const overlaps = files.map(
     (file) => `LK OVERLAP: ${file} also changed on ${byFile.get(file)?.join(", ")}`,
   );
   if (files.length === 0) return [];
-  return [...overlaps, `LK RERUN: npx vitest related --run ${files.join(" ")}`];
+  const rerunnable = files.filter((file) => !deleted.has(file));
+  if (rerunnable.length === 0) return overlaps;
+  return [...overlaps, `LK RERUN: npx vitest related --run ${rerunnable.join(" ")}`];
 };
 
 const checkMergeAfterFetch = (folder: string): MergeCheckResult => {
   const branchName = runGit(folder, ["rev-parse", "--abbrev-ref", "HEAD"]);
   const ownFiles = filesChangedSinceMain(folder, "HEAD");
   const others = listOpenBranches(folder).filter((branch) => branch.name !== branchName);
-  const overlapLines = overlapLinesOf(branchesChangingEachFile(folder, ownFiles, others));
+  const byFile = branchesChangingEachFile(folder, ownFiles, others);
+  const overlapLines = overlapLinesOf(byFile, filesDeletedSinceMain(folder));
   const verdictLines =
     overlapLines.length > 0
       ? overlapLines
@@ -92,7 +104,7 @@ export const checkMerge = (input: { folder: string }): MergeCheckResult => {
     return { exitCode: 1, lines: [line] };
   }
   try {
-    runGit(folder, ["fetch", "origin"]);
+    runGit(folder, ["fetch", "--prune", "origin"]);
   } catch (error) {
     const reason = error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error);
     return { exitCode: 1, lines: [`${REFUSED}git fetch origin failed: ${reason}`] };
