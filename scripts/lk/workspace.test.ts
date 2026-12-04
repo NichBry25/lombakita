@@ -477,6 +477,38 @@ describe("remove", () => {
     expect(existsSync(join(folder, "other.txt"))).toBe(true);
   });
 
+  it("a failed git remove restores the links and the record", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+    const recordBefore = readFileSync(join(folder, ".lk-workspace.json"), "utf8");
+    const portFileBefore = readFileSync(join(folder, ".env.development.local"), "utf8");
+    const targetsBefore = Object.fromEntries(
+      ["docs", ".claude", "CLAUDE.md", "AGENTS.md", ".env.local"].map((path) => [
+        path,
+        readlinkSync(join(folder, path)),
+      ]),
+    );
+    git(fixture.main, "worktree", "lock", folder);
+
+    try {
+      const refused = removeFromMain("trial-a");
+
+      expect(refused.exitCode).toBe(1);
+      expect(refused.lines).toHaveLength(1);
+      expect(refused.lines[0]).toMatch(
+        /^LK REFUSED: git worktree remove failed: .+; the links and the record are restored$/,
+      );
+      for (const [path, target] of Object.entries(targetsBefore)) {
+        expect(lstatSync(join(folder, path)).isSymbolicLink()).toBe(true);
+        expect(readlinkSync(join(folder, path))).toBe(target);
+      }
+      expect(readFileSync(join(folder, ".lk-workspace.json"), "utf8")).toBe(recordBefore);
+      expect(readFileSync(join(folder, ".env.development.local"), "utf8")).toBe(portFileBefore);
+    } finally {
+      git(fixture.main, "worktree", "unlock", folder);
+    }
+  });
+
   it("remove deletes the worktree and never what its links point at", () => {
     makeWorkspace("trial-a");
     const folder = folderOf("trial-a");

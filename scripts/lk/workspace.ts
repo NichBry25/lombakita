@@ -19,6 +19,7 @@ import {
   existsSync,
   lstatSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   statSync,
   symlinkSync,
@@ -426,25 +427,61 @@ const refuseLinkThatIsNotALink = (name: string, folder: string): void => {
   }
 };
 
-const unlinkIfPresent = (path: string): void => {
-  if (lstatOrUndefined(path) === undefined) return;
-  unlinkSync(path);
-};
+interface TakenAwayFiles {
+  links: Array<{ path: string; target: string }>;
+  recordText: string | undefined;
+  portFileText: string | undefined;
+}
 
-const unlinkLinksAndOwnFiles = (folder: string): void => {
+const readTextIfPresent = (path: string): string | undefined =>
+  resolvesToFile(path) ? readFileSync(path, "utf8") : undefined;
+
+/** The port file goes only while its bytes are what `new` wrote; any other bytes are the user's. */
+const takeAwayLinksAndOwnFiles = (folder: string): TakenAwayFiles => {
+  const links: TakenAwayFiles["links"] = [];
   for (const path of LINKED_PATHS) {
     const linkPath = join(folder, path);
-    if (lstatOrUndefined(linkPath)?.isSymbolicLink()) unlinkSync(linkPath);
+    if (!lstatOrUndefined(linkPath)?.isSymbolicLink()) continue;
+    links.push({ path, target: readlinkSync(linkPath) });
+    unlinkSync(linkPath);
   }
-  unlinkIfPresent(join(folder, ENV_FILE_NAME));
-  unlinkIfPresent(join(folder, WORKSPACE_RECORD_FILE));
+  const portFileText = portFileIsAsNewWroteIt(folder)
+    ? readTextIfPresent(join(folder, ENV_FILE_NAME))
+    : undefined;
+  if (portFileText !== undefined) unlinkSync(join(folder, ENV_FILE_NAME));
+  const recordPath = join(folder, WORKSPACE_RECORD_FILE);
+  const recordText = readTextIfPresent(recordPath);
+  if (recordText !== undefined) unlinkSync(recordPath);
+  return { links, recordText, portFileText };
 };
 
-const removeWorktree = (mainRoot: string, folder: string): void => {
+const putBackLinksAndOwnFiles = (folder: string, taken: TakenAwayFiles): void => {
+  for (const { path, target } of taken.links) {
+    if (lstatOrUndefined(join(folder, path)) === undefined) symlinkSync(target, join(folder, path));
+  }
+  if (taken.portFileText !== undefined) {
+    writeFileSync(join(folder, ENV_FILE_NAME), taken.portFileText);
+  }
+  if (taken.recordText !== undefined) {
+    writeFileSync(join(folder, WORKSPACE_RECORD_FILE), taken.recordText);
+  }
+};
+
+const firstStderrLineOf = (error: unknown): string => {
+  const stderr = (error as { stderr?: unknown }).stderr;
+  const text = typeof stderr === "string" ? stderr.trim() : "";
+  if (text === "") return firstLineOf(error);
+  return text.split("\n")[0] ?? text;
+};
+
+const removeWorktree = (mainRoot: string, folder: string, taken: TakenAwayFiles): void => {
   try {
     runGit(mainRoot, ["worktree", "remove", folder]);
   } catch (error) {
-    refuse(`git worktree remove failed: ${firstLineOf(error)}`);
+    putBackLinksAndOwnFiles(folder, taken);
+    refuse(
+      `git worktree remove failed: ${firstStderrLineOf(error)}; the links and the record are restored`,
+    );
   }
 };
 
@@ -465,8 +502,8 @@ export const removeWorkspace = (input: RemoveWorkspaceInput): WorkspaceResult =>
     refuseFilesThatAreNotCommitted(name, folder);
     refuseWrongCheckedOutBranch(name, folder);
     refuseUnpushedCommits(name, folder);
-    unlinkLinksAndOwnFiles(folder);
-    removeWorktree(mainRoot, folder);
+    const taken = takeAwayLinksAndOwnFiles(folder);
+    removeWorktree(mainRoot, folder, taken);
     return succeed([`LK WORKSPACE REMOVED: ${name}; branch ${name} kept`]);
   });
 
