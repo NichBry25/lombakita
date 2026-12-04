@@ -442,9 +442,9 @@ describe("remove", () => {
 
     const refused = removeFromMain("trial-a");
 
-    expectRefused(refused, "trial-a holds files that are not committed: a.ts");
     expect(existsSync(folder)).toBe(true);
     expect(existsSync(join(folder, "a.ts"))).toBe(true);
+    expectRefused(refused, "trial-a holds files that are not committed: a.ts");
   });
 
   it("remove refuses ignored local work", () => {
@@ -457,12 +457,12 @@ describe("remove", () => {
 
     const refused = removeFromMain("trial-a");
 
+    expect(existsSync(join(folder, ".handoff", "notes.md"))).toBe(true);
+    expect(existsSync(join(folder, "out", "x.txt"))).toBe(true);
     expectRefused(
       refused,
       "trial-a holds files that are not committed: .handoff/notes.md, out/x.txt",
     );
-    expect(existsSync(join(folder, ".handoff", "notes.md"))).toBe(true);
-    expect(existsSync(join(folder, "out", "x.txt"))).toBe(true);
   });
 
   it("remove refuses a changed port file", () => {
@@ -473,8 +473,8 @@ describe("remove", () => {
 
     const refused = removeFromMain("trial-a");
 
-    expectRefused(refused, "trial-a holds files that are not committed: .env.development.local");
     expect(existsSync(portFile)).toBe(true);
+    expectRefused(refused, "trial-a holds files that are not committed: .env.development.local");
   });
 
   it("remove deletes a clean workspace with installed packages", () => {
@@ -504,10 +504,10 @@ describe("remove", () => {
 
     const refused = removeFromMain("trial-a");
 
-    expectRefused(refused, "trial-a has a detached HEAD checked out, not branch trial-a");
     expect(existsSync(folder)).toBe(true);
     expect(git(folder, "cat-file", "-t", detachedCommit)).toBe("commit");
     expect(existsSync(join(folder, "detached.txt"))).toBe(true);
+    expectRefused(refused, "trial-a has a detached HEAD checked out, not branch trial-a");
   });
 
   it("remove refuses a switched branch", () => {
@@ -518,9 +518,9 @@ describe("remove", () => {
 
     const refused = removeFromMain("trial-a");
 
-    expectRefused(refused, "trial-a has other checked out, not branch trial-a");
     expect(existsSync(folder)).toBe(true);
     expect(existsSync(join(folder, "other.txt"))).toBe(true);
+    expectRefused(refused, "trial-a has other checked out, not branch trial-a");
   });
 
   it("a failed git remove restores the links and the record", () => {
