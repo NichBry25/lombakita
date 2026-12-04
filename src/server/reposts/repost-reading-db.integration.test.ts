@@ -30,6 +30,7 @@ const state = vi.hoisted(() => ({
   deleteAttempts: [] as string[],
   deleteFails: false,
   auditFails: false,
+  counterFails: false,
   presignedByteLengths: [] as Array<number | undefined>,
   windowCounts: new Map<string, number>(),
   storageReads: 0,
@@ -113,6 +114,7 @@ vi.mock("@/server/redis/rate-limit", async (importOriginal) => {
       limit: number;
       windowSeconds: number;
     }) => {
+      if (state.counterFails) return { decision: "unavailable" };
       const count = (state.windowCounts.get(params.key) ?? 0) + 1;
       state.windowCounts.set(params.key, count);
       if (count <= params.limit) return { decision: "allowed" };
@@ -219,6 +221,7 @@ beforeEach(() => {
   state.deleteAttempts.length = 0;
   state.deleteFails = false;
   state.auditFails = false;
+  state.counterFails = false;
   state.presignedByteLengths.length = 0;
   state.windowCounts.clear();
   state.storageReads = 0;
@@ -988,6 +991,32 @@ describeDb("the bound windows of a reading (real database)", () => {
       expect(answer.status).toBe(200);
       expect(state.create).toHaveBeenCalledTimes(1);
       expect(state.windowCounts).toEqual(windowCountsBefore);
+    });
+  });
+
+  it("a platform_ops reading runs while the counter cannot count", async () => {
+    await inRollback(async (tx) => {
+      const operator = await seedUser(tx, "ops_baca", "platform_ops");
+      stageAs(operator, "platform_ops");
+      const staffDraftId = await createStaffDraft();
+      const candidate = await seedUser(tx, "pembaca_biasa");
+      stageAs(candidate);
+      const manualDraftId = await createManualDraft();
+      state.counterFails = true;
+      state.create.mockResolvedValue(modelReply());
+
+      stageAs(operator, "platform_ops");
+      const staffAnswer = await readStaff(staffDraftId);
+
+      expect(staffAnswer.status).toBe(200);
+      expect(state.create).toHaveBeenCalledTimes(1);
+
+      stageAs(candidate);
+      const candidateAnswer = await readManual(manualDraftId);
+
+      expect(candidateAnswer.status).toBe(503);
+      expect(candidateAnswer.body.error.code).toBe("repost_reading_unavailable");
+      expect(state.create).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -1714,6 +1714,46 @@ describeDb("the staff take down for reports, the release and the restore (real d
     });
   });
 
+  it("a claimed repost with a waiting whole-listing request names the request", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId } = await createPublishedBase(
+        staffLane,
+        lombaFields({
+          originalPostUrl: sharedLink,
+          organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
+        }),
+      );
+      const organizer = await seedOrganizer(tx);
+      actAs(organizer.user, "candidate");
+      const claimed = await reply(
+        await claimRoute(
+          jsonRequest("POST", {
+            method: "organization_email",
+            claimAction: "move",
+            targetInstitutionId: organizer.workspaceId,
+          }),
+          paramsOf(competitionId),
+        ),
+      );
+      expect(claimed.body.outcome).toBe("moved");
+      routeState.actorUserId = null;
+      expect((await requestTakedown(competitionId)).status).toBe(201);
+      actAs(staff, "platform_ops");
+      expect((await takeDownForReports(competitionId)).status).toBe(200);
+      expect((await rowOf(tx, competitionId)).claimedAt).not.toBeNull();
+
+      const refused = await saveStaffDraftWithLink(sharedLink);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_link_removed");
+      expect(refused.body.error.message).toBe(
+        "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.",
+      );
+    });
+  });
+
   it("a save on the link of a staff takedown whose request was dismissed says the team took it down", async () => {
     await inRollback(async (tx) => {
       const staff = await seedStaff(tx);
