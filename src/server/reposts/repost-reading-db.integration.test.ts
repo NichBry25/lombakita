@@ -12,6 +12,7 @@ import { strToU8, zipSync } from "fflate";
 import { TransactionRollbackError, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import sharp from "sharp";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
@@ -160,7 +161,11 @@ import { REPOST_AUDIT_EVENTS } from "@/server/reposts/repost-staff-mutation";
 
 const FAKE_KEY = `sk-ant-${"y".repeat(30)}`;
 const CAPTION = "Pendaftaran Olimpiade Sains Contoh dibuka, rahasia-caption-7731";
-const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+const PNG_BYTES = new Uint8Array(
+  await sharp({ create: { width: 1, height: 1, channels: 3, background: "#ffffff" } })
+    .png()
+    .toBuffer(),
+);
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;

@@ -49,7 +49,12 @@ type RepostClaimFormProps = {
 
 type FiledClaim = { claimId: string; outcome: ClaimOutcome; documentCount: number };
 
-const CREATE_WORKSPACE_HREF = "/institution/create";
+const CREATE_WORKSPACE_PATH = "/institution/create";
+
+const createWorkspaceHrefReturningTo = (competitionId: string): string => {
+  const claimPagePath = `/klaim/${competitionId}`;
+  return `${CREATE_WORKSPACE_PATH}?callbackUrl=${encodeURIComponent(claimPagePath)}`;
+};
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
 const MOVED_TEXT = "Lomba ini sudah dipindahkan ke ruang kerja kamu.";
@@ -92,12 +97,14 @@ const outcomeToneOf = (outcome: ClaimOutcome): "success" | "info" | "warning" =>
 };
 
 function ActionChoice({
+  competitionId,
   action,
   onChooseAction,
   targets,
   targetId,
   onChooseTarget,
 }: {
+  competitionId: string;
   action: ClaimAction | null;
   onChooseAction: (action: ClaimAction) => void;
   targets: ClaimFormTarget[];
@@ -129,7 +136,7 @@ function ActionChoice({
       </div>
       {hasTargets ? null : (
         <p className="form-help">
-          <ButtonLink href={CREATE_WORKSPACE_HREF} variant="link" size="sm">
+          <ButtonLink href={createWorkspaceHrefReturningTo(competitionId)} variant="link" size="sm">
             Buat ruang kerja dulu, lalu kembali ke halaman ini.
           </ButtonLink>
         </p>
@@ -446,6 +453,7 @@ export function RepostClaimForm({
   return (
     <form noValidate className="content-section stack-lg" onSubmit={submit}>
       <ActionChoice
+        competitionId={competitionId}
         action={action}
         onChooseAction={setAction}
         targets={targets}

@@ -350,6 +350,33 @@ describeDb("the public list of a repost with several cabang lomba", () => {
     });
   });
 
+  it("the listing returns the fee facts of a repost's cabang today", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const house = await houseWorkspaceOf(tx);
+      const mixed = await publishLomba({
+        categories: [
+          cabangA(),
+          cabangB("Cabang Berbayar", { feeWaves: [{ amount: 50000, endsOn: null }] }),
+        ],
+      });
+      const unstated = await publishLomba({ categories: [cabangC()] });
+
+      const result = await listPublicCompetitions(
+        { institutionSlug: house.slug, limit: 50, status: "all" },
+        tx,
+      );
+
+      const mixedItem = result.data.find((item) => item.id === mixed);
+      const unstatedItem = result.data.find((item) => item.id === unstated);
+      expect(mixedItem?.repostLowestPriceToday).toBe(0);
+      expect(mixedItem?.repostEveryCabangStatesPrice).toBe(true);
+      expect(mixedItem?.repostStatedPricesAllEqual).toBe(false);
+      expect(unstatedItem?.repostLowestPriceToday).toBeNull();
+      expect(unstatedItem?.repostEveryCabangStatesPrice).toBe(false);
+    });
+  });
+
   it("free fee filter matches a free cabang", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);

@@ -129,10 +129,21 @@ describe("what the form offers", () => {
 
     const move = screen.getByRole("radio", { name: "Pindahkan ke ruang kerja saya" });
     expect((move as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      screen.getByRole("link", { name: "Buat ruang kerja dulu, lalu kembali ke halaman ini." }),
+    ).toBeTruthy();
+  });
+
+  it("links the workspace create page back to this claim", () => {
+    renderForm({ targets: [] });
+
     const link = screen.getByRole("link", {
       name: "Buat ruang kerja dulu, lalu kembali ke halaman ini.",
     });
-    expect(link.getAttribute("href")).toBe("/institution/create");
+    const claimPagePath = `/klaim/${COMPETITION_ID}`;
+    expect(link.getAttribute("href")).toBe(
+      `/institution/create?callbackUrl=${encodeURIComponent(claimPagePath)}`,
+    );
   });
 
   it("asks for the target workspace after the move is chosen", () => {

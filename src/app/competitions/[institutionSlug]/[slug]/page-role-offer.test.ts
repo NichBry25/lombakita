@@ -193,6 +193,11 @@ const RAIL_ITEM: PublicCompetitionItem = {
   institutionLogoUrl: "https://files.test/acme.png",
   channel: "hosted",
   categoryCount: 0,
+  feeAmount: null,
+  feeCurrency: null,
+  repostLowestPriceToday: null,
+  repostEveryCabangStatesPrice: false,
+  repostStatedPricesAllEqual: false,
   coverImageUrl: null,
 };
 

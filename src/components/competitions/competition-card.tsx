@@ -8,6 +8,10 @@ import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import {
+  competitionCardFeeText,
+  type CompetitionCardFeeFacts,
+} from "@/components/competitions/competition-card-fee";
+import {
   deriveCompetitionPhase,
   getCompetitionPhaseBadgeStatus,
   getCompetitionPhaseCardLabel,
@@ -44,6 +48,13 @@ export type CompetitionCardItem = {
   channel?: string;
   categoryCount?: number;
   coverImageUrl?: string | null;
+  // The fee facts of the listing read. A hosted competition shows feeAmount in feeCurrency, and
+  // a repost shows the facts of its cabang. Absent on an item that carries none of them.
+  feeAmount?: number | null;
+  feeCurrency?: string | null;
+  repostLowestPriceToday?: number | null;
+  repostEveryCabangStatesPrice?: boolean;
+  repostStatedPricesAllEqual?: boolean;
 };
 
 // The date worth showing next to the phase. Before the event that is the registration deadline;
@@ -87,6 +98,23 @@ function CoverBadgeGlyph({ logoUrl }: { logoUrl: string | null }) {
 
 const isRepostChannel = (channel: string | undefined): boolean =>
   channel === "staff_repost" || channel === "manual_repost";
+
+const feeFactsOf = (
+  competition: CompetitionCardItem,
+  isRepost: boolean,
+): CompetitionCardFeeFacts =>
+  isRepost
+    ? {
+        kind: "repost",
+        lowestPriceToday: competition.repostLowestPriceToday ?? null,
+        everyCabangStatesPrice: competition.repostEveryCabangStatesPrice ?? false,
+        statedPricesAllEqual: competition.repostStatedPricesAllEqual ?? false,
+      }
+    : {
+        kind: "hosted",
+        amount: competition.feeAmount ?? null,
+        currency: competition.feeCurrency ?? null,
+      };
 
 // The first image of a repost, which fills the cover in place of the topic block. The title link
 // names the card, so the poster's alt text carries the title too.
@@ -181,6 +209,9 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
             <LinkPendingSlot />
           </Link>
           <p className="competition-organizer">{competition.institutionName}</p>
+          <p className="competition-fee">
+            {competitionCardFeeText(feeFactsOf(competition, isRepost))}
+          </p>
         </div>
 
         <div className="competition-card-footer">

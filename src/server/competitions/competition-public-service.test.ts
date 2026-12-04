@@ -101,6 +101,11 @@ const makeRow = (overrides: Partial<RawListingRow> = {}): RawListingRow => ({
   institutionLogoR2Key: null,
   channel: "hosted",
   categoryCount: 0,
+  feeAmount: null,
+  feeCurrency: null,
+  repostLowestPriceToday: null,
+  repostEveryCabangStatesPrice: false,
+  repostStatedPricesAllEqual: false,
   coverImageR2Key: null,
   ...overrides,
 });

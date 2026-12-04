@@ -1,0 +1,343 @@
+// @vitest-environment node
+
+// The share-image route through its real handler, against real rows. Every repost is built through
+// the staff routes (draft, image grant and attach, publish, takedown, delete), so the rows under
+// test are the rows production writes. The one row planted directly is a hosted competition, which
+// no create path here reaches. Storage is replaced at its own
+// module and holds real images built with sharp. Every test runs in a transaction that is rolled
+// back.
+
+import { randomUUID } from "node:crypto";
+import { TransactionRollbackError, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import sharp from "sharp";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as schema from "@/server/db/schema";
+import type { Database } from "@/server/db/client";
+import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
+import type { AppRole } from "@/lib/access/roles";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+
+const routeState = vi.hoisted(() => ({
+  transaction: null as Database | null,
+  actorUserId: null as string | null,
+  storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
+  objectBytes: new Map<string, Uint8Array>(),
+}));
+
+vi.mock("@/server/async/enqueue", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
+  const spiedEnqueues = Object.fromEntries(
+    Object.keys(actual)
+      .filter((name) => name.startsWith("enqueue"))
+      .map((name) => [name, vi.fn(async () => ({}))]),
+  );
+  return { ...actual, ...spiedEnqueues };
+});
+
+vi.mock("@/server/storage/r2.client", () => ({
+  isR2Available: () => true,
+  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
+  headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
+  readObjectHead: async (fileKey: string) =>
+    routeState.objectBytes.get(fileKey) ?? new Uint8Array(0),
+  deleteObject: async () => undefined,
+}));
+
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return { ...actual, getDb: () => routeState.transaction ?? actual.getDb() };
+});
+
+vi.mock("@/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  requireSessionRole: async (allowedRoles: readonly AppRole[]) => {
+    if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
+    const session = {
+      user: {
+        id: routeState.actorUserId,
+        role: "platform_ops",
+        verifiedRoles: [],
+        mfaStatus: "satisfied",
+      },
+    } as unknown as AuthenticatedSession;
+    return assertSessionRole(session, allowedRoles);
+  },
+}));
+
+import { POST as createRoute } from "@/app/api/platform-ops/reposts/route";
+import { DELETE as deleteRoute } from "@/app/api/platform-ops/reposts/[competitionId]/route";
+import { POST as publishRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
+import { POST as takedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
+import { POST as imageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
+import { POST as attachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
+import { GET as shareImageRoute } from "@/app/api/v1/reposts/[competitionId]/share-image/route";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
+const db = client ? drizzle(client, { schema }) : null;
+afterAll(async () => {
+  await client?.end();
+});
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const inRollback = async (test: (tx: Database) => Promise<void>): Promise<void> => {
+  if (!db) throw new Error("No test database");
+  try {
+    await db.transaction(async (tx) => {
+      routeState.transaction = tx as unknown as Database;
+      await test(tx as unknown as Database);
+      (tx as Tx).rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  } finally {
+    routeState.transaction = null;
+  }
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  routeState.transaction = null;
+  routeState.actorUserId = null;
+  routeState.storedObjects.clear();
+  routeState.objectBytes.clear();
+});
+
+const freshPart = (): string => randomUUID().slice(0, 8);
+
+// Planted directly: no sign-up path creates a platform_ops account here.
+const stageStaff = async (tx: Database): Promise<void> => {
+  const suffix = freshPart();
+  const [row] = await tx
+    .insert(schema.users)
+    .values({
+      email: `ops_share_${suffix}@example.test`,
+      username: `ops_share_${suffix}`,
+      role: "platform_ops",
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: schema.users.id });
+  if (!row) throw new Error("No user row");
+  routeState.actorUserId = row.id;
+};
+
+const houseWorkspaceIdOf = async (tx: Database): Promise<string> => {
+  const [row] = await tx
+    .select({ id: schema.institutions.id })
+    .from(schema.institutions)
+    .where(eq(schema.institutions.isHouseWorkspace, true));
+  if (!row) throw new Error("No house workspace row");
+  return row.id;
+};
+
+// ── Calls through the real handlers ──────────────────────────────────────────────────────────
+
+const jsonRequest = (method: string, body?: unknown): Request =>
+  new Request("http://localhost/api/platform-ops/reposts", {
+    method,
+    headers: { "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
+
+type Reply = { status: number; body: { repost: { id: string }; fileKey: string } };
+
+const replyOf = async (response: Response): Promise<Reply> => ({
+  status: response.status,
+  body: (await response.json()) as Reply["body"],
+});
+
+const futureDate = (days: number): string =>
+  new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+
+const draftFields = (): Record<string, unknown> => ({
+  title: "Lomba Uji Gambar Bagikan",
+  organizerDisplayName: "Himpunan Uji",
+  sourcePlatform: "instagram",
+  sourceAccount: "@himpunanuji",
+  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+  location: "online",
+  categories: [
+    {
+      title: "Cabang Olimpiade",
+      registrationEnd: { date: futureDate(10), time: null },
+      audience: ["sma_smk"],
+      mode: "individual",
+      feeState: "free",
+      topics: ["olympiad"],
+    },
+  ],
+});
+
+const createDraft = async (): Promise<string> => {
+  const created = await replyOf(await createRoute(jsonRequest("POST", draftFields())));
+  expect(created.status).toBe(201);
+  return created.body.repost.id;
+};
+
+const publishRepost = async (competitionId: string): Promise<void> => {
+  const published = await replyOf(await publishRoute(jsonRequest("POST"), paramsOf(competitionId)));
+  expect(published.status).toBe(200);
+};
+
+const coloredPng = async (width: number, height: number): Promise<Uint8Array> => {
+  const png = await sharp({
+    create: { width, height, channels: 3, background: { r: 30, g: 120, b: 200 } },
+  })
+    .png()
+    .toBuffer();
+  return new Uint8Array(png);
+};
+
+// Grants, stores and attaches one image through the routes, the way the form does.
+const attachPoster = async (competitionId: string, bytes: Uint8Array): Promise<void> => {
+  const grant = await replyOf(
+    await imageUploadRoute(
+      jsonRequest("POST", { mimeType: "image/png", sizeBytes: bytes.length }),
+      paramsOf(competitionId),
+    ),
+  );
+  expect(grant.status).toBe(201);
+  const fileKey = grant.body.fileKey;
+  routeState.storedObjects.set(fileKey, { sizeBytes: bytes.length, contentType: "image/png" });
+  routeState.objectBytes.set(fileKey, bytes);
+  const attached = await replyOf(
+    await attachImageRoute(jsonRequest("POST", { fileKey }), paramsOf(competitionId)),
+  );
+  expect(attached.status).toBe(201);
+};
+
+const getShareImage = (competitionId: string): Promise<Response> =>
+  shareImageRoute(
+    new Request(`http://localhost/api/v1/reposts/${competitionId}/share-image`),
+    paramsOf(competitionId),
+  );
+
+const expectNotFoundWithNoBody = async (response: Response): Promise<void> => {
+  expect(response.status).toBe(404);
+  expect((await response.arrayBuffer()).byteLength).toBe(0);
+};
+
+const describeDb = describe.skipIf(skipWithoutDatabase);
+
+describeDb("the share image of a repost", () => {
+  it("answers the first poster as a 1200 px wide JPEG with a one hour cache", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, await coloredPng(2400, 1600));
+      await attachPoster(competitionId, await coloredPng(600, 400));
+      await publishRepost(competitionId);
+
+      const answer = await getShareImage(competitionId);
+
+      expect(answer.status).toBe(200);
+      expect(answer.headers.get("Content-Type")).toBe("image/jpeg");
+      expect(answer.headers.get("Cache-Control")).toBe("public, max-age=3600");
+      const metadata = await sharp(Buffer.from(await answer.arrayBuffer())).metadata();
+      expect(metadata.format).toBe("jpeg");
+      // The poster at position 0 is 2400 px wide. The one at position 1 would stay 600 px wide.
+      expect(metadata.width).toBe(1200);
+      expect(metadata.height).toBe(800);
+    });
+  });
+
+  it("does not enlarge a poster narrower than 1200 px", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, await coloredPng(800, 500));
+      await publishRepost(competitionId);
+
+      const answer = await getShareImage(competitionId);
+
+      expect(answer.status).toBe(200);
+      const metadata = await sharp(Buffer.from(await answer.arrayBuffer())).metadata();
+      expect(metadata.width).toBe(800);
+    });
+  });
+
+  it("answers 404 for a taken-down repost", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, await coloredPng(1400, 900));
+      await publishRepost(competitionId);
+      expect((await getShareImage(competitionId)).status).toBe(200);
+
+      const taken = await replyOf(
+        await takedownRoute(
+          jsonRequest("POST", { reason: "Lomba dibatalkan." }),
+          paramsOf(competitionId),
+        ),
+      );
+      expect(taken.status).toBe(200);
+
+      await expectNotFoundWithNoBody(await getShareImage(competitionId));
+    });
+  });
+
+  it("answers 404 for a draft, a deleted repost, a hosted competition, an unknown id and a repost with no poster", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const draftId = await createDraft();
+      await attachPoster(draftId, await coloredPng(1400, 900));
+
+      // Only a draft can be deleted, so the deleted repost is a draft that carried a poster.
+      const deletedId = await createDraft();
+      await attachPoster(deletedId, await coloredPng(1400, 900));
+      const deleted = await replyOf(await deleteRoute(jsonRequest("DELETE"), paramsOf(deletedId)));
+      expect(deleted.status).toBe(200);
+
+      const noPosterId = await createDraft();
+      await publishRepost(noPosterId);
+
+      // Planted directly: a hosted competition has no create path here. The database refuses a poster
+      // on one, so a hosted competition never has an image to share.
+      const [hosted] = await tx
+        .insert(schema.competitions)
+        .values({
+          institutionId: await houseWorkspaceIdOf(tx),
+          slug: `hosted-share-${freshPart()}`,
+          title: "Lomba hosted",
+          status: "published",
+          publishedAt: new Date(),
+        })
+        .returning({ id: schema.competitions.id });
+      if (!hosted) throw new Error("No hosted competition row");
+
+      for (const competitionId of [draftId, deletedId, hosted.id, randomUUID(), noPosterId]) {
+        await expectNotFoundWithNoBody(await getShareImage(competitionId));
+      }
+    });
+  });
+
+  it("answers 404 for a stored poster that sharp cannot decode", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      const grant = await replyOf(
+        await imageUploadRoute(
+          jsonRequest("POST", { mimeType: "image/png", sizeBytes: 2000 }),
+          paramsOf(competitionId),
+        ),
+      );
+      const fileKey = grant.body.fileKey;
+      const undecodable = new Uint8Array(2000);
+      undecodable.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      routeState.storedObjects.set(fileKey, { sizeBytes: 2000, contentType: "image/png" });
+      routeState.objectBytes.set(fileKey, undecodable);
+      await attachImageRoute(jsonRequest("POST", { fileKey }), paramsOf(competitionId));
+      await publishRepost(competitionId);
+
+      await expectNotFoundWithNoBody(await getShareImage(competitionId));
+    });
+  });
+});
