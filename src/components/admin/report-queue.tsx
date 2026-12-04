@@ -22,6 +22,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { COMPETITION_REPORT_REASON_LABELS } from "@/lib/competitions/competition-freeze-copy";
 import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
 import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
 import { RepostTakedownNoteForm } from "./repost-takedown-queue";
 
@@ -133,9 +134,6 @@ const FRAUD_SENTENCE =
 
 const REPOST_TAKEDOWN_SENTENCE =
   "Repost keluar dari daftar, halaman dan pencarian. Semua kontaknya dihapus dan semua laporan yang masih terbuka ditandai sudah ditindak.";
-
-const REPOST_TAKEDOWN_LINKS_HELP =
-  "Tautan repost ini langsung bebas dipakai lagi, kecuali ada permintaan penurunan dari penyelenggara atau repost ini sudah diklaim.";
 
 const CLOSED_MESSAGE = "Laporan ditutup.";
 const REPOST_TAKEN_DOWN_MESSAGE = "Repost diturunkan.";
@@ -663,7 +661,7 @@ export function ReportQueue() {
         <RepostTakedownNoteForm
           formId={REPOST_TAKEDOWN_FORM_ID}
           sentence={REPOST_TAKEDOWN_SENTENCE}
-          fixedLinksHelp={REPOST_TAKEDOWN_LINKS_HELP}
+          fixedLinksHelp={STAFF_TAKEDOWN_LINKS_HELP}
           onSubmit={(note) =>
             sendDecision({
               url: `${REPOSTS_URL}/${encodeURIComponent(group.competitionId)}/moderation-takedown`,

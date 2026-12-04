@@ -27,8 +27,7 @@ import {
 import { COMPETITION_LOCATION_OPTIONS } from "@/lib/competitions/locations";
 import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
-
-const SOURCE_FIELDS_LOCKED_MESSAGE = "Kolom ini terkunci selama ada klaim atas info lomba ini.";
+import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 
 export type RepostSectionProps = {
   values: RepostFormValues;
@@ -432,7 +431,7 @@ export function RepostLombaSection({
         </div>
       </div>
       {areSourceFieldsLocked ? (
-        <Feedback tone="info">{SOURCE_FIELDS_LOCKED_MESSAGE}</Feedback>
+        <Feedback tone="info">{SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE}</Feedback>
       ) : null}
       <SourceGroup
         {...sectionProps}

@@ -1,8 +1,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import sharp from "sharp";
-import { REPOST_IMAGE_RULES } from "@/lib/reposts/repost-image-rules";
-import { detectFileType } from "@/server/storage/file-signature";
-import { headObject, readObjectHead } from "@/server/storage/r2.client";
+import {
+  MAX_STORED_IMAGE_INPUT_PIXELS,
+  readStoredPosterBytes,
+} from "@/server/reposts/repost-stored-image";
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
@@ -22,16 +23,11 @@ export type ReadingImages = {
   leftOutPositions: number[];
 };
 
-const isReadableImageType = (bytes: Uint8Array): boolean => {
-  const type = detectFileType(bytes);
-  return type === "image/jpeg" || type === "image/png" || type === "image/webp";
-};
-
-// Null when sharp cannot decode the bytes. The stored poster is never touched: only this copy is
-// shrunk.
+// Null when sharp cannot decode the bytes or the image is over the pixel limit. The stored poster
+// is never touched: only this copy is shrunk.
 const shrinkToReadingJpeg = async (bytes: Uint8Array): Promise<Buffer | null> => {
   try {
-    return await sharp(bytes)
+    return await sharp(bytes, { limitInputPixels: MAX_STORED_IMAGE_INPUT_PIXELS })
       .rotate()
       .resize(MAX_READING_IMAGE_SIDE_PX, MAX_READING_IMAGE_SIDE_PX, {
         fit: "inside",
@@ -52,9 +48,9 @@ const toImageBlock = (jpeg: Buffer): Anthropic.ImageBlockParam => ({
 /**
  * The stored images of a repost as JPEG image blocks, in the order given, each shrunk to fit
  * 1568 px on both sides. An image that is missing, is not a JPEG, PNG or WebP, cannot be decoded,
- * or is still over the size of one image after the shrink, is left out. The first image that would
- * take the total past its cap is left out and so is every image after it. Left-out images are named
- * by their stored position.
+ * is over the pixel limit, or is still over the size of one image after the shrink, is left out.
+ * The first image that would take the total past its cap is left out and so is every image after
+ * it. Left-out images are named by their stored position.
  */
 export const readReadingImages = async (
   images: readonly ReadingImageRef[],
@@ -68,17 +64,8 @@ export const readReadingImages = async (
       result.leftOutPositions.push(image.position);
       continue;
     }
-    const stored = await headObject(image.r2Key);
-    if (
-      stored === null ||
-      stored.sizeBytes <= 0 ||
-      stored.sizeBytes > REPOST_IMAGE_RULES.maxBytes
-    ) {
-      result.leftOutPositions.push(image.position);
-      continue;
-    }
-    const bytes = await readObjectHead(image.r2Key, REPOST_IMAGE_RULES.maxBytes);
-    const jpeg = isReadableImageType(bytes) ? await shrinkToReadingJpeg(bytes) : null;
+    const bytes = await readStoredPosterBytes(image.r2Key);
+    const jpeg = bytes === null ? null : await shrinkToReadingJpeg(bytes);
     if (jpeg === null || jpeg.length > MAX_READING_IMAGE_BYTES) {
       result.leftOutPositions.push(image.position);
       continue;

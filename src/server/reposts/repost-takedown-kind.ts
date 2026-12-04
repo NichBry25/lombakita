@@ -7,9 +7,7 @@ import { repostTakedownRequests } from "@/server/db/schema";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import type { StaffMutation, TransactionClient } from "@/server/reposts/repost-staff-mutation";
 
-export type StaffTakedownKind = "organizer_request" | "staff";
-
-export type StaffTakedownPlan = { kind: StaffTakedownKind; releaseLinks: boolean };
+export type StaffTakedownPlan = { kind: "staff"; releaseLinks: boolean };
 
 /** True while the organiser's own whole-listing takedown request waits on the repost. */
 export const hasOpenWholeListingRequest = async (
@@ -31,16 +29,18 @@ export const hasOpenWholeListingRequest = async (
 };
 
 /**
- * How a staff takedown is written, for every staff takedown path. An open organiser request makes
- * it the organiser's takedown and keeps the links held, a claimed repost keeps its links held, and
- * any other repost frees its links in the same write. Read under the row lock of the repost.
+ * How a staff takedown is written, for every staff takedown path. The takedown is always the
+ * staff's own, so it stays restorable and leaves every open request to staff. An open organiser
+ * request or a claim keeps the links held, and any other repost frees its links in the same write.
+ * The open request is read under the row lock of the repost, but filing a request takes no such
+ * lock, so a request filed in the same moment can still land after the read.
  */
 export const planStaffTakedown = async (
   tx: TransactionClient,
   repost: Pick<RepostRow, "id" | "claimedAt">,
 ): Promise<StaffTakedownPlan> => {
   if (await hasOpenWholeListingRequest(tx, repost.id)) {
-    return { kind: "organizer_request", releaseLinks: false };
+    return { kind: "staff", releaseLinks: false };
   }
   if (repost.claimedAt !== null) return { kind: "staff", releaseLinks: false };
   return { kind: "staff", releaseLinks: true };

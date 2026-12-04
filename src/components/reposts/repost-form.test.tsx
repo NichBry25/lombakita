@@ -20,6 +20,7 @@ import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
+import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 
 const routerPush = vi.fn();
 
@@ -697,8 +698,6 @@ const websiteInput = () =>
 
 const readingPanel = () => screen.findByRole("region", { name: READING_HEADING });
 
-const CLAIM_LOCK_LINE = "Kolom ini terkunci selama ada klaim atas info lomba ini.";
-
 const LOCKED_SOURCE_VALUES = {
   organizerWebsiteUrl: "https://himpunan.example",
   originalPostUrl: "https://instagram.com/p/abc",
@@ -1226,7 +1225,7 @@ describe("the five source fields under a claim", () => {
       values: { ...LOCKED_SOURCE_VALUES },
     });
 
-    expect(screen.getByText(CLAIM_LOCK_LINE)).toBeTruthy();
+    expect(screen.getByText(SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE)).toBeTruthy();
     expect(sourceFieldValues()).toEqual(EXPECTED_LOCKED_SOURCE_DISPLAY);
     for (const label of Object.keys(EXPECTED_LOCKED_SOURCE_DISPLAY)) {
       const field = screen.getByLabelText(new RegExp(`^${label} `)) as HTMLInputElement;
@@ -1237,7 +1236,7 @@ describe("the five source fields under a claim", () => {
   it("keeps the five fields editable and shows no claim line when open", () => {
     renderPosterForm({ status: "published", values: { ...LOCKED_SOURCE_VALUES } });
 
-    expect(screen.queryByText(CLAIM_LOCK_LINE)).toBeNull();
+    expect(screen.queryByText(SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE)).toBeNull();
     const account = screen.getByLabelText(
       labelWithMarker("Akun sumber", "wajib"),
     ) as HTMLInputElement;

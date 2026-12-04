@@ -1812,7 +1812,7 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     reachedBy:
       "the by-hand deletion never reaches it, because it refuses a last owner at its " +
       "preflight-owners step; the in-app account deletion removes it for a workspace the account " +
-      "owns alone (account-deidentification-service.ts, the sole-owner loop at lines 824-831), " +
+      "owns alone (account-deidentification-service.ts, the loop over soleOwnedInstitutionIds), " +
       "except the QRIS keys a finance payment instruction snapshot quotes " +
       "(findReferencedPaymentInstructionKeys), which are kept",
     reason:
@@ -1828,7 +1828,7 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     reachedBy:
       "the by-hand deletion never reaches it, because it refuses a last owner at its " +
       "preflight-owners step; the in-app account deletion removes it for a workspace the account " +
-      "owns alone (account-deidentification-service.ts, the sole-owner loop at lines 824-831)",
+      "owns alone (account-deidentification-service.ts, the loop over soleOwnedInstitutionIds)",
     reason:
       "institution logo; institution-scoped, so the by-hand deletion, which refuses a last owner, " +
       "never reaches it",
@@ -1842,7 +1842,7 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     reachedBy:
       "the by-hand deletion never reaches it, because it refuses a last owner at its " +
       "preflight-owners step; the in-app account deletion removes it for a workspace the account " +
-      "owns alone (account-deidentification-service.ts, the sole-owner loop at lines 824-831)",
+      "owns alone (account-deidentification-service.ts, the loop over soleOwnedInstitutionIds)",
     reason:
       "institution banner; institution-scoped, so the by-hand deletion, which refuses a last " +
       "owner, never reaches it",
@@ -1856,7 +1856,7 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     reachedBy:
       "the by-hand deletion never reaches it, because it refuses a last owner at its " +
       "preflight-owners step; the in-app account deletion removes it for a workspace the account " +
-      "owns alone (account-deidentification-service.ts, the sole-owner loop at lines 824-831)",
+      "owns alone (account-deidentification-service.ts, the loop over soleOwnedInstitutionIds)",
     reason:
       "institution legal documents; institution-scoped, so the by-hand deletion, which refuses " +
       "a last owner, never reaches them",

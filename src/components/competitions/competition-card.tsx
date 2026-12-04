@@ -49,12 +49,12 @@ export type CompetitionCardItem = {
   categoryCount?: number;
   coverImageUrl?: string | null;
   // The fee facts of the listing read. A hosted competition shows feeAmount in feeCurrency, and
-  // a repost shows the facts of its cabang. Absent on an item that carries none of them.
-  feeAmount?: number | null;
-  feeCurrency?: string | null;
-  repostLowestPriceToday?: number | null;
-  repostEveryCabangStatesPrice?: boolean;
-  repostStatedPricesAllEqual?: boolean;
+  // a repost shows the facts of its cabang.
+  feeAmount: number | null;
+  feeCurrency: string | null;
+  repostLowestPriceToday: number | null;
+  repostEveryCabangStatesPrice: boolean;
+  repostStatedPricesAllEqual: boolean;
 };
 
 // The date worth showing next to the phase. Before the event that is the registration deadline;
@@ -106,14 +106,14 @@ const feeFactsOf = (
   isRepost
     ? {
         kind: "repost",
-        lowestPriceToday: competition.repostLowestPriceToday ?? null,
-        everyCabangStatesPrice: competition.repostEveryCabangStatesPrice ?? false,
-        statedPricesAllEqual: competition.repostStatedPricesAllEqual ?? false,
+        lowestPriceToday: competition.repostLowestPriceToday,
+        everyCabangStatesPrice: competition.repostEveryCabangStatesPrice,
+        statedPricesAllEqual: competition.repostStatedPricesAllEqual,
       }
     : {
         kind: "hosted",
-        amount: competition.feeAmount ?? null,
-        currency: competition.feeCurrency ?? null,
+        amount: competition.feeAmount,
+        currency: competition.feeCurrency,
       };
 
 // The first image of a repost, which fills the cover in place of the topic block. The title link

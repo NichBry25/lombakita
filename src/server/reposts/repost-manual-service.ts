@@ -4,6 +4,10 @@ assertServerOnly("server/reposts/repost-manual-service");
 
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
+import {
+  SOURCE_FIELDS_LOCKED_BY_CLAIM,
+  SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE,
+} from "@/lib/reposts/repost-source-fields";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -19,14 +23,12 @@ import { RepostError } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
 import { listRepostImages } from "@/server/reposts/repost-image-service";
 import {
+  areSourceFieldsLockedByClaim,
   assertAccountMayActOnReposts,
-  FIELD_LOCKED_BY_CLAIM_MESSAGE,
   fieldLockedError,
-  isLockedByClaim,
   isLockedByContactRemoval,
   MANUAL_REPOST_AUDIT_ACTIONS,
   runManualRepostMutation,
-  SOURCE_FIELDS_LOCKED_BY_CLAIM,
   writeManualAuditRow,
 } from "@/server/reposts/repost-manual-mutation";
 import {
@@ -217,8 +219,8 @@ const assertSourceFieldsNotChangedUnderClaim = async (
     SOURCE_FIELDS_LOCKED_BY_CLAIM.includes(field),
   );
   if (changedSourceFields.length === 0) return;
-  if (!(await isLockedByClaim(tx, repost))) return;
-  throw fieldLockedError(changedSourceFields, FIELD_LOCKED_BY_CLAIM_MESSAGE);
+  if (!(await areSourceFieldsLockedByClaim(tx, repost))) return;
+  throw fieldLockedError(changedSourceFields, SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE);
 };
 
 const sameJson = (left: unknown, right: unknown): boolean =>
@@ -470,6 +472,6 @@ export const getManualRepostDetail = async (
     images: await listRepostImages(competitionId, db),
     workspaceDisplayName: workspace.displayName,
     isHouseWorkspace: workspace.isHouseWorkspace,
-    sourceFieldsLocked: await isLockedByClaim(db, repost),
+    sourceFieldsLocked: await areSourceFieldsLockedByClaim(db, repost),
   };
 };

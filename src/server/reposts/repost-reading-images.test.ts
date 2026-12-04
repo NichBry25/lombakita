@@ -116,6 +116,37 @@ describe("readReadingImages", () => {
     );
   });
 
+  it("encodes at JPEG quality 85", async () => {
+    const width = 400;
+    const height = 300;
+    const pixels = Buffer.alloc(width * height * 3);
+    for (let index = 0; index < pixels.length; index += 1) {
+      pixels[index] = (index * 7 + (index >> 5) * 13) & 0xff;
+    }
+    const png = await sharp(pixels, { raw: { width, height, channels: 3 } })
+      .png()
+      .toBuffer();
+    const expectedJpeg = await sharp(png).jpeg({ quality: 85 }).toBuffer();
+    storeBytes("fixed", new Uint8Array(png));
+
+    const result = await readReadingImages([{ position: 0, r2Key: "fixed" }]);
+
+    expect(Buffer.from(blockData(result.blocks[0]!), "base64").equals(expectedJpeg)).toBe(true);
+  });
+
+  it("leaves out an image over the pixel limit", async () => {
+    storeBytes("wide", await flatPng(6400, 6400));
+    storeBytes("fine", await flatPng(40, 40));
+
+    const result = await readReadingImages([
+      { position: 0, r2Key: "wide" },
+      { position: 1, r2Key: "fine" },
+    ]);
+
+    expect(result.leftOutPositions).toEqual([0]);
+    expect(result.blocks).toHaveLength(1);
+  });
+
   it("leaves out an image sharp cannot decode", async () => {
     const undecodable = new Uint8Array(1000);
     undecodable.set(PNG_SIGNATURE);

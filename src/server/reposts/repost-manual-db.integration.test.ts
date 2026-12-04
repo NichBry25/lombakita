@@ -109,6 +109,7 @@ import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
 } from "@/server/competitions/competition-public-service";
+import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { getPublicRepostDetail } from "@/server/reposts/repost-public-read";
 import {
@@ -483,8 +484,6 @@ const decideClaim = async (staff: SeededUser, claimId: string, body: Body): Prom
   );
 };
 
-const LOCKED_BY_CLAIM_MESSAGE = "Kolom ini terkunci selama ada klaim atas info lomba ini.";
-
 const expectWebsiteLockedByClaim = async (
   tx: Database,
   competitionId: string,
@@ -499,7 +498,7 @@ const expectWebsiteLockedByClaim = async (
 
   expect(refused.status).toBe(409);
   expect(refused.body.error.code).toBe("repost_field_locked");
-  expect(refused.body.error.message).toBe(LOCKED_BY_CLAIM_MESSAGE);
+  expect(refused.body.error.message).toBe(SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE);
   expect(refused.body.error.details.fields).toEqual(["organizerWebsiteUrl"]);
   expect((await rowOf(tx, competitionId)).organizerWebsiteUrl).toBe(before);
 };
@@ -887,9 +886,9 @@ describeDb("what the poster may change (real database)", () => {
     });
   });
 
-  it("a disputed claim locks and an overturned claim unlocks", async () => {
+  it("a disputed claim locks the five fields for every editor and an overturn keeps them locked for the new owner", async () => {
     await inRollback(async (tx) => {
-      const poster = await stagePoster(tx);
+      await stagePoster(tx);
       const { competitionId } = await createPublishedBase();
       const first = await seedOrganizer(tx, "pertama");
       const second = await seedOrganizer(tx, "kedua");
@@ -918,7 +917,6 @@ describeDb("what the poster may change (real database)", () => {
       expect(previousOwner.status).toBe(409);
       expect(previousOwner.body.error.code).toBe("repost_claimed");
       await expectWebsiteLockedByClaim(tx, competitionId, second.user);
-      expect(poster.id).not.toBe(second.user.id);
     });
   });
 

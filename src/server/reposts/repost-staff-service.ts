@@ -20,10 +20,7 @@ import {
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
 import { loadHouseWorkspaceId, loadRepost } from "@/server/reposts/repost-store";
-import {
-  closeEveryOpenRequestOfRepost,
-  planStaffTakedown,
-} from "@/server/reposts/repost-takedown-kind";
+import { planStaffTakedown } from "@/server/reposts/repost-takedown-kind";
 import {
   createDraftWithFreeSlug,
   loadRepostContacts,
@@ -124,6 +121,7 @@ const parseTakedownReason = (reason: unknown): string => {
 /**
  * Takes a published repost down as staff and deletes the contacts it listed. The links are freed
  * unless the organiser's own request is open or the repost is claimed, as planStaffTakedown decides.
+ * An open request stays open for staff to decide.
  */
 export const takedownRepostAsStaff = (
   actorUserId: string,
@@ -164,10 +162,9 @@ export const takedownRepostAsStaff = (
       throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
 
     await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
-    if (plan.kind === "organizer_request") await closeEveryOpenRequestOfRepost(context, now);
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.takenDown, {
       reason,
-      metadata: { linksReleased: plan.releaseLinks },
+      metadata: { kind: plan.kind, linksReleased: plan.releaseLinks },
     });
     requestSearchSync(taken.id, "remove");
     return taken;

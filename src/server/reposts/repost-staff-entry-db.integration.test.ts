@@ -98,6 +98,8 @@ import {
 } from "@/app/api/platform-ops/reposts/[competitionId]/route";
 import { POST as publishRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
 import { POST as takedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
+import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
+import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
 import { POST as imageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { POST as attachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
 import { PUT as reorderImagesRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/order/route";
@@ -323,6 +325,48 @@ const stageStaff = async (tx: Database): Promise<string> => {
   routeState.actorUserId = staffId;
   routeState.actorRole = "platform_ops";
   return staffId;
+};
+
+const CLAIMANT_DOMAIN = "himpunan.example";
+
+// Planted directly: an account with a confirmed organisation email and a workspace it owns, because
+// no route in this file writes either.
+const seedClaimantWithWorkspace = async (
+  tx: Database,
+): Promise<{ userId: string; workspaceId: string }> => {
+  const suffix = freshPart();
+  const [user] = await tx
+    .insert(schema.users)
+    .values({
+      email: `penyelenggara_${suffix}@example.test`,
+      username: `penyelenggara_${suffix}`,
+      role: "candidate",
+      emailVerified: new Date(),
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: schema.users.id });
+  if (!user) throw new Error("No user row");
+  await tx.insert(schema.hostOrganizationEmails).values({
+    userId: user.id,
+    email: `pengurus_${suffix}@${CLAIMANT_DOMAIN}`,
+    domain: CLAIMANT_DOMAIN,
+    confirmedAt: new Date(),
+  });
+  const [workspace] = await tx
+    .insert(schema.institutions)
+    .values({
+      displayName: `Himpunan Resmi ${suffix}`,
+      slug: `ruang-${suffix}`,
+      institutionType: "company",
+    })
+    .returning({ id: schema.institutions.id });
+  if (!workspace) throw new Error("No workspace row");
+  await tx.insert(schema.institutionMemberships).values({
+    institutionId: workspace.id,
+    userId: user.id,
+    membershipRole: "institution_owner",
+  });
+  return { userId: user.id, workspaceId: workspace.id };
 };
 
 // Planted directly: the poster of a manual repost and its claim have no service yet. The row is a
@@ -1452,7 +1496,7 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("a staff repost takedown with an open organiser request keeps the links and closes the request", async () => {
+    it("a staff repost takedown with an open organiser request keeps the links and leaves the request open", async () => {
       await inRollback(async (tx) => {
         await stageStaff(tx);
         const suffix = freshPart();
@@ -1482,17 +1526,67 @@ describe.skipIf(skipWithoutDatabase)(
 
         expect(taken.status).toBe(200);
         const row = await rowOf(tx, competitionId);
-        expect(row.takenDownKind).toBe("organizer_request");
+        expect(row.takenDownKind).toBe("staff");
         expect(row.linksReleasedAt).toBeNull();
         const [request] = await tx
           .select()
           .from(schema.repostTakedownRequests)
           .where(eq(schema.repostTakedownRequests.id, requestId));
-        expect(request?.status).toBe("done");
+        expect(request?.status).toBe("open");
         const [audit] = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.takenDown);
-        expect((audit?.metadata as { linksReleased?: boolean }).linksReleased).toBe(false);
+        expect(audit?.metadata).toMatchObject({ kind: "staff", linksReleased: false });
         expect(refused.status).toBe(409);
         expect(refused.body.error.code).toBe("repost_link_removed");
+        const restored = await reply(
+          await restoreRoute(jsonRequest("POST"), paramsOf(competitionId)),
+        );
+        expect(restored.status).toBe(200);
+        expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
+      });
+    });
+
+    it("a staff repost takedown of a claimed repost keeps the links", async () => {
+      await inRollback(async (tx) => {
+        const staffId = await stageStaff(tx);
+        const link = `https://instagram.com/p/${freshPart()}`;
+        const competitionId = await createCompleteDraft(tx, {
+          originalPostUrl: link,
+          organizerWebsiteUrl: `https://${CLAIMANT_DOMAIN}`,
+        });
+        await publishRepost(competitionId);
+        const claimant = await seedClaimantWithWorkspace(tx);
+        routeState.actorUserId = claimant.userId;
+        routeState.actorRole = "candidate";
+        const claimed = await reply(
+          await claimRoute(
+            new Request("http://localhost/api/v1/reposts/claims", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-expected-user-id": claimant.userId,
+              },
+              body: JSON.stringify({
+                method: "organization_email",
+                claimAction: "move",
+                targetInstitutionId: claimant.workspaceId,
+              }),
+            }),
+            paramsOf(competitionId),
+          ),
+        );
+        expect((claimed.body as unknown as { outcome: string }).outcome).toBe("moved");
+        routeState.actorUserId = staffId;
+        routeState.actorRole = "platform_ops";
+
+        const taken = await takedownRepost(competitionId, { reason: "Setelah klaim." });
+
+        // A claimed repost is the organiser's, so the staff route refuses before any takedown is
+        // written and the links stay held.
+        expect(taken.status).toBe(409);
+        expect(taken.body.error.code).toBe("repost_claimed");
+        const row = await rowOf(tx, competitionId);
+        expect(row.takenDownAt).toBeNull();
+        expect(row.linksReleasedAt).toBeNull();
       });
     });
 

@@ -26,6 +26,11 @@ const HOSTED_ITEM: CompetitionCardItem = {
   channel: "hosted",
   categoryCount: 0,
   coverImageUrl: null,
+  feeAmount: null,
+  feeCurrency: null,
+  repostLowestPriceToday: null,
+  repostEveryCabangStatesPrice: false,
+  repostStatedPricesAllEqual: false,
 };
 
 const REPOST_ITEM: CompetitionCardItem = {

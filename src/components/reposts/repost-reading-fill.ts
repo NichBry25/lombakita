@@ -3,10 +3,8 @@ import {
   toCategoryValues,
   toContactValues,
 } from "@/components/reposts/repost-form-initial-values";
-import {
-  SOURCE_FIELDS_LOCKED_BY_CLAIM,
-  type RepostFormValues,
-} from "@/components/reposts/repost-form-values";
+import type { RepostFormValues } from "@/components/reposts/repost-form-values";
+import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 
 const TEXT_FIELDS = [
@@ -32,7 +30,7 @@ const TEXT_FIELDS = [
 type ProposalOptions = { areSourceFieldsLocked?: boolean };
 
 const isLockedSourceField = (field: string): boolean =>
-  (SOURCE_FIELDS_LOCKED_BY_CLAIM as readonly string[]).includes(field);
+  SOURCE_FIELDS_LOCKED_BY_CLAIM.includes(field);
 
 /**
  * The form values a reading proposes. A field the proposal does not hold is left out, and so are

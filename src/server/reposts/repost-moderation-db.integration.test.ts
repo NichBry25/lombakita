@@ -96,6 +96,7 @@ import {
   PATCH as staffPatchRoute,
 } from "@/app/api/platform-ops/reposts/[competitionId]/route";
 import { POST as staffPublishRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
+import { POST as manualTakedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown/route";
 import { POST as staffTakedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
 import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { POST as staffAttachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
@@ -1435,7 +1436,7 @@ describeDb("the staff take down for reports, the release and the restore (real d
     });
   });
 
-  it("a report-queue takedown with an open organiser request keeps the links and closes the request", async () => {
+  it("a report-queue takedown with an open organiser request keeps the links and leaves the request open", async () => {
     await inRollback(async (tx) => {
       const staff = await seedStaff(tx);
       const sharedLink = `https://instagram.com/p/${freshPart()}`;
@@ -1452,20 +1453,84 @@ describeDb("the staff take down for reports, the release and the restore (real d
 
       expect(taken.status).toBe(200);
       const row = await rowOf(tx, competitionId);
-      expect(row.takenDownKind).toBe("organizer_request");
+      expect(row.takenDownKind).toBe("staff");
       expect(row.linksReleasedAt).toBeNull();
-      expect((await requestRowOf(tx, filed.body.id)).status).toBe("done");
+      expect((await requestRowOf(tx, filed.body.id)).status).toBe("open");
       const [audit] = await auditRowsOf(
         tx,
         competitionId,
         REPOST_MODERATION_AUDIT_EVENTS.takenDown,
       );
-      expect((audit?.metadata as { linksReleased?: boolean }).linksReleased).toBe(false);
+      expect(audit?.metadata).toMatchObject({ kind: "staff", linksReleased: false });
       const again = await reply(
         await staffLane.create(jsonRequest("POST", lombaFields({ originalPostUrl: sharedLink }))),
       );
       expect(again.status).toBe(409);
       expect(again.body.error.code).toBe("repost_link_removed");
+      const restored = await reply(
+        await restoreRoute(jsonRequest("POST"), paramsOf(competitionId)),
+      );
+      expect(restored.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
+    });
+  });
+
+  it("approving the open request turns the staff takedown into the organiser's", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      routeState.actorUserId = null;
+      const filed = await requestTakedown(competitionId);
+      expect(filed.status).toBe(201);
+      actAs(staff, "platform_ops");
+      expect((await takeDownForReports(competitionId)).status).toBe(200);
+      const takenDownAt = (await rowOf(tx, competitionId)).takenDownAt;
+
+      const decided = await decide(filed.body.id, {
+        action: "take_down",
+        note: "Penyelenggara meminta penurunan.",
+      });
+
+      expect(decided.status).toBe(200);
+      const row = await rowOf(tx, competitionId);
+      expect(row.takenDownKind).toBe("organizer_request");
+      expect(row.takenDownAt).toEqual(takenDownAt);
+      expect(row.takenDownReason).toBe("Penyelenggara meminta penurunan.");
+      expect(row.takenDownByUserId).toBe(staff.id);
+      expect(row.linksReleasedAt).toBeNull();
+      expect((await requestRowOf(tx, filed.body.id)).status).toBe("done");
+      const refused = await reply(await restoreRoute(jsonRequest("POST"), paramsOf(competitionId)));
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_not_restorable");
+    });
+  });
+
+  it("a take_down decision on a poster's own takedown still refuses", async () => {
+    await inRollback(async (tx) => {
+      await seedPoster(tx);
+      const { competitionId } = await createPublishedBase(manualLane);
+      const takenByPoster = await reply(
+        await manualTakedownRoute(jsonRequest("POST", {}), paramsOf(competitionId)),
+      );
+      expect(takenByPoster.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownKind).toBe("poster");
+      // Planted: filing refuses on a taken-down repost, so the open request is inserted directly.
+      const [planted] = await tx
+        .insert(schema.repostTakedownRequests)
+        .values({
+          competitionId,
+          requesterEmail: REQUESTER_EMAIL,
+          reason: REQUEST_REASON,
+          scope: "whole_listing",
+        })
+        .returning({ id: schema.repostTakedownRequests.id });
+      if (!planted) throw new Error("No request row");
+      await seedStaff(tx);
+
+      const decided = await decide(planted.id, { action: "take_down", note: STAFF_NOTE });
+
+      expect(decided.status).toBe(409);
+      expect(decided.body.error.code).toBe("repost_already_taken_down");
     });
   });
 

@@ -1,3 +1,4 @@
+import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { formatRupiah } from "@/lib/finance/payment-display";
 
 export type CompetitionCardFeeFacts =
@@ -27,7 +28,7 @@ const repostFeeText = (facts: Extract<CompetitionCardFeeFacts, { kind: "repost" 
 };
 
 const hostedFeeText = (facts: Extract<CompetitionCardFeeFacts, { kind: "hosted" }>): string => {
-  if (facts.amount === null || facts.amount <= 0) return FREE_TEXT;
+  if (facts.amount === null || !isPaidCompetition(facts.amount)) return FREE_TEXT;
   return formatRupiah(facts.amount, facts.currency ?? RUPIAH);
 };
 

@@ -53,16 +53,6 @@ export type RepostFormValues = {
   categories: RepostCategoryValues[];
 };
 
-// The facts of the source a claim compares an organiser against. The form shows them read-only and
-// leaves them out of a reading while a claim stands against the repost.
-export const SOURCE_FIELDS_LOCKED_BY_CLAIM = [
-  "organizerWebsiteUrl",
-  "sourcePlatform",
-  "sourcePlatformOther",
-  "sourceAccount",
-  "originalPostUrl",
-] as const satisfies readonly (keyof RepostFormValues)[];
-
 let nextCategoryKey = 0;
 
 export const newCategoryKey = (): string => {

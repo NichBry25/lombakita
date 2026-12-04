@@ -240,7 +240,7 @@ describeDb("the share image of a repost", () => {
 
       expect(answer.status).toBe(200);
       expect(answer.headers.get("Content-Type")).toBe("image/jpeg");
-      expect(answer.headers.get("Cache-Control")).toBe("public, max-age=3600");
+      expect(answer.headers.get("Cache-Control")).toBe("public, max-age=3600, s-maxage=3600");
       const metadata = await sharp(Buffer.from(await answer.arrayBuffer())).metadata();
       expect(metadata.format).toBe("jpeg");
       // The poster at position 0 is 2400 px wide. The one at position 1 would stay 600 px wide.
@@ -316,6 +316,48 @@ describeDb("the share image of a repost", () => {
       for (const competitionId of [draftId, deletedId, hosted.id, randomUUID(), noPosterId]) {
         await expectNotFoundWithNoBody(await getShareImage(competitionId));
       }
+    });
+  });
+
+  it("answers 404 for a stored PNG over the pixel limit", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, await coloredPng(6400, 6400));
+      await publishRepost(competitionId);
+
+      await expectNotFoundWithNoBody(await getShareImage(competitionId));
+    });
+  });
+
+  it("answers 404 for bytes that are not an image under a poster key", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      const svg = new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>',
+      );
+      await attachPoster(competitionId, svg);
+      await publishRepost(competitionId);
+
+      await expectNotFoundWithNoBody(await getShareImage(competitionId));
+    });
+  });
+
+  it("answers 404 for the repost of a suspended workspace", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, await coloredPng(1400, 900));
+      await publishRepost(competitionId);
+      expect((await getShareImage(competitionId)).status).toBe(200);
+      // Planted directly: no route in this file suspends a workspace.
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, await houseWorkspaceIdOf(tx)));
+
+      await expectNotFoundWithNoBody(await getShareImage(competitionId));
     });
   });
 

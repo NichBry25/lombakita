@@ -8,6 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 import {
   ReportQueue,
@@ -372,11 +373,7 @@ describe("a report group of a repost", () => {
     const dialog = screen.getByRole("dialog");
     typeNote(dialog, NOTE_TYPED);
     expect(within(dialog).queryByRole("checkbox", { name: "Bebaskan tautan" })).toBeNull();
-    expect(
-      within(dialog).getByText(
-        "Tautan repost ini langsung bebas dipakai lagi, kecuali ada permintaan penurunan dari penyelenggara atau repost ini sudah diklaim.",
-      ),
-    ).toBeTruthy();
+    expect(within(dialog).getByText(STAFF_TAKEDOWN_LINKS_HELP)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Turunkan repost" }));
 
     await waitFor(() => {

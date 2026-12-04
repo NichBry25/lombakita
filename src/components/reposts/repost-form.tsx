@@ -36,6 +36,7 @@ import {
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
+import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
 
 export type RepostFormStatus = "new" | "draft" | "published";
 
@@ -139,10 +140,7 @@ function TakedownReasonForm({
 
   return (
     <form id={formId} noValidate onSubmit={submit} className="stack-md">
-      <p>
-        Repost turun dari halaman publik. Tautannya langsung bebas dipakai lagi, kecuali ada
-        permintaan penurunan dari penyelenggara atau repost ini sudah diklaim.
-      </p>
+      <p>Repost turun dari halaman publik. {STAFF_TAKEDOWN_LINKS_HELP}</p>
       <FormField>
         <FormLabel htmlFor={TAKEDOWN_REASON_ID} required>
           Alasan

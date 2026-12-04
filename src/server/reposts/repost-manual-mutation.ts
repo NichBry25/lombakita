@@ -20,6 +20,9 @@ import {
 } from "@/server/reposts/repost-staff-mutation";
 import { assertEditorMayEditRepost, loadRepostForUpdate } from "@/server/reposts/repost-store";
 
+// The claim staff service still imports the list from here.
+export { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
+
 export const MANUAL_REPOST_AUDIT_ACTIONS = {
   created: "repost.created",
   updated: "repost.updated",
@@ -30,16 +33,6 @@ export const MANUAL_REPOST_AUDIT_ACTIONS = {
   imageRemoved: "repost.image_removed",
   imagesReordered: "repost.images_reordered",
 } as const;
-
-// Facts of the source that a claim compares an organiser against, so no editor changes them while a
-// claim stands against the repost.
-export const SOURCE_FIELDS_LOCKED_BY_CLAIM: readonly string[] = [
-  "organizerWebsiteUrl",
-  "sourcePlatform",
-  "sourcePlatformOther",
-  "sourceAccount",
-  "originalPostUrl",
-];
 
 export const hostTrustRemovedError = (): RepostError =>
   new RepostError("host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba.");
@@ -79,20 +72,18 @@ export const assertRepostIsManual = (repost: RepostRow): void => {
 
 const FIELD_LOCKED_TO_STAFF_MESSAGE = "Kolom ini hanya bisa diubah oleh tim Lombakita.";
 
-export const FIELD_LOCKED_BY_CLAIM_MESSAGE =
-  "Kolom ini terkunci selama ada klaim atas info lomba ini.";
-
 export const fieldLockedError = (
   fields: string[],
   message: string = FIELD_LOCKED_TO_STAFF_MESSAGE,
 ): RepostError => new RepostError("repost_field_locked", 409, message, { fields });
 
 /**
- * True while a claim stands against this repost: one that is pending or disputed, or an approved one
- * while the repost is still claimed. Read with the repost row locked, because claim filing takes the
- * same row lock before it inserts the claim, so a save cannot slip in beside a claim.
+ * True while a claim locks the source fields of this repost: one that is pending or disputed, or an
+ * approved one while the repost is still claimed. Read with the repost row locked, because claim
+ * filing takes the same row lock before it inserts the claim, so a save cannot slip in beside a
+ * claim.
  */
-export const isLockedByClaim = async (
+export const areSourceFieldsLockedByClaim = async (
   db: Pick<Database, "select">,
   repost: Pick<RepostRow, "id" | "claimedAt">,
 ): Promise<boolean> => {
