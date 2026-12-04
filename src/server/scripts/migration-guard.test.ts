@@ -16,9 +16,19 @@
 // Rule 35: every test that changes the working directory or `process.env` restores it in an
 // `afterEach` that runs whether or not the assertion threw.
 
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import type { ChildProcess, spawn as SpawnFunction } from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -652,4 +662,226 @@ describe("the shared database lock", () => {
 
     expect(exitCode).toBe(0);
   }, 120_000);
+
+  // The ledger drizzle-kit reads before it applies anything.
+  const MIGRATIONS_LEDGER_TABLE = 'drizzle."__drizzle_migrations"';
+  const SIGTERM_EXIT_CODE = 143;
+
+  const delay = (milliseconds: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+
+  const waitUntil = async (
+    condition: () => boolean | Promise<boolean>,
+    timeoutMilliseconds: number,
+  ): Promise<boolean> => {
+    const deadline = Date.now() + timeoutMilliseconds;
+
+    while (Date.now() < deadline) {
+      if (await condition()) return true;
+      await delay(50);
+    }
+
+    return false;
+  };
+
+  const readLockOwnerPid = (lockFolder: string): number | undefined => {
+    try {
+      const ownerFile = join(lockFolder, "shared-database", "owner.json");
+      const owner = JSON.parse(readFileSync(ownerFile, "utf8")) as { pid?: unknown };
+      return typeof owner.pid === "number" ? owner.pid : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const isProcessRunning = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  type LedgerLock = { release: () => Promise<void> };
+
+  /** Holds ACCESS EXCLUSIVE on the ledger, in an open transaction, until `release` commits it. */
+  const holdLedgerLock = async (
+    openConnection: typeof postgres,
+    databaseUrl: string,
+  ): Promise<LedgerLock> => {
+    const connection = openConnection(databaseUrl, { max: 1 });
+    let commit: () => void = () => {};
+    const mayCommit = new Promise<void>((resolve) => {
+      commit = resolve;
+    });
+    let reportLocked: () => void = () => {};
+    let reportLockFailed: (error: unknown) => void = () => {};
+    const locked = new Promise<void>((resolve, reject) => {
+      reportLocked = resolve;
+      reportLockFailed = reject;
+    });
+    const transaction = connection
+      .begin(async (tx) => {
+        await tx.unsafe(`LOCK TABLE ${MIGRATIONS_LEDGER_TABLE} IN ACCESS EXCLUSIVE MODE`);
+        reportLocked();
+        await mayCommit;
+      })
+      .catch(reportLockFailed);
+
+    let released: Promise<void> | undefined;
+    const release = (): Promise<void> => {
+      released ??= (async () => {
+        commit();
+        await transaction;
+        await connection.end({ timeout: 5 });
+      })();
+      return released;
+    };
+
+    try {
+      await locked;
+    } catch (error) {
+      await release();
+      throw error;
+    }
+
+    return { release };
+  };
+
+  type GuardRun = {
+    child: ChildProcess;
+    output: string;
+    exit: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+    ended: Promise<void>;
+  };
+
+  /** The real `npm run db:migrate:guarded` in its own process group, with the machine lock in `lockFolder`. */
+  const startGuardedMigration = (
+    spawnChild: typeof SpawnFunction,
+    lockFolder: string,
+    databaseUrl: string,
+  ): GuardRun => {
+    const childEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      LK_LOCK_FOLDER: lockFolder,
+      MIGRATION_DATABASE_URL: databaseUrl,
+    };
+    Reflect.deleteProperty(childEnv, "LK_SHARED_DB_LOCK_TOKEN");
+    const child = spawnChild("npm", ["run", "db:migrate:guarded"], {
+      cwd: savedCwd,
+      env: childEnv,
+      detached: true,
+    });
+    const guardRun: GuardRun = {
+      child,
+      output: "",
+      exit: undefined,
+      ended: new Promise<void>((resolve) => {
+        child.once("close", (code, signal) => {
+          guardRun.exit = { code, signal };
+          resolve();
+        });
+      }),
+    };
+    child.stdout?.on("data", (chunk: Buffer) => {
+      guardRun.output += chunk.toString();
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      guardRun.output += chunk.toString();
+    });
+
+    return guardRun;
+  };
+
+  const endProcessGroup = (guardRun: GuardRun): void => {
+    const { pid } = guardRun.child;
+    if (guardRun.exit !== undefined || pid === undefined) return;
+
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      // The group ended between the check and the kill.
+    }
+  };
+
+  // Skipped on win32: the test signals a process by pid and ends a process group, neither of which
+  // win32 supports.
+  it.skipIf(process.platform === "win32")(
+    "a SIGTERM to the guard keeps the lock until its migration ends",
+    async () => {
+      const { spawn } =
+        await vi.importActual<typeof import("node:child_process")>("node:child_process");
+      const { default: openConnection } = await vi.importActual<{ default: typeof postgres }>(
+        "postgres",
+      );
+      // Imported here so a machine without a database fails this test alone and not the whole file.
+      const { TEST_DDL_DATABASE_URL: databaseUrl } = await import("@/server/testing/database-url");
+
+      if (databaseUrl === undefined) {
+        throw new Error("no database url to lock the migrations ledger on");
+      }
+
+      const lockFolder = mkdtempSync(join(tmpdir(), "lk-migration-sigterm-"));
+      const lockDir = join(lockFolder, "shared-database");
+      const observer = openConnection(databaseUrl, { max: 1 });
+      let ledgerLock: LedgerLock | undefined;
+      let guardRun: GuardRun | undefined;
+      let survivors: string[] = [];
+
+      const countStatementsWaitingOnLedger = async (): Promise<number> => {
+        const rows = await observer.unsafe(
+          `SELECT count(*)::int AS waiting FROM pg_locks ` +
+            `WHERE relation = '${MIGRATIONS_LEDGER_TABLE}'::regclass AND NOT granted`,
+        );
+        return Number(rows[0]?.waiting);
+      };
+
+      try {
+        ledgerLock = await holdLedgerLock(openConnection, databaseUrl);
+        guardRun = startGuardedMigration(spawn, lockFolder, databaseUrl);
+        const running = guardRun;
+
+        const migratorBlocked = await waitUntil(async () => {
+          if (running.exit !== undefined) return true;
+          const printedPastGuard = running.output.includes("Reading config file");
+          const guardPid = readLockOwnerPid(lockFolder);
+          if (!printedPastGuard || guardPid === undefined) return false;
+          return (await countStatementsWaitingOnLedger()) > 0;
+        }, 60_000);
+
+        expect(running.exit, `the guard ended early:\n${running.output}`).toBeUndefined();
+        expect(migratorBlocked, `the migrator never blocked:\n${running.output}`).toBe(true);
+
+        // The guard's own pid, from the lock it wrote: the pid of `npm` is not the lock's holder.
+        const guardPid = readLockOwnerPid(lockFolder);
+        expect(guardPid).toBeDefined();
+        expect(guardPid).not.toBe(running.child.pid);
+        process.kill(guardPid as number, "SIGTERM");
+        await delay(1500);
+
+        // A lock whose holder has died is cleared by the next run, so the holder must still be
+        // running while its migration has not finished.
+        expect(isProcessRunning(guardPid as number)).toBe(true);
+        expect(await countStatementsWaitingOnLedger()).toBeGreaterThan(0);
+        expect(existsSync(lockDir)).toBe(true);
+        expect(readLockOwnerPid(lockFolder)).toBe(guardPid);
+
+        await ledgerLock.release();
+        await running.ended;
+
+        expect(running.exit).toEqual({ code: SIGTERM_EXIT_CODE, signal: null });
+        expect(existsSync(lockDir)).toBe(false);
+      } finally {
+        if (guardRun !== undefined) endProcessGroup(guardRun);
+        await ledgerLock?.release().catch(() => {});
+        await observer.end({ timeout: 5 }).catch(() => {});
+        survivors = existsSync(lockFolder) ? readdirSync(lockFolder) : [];
+        rmSync(lockFolder, { recursive: true, force: true });
+      }
+
+      expect(survivors).toEqual([]);
+    },
+    180_000,
+  );
 });
