@@ -40,11 +40,13 @@ vi.mock("@/server/db/ssl-options", () => ({ resolveDatabaseSslOption: () => unde
 import {
   findTargetRefusal,
   loadLocalEnvFilesRecordingSources,
+  migrationTakesSharedDatabaseLock,
   planGuardedMigration,
   run,
   type MigrationPlan,
   type UrlSources,
 } from "@/server/scripts/migration-guard";
+import { acquireSharedDatabaseLock } from "../../../scripts/lk/shared-db-lock";
 
 const SOURCES: UrlSources = {
   MIGRATION_DATABASE_URL: "shell",
@@ -576,4 +578,74 @@ describe("run — the wiring between the verified identity and the migrator", ()
     );
     expect(mocks.spawnSync).not.toHaveBeenCalled();
   });
+});
+
+describe("the shared database lock", () => {
+  it("only a local migration takes the shared database lock", () => {
+    const planFor = (environment: MigrationPlan["environment"]): MigrationPlan => ({
+      ...accepted({ env: { DATABASE_URL: LOCAL_URL } }),
+      environment,
+    });
+
+    expect(migrationTakesSharedDatabaseLock(planFor("local"))).toBe(true);
+    expect(migrationTakesSharedDatabaseLock(planFor("preview"))).toBe(false);
+    expect(migrationTakesSharedDatabaseLock(planFor("production"))).toBe(false);
+  });
+
+  // The real command in a real child process: `node:child_process` is mocked in this file, so the
+  // real module is loaded for this one test. The migration changes nothing, the local database's
+  // migrations are already applied.
+  it("a local migration waits for the shared database", async () => {
+    const { spawn } =
+      await vi.importActual<typeof import("node:child_process")>("node:child_process");
+    const lockFolder = mkdtempSync(join(tmpdir(), "lk-migration-lock-"));
+    const releaseHolder = await acquireSharedDatabaseLock({
+      lockFolder,
+      command: "test-holder",
+      log: () => {},
+    });
+    const childEnv: NodeJS.ProcessEnv = { ...process.env, LK_LOCK_FOLDER: lockFolder };
+    Reflect.deleteProperty(childEnv, "LK_SHARED_DB_LOCK_TOKEN");
+    const child = spawn("npm", ["run", "db:migrate:guarded"], {
+      cwd: savedCwd,
+      env: childEnv,
+    });
+    let output = "";
+    let stderr = "";
+    let exitCode: number | null | undefined;
+    child.stdout.on("data", (chunk: Buffer) => {
+      output += chunk.toString();
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      output += chunk.toString();
+      stderr += chunk.toString();
+    });
+    const ended = new Promise<void>((resolve) => {
+      child.once("close", (code) => {
+        exitCode = code;
+        resolve();
+      });
+    });
+    const sleep = (milliseconds: number) =>
+      new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+    try {
+      const startedAt = Date.now();
+      const deadline = startedAt + 45_000;
+      while (exitCode === undefined && !stderr.includes("LK WAITING:") && Date.now() < deadline) {
+        await sleep(50);
+      }
+      await sleep(Math.max(0, 2000 - (Date.now() - startedAt)));
+
+      expect(exitCode).toBeUndefined();
+      expect(stderr).toContain("LK WAITING: shared database held by");
+      expect(output).not.toContain("Reading config file");
+    } finally {
+      releaseHolder();
+      await ended;
+      rmSync(lockFolder, { recursive: true, force: true });
+    }
+
+    expect(exitCode).toBe(0);
+  }, 120_000);
 });
