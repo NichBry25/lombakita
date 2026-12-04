@@ -155,4 +155,46 @@ describe("readMachineSettings", () => {
   it("a folder outside any repository reads its own files", () => {
     expect(readMachineSettings(repositoryRoot, EMPTY_ENV).mainPort).toBe(3000);
   });
+
+  it("a git failure that is not a missing repository is refused", () => {
+    const missingBinary = Object.assign(new Error("spawn git ENOENT"), { code: "ENOENT" });
+    const unknownOption = Object.assign(new Error("Command failed: git rev-parse"), {
+      status: 129,
+      stderr: "error: unknown option `path-format'\n",
+    });
+
+    const failures: ReadonlyArray<readonly [Error, string]> = [
+      [missingBinary, "spawn git ENOENT"],
+      [unknownOption, "error: unknown option `path-format'"],
+    ];
+
+    for (const [failure, gitError] of failures) {
+      const runFailingGit = (): string => {
+        throw failure;
+      };
+      let message = "";
+      try {
+        readMachineSettings(repositoryRoot, EMPTY_ENV, runFailingGit);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message.startsWith("LK SETTINGS:")).toBe(true);
+      expect(message).toContain(gitError);
+    }
+  });
+
+  it("git saying the folder is not a repository falls back to the folder", () => {
+    const notARepository = Object.assign(new Error("Command failed: git rev-parse"), {
+      status: 128,
+      stderr: "fatal: not a git repository (or any of the parent directories): .git\n",
+    });
+    const runGitOutsideRepository = (): string => {
+      throw notARepository;
+    };
+
+    const settings = readMachineSettings(repositoryRoot, EMPTY_ENV, runGitOutsideRepository);
+
+    expect(settings.mainPort).toBe(3000);
+  });
 });

@@ -160,26 +160,55 @@ export const readLkSettings = (repositoryRoot: string, env: NodeJS.ProcessEnv): 
   };
 };
 
+/** Runs git in `folder` and returns its output; throws what `execFileSync` throws when git fails. */
+export type GitRunner = (folder: string, args: string[]) => string;
+
+const runGitInFolder: GitRunner = (folder, args) =>
+  execFileSync("git", args, { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
 /** The folder above the git common folder, from whatever workspace `folder` is. */
-export const mainCheckoutRootOf = (folder: string): string => {
-  const commonFolder = execFileSync(
-    "git",
-    ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-  ).trimEnd();
+export const mainCheckoutRootOf = (folder: string, runGit: GitRunner = runGitInFolder): string => {
+  const commonFolder = runGit(folder, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ]).trimEnd();
   return dirname(commonFolder);
+};
+
+const NOT_A_REPOSITORY_EXIT_CODE = 128;
+
+const isNotARepositoryAnswer = (error: unknown): boolean => {
+  const { status, stderr } = error as { status?: unknown; stderr?: unknown };
+  return status === NOT_A_REPOSITORY_EXIT_CODE && String(stderr).includes("not a git repository");
+};
+
+const describeGitError = (error: unknown): string => {
+  const stderr = (error as { stderr?: unknown }).stderr;
+  const stderrLine = typeof stderr === "string" ? stderr.trim().split("\n")[0] : "";
+  if (stderrLine) return stderrLine;
+  const message = error instanceof Error ? error.message : String(error);
+  return message.split("\n")[0] ?? message;
 };
 
 /**
  * The settings of this machine, read from the main checkout so that every workspace sees the same
- * per-machine override. A folder that is not in a repository reads its own files.
+ * per-machine override. A folder that git says is not in a repository reads its own files. Any
+ * other git failure is refused, because falling back would read a different lock folder than the
+ * other checkouts do.
  */
-export const readMachineSettings = (folder: string, env: NodeJS.ProcessEnv): LkSettings => {
+export const readMachineSettings = (
+  folder: string,
+  env: NodeJS.ProcessEnv,
+  runGit: GitRunner = runGitInFolder,
+): LkSettings => {
   let root = folder;
   try {
-    root = mainCheckoutRootOf(folder);
-  } catch {
-    // git cannot name a common folder: `folder` is not in a repository.
+    root = mainCheckoutRootOf(folder, runGit);
+  } catch (error) {
+    if (!isNotARepositoryAnswer(error)) {
+      refuseSettings(`git could not name the repository of ${folder}: ${describeGitError(error)}`);
+    }
   }
   return readLkSettings(root, env);
 };
