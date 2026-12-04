@@ -48,6 +48,7 @@
     "lk:dev": "node --import tsx scripts/lk/workspace-dev.ts",
     "lk:controller-claim": "node --import tsx scripts/lk/controller-claim.ts",
     "lk:schema-lane": "node --import tsx scripts/lk/schema-lane.ts",
+    "lk:merge-check": "node --import tsx scripts/lk/merge-check.ts",
     "verify:assertion-strength": "node --import tsx scripts/testing/assertion-strength.ts",
     "verify:branch-protection": "node scripts/testing/verify-branch-protection.mjs",
     "verify:reflow-only": "node --import tsx scripts/testing/prove-reflow-only.ts",
