@@ -159,6 +159,7 @@ describe("acquireSharedDatabaseLock", () => {
     expect(resolvedAt).toBeGreaterThan(holderEndedAt);
     const waitingLine = lines.find((line) => line.startsWith(WAITING_PREFIX));
     expect(waitingLine).toContain(`pid ${holder.process.pid}`);
+    expect(waitingLine?.endsWith(`; lock folder ${lockDir}`)).toBe(true);
   }, 30_000);
 
   it("clears a lock whose holder is dead", async () => {
@@ -202,7 +203,7 @@ describe("acquireSharedDatabaseLock", () => {
 
     expect(outcome).toBe("waiting");
     expect(lines).toContain(
-      "LK WAITING: shared database held by unknown (pid unknown) in unknown since unknown",
+      `LK WAITING: shared database held by unknown (pid unknown) in unknown since unknown; lock folder ${lockDir}`,
     );
     expect(readFileSync(ownerPath, "utf8")).toBe("not json");
 

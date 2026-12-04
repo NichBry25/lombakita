@@ -83,10 +83,10 @@ const describeField = (value: unknown): string => {
   return "unknown";
 };
 
-const formatWaitingLine = (owner: ObservedOwner): string =>
+const formatWaitingLine = (owner: ObservedOwner, lockDir: string): string =>
   `LK WAITING: shared database held by ${describeField(owner.command)} ` +
   `(pid ${describeField(owner.pid)}) in ${describeField(owner.workspace)} ` +
-  `since ${describeField(owner.startedAt)}`;
+  `since ${describeField(owner.startedAt)}; lock folder ${lockDir}`;
 
 /** Dead means the system says no process has this pid. Any other answer counts as running. */
 const readDeadPid = (owner: ObservedOwner): number | undefined => {
@@ -233,7 +233,7 @@ export const acquireSharedDatabaseLock = async (
 
     const now = Date.now();
     if (lastReportedAt === undefined || now - lastReportedAt >= reportEveryMs) {
-      log(formatWaitingLine(owner));
+      log(formatWaitingLine(owner, lockDir));
       lastReportedAt = now;
     }
     await sleep(pollMs);
