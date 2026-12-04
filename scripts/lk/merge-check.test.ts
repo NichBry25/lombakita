@@ -59,6 +59,23 @@ describe("checkMerge", () => {
     expect(result.lines.at(-1)).toBe(CLEAN_LINE);
   });
 
+  it("a squash-merged change that main later changed again is not an overlap", () => {
+    const folderA = fixture.addBranchWorktree("ws-a");
+    const folderB = fixture.addBranchWorktree("ws-b");
+    fixture.commitFile(folderB, "notes-b.txt", "work in progress\n");
+    fixture.commitFile(folderB, "p.json", '{ "version": 1 }\n');
+    fixture.git(folderB, "push", "origin", "ws-b");
+    fixture.commitFileToMainAndPush("p.json", '{ "version": 1 }\n');
+    fixture.commitFileToMainAndPush("p.json", '{ "version": 2 }\n');
+    fixture.commitFile(folderA, "p.json", '{ "version": 3 }\n');
+
+    const result = checkMerge({ folder: folderA });
+
+    const namesWsB = result.lines.filter((line) => line.includes("ws-b"));
+    expect(namesWsB).toEqual([]);
+    expect(result.lines.at(-1)).toBe(CLEAN_LINE);
+  });
+
   it("reports how far behind main the branch is", () => {
     const folderA = fixture.addBranchWorktree("ws-a");
     fixture.commitFileToMainAndPush("src/m1.ts", "export {};\n");

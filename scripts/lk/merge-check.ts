@@ -5,8 +5,9 @@
  * Run: npm run lk:merge-check
  *
  * It reads only: it fetches origin and never merges, commits or switches anything. A file counts as
- * changed on another open branch when that branch differs from origin/main in it, so a change that
- * reached origin/main through a squash merge is not an overlap.
+ * changed on another open branch when that branch differs from origin/main in it and the branch's
+ * version of it appears nowhere in the history of origin/main, so a change that reached
+ * origin/main through a squash merge is not an overlap, even after main changed the file again.
  */
 
 import { spawnSync } from "node:child_process";
@@ -37,10 +38,50 @@ const differsFromMain = (folder: string, ref: string, file: string): boolean => 
   return outcome.status === 1;
 };
 
-const filesReallyChangedOn = (folder: string, branch: OpenBranch, ownFiles: string[]): string[] => {
+const blobOfFileOrUndefined = (folder: string, ref: string, file: string): string | undefined => {
+  const listing = runGit(folder, [
+    "--literal-pathspecs",
+    "ls-tree",
+    "--format=%(objectname)",
+    ref,
+    "--",
+    file,
+  ]);
+  return listing === "" ? undefined : listing;
+};
+
+const mainHistoryHasBlobOfFile = (folder: string, blob: string, file: string): boolean => {
+  const commit = runGit(folder, [
+    "--literal-pathspecs",
+    "log",
+    "-1",
+    "--format=%H",
+    `--find-object=${blob}`,
+    MAIN_BRANCH_REF,
+    "--",
+    file,
+  ]);
+  return commit !== "";
+};
+
+/** A deleted file has no blob to look for in main's history, so it counts by the first two tests alone. */
+const changeOfFileIsNotOnMain = (folder: string, ref: string, file: string): boolean => {
+  const blob = blobOfFileOrUndefined(folder, ref, file);
+  if (blob === undefined) return true;
+  return !mainHistoryHasBlobOfFile(folder, blob, file);
+};
+
+const filesWithChangeNotOnMain = (
+  folder: string,
+  branch: OpenBranch,
+  ownFiles: string[],
+): string[] => {
   const changedThere = new Set(filesChangedSinceMain(folder, branch.ref));
   return ownFiles.filter(
-    (file) => changedThere.has(file) && differsFromMain(folder, branch.ref, file),
+    (file) =>
+      changedThere.has(file) &&
+      differsFromMain(folder, branch.ref, file) &&
+      changeOfFileIsNotOnMain(folder, branch.ref, file),
   );
 };
 
@@ -51,7 +92,7 @@ const branchesChangingEachFile = (
 ): Map<string, string[]> => {
   const byFile = new Map<string, string[]>();
   for (const branch of others) {
-    for (const file of filesReallyChangedOn(folder, branch, ownFiles)) {
+    for (const file of filesWithChangeNotOnMain(folder, branch, ownFiles)) {
       byFile.set(file, [...(byFile.get(file) ?? []), branch.name]);
     }
   }
