@@ -511,10 +511,20 @@ const firstStderrLineOf = (error: unknown): string => {
   return text.split("\n")[0] ?? text;
 };
 
-const removeWorktree = (mainRoot: string, folder: string, taken: TakenAwayFiles): void => {
+const removeWorktree = (
+  mainRoot: string,
+  folder: string,
+  taken: TakenAwayFiles,
+  gitRunner: typeof runGit,
+): void => {
   try {
-    runGit(mainRoot, ["worktree", "remove", folder]);
+    gitRunner(mainRoot, ["worktree", "remove", folder]);
   } catch (error) {
+    if (!existsSync(folder)) {
+      refuse(
+        `git worktree remove failed: ${firstStderrLineOf(error)}; the folder is gone, so nothing was restored`,
+      );
+    }
     putBackLinksAndOwnFiles(folder, taken);
     refuse(
       `git worktree remove failed: ${firstStderrLineOf(error)}; the links and the record are restored`,
@@ -527,11 +537,13 @@ export interface RemoveWorkspaceInput {
   settings: LkSettings;
   name: string;
   currentFolder: string;
+  /** Runs the final `git worktree remove`; the real git unless a test injects a failure. */
+  gitRunner?: typeof runGit;
 }
 
 export const removeWorkspace = (input: RemoveWorkspaceInput): WorkspaceResult =>
   asResult(() => {
-    const { mainRoot, settings, name, currentFolder } = input;
+    const { mainRoot, settings, name, currentFolder, gitRunner = runGit } = input;
     if (name === MAIN_NAME) refuse(`${MAIN_NAME} is the main checkout and is never removed`);
     const { folder } = findExtraWorktree(mainRoot, settings, name);
     if (isInside(currentFolder, folder)) refuse(`the current folder is inside ${name}`);
@@ -540,7 +552,7 @@ export const removeWorkspace = (input: RemoveWorkspaceInput): WorkspaceResult =>
     refuseWrongCheckedOutBranch(name, folder);
     refuseUnpushedCommits(name, folder);
     const taken = takeAwayLinksAndOwnFiles(folder);
-    removeWorktree(mainRoot, folder, taken);
+    removeWorktree(mainRoot, folder, taken, gitRunner);
     return succeed([`LK WORKSPACE REMOVED: ${name}; branch ${name} kept`]);
   });
 

@@ -584,6 +584,31 @@ describe("remove", () => {
     }
   });
 
+  it("a failed git remove that left no folder restores nothing", () => {
+    makeWorkspace("trial-a");
+    const folder = folderOf("trial-a");
+    const gitRemovesFolderThenFails = (): string => {
+      rmSync(folder, { recursive: true, force: true });
+      throw Object.assign(new Error("fatal: remove stopped half way\nsecond line"), {
+        stderr: "fatal: remove stopped half way\nsecond line\n",
+      });
+    };
+
+    const refused = removeWorkspace({
+      mainRoot: fixture.main,
+      settings: fixture.settings,
+      name: "trial-a",
+      currentFolder: fixture.main,
+      gitRunner: gitRemovesFolderThenFails,
+    });
+
+    expectRefused(
+      refused,
+      "git worktree remove failed: fatal: remove stopped half way; the folder is gone, so nothing was restored",
+    );
+    expect(existsSync(folder)).toBe(false);
+  });
+
   it("remove deletes the worktree and never what its links point at", () => {
     makeWorkspace("trial-a");
     const folder = folderOf("trial-a");
