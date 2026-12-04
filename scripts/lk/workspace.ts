@@ -35,7 +35,7 @@ const ENV_FILE_NAME = ".env.development.local";
 const WORK_FOLDER_NAME = ".work";
 const NAME_PATTERN = /^[a-z]+(-[a-z]+)*$/;
 const MAIN_NAME = "main";
-const MAIN_BRANCH_REF = "origin/main";
+export const MAIN_BRANCH_REF = "origin/main";
 const REFUSED = "LK REFUSED: ";
 const START_HINT = "Start the dev server with npm run lk:dev in that folder.";
 const LINKED_PATHS = ["docs", ".claude", "CLAUDE.md", "AGENTS.md", ".env.local"] as const;
@@ -52,7 +52,7 @@ export interface WorkspaceRecord {
   mainCheckout: string;
 }
 
-interface Worktree {
+export interface Worktree {
   folder: string;
   branch: string | undefined;
   isMain: boolean;
@@ -80,7 +80,7 @@ const firstLineOf = (error: unknown): string => {
   return text.split("\n")[0] ?? text;
 };
 
-const runGit = (cwd: string, args: string[]): string =>
+export const runGit = (cwd: string, args: string[]): string =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
 
 const gitSucceeds = (cwd: string, args: string[]): boolean =>
@@ -108,7 +108,7 @@ const resolvesToFile = (path: string): boolean => {
   }
 };
 
-const canonical = (path: string): string => {
+export const canonical = (path: string): string => {
   try {
     return realpathSync(path);
   } catch {
@@ -151,7 +151,7 @@ const parseWorktreeBlock = (block: string, isMain: boolean): Worktree => {
   return { folder: (folderLine ?? "worktree ").slice("worktree ".length), branch, isMain };
 };
 
-const listWorktrees = (mainRoot: string): Worktree[] => {
+export const listWorktrees = (mainRoot: string): Worktree[] => {
   const output = runGit(mainRoot, ["worktree", "list", "--porcelain"]);
   const blocks = output.split("\n\n").filter((block) => block !== "");
   return blocks.map((block, index) => parseWorktreeBlock(block, index === 0));
