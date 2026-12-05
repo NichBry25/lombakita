@@ -43,7 +43,10 @@ import {
   lockRegistrationRow,
   resolvePaymentGroupRegistrationIds,
 } from "@/server/finance/paid-registration";
-import { confirmParticipationIfMinimumMet } from "@/server/competitions/competition-participation-service";
+import {
+  confirmCabangParticipationIfMinimumMet,
+  confirmParticipationIfMinimumMet,
+} from "@/server/competitions/competition-participation-service";
 import { changeTeamCaptain } from "@/server/teams/team-captain-change";
 import { lockTeamRow } from "@/server/teams/team-row-lock";
 import {
@@ -707,11 +710,20 @@ const removeInsideTransaction = async (
     throw new ParticipantRemovalError("payment_transfer_awaiting_review");
   }
 
-  await confirmParticipationIfMinimumMet(
-    tx,
-    { id: input.competitionId, ...competition },
-    input.now,
-  );
+  if (target.categoryId === null) {
+    await confirmParticipationIfMinimumMet(
+      tx,
+      { id: input.competitionId, ...competition },
+      input.now,
+    );
+  } else {
+    await confirmCabangParticipationIfMinimumMet(
+      tx,
+      input.competitionId,
+      target.categoryId,
+      input.now,
+    );
+  }
 
   const plan = await planRemoval(tx, target, cabang, request, anchorRegistrationId);
   // The old captain's row is still live here, so the move of the team's documents reads it.

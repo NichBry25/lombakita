@@ -11,6 +11,8 @@ import { logger } from "@/lib/logger";
 import { resolveEmailDelivery, type EmailDelivery } from "@/server/email/delivery";
 import { throwEmailSendFailure } from "@/server/email/send-failure";
 import {
+  CABANG_CANCELLATION_REFUND_NOTICE,
+  cabangCancellationNoticeOpening,
   FRAUD_CANCELLATION_MONEY_NOTICE,
   fraudCancellationNoticeOpening,
 } from "@/lib/competitions/competition-participation";
@@ -274,6 +276,14 @@ const wordFraudCancelledEmailText = (competitionTitle: string, isPayer: boolean)
     `Lihat kompetisi lainnya di ${resolveBaseUrl()}.`,
   ].join("\n");
 
+const publicCompetitionUrlOf = (publicCompetition: {
+  institutionSlug: string;
+  competitionSlug: string;
+}): string =>
+  `${resolveBaseUrl()}/competitions/${encodeURIComponent(
+    publicCompetition.institutionSlug,
+  )}/${encodeURIComponent(publicCompetition.competitionSlug)}`;
+
 export const sendCompetitionCancelledEmail = async (options: {
   toEmail: string;
   recipientId: string;
@@ -296,9 +306,7 @@ export const sendCompetitionCancelledEmail = async (options: {
 
   const { apiKey, from } = delivery;
   const publicCompetitionUrl = options.publicCompetition
-    ? `${resolveBaseUrl()}/competitions/${encodeURIComponent(
-        options.publicCompetition.institutionSlug,
-      )}/${encodeURIComponent(options.publicCompetition.competitionSlug)}`
+    ? publicCompetitionUrlOf(options.publicCompetition)
     : null;
 
   const resend = new Resend(apiKey);
@@ -333,6 +341,49 @@ export const sendCompetitionCancelledEmail = async (options: {
 
   logger.info("notification.sent", {
     event: "competition.cancelled",
+    recipientId: options.recipientId,
+  });
+};
+
+export const sendCompetitionCategoryCancelledEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  competitionTitle: string;
+  categoryTitle: string;
+  transferRefundNotice: boolean;
+  publicCompetition: {
+    institutionSlug: string;
+    competitionSlug: string;
+  };
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("competition_category_cancelled", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+  const publicCompetitionUrl = publicCompetitionUrlOf(options.publicCompetition);
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: `Cabang lomba dibatalkan: ${options.competitionTitle}`,
+    text: [
+      cabangCancellationNoticeOpening(options.categoryTitle, options.competitionTitle),
+      ...(options.transferRefundNotice ? ["", CABANG_CANCELLATION_REFUND_NOTICE] : []),
+      "",
+      `Lihat status kompetisi di ${publicCompetitionUrl}.`,
+    ].join("\n"),
+  });
+
+  if (error) {
+    throwEmailSendFailure("competition_category_cancelled", error);
+  }
+
+  logger.info("notification.sent", {
+    event: "competition.category_cancelled",
     recipientId: options.recipientId,
   });
 };

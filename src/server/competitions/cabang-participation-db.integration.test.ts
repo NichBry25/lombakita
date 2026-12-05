@@ -1,0 +1,1585 @@
+// @vitest-environment node
+//
+// THE MINIMUM AND THE PARTICIPATION DECISION LIVE ON EACH CABANG, AGAINST A REAL POSTGRES.
+//
+// Every competition is created through createCompetitionDraft, every cabang is written through the
+// categories route and a competition is published through the publish route. Individuals register
+// through createIndividualRegistration, teams are formed through the teams, invitations and accept
+// routes and registered by the service the team registrations route calls, and the decision route
+// is called as a route. Every test runs inside a transaction that is always rolled back, so
+// nothing it seeds survives it.
+//
+// A call "at" an instant calls the service the route calls, with the test transaction as its
+// database and that instant as its clock.
+
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { TransactionRollbackError, and, asc, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import type { AuthenticatedSession } from "@/server/auth/access-core";
+import * as schema from "@/server/db/schema";
+import {
+  competitionCategories,
+  competitionRegistrations,
+  competitions,
+  financeFeeAccruals,
+  financeFeeRules,
+  financeManualPaymentProofs,
+  financePaymentEvents,
+  financePayments,
+  institutionMemberships,
+  institutionPaymentInstructions,
+  institutions,
+  notifications,
+  teamInvitations,
+  teams,
+  users,
+} from "@/server/db/schema";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import type { Database } from "@/server/db/client";
+
+const DATABASE_URL = TEST_DATABASE_URL;
+const client = DATABASE_URL ? postgres(DATABASE_URL, { max: 1 }) : null;
+const db = client ? drizzle(client, { schema }) : null;
+
+afterAll(async () => {
+  await client?.end();
+});
+
+const inRollback = async (body: (tx: Database) => Promise<void>): Promise<void> => {
+  if (!db) throw new Error("no database");
+  try {
+    await db.transaction(async (tx) => {
+      await body(tx as unknown as Database);
+      tx.rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  }
+};
+
+// Hoisted because the auth adapter calls `getDb()` while this file's own imports are still being
+// evaluated, before any module-scope `let` is assigned.
+const routeState = vi.hoisted(() => ({
+  transaction: null as Database | null,
+  actorUserId: null as string | null,
+  testRunStarted: false,
+}));
+
+const enqueueSpies = vi.hoisted(() => ({
+  enqueueCompetitionEdited: vi.fn(),
+  enqueueCompetitionCancelled: vi.fn(),
+  enqueueCompetitionSearchSync: vi.fn(),
+  enqueueTeamInvitationDispatch: vi.fn(),
+  enqueueRegistrationConfirmed: vi.fn(),
+  enqueueRegistrationCancelled: vi.fn(),
+  enqueueTeamCancelledBelowMinimum: vi.fn(),
+  enqueueTeamJoinReminder: vi.fn(),
+  enqueueTeamCaptainOfferReceived: vi.fn(),
+  enqueueTeamCaptainOfferAnswered: vi.fn(),
+  enqueueTeamCaptainChanged: vi.fn(),
+  enqueueParticipantRemoved: vi.fn(),
+  enqueueParticipantRemovalUndone: vi.fn(),
+  enqueueRegistrationDocumentRequested: vi.fn(),
+  enqueuePaymentProofSubmitted: vi.fn(),
+  enqueuePaymentOutcome: vi.fn(),
+  enqueueCompetitionCategoryCancelled: vi.fn(),
+}));
+
+const storageSpies = vi.hoisted(() => ({
+  headObject: vi.fn(),
+  deleteObject: vi.fn(),
+}));
+
+const emailSpies = vi.hoisted(() => ({
+  sendCompetitionCategoryCancelledEmail: vi.fn(),
+}));
+
+vi.mock("@/server/async/enqueue", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
+  return { ...actual, ...enqueueSpies };
+});
+
+vi.mock("@/server/storage/r2.client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/storage/r2.client")>();
+  return { ...actual, ...storageSpies };
+});
+
+vi.mock("@/server/notifications/notification-email", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/notifications/notification-email")>();
+  return { ...actual, ...emailSpies };
+});
+
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return {
+    ...actual,
+    getDb: () => {
+      if (routeState.transaction) return routeState.transaction;
+      if (!routeState.testRunStarted) return actual.getDb();
+      throw new Error("a route read the database outside a test");
+    },
+  };
+});
+
+vi.mock("@/server/auth/session", async (importOriginal) => {
+  const stagedUserId = (): string => {
+    if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
+    return routeState.actorUserId;
+  };
+  return {
+    ...(await importOriginal<typeof import("@/server/auth/session")>()),
+    requireAuthenticatedSession: async () =>
+      ({ user: { id: stagedUserId(), role: "recruiter" } }) as unknown as AuthenticatedSession,
+    requireSessionRole: async () =>
+      ({ user: { id: stagedUserId(), role: "candidate" } }) as unknown as AuthenticatedSession,
+  };
+});
+
+import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitionId]/categories/route";
+import { POST as createTeamRoute } from "@/app/api/v1/competitions/[competitionId]/teams/route";
+import { POST as acceptRoute } from "@/app/api/v1/me/invitations/team/[invitationId]/accept/route";
+import { POST as inviteRoute } from "@/app/api/v1/teams/[teamId]/invitations/route";
+import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
+import { POST as participationDecisionRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/participation-decision/route";
+import { processCompetitionCategoryCancelledJob } from "@/server/async/jobs/competition-category-cancelled";
+import { AccessError } from "@/server/auth/access-core";
+import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  cancelCabangForInsufficientParticipation,
+  confirmCabangWillProceed,
+  getCabangParticipationSummary,
+} from "@/server/competitions/competition-participation-service";
+import {
+  createCompetitionDraft,
+  unpublishCompetition,
+  updateCompetitionDraft,
+} from "@/server/competitions/competition-service";
+import {
+  ManualProofError,
+  submitManualPaymentProof,
+  verifyManualPaymentProof,
+} from "@/server/finance/manual-payment-proof-service";
+import { loadCompetitionPaymentGroupUserIds } from "@/server/finance/paid-registration";
+import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
+import { removeParticipant } from "@/server/participants/participant-removal-service";
+import { createIndividualRegistration } from "@/server/registrations/registration-service";
+import { runTeamCloseCheck } from "@/server/teams/team-close-check-service";
+import { submitTeamRegistration } from "@/server/teams/team-registration-service";
+
+beforeAll(() => {
+  routeState.testRunStarted = true;
+});
+
+beforeEach(() => {
+  routeState.transaction = null;
+  routeState.actorUserId = null;
+  for (const spy of Object.values(enqueueSpies)) {
+    spy.mockReset();
+    spy.mockResolvedValue({});
+  }
+  storageSpies.headObject.mockReset();
+  storageSpies.headObject.mockResolvedValue({ sizeBytes: 2048, contentType: "image/jpeg" });
+  storageSpies.deleteObject.mockReset();
+  storageSpies.deleteObject.mockResolvedValue(undefined);
+  emailSpies.sendCompetitionCategoryCancelledEmail.mockReset();
+  emailSpies.sendCompetitionCategoryCancelledEmail.mockResolvedValue(undefined);
+});
+
+let seq = 0;
+const uniqueSuffix = (): string => `${Date.now().toString(36)}${seq++}`;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// ── Dates ────────────────────────────────────────────────────────────────────────────────────
+// Every date is counted from one WIB day 90 days ahead, so the suite never runs past its own dates.
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const BASE_DATE = new Date(Date.now() + 90 * DAY_MS + WIB_OFFSET_MS).toISOString().slice(0, 10);
+
+const dateAfter = (days: number): string =>
+  new Date(new Date(`${BASE_DATE}T00:00:00Z`).getTime() + days * DAY_MS).toISOString().slice(0, 10);
+
+const wibInstantOf = (days: number, time: string): Date =>
+  new Date(`${dateAfter(days)}T${time}:00+07:00`);
+
+const T5 = wibInstantOf(5, "10:00");
+const T11 = wibInstantOf(11, "10:00");
+const T13 = wibInstantOf(13, "10:00");
+const T16 = wibInstantOf(16, "10:00");
+
+const NOT_YET_MESSAGE = "The participation decision is not available before registrationEndAt";
+const ALREADY_CONFIRMED_MESSAGE =
+  "The competition is already confirmed and can no longer be cancelled";
+const DECISION_UNAVAILABLE = "competition_participation_decision_unavailable";
+const CABANG_NOT_FOUND_MESSAGE = "Cabang tidak ditemukan di lomba ini.";
+const REMOVAL_REASON = "Melanggar aturan lomba";
+
+// ── Seeds ────────────────────────────────────────────────────────────────────────────────────
+
+type Host = {
+  ownerId: string;
+  institutionId: string;
+  institutionSlug: string;
+};
+
+const seedHostUser = async (tx: Database, label: string): Promise<string> => {
+  const id = uniqueSuffix();
+  const [user] = await tx
+    .insert(users)
+    .values({
+      email: `cabangparticipation_${label}_${id}@example.test`,
+      username: `cabangparticipation_${label}_${id}`,
+      emailVerified: new Date(),
+      role: "recruiter",
+      candidateVerifiedAt: new Date(),
+      recruiterVerifiedAt: new Date(),
+      recruiterVerificationTier: "elevated",
+    })
+    .returning({ id: users.id });
+  return user!.id;
+};
+
+// A verified institution with published payment instructions and a fee rule in force.
+const seedHost = async (tx: Database): Promise<Host> => {
+  const id = uniqueSuffix();
+  const ownerId = await seedHostUser(tx, "owner");
+  const [institution] = await tx
+    .insert(institutions)
+    .values({
+      slug: `cabangparticipation-inst-${id}`,
+      institutionType: "company",
+      displayName: `Keputusan Cabang ${id}`,
+      verificationStatus: "verified",
+    })
+    .returning({ id: institutions.id, slug: institutions.slug });
+  await tx.insert(institutionMemberships).values({
+    institutionId: institution!.id,
+    userId: ownerId,
+    membershipRole: "institution_owner",
+    status: "active",
+  });
+  await tx.insert(institutionPaymentInstructions).values({
+    institutionId: institution!.id,
+    bankName: "Bank Contoh",
+    accountNumber: "1234567890",
+    accountHolderName: "Panitia Lomba",
+  });
+  await tx.insert(financeFeeRules).values({
+    institutionId: institution!.id,
+    currency: "IDR",
+    basisPoints: 250,
+    flatAmount: 0,
+    effectiveFrom: new Date(Date.now() - 30 * DAY_MS),
+  });
+  return { ownerId, institutionId: institution!.id, institutionSlug: institution!.slug };
+};
+
+type Candidate = { id: string; email: string };
+
+// A candidate no workspace holds.
+const seedCandidate = async (tx: Database, label: string): Promise<Candidate> => {
+  const id = uniqueSuffix();
+  const email = `cabangparticipation_${label}_${id}@example.test`.toLowerCase();
+  const [user] = await tx
+    .insert(users)
+    .values({
+      email,
+      username: `cabangparticipation_${label}_${id}`.toLowerCase(),
+      emailVerified: new Date(),
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: users.id });
+  return { id: user!.id, email };
+};
+
+// ── Routes ───────────────────────────────────────────────────────────────────────────────────
+
+type Answer = { status: number; body: Record<string, unknown> };
+
+const answerOf = async (response: Response): Promise<Answer> => ({
+  status: response.status,
+  body: (await response.json()) as Record<string, unknown>,
+});
+
+const stageActor = (tx: Database, actorUserId: string): void => {
+  routeState.transaction = tx;
+  routeState.actorUserId = actorUserId;
+};
+
+type CabangRequest = Record<string, unknown>;
+type StoredCabang = CabangRequest & { id: string; title: string };
+
+const putCategories = async (
+  tx: Database,
+  actorUserId: string,
+  competitionId: string,
+  categories: CabangRequest[],
+): Promise<Answer> => {
+  stageActor(tx, actorUserId);
+  const response = await putCategoriesRoute(
+    new Request(`https://lombakita.test/api/v1/competitions/${competitionId}/categories`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", "X-Expected-User-Id": actorUserId },
+      body: JSON.stringify({ categories }),
+    }),
+    { params: Promise.resolve({ competitionId }) },
+  );
+  return answerOf(response);
+};
+
+// The owner publishes and acknowledges the fee disclosure of every paid cabang in the same request.
+const publishAs = async (tx: Database, host: Host, competitionId: string): Promise<Answer> => {
+  stageActor(tx, host.ownerId);
+  const response = await publishRoute(
+    new Request(
+      `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/publish`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
+        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+      },
+    ),
+    { params: Promise.resolve({ institutionSlug: host.institutionSlug, competitionId }) },
+  );
+  return answerOf(response);
+};
+
+const decideViaRoute = async (
+  tx: Database,
+  host: Host,
+  competitionId: string,
+  body: Record<string, unknown>,
+): Promise<Answer> => {
+  stageActor(tx, host.ownerId);
+  const response = await participationDecisionRoute(
+    new Request(
+      `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/participation-decision`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
+        body: JSON.stringify(body),
+      },
+    ),
+    { params: Promise.resolve({ institutionSlug: host.institutionSlug, competitionId }) },
+  );
+  return answerOf(response);
+};
+
+const createTeamViaRoute = async (
+  tx: Database,
+  captainId: string,
+  competitionId: string,
+  body: Record<string, unknown>,
+): Promise<Answer> => {
+  stageActor(tx, captainId);
+  const response = await createTeamRoute(
+    new Request(`https://lombakita.test/api/v1/competitions/${competitionId}/teams`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Expected-User-Id": captainId },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ competitionId }) },
+  );
+  return answerOf(response);
+};
+
+const inviteViaRoute = async (
+  tx: Database,
+  captainId: string,
+  teamId: string,
+  invitee: Candidate,
+): Promise<Answer> => {
+  stageActor(tx, captainId);
+  const response = await inviteRoute(
+    new Request(`https://lombakita.test/api/v1/teams/${teamId}/invitations`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Expected-User-Id": captainId },
+      body: JSON.stringify({ invitedIdentifier: invitee.email }),
+    }),
+    { params: Promise.resolve({ teamId }) },
+  );
+  return answerOf(response);
+};
+
+const acceptViaRoute = async (
+  tx: Database,
+  userId: string,
+  invitationId: string,
+): Promise<Answer> => {
+  stageActor(tx, userId);
+  const response = await acceptRoute(
+    new Request(`https://lombakita.test/api/v1/me/invitations/team/${invitationId}/accept`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Expected-User-Id": userId },
+    }),
+    { params: Promise.resolve({ invitationId }) },
+  );
+  return answerOf(response);
+};
+
+// ── Competitions ─────────────────────────────────────────────────────────────────────────────
+
+// A cabang request that passes every rule of a draft and of the publish checklist. Every cabang is
+// free unless its overrides say otherwise, with a submission deadline on day 24 and a result
+// announcement on day 27.
+const newCabang = (title: string, overrides: CabangRequest = {}): CabangRequest => ({
+  title,
+  registrationEnd: { date: dateAfter(15), time: null },
+  submissionDeadline: { date: dateAfter(24), time: null },
+  audience: ["umum"],
+  mode: "individual",
+  feeState: "free",
+  topics: ["essay"],
+  description: null,
+  minimumParticipantEntries: null,
+  resultAnnouncement: { date: dateAfter(27), time: null },
+  ...overrides,
+});
+
+const createDraft = async (tx: Database, host: Host): Promise<string> => {
+  const draft = await createCompetitionDraft(
+    host.ownerId,
+    {
+      institutionSlug: host.institutionSlug,
+      title: "Olimpiade Sains Nasional",
+      description: "Deskripsi kompetisi untuk pengujian.",
+      slug: null,
+      topics: ["essay"],
+      mode: "team",
+      minTeamSize: 2,
+      maxTeamSize: 3,
+      registrationStartAt: new Date(Date.now() - DAY_MS),
+      registrationEndAt: wibInstantOf(15, "10:00"),
+      eventStartAt: wibInstantOf(20, "10:00"),
+      eventEndAt: wibInstantOf(25, "10:00"),
+      resultAnnouncementAt: wibInstantOf(27, "10:00"),
+      allowCancellation: true,
+      cancellationCutoffDays: 1,
+    },
+    tx,
+  );
+  await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
+  await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
+  await setCompetitionOrganizerContactForEditor(
+    host.ownerId,
+    draft.id,
+    { kind: "whatsapp", value: "081298765432" },
+    tx,
+  );
+  return draft.id;
+};
+
+const firstCabangIdOf = async (tx: Database, competitionId: string): Promise<string> => {
+  const [first] = await tx
+    .select({ id: competitionCategories.id })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.competitionId, competitionId));
+  return first!.id;
+};
+
+const saveCabang = async (
+  tx: Database,
+  host: Host,
+  competitionId: string,
+  categories: CabangRequest[],
+): Promise<StoredCabang[]> => {
+  const answer = await putCategories(tx, host.ownerId, competitionId, categories);
+  expect(answer.status).toBe(200);
+  return answer.body.categories as StoredCabang[];
+};
+
+const BIOLOGI_REQUEST = (firstId: string): CabangRequest => ({
+  id: firstId,
+  ...newCabang("Biologi", {
+    registrationEnd: { date: dateAfter(10), time: null },
+    minimumParticipantEntries: 3,
+  }),
+});
+
+const KIMIA_REQUEST = (): CabangRequest =>
+  newCabang("Kimia", {
+    mode: "team",
+    minTeamSize: 2,
+    maxTeamSize: 3,
+    registrationEnd: { date: dateAfter(12), time: null },
+    minimumParticipantEntries: 2,
+  });
+
+type FourCabang = {
+  host: Host;
+  competitionId: string;
+  biologi: string;
+  matematika: string;
+  kimia: string;
+  fisika: string;
+};
+
+// The four-cabang competition, published. Matematika charges Rp50.000 up to day 8 and Rp75.000
+// after, Fisika charges Rp60.000, and Biologi and Kimia are free.
+const publishedFourCabang = async (tx: Database, host: Host): Promise<FourCabang> => {
+  const competitionId = await createDraft(tx, host);
+  const firstId = await firstCabangIdOf(tx, competitionId);
+  const saved = await saveCabang(tx, host, competitionId, [
+    BIOLOGI_REQUEST(firstId),
+    newCabang("Matematika", {
+      mode: "both",
+      minTeamSize: null,
+      maxTeamSize: 3,
+      registrationEnd: { date: dateAfter(12), time: null },
+      feeState: "stated",
+      feeWaves: [
+        { amount: 50_000, endsOn: dateAfter(8) },
+        { amount: 75_000, endsOn: null },
+      ],
+    }),
+    KIMIA_REQUEST(),
+    newCabang("Fisika", {
+      mode: "team",
+      minTeamSize: 3,
+      maxTeamSize: 4,
+      feeState: "stated",
+      feeWaves: [{ amount: 60_000, endsOn: null }],
+      minimumParticipantEntries: 3,
+    }),
+  ]);
+  const idOf = (title: string): string => saved.find((cabang) => cabang.title === title)!.id;
+  const published = await publishAs(tx, host, competitionId);
+  expect(published.status).toBe(200);
+  return {
+    host,
+    competitionId,
+    biologi: idOf("Biologi"),
+    matematika: idOf("Matematika"),
+    kimia: idOf("Kimia"),
+    fisika: idOf("Fisika"),
+  };
+};
+
+type TwoCabang = { host: Host; competitionId: string; biologi: string; kimia: string };
+
+const publishedTwoCabang = async (tx: Database, host: Host): Promise<TwoCabang> => {
+  const competitionId = await createDraft(tx, host);
+  const firstId = await firstCabangIdOf(tx, competitionId);
+  const saved = await saveCabang(tx, host, competitionId, [
+    BIOLOGI_REQUEST(firstId),
+    KIMIA_REQUEST(),
+  ]);
+  const idOf = (title: string): string => saved.find((cabang) => cabang.title === title)!.id;
+  const published = await publishAs(tx, host, competitionId);
+  expect(published.status).toBe(200);
+  return { host, competitionId, biologi: idOf("Biologi"), kimia: idOf("Kimia") };
+};
+
+type SecondHostCabang = { host: Host; competitionId: string; biologi: string };
+
+const publishedSecondHostCompetition = async (tx: Database): Promise<SecondHostCabang> => {
+  const host = await seedHost(tx);
+  const competitionId = await createDraft(tx, host);
+  const firstId = await firstCabangIdOf(tx, competitionId);
+  const saved = await saveCabang(tx, host, competitionId, [BIOLOGI_REQUEST(firstId)]);
+  const published = await publishAs(tx, host, competitionId);
+  expect(published.status).toBe(200);
+  return { host, competitionId, biologi: saved[0]!.id };
+};
+
+// ── Entries ──────────────────────────────────────────────────────────────────────────────────
+
+type Registered = { candidate: Candidate; registrationId: string };
+
+const registerIndividualAtT5 = async (
+  tx: Database,
+  competitionId: string,
+  cabangId: string,
+  label: string,
+  existing?: Candidate,
+): Promise<Registered> => {
+  const candidate = existing ?? (await seedCandidate(tx, label));
+  const registration = await createIndividualRegistration(
+    candidate.id,
+    competitionId,
+    tx,
+    T5,
+    cabangId,
+  );
+  return { candidate, registrationId: registration.id };
+};
+
+const createTeamOk = async (
+  tx: Database,
+  captain: Candidate,
+  competitionId: string,
+  categoryId: string,
+  name: string,
+): Promise<string> => {
+  const answer = await createTeamViaRoute(tx, captain.id, competitionId, { name, categoryId });
+  expect(answer.status).toBe(201);
+  return (answer.body.team as { id: string }).id;
+};
+
+// An invite made through the invitations route, returning its id.
+const inviteOk = async (
+  tx: Database,
+  captain: Candidate,
+  teamId: string,
+  invitee: Candidate,
+): Promise<string> => {
+  const answer = await inviteViaRoute(tx, captain.id, teamId, invitee);
+  expect(answer.status).toBe(201);
+  return (answer.body.invitation as { id: string }).id;
+};
+
+// A member who joins a forming team: invited by the captain and accepted by the invitee.
+const joinOk = async (
+  tx: Database,
+  captain: Candidate,
+  teamId: string,
+  member: Candidate,
+): Promise<void> => {
+  const invitationId = await inviteOk(tx, captain, teamId, member);
+  const accepted = await acceptViaRoute(tx, member.id, invitationId);
+  expect(accepted.status).toBe(200);
+};
+
+type FormedTeam = { captain: Candidate; members: Candidate[]; teamId: string };
+
+// A forming team in the cabang named, of a captain and the members that join it.
+const formTeamIn = async (
+  tx: Database,
+  competitionId: string,
+  cabangId: string,
+  label: string,
+  joinedMemberCount: number,
+): Promise<FormedTeam> => {
+  const captain = await seedCandidate(tx, `${label}captain`);
+  const teamId = await createTeamOk(
+    tx,
+    captain,
+    competitionId,
+    cabangId,
+    `Tim ${label} ${uniqueSuffix()}`,
+  );
+  const members: Candidate[] = [];
+  for (let index = 0; index < joinedMemberCount; index++) {
+    const member = await seedCandidate(tx, `${label}member`);
+    await joinOk(tx, captain, teamId, member);
+    members.push(member);
+  }
+  return { captain, members, teamId };
+};
+
+// The team registers at T5, as the team registrations route registers it.
+const registerTeamAtT5 = async (
+  tx: Database,
+  competitionId: string,
+  team: FormedTeam,
+): Promise<void> => {
+  await submitTeamRegistration(team.captain.id, competitionId, team.teamId, tx, T5);
+  expect(await teamStatusOf(tx, team.teamId)).toBe("submitted");
+};
+
+// ── Row readers ──────────────────────────────────────────────────────────────────────────────
+
+const teamStatusOf = async (tx: Database, teamId: string): Promise<string> => {
+  const [row] = await tx.select({ status: teams.status }).from(teams).where(eq(teams.id, teamId));
+  return row!.status;
+};
+
+const cabangRowOf = async (tx: Database, cabangId: string) => {
+  const [row] = await tx
+    .select({
+      cancelledAt: competitionCategories.cancelledAt,
+      cancellationReason: competitionCategories.cancellationReason,
+      participationConfirmedAt: competitionCategories.participationConfirmedAt,
+    })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.id, cabangId));
+  return row!;
+};
+
+const competitionRowOf = async (tx: Database, competitionId: string) => {
+  const [row] = await tx
+    .select({
+      status: competitions.status,
+      slug: competitions.slug,
+      cancelledAt: competitions.cancelledAt,
+      cancellationReason: competitions.cancellationReason,
+      participationConfirmedAt: competitions.participationConfirmedAt,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  return row!;
+};
+
+const registrationRowOf = async (tx: Database, registrationId: string) => {
+  const [row] = await tx
+    .select({
+      status: competitionRegistrations.status,
+      cancelledAt: competitionRegistrations.cancelledAt,
+      cancellationReason: competitionRegistrations.cancellationReason,
+    })
+    .from(competitionRegistrations)
+    .where(eq(competitionRegistrations.id, registrationId));
+  return row!;
+};
+
+const registrationRowsOfTeam = (tx: Database, teamId: string) =>
+  tx
+    .select({
+      id: competitionRegistrations.id,
+      studentId: competitionRegistrations.studentId,
+      status: competitionRegistrations.status,
+      cancelledAt: competitionRegistrations.cancelledAt,
+      cancellationReason: competitionRegistrations.cancellationReason,
+    })
+    .from(competitionRegistrations)
+    .where(eq(competitionRegistrations.teamId, teamId));
+
+const registrationStatusesOfTeam = async (tx: Database, teamId: string): Promise<string[]> => {
+  const rows = await registrationRowsOfTeam(tx, teamId);
+  return rows.map((row) => row.status);
+};
+
+// The one payment of a registered team: the finance_payments row of the captain's registration.
+const paymentIdOfTeamCaptain = async (tx: Database, team: FormedTeam): Promise<string> => {
+  const rows = await registrationRowsOfTeam(tx, team.teamId);
+  const captainRow = rows.find((row) => row.studentId === team.captain.id);
+  const [payment] = await tx
+    .select({ id: financePayments.id })
+    .from(financePayments)
+    .where(eq(financePayments.competitionRegistrationId, captainRow!.id));
+  return payment!.id;
+};
+
+const paymentEventsOf = (tx: Database, paymentId: string) =>
+  tx
+    .select()
+    .from(financePaymentEvents)
+    .where(eq(financePaymentEvents.paymentId, paymentId))
+    .orderBy(asc(financePaymentEvents.recordedAt), asc(financePaymentEvents.id));
+
+const feeAccrualsOf = (tx: Database, paymentId: string) =>
+  tx
+    .select()
+    .from(financeFeeAccruals)
+    .where(eq(financeFeeAccruals.paymentId, paymentId))
+    .orderBy(asc(financeFeeAccruals.createdAt), asc(financeFeeAccruals.id));
+
+const proofRowsOfPayment = (tx: Database, paymentId: string) =>
+  tx
+    .select({ id: financeManualPaymentProofs.id })
+    .from(financeManualPaymentProofs)
+    .where(eq(financeManualPaymentProofs.paymentId, paymentId));
+
+const noticesOf = (tx: Database, userId: string) =>
+  tx
+    .select({ title: notifications.title, body: notifications.body })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.userId, userId),
+        eq(notifications.type, NOTIFICATION_TYPES.competitionCategoryCancelled),
+      ),
+    );
+
+const invitationStatusOf = async (tx: Database, invitationId: string): Promise<string> => {
+  const [row] = await tx
+    .select({ status: teamInvitations.status })
+    .from(teamInvitations)
+    .where(eq(teamInvitations.id, invitationId));
+  return row!.status;
+};
+
+// ── Calls ────────────────────────────────────────────────────────────────────────────────────
+
+type Refusal = { status: number; code: string; message: string; details: unknown };
+
+const refusalOf = async (run: () => Promise<unknown>): Promise<Refusal> => {
+  try {
+    await run();
+  } catch (error) {
+    if (error instanceof CompetitionError) {
+      return {
+        status: error.httpStatus,
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      };
+    }
+    throw error;
+  }
+  throw new Error("expected a refusal");
+};
+
+const cancelCabangAt = (
+  tx: Database,
+  actorUserId: string,
+  competitionId: string,
+  cabangId: string,
+  at: Date,
+) => cancelCabangForInsufficientParticipation(actorUserId, competitionId, cabangId, tx, at);
+
+const confirmCabangAt = (
+  tx: Database,
+  actorUserId: string,
+  competitionId: string,
+  cabangId: string,
+  at: Date,
+) => confirmCabangWillProceed(actorUserId, competitionId, cabangId, tx, at);
+
+const refusal = (status: number, code: string, message: string): Refusal => ({
+  status,
+  code,
+  message,
+  details: undefined,
+});
+
+const clearEnqueueSpies = (): void => {
+  for (const spy of Object.values(enqueueSpies)) spy.mockClear();
+};
+
+// ── The tests ────────────────────────────────────────────────────────────────────────────────
+
+describe.skipIf(skipWithoutDatabase)("the participation decision lives on each cabang", () => {
+  it("P1 counts the entries of one cabang", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const other = await publishedSecondHostCompetition(tx);
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.matematika, "c");
+      const kimiaTeam = await formTeamIn(tx, fixture.competitionId, fixture.kimia, "k", 1);
+      await registerTeamAtT5(tx, fixture.competitionId, kimiaTeam);
+
+      const biologi = await getCabangParticipationSummary(
+        fixture.competitionId,
+        fixture.biologi,
+        tx,
+        T11,
+      );
+      expect(biologi).toEqual({
+        minimumParticipantEntries: 3,
+        registrationEndAt: wibInstantOf(10, "23:59"),
+        participationConfirmedAt: null,
+        participantEntryCount: 2,
+        state: "decision_due",
+        canCancel: true,
+        canConfirmProceed: true,
+      });
+
+      const kimia = await getCabangParticipationSummary(
+        fixture.competitionId,
+        fixture.kimia,
+        tx,
+        T13,
+      );
+      expect(kimia).toMatchObject({
+        minimumParticipantEntries: 2,
+        participantEntryCount: 1,
+        state: "decision_due",
+      });
+
+      const matematika = await getCabangParticipationSummary(
+        fixture.competitionId,
+        fixture.matematika,
+        tx,
+        T13,
+      );
+      expect(matematika).toMatchObject({
+        participantEntryCount: 1,
+        state: "not_configured",
+        canCancel: false,
+      });
+
+      const foreign = await getCabangParticipationSummary(
+        fixture.competitionId,
+        other.biologi,
+        tx,
+        T11,
+      );
+      expect(foreign).toBeNull();
+    });
+  });
+
+  it("P2 opens a cabang decision at its close and ends it at the event start", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      const b = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      const owner = fixture.host.ownerId;
+
+      const beforeClose = await refusalOf(() =>
+        cancelCabangAt(tx, owner, fixture.competitionId, fixture.biologi, T5),
+      );
+      expect(beforeClose).toEqual(refusal(409, DECISION_UNAVAILABLE, NOT_YET_MESSAGE));
+
+      const atEventStart = await refusalOf(() =>
+        cancelCabangAt(
+          tx,
+          owner,
+          fixture.competitionId,
+          fixture.biologi,
+          wibInstantOf(20, "10:00"),
+        ),
+      );
+      expect(atEventStart).toEqual(refusal(409, DECISION_UNAVAILABLE, ALREADY_CONFIRMED_MESSAGE));
+
+      expect(await cabangRowOf(tx, fixture.biologi)).toEqual({
+        cancelledAt: null,
+        cancellationReason: null,
+        participationConfirmedAt: null,
+      });
+      expect((await registrationRowOf(tx, a.registrationId)).status).toBe("confirmed");
+      expect((await registrationRowOf(tx, b.registrationId)).status).toBe("confirmed");
+    });
+  });
+
+  it("P3 cancels a cabang below its minimum and only that cabang's registrations", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      const b = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      const c = await registerIndividualAtT5(tx, fixture.competitionId, fixture.matematika, "c");
+      const kimiaTeam = await formTeamIn(tx, fixture.competitionId, fixture.kimia, "k", 1);
+      await registerTeamAtT5(tx, fixture.competitionId, kimiaTeam);
+      clearEnqueueSpies();
+
+      const result = await cancelCabangAt(
+        tx,
+        fixture.host.ownerId,
+        fixture.competitionId,
+        fixture.biologi,
+        T11,
+      );
+
+      expect(result).toEqual({
+        category: {
+          id: fixture.biologi,
+          cancelledAt: T11,
+          cancellationReason: "insufficient_participants",
+          participationConfirmedAt: null,
+        },
+        cancelledRegistrationCount: 2,
+        competitionCancelled: false,
+      });
+      expect(await cabangRowOf(tx, fixture.biologi)).toEqual({
+        cancelledAt: T11,
+        cancellationReason: "insufficient_participants",
+        participationConfirmedAt: null,
+      });
+      for (const registered of [a, b]) {
+        expect(await registrationRowOf(tx, registered.registrationId)).toEqual({
+          status: "cancelled",
+          cancelledAt: T11,
+          cancellationReason: "insufficient_participants",
+        });
+      }
+      expect((await registrationRowOf(tx, c.registrationId)).status).toBe("confirmed");
+      expect(await registrationStatusesOfTeam(tx, kimiaTeam.teamId)).toEqual([
+        "confirmed",
+        "confirmed",
+      ]);
+      expect(await competitionRowOf(tx, fixture.competitionId)).toMatchObject({
+        status: "published",
+        cancelledAt: null,
+        cancellationReason: null,
+      });
+      expect(enqueueSpies.enqueueCompetitionCategoryCancelled).toHaveBeenCalledTimes(1);
+      expect(enqueueSpies.enqueueCompetitionCategoryCancelled).toHaveBeenCalledWith({
+        competitionId: fixture.competitionId,
+        categoryId: fixture.biologi,
+        epoch: T11.getTime(),
+      });
+      expect(enqueueSpies.enqueueCompetitionSearchSync).toHaveBeenCalledWith({
+        competitionId: fixture.competitionId,
+        action: "upsert",
+      });
+      expect(enqueueSpies.enqueueCompetitionCancelled).not.toHaveBeenCalled();
+    });
+  });
+
+  it("P4 refuses a cabang that met its minimum at its close", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const registered = [
+        await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a"),
+        await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b"),
+        await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "d"),
+      ];
+
+      const refused = await refusalOf(() =>
+        cancelCabangAt(tx, fixture.host.ownerId, fixture.competitionId, fixture.biologi, T11),
+      );
+
+      expect(refused).toEqual(refusal(409, DECISION_UNAVAILABLE, ALREADY_CONFIRMED_MESSAGE));
+      expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toBeNull();
+      for (const entry of registered) {
+        expect((await registrationRowOf(tx, entry.registrationId)).status).toBe("confirmed");
+      }
+    });
+  });
+
+  it("P5 confirms a cabang that goes ahead below its minimum, and the decision is then closed", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      const b = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      const owner = fixture.host.ownerId;
+
+      const confirmed = await confirmCabangAt(
+        tx,
+        owner,
+        fixture.competitionId,
+        fixture.biologi,
+        T11,
+      );
+
+      expect(confirmed.category.participationConfirmedAt).toEqual(T11);
+      expect(confirmed.category.cancelledAt).toBeNull();
+      expect(confirmed.cancelledRegistrationCount).toBe(0);
+      expect(confirmed.competitionCancelled).toBe(false);
+      expect(await cabangRowOf(tx, fixture.biologi)).toMatchObject({
+        participationConfirmedAt: T11,
+        cancelledAt: null,
+      });
+
+      const later = wibInstantOf(11, "10:01");
+      const cancelRefusal = await refusalOf(() =>
+        cancelCabangAt(tx, owner, fixture.competitionId, fixture.biologi, later),
+      );
+      const confirmRefusal = await refusalOf(() =>
+        confirmCabangAt(tx, owner, fixture.competitionId, fixture.biologi, later),
+      );
+      const expected = refusal(409, DECISION_UNAVAILABLE, ALREADY_CONFIRMED_MESSAGE);
+      expect(cancelRefusal).toEqual(expected);
+      expect(confirmRefusal).toEqual(expected);
+      expect(await cabangRowOf(tx, fixture.biologi)).toMatchObject({
+        participationConfirmedAt: T11,
+        cancelledAt: null,
+      });
+      expect((await registrationRowOf(tx, a.registrationId)).status).toBe("confirmed");
+      expect((await registrationRowOf(tx, b.registrationId)).status).toBe("confirmed");
+    });
+  });
+
+  it("P6 refuses a cabang with no minimum and a cancelled cabang", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const owner = fixture.host.ownerId;
+      const c = await registerIndividualAtT5(tx, fixture.competitionId, fixture.matematika, "c");
+
+      const notConfigured = refusal(
+        409,
+        "competition_participation_not_configured",
+        "This competition has no minimum-participation rule",
+      );
+      expect(
+        await refusalOf(() =>
+          cancelCabangAt(tx, owner, fixture.competitionId, fixture.matematika, T13),
+        ),
+      ).toEqual(notConfigured);
+      expect(
+        await refusalOf(() =>
+          confirmCabangAt(tx, owner, fixture.competitionId, fixture.matematika, T13),
+        ),
+      ).toEqual(notConfigured);
+      expect(await cabangRowOf(tx, fixture.matematika)).toMatchObject({
+        cancelledAt: null,
+        participationConfirmedAt: null,
+      });
+      expect((await registrationRowOf(tx, c.registrationId)).status).toBe("confirmed");
+
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      await cancelCabangAt(tx, owner, fixture.competitionId, fixture.biologi, T11);
+
+      const alreadyCancelled = refusal(
+        409,
+        "competition_already_cancelled",
+        "This cabang has already been cancelled",
+      );
+      expect(
+        await refusalOf(() =>
+          cancelCabangAt(tx, owner, fixture.competitionId, fixture.biologi, T13),
+        ),
+      ).toEqual(alreadyCancelled);
+      expect(
+        await refusalOf(() =>
+          confirmCabangAt(tx, owner, fixture.competitionId, fixture.biologi, T13),
+        ),
+      ).toEqual(alreadyCancelled);
+      expect(await cabangRowOf(tx, fixture.biologi)).toMatchObject({
+        cancelledAt: T11,
+        participationConfirmedAt: null,
+      });
+    });
+  });
+
+  it("P7 refuses a cabang of another competition", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const other = await publishedSecondHostCompetition(tx);
+      const entrant = await registerIndividualAtT5(tx, other.competitionId, other.biologi, "a");
+
+      const refused = await refusalOf(() =>
+        cancelCabangAt(tx, fixture.host.ownerId, fixture.competitionId, other.biologi, T11),
+      );
+
+      expect(refused).toEqual(
+        refusal(404, "competition_category_not_found", CABANG_NOT_FOUND_MESSAGE),
+      );
+      expect((await cabangRowOf(tx, other.biologi)).cancelledAt).toBeNull();
+      expect((await registrationRowOf(tx, entrant.registrationId)).status).toBe("confirmed");
+    });
+  });
+
+  it("P8 cancelling the last cabang that is not cancelled cancels the competition", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedTwoCabang(tx, await seedHost(tx));
+      const owner = fixture.host.ownerId;
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      const kimiaTeam = await formTeamIn(tx, fixture.competitionId, fixture.kimia, "k", 1);
+      await registerTeamAtT5(tx, fixture.competitionId, kimiaTeam);
+      clearEnqueueSpies();
+
+      const first = await cancelCabangAt(tx, owner, fixture.competitionId, fixture.biologi, T13);
+      expect(first.competitionCancelled).toBe(false);
+      expect(await competitionRowOf(tx, fixture.competitionId)).toMatchObject({
+        cancelledAt: null,
+        cancellationReason: null,
+      });
+
+      const lastAt = wibInstantOf(13, "10:01");
+      const last = await cancelCabangAt(tx, owner, fixture.competitionId, fixture.kimia, lastAt);
+      expect(last.competitionCancelled).toBe(true);
+      expect(await competitionRowOf(tx, fixture.competitionId)).toMatchObject({
+        status: "published",
+        cancelledAt: lastAt,
+        cancellationReason: "all_cabang_cancelled",
+      });
+      expect(enqueueSpies.enqueueCompetitionCategoryCancelled).toHaveBeenCalledTimes(2);
+      const enqueuedCabang = enqueueSpies.enqueueCompetitionCategoryCancelled.mock.calls
+        .map((call) => (call[0] as { categoryId: string }).categoryId)
+        .sort();
+      expect(enqueuedCabang).toEqual([fixture.biologi, fixture.kimia].sort());
+      expect(enqueueSpies.enqueueCompetitionCancelled).not.toHaveBeenCalled();
+    });
+  });
+
+  it("P9 a confirmed cabang keeps the competition running", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedTwoCabang(tx, await seedHost(tx));
+      const owner = fixture.host.ownerId;
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      const kimiaTeam = await formTeamIn(tx, fixture.competitionId, fixture.kimia, "k", 1);
+      await registerTeamAtT5(tx, fixture.competitionId, kimiaTeam);
+
+      await confirmCabangAt(tx, owner, fixture.competitionId, fixture.kimia, T13);
+      const result = await cancelCabangAt(
+        tx,
+        owner,
+        fixture.competitionId,
+        fixture.biologi,
+        wibInstantOf(13, "10:01"),
+      );
+
+      expect(result.competitionCancelled).toBe(false);
+      expect(await competitionRowOf(tx, fixture.competitionId)).toMatchObject({
+        cancelledAt: null,
+        cancellationReason: null,
+      });
+    });
+  });
+
+  it("P10 a cancelled cabang's unpaid payment takes no proof and a verified one stays", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const owner = fixture.host.ownerId;
+
+      const paidTeam = await formTeamIn(tx, fixture.competitionId, fixture.fisika, "f1", 2);
+      await registerTeamAtT5(tx, fixture.competitionId, paidTeam);
+      const paidPaymentId = await paymentIdOfTeamCaptain(tx, paidTeam);
+      const proof = await submitManualPaymentProof(
+        {
+          paymentId: paidPaymentId,
+          submittedByUserId: paidTeam.captain.id,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paidPaymentId}/bukti.jpg`,
+          originalFileName: "bukti.jpg",
+        },
+        tx,
+      );
+      await verifyManualPaymentProof(fixture.host.institutionId, owner, proof.id, tx);
+
+      const unpaidTeam = await formTeamIn(tx, fixture.competitionId, fixture.fisika, "f2", 2);
+      await registerTeamAtT5(tx, fixture.competitionId, unpaidTeam);
+      const unpaidPaymentId = await paymentIdOfTeamCaptain(tx, unpaidTeam);
+
+      const eventsBefore = await paymentEventsOf(tx, paidPaymentId);
+      const accrualsBefore = await feeAccrualsOf(tx, paidPaymentId);
+      expect(eventsBefore.map((event) => event.eventType)).toContain("succeeded");
+      expect(accrualsBefore.length).toBeGreaterThan(0);
+
+      const result = await cancelCabangAt(tx, owner, fixture.competitionId, fixture.fisika, T16);
+      expect(result.cancelledRegistrationCount).toBe(6);
+
+      const submitError = await submitManualPaymentProof(
+        {
+          paymentId: unpaidPaymentId,
+          submittedByUserId: unpaidTeam.captain.id,
+          r2Key: `payment-proofs/${fixture.competitionId}/${unpaidPaymentId}/bukti.jpg`,
+          originalFileName: "bukti.jpg",
+        },
+        tx,
+      ).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(submitError).toBeInstanceOf(ManualProofError);
+      const manualError = submitError as ManualProofError;
+      expect(manualError.status).toBe(409);
+      expect(manualError.code).toBe("manual_proof_registration_cancelled");
+      expect(manualError.message).toBe(
+        "Pendaftaran ini sudah dibatalkan, sehingga bukti transfer tidak dapat diproses",
+      );
+      expect(await proofRowsOfPayment(tx, unpaidPaymentId)).toEqual([]);
+      expect(await paymentEventsOf(tx, paidPaymentId)).toEqual(eventsBefore);
+      expect(await feeAccrualsOf(tx, paidPaymentId)).toEqual(accrualsBefore);
+    });
+  });
+
+  it("P11 tells each entrant of a cancelled cabang, with the refund line for that cabang's payment group only", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const owner = fixture.host.ownerId;
+      const entrantA = await registerIndividualAtT5(
+        tx,
+        fixture.competitionId,
+        fixture.biologi,
+        "a",
+      );
+      const entrantE = await registerIndividualAtT5(
+        tx,
+        fixture.competitionId,
+        fixture.matematika,
+        "e",
+      );
+      await registerIndividualAtT5(
+        tx,
+        fixture.competitionId,
+        fixture.biologi,
+        "e",
+        entrantE.candidate,
+      );
+      const paidTeam = await formTeamIn(tx, fixture.competitionId, fixture.fisika, "f1", 2);
+      await registerTeamAtT5(tx, fixture.competitionId, paidTeam);
+      const paidPaymentId = await paymentIdOfTeamCaptain(tx, paidTeam);
+      const proof = await submitManualPaymentProof(
+        {
+          paymentId: paidPaymentId,
+          submittedByUserId: paidTeam.captain.id,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paidPaymentId}/bukti.jpg`,
+          originalFileName: "bukti.jpg",
+        },
+        tx,
+      );
+      await verifyManualPaymentProof(fixture.host.institutionId, owner, proof.id, tx);
+      const unpaidTeam = await formTeamIn(tx, fixture.competitionId, fixture.fisika, "f2", 2);
+      await registerTeamAtT5(tx, fixture.competitionId, unpaidTeam);
+      clearEnqueueSpies();
+
+      await cancelCabangAt(tx, owner, fixture.competitionId, fixture.biologi, T16);
+      await cancelCabangAt(tx, owner, fixture.competitionId, fixture.fisika, T16);
+
+      const payloads = enqueueSpies.enqueueCompetitionCategoryCancelled.mock.calls.map(
+        (call) => call[0] as { competitionId: string; categoryId: string; epoch: number },
+      );
+      expect(payloads).toHaveLength(2);
+      routeState.transaction = tx;
+      for (const payload of payloads) {
+        await processCompetitionCategoryCancelledJob({
+          id: `job_cabang_${payload.categoryId}`,
+          data: payload,
+        } as unknown as Parameters<typeof processCompetitionCategoryCancelledJob>[0]);
+      }
+
+      const opening = (title: string): string =>
+        `Cabang "${title}" di "Olimpiade Sains Nasional" dibatalkan oleh penyelenggara. Alasan: Minimum peserta tidak tercapai.`;
+      for (const entrant of [entrantA, entrantE]) {
+        expect(await noticesOf(tx, entrant.candidate.id)).toEqual([
+          { title: "Cabang lomba dibatalkan", body: opening("Biologi") },
+        ]);
+      }
+      const fisikaPeople = [paidTeam, unpaidTeam].flatMap((team) => [
+        team.captain,
+        ...team.members,
+      ]);
+      expect(fisikaPeople).toHaveLength(6);
+      for (const person of fisikaPeople) {
+        expect(await noticesOf(tx, person.id)).toEqual([
+          {
+            title: "Cabang lomba dibatalkan",
+            body: `${opening("Fisika")} Hubungi penyelenggara untuk pengembalian dana.`,
+          },
+        ]);
+      }
+
+      const { slug } = await competitionRowOf(tx, fixture.competitionId);
+      const sent = emailSpies.sendCompetitionCategoryCancelledEmail.mock.calls.map(
+        (call) => call[0] as Record<string, unknown>,
+      );
+      expect(sent).toHaveLength(8);
+      const sentTo = (userId: string) => sent.find((options) => options.recipientId === userId);
+      const common = {
+        competitionTitle: "Olimpiade Sains Nasional",
+        publicCompetition: {
+          institutionSlug: fixture.host.institutionSlug,
+          competitionSlug: slug,
+        },
+      };
+      for (const entrant of [entrantA, entrantE]) {
+        expect(sentTo(entrant.candidate.id)).toMatchObject({
+          ...common,
+          categoryTitle: "Biologi",
+          transferRefundNotice: false,
+        });
+      }
+      for (const person of fisikaPeople) {
+        expect(sentTo(person.id)).toMatchObject({
+          ...common,
+          categoryTitle: "Fisika",
+          transferRefundNotice: true,
+        });
+      }
+
+      const biologiGroup = await loadCompetitionPaymentGroupUserIds(
+        fixture.competitionId,
+        tx,
+        fixture.biologi,
+      );
+      expect(biologiGroup.has(entrantA.candidate.id)).toBe(false);
+      expect(biologiGroup.has(entrantE.candidate.id)).toBe(false);
+    });
+  });
+
+  it("P12 a removal after the close records the cabang's confirmation before it takes the entry", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      const d = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "d");
+
+      await removeParticipant(
+        {
+          actorUserId: fixture.host.ownerId,
+          institutionId: fixture.host.institutionId,
+          competitionId: fixture.competitionId,
+          registrationId: d.registrationId,
+          reason: REMOVAL_REASON,
+          confirmWholeTeam: false,
+          newCaptainUserId: null,
+          now: T11,
+        },
+        tx,
+      );
+
+      expect(await cabangRowOf(tx, fixture.biologi)).toMatchObject({
+        participationConfirmedAt: T11,
+        cancelledAt: null,
+      });
+      const summary = await getCabangParticipationSummary(
+        fixture.competitionId,
+        fixture.biologi,
+        tx,
+        T11,
+      );
+      expect(summary).toMatchObject({ participantEntryCount: 2, state: "confirmed" });
+      expect(
+        (await competitionRowOf(tx, fixture.competitionId)).participationConfirmedAt,
+      ).toBeNull();
+      const refused = await refusalOf(() =>
+        cancelCabangAt(
+          tx,
+          fixture.host.ownerId,
+          fixture.competitionId,
+          fixture.biologi,
+          wibInstantOf(11, "10:01"),
+        ),
+      );
+      expect(refused).toEqual(refusal(409, DECISION_UNAVAILABLE, ALREADY_CONFIRMED_MESSAGE));
+    });
+  });
+
+  it("P12b a removal before the close records no confirmation", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      const d = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "d");
+
+      await removeParticipant(
+        {
+          actorUserId: fixture.host.ownerId,
+          institutionId: fixture.host.institutionId,
+          competitionId: fixture.competitionId,
+          registrationId: d.registrationId,
+          reason: REMOVAL_REASON,
+          confirmWholeTeam: false,
+          newCaptainUserId: null,
+          now: T5,
+        },
+        tx,
+      );
+
+      expect((await registrationRowOf(tx, d.registrationId)).status).toBe("cancelled");
+      expect((await cabangRowOf(tx, fixture.biologi)).participationConfirmedAt).toBeNull();
+    });
+  });
+
+  it("P13 the close check keeps the short teams of a cabang whose participation is confirmed", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const shortTeam = await formTeamIn(tx, fixture.competitionId, fixture.kimia, "k1", 0);
+      const invitee = await seedCandidate(tx, "invitee");
+      const invitationId = await inviteOk(tx, shortTeam.captain, shortTeam.teamId, invitee);
+      await registerTeamAtT5(tx, fixture.competitionId, shortTeam);
+      await confirmCabangAt(tx, fixture.host.ownerId, fixture.competitionId, fixture.kimia, T13);
+
+      await runTeamCloseCheck(wibInstantOf(13, "11:00"), tx);
+
+      expect(await teamStatusOf(tx, shortTeam.teamId)).toBe("submitted");
+      expect(await registrationStatusesOfTeam(tx, shortTeam.teamId)).toEqual(["confirmed"]);
+      expect(await invitationStatusOf(tx, invitationId)).toBe("cancelled");
+    });
+  });
+
+  it("P14 refuses a cabang decision to anyone but the host's owner", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      const stranger = await seedCandidate(tx, "stranger");
+      const staff = await seedCandidate(tx, "staff");
+      await tx.insert(institutionMemberships).values({
+        institutionId: fixture.host.institutionId,
+        userId: staff.id,
+        membershipRole: "institution_staff",
+        status: "active",
+      });
+
+      for (const caller of [stranger, staff]) {
+        const error = await cancelCabangAt(
+          tx,
+          caller.id,
+          fixture.competitionId,
+          fixture.biologi,
+          T11,
+        ).then(
+          () => null,
+          (thrown: unknown) => thrown,
+        );
+        expect(error).toBeInstanceOf(AccessError);
+        expect((error as AccessError).status).toBe(403);
+        expect((error as AccessError).code).toBe("forbidden");
+      }
+
+      expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toBeNull();
+      expect((await registrationRowOf(tx, a.registrationId)).status).toBe("confirmed");
+    });
+  });
+
+  it("U1 unpublish is refused from the earliest cabang close", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const owner = fixture.host.ownerId;
+
+      const refused = await refusalOf(() =>
+        unpublishCompetition(owner, fixture.competitionId, tx, T11),
+      );
+
+      expect(refused).toEqual({
+        status: 422,
+        code: "competition_unpublish_blocked_after_registration_close",
+        message: "Cannot withdraw a competition after its registration close",
+        details: { fields: ["registrationEndAt"] },
+      });
+      expect((await competitionRowOf(tx, fixture.competitionId)).status).toBe("published");
+
+      await unpublishCompetition(owner, fixture.competitionId, tx, T5);
+      expect((await competitionRowOf(tx, fixture.competitionId)).status).toBe("draft");
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the participation decision route names its cabang", () => {
+  const errorOf = (answer: Answer): { code: string; message: string } =>
+    answer.body.error as { code: string; message: string };
+
+  it("DP1 the decision route refuses a cabang decision before its close", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+
+      const answer = await decideViaRoute(tx, fixture.host, fixture.competitionId, {
+        decision: "cancel",
+        categoryId: fixture.biologi,
+      });
+
+      expect(answer.status).toBe(409);
+      expect(errorOf(answer)).toEqual({ code: DECISION_UNAVAILABLE, message: NOT_YET_MESSAGE });
+      expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toBeNull();
+    });
+  });
+
+  it("DP2 the decision route refuses a cabang of another competition and a categoryId that is not text", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const other = await publishedSecondHostCompetition(tx);
+
+      for (const categoryId of [other.biologi, 42]) {
+        const answer = await decideViaRoute(tx, fixture.host, fixture.competitionId, {
+          decision: "cancel",
+          categoryId,
+        });
+        expect(answer.status).toBe(404);
+        expect(errorOf(answer)).toEqual({
+          code: "competition_category_not_found",
+          message: CABANG_NOT_FOUND_MESSAGE,
+        });
+      }
+
+      expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toBeNull();
+      expect((await cabangRowOf(tx, other.biologi)).cancelledAt).toBeNull();
+    });
+  });
+
+  it("DP3 the decision route asks for a cabang on a competition with several", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+
+      const answer = await decideViaRoute(tx, fixture.host, fixture.competitionId, {
+        decision: "cancel",
+      });
+
+      expect(answer.status).toBe(400);
+      expect(errorOf(answer)).toEqual({
+        code: "competition_invalid_payload",
+        message: "categoryId is required for a competition with more than one cabang",
+      });
+    });
+  });
+
+  it("DP4 the decision route takes the only cabang when the body names none", async () => {
+    await inRollback(async (tx) => {
+      const other = await publishedSecondHostCompetition(tx);
+
+      const answer = await decideViaRoute(tx, other.host, other.competitionId, {
+        decision: "cancel",
+      });
+
+      expect(answer.status).toBe(409);
+      expect(errorOf(answer)).toEqual({ code: DECISION_UNAVAILABLE, message: NOT_YET_MESSAGE });
+      expect((await cabangRowOf(tx, other.biologi)).cancelledAt).toBeNull();
+    });
+  });
+});

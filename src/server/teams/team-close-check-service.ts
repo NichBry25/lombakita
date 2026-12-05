@@ -25,6 +25,7 @@ import {
   teamCabangIsPaidSql,
   teamCabangJoinOn,
   teamMinTeamSizeSql,
+  teamParticipationConfirmedAtSql,
   teamRegistrationCloseSql,
 } from "@/server/teams/team-cabang";
 import { revertSubmittedTeamToForming } from "@/server/teams/team-registration-service";
@@ -89,7 +90,7 @@ const selectCompetitionsWithCloseWorkDue = async (now: Date, db: Database): Prom
           and(
             eq(competitions.status, "published"),
             isNull(competitions.cancelledAt),
-            isNull(competitions.participationConfirmedAt),
+            sql`${teamParticipationConfirmedAtSql()} is null`,
             or(isNull(competitions.eventStartAt), gt(competitions.eventStartAt, now)),
             isNull(competitions.frozenAt),
             isNull(competitions.dateCheckRequiredAt),
@@ -106,7 +107,6 @@ type CompetitionAtClose = {
   status: CompetitionStatus;
   cancelledAt: Date | null;
   deletedAt: Date | null;
-  participationConfirmedAt: Date | null;
   frozenAt: Date | null;
   dateCheckRequiredAt: Date | null;
   eventStartAt: Date | null;
@@ -121,7 +121,6 @@ const loadCompetitionAtClose = async (
       status: competitions.status,
       cancelledAt: competitions.cancelledAt,
       deletedAt: competitions.deletedAt,
-      participationConfirmedAt: competitions.participationConfirmedAt,
       frozenAt: competitions.frozenAt,
       dateCheckRequiredAt: competitions.dateCheckRequiredAt,
       eventStartAt: competitions.eventStartAt,
@@ -137,15 +136,13 @@ const hasEventStarted = (competition: CompetitionAtClose, now: Date): boolean =>
   competition.eventStartAt !== null && competition.eventStartAt.getTime() <= now.getTime();
 
 // A short team is cancelled after the registration close, while the competition is still ahead of
-// its event start: a team that took part is never cancelled once the event has started. The
-// organiser's confirmed entry count must not change once the organiser confirmed participation.
-// A competition that is cancelled, no longer published or deleted keeps its teams as they are, and so
-// does one that is frozen or waiting for the date check. This decides only the team cancellation: the
-// unanswered invitations of a registered team are still closed after the registration close of a
-// frozen or waiting competition.
+// its event start: a team that took part is never cancelled once the event has started. A
+// competition that is cancelled, no longer published or deleted keeps its teams as they are, and so
+// does one that is frozen or waiting for the date check. This decides only the team cancellation:
+// the unanswered invitations of a registered team are still closed after the registration close of
+// a frozen or waiting competition.
 const acceptsTeamCancellationAtClose = (competition: CompetitionAtClose, now: Date): boolean =>
   isPublishedAndNotCancelledOrDeleted(competition) &&
-  competition.participationConfirmedAt === null &&
   !hasEventStarted(competition, now) &&
   competition.frozenAt === null &&
   competition.dateCheckRequiredAt === null;
@@ -212,6 +209,9 @@ const loadRegisteredTeamsBelowMinimum = async (
         lte(teamRegistrationCloseSql(), instantSql(now)),
         not(teamCabangIsPaidSql()),
         teamIsBelowMinimum(),
+        // A team of a cabang whose organiser confirmed participation is kept, so the confirmed entry
+        // count does not change.
+        sql`${teamParticipationConfirmedAtSql()} is null`,
       ),
     );
 

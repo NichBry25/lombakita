@@ -191,6 +191,7 @@ const lockedSelectChain = (rows: unknown[]) => {
     from: () => chain,
     where: () => chain,
     limit: () => Promise.resolve(rows),
+    orderBy: () => Promise.resolve([]),
   };
   return chain;
 };

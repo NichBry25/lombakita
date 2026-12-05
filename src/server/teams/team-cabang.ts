@@ -35,6 +35,12 @@ export const teamMaxTeamSizeSql = () =>
     number | null
   >`case when ${teams.categoryId} is null then ${competitions.maxTeamSize} else ${teamCabang.maxTeamSize} end`;
 
+// A team with no cabang reads the confirmation of its competition.
+export const teamParticipationConfirmedAtSql = () =>
+  sql<Date | null>`case when ${teams.categoryId} is null then ${competitions.participationConfirmedAt} else ${teamCabang.participationConfirmedAt} end`.mapWith(
+    competitions.participationConfirmedAt,
+  );
+
 // Whether a team's cabang charges, which is whether it holds a fee wave. A team with no cabang
 // reads its competition's fee. The query needs teams and competitions in its FROM and no join of
 // teamCabang.

@@ -21,6 +21,7 @@ export const ASYNC_JOB_NAMES = {
   competitionEdited: "competition.edited",
   competitionEventStartMoved: "competition.event_start_moved",
   competitionCancelled: "competition.cancelled",
+  competitionCategoryCancelled: "competition.category_cancelled",
   institutionInvitationDispatch: "institution.invitation.dispatch",
   teamInvitationDispatch: "team.invitation.dispatch",
   recruiterVerificationRejected: "recruiter.verification.rejected",
@@ -117,6 +118,14 @@ export type CompetitionEventStartMovedPayload = {
 
 export type CompetitionCancelledPayload = {
   competitionId: string;
+  epoch: number;
+};
+
+// The notice of a cancelled cabang. Its recipients are read at run time from the rows the cancel
+// wrote at epoch.
+export type CompetitionCategoryCancelledPayload = {
+  competitionId: string;
+  categoryId: string;
   epoch: number;
 };
 
@@ -451,6 +460,7 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.competitionEdited]: CompetitionEditedPayload;
   [ASYNC_JOB_NAMES.competitionEventStartMoved]: CompetitionEventStartMovedPayload;
   [ASYNC_JOB_NAMES.competitionCancelled]: CompetitionCancelledPayload;
+  [ASYNC_JOB_NAMES.competitionCategoryCancelled]: CompetitionCategoryCancelledPayload;
   [ASYNC_JOB_NAMES.institutionInvitationDispatch]: InstitutionInvitationDispatchPayload;
   [ASYNC_JOB_NAMES.teamInvitationDispatch]: TeamInvitationDispatchPayload;
   [ASYNC_JOB_NAMES.recruiterVerificationRejected]: RecruiterVerificationRejectedPayload;
@@ -490,6 +500,7 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.competitionEdited]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionEventStartMoved]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionCancelled]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.competitionCategoryCancelled]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.institutionInvitationDispatch]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.teamInvitationDispatch]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.recruiterVerificationRejected]: ASYNC_QUEUE_NAMES.notifications,

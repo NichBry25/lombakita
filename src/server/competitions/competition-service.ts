@@ -86,6 +86,7 @@ import {
   loadHostedCategories,
   type StoredHostedCategory,
 } from "@/server/competitions/hosted-cabang-store";
+import { closeInstantOf } from "@/server/reposts/repost-category-fields";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
 import { requireFeeRuleInForce } from "@/server/finance/fee-rule-service";
@@ -1416,6 +1417,16 @@ export type UnpublishCompetitionResult = {
   cancelledCount: number;
 };
 
+const earliestHostedCabangClose = (categories: readonly StoredHostedCategory[]): Date | null => {
+  let earliest: Date | null = null;
+  for (const category of categories) {
+    if (category.registrationEnd === null) continue;
+    const close = closeInstantOf(category.registrationEnd);
+    if (earliest === null || close.getTime() < earliest.getTime()) earliest = close;
+  }
+  return earliest;
+};
+
 // Unpublish-as-cancellation. Transitions a published competition back to draft, cancels every
 // non-cancelled registration, marks every registration as made in a publication that has ended and
 // disbands every team, in one transaction (rows are never hard-deleted,
@@ -1465,9 +1476,12 @@ export const unpublishCompetition = async (
       );
     }
     assertCompetitionNotFrozenForOrganizer(competition);
-    if (
-      isParticipantCancellationClosedByRegistrationClose(competition.registrationEndAt, mutationAt)
-    ) {
+    // Withdrawal ends at the first cabang close: from then that cabang's entries are counted, and an
+    // unpublish would cancel them.
+    const categories = await loadHostedCategories(tx, competitionId);
+    const unpublishClosesAt =
+      earliestHostedCabangClose(categories) ?? competition.registrationEndAt;
+    if (isParticipantCancellationClosedByRegistrationClose(unpublishClosesAt, mutationAt)) {
       throw new CompetitionError(
         "competition_unpublish_blocked_after_registration_close",
         422,
