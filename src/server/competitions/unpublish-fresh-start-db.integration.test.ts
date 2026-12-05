@@ -180,13 +180,15 @@ const seedOperator = async (tx: Tx): Promise<string> => {
 
 type Seed = { ownerId: string; institutionId: string; competitionId: string };
 
-// The one complete free cabang a hosted competition publishes with, carrying the row's own dates,
-// mode and audience.
+// The one complete cabang a hosted competition publishes with, carrying the row's own dates, mode
+// and audience, and its fee as the one wave of a priced row.
 const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => {
   const [competition] = await tx
     .select()
     .from(competitions)
     .where(eq(competitions.id, competitionId));
+  const paidAmount =
+    competition!.feeAmount !== null && competition!.feeAmount > 0 ? competition!.feeAmount : null;
   await insertHostedCategory(
     tx,
     competitionId,
@@ -199,9 +201,9 @@ const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> =
       mode: competition!.mode,
       minTeamSize: competition!.mode === "individual" ? null : competition!.minTeamSize,
       maxTeamSize: competition!.mode === "individual" ? null : competition!.maxTeamSize,
-      feeState: "free",
+      feeState: paidAmount === null ? "free" : "stated",
       feeBasis: null,
-      feeWaves: [],
+      feeWaves: paidAmount === null ? [] : [{ amount: paidAmount, endsOn: null }],
       prizeTotalAmount: null,
       prizeFirstAmount: null,
       topics: ["hackathon"],
@@ -325,7 +327,9 @@ const rejectProof = (tx: Tx, seed: Seed, proofId: string) =>
   );
 
 const publishAgain = (tx: Tx, seed: Seed) =>
-  transitionCompetitionStatus(seed.ownerId, seed.competitionId, "published", tx as never);
+  transitionCompetitionStatus(seed.ownerId, seed.competitionId, "published", tx as never, {
+    feeDisclosureAcknowledged: true,
+  });
 
 const registrationStatusesOf = async (
   tx: Tx,

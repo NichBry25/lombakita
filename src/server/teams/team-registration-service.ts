@@ -25,7 +25,6 @@ import {
 } from "@/server/teams/registered-team";
 import { MAX_CANCELLATION_REASON_LENGTH } from "@/server/registrations/registration-core";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   assertCompetitionTakesNewParticipantsUnderLock,
@@ -76,7 +75,6 @@ type CompetitionSnapshot = {
   frozenAt: Date | null;
   allowCancellation: boolean;
   cancellationCutoffDays: number | null;
-  feeAmount: number | null;
 };
 
 type TeamSnapshot = {
@@ -138,7 +136,6 @@ const loadCompetition = async (
       frozenAt: competitions.frozenAt,
       allowCancellation: competitions.allowCancellation,
       cancellationCutoffDays: competitions.cancellationCutoffDays,
-      feeAmount: competitions.feeAmount,
     })
     .from(competitions)
     .where(and(eq(competitions.id, competitionId), isNull(competitions.deletedAt)))
@@ -400,9 +397,9 @@ export const submitTeamRegistration = async (
   // as immediately open (matches the individual-registration helper which only enforces end).
   const cabang = requireTeamEntryCabang(await loadEntryCabang(db, competitionId, team.categoryId));
   assertCompetitionAcceptsTeamRegistration(competition, cabang, requestAt);
-  // A free team registers once joined members plus open invites reach the size. A paid team still
-  // needs every member joined.
-  const countsOpenInvitations = !isPaidCompetition(competition.feeAmount);
+  // A team of a free cabang registers once joined members plus open invites reach the size. A team
+  // of a paid cabang still needs every member joined.
+  const countsOpenInvitations = !cabang.isPaid;
 
   // (f) load active members. Must include the captain — captain has an active membership row
   // by construction of createTeam.
@@ -485,7 +482,7 @@ export const submitTeamRegistration = async (
         mutationAt,
       );
       await assertInstitutionTakesNewTeamRegistrations(lockedCompetition.institutionId, tx);
-      const lockedCountsOpenInvitations = !isPaidCompetition(lockedCompetition.feeAmount);
+      const lockedCountsOpenInvitations = !lockedCabang.isPaid;
       // The size rule was chosen from the fee read before the lock, so a fee changed since is refused.
       if (lockedCountsOpenInvitations !== countsOpenInvitations) {
         throw new TeamError(
@@ -569,7 +566,7 @@ export const submitTeamRegistration = async (
         );
       }
 
-      const pricing = await loadRegistrationPricing(competitionId, tx);
+      const pricing = await loadRegistrationPricing(competitionId, team.categoryId, mutationAt, tx);
 
       if (pricing) {
         await createRegistrationPayment(

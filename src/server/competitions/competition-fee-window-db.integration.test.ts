@@ -388,13 +388,10 @@ describe.skipIf(skipWithoutDatabase)("the payment window change, against a real 
       expect((await readStoredPricing(tx, paidByWavesId)).paymentWindowDays).toBe(5);
 
       const amountOnlyId = await createHostedDraft(tx, workspace);
-      await setCompetitionFee(
-        workspace.ownerUserId,
-        amountOnlyId,
-        { feeAmount: 50_000, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-        tx as unknown as Database,
-        new Date(),
-      );
+      await tx
+        .update(competitions)
+        .set({ feeAmount: 50_000, feeCurrency: "IDR" })
+        .where(eq(competitions.id, amountOnlyId));
       const windowBefore = (await readStoredPricing(tx, amountOnlyId)).paymentWindowDays;
 
       const refused = await patchWindowViaRoute(tx, staffUserId, amountOnlyId, {
@@ -558,6 +555,62 @@ describe.skipIf(skipWithoutDatabase)("the payment window change, against a real 
         pricing: PAID,
         consentRows: consentRowsBefore,
       });
+    });
+  });
+
+  it("F1 the fee path refuses a price on a competition that holds a cabang, and writes nothing", async () => {
+    await inRollback(async (tx) => {
+      const workspace = await seedVerifiedWorkspaceWithFeeRule(tx);
+      const competitionId = await createHostedDraft(tx, workspace);
+      const windowBefore = (await readStoredPricing(tx, competitionId)).paymentWindowDays;
+
+      const refused = setCompetitionFee(
+        workspace.ownerUserId,
+        competitionId,
+        {
+          feeAmount: 50_000,
+          feeCurrency: "IDR",
+          paymentWindowDays: 5,
+          feeDisclosureAcknowledged: true,
+        },
+        tx as unknown as Database,
+        new Date(),
+      );
+
+      await expect(refused).rejects.toMatchObject({
+        httpStatus: 409,
+        code: "competition_field_owned_by_category",
+        message: "Pengaturan ini diatur per cabang. Ubah lewat bagian Cabang lomba.",
+        details: { fields: ["feeAmount"] },
+      });
+      expect(await readStoredPricing(tx, competitionId)).toEqual({
+        feeAmount: null,
+        feeCurrency: null,
+        paymentWindowDays: windowBefore,
+      });
+      expect(await countConsentRows(tx, competitionId)).toBe(0);
+    });
+  });
+
+  it("F2 the fee path still takes a free save with a new window on a competition that holds a cabang", async () => {
+    await inRollback(async (tx) => {
+      const workspace = await seedVerifiedWorkspaceWithFeeRule(tx);
+      const competitionId = await createHostedDraft(tx, workspace);
+
+      await setCompetitionFee(
+        workspace.ownerUserId,
+        competitionId,
+        { feeAmount: null, feeCurrency: null, paymentWindowDays: 5 },
+        tx as unknown as Database,
+        new Date(),
+      );
+
+      expect(await readStoredPricing(tx, competitionId)).toEqual({
+        feeAmount: null,
+        feeCurrency: null,
+        paymentWindowDays: 5,
+      });
+      expect(await countConsentRows(tx, competitionId)).toBe(0);
     });
   });
 });

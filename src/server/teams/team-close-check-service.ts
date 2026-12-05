@@ -2,9 +2,8 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/teams/team-close-check-service");
 
-import { and, eq, gt, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, not, or, sql, type SQL } from "drizzle-orm";
 import { logger } from "@/lib/logger";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionCategories,
@@ -23,6 +22,7 @@ import {
 } from "@/server/teams/registered-team";
 import {
   teamCabang,
+  teamCabangIsPaidSql,
   teamCabangJoinOn,
   teamMinTeamSizeSql,
   teamRegistrationCloseSql,
@@ -71,8 +71,10 @@ const teamRegisteredBeforeReminderWindow = (close: SQL): SQL =>
   sql`(select min(${competitionRegistrations.registeredAt}) from ${competitionRegistrations} where ${competitionRegistrations.teamId} = ${teams.id} and ${competitionRegistrations.status} = 'confirmed') < ${close} - ${JOIN_REMINDER_LEAD_HOURS}::int * interval '1 hour'`;
 
 const selectCompetitionsWithCloseWorkDue = async (now: Date, db: Database): Promise<string[]> => {
+  // The free-team condition only keeps competitions with no team of a free cabang out of the hourly
+  // lock. The reads under the lock decide.
   const rows = await db
-    .selectDistinct({ competitionId: competitions.id, feeAmount: competitions.feeAmount })
+    .selectDistinct({ competitionId: competitions.id })
     .from(competitions)
     .innerJoin(teams, eq(teams.competitionId, competitions.id))
     .leftJoin(teamCabang, teamCabangJoinOn())
@@ -81,6 +83,7 @@ const selectCompetitionsWithCloseWorkDue = async (now: Date, db: Database): Prom
         lte(teamRegistrationCloseSql(), instantSql(now)),
         isNull(competitions.deletedAt),
         registeredTeamCondition(),
+        not(teamCabangIsPaidSql()),
         or(
           teamHasUnansweredInvitation(),
           and(
@@ -96,14 +99,11 @@ const selectCompetitionsWithCloseWorkDue = async (now: Date, db: Database): Prom
       ),
     );
 
-  // The paid check under the lock decides. This filter only keeps paid competitions out of the
-  // hourly lock.
-  return rows.filter((row) => !isPaidCompetition(row.feeAmount)).map((row) => row.competitionId);
+  return rows.map((row) => row.competitionId);
 };
 
 type CompetitionAtClose = {
   status: CompetitionStatus;
-  feeAmount: number | null;
   cancelledAt: Date | null;
   deletedAt: Date | null;
   participationConfirmedAt: Date | null;
@@ -119,7 +119,6 @@ const loadCompetitionAtClose = async (
   const [row] = await tx
     .select({
       status: competitions.status,
-      feeAmount: competitions.feeAmount,
       cancelledAt: competitions.cancelledAt,
       deletedAt: competitions.deletedAt,
       participationConfirmedAt: competitions.participationConfirmedAt,
@@ -168,6 +167,7 @@ const closeUnansweredInvitationsOfRegisteredTeams = async (
         eq(teams.competitionId, competitionId),
         registeredTeamCondition(),
         lte(teamRegistrationCloseSql(), instantSql(now)),
+        not(teamCabangIsPaidSql()),
       ),
     );
 
@@ -210,6 +210,7 @@ const loadRegisteredTeamsBelowMinimum = async (
         eq(teams.competitionId, competitionId),
         registeredTeamCondition(),
         lte(teamRegistrationCloseSql(), instantSql(now)),
+        not(teamCabangIsPaidSql()),
         teamIsBelowMinimum(),
       ),
     );
@@ -246,8 +247,8 @@ export const settleTeamsAtRegistrationClose = async (
     };
     if (competition === null) return nothingSettled;
 
-    // Paid team competitions keep today's rule, so the close changes nothing in them.
-    if (isPaidCompetition(competition.feeAmount)) return nothingSettled;
+    // A team of a paid cabang keeps today's rule, so the close changes nothing for it: the two reads
+    // below take only teams of a free cabang.
 
     const closedInvitationCount = await closeUnansweredInvitationsOfRegisteredTeams(
       tx,
@@ -308,21 +309,22 @@ const enqueueNoticesForTeamsCancelledAtClose = (settled: TeamsSettledAtClose): v
   }
 };
 
-// The submitted teams that may be due: the close is within the lead and someone is missing. The fee
-// is checked below, and the marker update decides the rest in its own statement.
+// The submitted teams of a free cabang that may be due: the close is within the lead and someone is
+// missing. The marker update decides the rest in its own statement.
 const selectTeamsDueForJoinReminder = async (
   now: Date,
   reminderWindowEnd: Date,
   db: Database,
-): Promise<Array<{ teamId: string; feeAmount: number | null }>> =>
+): Promise<Array<{ teamId: string }>> =>
   db
-    .select({ teamId: teams.id, feeAmount: competitions.feeAmount })
+    .select({ teamId: teams.id })
     .from(teams)
     .innerJoin(competitions, eq(competitions.id, teams.competitionId))
     .leftJoin(teamCabang, teamCabangJoinOn())
     .where(
       and(
         eq(teams.status, "submitted"),
+        not(teamCabangIsPaidSql()),
         isNull(competitions.frozenAt),
         isNull(competitions.dateCheckRequiredAt),
         gt(teamRegistrationCloseSql(), instantSql(now)),
@@ -382,10 +384,9 @@ export const remindCaptainsBeforeClose = async (now: Date, db: Database): Promis
   const reminderWindowEnd = new Date(now.getTime() + JOIN_REMINDER_LEAD_HOURS * HOUR_MS);
   const dueTeams = await selectTeamsDueForJoinReminder(now, reminderWindowEnd, db);
 
-  // Paid team competitions keep today's rule, so their teams are never reminded.
-  const freeTeamIds = dueTeams
-    .filter((team) => !isPaidCompetition(team.feeAmount))
-    .map((team) => team.teamId);
+  // A team of a paid cabang keeps today's rule, so it is never reminded: the select takes only teams
+  // of a free cabang.
+  const freeTeamIds = dueTeams.map((team) => team.teamId);
   if (freeTeamIds.length === 0) return 0;
 
   const marked = await markJoinReminderForCurrentClose(freeTeamIds, now, reminderWindowEnd, db);

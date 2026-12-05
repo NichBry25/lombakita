@@ -111,7 +111,6 @@ import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitio
 import { POST as registerRoute } from "@/app/api/v1/competitions/[competitionId]/registrations/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import {
   createCompetitionDraft,
@@ -284,6 +283,7 @@ const publishAs = async (tx: Database, host: Host, competitionId: string): Promi
       {
         method: "POST",
         headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
+        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
       },
     ),
     { params: Promise.resolve({ institutionSlug: host.institutionSlug, competitionId }) },
@@ -391,35 +391,41 @@ type FourCabang = {
   fisika: string;
 };
 
-// The four-cabang competition, published. `feeAmount` is set on the draft before it is published.
+// The four-cabang competition, published. The cabang named by `paidCabangTitle` carries one wave of
+// Rp50.000 that holds until its close, saved with the other cabang before the competition is published.
 const publishedFourCabang = async (
   tx: Database,
   host: Host,
-  feeAmount: number | null = null,
+  paidCabangTitle: string | null = null,
 ): Promise<FourCabang> => {
   const competitionId = await createDraft(tx, host);
-  if (feeAmount !== null) {
-    await setCompetitionFee(
-      host.ownerId,
-      competitionId,
-      { feeAmount, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-      tx,
-    );
-  }
+  const feeOf = (title: string): CabangRequest =>
+    title === paidCabangTitle
+      ? { feeState: "stated", feeWaves: [{ amount: 50_000, endsOn: null }] }
+      : {};
   const firstId = await firstCabangIdOf(tx, competitionId);
   const saved = await saveCabang(tx, host, competitionId, [
     {
       id: firstId,
-      ...newCabang("Biologi", { registrationEnd: { date: dateAfter(10), time: null } }),
+      ...newCabang("Biologi", {
+        registrationEnd: { date: dateAfter(10), time: null },
+        ...feeOf("Biologi"),
+      }),
     },
-    newCabang("Matematika", { mode: "both", minTeamSize: null, maxTeamSize: 3 }),
+    newCabang("Matematika", {
+      mode: "both",
+      minTeamSize: null,
+      maxTeamSize: 3,
+      ...feeOf("Matematika"),
+    }),
     newCabang("Kimia", {
       mode: "team",
       minTeamSize: 2,
       maxTeamSize: 3,
       registrationEnd: { date: dateAfter(12), time: null },
+      ...feeOf("Kimia"),
     }),
-    newCabang("Fisika", { mode: "team", minTeamSize: 3, maxTeamSize: 4 }),
+    newCabang("Fisika", { mode: "team", minTeamSize: 3, maxTeamSize: 4, ...feeOf("Fisika") }),
   ]);
   const idOf = (title: string): string => saved.find((cabang) => cabang.title === title)!.id;
   const published = await publishAs(tx, host, competitionId);
@@ -724,7 +730,7 @@ describe.skipIf(skipWithoutDatabase)("an individual registration is written in o
   it("E10 a proof sent for a cancelled registration blocks its own cabang only", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
-      const fixture = await publishedFourCabang(tx, host, 50_000);
+      const fixture = await publishedFourCabang(tx, host, "Biologi");
       const candidate = await seedCandidate(tx, "a");
 
       const registered = await registerViaRoute(tx, candidate, fixture.competitionId, {

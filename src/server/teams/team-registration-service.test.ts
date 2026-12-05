@@ -71,6 +71,7 @@ vi.mock("@/server/competitions/hosted-cabang-store", async () => {
   };
 });
 
+import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { cancelTeamRegistration, submitTeamRegistration } from "./team-registration-service";
 
 type SelectResult = unknown[];
@@ -110,6 +111,7 @@ const toCabangAnswer = (row: unknown) => {
     mode: "individual" | "team" | "both" | null;
     minTeamSize: number | null;
     maxTeamSize: number | null;
+    feeAmount: number | null;
   };
   return {
     categoryId: null,
@@ -117,6 +119,7 @@ const toCabangAnswer = (row: unknown) => {
     mode: source.mode,
     minTeamSize: source.minTeamSize,
     maxTeamSize: source.maxTeamSize,
+    isPaid: isPaidCompetition(source.feeAmount),
   };
 };
 
@@ -175,6 +178,7 @@ const team = (over: Record<string, unknown> = {}) => ({
   competitionId: "comp_1",
   captainId: "cap_1",
   status: "forming",
+  categoryId: null,
   ...over,
 });
 

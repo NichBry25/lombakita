@@ -136,7 +136,6 @@ import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[compe
 import { POST as createTeamRoute } from "@/app/api/v1/competitions/[competitionId]/teams/route";
 import { POST as inviteRoute } from "@/app/api/v1/teams/[teamId]/invitations/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
-import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import {
   createCompetitionDraft,
   unpublishCompetition,
@@ -1794,38 +1793,45 @@ type FourCabang = {
   fisika: StoredCabang;
 };
 
-// The four-cabang competition, published. `feeAmount` is set on the draft before it is published.
+// The four-cabang competition, published. The cabang named by `paidCabangTitle` carries one wave of
+// Rp50.000 that holds until its close, saved with the other cabang before the competition is
+// published with the fee acknowledgement.
 const publishedFourCabang = async (
   tx: Database,
   host: Host,
-  feeAmount: number | null = null,
+  paidCabangTitle: string | null = null,
 ): Promise<FourCabang> => {
   const competitionId = await createFourCabangDraft(tx, host);
-  if (feeAmount !== null) {
-    await setCompetitionFee(
-      host.ownerId,
-      competitionId,
-      { feeAmount, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-      tx,
-    );
-  }
+  const feeOf = (title: string): CabangRequest =>
+    title === paidCabangTitle
+      ? { feeState: "stated", feeWaves: [{ amount: 50_000, endsOn: null }] }
+      : {};
   const [first] = await cabangOf(tx, host, competitionId);
   const saved = await saveOk(tx, host, competitionId, [
     {
       ...first!,
-      ...fixtureCabang("Biologi", { registrationEnd: { date: dateAfter(10), time: null } }),
+      ...fixtureCabang("Biologi", {
+        registrationEnd: { date: dateAfter(10), time: null },
+        ...feeOf("Biologi"),
+      }),
     },
-    fixtureCabang("Matematika", { mode: "both", minTeamSize: null, maxTeamSize: 3 }),
+    fixtureCabang("Matematika", {
+      mode: "both",
+      minTeamSize: null,
+      maxTeamSize: 3,
+      ...feeOf("Matematika"),
+    }),
     fixtureCabang("Kimia", {
       mode: "team",
       minTeamSize: 2,
       maxTeamSize: 3,
       registrationEnd: { date: dateAfter(12), time: null },
+      ...feeOf("Kimia"),
     }),
-    fixtureCabang("Fisika", { mode: "team", minTeamSize: 3, maxTeamSize: 4 }),
+    fixtureCabang("Fisika", { mode: "team", minTeamSize: 3, maxTeamSize: 4, ...feeOf("Fisika") }),
   ]);
   const byTitle = (title: string): StoredCabang => saved.find((cabang) => cabang.title === title)!;
-  const published = await publish(tx, host, competitionId);
+  const published = await publish(tx, host, competitionId, paidCabangTitle !== null);
   expect(published.status).toBe(200);
   enqueueSpies.enqueueCompetitionEdited.mockClear();
   return {
@@ -1965,7 +1971,7 @@ describe.skipIf(skipWithoutDatabase)("the cabang save against rows the routes wr
   it("V12-2 a close move waits for a transfer of its own cabang made through the routes", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
-      const fixture = await publishedFourCabang(tx, host, 50_000);
+      const fixture = await publishedFourCabang(tx, host, "Matematika");
       const candidate = await seedCandidate(tx, "candidate");
       const registered = await registerViaRoute(
         tx,

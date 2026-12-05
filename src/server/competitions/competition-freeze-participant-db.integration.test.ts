@@ -158,7 +158,6 @@ import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store"
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
-import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { confirmCompetitionWillProceed } from "@/server/competitions/competition-participation-service";
 import {
   freezeCompetition,
@@ -529,12 +528,18 @@ const createPaidDraft = async (
 ): Promise<string> => {
   await preparePaidSelling(tx, owner);
   const competitionId = await createPublishableDraft(tx, owner, title, patchOf);
-  await setCompetitionFee(
+  const cabang = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
     owner.ownerId,
     competitionId,
-    { feeAmount: PAID_FEE_AMOUNT, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
+    {
+      categories: cabang.map((each) => ({
+        ...each,
+        feeState: "stated" as const,
+        feeWaves: [{ amount: PAID_FEE_AMOUNT, endsOn: null }],
+      })),
+    },
     tx,
-    new Date(),
   );
   return competitionId;
 };
@@ -558,7 +563,11 @@ const pressPublish = async (
   const response = await publishRoute(
     new Request(
       `http://localhost/api/v1/institutions/${owner.slug}/competitions/${competitionId}/publish`,
-      { method: "POST", headers: { [SESSION_USER_HEADER]: owner.ownerId } },
+      {
+        method: "POST",
+        headers: { [SESSION_USER_HEADER]: owner.ownerId, "content-type": "application/json" },
+        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+      },
     ),
     { params: Promise.resolve({ institutionSlug: owner.slug, competitionId }) },
   );

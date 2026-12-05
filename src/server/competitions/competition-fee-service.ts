@@ -17,7 +17,11 @@ import {
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
-import { listPaidHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import { CATEGORY_OWNED_FIELD_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
+import {
+  hostedCompetitionHoldsCabang,
+  listPaidHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { isMinorUnitAmount, isSupportedCurrency } from "@/lib/finance/money";
 import { isValidPaymentWindowDays } from "@/lib/finance/payment-window";
@@ -47,6 +51,9 @@ import {
 // and patch endpoints drop them without error and no other service writes either column. Every
 // price change in the system passes through here, which is what lets the guards below be complete
 // rather than merely present.
+//
+// A hosted competition that holds a cabang takes its price from the cabang save, so for one this
+// path only clears the competition's price and moves the payment window.
 //
 // Six gates, in an order chosen so the cheapest refusal that is also the most informative comes
 // first, and so nothing about the platform's pricing configuration leaks to someone who is not
@@ -198,6 +205,15 @@ export const setCompetitionFee = async (
       // of them has anything to say about stopping.
       await writeFee(competitionId, null, null, input.paymentWindowDays, status, tx);
       return { lockedStatus: status, notify: announcedFields };
+    }
+
+    if (await hostedCompetitionHoldsCabang(tx, competitionId)) {
+      throw new CompetitionError(
+        "competition_field_owned_by_category",
+        409,
+        CATEGORY_OWNED_FIELD_MESSAGE,
+        { fields: ["feeAmount"] },
+      );
     }
 
     const currency = input.feeCurrency;

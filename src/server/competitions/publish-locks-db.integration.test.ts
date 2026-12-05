@@ -105,6 +105,8 @@ const seedFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => 
     .select()
     .from(competitions)
     .where(eq(competitions.id, competitionId));
+  const paidAmount =
+    competition!.feeAmount !== null && competition!.feeAmount > 0 ? competition!.feeAmount : null;
   await insertHostedCategory(
     tx,
     competitionId,
@@ -117,9 +119,9 @@ const seedFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => 
       mode: competition!.mode,
       minTeamSize: competition!.minTeamSize,
       maxTeamSize: competition!.maxTeamSize,
-      feeState: "free",
+      feeState: paidAmount === null ? "free" : "stated",
       feeBasis: null,
-      feeWaves: [],
+      feeWaves: paidAmount === null ? [] : [{ amount: paidAmount, endsOn: null }],
       prizeTotalAmount: null,
       prizeFirstAmount: null,
       topics: [],
@@ -931,15 +933,6 @@ describe.skipIf(skipWithoutDatabase)("the price of a published competition", () 
   it("still moves the payment window of a published competition and announces it", async () => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, { status: "published", paid: true });
-      // Planted directly: the waves lock at publish, so no path writes one on a published competition.
-      const first = await firstCabangOf(tx, seed.competitionId);
-      await tx
-        .update(schema.competitionCategories)
-        .set({ feeState: "stated" })
-        .where(eq(schema.competitionCategories.id, first.id));
-      await tx
-        .insert(schema.competitionCategoryFeeWaves)
-        .values({ categoryId: first.id, position: 0, amount: 150_000, endsOn: null });
       const before = await readStored(tx, seed.competitionId);
 
       await setCompetitionPaymentWindow(
@@ -959,48 +952,66 @@ describe.skipIf(skipWithoutDatabase)("the price of a published competition", () 
     });
   });
 
-  it("takes the unchanged price of a published competition with a new window through the price path", async () => {
+  it("refuses the unchanged price of a published competition with a new window through the price path, and writes nothing", async () => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, { status: "published", paid: true });
       const before = await readStored(tx, seed.competitionId);
 
-      await priceVia(tx, seed, {
-        feeAmount: 150_000,
-        feeCurrency: "IDR",
-        paymentWindowDays: 5,
-        feeDisclosureAcknowledged: true,
-      });
+      const refusal = await refusalOf(
+        priceVia(tx, seed, {
+          feeAmount: 150_000,
+          feeCurrency: "IDR",
+          paymentWindowDays: 5,
+          feeDisclosureAcknowledged: true,
+        }),
+      );
 
       expect({
+        refusal,
         stored: await readStored(tx, seed.competitionId),
         acknowledgements: await countAcknowledgements(tx, seed.competitionId),
         announced: announcedFields(),
       }).toEqual({
-        stored: { ...before, paymentWindowDays: 5 },
-        acknowledgements: 1,
-        announced: [["paymentWindowDays"]],
+        refusal: {
+          code: "competition_field_owned_by_category",
+          httpStatus: 409,
+          message: "Pengaturan ini diatur per cabang. Ubah lewat bagian Cabang lomba.",
+          fields: ["feeAmount"],
+        },
+        stored: before,
+        acknowledgements: 0,
+        announced: [],
       });
     });
   });
 
-  it("still prices a draft", async () => {
+  it("refuses a price on a draft that holds a cabang, and writes nothing", async () => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, { status: "draft", paid: false });
       const before = await readStored(tx, seed.competitionId);
 
-      await priceVia(tx, seed, {
-        feeAmount: 150_000,
-        feeCurrency: "IDR",
-        feeDisclosureAcknowledged: true,
-      });
+      const refusal = await refusalOf(
+        priceVia(tx, seed, {
+          feeAmount: 150_000,
+          feeCurrency: "IDR",
+          feeDisclosureAcknowledged: true,
+        }),
+      );
 
       expect({
+        refusal,
         stored: await readStored(tx, seed.competitionId),
         acknowledgements: await countAcknowledgements(tx, seed.competitionId),
         announced: announcedFields(),
       }).toEqual({
-        stored: { ...before, feeAmount: 150_000, feeCurrency: "IDR" },
-        acknowledgements: 1,
+        refusal: {
+          code: "competition_field_owned_by_category",
+          httpStatus: 409,
+          message: "Pengaturan ini diatur per cabang. Ubah lewat bagian Cabang lomba.",
+          fields: ["feeAmount"],
+        },
+        stored: before,
+        acknowledgements: 0,
         announced: [],
       });
     });

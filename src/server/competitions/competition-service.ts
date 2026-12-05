@@ -75,6 +75,7 @@ import {
   type CompetitionRowForResponse,
 } from "@/server/competitions/competition-access";
 import {
+  CATEGORY_OWNED_FIELD_MESSAGE,
   findMissingHostedCabangFields,
   validateHostedPublishChecklist,
   type HostedCategoryInput,
@@ -1015,7 +1016,7 @@ const assertPatchLeavesCabangOwnedFieldsAlone = (
   throw new CompetitionError(
     "competition_field_owned_by_category",
     409,
-    "Pengaturan ini diatur per cabang. Ubah lewat bagian Cabang lomba.",
+    CATEGORY_OWNED_FIELD_MESSAGE,
     { fields: changed },
   );
 };

@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/competitions/hosted-cabang-store");
 
 import { and, asc, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   CATEGORY_NOT_FOUND_MESSAGE,
@@ -195,9 +196,10 @@ export type EntryCabang = {
   mode: CompetitionMode | null;
   minTeamSize: number | null;
   maxTeamSize: number | null;
+  isPaid: boolean;
 };
 
-/** The cabang a registration or team is checked against: a null categoryId reads the competition's own settings. */
+/** The cabang a registration or team is checked against: a null categoryId reads the competition's own settings and fee. A cabang charges when it holds a fee wave. */
 export const loadEntryCabang = async (
   db: HostedDb,
   competitionId: string,
@@ -210,12 +212,14 @@ export const loadEntryCabang = async (
         mode: competitions.mode,
         minTeamSize: competitions.minTeamSize,
         maxTeamSize: competitions.maxTeamSize,
+        feeAmount: competitions.feeAmount,
       })
       .from(competitions)
       .where(eq(competitions.id, competitionId))
       .limit(1);
     if (!competition) return null;
-    return { categoryId: null, ...competition };
+    const { feeAmount, ...settings } = competition;
+    return { categoryId: null, ...settings, isPaid: isPaidCompetition(feeAmount) };
   }
 
   const [cabang] = await db
@@ -224,6 +228,7 @@ export const loadEntryCabang = async (
       mode: competitionCategories.mode,
       minTeamSize: competitionCategories.minTeamSize,
       maxTeamSize: competitionCategories.maxTeamSize,
+      isPaid: sql<boolean>`exists (select 1 from ${competitionCategoryFeeWaves} where ${competitionCategoryFeeWaves.categoryId} = ${competitionCategories.id})`,
     })
     .from(competitionCategories)
     .where(
@@ -235,6 +240,19 @@ export const loadEntryCabang = async (
     .limit(1);
   if (!cabang) return null;
   return { categoryId, ...cabang };
+};
+
+/** True when the competition holds at least one cabang. */
+export const hostedCompetitionHoldsCabang = async (
+  db: HostedDb,
+  competitionId: string,
+): Promise<boolean> => {
+  const [cabang] = await db
+    .select({ id: competitionCategories.id })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.competitionId, competitionId))
+    .limit(1);
+  return cabang !== undefined;
 };
 
 export type CabangChoice =

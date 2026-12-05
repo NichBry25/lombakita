@@ -221,7 +221,6 @@ import {
   createCompetitionDraft,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
-import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import {
   selectTopicsByCompetition,
@@ -1029,30 +1028,31 @@ const createPublishableDraft = async (
   return draft.id;
 };
 
-const setPaidFee = (tx: Tx, owner: NameCheckOwner, competitionId: string, feeAmount: number) =>
-  setCompetitionFee(
-    owner.ownerId,
-    competitionId,
-    { feeAmount, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-    asDatabase(tx),
-    new Date(),
-  );
-
-const createPaidDraft = async (tx: Tx, owner: NameCheckOwner, title: string): Promise<string> => {
-  const competitionId = await createPublishableDraft(tx, owner, title);
-  await setPaidFee(tx, owner, competitionId, PAID_FEE_AMOUNT);
+const setPaidFee = async (
+  tx: Tx,
+  owner: NameCheckOwner,
+  competitionId: string,
+  feeAmount: number,
+): Promise<void> => {
   const database = asDatabase(tx);
-  const [first] = await loadHostedCategories(database, competitionId);
+  const cabang = await loadHostedCategories(database, competitionId);
   await setHostedCategoriesForEditor(
     owner.ownerId,
     competitionId,
     {
-      categories: [
-        { ...first!, feeState: "stated", feeWaves: [{ amount: PAID_FEE_AMOUNT, endsOn: null }] },
-      ],
+      categories: cabang.map((each) => ({
+        ...each,
+        feeState: "stated" as const,
+        feeWaves: [{ amount: feeAmount, endsOn: null }],
+      })),
     },
     database,
   );
+};
+
+const createPaidDraft = async (tx: Tx, owner: NameCheckOwner, title: string): Promise<string> => {
+  const competitionId = await createPublishableDraft(tx, owner, title);
+  await setPaidFee(tx, owner, competitionId, PAID_FEE_AMOUNT);
   return competitionId;
 };
 
@@ -1304,12 +1304,8 @@ describe.skipIf(skipWithoutDatabase)("the name check of a paid publish", () => {
 
       await expect(setPaidFee(tx, owner, draftId, 75_000)).resolves.toBeUndefined();
 
-      // setCompetitionFee returns nothing, so the row is read.
-      const [row] = await tx
-        .select({ feeAmount: competitions.feeAmount, feeCurrency: competitions.feeCurrency })
-        .from(competitions)
-        .where(eq(competitions.id, draftId));
-      expect(row).toEqual({ feeAmount: 75_000, feeCurrency: "IDR" });
+      const cabang = await loadHostedCategories(asDatabase(tx), draftId);
+      expect(cabang.map((each) => each.feeWaves)).toEqual([[{ amount: 75_000, endsOn: null }]]);
     });
   });
 });

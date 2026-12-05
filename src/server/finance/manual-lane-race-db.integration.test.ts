@@ -1799,9 +1799,9 @@ describe.skipIf(skipWithoutDatabase)(
           mode: "individual",
           minTeamSize: null,
           maxTeamSize: null,
-          feeState: "free",
+          feeState: "stated",
           feeBasis: null,
-          feeWaves: [],
+          feeWaves: [{ amount: 150_000, endsOn: null }],
           prizeTotalAmount: null,
           prizeFirstAmount: null,
           topics: ["hackathon"],
@@ -1982,6 +1982,9 @@ describe.skipIf(skipWithoutDatabase)(
       const { setCompetitionFee } = await import("@/server/competitions/competition-fee-service");
       const { transitionCompetitionStatus } =
         await import("@/server/competitions/competition-service");
+      await control.sql`
+        update competitions set fee_amount = null, fee_currency = null
+        where id = ${fixture.competitionId}`;
       vi.mocked(enqueueCompetitionEdited).mockClear();
       const [barrierPid, racerPid] = await Promise.all([
         backendPidOf(barrier),
@@ -1993,12 +1996,7 @@ describe.skipIf(skipWithoutDatabase)(
           setCompetitionFee(
             fixture.ownerUserId,
             fixture.competitionId,
-            {
-              feeAmount: 150_000,
-              feeCurrency: "IDR",
-              paymentWindowDays: 5,
-              feeDisclosureAcknowledged: true,
-            },
+            { feeAmount: null, feeCurrency: null, paymentWindowDays: 5 },
             racerOne.db as never,
           ),
         );
@@ -2009,6 +2007,7 @@ describe.skipIf(skipWithoutDatabase)(
           fixture.competitionId,
           "published",
           control.db as never,
+          { feeDisclosureAcknowledged: true },
         );
         return [run] as const;
       });

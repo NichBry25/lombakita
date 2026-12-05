@@ -29,7 +29,7 @@ const makeDb = (row: unknown) => {
 const makeJob = () =>
   ({ id: "job_1", data: { invitationId: "inv_1", rawToken: "rawtok" } }) as never;
 
-const baseRow = (teamStatus: string, competitionFeeAmount: number | null) => ({
+const baseRow = (teamStatus: string, teamCabangIsPaid: boolean) => ({
   invitedEmail: "dewi@example.test",
   invitedByUserId: null,
   status: "pending",
@@ -37,14 +37,14 @@ const baseRow = (teamStatus: string, competitionFeeAmount: number | null) => ({
   teamName: "Tim Uji",
   competitionTitle: "Lomba Uji",
   teamStatus,
-  competitionFeeAmount,
+  teamCabangIsPaid,
 });
 
 afterEach(() => vi.clearAllMocks());
 
 describe("processTeamInvitationDispatchJob — what the email says about the team", () => {
   it("tells the email the team is registered when a free team has registered", async () => {
-    getDb.mockReturnValue(makeDb(baseRow("submitted", null)));
+    getDb.mockReturnValue(makeDb(baseRow("submitted", false)));
 
     await processTeamInvitationDispatchJob(makeJob());
 
@@ -54,7 +54,7 @@ describe("processTeamInvitationDispatchJob — what the email says about the tea
   });
 
   it("keeps the forming wording for a registered paid team", async () => {
-    getDb.mockReturnValue(makeDb(baseRow("submitted", 150_000)));
+    getDb.mockReturnValue(makeDb(baseRow("submitted", true)));
 
     await processTeamInvitationDispatchJob(makeJob());
 
@@ -64,7 +64,7 @@ describe("processTeamInvitationDispatchJob — what the email says about the tea
   });
 
   it("keeps the forming wording for a forming team", async () => {
-    getDb.mockReturnValue(makeDb(baseRow("forming", null)));
+    getDb.mockReturnValue(makeDb(baseRow("forming", false)));
 
     await processTeamInvitationDispatchJob(makeJob());
 

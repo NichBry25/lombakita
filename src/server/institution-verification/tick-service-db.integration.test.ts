@@ -163,7 +163,6 @@ import { setCompetitionEligibilityForEditor } from "@/server/competitions/compet
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
-import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { createPayment } from "@/server/finance/payment-service";
 import { POST as domainRoute } from "@/app/api/v1/institutions/[institutionSlug]/tick/domain/route";
 import { POST as submitRoute } from "@/app/api/v1/institutions/[institutionSlug]/verification/submit/route";
@@ -1457,13 +1456,6 @@ const publishPaidCompetition = async (tx: Database, owner: TickOwner): Promise<s
     { kind: "whatsapp", value: "081298765432" },
     tx,
   );
-  await setCompetitionFee(
-    owner.ownerId,
-    draft.id,
-    { feeAmount: 150_000, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-    tx,
-    new Date(),
-  );
   await writeFirstCabangWaves(tx, owner.ownerId, draft.id, [{ amount: 150_000, endsOn: null }]);
   await transitionCompetitionStatus(owner.ownerId, draft.id, "published", tx, {
     feeDisclosureAcknowledged: true,
@@ -1988,13 +1980,10 @@ describe.skipIf(skipWithoutDatabase)("the owner tick page read (real database)",
       });
 
       const amountOnlyId = await createCompleteDraft(tx, paidByAmountOnly);
-      await setCompetitionFee(
-        paidByAmountOnly.ownerId,
-        amountOnlyId,
-        { feeAmount: 150_000, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-        tx,
-        new Date(),
-      );
+      await tx
+        .update(schema.competitions)
+        .set({ feeAmount: 150_000, feeCurrency: "IDR" })
+        .where(eq(schema.competitions.id, amountOnlyId));
       await transitionCompetitionStatus(paidByAmountOnly.ownerId, amountOnlyId, "published", tx);
 
       const draftId = await createCompleteDraft(tx, draftWithWaves);

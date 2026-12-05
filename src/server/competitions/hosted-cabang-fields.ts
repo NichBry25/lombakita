@@ -33,6 +33,9 @@ export type HostedCategoryInput = RepostCategoryInput & {
 
 export const CATEGORY_NOT_FOUND_MESSAGE = "Cabang tidak ditemukan di lomba ini.";
 
+export const CATEGORY_OWNED_FIELD_MESSAGE =
+  "Pengaturan ini diatur per cabang. Ubah lewat bagian Cabang lomba.";
+
 const MAX_MINIMUM_PARTICIPANT_ENTRIES = 2_147_483_647;
 const MINIMUM_ENTRIES_LABEL = "Minimum peserta";
 const RESULT_ANNOUNCEMENT_LABEL = "Tanggal pengumuman hasil";

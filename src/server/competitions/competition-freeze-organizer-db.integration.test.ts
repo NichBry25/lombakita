@@ -529,12 +529,18 @@ const createPublishableDraft = async (
 const createPaidDraft = async (tx: Database, owner: Owner, title: string): Promise<string> => {
   await preparePaidSelling(tx, owner);
   const competitionId = await createPublishableDraft(tx, owner, title);
-  await setCompetitionFee(
+  const cabang = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
     owner.ownerId,
     competitionId,
-    { feeAmount: PAID_FEE_AMOUNT, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
+    {
+      categories: cabang.map((each) => ({
+        ...each,
+        feeState: "stated" as const,
+        feeWaves: [{ amount: PAID_FEE_AMOUNT, endsOn: null }],
+      })),
+    },
     tx,
-    new Date(),
   );
   return competitionId;
 };
@@ -558,7 +564,11 @@ const pressPublish = async (
   const response = await publishRoute(
     new Request(
       `http://localhost/api/v1/institutions/${owner.slug}/competitions/${competitionId}/publish`,
-      { method: "POST", headers: { [SESSION_USER_HEADER]: owner.ownerId } },
+      {
+        method: "POST",
+        headers: { [SESSION_USER_HEADER]: owner.ownerId, "content-type": "application/json" },
+        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+      },
     ),
     { params: Promise.resolve({ institutionSlug: owner.slug, competitionId }) },
   );

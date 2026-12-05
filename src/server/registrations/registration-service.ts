@@ -95,7 +95,6 @@ type CompetitionGuardSnapshot = {
   frozenAt: Date | null;
   allowCancellation: boolean;
   cancellationCutoffDays: number | null;
-  feeAmount: number | null;
 };
 
 type DbOrTx = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -117,7 +116,6 @@ const loadCompetitionForRegistration = async (
       frozenAt: competitions.frozenAt,
       allowCancellation: competitions.allowCancellation,
       cancellationCutoffDays: competitions.cancellationCutoffDays,
-      feeAmount: competitions.feeAmount,
     })
     .from(competitions)
     .where(and(eq(competitions.id, competitionId), isNull(competitions.deletedAt)))
@@ -443,7 +441,7 @@ export const createIndividualRegistration = async (
       // IN THE SAME TRANSACTION as the registration it prices, so a paid registration without its
       // payment cannot exist. A refusal here (unverified institution, no published account, no fee
       // rule) rolls the registration back with it.
-      const pricing = await loadRegistrationPricing(competitionId, tx);
+      const pricing = await loadRegistrationPricing(competitionId, categoryId, mutationAt, tx);
 
       if (pricing) {
         await createRegistrationPayment(pricing, row.id, studentId, mutationAt, tx);

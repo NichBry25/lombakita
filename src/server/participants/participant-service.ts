@@ -7,7 +7,7 @@
 // Cross-institution competitionId (IDOR) collapses to an empty result — same no-leak pattern as
 // assertCompetitionInInstitution in competition-service.ts.
 
-import { and, desc, eq, gt, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, not, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -21,12 +21,12 @@ import {
   users,
   type CompetitionRegistrationReviewStatus,
 } from "@/server/db/schema";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import {
   isPublishedAndNotCancelledOrDeleted,
   registeredTeamCondition,
 } from "@/server/teams/registered-team";
+import { teamCabangIsPaidSql } from "@/server/teams/team-cabang";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/participants/participant-service");
@@ -138,6 +138,7 @@ const loadPendingTeammatesByTeam = async (
     })
     .from(teamInvitations)
     .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
+    .innerJoin(competitions, eq(competitions.id, teams.competitionId))
     .leftJoin(users, eq(users.id, teamInvitations.targetUserId))
     .where(
       and(
@@ -145,6 +146,7 @@ const loadPendingTeammatesByTeam = async (
         inArray(teamInvitations.status, ["pending", "pending_claim"]),
         gt(teamInvitations.expiresAt, now),
         registeredTeamCondition(),
+        not(teamCabangIsPaidSql()),
       ),
     )
     .orderBy(teamInvitations.createdAt);
@@ -171,7 +173,6 @@ export const listCompetitionParticipants = async (
       status: competitions.status,
       cancelledAt: competitions.cancelledAt,
       deletedAt: competitions.deletedAt,
-      feeAmount: competitions.feeAmount,
     })
     .from(competitions)
     .where(and(eq(competitions.id, competitionId), eq(competitions.institutionId, institutionId)))
@@ -179,8 +180,7 @@ export const listCompetitionParticipants = async (
 
   if (!comp) return EMPTY_RESULT;
 
-  const showsPendingTeammates =
-    isPublishedAndNotCancelledOrDeleted(comp) && !isPaidCompetition(comp.feeAmount);
+  const showsPendingTeammates = isPublishedAndNotCancelledOrDeleted(comp);
 
   const page = resolvePage(filters.page);
   const limit = resolveLimit(filters.limit);

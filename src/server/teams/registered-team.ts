@@ -6,7 +6,6 @@ assertServerOnly("server/teams/registered-team");
 // taking invites until registration closes. These reads and writes define that registered team.
 
 import { and, eq, gt, inArray, lte, sql, type SQL } from "drizzle-orm";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import type { Database } from "@/server/db/client";
 import {
   competitionRegistrations,
@@ -18,6 +17,7 @@ import {
 import { TeamError } from "@/server/teams/team-core";
 import {
   teamCabang,
+  teamCabangIsPaidSql,
   teamCabangJoinOn,
   teamMaxTeamSizeSql,
   teamRegistrationCloseSql,
@@ -54,7 +54,7 @@ export const assertRegisteredFreeTeamOpen = async (
       competitionStatus: competitions.status,
       cancelledAt: competitions.cancelledAt,
       deletedAt: competitions.deletedAt,
-      feeAmount: competitions.feeAmount,
+      isPaid: teamCabangIsPaidSql(),
       registrationEndAt: teamRegistrationCloseSql(),
       maxTeamSize: teamMaxTeamSizeSql(),
       isRegistered: sql<boolean>`${registeredTeamCondition()}`,
@@ -71,8 +71,8 @@ export const assertRegisteredFreeTeamOpen = async (
   if (row.teamStatus !== "submitted") {
     throw new TeamError("team_state_conflict", "Team state changed. Reload and retry.");
   }
-  // A paid team still needs every member joined before it registers, so it takes no change after.
-  if (isPaidCompetition(row.feeAmount)) {
+  // A team of a paid cabang still needs every member joined before it registers, so it takes no change after.
+  if (row.isPaid) {
     throw new TeamError("team_not_forming", "Team is no longer in forming state");
   }
   if (

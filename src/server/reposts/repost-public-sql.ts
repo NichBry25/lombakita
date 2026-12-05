@@ -78,21 +78,32 @@ export const repostCoverImageKeySql = sql<string | null>`(
 /** The calendar date in WIB, which is UTC plus 7 hours all year. */
 export const todayWibDateSql = sql`((now() at time zone 'UTC') + interval '7 hours')::date`;
 
+/** The calendar date in WIB of an instant. The instant goes in as text, because a Date in a raw SQL template has no column type to be encoded by. */
+export const wibDateOfInstantSql = (instant: Date): SQL =>
+  sql`((${instant.toISOString()}::timestamptz at time zone 'UTC') + interval '7 hours')::date`;
+
 /**
- * The position of the fee wave a cabang charges today: the one with the earliest end date that is
- * not before today, else the open-ended one, else NULL.
+ * The position of the fee wave a cabang charges on a WIB date: a wave is in force while the date is
+ * on or before its end date, and the one with the earliest such end date wins, else the wave with no
+ * end date, which also holds after the cabang's close. NULL when the cabang holds no wave.
  */
-export const repostTodayWavePositionSql = (categoryId: AnyColumn): SQL<number | null> => sql<
-  number | null
->`(
+export const waveInForcePositionSql = (categoryId: AnyColumn, wibDate: SQL): SQL<number | null> =>
+  sql<number | null>`(
   select ${competitionCategoryFeeWaves.position}
   from ${competitionCategoryFeeWaves}
   where ${competitionCategoryFeeWaves.categoryId} = ${categoryId}
     and (${competitionCategoryFeeWaves.endsOn} is null
-      or ${competitionCategoryFeeWaves.endsOn} >= ${todayWibDateSql})
+      or ${competitionCategoryFeeWaves.endsOn} >= ${wibDate})
   order by ${competitionCategoryFeeWaves.endsOn} asc nulls last
   limit 1
 )`;
+
+/**
+ * The position of the fee wave a cabang charges today: the one with the earliest end date that is
+ * not before today, else the open-ended one, else NULL.
+ */
+export const repostTodayWavePositionSql = (categoryId: AnyColumn): SQL<number | null> =>
+  waveInForcePositionSql(categoryId, todayWibDateSql);
 
 /**
  * What a cabang charges today in whole rupiah: 0 when it is free, the amount of today's wave when

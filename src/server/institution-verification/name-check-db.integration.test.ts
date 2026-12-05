@@ -156,7 +156,6 @@ import { setCompetitionEligibilityForEditor } from "@/server/competitions/compet
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
-import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { processInstitutionTickNoticeJob } from "@/server/async/jobs/institution-tick-notice";
 import type { InstitutionTickNoticeJob } from "@/server/async/jobs/institution-tick-notice";
 import { enqueueInstitutionTickNotice } from "@/server/async/enqueue";
@@ -456,13 +455,6 @@ const writeFirstCabangWaves = async (
 const createPaidDraft = async (tx: Database, owner: Owner, title: string): Promise<string> => {
   await preparePaidSelling(tx, owner);
   const competitionId = await createPublishableDraft(tx, owner, title);
-  await setCompetitionFee(
-    owner.ownerId,
-    competitionId,
-    { feeAmount: PAID_FEE_AMOUNT, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-    tx,
-    new Date(),
-  );
   await writeFirstCabangWaves(tx, owner.ownerId, competitionId, [
     { amount: PAID_FEE_AMOUNT, endsOn: null },
   ]);
@@ -1072,13 +1064,10 @@ describe.skipIf(skipWithoutDatabase)("the staff name decision (real database)", 
       const amountOnly = await buildPathATick(tx);
       await preparePaidSelling(tx, amountOnly);
       const amountOnlyDraftId = await createPublishableDraft(tx, amountOnly, "Lomba Nominal");
-      await setCompetitionFee(
-        amountOnly.ownerId,
-        amountOnlyDraftId,
-        { feeAmount: PAID_FEE_AMOUNT, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-        tx,
-        new Date(),
-      );
+      await tx
+        .update(schema.competitions)
+        .set({ feeAmount: PAID_FEE_AMOUNT, feeCurrency: "IDR" })
+        .where(eq(schema.competitions.id, amountOnlyDraftId));
 
       // Planted directly: no hosted path writes a repost, and a repost keeps fee_amount NULL while
       // its cabang holds a wave.

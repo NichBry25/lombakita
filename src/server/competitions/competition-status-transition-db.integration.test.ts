@@ -107,8 +107,8 @@ const seedUser = async (
   return row!.id;
 };
 
-// The one complete free cabang a hosted competition publishes with, carrying the row's own dates,
-// mode and audience.
+// The one complete cabang a hosted competition publishes with, carrying the row's own dates, mode
+// and audience, and charging the row's own fee as one wave.
 const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => {
   const [competition] = await tx
     .select()
@@ -126,9 +126,9 @@ const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> =
       mode: competition!.mode,
       minTeamSize: competition!.mode === "individual" ? null : competition!.minTeamSize,
       maxTeamSize: competition!.mode === "individual" ? null : competition!.maxTeamSize,
-      feeState: "free",
+      feeState: "stated",
       feeBasis: null,
-      feeWaves: [],
+      feeWaves: [{ amount: competition!.feeAmount!, endsOn: null }],
       prizeTotalAmount: null,
       prizeFirstAmount: null,
       topics: ["hackathon"],
@@ -319,6 +319,7 @@ describe.skipIf(skipWithoutDatabase)("transitionCompetitionStatus, published to 
         seed.competitionId,
         "published",
         tx as never,
+        { feeDisclosureAcknowledged: true },
       );
 
       expect(result.competition.status).toBe("published");

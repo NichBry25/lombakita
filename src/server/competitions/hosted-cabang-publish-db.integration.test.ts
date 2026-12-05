@@ -98,7 +98,6 @@ import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitio
 import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
@@ -745,13 +744,10 @@ describe.skipIf(skipWithoutDatabase)("the paid publish gate reads the waves", ()
         nameCheckedAt: null,
       });
       const freeId = await createFreeDraft(tx, otherHost);
-      await setCompetitionFee(
-        otherHost.ownerId,
-        freeId,
-        { feeAmount: 50_000, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-        tx,
-        new Date(),
-      );
+      await tx
+        .update(competitions)
+        .set({ feeAmount: 50_000, feeCurrency: "IDR" })
+        .where(eq(competitions.id, freeId));
       const free = await publishAs(tx, otherHost, otherHost.ownerId, freeId);
 
       expect({

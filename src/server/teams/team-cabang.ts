@@ -7,7 +7,12 @@ assertServerOnly("server/teams/team-cabang");
 
 import { sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { competitionCategories, competitions, teams } from "@/server/db/schema";
+import {
+  competitionCategories,
+  competitionCategoryFeeWaves,
+  competitions,
+  teams,
+} from "@/server/db/schema";
 
 export const teamCabang = alias(competitionCategories, "team_cabang");
 
@@ -29,3 +34,9 @@ export const teamMaxTeamSizeSql = () =>
   sql<
     number | null
   >`case when ${teams.categoryId} is null then ${competitions.maxTeamSize} else ${teamCabang.maxTeamSize} end`;
+
+// Whether a team's cabang charges, which is whether it holds a fee wave. A team with no cabang
+// reads its competition's fee. The query needs teams and competitions in its FROM and no join of
+// teamCabang.
+export const teamCabangIsPaidSql = () =>
+  sql<boolean>`case when ${teams.categoryId} is null then coalesce(${competitions.feeAmount}, 0) > 0 else exists (select 1 from ${competitionCategoryFeeWaves} where ${competitionCategoryFeeWaves.categoryId} = ${teams.categoryId}) end`;
