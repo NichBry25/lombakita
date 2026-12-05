@@ -74,6 +74,20 @@ import {
 // We pass an empty stub that satisfies the type signature without triggering getDb().
 const stubDb = {} as unknown as Database;
 
+// A chain whose every step can be awaited and resolves to the given rows, as the reads of the
+// service end in a where, an order by or a limit.
+const makeSelectChain = (rows: unknown[]): Record<string, unknown> => {
+  const chain: Record<string, unknown> = {};
+  chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(rows).then(resolve);
+  for (const method of ["from", "innerJoin", "where", "orderBy", "limit"]) {
+    chain[method] = () => chain;
+  }
+  return chain;
+};
+
+const makeEmptySelectDb = (): Database =>
+  ({ select: () => makeSelectChain([]) }) as unknown as Database;
+
 const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRow => ({
   id: "comp_1",
   institutionId: "inst_1",
@@ -211,36 +225,6 @@ describe("F5-5 — publish rejects team competition with minTeamSize < 2 (Step 6
     return d;
   };
 
-  it("throws competition_publish_validation_failed with a minTeamSize failure", async () => {
-    assertCompetitionAccess.mockResolvedValue({
-      competition: baseCompetition({
-        status: "draft",
-        mode: "team",
-        minTeamSize: 1,
-        maxTeamSize: 4,
-        title: "Lomba Tim",
-        description: "Deskripsi lengkap",
-        registrationStartAt: future(2),
-        registrationEndAt: future(10),
-        eventStartAt: future(20),
-        eventEndAt: future(25),
-        resultAnnouncementAt: future(30),
-        minimumParticipantEntries: 0,
-      }),
-      membershipRole: "institution_owner",
-    });
-    assertPublishTrustSatisfied.mockResolvedValue(undefined);
-    assertInstitutionNotSuspended.mockResolvedValue(undefined);
-
-    await expect(
-      transitionCompetitionStatus("user_1", "comp_1", "published", stubDb),
-    ).rejects.toMatchObject({
-      code: "competition_publish_validation_failed",
-      httpStatus: 422,
-      details: { fields: expect.arrayContaining(["minTeamSize"]) },
-    });
-  });
-
   it("refuses an incomplete draft before the trust gate runs", async () => {
     assertCompetitionAccess.mockResolvedValue({
       competition: baseCompetition({
@@ -265,35 +249,12 @@ describe("F5-5 — publish rejects team competition with minTeamSize < 2 (Step 6
     assertInstitutionNotSuspended.mockResolvedValue(undefined);
 
     await expect(
-      transitionCompetitionStatus("user_1", "comp_1", "published", stubDb),
+      transitionCompetitionStatus("user_1", "comp_1", "published", makeEmptySelectDb()),
     ).rejects.toMatchObject({
       code: "competition_publish_validation_failed",
       httpStatus: 422,
     });
     expect(assertPublishTrustSatisfied).not.toHaveBeenCalled();
-  });
-
-  it("validatePublishChecklist passes for an otherwise-identical team competition with minTeamSize=2", async () => {
-    // Proves the rejection above is attributable to the floor, not another field — same valid
-    // dates/title/topics, only minTeamSize differs. Checked at the pure-validation layer so the
-    // test takes no dependency on the DB-update / search-sync tail of the publish path.
-    const { validatePublishChecklist } = await import("@/server/competitions/competition-core");
-    const result = validatePublishChecklist({
-      title: "Lomba Tim",
-      description: "Deskripsi lengkap",
-      topicCount: 1,
-      mode: "team",
-      location: "online",
-      minTeamSize: 2,
-      maxTeamSize: 4,
-      registrationStartAt: future(2),
-      registrationEndAt: future(10),
-      eventStartAt: future(20),
-      eventEndAt: future(25),
-      resultAnnouncementAt: future(30),
-      minimumParticipantEntries: 0,
-    });
-    expect(result.passed).toBe(true);
   });
 });
 
@@ -470,35 +431,50 @@ describe("personal institution publish — capability is independent of institut
       minimumParticipantEntries: 0,
     });
 
-  // Serves exactly the read the publish path is expected to make: the competition's fee, for the
+  // Serves exactly the reads the publish path is expected to make: the reads of one complete free
+  // cabang (its row, one topic row, no wave row), before the transaction and again inside it, for the
   // DEC-0158 charging gate, FREE here. Anything beyond that draws an empty result and fails the
   // transition, so this mock is the tripwire, not just a stub. A read of the institution's kind would
   // draw that empty result.
   //
-  // The fee is null deliberately, and it is what these tests are ABOUT: publishing is independent
-  // of institution verification, so a FREE competition must sail past the charging gate without a
-  // verification lookup happening at all. If the gate ever started firing on free competitions, the
-  // verification read would land here, draw an empty result, and fail, which is the tripwire
-  // working.
-  const makePersonalPublishDb = () => {
-    const selectResults: unknown[][] = [[{ feeAmount: null }]];
+  // The cabang holds no wave deliberately, and it is what these tests are ABOUT: publishing is
+  // independent of institution verification, so a FREE competition must sail past the charging gate
+  // without a verification lookup happening at all. If the gate ever started firing on free
+  // competitions, the verification read would land here, draw an empty result, and fail, which is the
+  // tripwire working.
+  const makePersonalPublishDb = (cabangOverrides: Record<string, unknown> = {}) => {
+    const cabangRows = [
+      {
+        id: "cabang_1",
+        competitionId: "comp_1",
+        position: 0,
+        title: "Cabang Umum",
+        registrationEndAt: future(10),
+        registrationEndHasTime: true,
+        submissionDeadlineAt: future(22),
+        submissionDeadlineHasTime: true,
+        audience: ["umum"],
+        mode: "individual",
+        minTeamSize: null,
+        maxTeamSize: null,
+        feeState: "free",
+        feeBasis: null,
+        prizeTotalAmount: null,
+        prizeFirstAmount: null,
+        description: null,
+        minimumParticipantEntries: null,
+        resultAnnouncementAt: future(30),
+        ...cabangOverrides,
+      },
+    ];
+    const topicRows = [{ categoryId: "cabang_1", topic: "hackathon", position: 0 }];
+    const cabangReads = [cabangRows, topicRows, []];
+    const selectResults: unknown[][] = [...cabangReads, ...cabangReads];
     let selectCall = 0;
     const capturedUpdates: Record<string, unknown>[] = [];
 
-    const selectNode = (result: unknown[]): Record<string, unknown> => {
-      const n: Record<string, unknown> = {};
-      for (const method of ["from", "innerJoin", "orderBy"]) n[method] = () => n;
-      n.where = () => {
-        const terminal = { ...n } as Record<string, unknown>;
-        terminal.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve);
-        return terminal;
-      };
-      n.limit = () => Promise.resolve(result);
-      return n;
-    };
-
-    const db = {
-      select: () => selectNode(selectResults[selectCall++] ?? []),
+    const stand: Record<string, unknown> = {
+      select: () => makeSelectChain(selectResults[selectCall++] ?? []),
       update: () => ({
         set: (values: Record<string, unknown>) => {
           capturedUpdates.push(values);
@@ -512,7 +488,9 @@ describe("personal institution publish — capability is independent of institut
           };
         },
       }),
-    } as unknown as Database;
+    };
+    stand.transaction = async (run: (tx: unknown) => unknown) => run(stand);
+    const db = stand as unknown as Database;
 
     return { db, capturedUpdates };
   };
@@ -543,7 +521,11 @@ describe("personal institution publish — capability is independent of institut
     });
     assertPublishTrustSatisfied.mockResolvedValue(undefined);
     assertInstitutionNotSuspended.mockResolvedValue(undefined);
-    const { db, capturedUpdates } = makePersonalPublishDb();
+    const { db, capturedUpdates } = makePersonalPublishDb({
+      mode: "team",
+      minTeamSize: 2,
+      maxTeamSize: 4,
+    });
 
     const result = await transitionCompetitionStatus("user_1", "comp_1", "published", db);
 

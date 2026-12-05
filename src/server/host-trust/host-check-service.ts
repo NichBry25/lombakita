@@ -339,6 +339,7 @@ export const publishOrOpenHostCheck = async (
   actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
+  options: { feeDisclosureAcknowledged?: boolean } = {},
 ): Promise<PublishPressResult> => {
   const { competition: accessedCompetition } = await assertCompetitionAccess(
     actorUserId,
@@ -355,6 +356,7 @@ export const publishOrOpenHostCheck = async (
       competitionId,
       "published",
       db,
+      options,
     );
     return { outcome: "published", competition };
   } catch (error) {

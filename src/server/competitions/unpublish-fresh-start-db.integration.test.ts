@@ -61,6 +61,8 @@ import {
   transitionCompetitionStatus,
   unpublishCompetition,
 } from "@/server/competitions/competition-service";
+import { insertHostedCategory } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import {
   cancelCompetitionAsOps,
   voidPaymentProofAsOps,
@@ -178,6 +180,39 @@ const seedOperator = async (tx: Tx): Promise<string> => {
 
 type Seed = { ownerId: string; institutionId: string; competitionId: string };
 
+// The one complete free cabang a hosted competition publishes with, carrying the row's own dates,
+// mode and audience.
+const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => {
+  const [competition] = await tx
+    .select()
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  await insertHostedCategory(
+    tx,
+    competitionId,
+    {
+      id: null,
+      title: competition!.title,
+      registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
+      audience: competition!.audience ?? [],
+      mode: competition!.mode,
+      minTeamSize: competition!.mode === "individual" ? null : competition!.minTeamSize,
+      maxTeamSize: competition!.mode === "individual" ? null : competition!.maxTeamSize,
+      feeState: "free",
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: ["hackathon"],
+      description: null,
+      minimumParticipantEntries: competition!.minimumParticipantEntries,
+      resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
+    },
+    0,
+  );
+};
+
 /**
  * A published competition that takes individuals and teams of 2 to 4, with everything publishing
  * it again needs. A paid one charges Rp150.000 through a verified institution that can take payment.
@@ -247,6 +282,7 @@ const seedCompetition = async (tx: Tx, paid: boolean): Promise<Seed> => {
   await tx
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
+  await insertFirstCabang(tx, competition!.id);
 
   return { ownerId, institutionId: institution!.id, competitionId: competition!.id };
 };

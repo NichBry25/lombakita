@@ -81,6 +81,30 @@ export const loadHostedCategories = async (
   }));
 };
 
+export type PaidHostedCategory = { id: string; firstWaveAmount: number };
+
+/** Each cabang of the competition that holds a wave, with its position 0 wave amount, in cabang position order. */
+export const listPaidHostedCategories = async (
+  db: HostedDb,
+  competitionId: string,
+): Promise<PaidHostedCategory[]> => {
+  const rows = await db
+    .select({ id: competitionCategories.id, firstWaveAmount: competitionCategoryFeeWaves.amount })
+    .from(competitionCategoryFeeWaves)
+    .innerJoin(
+      competitionCategories,
+      eq(competitionCategoryFeeWaves.categoryId, competitionCategories.id),
+    )
+    .where(
+      and(
+        eq(competitionCategories.competitionId, competitionId),
+        eq(competitionCategoryFeeWaves.position, 0),
+      ),
+    )
+    .orderBy(asc(competitionCategories.position));
+  return rows;
+};
+
 export const insertHostedCategory = async (
   tx: HostedDb,
   competitionId: string,

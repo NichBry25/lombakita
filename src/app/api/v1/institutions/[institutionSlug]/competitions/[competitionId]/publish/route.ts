@@ -9,7 +9,38 @@ import {
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
 import { assertCompetitionInInstitution } from "@/server/competitions/competition-service";
+import { FeeRuleError } from "@/server/finance/fee-rule-service";
 import { publishOrOpenHostCheck } from "@/server/host-trust/host-check-service";
+
+// A paid publish reads the fee rule in force, so its refusal reaches this route. It is answered in
+// Indonesian here, as the fee route answers it.
+const FEE_RULE_MESSAGES_ID: Partial<Record<FeeRuleError["code"], string>> = {
+  fee_rule_not_in_force:
+    "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
+  fee_rule_currency_unsupported:
+    "Mata uang pada tarif layanan tidak didukung. Hubungi tim Lombakita.",
+  fee_rule_takes_entire_payment:
+    "Tarif layanan yang berlaku akan mengambil seluruh pembayaran peserta. Hubungi tim Lombakita.",
+};
+
+const toFeeRuleRefusal = (error: FeeRuleError): Response =>
+  NextResponse.json(
+    {
+      error: {
+        code: error.code,
+        message:
+          FEE_RULE_MESSAGES_ID[error.code] ??
+          "Tarif layanan Lombakita tidak dapat digunakan saat ini.",
+      },
+    },
+    { status: error.status },
+  );
+
+const readFeeDisclosureAcknowledged = async (request: Request): Promise<boolean> => {
+  const body: unknown = await request.json().catch(() => null);
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
+  return (body as { feeDisclosureAcknowledged?: unknown }).feeDisclosureAcknowledged === true;
+};
 
 export async function POST(
   request: Request,
@@ -23,13 +54,17 @@ export async function POST(
     assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId } = await context.params;
     await assertCompetitionInInstitution(institutionSlug.trim().toLowerCase(), competitionId);
-    const result = await publishOrOpenHostCheck(session.user.id, competitionId);
+    const feeDisclosureAcknowledged = await readFeeDisclosureAcknowledged(request);
+    const result = await publishOrOpenHostCheck(session.user.id, competitionId, undefined, {
+      feeDisclosureAcknowledged,
+    });
     if (result.outcome === "host_check_opened") {
       return NextResponse.json({ hostCheck: result.hostCheck }, { status: 202 });
     }
     return NextResponse.json({ competition: result.competition });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
+    if (error instanceof FeeRuleError) return toFeeRuleRefusal(error);
     return toAccessDeniedResponse(error);
   }
 }

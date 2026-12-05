@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { FeeRuleError } from "@/server/finance/fee-rule-service";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 
 const {
@@ -85,8 +86,64 @@ describe("POST /api/v1/institutions/[institutionSlug]/competitions/[competitionI
     const response = await PUBLISH(makeRequest(), makeParams("lk-univ", "comp_1"));
     expect(response.status).toBe(200);
     expect(assertCompetitionInInstitution).toHaveBeenCalledWith("lk-univ", "comp_1");
-    expect(publishOrOpenHostCheck).toHaveBeenCalledWith("admin_1", "comp_1");
+    expect(publishOrOpenHostCheck).toHaveBeenCalledWith("admin_1", "comp_1", undefined, {
+      feeDisclosureAcknowledged: false,
+    });
     expect(await response.json()).toEqual({ competition: baseCompetition });
+  });
+
+  it("passes the fee disclosure flag of the body to the press", async () => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    publishOrOpenHostCheck.mockResolvedValue({
+      outcome: "published",
+      competition: baseCompetition,
+    });
+    const postWithBody = (body: string) =>
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+
+    const acknowledged = await PUBLISH(
+      postWithBody('{"feeDisclosureAcknowledged":true}'),
+      makeParams("lk-univ", "comp_1"),
+    );
+    expect(acknowledged.status).toBe(200);
+    expect(publishOrOpenHostCheck).toHaveBeenLastCalledWith("admin_1", "comp_1", undefined, {
+      feeDisclosureAcknowledged: true,
+    });
+
+    const notBoolean = await PUBLISH(
+      postWithBody('{"feeDisclosureAcknowledged":"yes"}'),
+      makeParams("lk-univ", "comp_1"),
+    );
+    expect(notBoolean.status).toBe(200);
+    expect(publishOrOpenHostCheck).toHaveBeenLastCalledWith("admin_1", "comp_1", undefined, {
+      feeDisclosureAcknowledged: false,
+    });
+
+    const notJson = await PUBLISH(postWithBody("not json"), makeParams("lk-univ", "comp_1"));
+    expect(notJson.status).toBe(200);
+    expect(publishOrOpenHostCheck).toHaveBeenLastCalledWith("admin_1", "comp_1", undefined, {
+      feeDisclosureAcknowledged: false,
+    });
+  });
+
+  it("answers a fee rule refusal of the press in Indonesian", async () => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    publishOrOpenHostCheck.mockRejectedValue(
+      new FeeRuleError("fee_rule_not_in_force", "No platform fee rule is in force"),
+    );
+    const response = await PUBLISH(makeRequest(), makeParams("lk-univ", "comp_1"));
+    const body = (await response.json()) as { error: { code: string; message: string } };
+    expect(response.status).toBe(422);
+    expect(body.error.code).toBe("fee_rule_not_in_force");
+    expect(body.error.message).toBe(
+      "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
+    );
   });
 
   it("normalizes institution slug to lowercase before guard lookup", async () => {

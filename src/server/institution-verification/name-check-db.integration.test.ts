@@ -153,6 +153,8 @@ import {
   createCompetitionReport,
 } from "@/server/competitions/competition-report-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { processInstitutionTickNoticeJob } from "@/server/async/jobs/institution-tick-notice";
@@ -390,6 +392,22 @@ const preparePaidSelling = async (tx: Database, owner: Owner): Promise<void> => 
   });
 };
 
+// The first cabang of a draft carries the draft's own dates, mode and topics. The publish checklist
+// reads the audience from the cabang, so it takes one here.
+const completeFirstCabang = async (
+  tx: Database,
+  ownerId: string,
+  competitionId: string,
+): Promise<void> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
+    ownerId,
+    competitionId,
+    { categories: [{ ...first!, audience: ["umum"] }] },
+    tx,
+  );
+};
+
 const createPublishableDraft = async (
   tx: Database,
   owner: Owner,
@@ -410,6 +428,7 @@ const createPublishableDraft = async (
   );
   await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
+  await completeFirstCabang(tx, owner.ownerId, draft.id);
   await setCompetitionOrganizerContactForEditor(
     owner.ownerId,
     draft.id,

@@ -820,11 +820,7 @@ export const PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL: readonly string[] = [
 export type PublishValidationCandidate = {
   title: string;
   description: string;
-  topicCount: number;
-  mode: CompetitionMode | null;
   location: CompetitionLocation | null;
-  minTeamSize?: number | null;
-  maxTeamSize?: number | null;
   registrationStartAt: Date | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
@@ -835,8 +831,7 @@ export type PublishValidationCandidate = {
 
 // What the published-edit path can check. It has no location: a legacy published competition has
 // none, and an edit of it must not be refused for that. Location is judged at publish time only.
-// It has no topic count either: topics are written through their own endpoint, not the edit.
-export type PublishedEditCandidate = Omit<PublishValidationCandidate, "location" | "topicCount">;
+export type PublishedEditCandidate = Omit<PublishValidationCandidate, "location">;
 
 export type PublishValidationResult = {
   passed: boolean;
@@ -874,9 +869,6 @@ export const findMissingPublishFields = (
       message: "description is required to publish",
     });
   }
-  if (!candidate.mode) {
-    failures.push({ field: "mode", code: "missing", message: "mode is required to publish" });
-  }
   for (const field of PUBLISH_REQUIRED_DATE_FIELDS) {
     if (!candidate[field]) {
       failures.push({ field, code: "missing", message: `${field} is required to publish` });
@@ -891,13 +883,6 @@ export const validatePublishChecklist = (
 ): PublishValidationResult => {
   const failures: PublishValidationFailure[] = findMissingPublishFields(candidate);
 
-  if (candidate.topicCount < 1) {
-    failures.push({
-      field: "topics",
-      code: "missing",
-      message: "at least one topic is required to publish",
-    });
-  }
   if (!candidate.location) {
     failures.push({
       field: "location",
@@ -906,25 +891,6 @@ export const validatePublishChecklist = (
     });
   }
 
-  // Mode-aware size floor validation at publish time.
-  if (candidate.mode === "team" && (candidate.minTeamSize ?? 0) < TEAM_MODE_MIN_SIZE) {
-    failures.push({
-      field: "minTeamSize",
-      code: "missing",
-      message: `team mode requires minTeamSize >= ${TEAM_MODE_MIN_SIZE}`,
-    });
-  }
-  if (
-    candidate.minTeamSize != null &&
-    candidate.maxTeamSize != null &&
-    candidate.minTeamSize > candidate.maxTeamSize
-  ) {
-    failures.push({
-      field: "maxTeamSize",
-      code: "out_of_order",
-      message: "minTeamSize must be less than or equal to maxTeamSize",
-    });
-  }
   failures.push(
     ...validateCompetitionTimeline({
       registrationStartAt: candidate.registrationStartAt,

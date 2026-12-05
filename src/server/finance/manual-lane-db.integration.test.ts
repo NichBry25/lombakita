@@ -29,8 +29,12 @@ import { resolve } from "node:path";
 import type { Database } from "@/server/db/client";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { PaymentInstructionsError } from "@/server/institutions/payment-instructions-service";
+import { insertHostedCategory } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import {
   candidateProfiles,
+  competitionCategories,
+  competitionCategoryFeeWaves,
   competitionRegistrations,
   competitions,
   competitionTopics,
@@ -3245,6 +3249,56 @@ describe.skipIf(skipWithoutDatabase)("the charging gate at PUBLISH (real databas
     await tx
       .insert(competitionTopics)
       .values({ competitionId: tenant.competitionId, topic: "hackathon", position: 0 });
+    await insertFirstCabang(tx, tenant.competitionId);
+  };
+
+  // The one complete free cabang a hosted competition publishes with, carrying the row's own dates,
+  // mode and audience.
+  const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => {
+    const [competition] = await tx
+      .select()
+      .from(competitions)
+      .where(eq(competitions.id, competitionId));
+    await insertHostedCategory(
+      tx,
+      competitionId,
+      {
+        id: null,
+        title: competition!.title,
+        registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
+        submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
+        audience: competition!.audience ?? [],
+        mode: competition!.mode,
+        minTeamSize: competition!.mode === "individual" ? null : competition!.minTeamSize,
+        maxTeamSize: competition!.mode === "individual" ? null : competition!.maxTeamSize,
+        feeState: "free",
+        feeBasis: null,
+        feeWaves: [],
+        prizeTotalAmount: null,
+        prizeFirstAmount: null,
+        topics: ["hackathon"],
+        description: null,
+        minimumParticipantEntries: competition!.minimumParticipantEntries,
+        resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
+      },
+      0,
+    );
+  };
+
+  // The paid publish gate reads the waves of a cabang. A wave is planted directly because the
+  // charging gates of the cabang save refuse the unverified institution this test publishes for.
+  const plantFirstWave = async (tx: Tx, competitionId: string, amount: number): Promise<void> => {
+    const [cabang] = await tx
+      .select({ id: competitionCategories.id })
+      .from(competitionCategories)
+      .where(eq(competitionCategories.competitionId, competitionId));
+    await tx
+      .update(competitionCategories)
+      .set({ feeState: "stated" })
+      .where(eq(competitionCategories.id, cabang!.id));
+    await tx
+      .insert(competitionCategoryFeeWaves)
+      .values({ categoryId: cabang!.id, position: 0, amount, endsOn: null });
   };
 
   const readStatus = async (tx: Tx, competitionId: string): Promise<string> => {
@@ -3266,6 +3320,7 @@ describe.skipIf(skipWithoutDatabase)("the charging gate at PUBLISH (real databas
         .update(competitions)
         .set({ feeAmount: 75_000, feeCurrency: "IDR" })
         .where(eq(competitions.id, fixture.competitionId));
+      await plantFirstWave(tx, fixture.competitionId, 75_000);
       await tx
         .update(institutions)
         .set({ verificationStatus: "pending_verification" })

@@ -142,6 +142,8 @@ import {
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { listHostChecks } from "./host-check-decision-service";
@@ -274,6 +276,22 @@ const validTimeline = () => {
   };
 };
 
+// The first cabang of a draft carries the draft's own dates, mode and topics. The publish checklist
+// reads the audience from the cabang, so it takes one here.
+const completeFirstCabang = async (
+  tx: Database,
+  authorId: string,
+  competitionId: string,
+): Promise<void> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
+    authorId,
+    competitionId,
+    { categories: [{ ...first!, audience: ["umum"] }] },
+    tx,
+  );
+};
+
 const createPublishableDraft = async (
   tx: Database,
   authorId: string,
@@ -295,6 +313,7 @@ const createPublishableDraft = async (
   );
   await updateCompetitionDraft(authorId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(authorId, draft.id, { audience: ["umum"] }, tx);
+  await completeFirstCabang(tx, authorId, draft.id);
   await setCompetitionOrganizerContactForEditor(
     authorId,
     draft.id,

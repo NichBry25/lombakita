@@ -4,10 +4,12 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
   competitionRegistrations,
+  financeFeeDisclosureAcknowledgements,
   institutionMemberships,
   institutions,
   type CompetitionMode,
   type CompetitionStatus,
+  type InstitutionMembershipRole,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
@@ -32,14 +34,11 @@ import {
   validateCancellationPolicy,
   validateMinimumParticipation,
   validateRegistrationEndInFuture,
-  validatePublishChecklist,
   type CompetitionCreateInput,
   type CompetitionPatchInput,
+  type PublishValidationFailure,
 } from "@/server/competitions/competition-core";
-import {
-  countCompetitionTopics,
-  insertCompetitionTopics,
-} from "@/server/competitions/competition-topics-service";
+import { insertCompetitionTopics } from "@/server/competitions/competition-topics-service";
 import {
   classifyCompetitionEdit,
   type ClassifiableCompetition,
@@ -58,7 +57,6 @@ import { markCompetitionRegistrationsPublicationClosed } from "@/server/registra
 import {
   assertPublishTrustSatisfied,
   assertCompetitionAccess,
-  assertCompetitionHasAudience,
   assertCompetitionHasOrganizerContact,
   assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
@@ -76,10 +74,20 @@ import {
   type CompetitionRow,
   type CompetitionRowForResponse,
 } from "@/server/competitions/competition-access";
-import type { HostedCategoryInput } from "@/server/competitions/hosted-cabang-fields";
-import { insertHostedCategory } from "@/server/competitions/hosted-cabang-store";
+import {
+  findMissingHostedCabangFields,
+  validateHostedPublishChecklist,
+  type HostedCategoryInput,
+} from "@/server/competitions/hosted-cabang-fields";
+import {
+  insertHostedCategory,
+  listPaidHostedCategories,
+  loadHostedCategories,
+  type StoredHostedCategory,
+} from "@/server/competitions/hosted-cabang-store";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
+import { hasPaidCabang } from "@/lib/competitions/paid-competition";
+import { requireFeeRuleInForce } from "@/server/finance/fee-rule-service";
 import {
   CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
   COMPETITION_CHANGED_DURING_EDIT_REASON,
@@ -1174,14 +1182,92 @@ export const softDeleteCompetitionDraft = async (
 
 export type StatusTransitionResult = { competition: CompetitionRowForResponse };
 
+const publishValidationFailedError = (failures: PublishValidationFailure[]): CompetitionError =>
+  new CompetitionError(
+    "competition_publish_validation_failed",
+    422,
+    `Cannot publish: ${failures.length} validation issue(s) — see details.failures`,
+    {
+      fields: failures.map((f) => f.field),
+      failures,
+    },
+  );
+
+// A paid publish binds the institution to the platform fee, so it takes the owner's consent
+// (DEC-0179). Only the owner may press it, and only with the disclosure acknowledged.
+const assertOwnerMayPublishPaid = (
+  membershipRole: InstitutionMembershipRole | null,
+  options: { feeDisclosureAcknowledged?: boolean },
+): void => {
+  if (membershipRole !== "institution_owner") {
+    throw new AccessError("forbidden", 403, "institution_owner access required");
+  }
+  if (options.feeDisclosureAcknowledged !== true) {
+    throw new CompetitionError(
+      "competition_fee_disclosure_required",
+      422,
+      "Setujui rincian biaya layanan Lombakita sebelum mengaktifkan pendaftaran berbayar",
+      { fields: ["feeDisclosureAcknowledged"] },
+    );
+  }
+};
+
+// Runs inside the publish transaction, after the status write took the competitions row.
+const assertCabangStillPublishable = (
+  reloaded: StoredHostedCategory[],
+  loadedBeforeWrite: StoredHostedCategory[],
+): void => {
+  const stillMissing = findMissingHostedCabangFields(reloaded);
+  if (stillMissing.length > 0) throw publishValidationFailedError(stillMissing);
+
+  if (hasPaidCabang(reloaded) && !hasPaidCabang(loadedBeforeWrite)) {
+    throw new CompetitionError(
+      "competition_changed_during_edit",
+      409,
+      COMPETITION_CHANGED_DURING_EDIT_REASON,
+    );
+  }
+};
+
+const recordFeeAcknowledgementsOfPaidCabang = async (
+  tx: Database,
+  competition: CompetitionRow,
+  actorUserId: string,
+  now: Date,
+): Promise<void> => {
+  const rule = await requireFeeRuleInForce(competition.institutionId, now, tx);
+  const paidCabang = await listPaidHostedCategories(tx, competition.id);
+  for (const cabang of paidCabang) {
+    await tx.insert(financeFeeDisclosureAcknowledgements).values({
+      competitionId: competition.id,
+      categoryId: cabang.id,
+      institutionId: competition.institutionId,
+      acknowledgedByUserId: actorUserId,
+      feeRuleId: rule.id,
+      feeBasisPoints: rule.basisPoints,
+      feeFlatAmount: rule.flatAmount,
+      feeAmount: cabang.firstWaveAmount,
+      feeCurrency: "IDR",
+    });
+  }
+};
+
 export const transitionCompetitionStatus = async (
   actorUserId: string,
   competitionId: string,
   targetStatus: CompetitionStatus,
   db: Database = getDb(),
+  options: { feeDisclosureAcknowledged?: boolean } = {},
+  now: Date = new Date(),
 ): Promise<StatusTransitionResult> => {
-  // Owners and institution_staff publish, a paid draft included.
-  const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  // Owners and institution_staff publish a free draft. A paid draft needs the owner, whose consent
+  // the fee disclosure acknowledgement records (DEC-0179).
+  const { competition, membershipRole } = await assertCompetitionAccess(
+    actorUserId,
+    competitionId,
+    "member",
+    db,
+  );
 
   // Same-status transitions are rejected as invalid: ALLOWED_TRANSITIONS does not contain any
   // from===to edge (e.g. published → published).
@@ -1210,51 +1296,36 @@ export const transitionCompetitionStatus = async (
   // pass, and the actor must be trusted, checked last. Validation runs against the merged DB row
   // (not caller payload) so partial PATCHes that left the row internally inconsistent are caught
   // here. This is the second gate referenced in DEC-0028.
+  let categoriesBeforeWrite: StoredHostedCategory[] = [];
   if (competition.status === "draft" && targetStatus === "published") {
     await assertInstitutionNotSuspended(competition.institutionId, db);
-    const topicCount = await countCompetitionTopics(competition.id, db);
-    const result = validatePublishChecklist({
-      title: competition.title,
-      description: competition.description,
-      topicCount,
-      mode: competition.mode,
-      location: competition.location,
-      minTeamSize: competition.minTeamSize,
-      maxTeamSize: competition.maxTeamSize,
-      registrationStartAt: competition.registrationStartAt,
-      registrationEndAt: competition.registrationEndAt,
-      eventStartAt: competition.eventStartAt,
-      eventEndAt: competition.eventEndAt,
-      resultAnnouncementAt: competition.resultAnnouncementAt,
-      minimumParticipantEntries: competition.minimumParticipantEntries,
-    });
-    if (!result.passed) {
-      throw new CompetitionError(
-        "competition_publish_validation_failed",
-        422,
-        `Cannot publish: ${result.failures.length} validation issue(s) — see details.failures`,
-        {
-          fields: result.failures.map((f) => f.field),
-          failures: result.failures,
-        },
-      );
-    }
+    categoriesBeforeWrite = await loadHostedCategories(db, competitionId);
+    const result = validateHostedPublishChecklist(
+      {
+        title: competition.title,
+        description: competition.description,
+        location: competition.location,
+        registrationStartAt: competition.registrationStartAt,
+        registrationEndAt: competition.registrationEndAt,
+        eventStartAt: competition.eventStartAt,
+        eventEndAt: competition.eventEndAt,
+        resultAnnouncementAt: competition.resultAnnouncementAt,
+        minimumParticipantEntries: competition.minimumParticipantEntries,
+      },
+      categoriesBeforeWrite,
+    );
+    if (!result.passed) throw publishValidationFailedError(result.failures);
 
     await assertCompetitionHasOrganizerContact(competitionId, db);
-    await assertCompetitionHasAudience(competitionId, db);
 
     // THE CHARGING GATE AT PUBLISH (DEC-0158). A PAID competition cannot go live for an
     // institution that is not verified; a FREE one publishes normally, which is the whole point of
     // the distinction: verification gates the right to charge, never the right to publish.
-    //
-    // Read here rather than taken from `competition`, because PUBLIC_COMPETITION_COLUMNS
-    // deliberately omits the fee fields (DEC-0022) and a projection that excludes the value cannot
-    // be the thing a money gate reads.
-    const pricing = await loadCompetitionPricing(competitionId, db);
-
-    if (isPaidCompetition(pricing.feeAmount)) {
+    // A hosted competition is paid when any cabang holds a wave.
+    if (hasPaidCabang(categoriesBeforeWrite)) {
       await assertInstitutionVerified(competition.institutionId, db);
       await assertInstitutionNameChecked(competition.institutionId, db);
+      assertOwnerMayPublishPaid(membershipRole, options);
     }
 
     // Last, so an untrusted host's press opens a host check only for a draft that passes every
@@ -1277,26 +1348,37 @@ export const transitionCompetitionStatus = async (
   // itself refuses a row without one (Rule 25).
   const contactStillSet =
     targetStatus === "published" ? isNotNull(competitions.organizerContactValue) : undefined;
-  // A staff member can clear the location or the audience between the checks above and this write.
+  // A staff member can clear the location between the checks above and this write.
   const listingFieldsStillSet =
-    targetStatus === "published"
-      ? and(isNotNull(competitions.location), sql`cardinality(${competitions.audience}) > 0`)
-      : undefined;
+    targetStatus === "published" ? isNotNull(competitions.location) : undefined;
 
-  // CAS guard: WHERE also checks current status equals the snapshot status to prevent
-  // concurrent transitions from landing on top of each other.
-  const [row] = await db
-    .update(competitions)
-    .set(updates)
-    .where(
-      and(
-        eq(competitions.id, competitionId),
-        eq(competitions.status, competition.status),
-        contactStillSet,
-        listingFieldsStillSet,
-      ),
-    )
-    .returning(PUBLIC_COMPETITION_COLUMNS);
+  // The status write holds the competitions row for the rest of the transaction, so the cabang read
+  // after it cannot change under the publish. A cabang saved between the checks above and the write
+  // is judged here, and the fee acknowledgements land with the status or not at all.
+  const row = await db.transaction(async (tx) => {
+    // CAS guard: WHERE also checks current status equals the snapshot status to prevent
+    // concurrent transitions from landing on top of each other.
+    const [written] = await tx
+      .update(competitions)
+      .set(updates)
+      .where(
+        and(
+          eq(competitions.id, competitionId),
+          eq(competitions.status, competition.status),
+          contactStillSet,
+          listingFieldsStillSet,
+        ),
+      )
+      .returning(PUBLIC_COMPETITION_COLUMNS);
+    if (!written || targetStatus !== "published") return written;
+
+    const reloaded = await loadHostedCategories(tx, competitionId);
+    assertCabangStillPublishable(reloaded, categoriesBeforeWrite);
+    if (hasPaidCabang(reloaded)) {
+      await recordFeeAcknowledgementsOfPaidCabang(tx, competition, actorUserId, now);
+    }
+    return written;
+  });
 
   if (!row) {
     throw new CompetitionError(

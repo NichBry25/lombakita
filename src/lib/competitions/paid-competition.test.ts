@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
+import { hasPaidCabang, isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { MAX_MINOR_UNIT_AMOUNT } from "@/lib/finance/money";
 
 describe("isPaidCompetition", () => {
@@ -26,5 +26,13 @@ describe("isPaidCompetition", () => {
 
   it("treats a negative fee as free", () => {
     expect(isPaidCompetition(-1)).toBe(false);
+  });
+});
+
+describe("hasPaidCabang", () => {
+  it("is true when any cabang holds a wave", () => {
+    expect(hasPaidCabang([])).toBe(false);
+    expect(hasPaidCabang([{ feeWaves: [] }, { feeWaves: [] }])).toBe(false);
+    expect(hasPaidCabang([{ feeWaves: [] }, { feeWaves: [{ amount: 50_000 }] }])).toBe(true);
   });
 });

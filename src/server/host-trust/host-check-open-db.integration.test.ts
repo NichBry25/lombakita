@@ -118,7 +118,11 @@ import {
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { setCompetitionPrizesForEditor } from "@/server/competitions/competition-prizes-service";
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
-import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import {
+  insertHostedCategory,
+  loadHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { setCompetitionRequiredDocumentsForEditor } from "@/server/competitions/competition-required-documents-service";
 import { setCompetitionRoundsForEditor } from "@/server/competitions/competition-rounds-service";
@@ -251,6 +255,22 @@ const validTimeline = () => {
   };
 };
 
+// The first cabang of a draft carries the draft's own dates, mode and topics. The publish checklist
+// reads the audience from the cabang, so it takes one here.
+const completeFirstCabang = async (
+  tx: Database,
+  authorId: string,
+  competitionId: string,
+): Promise<void> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
+    authorId,
+    competitionId,
+    { categories: [{ ...first!, audience: ["umum"] }] },
+    tx,
+  );
+};
+
 const createPublishableDraft = async (
   tx: Database,
   authorId: string,
@@ -272,6 +292,7 @@ const createPublishableDraft = async (
   );
   await updateCompetitionDraft(authorId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(authorId, draft.id, { audience: ["umum"] }, tx);
+  await completeFirstCabang(tx, authorId, draft.id);
   await setCompetitionOrganizerContactForEditor(
     authorId,
     draft.id,
@@ -343,12 +364,24 @@ const plantTrustRemoval = async (tx: Database, userId: string): Promise<void> =>
     .where(eq(schema.users.id, userId));
 };
 
-// Planted directly: a stand-in for the owner's price setting, which this file does not drive.
+// Planted directly: a stand-in for the owner's price setting, which this file does not drive. The
+// paid publish gate reads the waves of the first cabang.
 const plantPaidPrice = async (tx: Database, competitionId: string): Promise<void> => {
   await tx
     .update(schema.competitions)
     .set({ feeAmount: 50_000, feeCurrency: "IDR" })
     .where(eq(schema.competitions.id, competitionId));
+  const [cabang] = await tx
+    .select({ id: schema.competitionCategories.id })
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
+  await tx
+    .update(schema.competitionCategories)
+    .set({ feeState: "stated" })
+    .where(eq(schema.competitionCategories.id, cabang!.id));
+  await tx
+    .insert(schema.competitionCategoryFeeWaves)
+    .values({ categoryId: cabang!.id, position: 0, amount: 50_000, endsOn: null });
 };
 
 // Planted directly: a stand-in for a staff verification of the institution, which this file does not drive.
@@ -488,6 +521,7 @@ const createDraftMissing = async (
   await updateCompetitionDraft(authorId, draft.id, { location: "online" }, tx);
   if (missing === "contact") {
     await setCompetitionEligibilityForEditor(authorId, draft.id, { audience: ["umum"] }, tx);
+    await completeFirstCabang(tx, authorId, draft.id);
   }
   if (missing === "audience") {
     await setCompetitionOrganizerContactForEditor(
@@ -631,7 +665,7 @@ const invitedRolesOf = async (tx: Database, institutionId: string): Promise<stri
 type PressBody = {
   competition?: { id: string; status: string };
   hostCheck?: { id: string; status: string; submittedAt: string };
-  error?: { code: string; details?: { pendingCompetitionTitle?: string } };
+  error?: { code: string; message?: string; details?: { pendingCompetitionTitle?: string } };
 };
 
 const pressPublishThroughRoute = async (
@@ -1003,7 +1037,7 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
     });
   });
 
-  it("lets staff publish a paid draft of a trusted owner with no host check", async () => {
+  it("refuses staff a paid draft of a trusted owner and opens no host check", async () => {
     await inRollback(async (tx) => {
       const owner = await signUpHost(tx, TRUSTED_BY_SIGN_IN_EMAIL);
       const workspace = await ownWorkspace(tx, owner);
@@ -1015,9 +1049,10 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
 
       const pressed = await pressOn(tx, staff, workspace, draft);
 
-      expect(pressed.status).toBe(200);
-      expect(pressed.body.competition?.status).toBe("published");
-      expect(await competitionStatusOf(tx, draft)).toBe("published");
+      expect(pressed.status).toBe(403);
+      expect(pressed.body.error?.code).toBe("forbidden");
+      expect(pressed.body.error?.message).toBe("institution_owner access required");
+      expect(await competitionStatusOf(tx, draft)).toBe("draft");
       expect(await hostCheckRowsOf(tx, staff)).toEqual([]);
     });
   });
@@ -1308,7 +1343,7 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
     });
   });
 
-  it("answers a draft without an audience with the audience refusal and opens no host check", async () => {
+  it("answers a draft whose cabang has no audience with the checklist refusal and opens no host check", async () => {
     await inRollback(async (tx) => {
       const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
       const workspace = await ownWorkspace(tx, host);
@@ -1317,12 +1352,12 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
       const pressed = await pressOn(tx, host, workspace, draft);
 
       expect(pressed.status).toBe(422);
-      expect(pressed.body.error?.code).toBe("competition_audience_missing");
+      expect(pressed.body.error?.code).toBe("competition_publish_validation_failed");
       expect(await hostCheckRowsOf(tx, host)).toEqual([]);
     });
   });
 
-  it("sends untrusted staff on a paid draft of an untrusted owner to a host check", async () => {
+  it("refuses untrusted staff a paid draft of an untrusted owner and opens no host check", async () => {
     await inRollback(async (tx) => {
       const owner = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
       const workspace = await ownWorkspace(tx, owner);
@@ -1334,9 +1369,11 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
 
       const pressed = await pressOn(tx, staff, workspace, draft);
 
-      expect(pressed.status).toBe(202);
-      expect(await openHostChecksOf(tx, staff)).toEqual([expectedOpenCheck(draft)]);
+      expect(pressed.status).toBe(403);
+      expect(pressed.body.error?.code).toBe("forbidden");
+      expect(pressed.body.error?.message).toBe("institution_owner access required");
       expect(await competitionStatusOf(tx, draft)).toBe("draft");
+      expect(await openHostChecksOf(tx, staff)).toEqual([]);
     });
   });
 
@@ -1389,6 +1426,7 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
       );
       await updateCompetitionDraft(owner, draft.id, { location: "online" }, tx);
       await setCompetitionEligibilityForEditor(owner, draft.id, { audience: ["umum"] }, tx);
+      await completeFirstCabang(tx, owner, draft.id);
       await setCompetitionOrganizerContactForEditor(
         owner,
         draft.id,
@@ -1585,6 +1623,7 @@ const seedRaceDraft = async (): Promise<{
     membershipRole: "institution_owner",
     status: "active",
   });
+  const timeline = validTimeline();
   const [competition] = await raceDb
     .insert(schema.competitions)
     .values({
@@ -1598,12 +1637,36 @@ const seedRaceDraft = async (): Promise<{
       status: "draft",
       organizerContactKind: "whatsapp",
       organizerContactValue: "6281298765432",
-      ...validTimeline(),
+      ...timeline,
     })
     .returning({ id: schema.competitions.id });
   await raceDb
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
+  await insertHostedCategory(
+    raceDb,
+    competition!.id,
+    {
+      id: null,
+      title: "Lomba Esai Nasional",
+      registrationEnd: dateAndTimeOf(timeline.registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(timeline.eventEndAt, true),
+      audience: ["umum"],
+      mode: "individual",
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: "free",
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: ["hackathon"],
+      description: null,
+      minimumParticipantEntries: null,
+      resultAnnouncement: dateAndTimeOf(timeline.resultAnnouncementAt, true),
+    },
+    0,
+  );
   return { hostId: host!.id, institutionId: institution!.id, competitionId: competition!.id };
 };
 

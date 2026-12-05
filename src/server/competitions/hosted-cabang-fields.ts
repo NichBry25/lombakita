@@ -1,3 +1,4 @@
+import { validateCompetitionTimeline } from "@/lib/competitions/competition-timeline";
 import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
 import { categoryFieldKey, feeWaveFieldKey } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
@@ -5,7 +6,10 @@ import {
   BOTH_MODE_MIN_SIZE,
   CompetitionError,
   TEAM_MODE_MIN_SIZE,
+  validatePublishChecklist,
+  type PublishValidationCandidate,
   type PublishValidationFailure,
+  type PublishValidationResult,
 } from "@/server/competitions/competition-core";
 import {
   readDateAndTime,
@@ -206,6 +210,92 @@ export const findMissingHostedCabangFields = (
   return categories.flatMap((category, index) =>
     missingKeysOfCategory(category).map((key) => missingFailure(categoryFieldKey(index, key))),
   );
+};
+
+export const SUBMISSION_DEADLINE_OUTSIDE_EVENT_MESSAGE =
+  "Batas pengumpulan karya harus setelah lomba dimulai dan paling lambat saat lomba berakhir.";
+
+const CABANG_KEY_OF_TIMELINE_FIELD: Record<string, string> = {
+  registrationEndAt: "registrationEnd",
+  resultAnnouncementAt: "resultAnnouncement",
+};
+
+const instantOrNull = (value: DateAndTime | null): Date | null =>
+  value === null ? null : closeInstantOf(value);
+
+const timelineFailuresOfCategory = (
+  candidate: PublishValidationCandidate,
+  category: HostedCategoryInput,
+  index: number,
+): PublishValidationFailure[] =>
+  validateCompetitionTimeline({
+    registrationStartAt: candidate.registrationStartAt,
+    registrationEndAt: instantOrNull(category.registrationEnd),
+    eventStartAt: candidate.eventStartAt,
+    eventEndAt: candidate.eventEndAt,
+    resultAnnouncementAt: instantOrNull(category.resultAnnouncement),
+  }).map((error) => ({
+    field: categoryFieldKey(index, CABANG_KEY_OF_TIMELINE_FIELD[error.field] ?? error.field),
+    code: "out_of_order" as const,
+    message: error.message,
+  }));
+
+const closeFailuresOfCategory = (
+  category: HostedCategoryInput,
+  index: number,
+): PublishValidationFailure[] => {
+  const close = instantOrNull(category.registrationEnd);
+  if (close === null || close.getTime() > Date.now()) return [];
+  return [
+    {
+      field: categoryFieldKey(index, "registrationEnd"),
+      code: "not_in_future",
+      message: "registrationEndAt must be in the future at publish time",
+    },
+  ];
+};
+
+const submissionWindowFailuresOfCategory = (
+  candidate: PublishValidationCandidate,
+  category: HostedCategoryInput,
+  index: number,
+): PublishValidationFailure[] => {
+  const deadline = instantOrNull(category.submissionDeadline);
+  if (deadline === null) return [];
+  const { eventStartAt, eventEndAt } = candidate;
+  const atOrBeforeStart = eventStartAt !== null && deadline.getTime() <= eventStartAt.getTime();
+  const afterEnd = eventEndAt !== null && deadline.getTime() > eventEndAt.getTime();
+  if (!atOrBeforeStart && !afterEnd) return [];
+  return [
+    {
+      field: categoryFieldKey(index, "submissionDeadline"),
+      code: "out_of_order",
+      message: SUBMISSION_DEADLINE_OUTSIDE_EVENT_MESSAGE,
+    },
+  ];
+};
+
+/**
+ * The publish checklist of a hosted competition: the competition's own fields and dates, then the
+ * fields each cabang lacks, then each cabang's dates against the competition's. Every failure is
+ * listed, none short-circuits.
+ */
+export const validateHostedPublishChecklist = (
+  candidate: PublishValidationCandidate,
+  categories: readonly HostedCategoryInput[],
+): PublishValidationResult => {
+  const failures: PublishValidationFailure[] = [
+    ...validatePublishChecklist(candidate).failures,
+    ...findMissingHostedCabangFields(categories),
+  ];
+  categories.forEach((category, index) => {
+    failures.push(
+      ...timelineFailuresOfCategory(candidate, category, index),
+      ...closeFailuresOfCategory(category, index),
+      ...submissionWindowFailuresOfCategory(candidate, category, index),
+    );
+  });
+  return { passed: failures.length === 0, failures };
 };
 
 /** The latest result announcement instant of the list, or null when no cabang sets one. */

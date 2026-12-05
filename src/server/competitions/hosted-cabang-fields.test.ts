@@ -1,11 +1,17 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { CompetitionError } from "@/server/competitions/competition-core";
+import { formatWibDateStamp } from "@/lib/dates/date-format";
+import {
+  CompetitionError,
+  type PublishValidationCandidate,
+} from "@/server/competitions/competition-core";
 import {
   findMissingHostedCabangFields,
   readHostedCategories,
+  validateHostedPublishChecklist,
 } from "@/server/competitions/hosted-cabang-fields";
+import { wibClockTimeOf } from "@/server/reposts/repost-wib";
 
 const CATEGORY_NOT_FOUND = "Cabang tidak ditemukan di lomba ini.";
 const FEE_STATE_REQUIRED =
@@ -286,5 +292,134 @@ describe("findMissingHostedCabangFields", () => {
     expect(findMissingHostedCabangFields(Array.from({ length: 21 }, () => complete!))).toEqual([
       { field: "categories", code: "missing", message: "at most 20 categories are allowed" },
     ]);
+  });
+});
+
+describe("validateHostedPublishChecklist", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const runAt = Date.now();
+  const wholeMinute = (offsetDays: number): Date =>
+    new Date(Math.floor((runAt + offsetDays * DAY_MS) / 60_000) * 60_000);
+
+  // Registration start, close, event start, event end and result date, in that order, each in the
+  // future of the run.
+  const candidateDates = () => ({
+    registrationStartAt: wholeMinute(1),
+    registrationEndAt: wholeMinute(20),
+    eventStartAt: wholeMinute(30),
+    eventEndAt: wholeMinute(40),
+    resultAnnouncementAt: wholeMinute(45),
+  });
+
+  const candidateOf = (overrides: Record<string, unknown> = {}): PublishValidationCandidate => ({
+    title: "Lomba Sains",
+    description: "Deskripsi lomba",
+    location: "online",
+    minimumParticipantEntries: null,
+    ...candidateDates(),
+    ...overrides,
+  });
+
+  const dateOf = (instant: Date) => ({
+    date: formatWibDateStamp(instant),
+    time: wibClockTimeOf(instant),
+  });
+
+  const cabangInside = (overrides: Record<string, unknown> = {}) =>
+    rawCabang({
+      registrationEnd: dateOf(wholeMinute(25)),
+      submissionDeadline: dateOf(wholeMinute(35)),
+      resultAnnouncement: dateOf(wholeMinute(45)),
+      ...overrides,
+    });
+
+  const checklistOf = (
+    candidate: PublishValidationCandidate,
+    ...rawCategories: Record<string, unknown>[]
+  ) => validateHostedPublishChecklist(candidate, readHostedCategories(rawCategories));
+
+  it("adds no failure for a complete cabang list", () => {
+    const result = checklistOf(candidateOf(), cabangInside());
+
+    expect(result).toEqual({ passed: true, failures: [] });
+  });
+
+  it("names the missing fields of every cabang after the competition's own", () => {
+    const result = checklistOf(
+      candidateOf({ location: null }),
+      cabangInside(),
+      cabangInside({ title: "Fisika", audience: [], topics: [] }),
+    );
+
+    expect(result.failures).toEqual([
+      { field: "location", code: "missing", message: "location is required to publish" },
+      {
+        field: "categories.1.audience",
+        code: "missing",
+        message: "categories.1.audience is required to publish",
+      },
+      {
+        field: "categories.1.topics",
+        code: "missing",
+        message: "categories.1.topics is required to publish",
+      },
+    ]);
+  });
+
+  it("checks each cabang close against the competition's dates", () => {
+    const result = checklistOf(
+      candidateOf(),
+      cabangInside({ registrationEnd: { date: formatWibDateStamp(wholeMinute(31)), time: null } }),
+    );
+
+    expect(result.failures).toEqual([
+      {
+        field: "categories.0.eventStartAt",
+        code: "out_of_order",
+        message: "Acara harus dimulai setelah pendaftaran berakhir.",
+      },
+    ]);
+  });
+
+  it("refuses a cabang close that has passed", () => {
+    const result = checklistOf(
+      candidateOf({ registrationStartAt: wholeMinute(-10) }),
+      cabangInside({ registrationEnd: { date: formatWibDateStamp(wholeMinute(-1)), time: null } }),
+    );
+
+    expect(result.failures).toContainEqual({
+      field: "categories.0.registrationEnd",
+      code: "not_in_future",
+      message: "registrationEndAt must be in the future at publish time",
+    });
+  });
+
+  it("refuses a submission deadline outside the event window", () => {
+    const candidate = candidateOf();
+    const outsideWindow = [
+      {
+        field: "categories.0.submissionDeadline",
+        code: "out_of_order",
+        message:
+          "Batas pengumpulan karya harus setelah lomba dimulai dan paling lambat saat lomba berakhir.",
+      },
+    ];
+
+    const atEventStart = checklistOf(
+      candidate,
+      cabangInside({ submissionDeadline: dateOf(candidate.eventStartAt!) }),
+    );
+    const dayAfterEventEnd = checklistOf(
+      candidate,
+      cabangInside({ submissionDeadline: dateOf(wholeMinute(41)) }),
+    );
+    const atEventEnd = checklistOf(
+      candidate,
+      cabangInside({ submissionDeadline: dateOf(candidate.eventEndAt!) }),
+    );
+
+    expect(atEventStart.failures).toEqual(outsideWindow);
+    expect(dayAfterEventEnd.failures).toEqual(outsideWindow);
+    expect(atEventEnd.passed).toBe(true);
   });
 });

@@ -1,0 +1,985 @@
+// @vitest-environment node
+//
+// THE PUBLISH OF A HOSTED COMPETITION READS ITS CABANG, THROUGH THE REAL ROUTES, AGAINST A REAL POSTGRES.
+//
+// Every competition is created through createCompetitionDraft and every cabang is written through
+// the categories route, so the access check, the guards and the writes are the code that runs in
+// production. A competition is published through the publish route. Every test runs inside a
+// transaction that is always rolled back, so nothing it seeds survives it.
+//
+// Two tests call transitionCompetitionStatus directly with a wrapped database, because they need a
+// write to land after the publish's gates and before its status write, which no route call can do.
+// Rows planted directly are the institution states and the fee rule's end, which no production path
+// writes in the middle of a test.
+
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { TransactionRollbackError, asc, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import type { AuthenticatedSession } from "@/server/auth/access-core";
+import * as schema from "@/server/db/schema";
+import {
+  competitionCategories,
+  competitionCategoryFeeWaves,
+  competitions,
+  financeFeeDisclosureAcknowledgements,
+  financeFeeRules,
+  institutionMemberships,
+  institutionPaymentInstructions,
+  institutions,
+  users,
+} from "@/server/db/schema";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import type { Database } from "@/server/db/client";
+import { COMPETITION_CHANGED_DURING_EDIT_REASON } from "@/lib/competitions/publish-locks";
+
+const DATABASE_URL = TEST_DATABASE_URL;
+const client = DATABASE_URL ? postgres(DATABASE_URL, { max: 1 }) : null;
+const db = client ? drizzle(client, { schema }) : null;
+
+afterAll(async () => {
+  await client?.end();
+});
+
+const inRollback = async (body: (tx: Database) => Promise<void>): Promise<void> => {
+  if (!db) throw new Error("no database");
+  try {
+    await db.transaction(async (tx) => {
+      await body(tx as unknown as Database);
+      tx.rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  }
+};
+
+// Hoisted because the auth adapter calls `getDb()` while this file's own imports are still being
+// evaluated, before any module-scope `let` is assigned.
+const routeState = vi.hoisted(() => ({
+  transaction: null as Database | null,
+  actorUserId: null as string | null,
+  testRunStarted: false,
+}));
+
+const enqueueSpies = vi.hoisted(() => ({
+  enqueueCompetitionEdited: vi.fn(),
+  enqueueCompetitionCancelled: vi.fn(),
+  enqueueCompetitionSearchSync: vi.fn(),
+}));
+
+vi.mock("@/server/async/enqueue", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
+  return { ...actual, ...enqueueSpies };
+});
+
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return {
+    ...actual,
+    getDb: () => {
+      if (routeState.transaction) return routeState.transaction;
+      if (!routeState.testRunStarted) return actual.getDb();
+      throw new Error("a route read the database outside a test");
+    },
+  };
+});
+
+vi.mock("@/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  requireAuthenticatedSession: async () => {
+    if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
+    return {
+      user: { id: routeState.actorUserId, role: "recruiter" },
+    } as unknown as AuthenticatedSession;
+  },
+}));
+
+import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitionId]/categories/route";
+import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
+import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
+import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
+import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
+import {
+  createCompetitionDraft,
+  transitionCompetitionStatus,
+  updateCompetitionDraft,
+} from "@/server/competitions/competition-service";
+import { CompetitionError } from "@/server/competitions/competition-core";
+import { setCompetitionTopicsForEditor } from "@/server/competitions/competition-topics-service";
+
+beforeAll(() => {
+  routeState.testRunStarted = true;
+});
+
+beforeEach(() => {
+  routeState.transaction = null;
+  routeState.actorUserId = null;
+  for (const spy of Object.values(enqueueSpies)) {
+    spy.mockReset();
+    spy.mockResolvedValue({});
+  }
+});
+
+let seq = 0;
+const uniqueSuffix = (): string => `${Date.now().toString(36)}${seq++}`;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// ── Dates ────────────────────────────────────────────────────────────────────────────────────
+// Every date is counted from one WIB day 90 days ahead, so the suite never runs past its own dates.
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const BASE_DATE = new Date(Date.now() + 90 * DAY_MS + WIB_OFFSET_MS).toISOString().slice(0, 10);
+
+const dateAfter = (days: number): string =>
+  new Date(new Date(`${BASE_DATE}T00:00:00Z`).getTime() + days * DAY_MS).toISOString().slice(0, 10);
+
+const wibInstantOf = (days: number, time: string): Date =>
+  new Date(`${dateAfter(days)}T${time}:00+07:00`);
+
+// ── Seeds ────────────────────────────────────────────────────────────────────────────────────
+
+type Host = {
+  ownerId: string;
+  staffId: string;
+  institutionId: string;
+  institutionSlug: string;
+  feeRuleId: string;
+};
+
+const seedUser = async (tx: Database, label: string): Promise<string> => {
+  const id = uniqueSuffix();
+  const [user] = await tx
+    .insert(users)
+    .values({
+      email: `publish_${label}_${id}@example.test`,
+      username: `publish_${label}_${id}`,
+      emailVerified: new Date(),
+      role: "recruiter",
+      candidateVerifiedAt: new Date(),
+      recruiterVerifiedAt: new Date(),
+      recruiterVerificationTier: "elevated",
+    })
+    .returning({ id: users.id });
+  return user!.id;
+};
+
+// A verified institution with published payment instructions and a fee rule in force, an owner and
+// a staff member.
+const seedHost = async (tx: Database): Promise<Host> => {
+  const id = uniqueSuffix();
+  const ownerId = await seedUser(tx, "owner");
+  const staffId = await seedUser(tx, "staff");
+  const [institution] = await tx
+    .insert(institutions)
+    .values({
+      slug: `publish-inst-${id}`,
+      institutionType: "company",
+      displayName: `Publish ${id}`,
+      verificationStatus: "verified",
+    })
+    .returning({ id: institutions.id, slug: institutions.slug });
+  await tx.insert(institutionMemberships).values([
+    {
+      institutionId: institution!.id,
+      userId: ownerId,
+      membershipRole: "institution_owner",
+      status: "active",
+    },
+    {
+      institutionId: institution!.id,
+      userId: staffId,
+      membershipRole: "institution_staff",
+      status: "active",
+    },
+  ]);
+  await tx.insert(institutionPaymentInstructions).values({
+    institutionId: institution!.id,
+    bankName: "Bank Contoh",
+    accountNumber: "1234567890",
+    accountHolderName: "Panitia Lomba",
+  });
+  const [rule] = await tx
+    .insert(financeFeeRules)
+    .values({
+      institutionId: institution!.id,
+      currency: "IDR",
+      basisPoints: 250,
+      flatAmount: 0,
+      effectiveFrom: new Date(Date.now() - 30 * DAY_MS),
+    })
+    .returning({ id: financeFeeRules.id });
+  return {
+    ownerId,
+    staffId,
+    institutionId: institution!.id,
+    institutionSlug: institution!.slug,
+    feeRuleId: rule!.id,
+  };
+};
+
+type DraftOptions = { competitionAudience?: boolean };
+
+// A draft that passes the competition's own part of the publish checklist, created through the
+// production path. Its first cabang is the one createCompetitionDraft makes.
+const createDraft = async (
+  tx: Database,
+  host: Host,
+  options: DraftOptions = {},
+): Promise<string> => {
+  const { competitionAudience = true } = options;
+  const draft = await createCompetitionDraft(
+    host.ownerId,
+    {
+      institutionSlug: host.institutionSlug,
+      title: "Olimpiade Sains Nasional",
+      description: "Deskripsi kompetisi untuk pengujian.",
+      slug: null,
+      topics: ["essay", "debate"],
+      mode: "individual",
+      registrationStartAt: new Date(Date.now() + DAY_MS),
+      registrationEndAt: wibInstantOf(0, "10:00"),
+      eventStartAt: wibInstantOf(5, "10:00"),
+      eventEndAt: wibInstantOf(7, "10:00"),
+      resultAnnouncementAt: wibInstantOf(9, "10:00"),
+    },
+    tx,
+  );
+  await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
+  if (competitionAudience) {
+    await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
+  }
+  await setCompetitionOrganizerContactForEditor(
+    host.ownerId,
+    draft.id,
+    { kind: "whatsapp", value: "081298765432" },
+    tx,
+  );
+  return draft.id;
+};
+
+// ── Routes ───────────────────────────────────────────────────────────────────────────────────
+
+type Answer = { status: number; body: Record<string, unknown> };
+
+const answerOf = async (response: Response): Promise<Answer> => ({
+  status: response.status,
+  body: (await response.json()) as Record<string, unknown>,
+});
+
+type ErrorBody = {
+  code?: string;
+  message?: string;
+  details?: {
+    fields?: string[];
+    failures?: Array<{ field: string; code: string; message: string }>;
+  };
+};
+
+const errorOf = (answer: Answer): ErrorBody => (answer.body.error as ErrorBody | undefined) ?? {};
+
+const stageActor = (tx: Database, actorUserId: string): void => {
+  routeState.transaction = tx;
+  routeState.actorUserId = actorUserId;
+};
+
+type CabangRequest = Record<string, unknown>;
+
+const putCategories = async (
+  tx: Database,
+  actorUserId: string,
+  competitionId: string,
+  categories: CabangRequest[],
+): Promise<Answer> => {
+  stageActor(tx, actorUserId);
+  const response = await putCategoriesRoute(
+    new Request(`https://lombakita.test/api/v1/competitions/${competitionId}/categories`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", "X-Expected-User-Id": actorUserId },
+      body: JSON.stringify({ categories }),
+    }),
+    { params: Promise.resolve({ competitionId }) },
+  );
+  return answerOf(response);
+};
+
+const patchCompetition = async (
+  tx: Database,
+  actorUserId: string,
+  competitionId: string,
+  body: Record<string, unknown>,
+): Promise<Answer> => {
+  stageActor(tx, actorUserId);
+  const response = await patchCompetitionRoute(
+    new Request(`https://lombakita.test/api/v1/competitions/${competitionId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "X-Expected-User-Id": actorUserId },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ competitionId }) },
+  );
+  return answerOf(response);
+};
+
+// The request body is the JSON of `body`, or none when it is undefined.
+const publishAs = async (
+  tx: Database,
+  host: Host,
+  actorUserId: string,
+  competitionId: string,
+  body?: Record<string, unknown>,
+): Promise<Answer> => {
+  stageActor(tx, actorUserId);
+  const response = await publishRoute(
+    new Request(
+      `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/publish`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Expected-User-Id": actorUserId },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
+    ),
+    { params: Promise.resolve({ institutionSlug: host.institutionSlug, competitionId }) },
+  );
+  return answerOf(response);
+};
+
+const OWNER_ACKNOWLEDGES = { feeDisclosureAcknowledged: true };
+
+// ── Cabang requests ──────────────────────────────────────────────────────────────────────────
+
+type StoredCabang = CabangRequest & { id: string };
+
+// A cabang request that passes every rule of a draft and of the publish checklist.
+const newCabang = (title: string, overrides: CabangRequest = {}): CabangRequest => ({
+  title,
+  registrationEnd: { date: dateAfter(3), time: null },
+  submissionDeadline: { date: dateAfter(6), time: null },
+  audience: ["umum"],
+  mode: "individual",
+  feeState: "free",
+  topics: ["essay"],
+  description: null,
+  minimumParticipantEntries: null,
+  resultAnnouncement: { date: dateAfter(10), time: null },
+  ...overrides,
+});
+
+const paidCabang = (
+  title: string,
+  feeWaves: Array<{ amount: number; endsOn: string | null }>,
+  overrides: CabangRequest = {},
+): CabangRequest => newCabang(title, { feeState: "stated", feeWaves, ...overrides });
+
+const saveOk = async (
+  tx: Database,
+  host: Host,
+  competitionId: string,
+  categories: CabangRequest[],
+): Promise<StoredCabang[]> => {
+  const answer = await putCategories(tx, host.ownerId, competitionId, categories);
+  expect(answer.status).toBe(200);
+  return answer.body.categories as StoredCabang[];
+};
+
+// The draft's first cabang, as the draft created it, with the changes of `overrides`.
+const saveOnlyCabang = async (
+  tx: Database,
+  host: Host,
+  competitionId: string,
+  overrides: CabangRequest,
+): Promise<StoredCabang[]> => {
+  const [first] = await tx
+    .select({ id: competitionCategories.id })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.competitionId, competitionId));
+  return saveOk(tx, host, competitionId, [{ id: first!.id, ...newCabang("Biologi", overrides) }]);
+};
+
+// A draft with one complete free cabang.
+const createFreeDraft = async (tx: Database, host: Host, options: DraftOptions = {}) => {
+  const competitionId = await createDraft(tx, host, options);
+  await saveOnlyCabang(tx, host, competitionId, {});
+  return competitionId;
+};
+
+// A draft with one cabang priced by the given waves.
+const createPaidDraft = async (
+  tx: Database,
+  host: Host,
+  feeWaves: Array<{ amount: number; endsOn: string | null }> = [{ amount: 50_000, endsOn: null }],
+) => {
+  const competitionId = await createDraft(tx, host);
+  await saveOnlyCabang(tx, host, competitionId, { feeState: "stated", feeWaves });
+  return competitionId;
+};
+
+// ── Row readers and plants ───────────────────────────────────────────────────────────────────
+
+const statusOf = async (tx: Database, competitionId: string) => {
+  const [row] = await tx
+    .select({ status: competitions.status })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  return row!.status;
+};
+
+const acknowledgementRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(financeFeeDisclosureAcknowledgements)
+    .where(eq(financeFeeDisclosureAcknowledgements.competitionId, competitionId));
+
+const cabangRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(competitionCategories)
+    .where(eq(competitionCategories.competitionId, competitionId))
+    .orderBy(asc(competitionCategories.position));
+
+const plantVerificationStatus = async (
+  tx: Database,
+  institutionId: string,
+  values: Partial<typeof institutions.$inferInsert>,
+): Promise<void> => {
+  await tx.update(institutions).set(values).where(eq(institutions.id, institutionId));
+};
+
+const plantNameChecked = (tx: Database, institutionId: string) =>
+  plantVerificationStatus(tx, institutionId, {
+    verificationStatus: "verified",
+    tickPath: "domain",
+    nameCheckedAt: new Date(),
+  });
+
+type Refusal = {
+  status: number;
+  code: string | undefined;
+  message?: string;
+  state: { status: string; acknowledgements: number };
+};
+
+const refusalOf = async (
+  tx: Database,
+  answer: Answer,
+  competitionId: string,
+  withMessage = false,
+): Promise<Refusal> => ({
+  status: answer.status,
+  code: errorOf(answer).code,
+  ...(withMessage ? { message: errorOf(answer).message } : {}),
+  state: {
+    status: await statusOf(tx, competitionId),
+    acknowledgements: (await acknowledgementRowsOf(tx, competitionId)).length,
+  },
+});
+
+const DRAFT_WITHOUT_ACKNOWLEDGEMENT = { status: "draft", acknowledgements: 0 };
+
+// ── Injection ────────────────────────────────────────────────────────────────────────────────
+
+// A database whose first UPDATE inside the service's own transaction runs `writeBeforeUpdate`
+// first, as a save from another request would after the publish's gates and before its status
+// write. The write itself goes through the unwrapped transaction. `transaction` is wrapped as well,
+// because the update to intercept is made on the transaction the service opens, and a wrapper that
+// only covered `update` on the object passed in would never fire.
+const withWriteBeforeFirstUpdateInTransaction = (
+  tx: Database,
+  writeBeforeUpdate: () => Promise<void>,
+): Database => {
+  let hasWritten = false;
+  const runWriteOnce = async (): Promise<void> => {
+    if (hasWritten) return;
+    hasWritten = true;
+    await writeBeforeUpdate();
+  };
+
+  const delayExecution = (chain: object): object =>
+    new Proxy(chain, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === "then" && typeof value === "function") {
+          return (resolve: (result: unknown) => void, reject: (reason: unknown) => void) =>
+            runWriteOnce().then(() => Reflect.apply(value, target, [resolve, reject]), reject);
+        }
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          const result: unknown = Reflect.apply(value, target, args);
+          return typeof result === "object" && result !== null ? delayExecution(result) : result;
+        };
+      },
+    });
+
+  const delayFirstUpdate = (innerTx: Database): Database =>
+    new Proxy(innerTx, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== "function") return value;
+        if (property !== "update") return value.bind(target);
+        return (...args: unknown[]) => delayExecution(Reflect.apply(value, target, args));
+      },
+    });
+
+  return new Proxy(tx, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      if (property !== "transaction") return value.bind(target);
+      return (callback: (innerTx: Database) => Promise<unknown>, ...rest: unknown[]) =>
+        Reflect.apply(value, target, [
+          (innerTx: Database) => callback(delayFirstUpdate(innerTx)),
+          ...rest,
+        ]);
+    },
+  });
+};
+
+const refusalOfService = async (work: Promise<unknown>): Promise<CompetitionError> => {
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof CompetitionError) return error;
+    throw error;
+  }
+  throw new Error("Expected the publish to be refused");
+};
+
+const SUBMISSION_OUTSIDE_EVENT =
+  "Batas pengumpulan karya harus setelah lomba dimulai dan paling lambat saat lomba berakhir.";
+
+// ── Tests ────────────────────────────────────────────────────────────────────────────────────
+
+const MISSING_CASES: Array<{
+  name: string;
+  overrides: CabangRequest;
+  emptyKeys: string[];
+}> = [
+  { name: "title", overrides: { title: "" }, emptyKeys: ["title"] },
+  { name: "registrationEnd", overrides: { registrationEnd: null }, emptyKeys: ["registrationEnd"] },
+  {
+    name: "submissionDeadline",
+    overrides: { submissionDeadline: null },
+    emptyKeys: ["submissionDeadline"],
+  },
+  { name: "audience", overrides: { audience: [] }, emptyKeys: ["audience"] },
+  { name: "mode", overrides: { mode: null }, emptyKeys: ["mode"] },
+  {
+    name: "team sizes",
+    overrides: { mode: "team", minTeamSize: null, maxTeamSize: null },
+    emptyKeys: ["minTeamSize", "maxTeamSize"],
+  },
+  {
+    name: "the maximum of both",
+    overrides: { mode: "both", minTeamSize: 1, maxTeamSize: null },
+    emptyKeys: ["maxTeamSize"],
+  },
+  { name: "feeState", overrides: { feeState: null }, emptyKeys: ["feeState"] },
+  { name: "topics", overrides: { topics: [] }, emptyKeys: ["topics"] },
+  {
+    name: "resultAnnouncement",
+    overrides: { resultAnnouncement: null },
+    emptyKeys: ["resultAnnouncement"],
+  },
+];
+
+describe.skipIf(skipWithoutDatabase)("the checklist and the paid gate of a hosted publish", () => {
+  it("publish names every cabang field that is missing", async () => {
+    for (const { name, overrides, emptyKeys } of MISSING_CASES) {
+      await inRollback(async (tx) => {
+        const host = await seedHost(tx);
+        const competitionId = await createDraft(tx, host);
+        await saveOnlyCabang(tx, host, competitionId, overrides);
+
+        const answer = await publishAs(tx, host, host.ownerId, competitionId);
+
+        const error = errorOf(answer);
+        expect({ case: name, status: answer.status, code: error.code }, `the case ${name}`).toEqual(
+          {
+            case: name,
+            status: 422,
+            code: "competition_publish_validation_failed",
+          },
+        );
+        for (const key of emptyKeys) {
+          expect(error.details?.failures, `the case ${name}`).toContainEqual({
+            field: `categories.0.${key}`,
+            code: "missing",
+            message: `categories.0.${key} is required to publish`,
+          });
+        }
+        expect(await statusOf(tx, competitionId), `the case ${name}`).toBe("draft");
+      });
+    }
+  });
+
+  it("publish reads the cabang, not the competition columns", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createFreeDraft(tx, host, { competitionAudience: false });
+      await setCompetitionTopicsForEditor(host.ownerId, competitionId, { topics: [] }, tx);
+      const [competition] = await tx
+        .select({ audience: competitions.audience })
+        .from(competitions)
+        .where(eq(competitions.id, competitionId));
+      expect(competition!.audience).toBeNull();
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId);
+
+      expect(answer.status).toBe(200);
+      expect(await statusOf(tx, competitionId)).toBe("published");
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the cabang check inside the publish transaction", () => {
+  it("a cabang emptied while the publish waits for the row is refused", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createFreeDraft(tx, host);
+      const injections: number[] = [];
+      const racingTx = withWriteBeforeFirstUpdateInTransaction(tx, async () => {
+        injections.push(1);
+        await tx
+          .update(competitionCategories)
+          .set({ audience: null })
+          .where(eq(competitionCategories.competitionId, competitionId));
+      });
+
+      const error = await refusalOfService(
+        transitionCompetitionStatus(host.ownerId, competitionId, "published", racingTx),
+      );
+
+      expect({
+        code: error.code,
+        status: error.httpStatus,
+        failures: error.details?.failures,
+        stored: await statusOf(tx, competitionId),
+        injections: injections.length,
+      }).toEqual({
+        code: "competition_publish_validation_failed",
+        status: 422,
+        failures: [
+          {
+            field: "categories.0.audience",
+            code: "missing",
+            message: "categories.0.audience is required to publish",
+          },
+        ],
+        stored: "draft",
+        injections: 1,
+      });
+    });
+  });
+
+  it("a wave saved while a staff publish of a free draft waits for the row is refused", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createFreeDraft(tx, host);
+      const injections: number[] = [];
+      const racingTx = withWriteBeforeFirstUpdateInTransaction(tx, async () => {
+        injections.push(1);
+        const [cabang] = await tx
+          .update(competitionCategories)
+          .set({ feeState: "stated" })
+          .where(eq(competitionCategories.competitionId, competitionId))
+          .returning({ id: competitionCategories.id });
+        await tx
+          .insert(competitionCategoryFeeWaves)
+          .values({ categoryId: cabang!.id, position: 0, amount: 50_000, endsOn: null });
+      });
+
+      const error = await refusalOfService(
+        transitionCompetitionStatus(host.staffId, competitionId, "published", racingTx),
+      );
+
+      expect({
+        status: error.httpStatus,
+        code: error.code,
+        message: error.message,
+        stored: await statusOf(tx, competitionId),
+        acknowledgements: (await acknowledgementRowsOf(tx, competitionId)).length,
+        injections: injections.length,
+      }).toEqual({
+        status: 409,
+        code: "competition_changed_during_edit",
+        message: COMPETITION_CHANGED_DURING_EDIT_REASON,
+        stored: "draft",
+        acknowledgements: 0,
+        injections: 1,
+      });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the paid publish gate reads the waves", () => {
+  it("a paid cabang needs a verified and name-checked institution", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const paidId = await createPaidDraft(tx, host);
+      const [competition] = await tx
+        .select({ feeAmount: competitions.feeAmount })
+        .from(competitions)
+        .where(eq(competitions.id, paidId));
+      expect(competition!.feeAmount).toBeNull();
+
+      await plantVerificationStatus(tx, host.institutionId, {
+        verificationStatus: "pending_verification",
+      });
+      const unverified = await publishAs(tx, host, host.ownerId, paidId, OWNER_ACKNOWLEDGES);
+      const unverifiedRefusal = await refusalOf(tx, unverified, paidId);
+
+      await plantVerificationStatus(tx, host.institutionId, {
+        verificationStatus: "verified",
+        tickPath: "domain",
+        nameCheckedAt: null,
+      });
+      const unchecked = await publishAs(tx, host, host.ownerId, paidId, OWNER_ACKNOWLEDGES);
+      const uncheckedRefusal = await refusalOf(tx, unchecked, paidId);
+
+      const otherHost = await seedHost(tx);
+      await plantVerificationStatus(tx, otherHost.institutionId, {
+        verificationStatus: "verified",
+        tickPath: "domain",
+        nameCheckedAt: null,
+      });
+      const freeId = await createFreeDraft(tx, otherHost);
+      await setCompetitionFee(
+        otherHost.ownerId,
+        freeId,
+        { feeAmount: 50_000, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
+        tx,
+        new Date(),
+      );
+      const free = await publishAs(tx, otherHost, otherHost.ownerId, freeId);
+
+      expect({
+        refusals: [unverifiedRefusal, uncheckedRefusal],
+        free: { status: free.status, stored: await statusOf(tx, freeId) },
+      }).toEqual({
+        refusals: [
+          {
+            status: 422,
+            code: "competition_institution_not_verified",
+            state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+          },
+          {
+            status: 422,
+            code: "competition_institution_name_check_pending",
+            state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+          },
+        ],
+        free: { status: 200, stored: "published" },
+      });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the acknowledgements of a paid publish", () => {
+  it("publishing records one acknowledgement per paid cabang", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const [first] = await tx
+        .select({ id: competitionCategories.id })
+        .from(competitionCategories)
+        .where(eq(competitionCategories.competitionId, competitionId));
+      const saved = await saveOk(tx, host, competitionId, [
+        { id: first!.id, ...newCabang("Biologi") },
+        paidCabang(
+          "Fisika",
+          [
+            { amount: 50_000, endsOn: dateAfter(1) },
+            { amount: 75_000, endsOn: null },
+          ],
+          { registrationEnd: { date: dateAfter(4), time: null } },
+        ),
+        paidCabang("Kimia", [{ amount: 30_000, endsOn: null }]),
+      ]);
+      const [, fisika, kimia] = saved;
+      expect(await acknowledgementRowsOf(tx, competitionId)).toEqual([]);
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId, OWNER_ACKNOWLEDGES);
+
+      expect(answer.status).toBe(200);
+      const rows = await acknowledgementRowsOf(tx, competitionId);
+      const shared = {
+        institutionId: host.institutionId,
+        acknowledgedByUserId: host.ownerId,
+        feeRuleId: host.feeRuleId,
+        feeBasisPoints: 250,
+        feeFlatAmount: 0,
+        feeCurrency: "IDR",
+      };
+      expect(
+        rows
+          .map((row) => ({
+            categoryId: row.categoryId,
+            feeAmount: row.feeAmount,
+            institutionId: row.institutionId,
+            acknowledgedByUserId: row.acknowledgedByUserId,
+            feeRuleId: row.feeRuleId,
+            feeBasisPoints: row.feeBasisPoints,
+            feeFlatAmount: row.feeFlatAmount,
+            feeCurrency: row.feeCurrency,
+          }))
+          .sort((left, right) => right.feeAmount - left.feeAmount),
+      ).toEqual([
+        { categoryId: fisika!.id, feeAmount: 50_000, ...shared },
+        { categoryId: kimia!.id, feeAmount: 30_000, ...shared },
+      ]);
+    });
+  });
+
+  it("no fee rule in force at publish refuses a paid publish", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createPaidDraft(tx, host);
+      await tx
+        .update(financeFeeRules)
+        .set({ effectiveTo: new Date(Date.now() - 60_000) })
+        .where(eq(financeFeeRules.id, host.feeRuleId));
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId, OWNER_ACKNOWLEDGES);
+
+      expect(await refusalOf(tx, answer, competitionId, true)).toEqual({
+        status: 422,
+        code: "fee_rule_not_in_force",
+        message:
+          "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
+        state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+      });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("readiness answers what publish answers", () => {
+  it("readiness answers what publish answers", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const readiness = (actorUserId: string, competitionId: string) =>
+        resolveCompetitionPublishReadiness(actorUserId, competitionId, tx);
+
+      const noAudienceId = await createDraft(tx, host);
+      await saveOnlyCabang(tx, host, noAudienceId, { audience: [] });
+      const noAudience = await readiness(host.ownerId, noAudienceId);
+
+      const unverifiedId = await createPaidDraft(tx, host);
+      await plantVerificationStatus(tx, host.institutionId, {
+        verificationStatus: "pending_verification",
+      });
+      const unverified = await readiness(host.ownerId, unverifiedId);
+
+      await plantNameChecked(tx, host.institutionId);
+      const staffOnPaid = await readiness(host.staffId, unverifiedId);
+
+      const freeId = await createFreeDraft(tx, host, { competitionAudience: false });
+      const free = await readiness(host.staffId, freeId);
+
+      expect({
+        noAudience: noAudience.blockers,
+        unverified: unverified.blockers,
+        staffOnPaid: staffOnPaid.blockers,
+        free: { canPublish: free.canPublish, blockers: free.blockers },
+      }).toEqual({
+        noAudience: ["competition_publish_validation_failed"],
+        unverified: ["competition_institution_not_verified"],
+        staffOnPaid: ["forbidden"],
+        free: { canPublish: true, blockers: [] },
+      });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)(
+  "a paid publish needs the owner and the acknowledgement",
+  () => {
+    it("a paid publish needs the owner and the acknowledgement", async () => {
+      await inRollback(async (tx) => {
+        const host = await seedHost(tx);
+        const paidId = await createPaidDraft(tx, host);
+        const freeId = await createFreeDraft(tx, host);
+
+        const staff = await publishAs(tx, host, host.staffId, paidId, OWNER_ACKNOWLEDGES);
+        const withoutFlag = await publishAs(tx, host, host.ownerId, paidId, {});
+        const refusals = [
+          await refusalOf(tx, staff, paidId, true),
+          await refusalOf(tx, withoutFlag, paidId, true),
+        ];
+
+        const owner = await publishAs(tx, host, host.ownerId, paidId, OWNER_ACKNOWLEDGES);
+        const acknowledgements = await acknowledgementRowsOf(tx, paidId);
+        const staffFree = await publishAs(tx, host, host.staffId, freeId);
+
+        expect({
+          refusals,
+          owner: { status: owner.status, stored: await statusOf(tx, paidId) },
+          acknowledgedBy: acknowledgements.map((row) => row.acknowledgedByUserId),
+          staffFree: {
+            status: staffFree.status,
+            stored: await statusOf(tx, freeId),
+            acknowledgements: (await acknowledgementRowsOf(tx, freeId)).length,
+          },
+        }).toEqual({
+          refusals: [
+            {
+              status: 403,
+              code: "forbidden",
+              message: "institution_owner access required",
+              state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+            },
+            {
+              status: 422,
+              code: "competition_fee_disclosure_required",
+              message:
+                "Setujui rincian biaya layanan Lombakita sebelum mengaktifkan pendaftaran berbayar",
+              state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+            },
+          ],
+          owner: { status: 200, stored: "published" },
+          acknowledgedBy: [host.ownerId],
+          staffFree: { status: 200, stored: "published", acknowledgements: 0 },
+        });
+      });
+    });
+  },
+);
+
+describe.skipIf(skipWithoutDatabase)("the submission window of the event", () => {
+  it("publish refuses a cabang whose submission deadline the event no longer holds", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      await saveOnlyCabang(tx, host, competitionId, {
+        submissionDeadline: { date: dateAfter(7), time: "10:00" },
+      });
+      const moved = await patchCompetition(tx, host.ownerId, competitionId, {
+        eventEndAt: wibInstantOf(6, "10:00").toISOString(),
+      });
+      expect(moved.status).toBe(200);
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId);
+
+      const error = errorOf(answer);
+      expect({
+        status: answer.status,
+        code: error.code,
+        failures: error.details?.failures,
+        stored: await statusOf(tx, competitionId),
+      }).toEqual({
+        status: 422,
+        code: "competition_publish_validation_failed",
+        failures: [
+          {
+            field: "categories.0.submissionDeadline",
+            code: "out_of_order",
+            message: SUBMISSION_OUTSIDE_EVENT,
+          },
+        ],
+        stored: "draft",
+      });
+      expect((await cabangRowsOf(tx, competitionId)).length).toBe(1);
+    });
+  });
+});

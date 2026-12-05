@@ -320,8 +320,6 @@ describe("validatePublishChecklist", () => {
   const passing = () => ({
     title: "Lomba",
     description: "Deskripsi yang panjang",
-    topicCount: 1,
-    mode: "individual" as const,
     location: "online" as const,
     registrationStartAt: inFuture(7),
     registrationEndAt: inFuture(30),
@@ -384,23 +382,6 @@ describe("validatePublishChecklist", () => {
   it("leaves a location out of the checks a published edit runs", () => {
     const emptyLocation = { ...passing(), location: null };
     expect(findMissingPublishFields(emptyLocation)).toEqual([]);
-  });
-
-  it("flags missing mode and topics", () => {
-    const result = validatePublishChecklist({ ...passing(), mode: null, topicCount: 0 });
-    expect(fields(result.failures)).toEqual(expect.arrayContaining(["mode", "topics"]));
-  });
-
-  it("refuses a competition with no topic with the words of the checklist", () => {
-    const result = validatePublishChecklist({ ...passing(), topicCount: 0 });
-    expect(result.passed).toBe(false);
-    expect(result.failures).toEqual([
-      {
-        field: "topics",
-        code: "missing",
-        message: "at least one topic is required to publish",
-      },
-    ]);
   });
 
   it("flags every individually-missing date field separately (not collapsed to 'dates')", () => {
@@ -518,8 +499,6 @@ describe("validatePublishChecklist", () => {
     const result = validatePublishChecklist({
       title: "",
       description: "",
-      topicCount: 0,
-      mode: null,
       location: null,
       registrationStartAt: null,
       registrationEndAt: null,
@@ -580,69 +559,6 @@ describe("F5 — mode auto-set (parseCompetitionPatchInput)", () => {
     expect(() => parseCompetitionPatchInput({ minTeamSize: 3, maxTeamSize: 2 })).toThrow(
       /less than or equal to/,
     );
-  });
-});
-
-describe("F5 — mode floor at publish time (validatePublishChecklist)", () => {
-  const inFuture = (d: number): Date => {
-    const dt = new Date();
-    dt.setDate(dt.getDate() + d);
-    return dt;
-  };
-  const base = () => ({
-    title: "Lomba",
-    description: "Desc",
-    topicCount: 1,
-    location: "online" as const,
-    registrationStartAt: inFuture(7),
-    registrationEndAt: inFuture(30),
-    eventStartAt: inFuture(40),
-    eventEndAt: inFuture(45),
-    resultAnnouncementAt: inFuture(50),
-    minimumParticipantEntries: 0,
-  });
-
-  it("passes team mode with minTeamSize=2", () => {
-    const r = validatePublishChecklist({
-      ...base(),
-      mode: "team",
-      minTeamSize: 2,
-      maxTeamSize: 4,
-    });
-    expect(r.passed).toBe(true);
-  });
-
-  it("fails team mode with minTeamSize<2", () => {
-    const r = validatePublishChecklist({
-      ...base(),
-      mode: "team",
-      minTeamSize: 1,
-      maxTeamSize: 4,
-    });
-    expect(r.passed).toBe(false);
-    expect(r.failures.some((f) => f.field === "minTeamSize")).toBe(true);
-  });
-
-  it("fails team mode with minTeamSize null (treated as 0)", () => {
-    const r = validatePublishChecklist({
-      ...base(),
-      mode: "team",
-      minTeamSize: null,
-      maxTeamSize: 4,
-    });
-    expect(r.passed).toBe(false);
-    expect(r.failures.some((f) => f.field === "minTeamSize")).toBe(true);
-  });
-
-  it("fails when minTeamSize > maxTeamSize at publish time", () => {
-    const r = validatePublishChecklist({
-      ...base(),
-      mode: "both",
-      minTeamSize: 5,
-      maxTeamSize: 3,
-    });
-    expect(r.passed).toBe(false);
-    expect(r.failures.some((f) => f.field === "maxTeamSize")).toBe(true);
   });
 });
 

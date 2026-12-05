@@ -398,12 +398,21 @@ const patchCompetition = async (
   return answerOf(response);
 };
 
-const publish = async (tx: Database, host: Host, competitionId: string): Promise<Answer> => {
+const publish = async (
+  tx: Database,
+  host: Host,
+  competitionId: string,
+  feeDisclosureAcknowledged = false,
+): Promise<Answer> => {
   stageActor(tx, host.ownerId);
   const response = await publishRoute(
     new Request(
       `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/publish`,
-      { method: "POST", headers: { "X-Expected-User-Id": host.ownerId } },
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
+        body: JSON.stringify({ feeDisclosureAcknowledged }),
+      },
     ),
     {
       params: Promise.resolve({
@@ -1006,7 +1015,7 @@ describe.skipIf(skipWithoutDatabase)("a published competition's cabang list", ()
       const [paid] = await saveOk(tx, host, competitionId, [
         { ...x!, ...newCabang("Biologi", { feeState: "stated", feeWaves: PAID_WAVES }) },
       ]);
-      expect((await publish(tx, host, competitionId)).status).toBe(200);
+      expect((await publish(tx, host, competitionId, true)).status).toBe(200);
       const wavesBefore = await waveRowsOf(tx, paid!.id);
 
       const attempts: CabangRequest[][] = [
