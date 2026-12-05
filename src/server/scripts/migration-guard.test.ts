@@ -595,6 +595,13 @@ describe("run — the wiring between the verified identity and the migrator", ()
 });
 
 describe("the shared database lock", () => {
+  beforeEach(function restoreDatabaseUrlsTheRunStartedWith() {
+    for (const key of ["DATABASE_URL", "MIGRATION_DATABASE_URL"] as const) {
+      const value = savedEnv[key];
+      if (value !== undefined) process.env[key] = value;
+    }
+  });
+
   it("only a local migration takes the shared database lock", () => {
     const planFor = (environment: MigrationPlan["environment"]): MigrationPlan => ({
       ...accepted({ env: { DATABASE_URL: LOCAL_URL } }),
