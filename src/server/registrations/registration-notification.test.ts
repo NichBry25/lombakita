@@ -45,6 +45,22 @@ vi.mock("@/server/competitions/competition-access", async () => {
   };
 });
 
+// The stand-in competitions here hold no cabang, so a request takes the path of a competition with
+// no cabang: the cabang list reads as empty and the cabang is the competition's own close and
+// mode, one answer per call in the order the service asks, taken from the competition rows the
+// queue serves.
+const { cabangAnswers } = vi.hoisted(() => ({ cabangAnswers: [] as unknown[] }));
+vi.mock("@/server/competitions/hosted-cabang-store", async () => {
+  const actual = await vi.importActual<typeof import("@/server/competitions/hosted-cabang-store")>(
+    "@/server/competitions/hosted-cabang-store",
+  );
+  return {
+    ...actual,
+    resolveRequestedCabang: vi.fn().mockResolvedValue({ kind: "no_cabang" }),
+    loadEntryCabang: vi.fn(async () => cabangAnswers.shift() ?? null),
+  };
+});
+
 import { createIndividualRegistration, cancelRegistration } from "./registration-service";
 import { RegistrationError } from "./registration-core";
 
@@ -70,6 +86,18 @@ const makeDb = (
   opts: { insertReturn?: unknown[]; updateReturn?: unknown[] } = {},
 ) => {
   const queue = [...selectQueues];
+  cabangAnswers.length = 0;
+  for (const row of selectQueues.flat()) {
+    if (typeof row !== "object" || row === null || !("registrationEndAt" in row)) continue;
+    const { registrationEndAt, mode } = row as { registrationEndAt: Date | null; mode: unknown };
+    cabangAnswers.push({
+      categoryId: null,
+      registrationEndAt,
+      mode,
+      minTeamSize: null,
+      maxTeamSize: null,
+    });
+  }
   const select = vi.fn(() => {
     const rows = queue.shift() ?? [];
     const limit = vi.fn().mockResolvedValue(rows);

@@ -313,6 +313,10 @@ const seedTransferAwaitingReview = async (
     .update(competitions)
     .set({ mode: "both", minTeamSize: 1 })
     .where(eq(competitions.id, seed.competitionId));
+  await tx
+    .update(schema.competitionCategories)
+    .set({ mode: "both", minTeamSize: 1 })
+    .where(eq(schema.competitionCategories.competitionId, seed.competitionId));
   const id = uniqueSuffix();
   const [candidate] = await tx
     .insert(users)
@@ -349,6 +353,10 @@ const seedIndividualRegistration = async (tx: Tx, seed: Seed): Promise<string> =
     .update(competitions)
     .set({ mode: "both", minTeamSize: 1 })
     .where(eq(competitions.id, seed.competitionId));
+  await tx
+    .update(schema.competitionCategories)
+    .set({ mode: "both", minTeamSize: 1 })
+    .where(eq(schema.competitionCategories.competitionId, seed.competitionId));
   const id = uniqueSuffix();
   const [candidate] = await tx
     .insert(users)

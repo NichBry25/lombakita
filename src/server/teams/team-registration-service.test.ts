@@ -54,6 +54,23 @@ vi.mock("@/server/competitions/competition-access", async () => {
   };
 });
 
+// The stand-in competitions here hold no cabang, so the team's cabang is the competition's own
+// close, mode and sizes: the read before the lock answers with the competition row the queue
+// serves, and the read under the lock with the row the transaction serves. The reading of real
+// cabang rows is proven against a live Postgres in team-cabang-db.integration.test.ts.
+const { cabangAnswers } = vi.hoisted(() => ({ cabangAnswers: [] as unknown[] }));
+vi.mock("@/server/competitions/hosted-cabang-store", async () => {
+  const actual = await vi.importActual<typeof import("@/server/competitions/hosted-cabang-store")>(
+    "@/server/competitions/hosted-cabang-store",
+  );
+  return {
+    ...actual,
+    loadEntryCabang: vi.fn(async () =>
+      cabangAnswers.length > 1 ? cabangAnswers.shift() : (cabangAnswers[0] ?? null),
+    ),
+  };
+});
+
 import { cancelTeamRegistration, submitTeamRegistration } from "./team-registration-service";
 
 type SelectResult = unknown[];
@@ -87,7 +104,30 @@ type DbOptions = {
   txMemberRows?: SelectResult;
 };
 
+const toCabangAnswer = (row: unknown) => {
+  const source = row as {
+    registrationEndAt: Date | null;
+    mode: "individual" | "team" | "both" | null;
+    minTeamSize: number | null;
+    maxTeamSize: number | null;
+  };
+  return {
+    categoryId: null,
+    registrationEndAt: source.registrationEndAt,
+    mode: source.mode,
+    minTeamSize: source.minTeamSize,
+    maxTeamSize: source.maxTeamSize,
+  };
+};
+
 const makeDb = (selectQueue: SelectResult[], options: DbOptions = {}) => {
+  cabangAnswers.length = 0;
+  const competitionRow = selectQueue[1]?.[0];
+  if (competitionRow !== undefined) {
+    cabangAnswers.push(toCabangAnswer(competitionRow));
+    const lockedRow = options.txCompetitionReturning?.[0] ?? competitionRow;
+    cabangAnswers.push(toCabangAnswer(lockedRow));
+  }
   const select = buildSelect(selectQueue);
 
   const tx = {

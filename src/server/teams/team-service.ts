@@ -46,12 +46,18 @@ import {
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
+  loadEntryCabang,
+  resolveRequestedCabang,
+  type EntryCabang,
+} from "@/server/competitions/hosted-cabang-store";
+import {
   askRequiredDocumentsForRegistrations,
   notifyRegistrantsOfRequiredDocuments,
   type AskRequiredDocumentsResult,
 } from "@/server/registration-documents/registration-document-service";
 import { isRegistrationEndPast } from "@/lib/competitions/competition-timeline";
 import { assertRegisteredFreeTeamOpen } from "@/server/teams/registered-team";
+import { teamCabang, teamCabangJoinOn, teamRegistrationCloseSql } from "@/server/teams/team-cabang";
 import { lockTeamRow, type LockedTeam } from "@/server/teams/team-row-lock";
 import {
   announceCaptainOffersLapsed,
@@ -83,6 +89,7 @@ type DbOrTx = Database | TransactionClient;
 const TEAM_COLUMNS = {
   id: teams.id,
   competitionId: teams.competitionId,
+  categoryId: teams.categoryId,
   name: teams.name,
   captainId: teams.captainId,
   status: teams.status,
@@ -123,14 +130,16 @@ const loadCompetitionForTeams = async (
   return row ?? null;
 };
 
-type OpenTeamCompetition = CompetitionTeamSnapshot & { registrationEndAt: Date };
+type OpenEntryCabang = EntryCabang & { registrationEndAt: Date };
 
-// Assert the competition exists, is published, accepts team registration, and registration is
-// still open. Returns the snapshot for downstream guards (size enforcement, etc.).
-const assertCompetitionTeamPlayable = (
+const throwTeamCategoryNotFound = (): never => {
+  throw new TeamError("team_category_not_found", "Cabang tidak ditemukan di lomba ini.");
+};
+
+// Assert the competition exists and is published. Returns the snapshot for downstream guards.
+const assertCompetitionPublishedForTeams = (
   competition: CompetitionTeamSnapshot | null,
-  now: Date,
-): OpenTeamCompetition => {
+): CompetitionTeamSnapshot => {
   if (!competition) {
     throw new TeamError("team_competition_not_found", "Competition not found");
   }
@@ -140,19 +149,42 @@ const assertCompetitionTeamPlayable = (
       "Competition is not open for team registration",
     );
   }
-  if (competition.mode !== "team" && competition.mode !== "both") {
+  return competition;
+};
+
+// Assert the cabang accepts team registration and its registration is still open. Returns the
+// cabang with its close for downstream guards (size enforcement, invite expiry).
+const assertCabangTakesTeams = (cabang: EntryCabang | null, now: Date): OpenEntryCabang => {
+  if (!cabang) return throwTeamCategoryNotFound();
+  if (cabang.mode !== "team" && cabang.mode !== "both") {
     throw new TeamError(
       "team_competition_mode_not_allowed",
       "This competition does not accept team registration",
     );
   }
-  if (!competition.registrationEndAt || competition.registrationEndAt.getTime() <= now.getTime()) {
+  if (!cabang.registrationEndAt || cabang.registrationEndAt.getTime() <= now.getTime()) {
     throw new TeamError(
       "team_competition_registration_closed",
       "Registration window for this competition has closed",
     );
   }
-  return { ...competition, registrationEndAt: competition.registrationEndAt };
+  return { ...cabang, registrationEndAt: cabang.registrationEndAt };
+};
+
+// The cabang a request creates a team in: the one it names, the only one the competition holds,
+// or none when the competition holds none.
+const resolveTeamCategoryId = async (
+  db: Database,
+  competitionId: string,
+  requestedCategoryId: unknown,
+): Promise<string | null> => {
+  const choice = await resolveRequestedCabang(db, competitionId, requestedCategoryId);
+  if (choice.kind === "choice_required") {
+    throw new TeamError("team_category_required", "Pilih cabang lomba yang ingin diikuti.");
+  }
+  if (choice.kind === "not_found") return throwTeamCategoryNotFound();
+  if (choice.kind === "no_cabang") return null;
+  return choice.categoryId;
 };
 
 // A competition whose institution is suspended, by staff or by an account deletion that anonymised
@@ -171,8 +203,8 @@ const assertInstitutionTakesNewTeamRegistrations = async (
   }
 };
 
-// Find any active team membership the candidate currently holds for this competition. Used by
-// both create (captain auto-membership) and invite-accept (duplicate guard).
+// Find any active team membership the candidate currently holds for this competition, in any
+// cabang. Used by the team page.
 const findActiveTeamMembershipForCompetition = async (
   userId: string,
   competitionId: string,
@@ -186,6 +218,31 @@ const findActiveTeamMembershipForCompetition = async (
       and(
         eq(teamMemberships.userId, userId),
         eq(teams.competitionId, competitionId),
+        eq(teamMemberships.status, "active"),
+      ),
+    )
+    .limit(1);
+
+  return row ?? null;
+};
+
+// Find the active team membership the candidate holds in one cabang of the competition. Used by
+// create (captain auto-membership).
+const findActiveTeamMembershipForCabang = async (
+  userId: string,
+  competitionId: string,
+  categoryId: string | null,
+  db: Database,
+): Promise<{ teamId: string } | null> => {
+  const [row] = await db
+    .select({ teamId: teamMemberships.teamId })
+    .from(teamMemberships)
+    .innerJoin(teams, eq(teams.id, teamMemberships.teamId))
+    .where(
+      and(
+        eq(teamMemberships.userId, userId),
+        eq(teams.competitionId, competitionId),
+        sql`${teams.categoryId} is not distinct from ${categoryId}`,
         eq(teamMemberships.status, "active"),
       ),
     )
@@ -300,15 +357,17 @@ export const createTeam = async (
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<TeamRecord> => {
-  const { name } = parseTeamCreateInput(payload);
+  const { name, categoryId: requestedCategoryId } = parseTeamCreateInput(payload);
 
   const loadedCompetition = await loadCompetitionForTeams(competitionId, db);
   if (loadedCompetition) {
     assertCompetitionIsHosted(loadedCompetition, (code, message) => new TeamError(code, message));
   }
-  const competition = assertCompetitionTeamPlayable(loadedCompetition, now);
+  const competition = assertCompetitionPublishedForTeams(loadedCompetition);
+  const categoryId = await resolveTeamCategoryId(db, competitionId, requestedCategoryId);
+  assertCabangTakesTeams(await loadEntryCabang(db, competitionId, categoryId), now);
 
-  const existing = await findActiveTeamMembershipForCompetition(userId, competitionId, db);
+  const existing = await findActiveTeamMembershipForCabang(userId, competitionId, categoryId, db);
   if (existing) {
     throw new TeamError(
       "team_candidate_already_member",
@@ -336,7 +395,8 @@ export const createTeam = async (
           (code, message) => new TeamError(code, message),
         );
       }
-      const lockedOpenCompetition = assertCompetitionTeamPlayable(lockedCompetition, now);
+      const lockedOpenCompetition = assertCompetitionPublishedForTeams(lockedCompetition);
+      assertCabangTakesTeams(await loadEntryCabang(tx, competitionId, categoryId), now);
       await assertInstitutionTakesNewTeamRegistrations(lockedOpenCompetition.institutionId, tx);
       await assertNotCompetitionHost(tx, userId, competition.id);
       await assertNotRemovedByHost(tx, userId, competition.id);
@@ -345,6 +405,7 @@ export const createTeam = async (
         .insert(teams)
         .values({
           competitionId: competition.id,
+          categoryId,
           name,
           captainId: userId,
           status: "forming",
@@ -368,7 +429,7 @@ export const createTeam = async (
   } catch (error) {
     if (error instanceof TeamError) throw error;
     if (pgErrorCode(error) === "23505") {
-      // Unique-violation can come from teams_competition_id_name_unique_idx or the team
+      // Unique-violation can come from teams_competition_cabang_name_unique_idx or the team
       // membership partial unique. Both are name/duplicate problems for the user.
       throw new TeamError(
         "team_name_taken",
@@ -810,7 +871,8 @@ export const inviteTeamMember = async (
   }
   assertTeamForming(team);
 
-  assertCompetitionTeamPlayable(await loadCompetitionForTeams(team.competitionId, db), now);
+  assertCompetitionPublishedForTeams(await loadCompetitionForTeams(team.competitionId, db));
+  assertCabangTakesTeams(await loadEntryCabang(db, team.competitionId, team.categoryId), now);
 
   const recipient = await resolveTeamInviteRecipient(invitedIdentifier, db);
 
@@ -831,15 +893,19 @@ export const inviteTeamMember = async (
       team.competitionId,
       tx as unknown as Database,
     );
-    const competition = assertCompetitionTeamPlayable(lockedCompetition, now);
-    await assertTeamHasRoomForInvite(tx, team.id, competition.maxTeamSize);
+    assertCompetitionPublishedForTeams(lockedCompetition);
+    const cabang = assertCabangTakesTeams(
+      await loadEntryCabang(tx, team.competitionId, team.categoryId),
+      now,
+    );
+    await assertTeamHasRoomForInvite(tx, team.id, cabang.maxTeamSize);
     await assertInviteeNotOnTeamOrInvited(tx, team.id, recipient.invitedEmail);
     await assertInviteeNotRemovedByHost(tx, recipient, team.competitionId);
     return insertTeamInvitation(tx, {
       teamId: team.id,
       invitedByUserId: userId,
       recipient,
-      expiresAt: competition.registrationEndAt,
+      expiresAt: cabang.registrationEndAt,
     });
   });
 
@@ -975,11 +1041,12 @@ const loadInvitationForAccept = async (
       expiresAt: teamInvitations.expiresAt,
       competitionId: teams.competitionId,
       institutionId: competitions.institutionId,
-      registrationEndAt: competitions.registrationEndAt,
+      registrationEndAt: teamRegistrationCloseSql(),
     })
     .from(teamInvitations)
     .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
     .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+    .leftJoin(teamCabang, teamCabangJoinOn())
     .where(eq(teamInvitations.id, invitationId))
     .limit(1);
 
@@ -1006,6 +1073,7 @@ const assertAccountCanJoinTeam = async (
   tx: DbOrTx,
   userId: string,
   competitionId: string,
+  categoryId: string | null,
 ): Promise<void> => {
   // Candidate-verification gate (team membership is candidate-scoped). The accepting account IS
   // the resolved target; it must hold candidate verification. Non-leaking 403.
@@ -1030,6 +1098,7 @@ const assertAccountCanJoinTeam = async (
       and(
         eq(teamMemberships.userId, userId),
         eq(teams.competitionId, competitionId),
+        sql`${teams.categoryId} is not distinct from ${categoryId}`,
         eq(teamMemberships.status, "active"),
       ),
     )
@@ -1099,23 +1168,20 @@ const markInvitationAcceptedIfPending = async (
 const joinFormingTeam = async (
   tx: DbOrTx,
   invitationId: string,
-  team: { id: string; competitionId: string },
+  team: { id: string; competitionId: string; categoryId: string | null },
   userId: string,
   now: Date,
 ): Promise<AcceptedInvitation> => {
   // Read under the participation lock that moving the close also takes, so an accept after the
   // close is refused whatever expiry the invite carries.
-  const lockedCompetition = await loadCompetitionForTeams(
-    team.competitionId,
-    tx as unknown as Database,
-  );
-  if (isRegistrationEndPast(lockedCompetition?.registrationEndAt, now.getTime())) {
+  const lockedCabang = await loadEntryCabang(tx, team.competitionId, team.categoryId);
+  if (isRegistrationEndPast(lockedCabang?.registrationEndAt, now.getTime())) {
     throw new TeamError(
       "team_competition_registration_closed",
       "Registration window for this competition has closed",
     );
   }
-  await assertAccountCanJoinTeam(tx, userId, team.competitionId);
+  await assertAccountCanJoinTeam(tx, userId, team.competitionId, team.categoryId);
   await insertActiveMembership(tx, team.id, userId, now);
   await markInvitationAcceptedIfPending(tx, invitationId, now);
 
@@ -1181,7 +1247,7 @@ const loadTeamReview = async (tx: DbOrTx, teamId: string): Promise<TeamReview> =
 
 const insertTeamMemberRegistration = async (
   tx: DbOrTx,
-  team: { id: string; competitionId: string },
+  team: { id: string; competitionId: string; categoryId: string | null },
   userId: string,
   review: TeamReview,
   now: Date,
@@ -1191,6 +1257,7 @@ const insertTeamMemberRegistration = async (
       .insert(competitionRegistrations)
       .values({
         competitionId: team.competitionId,
+        categoryId: team.categoryId,
         studentId: userId,
         teamId: team.id,
         registrationType: "team",
@@ -1231,12 +1298,12 @@ const touchSubmittedTeam = async (tx: DbOrTx, teamId: string, now: Date): Promis
 const joinRegisteredTeam = async (
   tx: DbOrTx,
   invitationId: string,
-  team: { id: string; competitionId: string },
+  team: { id: string; competitionId: string; categoryId: string | null },
   userId: string,
   now: Date,
 ): Promise<AcceptedInvitation> => {
   const limits = await assertRegisteredFreeTeamOpen(tx, team.id, now);
-  await assertAccountCanJoinTeam(tx, userId, team.competitionId);
+  await assertAccountCanJoinTeam(tx, userId, team.competitionId, team.categoryId);
   await assertRegisteredTeamHasSeat(tx, team.id, limits.maxTeamSize);
   await insertActiveMembership(tx, team.id, userId, now);
   const teamReview = await loadTeamReview(tx, team.id);
@@ -1308,6 +1375,7 @@ export const acceptTeamInvitationForUser = async (
       .select({
         id: teams.id,
         competitionId: teams.competitionId,
+        categoryId: teams.categoryId,
         status: teams.status,
       })
       .from(teams)

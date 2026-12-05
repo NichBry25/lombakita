@@ -757,7 +757,7 @@ const readSubmissionKey = async (tx: Tx, registrationId: string): Promise<string
  * The base fixture plus a competition two people entered as a team.
  *
  * In a competition of its own, because a candidate may hold only one non-cancelled registration per
- * competition (`competition_registrations_student_competition_active_unique_idx`) — the captain's
+ * competition (`competition_registrations_student_cabang_active_unique_idx`) — the captain's
  * individual registration in the base fixture's competition is what stops a team one being added
  * there.
  *
@@ -3526,7 +3526,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
       // rehearsal opens. Everything downstream runs for real.
       //
       // It is a competition of its own because the fixture's target already holds an active
-      // registration in `f.competition` and `competition_registrations_student_competition_active_unique_idx`
+      // registration in `f.competition` and `competition_registrations_student_cabang_active_unique_idx`
       // allows one.
       //
       // A list built from the pre-read's facts would not contain this registration, and its two

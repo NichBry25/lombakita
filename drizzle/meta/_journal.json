@@ -722,6 +722,13 @@
       "when": 1796460062225,
       "tag": "0102_hosted_cabang_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796482272565,
+      "tag": "0103_hosted_cabang_entry_indexes",
+      "breakpoints": true
     }
   ]
 }

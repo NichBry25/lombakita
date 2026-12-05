@@ -25,6 +25,8 @@ export type RegistrationErrorCode =
   | "competition_frozen"
   | "competition_not_hosted"
   | "competition_registration_paused"
+  | "registration_category_required"
+  | "registration_category_not_found"
   // Candidate cancellation policy gates.
   | "cancellation_reason_required"
   | "cancellation_reason_too_long"
@@ -49,6 +51,8 @@ const STATUS_BY_CODE: Record<RegistrationErrorCode, number> = {
   competition_frozen: 409,
   competition_not_hosted: 409,
   competition_registration_paused: 409,
+  registration_category_required: 422,
+  registration_category_not_found: 404,
   cancellation_reason_required: 422,
   cancellation_reason_too_long: 422,
   cancellation_not_supported_for_paid: 422,
@@ -90,6 +94,7 @@ export type RegistrationRecord = {
   id: string;
   competitionId: string;
   studentId: string;
+  categoryId: string | null;
   registrationType: CompetitionRegistrationType;
   status: CompetitionRegistrationStatus;
   registeredAt: Date;

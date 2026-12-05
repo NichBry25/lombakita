@@ -1871,8 +1871,8 @@ export type CompetitionRegistrationReviewStatus =
   (typeof competitionRegistrationReviewStatusEnum.enumValues)[number];
 
 // Individual competition registration.
-// One non-cancelled row per (student_id, competition_id) — enforced by a partial unique index
-// in the migration: UNIQUE (student_id, competition_id) WHERE status != 'cancelled'. Cancelled
+// One non-cancelled row per (student_id, competition_id, cabang), enforced by a partial unique index
+// in the migration on (student_id, competition_id, coalesce(category_id, '')) WHERE status <> 'cancelled'. Cancelled
 // rows are kept as history and sit outside the index, so registering again inserts a new row.
 // A cancelled individual row that a payment proof was sent for still blocks registering again
 // as an individual, in the service (DEC-0264), until an unpublish closes its publication.
@@ -1880,9 +1880,9 @@ export type CompetitionRegistrationReviewStatus =
 // `team_id` joins a registration row to a `teams` row when registration_type='team'.
 // The DB CHECK `competition_registrations_type_team_id_chk` enforces co-presence: a 'team' row
 // must carry team_id non-null; an 'individual' row must carry team_id null. The partial unique
-// on (student_id, competition_id) WHERE status<>'cancelled' covers both individual and team
-// registrations — a candidate cannot hold a confirmed individual registration and a confirmed
-// team membership for the same competition simultaneously.
+// index on (student_id, competition_id, coalesce(category_id, '')) WHERE status<>'cancelled' covers
+// individual and team registrations: a candidate holds at most one registration that is not
+// cancelled per cabang, and the rows with no cabang count as one cabang of their competition.
 export const competitionRegistrations = pgTable(
   "competition_registrations",
   {
@@ -1926,8 +1926,8 @@ export const competitionRegistrations = pgTable(
     index("competition_registrations_category_id_idx").on(table.categoryId),
     // Partial unique index — see migration for the WHERE clause. Drizzle expresses this via the
     // `where` option on uniqueIndex.
-    uniqueIndex("competition_registrations_student_competition_active_unique_idx")
-      .on(table.studentId, table.competitionId)
+    uniqueIndex("competition_registrations_student_cabang_active_unique_idx")
+      .on(table.studentId, table.competitionId, sql`coalesce(${table.categoryId}, '')`)
       .where(sql`${table.status} <> 'cancelled'`),
     // Co-presence invariant: registration_type and team_id must agree.
     check(
@@ -2204,9 +2204,11 @@ export const teams = pgTable(
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    // A cancelled team keeps its row and gives up its name.
-    uniqueIndex("teams_competition_id_name_unique_idx")
-      .on(table.competitionId, table.name)
+    // A team name is unique per cabang among teams not cancelled, and the teams with no cabang
+    // count as one cabang of their competition. A cancelled team keeps its row and gives up its
+    // name.
+    uniqueIndex("teams_competition_cabang_name_unique_idx")
+      .on(table.competitionId, sql`coalesce(${table.categoryId}, '')`, table.name)
       .where(sql`${table.status} <> 'cancelled'`),
     index("teams_competition_id_idx").on(table.competitionId),
     index("teams_category_id_idx").on(table.categoryId),
@@ -2228,7 +2230,7 @@ export const teams = pgTable(
 // same transaction as the team. Members accept invitations to land here.
 // One active row per (team_id, user_id) — enforced by a partial unique index in the migration.
 // Removed rows are retained but excluded from the unique scope.
-// A candidate's at-most-one-active-membership-per-competition invariant is enforced at the
+// A candidate's at-most-one-active-membership-per-cabang invariant is enforced at the
 // service layer (the partial unique covers only the per-team scope).
 export const teamMemberships = pgTable(
   "team_memberships",

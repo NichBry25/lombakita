@@ -52,6 +52,25 @@ vi.mock("@/server/competitions/competition-access", async () => {
   };
 });
 
+// The stand-in competitions here hold no cabang, so a request takes the path of a competition with
+// no cabang: the cabang list reads as empty and the cabang is the competition's own close, mode and
+// sizes, one answer per call in the order the service asks, taken from the competition rows the
+// queues serve. The last answer repeats. The reading of real cabang rows is proven against a live
+// Postgres in team-cabang-db.integration.test.ts.
+const { cabangAnswers } = vi.hoisted(() => ({ cabangAnswers: [] as unknown[] }));
+vi.mock("@/server/competitions/hosted-cabang-store", async () => {
+  const actual = await vi.importActual<typeof import("@/server/competitions/hosted-cabang-store")>(
+    "@/server/competitions/hosted-cabang-store",
+  );
+  return {
+    ...actual,
+    resolveRequestedCabang: vi.fn().mockResolvedValue({ kind: "no_cabang" }),
+    loadEntryCabang: vi.fn(async () =>
+      cabangAnswers.length > 1 ? cabangAnswers.shift() : (cabangAnswers[0] ?? null),
+    ),
+  };
+});
+
 import {
   acceptTeamInvitationForUser,
   cancelTeamInvitationByToken,
@@ -82,8 +101,31 @@ const makeDb = (
     transactionSelectQueue?: SelectResult[];
     transactionInsertReturning?: unknown[];
     transactionInsertError?: unknown;
+    // The competition whose own close and mode a join under the lock reads as the team's cabang,
+    // for a flow that serves no competition row to the queues.
+    cabangOfCompetition?: Record<string, unknown>;
   } = {},
 ) => {
+  cabangAnswers.length = 0;
+  const competitionRows = [...selectQueue, ...(options.transactionSelectQueue ?? [])].flat();
+  if (options.cabangOfCompetition) competitionRows.push(options.cabangOfCompetition);
+  for (const row of competitionRows) {
+    if (typeof row !== "object" || row === null) continue;
+    if (!("registrationEndAt" in row) || !("mode" in row)) continue;
+    const competition = row as {
+      registrationEndAt: Date | null;
+      mode: string;
+      maxTeamSize?: number;
+    };
+    cabangAnswers.push({
+      categoryId: null,
+      registrationEndAt: competition.registrationEndAt,
+      mode: competition.mode,
+      minTeamSize: null,
+      maxTeamSize: competition.maxTeamSize ?? null,
+    });
+  }
+
   const buildChain = (queue: SelectResult[]) => {
     const select = vi.fn(() => {
       const result = queue.shift() ?? [];
@@ -549,9 +591,9 @@ describe("acceptTeamInvitationForUser — session-id match + candidate gate", ()
       transactionSelectQueue: [
         [targetInvitation()],
         [baseTeam()],
-        [baseCompetition()],
         [{ id: "cand_invitee", candidateVerifiedAt: null }], // session user — not candidate-verified
       ],
+      cabangOfCompetition: baseCompetition(),
     });
     await expect(
       acceptTeamInvitationForUser("inv_1", "cand_invitee", db as never, NOW),
@@ -563,10 +605,10 @@ describe("acceptTeamInvitationForUser — session-id match + candidate gate", ()
       transactionSelectQueue: [
         [targetInvitation()],
         [baseTeam()],
-        [baseCompetition()],
         [{ id: "cand_invitee", candidateVerifiedAt: NOW }],
         [{ teamId: "other_team_for_same_competition" }],
       ],
+      cabangOfCompetition: baseCompetition(),
     });
     await expect(
       acceptTeamInvitationForUser("inv_1", "cand_invitee", db as never, NOW),
@@ -578,10 +620,10 @@ describe("acceptTeamInvitationForUser — session-id match + candidate gate", ()
       transactionSelectQueue: [
         [targetInvitation()],
         [baseTeam()],
-        [baseCompetition()],
         [{ id: "cand_invitee", candidateVerifiedAt: NOW }],
         [], // no existing team for competition
       ],
+      cabangOfCompetition: baseCompetition(),
       transactionInsertReturning: [{ id: "mem_1" }],
     });
     await expect(

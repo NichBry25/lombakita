@@ -14,8 +14,10 @@ import {
   competitionCategoryFeeWaves,
   competitionCategoryTopics,
   competitionRegistrations,
+  competitions,
   financeFeeDisclosureAcknowledgements,
   teams,
+  type CompetitionMode,
 } from "@/server/db/schema";
 import { closeInstantOf } from "@/server/reposts/repost-category-fields";
 import {
@@ -185,6 +187,93 @@ export const deleteHostedCategory = async (
         eq(competitionCategories.competitionId, competitionId),
       ),
     );
+};
+
+export type EntryCabang = {
+  categoryId: string | null;
+  registrationEndAt: Date | null;
+  mode: CompetitionMode | null;
+  minTeamSize: number | null;
+  maxTeamSize: number | null;
+};
+
+/** The cabang a registration or team is checked against: a null categoryId reads the competition's own settings. */
+export const loadEntryCabang = async (
+  db: HostedDb,
+  competitionId: string,
+  categoryId: string | null,
+): Promise<EntryCabang | null> => {
+  if (categoryId === null) {
+    const [competition] = await db
+      .select({
+        registrationEndAt: competitions.registrationEndAt,
+        mode: competitions.mode,
+        minTeamSize: competitions.minTeamSize,
+        maxTeamSize: competitions.maxTeamSize,
+      })
+      .from(competitions)
+      .where(eq(competitions.id, competitionId))
+      .limit(1);
+    if (!competition) return null;
+    return { categoryId: null, ...competition };
+  }
+
+  const [cabang] = await db
+    .select({
+      registrationEndAt: competitionCategories.registrationEndAt,
+      mode: competitionCategories.mode,
+      minTeamSize: competitionCategories.minTeamSize,
+      maxTeamSize: competitionCategories.maxTeamSize,
+    })
+    .from(competitionCategories)
+    .where(
+      and(
+        eq(competitionCategories.id, categoryId),
+        eq(competitionCategories.competitionId, competitionId),
+      ),
+    )
+    .limit(1);
+  if (!cabang) return null;
+  return { categoryId, ...cabang };
+};
+
+export type CabangChoice =
+  | { kind: "cabang"; categoryId: string }
+  | { kind: "no_cabang" }
+  | { kind: "choice_required" }
+  | { kind: "not_found" };
+
+/** Resolves the cabang a request names, or the only one when it names none. */
+export const resolveRequestedCabang = async (
+  db: HostedDb,
+  competitionId: string,
+  requested: unknown,
+): Promise<CabangChoice> => {
+  if (requested === undefined) {
+    const rows = await db
+      .select({ id: competitionCategories.id })
+      .from(competitionCategories)
+      .where(eq(competitionCategories.competitionId, competitionId));
+    if (rows.length > 1) return { kind: "choice_required" };
+    const [onlyCabang] = rows;
+    if (!onlyCabang) return { kind: "no_cabang" };
+    return { kind: "cabang", categoryId: onlyCabang.id };
+  }
+
+  if (typeof requested !== "string" || requested === "") return { kind: "not_found" };
+
+  const [row] = await db
+    .select({ id: competitionCategories.id })
+    .from(competitionCategories)
+    .where(
+      and(
+        eq(competitionCategories.id, requested),
+        eq(competitionCategories.competitionId, competitionId),
+      ),
+    )
+    .limit(1);
+  if (!row) return { kind: "not_found" };
+  return { kind: "cabang", categoryId: row.id };
 };
 
 /** True when a registration or a team in any status, or a fee acknowledgement, points at the cabang. */

@@ -16,6 +16,12 @@ import {
   type CompetitionStatus,
 } from "@/server/db/schema";
 import { TeamError } from "@/server/teams/team-core";
+import {
+  teamCabang,
+  teamCabangJoinOn,
+  teamMaxTeamSizeSql,
+  teamRegistrationCloseSql,
+} from "@/server/teams/team-cabang";
 
 type DbOrTx = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -49,12 +55,13 @@ export const assertRegisteredFreeTeamOpen = async (
       cancelledAt: competitions.cancelledAt,
       deletedAt: competitions.deletedAt,
       feeAmount: competitions.feeAmount,
-      registrationEndAt: competitions.registrationEndAt,
-      maxTeamSize: competitions.maxTeamSize,
+      registrationEndAt: teamRegistrationCloseSql(),
+      maxTeamSize: teamMaxTeamSizeSql(),
       isRegistered: sql<boolean>`${registeredTeamCondition()}`,
     })
     .from(teams)
     .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+    .leftJoin(teamCabang, teamCabangJoinOn())
     .where(eq(teams.id, teamId))
     .limit(1);
 

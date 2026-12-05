@@ -56,6 +56,8 @@ export type TeamErrorCode =
   | "competition_frozen"
   | "competition_not_hosted"
   | "competition_registration_paused"
+  | "team_category_required"
+  | "team_category_not_found"
   // Team registration submission and cancellation.
   | "team_registration_not_allowed"
   | "registration_window_closed"
@@ -123,6 +125,8 @@ const STATUS_BY_CODE: Record<TeamErrorCode, number> = {
   competition_frozen: 409,
   competition_not_hosted: 409,
   competition_registration_paused: 409,
+  team_category_required: 422,
+  team_category_not_found: 404,
   // Submission/cancellation gates.
   team_registration_not_allowed: 422,
   registration_window_closed: 422,
@@ -177,7 +181,7 @@ export const toTeamErrorResponse = (error: TeamError): NextResponse => {
   );
 };
 
-export type TeamCreateInput = { name: string };
+export type TeamCreateInput = { name: string; categoryId: unknown };
 export type TeamUpdateInput = { name: string };
 // A username OR an email; classified + resolved in the service.
 export type TeamInviteCreateInput = { invitedIdentifier: string };
@@ -187,8 +191,8 @@ export const parseTeamCreateInput = (payload: unknown): TeamCreateInput => {
     throw new TeamError("team_invalid_payload", "Request body must be a JSON object");
   }
 
-  const { name } = payload;
-  return { name: validateTeamName(name) };
+  const { name, categoryId } = payload;
+  return { name: validateTeamName(name), categoryId };
 };
 
 export const parseTeamUpdateInput = (payload: unknown): TeamUpdateInput => {
@@ -254,6 +258,7 @@ export const maskToken = (rawToken: string): string => {
 export type TeamRecord = {
   id: string;
   competitionId: string;
+  categoryId: string | null;
   name: string;
   captainId: string;
   status: TeamStatus;

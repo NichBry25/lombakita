@@ -77,12 +77,23 @@ const enqueueSpies = vi.hoisted(() => ({
   enqueueCompetitionEdited: vi.fn(),
   enqueueCompetitionCancelled: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(),
+  enqueueTeamInvitationDispatch: vi.fn(),
+  enqueueRegistrationConfirmed: vi.fn(),
+  enqueueRegistrationCancelled: vi.fn(),
+  enqueuePaymentProofSubmitted: vi.fn(),
+  enqueuePaymentOutcome: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
   return { ...actual, ...enqueueSpies };
 });
+
+vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
+  headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
+  deleteObject: vi.fn(async () => undefined),
+}));
 
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
@@ -104,6 +115,12 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
       user: { id: routeState.actorUserId, role: "recruiter" },
     } as unknown as AuthenticatedSession;
   },
+  requireSessionRole: async () => {
+    if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
+    return {
+      user: { id: routeState.actorUserId, role: "candidate" },
+    } as unknown as AuthenticatedSession;
+  },
 }));
 
 import {
@@ -114,12 +131,18 @@ import {
   GET as getPrizesRoute,
   PUT as putPrizesRoute,
 } from "@/app/api/v1/competitions/[competitionId]/prizes/route";
+import { POST as registerRoute } from "@/app/api/v1/competitions/[competitionId]/registrations/route";
 import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
+import { POST as createTeamRoute } from "@/app/api/v1/competitions/[competitionId]/teams/route";
+import { POST as inviteRoute } from "@/app/api/v1/teams/[teamId]/invitations/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
+import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import {
   createCompetitionDraft,
+  unpublishCompetition,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
+import { submitManualPaymentProof } from "@/server/finance/manual-payment-proof-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
@@ -1697,6 +1720,363 @@ describe.skipIf(skipWithoutDatabase)("a staff save under the participation lock"
         message: CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
       });
       expect((await categoryRowsOf(tx, competitionId))[1]!.registrationEndAt).toEqual(closeBefore);
+    });
+  });
+});
+
+// ── Registrations and teams made through the routes ──────────────────────────────────────────
+// The four-cabang competition, and the routes a candidate and a captain use, so the guards of the
+// cabang save are shown against rows the production writers made.
+
+type Candidate = { id: string; email: string };
+
+const seedCandidate = async (tx: Database, label: string): Promise<Candidate> => {
+  const id = uniqueSuffix();
+  const email = `cabang_${label}_${id}@example.test`.toLowerCase();
+  const [user] = await tx
+    .insert(users)
+    .values({
+      email,
+      username: `cabang_${label}_${id}`.toLowerCase(),
+      emailVerified: new Date(),
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: users.id });
+  return { id: user!.id, email };
+};
+
+const createFourCabangDraft = async (tx: Database, host: Host): Promise<string> => {
+  const draft = await createCompetitionDraft(
+    host.ownerId,
+    {
+      institutionSlug: host.institutionSlug,
+      title: "Olimpiade Sains Nasional",
+      description: "Deskripsi kompetisi untuk pengujian.",
+      slug: null,
+      topics: ["essay"],
+      mode: "team",
+      minTeamSize: 2,
+      maxTeamSize: 3,
+      registrationStartAt: new Date(Date.now() - DAY_MS),
+      registrationEndAt: wibInstantOf(15, "10:00"),
+      eventStartAt: wibInstantOf(20, "10:00"),
+      eventEndAt: wibInstantOf(25, "10:00"),
+      resultAnnouncementAt: wibInstantOf(27, "10:00"),
+      allowCancellation: true,
+      cancellationCutoffDays: 1,
+    },
+    tx,
+  );
+  await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
+  await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
+  await setCompetitionOrganizerContactForEditor(
+    host.ownerId,
+    draft.id,
+    { kind: "whatsapp", value: "081298765432" },
+    tx,
+  );
+  return draft.id;
+};
+
+const fixtureCabang = (title: string, overrides: CabangRequest = {}): CabangRequest =>
+  newCabang(title, {
+    registrationEnd: { date: dateAfter(15), time: null },
+    submissionDeadline: { date: dateAfter(24), time: null },
+    resultAnnouncement: { date: dateAfter(27), time: null },
+    ...overrides,
+  });
+
+type FourCabang = {
+  competitionId: string;
+  biologi: StoredCabang;
+  matematika: StoredCabang;
+  kimia: StoredCabang;
+  fisika: StoredCabang;
+};
+
+// The four-cabang competition, published. `feeAmount` is set on the draft before it is published.
+const publishedFourCabang = async (
+  tx: Database,
+  host: Host,
+  feeAmount: number | null = null,
+): Promise<FourCabang> => {
+  const competitionId = await createFourCabangDraft(tx, host);
+  if (feeAmount !== null) {
+    await setCompetitionFee(
+      host.ownerId,
+      competitionId,
+      { feeAmount, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
+      tx,
+    );
+  }
+  const [first] = await cabangOf(tx, host, competitionId);
+  const saved = await saveOk(tx, host, competitionId, [
+    {
+      ...first!,
+      ...fixtureCabang("Biologi", { registrationEnd: { date: dateAfter(10), time: null } }),
+    },
+    fixtureCabang("Matematika", { mode: "both", minTeamSize: null, maxTeamSize: 3 }),
+    fixtureCabang("Kimia", {
+      mode: "team",
+      minTeamSize: 2,
+      maxTeamSize: 3,
+      registrationEnd: { date: dateAfter(12), time: null },
+    }),
+    fixtureCabang("Fisika", { mode: "team", minTeamSize: 3, maxTeamSize: 4 }),
+  ]);
+  const byTitle = (title: string): StoredCabang => saved.find((cabang) => cabang.title === title)!;
+  const published = await publish(tx, host, competitionId);
+  expect(published.status).toBe(200);
+  enqueueSpies.enqueueCompetitionEdited.mockClear();
+  return {
+    competitionId,
+    biologi: byTitle("Biologi"),
+    matematika: byTitle("Matematika"),
+    kimia: byTitle("Kimia"),
+    fisika: byTitle("Fisika"),
+  };
+};
+
+const registerViaRoute = async (
+  tx: Database,
+  candidateId: string,
+  competitionId: string,
+  categoryId: string,
+): Promise<Answer> => {
+  stageActor(tx, candidateId);
+  const response = await registerRoute(
+    new Request(`https://lombakita.test/api/v1/competitions/${competitionId}/registrations`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Expected-User-Id": candidateId },
+      body: JSON.stringify({ categoryId }),
+    }),
+    { params: Promise.resolve({ competitionId }) },
+  );
+  return answerOf(response);
+};
+
+const createTeamViaRoute = async (
+  tx: Database,
+  captainId: string,
+  competitionId: string,
+  name: string,
+  categoryId: string,
+): Promise<Answer> => {
+  stageActor(tx, captainId);
+  const response = await createTeamRoute(
+    new Request(`https://lombakita.test/api/v1/competitions/${competitionId}/teams`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Expected-User-Id": captainId },
+      body: JSON.stringify({ name, categoryId }),
+    }),
+    { params: Promise.resolve({ competitionId }) },
+  );
+  return answerOf(response);
+};
+
+// An invite made through the invitations route, returning its id.
+const inviteViaRoute = async (
+  tx: Database,
+  captainId: string,
+  teamId: string,
+  invitee: Candidate,
+): Promise<string> => {
+  stageActor(tx, captainId);
+  const response = await inviteRoute(
+    new Request(`https://lombakita.test/api/v1/teams/${teamId}/invitations`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Expected-User-Id": captainId },
+      body: JSON.stringify({ invitedIdentifier: invitee.email }),
+    }),
+    { params: Promise.resolve({ teamId }) },
+  );
+  const answer = await answerOf(response);
+  expect(answer.status).toBe(201);
+  return (answer.body.invitation as { id: string }).id;
+};
+
+const invitationExpiryOf = async (tx: Database, invitationId: string): Promise<number> => {
+  const [row] = await tx
+    .select({ expiresAt: teamInvitations.expiresAt })
+    .from(teamInvitations)
+    .where(eq(teamInvitations.id, invitationId));
+  return row!.expiresAt.getTime();
+};
+
+const closeOfCabang = async (tx: Database, categoryId: string): Promise<Date | null> => {
+  const [row] = await tx
+    .select({ registrationEndAt: competitionCategories.registrationEndAt })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.id, categoryId));
+  return row!.registrationEndAt;
+};
+
+describe.skipIf(skipWithoutDatabase)("the cabang save against rows the routes wrote", () => {
+  it("V12-1 a draft save refuses to drop a cabang that a registration or a team made through the routes references", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const fixture = await publishedFourCabang(tx, host);
+      const registrant = await seedCandidate(tx, "registrant");
+      const captain = await seedCandidate(tx, "captain");
+      const registered = await registerViaRoute(
+        tx,
+        registrant.id,
+        fixture.competitionId,
+        fixture.biologi.id,
+      );
+      const created = await createTeamViaRoute(
+        tx,
+        captain.id,
+        fixture.competitionId,
+        "Tim Garuda",
+        fixture.fisika.id,
+      );
+      expect([registered.status, created.status]).toEqual([201, 201]);
+      await unpublishCompetition(host.ownerId, fixture.competitionId, tx);
+      const stored = await cabangOf(tx, host, fixture.competitionId);
+      const expected = {
+        status: 409,
+        code: "competition_category_referenced",
+        message:
+          "Cabang ini sudah punya pendaftar, tim, atau persetujuan biaya, jadi tidak bisa dihapus.",
+      };
+
+      const withoutBiologi = await putCategories(
+        tx,
+        host.ownerId,
+        fixture.competitionId,
+        stored.filter((cabang) => cabang.id !== fixture.biologi.id),
+      );
+      const withoutFisika = await putCategories(
+        tx,
+        host.ownerId,
+        fixture.competitionId,
+        stored.filter((cabang) => cabang.id !== fixture.fisika.id),
+      );
+
+      expectRefusal(withoutBiologi, expected);
+      expectRefusal(withoutFisika, expected);
+      const rows = await categoryRowsOf(tx, fixture.competitionId);
+      expect(rows.map((row) => row.id)).toEqual(stored.map((cabang) => cabang.id));
+      expect(rows).toHaveLength(4);
+    });
+  });
+
+  it("V12-2 a close move waits for a transfer of its own cabang made through the routes", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const fixture = await publishedFourCabang(tx, host, 50_000);
+      const candidate = await seedCandidate(tx, "candidate");
+      const registered = await registerViaRoute(
+        tx,
+        candidate.id,
+        fixture.competitionId,
+        fixture.matematika.id,
+      );
+      expect(registered.status).toBe(201);
+      const registrationId = (registered.body.registration as { id: string }).id;
+      const [payment] = await tx
+        .select({ id: financePayments.id })
+        .from(financePayments)
+        .where(eq(financePayments.competitionRegistrationId, registrationId));
+      await submitManualPaymentProof(
+        {
+          paymentId: payment!.id,
+          submittedByUserId: candidate.id,
+          r2Key: `payment-proofs/${fixture.competitionId}/${payment!.id}/bukti.jpg`,
+          originalFileName: "bukti.jpg",
+        },
+        tx,
+      );
+      await markWaitingForDateCheck(tx, fixture.competitionId);
+      const matematikaCloseBefore = await closeOfCabang(tx, fixture.matematika.id);
+      const stored = await cabangOf(tx, host, fixture.competitionId);
+      const withClose = (cabangId: string, days: number): CabangRequest[] =>
+        stored.map((cabang) =>
+          cabang.id === cabangId
+            ? { ...cabang, registrationEnd: { date: dateAfter(days), time: null } }
+            : cabang,
+        );
+
+      const held = await putCategories(
+        tx,
+        host.ownerId,
+        fixture.competitionId,
+        withClose(fixture.matematika.id, 16),
+      );
+      const other = await putCategories(
+        tx,
+        host.ownerId,
+        fixture.competitionId,
+        withClose(fixture.biologi.id, 11),
+      );
+
+      expectRefusal(held, {
+        status: 409,
+        code: "competition_close_waits_for_transfer_review",
+        message: CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
+      });
+      expect(await closeOfCabang(tx, fixture.matematika.id)).toEqual(matematikaCloseBefore);
+      expect(other.status).toBe(200);
+      expect(await closeOfCabang(tx, fixture.biologi.id)).toEqual(wibInstantOf(11, END_OF_DAY));
+    });
+  });
+
+  it("M1 moves the open invites of a cabang's teams to that cabang's new close", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const fixture = await publishedFourCabang(tx, host);
+      const kimiaCaptain = await seedCandidate(tx, "kimiacaptain");
+      const fisikaCaptain = await seedCandidate(tx, "fisikacaptain");
+      const invitedToKimia = await seedCandidate(tx, "tokimia");
+      const invitedToFisika = await seedCandidate(tx, "tofisika");
+      const kimiaTeam = await createTeamViaRoute(
+        tx,
+        kimiaCaptain.id,
+        fixture.competitionId,
+        "Tim Kimia",
+        fixture.kimia.id,
+      );
+      const fisikaTeam = await createTeamViaRoute(
+        tx,
+        fisikaCaptain.id,
+        fixture.competitionId,
+        "Tim Fisika",
+        fixture.fisika.id,
+      );
+      const kimiaInvitation = await inviteViaRoute(
+        tx,
+        kimiaCaptain.id,
+        (kimiaTeam.body.team as { id: string }).id,
+        invitedToKimia,
+      );
+      const fisikaInvitation = await inviteViaRoute(
+        tx,
+        fisikaCaptain.id,
+        (fisikaTeam.body.team as { id: string }).id,
+        invitedToFisika,
+      );
+      await markWaitingForDateCheck(tx, fixture.competitionId);
+      const stored = await cabangOf(tx, host, fixture.competitionId);
+
+      const answer = await putCategories(
+        tx,
+        host.ownerId,
+        fixture.competitionId,
+        stored.map((cabang) =>
+          cabang.id === fixture.kimia.id
+            ? { ...cabang, registrationEnd: { date: dateAfter(13), time: null } }
+            : cabang,
+        ),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(await invitationExpiryOf(tx, kimiaInvitation)).toBe(
+        wibInstantOf(13, END_OF_DAY).getTime(),
+      );
+      expect(await invitationExpiryOf(tx, fisikaInvitation)).toBe(
+        wibInstantOf(15, END_OF_DAY).getTime(),
+      );
     });
   });
 });

@@ -1066,4 +1066,69 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
       expect(cabangOfB[0]).toMatchObject({ mode: "both", min_team_size: 1, max_team_size: 4 });
     });
   });
+
+  it("S1 the active registration index holds one row per candidate per cabang", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+      const withCabang = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+      const cabangX = await insertRow(tx, "competition_categories", categoryRow(withCabang.id, 0));
+      const cabangY = await insertRow(tx, "competition_categories", categoryRow(withCabang.id, 1));
+      const withoutCabang = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+      const confirmedIn = (competitionId: unknown, categoryId: unknown): Row => ({
+        ...individualRegistrationRow(competitionId, userId, categoryId),
+        status: "confirmed",
+      });
+
+      await insertRow(tx, "competition_registrations", confirmedIn(withCabang.id, cabangX.id));
+      await insertRow(tx, "competition_registrations", confirmedIn(withCabang.id, cabangY.id));
+      const thirdInX = await refusalOf(tx, (nested) =>
+        insertRow(nested, "competition_registrations", confirmedIn(withCabang.id, cabangX.id)),
+      );
+      await insertRow(tx, "competition_registrations", {
+        ...confirmedIn(withCabang.id, cabangX.id),
+        status: "cancelled",
+        cancelled_at: new Date().toISOString(),
+      });
+      await insertRow(tx, "competition_registrations", confirmedIn(withoutCabang.id, null));
+      const secondWithNoCabang = await refusalOf(tx, (nested) =>
+        insertRow(nested, "competition_registrations", confirmedIn(withoutCabang.id, null)),
+      );
+
+      expect(thirdInX).toMatchObject({
+        code: "23505",
+        constraint: "competition_registrations_student_cabang_active_unique_idx",
+      });
+      expect(secondWithNoCabang).toMatchObject({
+        code: "23505",
+        constraint: "competition_registrations_student_cabang_active_unique_idx",
+      });
+    });
+  });
+
+  it("S2 the team name index holds one name per cabang", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+      const { competition, cabang: cabangX } = await plantHostedWithCabang(tx, institutionId);
+      const cabangY = await insertRow(tx, "competition_categories", categoryRow(competition.id, 1));
+      const garudaIn = (categoryId: unknown): Row => ({
+        ...teamRow(competition.id, userId, categoryId),
+        name: "Tim Garuda",
+      });
+
+      const firstInX = await insertRow(tx, "teams", garudaIn(cabangX.id));
+      await insertRow(tx, "teams", garudaIn(cabangY.id));
+      const secondInX = await refusalOf(tx, (nested) =>
+        insertRow(nested, "teams", garudaIn(cabangX.id)),
+      );
+      await tx.execute(sql`update teams set status = 'cancelled' where id = ${firstInX.id}`);
+      await insertRow(tx, "teams", garudaIn(cabangX.id));
+
+      expect(secondInX).toMatchObject({
+        code: "23505",
+        constraint: "teams_competition_cabang_name_unique_idx",
+      });
+    });
+  });
 });

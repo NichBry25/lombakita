@@ -64,7 +64,10 @@ import { competitions, type InstitutionMembershipRole } from "@/server/db/schema
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import type { DateAndTime } from "@/server/reposts/repost-body-readers";
 import { closeInstantOf, latestCategoryClose } from "@/server/reposts/repost-category-fields";
-import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
+import {
+  moveOpenTeamInvitationsOfCabangToClose,
+  moveOpenTeamInvitationsToClose,
+} from "@/server/teams/team-invitation-expiry";
 
 export type HostedCategoryResponse = {
   id: string;
@@ -560,6 +563,27 @@ const syncCompetitionWithLatestCabang = async (context: SaveContext): Promise<Da
   return latestClose;
 };
 
+const moveOpenTeamInvitationsOfMovedCabang = async (
+  tx: Database,
+  competitionId: string,
+  plan: SavePlan,
+  now: Date,
+): Promise<void> => {
+  for (const entry of plan.kept) {
+    const requestedClose = instantOf(entry.requested.registrationEnd);
+    if (requestedClose === null) continue;
+    const storedClose = instantOf(entry.stored.registrationEnd);
+    if (timeOf(requestedClose) === timeOf(storedClose)) continue;
+    await moveOpenTeamInvitationsOfCabangToClose(
+      tx,
+      competitionId,
+      entry.stored.id,
+      requestedClose,
+      now,
+    );
+  }
+};
+
 const saveInTransaction = async (
   context: SaveContext,
   requested: readonly HostedCategoryInput[],
@@ -594,6 +618,7 @@ const saveInTransaction = async (
   const closeMoved =
     newClose !== null && timeOf(newClose) !== timeOf(competition.registrationEndAt);
   if (closeMoved) await moveOpenTeamInvitationsToClose(tx, competition.id, newClose, context.now);
+  await moveOpenTeamInvitationsOfMovedCabang(tx, competition.id, plan, context.now);
   return notify;
 };
 

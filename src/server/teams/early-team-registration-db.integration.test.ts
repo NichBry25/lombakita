@@ -263,6 +263,10 @@ const seedCompetition = async (
     },
     0,
   );
+  await tx
+    .update(schema.competitionCategories)
+    .set({ registrationEndAt: competition!.registrationEndAt })
+    .where(eq(schema.competitionCategories.competitionId, competition!.id));
 
   return {
     institutionId: institution!.id,
@@ -374,6 +378,10 @@ const passTheClose = async (tx: Tx, competitionId: string): Promise<Date> => {
     .update(competitions)
     .set({ registrationEndAt: closedAt })
     .where(eq(competitions.id, competitionId));
+  await tx
+    .update(schema.competitionCategories)
+    .set({ registrationEndAt: closedAt })
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
   return closedAt;
 };
 
