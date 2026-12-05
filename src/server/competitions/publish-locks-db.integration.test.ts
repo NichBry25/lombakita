@@ -923,6 +923,15 @@ describe.skipIf(skipWithoutDatabase)("the price of a published competition", () 
   it("still moves the payment window of a published competition and announces it", async () => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, { status: "published", paid: true });
+      // Planted directly: the waves lock at publish, so no path writes one on a published competition.
+      const first = await firstCabangOf(tx, seed.competitionId);
+      await tx
+        .update(schema.competitionCategories)
+        .set({ feeState: "stated" })
+        .where(eq(schema.competitionCategories.id, first.id));
+      await tx
+        .insert(schema.competitionCategoryFeeWaves)
+        .values({ categoryId: first.id, position: 0, amount: 150_000, endsOn: null });
       const before = await readStored(tx, seed.competitionId);
 
       await setCompetitionPaymentWindow(

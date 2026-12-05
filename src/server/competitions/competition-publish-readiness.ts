@@ -16,6 +16,7 @@ import { CompetitionError } from "@/server/competitions/competition-core";
 import { validateHostedPublishChecklist } from "@/server/competitions/hosted-cabang-fields";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
+import { FeeRuleError, requireFeeRuleInForce } from "@/server/finance/fee-rule-service";
 import {
   readHostCheckStateForActor,
   type HostCheckReadout,
@@ -51,6 +52,8 @@ export const COMPETITION_PUBLISH_BLOCKER_CODES = [
   "competition_audience_missing",
   "competition_institution_not_verified",
   "competition_institution_name_check_pending",
+  // The publish path asks the fee rule last, inside its transaction.
+  "fee_rule_not_in_force",
 ] as const;
 
 export type CompetitionPublishBlockerCode = (typeof COMPETITION_PUBLISH_BLOCKER_CODES)[number];
@@ -79,7 +82,8 @@ const collectGate = async (
   try {
     await gate();
   } catch (error) {
-    if (!(error instanceof CompetitionError) || !isCompetitionPublishBlockerCode(error.code)) {
+    const isRefusal = error instanceof CompetitionError || error instanceof FeeRuleError;
+    if (!isRefusal || !isCompetitionPublishBlockerCode(error.code)) {
       throw error;
     }
     blockers.push(error.code);
@@ -157,6 +161,10 @@ export const resolveCompetitionPublishReadiness = async (
     await collectGate(() => assertInstitutionVerified(competition.institutionId, db), blockers);
     await collectGate(() => assertInstitutionNameChecked(competition.institutionId, db), blockers);
     if (access.membershipRole !== "institution_owner") blockers.push("forbidden");
+    await collectGate(
+      () => requireFeeRuleInForce(competition.institutionId, new Date(), db),
+      blockers,
+    );
   }
 
   const hostCheck = await readHostCheckStateForActor(actorUserId, competition, db);

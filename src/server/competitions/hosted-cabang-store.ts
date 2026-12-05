@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/hosted-cabang-store");
 
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   CATEGORY_NOT_FOUND_MESSAGE,
@@ -104,6 +104,16 @@ export const listPaidHostedCategories = async (
     .orderBy(asc(competitionCategories.position));
   return rows;
 };
+
+/** True when any cabang of the competition holds a wave: the SQL counterpart of hasPaidCabang. */
+export const hostedCompetitionHasPaidCabangSql = (competitionIdColumn: AnyColumn): SQL =>
+  sql`EXISTS (
+    SELECT 1
+    FROM ${competitionCategories}
+    INNER JOIN ${competitionCategoryFeeWaves}
+      ON ${competitionCategoryFeeWaves.categoryId} = ${competitionCategories.id}
+    WHERE ${competitionCategories.competitionId} = ${competitionIdColumn}
+  )`;
 
 export const insertHostedCategory = async (
   tx: HostedDb,

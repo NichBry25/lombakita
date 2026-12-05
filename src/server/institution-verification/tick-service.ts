@@ -1,5 +1,6 @@
-import { and, asc, desc, eq, gt, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { logger } from "@/lib/logger";
+import { hostedCompetitionHasPaidCabangSql } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -153,7 +154,8 @@ export const hasPublishedPaidCompetition = async (
         eq(competitions.institutionId, institutionId),
         eq(competitions.status, "published"),
         isNull(competitions.deletedAt),
-        gt(competitions.feeAmount, 0),
+        eq(competitions.channel, "hosted"),
+        hostedCompetitionHasPaidCabangSql(competitions.id),
       ),
     )
     .limit(1);

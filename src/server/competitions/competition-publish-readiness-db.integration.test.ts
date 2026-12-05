@@ -303,6 +303,8 @@ type SeedOptions = {
   withoutContact?: boolean;
   /** Whether the cabang has no topic. Publishing needs one. */
   withoutTopic?: boolean;
+  /** Whether a paid fixture leaves its institution with no fee rule in force. */
+  withoutFeeRule?: boolean;
 };
 
 type Fixture = {
@@ -425,6 +427,16 @@ const seedFixture = async (tx: Tx, options: SeedOptions = {}): Promise<Fixture> 
       suspensionReason: options.suspended ? "integration fixture" : null,
     })
     .returning({ id: institutions.id, slug: institutions.slug });
+
+  if (options.feeAmount && !options.withoutFeeRule) {
+    await tx.insert(schema.financeFeeRules).values({
+      institutionId: institution!.id,
+      currency: "IDR",
+      basisPoints: 250,
+      flatAmount: 0,
+      effectiveFrom: new Date(Date.now() - 24 * 60 * 60 * 1000),
+    });
+  }
 
   const actorUserId = await seedUser(tx, options.actorTier ?? "elevated");
   await tx.insert(institutionMemberships).values({
@@ -553,6 +565,13 @@ const GATE_CASES: GateCase[] = [
       seedFixture(tx, { feeAmount: 50_000, verificationStatus: "verified", tickPath: "domain" }),
     expectedHttpStatus: 422,
   },
+  {
+    code: "fee_rule_not_in_force",
+    // Paid, under a verified institution with no fee rule in force, so only the last gate refuses.
+    seed: (tx) =>
+      seedFixture(tx, { feeAmount: 50_000, verificationStatus: "verified", withoutFeeRule: true }),
+    expectedHttpStatus: 422,
+  },
 ];
 
 describe.skipIf(skipWithoutDatabase)(
@@ -587,7 +606,7 @@ describe.skipIf(skipWithoutDatabase)(
           ).toEqual([gate.code]);
           expect(readiness.canPublish).toBe(false);
 
-          const published = await publishViaRoute(fixture, fixture.actorUserId, tx);
+          const published = await publishViaRoute(fixture, fixture.actorUserId, tx, true);
           expect(
             published.code,
             `the publish endpoint refused with a different code than readiness reported`,

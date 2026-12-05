@@ -147,7 +147,11 @@ import {
   SubmissionError,
 } from "./submission-service";
 import { decideNameCheck } from "./name-check-service";
-import { readTickPageState, tickByOrganizationDomain } from "./tick-service";
+import {
+  hasPublishedPaidCompetition,
+  readTickPageState,
+  tickByOrganizationDomain,
+} from "./tick-service";
 import { verifyInstitution } from "./verification-service";
 import { VerificationError } from "./verification-core";
 import {
@@ -1396,6 +1400,21 @@ const completeFirstCabang = async (
   );
 };
 
+const writeFirstCabangWaves = async (
+  tx: Database,
+  ownerId: string,
+  competitionId: string,
+  feeWaves: Array<{ amount: number; endsOn: string | null }>,
+): Promise<void> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
+    ownerId,
+    competitionId,
+    { categories: [{ ...first!, feeState: "stated", feeWaves }] },
+    tx,
+  );
+};
+
 // A paid competition published through the draft, fee and publish services, as the owner would.
 const publishPaidCompetition = async (tx: Database, owner: TickOwner): Promise<string> => {
   const now = Date.now();
@@ -1445,8 +1464,108 @@ const publishPaidCompetition = async (tx: Database, owner: TickOwner): Promise<s
     tx,
     new Date(),
   );
-  await transitionCompetitionStatus(owner.ownerId, draft.id, "published", tx);
+  await writeFirstCabangWaves(tx, owner.ownerId, draft.id, [{ amount: 150_000, endsOn: null }]);
+  await transitionCompetitionStatus(owner.ownerId, draft.id, "published", tx, {
+    feeDisclosureAcknowledged: true,
+  });
   return draft.id;
+};
+
+const preparePaidSelling = async (tx: Database, owner: TickOwner): Promise<void> => {
+  await tx.insert(schema.institutionPaymentInstructions).values({
+    institutionId: owner.institutionId,
+    bankName: "Bank Contoh",
+    accountNumber: "1234567890",
+    accountHolderName: "Panitia Lomba",
+  });
+  await tx.insert(schema.financeFeeRules).values({
+    institutionId: owner.institutionId,
+    currency: "IDR",
+    basisPoints: 250,
+    flatAmount: 0,
+    effectiveFrom: new Date(Date.now() - 30 * DAY_MS),
+  });
+};
+
+// A hosted draft that holds everything a publish asks for, with one free cabang.
+const createCompleteDraft = async (tx: Database, owner: TickOwner): Promise<string> => {
+  const now = Date.now();
+  const draft = await createCompetitionDraft(
+    owner.ownerId,
+    {
+      institutionSlug: owner.slug,
+      title: `Kompetisi ${freshPart()}`,
+      description: "Deskripsi kompetisi untuk pengujian.",
+      slug: null,
+      topics: ["hackathon"],
+      mode: "individual",
+      registrationStartAt: new Date(now + 7 * DAY_MS),
+      registrationEndAt: new Date(now + 14 * DAY_MS),
+      eventStartAt: new Date(now + 30 * DAY_MS),
+      eventEndAt: new Date(now + 31 * DAY_MS),
+      resultAnnouncementAt: new Date(now + 40 * DAY_MS),
+    },
+    tx,
+  );
+  await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
+  await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
+  await completeFirstCabang(tx, owner.ownerId, draft.id);
+  await setCompetitionOrganizerContactForEditor(
+    owner.ownerId,
+    draft.id,
+    { kind: "whatsapp", value: "081298765432" },
+    tx,
+  );
+  return draft.id;
+};
+
+// Planted directly: no hosted path writes a repost, and the repost keeps fee_amount NULL while its
+// cabang holds a wave.
+const plantPublishedRepostWithWave = async (tx: Database, owner: TickOwner): Promise<void> => {
+  const suffix = freshPart();
+  const [repost] = await tx
+    .insert(schema.competitions)
+    .values({
+      institutionId: owner.institutionId,
+      createdByUserId: owner.ownerId,
+      slug: `repost-${suffix}`,
+      title: `Repost ${suffix}`,
+      description: "Deskripsi repost.",
+      channel: "staff_repost",
+      status: "published",
+      publishedAt: new Date(),
+      location: "online",
+      organizerDisplayName: "Penyelenggara Contoh",
+      sourcePlatform: "instagram",
+      sourceAccount: "@penyelenggara",
+      sourceTakenOn: "2026-12-01",
+      originalPostUrl: `https://example.test/post/${suffix}`,
+      originalPostUrlKey: `example.test/post/${suffix}`,
+      registrationUrl: `https://example.test/daftar/${suffix}`,
+      registrationUrlKey: `example.test/daftar/${suffix}`,
+      registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
+      registrationEndHasTime: true,
+    })
+    .returning({ id: schema.competitions.id });
+  const [category] = await tx
+    .insert(schema.competitionCategories)
+    .values({
+      competitionId: repost!.id,
+      position: 0,
+      title: "Cabang utama",
+      mode: "individual",
+      registrationEndAt: new Date(Date.now() + 14 * DAY_MS),
+      registrationEndHasTime: true,
+      audience: ["umum"],
+      feeState: "stated",
+    })
+    .returning({ id: schema.competitionCategories.id });
+  await tx
+    .insert(schema.competitionCategoryTopics)
+    .values({ categoryId: category!.id, topic: "design", position: 0 });
+  await tx
+    .insert(schema.competitionCategoryFeeWaves)
+    .values({ categoryId: category!.id, position: 0, amount: 50_000, endsOn: null });
 };
 
 const createPaymentForNewRegistration = async (
@@ -1840,6 +1959,63 @@ describe.skipIf(skipWithoutDatabase)("the owner tick page read (real database)",
       const state = await readTickPageState(owner.ownerId, owner.institutionId, tx);
 
       expect(state.hasPublishedPaidCompetition).toBe(true);
+    });
+  });
+
+  it("a competition paid only by its cabang waves counts as a published paid competition", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const owners: TickOwner[] = [];
+      for (let index = 0; index < 4; index += 1) {
+        const owner = await buildTickOwner(tx);
+        await tickByDocuments(tx, owner, staffId);
+        await preparePaidSelling(tx, owner);
+        owners.push(owner);
+      }
+      const [paidByWaves, paidByAmountOnly, draftWithWaves, withRepost] = owners as [
+        TickOwner,
+        TickOwner,
+        TickOwner,
+        TickOwner,
+      ];
+
+      const wavesDraftId = await createCompleteDraft(tx, paidByWaves);
+      await writeFirstCabangWaves(tx, paidByWaves.ownerId, wavesDraftId, [
+        { amount: 50_000, endsOn: null },
+      ]);
+      await transitionCompetitionStatus(paidByWaves.ownerId, wavesDraftId, "published", tx, {
+        feeDisclosureAcknowledged: true,
+      });
+
+      const amountOnlyId = await createCompleteDraft(tx, paidByAmountOnly);
+      await setCompetitionFee(
+        paidByAmountOnly.ownerId,
+        amountOnlyId,
+        { feeAmount: 150_000, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
+        tx,
+        new Date(),
+      );
+      await transitionCompetitionStatus(paidByAmountOnly.ownerId, amountOnlyId, "published", tx);
+
+      const draftId = await createCompleteDraft(tx, draftWithWaves);
+      await writeFirstCabangWaves(tx, draftWithWaves.ownerId, draftId, [
+        { amount: 50_000, endsOn: null },
+      ]);
+
+      await plantPublishedRepostWithWave(tx, withRepost);
+
+      expect(
+        await hasPublishedPaidCompetition(tx as unknown as Tx, paidByWaves.institutionId),
+      ).toBe(true);
+      expect(
+        await hasPublishedPaidCompetition(tx as unknown as Tx, paidByAmountOnly.institutionId),
+      ).toBe(false);
+      expect(
+        await hasPublishedPaidCompetition(tx as unknown as Tx, draftWithWaves.institutionId),
+      ).toBe(false);
+      expect(await hasPublishedPaidCompetition(tx as unknown as Tx, withRepost.institutionId)).toBe(
+        false,
+      );
     });
   });
 

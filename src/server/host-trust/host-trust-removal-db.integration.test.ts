@@ -488,6 +488,17 @@ const plantPaidPrice = async (tx: Database, competitionId: string): Promise<void
     .update(schema.competitions)
     .set({ feeAmount: 50_000, feeCurrency: "IDR" })
     .where(eq(schema.competitions.id, competitionId));
+  const [cabang] = await tx
+    .select({ id: schema.competitionCategories.id })
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
+  await tx
+    .update(schema.competitionCategories)
+    .set({ feeState: "stated" })
+    .where(eq(schema.competitionCategories.id, cabang!.id));
+  await tx
+    .insert(schema.competitionCategoryFeeWaves)
+    .values({ categoryId: cabang!.id, position: 0, amount: 50_000, endsOn: null });
 };
 
 const publishAsHost = async (

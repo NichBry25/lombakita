@@ -69,6 +69,11 @@ const REASONS: Record<CompetitionPublishBlockerCode, PublishBlockerReason> = {
     text: "Nama ruang kerja sedang diperiksa staf sebelum kompetisi berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
     link: null,
   },
+  fee_rule_not_in_force: {
+    code: "fee_rule_not_in_force",
+    text: "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
+    link: null,
+  },
 };
 
 export const getPublishBlockerReason = (

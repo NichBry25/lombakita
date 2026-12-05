@@ -17,6 +17,7 @@ import {
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { listPaidHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { isMinorUnitAmount, isSupportedCurrency } from "@/lib/finance/money";
 import { isValidPaymentWindowDays } from "@/lib/finance/payment-window";
@@ -275,8 +276,8 @@ export const setCompetitionPaymentWindow = async (
     await assertNoPendingHostCheck(tx, competitionId);
     await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
 
-    const pricing = await loadCompetitionPricing(competitionId, tx);
-    if (pricing.feeAmount === null || pricing.feeAmount <= 0) {
+    const paidCabang = await listPaidHostedCategories(tx, competitionId);
+    if (paidCabang.length === 0) {
       throw new CompetitionError(
         "competition_fee_not_enabled",
         409,
@@ -284,6 +285,7 @@ export const setCompetitionPaymentWindow = async (
         { fields: ["paymentWindowDays"] },
       );
     }
+    const pricing = await loadCompetitionPricing(competitionId, tx);
     const nextPricing: CompetitionPricing = { ...pricing, paymentWindowDays };
 
     const snapshot = await loadEditClassificationSnapshot(

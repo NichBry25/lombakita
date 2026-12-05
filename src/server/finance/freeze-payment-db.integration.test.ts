@@ -161,10 +161,7 @@ import { setCompetitionEligibilityForEditor } from "@/server/competitions/compet
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
-import {
-  setCompetitionFee,
-  setCompetitionPaymentWindow,
-} from "@/server/competitions/competition-fee-service";
+import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import {
   freezeCompetition,
   liftCompetitionFreeze,
@@ -473,13 +470,15 @@ const priceDraft = async (
   await setCompetitionFee(
     owner.ownerId,
     competitionId,
-    { feeAmount: PAID_FEE_AMOUNT, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
+    {
+      feeAmount: PAID_FEE_AMOUNT,
+      feeCurrency: "IDR",
+      feeDisclosureAcknowledged: true,
+      ...(paymentWindowDays === null ? {} : { paymentWindowDays }),
+    },
     tx,
     new Date(),
   );
-  if (paymentWindowDays !== null) {
-    await setCompetitionPaymentWindow(owner.ownerId, competitionId, paymentWindowDays, tx);
-  }
 };
 
 const storedStatusOf = async (tx: Database, competitionId: string) => {

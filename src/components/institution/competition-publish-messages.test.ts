@@ -33,6 +33,7 @@ const BLOCKER_CODES: CompetitionPublishBlockerCode[] = [
   "competition_audience_missing",
   "competition_institution_not_verified",
   "competition_institution_name_check_pending",
+  "fee_rule_not_in_force",
 ];
 
 const TITLE_OTHER = "Lomba Poster Digital";
@@ -46,8 +47,9 @@ const KONTAK_TEXT = "Penyelenggara mencantumkan kontak yang benar-benar bisa dih
 // The refusal messages the server actually sends, quoted from the functions the publish path calls:
 // assertCompetitionAccess, assertPublishTrustSatisfied, assertInstitutionNotSuspended,
 // transitionCompetitionStatus, assertInstitutionVerified, assertInstitutionNameChecked,
-// assertCompetitionInInstitution, isAllowedStatusTransition and
-// assertCompetitionHasOrganizerContact. The toast must never show one of these sentences.
+// assertCompetitionInInstitution, isAllowedStatusTransition,
+// assertCompetitionHasOrganizerContact and requireFeeRuleInForce. The toast must never show one of
+// these sentences.
 const SERVER_REFUSAL_MESSAGES = [
   "Institution owner/staff access required",
   "institution_owner access required",
@@ -62,6 +64,7 @@ const SERVER_REFUSAL_MESSAGES = [
   "Publishing requires an audience (Untuk)",
   "Another draft of this account is waiting for its host check",
   "A host check needs a name and a phone number, and this account has neither",
+  "No platform fee rule is in force. Paid registration cannot be enabled until one is configured",
 ];
 
 describe("publish blocker reasons", () => {
@@ -80,6 +83,8 @@ describe("publish blocker reasons", () => {
         "Kompetisi berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.",
       competition_institution_name_check_pending:
         "Nama ruang kerja sedang diperiksa staf sebelum kompetisi berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
+      fee_rule_not_in_force:
+        "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
     };
 
     for (const code of BLOCKER_CODES) {
@@ -98,6 +103,7 @@ describe("publish blocker reasons", () => {
       competition_audience_missing: "Isi Untuk",
       competition_institution_not_verified: "Ajukan verifikasi",
       competition_institution_name_check_pending: null,
+      fee_rule_not_in_force: null,
     };
 
     for (const code of BLOCKER_CODES) {

@@ -892,6 +892,36 @@ describe.skipIf(skipWithoutDatabase)("readiness answers what publish answers", (
   });
 });
 
+describe.skipIf(skipWithoutDatabase)("readiness names the fee rule a paid publish needs", () => {
+  it("readiness names the fee rule a paid publish needs", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const paidId = await createPaidDraft(tx, host);
+      const freeId = await createFreeDraft(tx, host);
+      await tx
+        .update(financeFeeRules)
+        .set({ effectiveTo: new Date(Date.now() - 60_000) })
+        .where(eq(financeFeeRules.id, host.feeRuleId));
+
+      const paid = await resolveCompetitionPublishReadiness(host.ownerId, paidId, tx);
+      const free = await resolveCompetitionPublishReadiness(host.ownerId, freeId, tx);
+      const refused = await publishAs(tx, host, host.ownerId, paidId, OWNER_ACKNOWLEDGES);
+
+      expect({
+        paid: { canPublish: paid.canPublish, blockers: paid.blockers },
+        free: { canPublish: free.canPublish, blockers: free.blockers },
+        publishStatus: refused.status,
+        publishCode: errorOf(refused).code,
+      }).toEqual({
+        paid: { canPublish: false, blockers: ["fee_rule_not_in_force"] },
+        free: { canPublish: true, blockers: [] },
+        publishStatus: 422,
+        publishCode: "fee_rule_not_in_force",
+      });
+    });
+  });
+});
+
 describe.skipIf(skipWithoutDatabase)(
   "a paid publish needs the owner and the acknowledgement",
   () => {
