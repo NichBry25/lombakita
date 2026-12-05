@@ -88,6 +88,29 @@ export type SetCompetitionFeeInput = {
 };
 
 /**
+ * The three gates that decide whether an institution may take money, in the order they refuse:
+ * verified, published payment instructions, a fee rule in force at `now`. Returns that rule.
+ */
+export const requireInstitutionCanCharge = async (
+  institutionId: string,
+  db: Database,
+  now: Date,
+) => {
+  await assertInstitutionVerified(institutionId, db);
+
+  // NOWHERE TO SEND THE MONEY IS NOT A CHARGEABLE STATE. The payer transfers directly into the
+  // institution's own account, so an institution that has published none leaves a candidate owing
+  // a debt with no way to discharge it and no party able to tell them where to send it.
+  await requirePaymentInstructions(institutionId, db);
+
+  // FAIL-CLOSED FEE RESOLUTION. `resolveFeeRule` returning null is a real state (no commercial
+  // rate is seeded) and treating it as zero here would let an organiser switch pricing on, take
+  // real money, and accrue nothing, with every downstream assertion passing. A refusal is
+  // recoverable by configuring a rule; a ledger of silently free transactions is not.
+  return requireFeeRuleInForce(institutionId, now, db);
+};
+
+/**
  * Sets (or clears) a competition's registration fee.
  *
  * `pricedAt` is `now` by design: the question this gate asks is whether a rule is in force AT THE
@@ -187,18 +210,7 @@ export const setCompetitionFee = async (
       );
     }
 
-    await assertInstitutionVerified(competition.institutionId, tx);
-
-    // NOWHERE TO SEND THE MONEY IS NOT A CHARGEABLE STATE. The payer transfers directly into the
-    // institution's own account, so an institution that has published none leaves a candidate owing
-    // a debt with no way to discharge it and no party able to tell them where to send it.
-    await requirePaymentInstructions(competition.institutionId, tx);
-
-    // FAIL-CLOSED FEE RESOLUTION. `resolveFeeRule` returning null is a real state (no commercial
-    // rate is seeded) and treating it as zero here would let an organiser switch pricing on, take
-    // real money, and accrue nothing, with every downstream assertion passing. A refusal is
-    // recoverable by configuring a rule; a ledger of silently free transactions is not.
-    const rule = await requireFeeRuleInForce(competition.institutionId, now, tx);
+    const rule = await requireInstitutionCanCharge(competition.institutionId, tx, now);
 
     if (input.feeDisclosureAcknowledged !== true) {
       throw new CompetitionError(

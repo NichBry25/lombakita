@@ -1785,6 +1785,32 @@ describe.skipIf(skipWithoutDatabase)(
       await control.db
         .insert(schema.competitionTopics)
         .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
+      const { insertHostedCategory } = await import("@/server/competitions/hosted-cabang-store");
+      const { dateAndTimeOf } = await import("@/server/reposts/repost-category-store");
+      await insertHostedCategory(
+        control.db as never,
+        competition!.id,
+        {
+          id: null,
+          title: `Race close ${id}`,
+          registrationEnd: dateAndTimeOf(registrationEndAt, true),
+          submissionDeadline: dateAndTimeOf(new Date(now + 31 * DAY_MS), true),
+          audience: [],
+          mode: "individual",
+          minTeamSize: null,
+          maxTeamSize: null,
+          feeState: "free",
+          feeBasis: null,
+          feeWaves: [],
+          prizeTotalAmount: null,
+          prizeFirstAmount: null,
+          topics: [],
+          description: null,
+          minimumParticipantEntries: null,
+          resultAnnouncement: dateAndTimeOf(new Date(now + 40 * DAY_MS), true),
+        },
+        0,
+      );
 
       return { ownerUserId: owner!.id, competitionId: competition!.id, registrationEndAt };
     };
@@ -1807,6 +1833,12 @@ describe.skipIf(skipWithoutDatabase)(
         competitionId,
         control.db as never,
       );
+      // Planted directly: no production path files a registration under a cabang yet.
+      const { loadHostedCategories } = await import("@/server/competitions/hosted-cabang-store");
+      const [firstCabang] = await loadHostedCategories(control.db as never, competitionId);
+      await control.sql`
+        update competition_registrations set category_id = ${firstCabang!.id}
+        where id = ${registration.id}`;
       const payment = await control.db.query.financePayments.findFirst({
         where: (fields, { eq }) => eq(fields.competitionRegistrationId, registration.id),
       });
@@ -1850,11 +1882,15 @@ describe.skipIf(skipWithoutDatabase)(
       competitionId: string,
       newClose: Date,
     ) => {
-      const { updateCompetitionDraft } = await import("@/server/competitions/competition-service");
-      return updateCompetitionDraft(
+      const { setHostedCategoriesForEditor } =
+        await import("@/server/competitions/hosted-cabang-service");
+      const { loadHostedCategories } = await import("@/server/competitions/hosted-cabang-store");
+      const { dateAndTimeOf } = await import("@/server/reposts/repost-category-store");
+      const [firstCabang] = await loadHostedCategories(connection.db as never, competitionId);
+      return setHostedCategoriesForEditor(
         ownerUserId,
         competitionId,
-        { registrationEndAt: newClose },
+        { categories: [{ ...firstCabang!, registrationEnd: dateAndTimeOf(newClose, true) }] },
         connection.db as never,
       );
     };
@@ -1935,7 +1971,10 @@ describe.skipIf(skipWithoutDatabase)(
       expect({
         extensionOk: outcome.ok,
         storedClose: await storedCloseOf(fixture.competitionId),
-      }).toEqual({ extensionOk: true, storedClose: extendedClose.getTime() });
+      }).toEqual({
+        extensionOk: true,
+        storedClose: Math.floor(extendedClose.getTime() / 60_000) * 60_000,
+      });
     });
 
     it("a fee edit that waits for the lock announces from the status it wrote under", async () => {

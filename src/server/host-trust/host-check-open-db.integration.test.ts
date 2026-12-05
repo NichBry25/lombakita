@@ -117,6 +117,8 @@ import {
 } from "@/server/competitions/competition-fee-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { setCompetitionPrizesForEditor } from "@/server/competitions/competition-prizes-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { setCompetitionRequiredDocumentsForEditor } from "@/server/competitions/competition-required-documents-service";
 import { setCompetitionRoundsForEditor } from "@/server/competitions/competition-rounds-service";
@@ -1343,16 +1345,23 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
       const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
       const workspace = await ownWorkspace(tx, host);
       const draft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
-      const edited = await updateCompetitionDraft(
+      const [firstCabang] = await loadHostedCategories(tx, draft);
+      await setHostedCategoriesForEditor(
         host,
         draft,
-        { mode: "team", minTeamSize: 2, maxTeamSize: 4 },
+        { categories: [{ ...firstCabang!, mode: "team", minTeamSize: 2, maxTeamSize: 4 }] },
         tx,
       );
+      // Planted directly: the publish press still reads the mode and team sizes of the competition row.
+      await tx
+        .update(schema.competitions)
+        .set({ mode: "team", minTeamSize: 2, maxTeamSize: 4 })
+        .where(eq(schema.competitions.id, draft));
 
       const pressed = await pressOn(tx, host, workspace, draft);
 
-      expect(edited.mode).toBe("team");
+      const [editedCabang] = await loadHostedCategories(tx, draft);
+      expect(editedCabang!.mode).toBe("team");
       expect(pressed.status).toBe(202);
       expect(await openHostChecksOf(tx, host)).toEqual([expectedOpenCheck(draft)]);
       expect(await competitionStatusOf(tx, draft)).toBe("draft");
@@ -2197,13 +2206,15 @@ const GUARDED_DRAFT_WRITES: GuardedDraftWrite[] = [
   },
   {
     name: "setCompetitionPrizesForEditor",
-    write: (tx, hostId, competitionId) =>
-      setCompetitionPrizesForEditor(
+    write: async (tx, hostId, competitionId) => {
+      const [firstCabang] = await loadHostedCategories(tx, competitionId);
+      return setCompetitionPrizesForEditor(
         hostId,
         competitionId,
-        { prizes: [{ title: "Juara 1", isCertificate: true }] },
+        { categoryId: firstCabang!.id, prizes: [{ title: "Juara 1", isCertificate: true }] },
         tx,
-      ),
+      );
+    },
   },
   {
     name: "setCompetitionRequiredDocumentsForEditor",

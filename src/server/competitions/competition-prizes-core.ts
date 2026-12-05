@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-// Validation for the prizes child collection. A save is a FULL replacement of a competition's
+// Validation for the prizes child collection. A save is a FULL replacement of one cabang's
 // prize list. Cash amounts are descriptive only (no disbursement in MVP). sort_order is assigned
 // from array order, never trusted from the client.
 
@@ -75,6 +75,13 @@ const parseBool = (field: string, value: unknown): boolean => {
   if (value === undefined || value === null) return false;
   if (typeof value !== "boolean") return fail(field, `${field} must be a boolean`);
   return value;
+};
+
+/** The cabang a prize save names, or null when the body names none. Whether it exists is the service's question. */
+export const readCompetitionPrizesCategoryId = (payload: unknown): string | null => {
+  if (!isRecord(payload)) return null;
+  const categoryId = payload.categoryId;
+  return typeof categoryId === "string" && categoryId !== "" ? categoryId : null;
 };
 
 export const parseCompetitionPrizesInput = (payload: unknown): CompetitionPrizeInput[] => {

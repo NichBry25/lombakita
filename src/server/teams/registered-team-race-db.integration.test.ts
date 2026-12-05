@@ -38,6 +38,12 @@ import {
   unpublishCompetition,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import {
+  insertHostedCategory,
+  loadHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { hashToken } from "@/server/teams/team-core";
 import {
   acceptTeamInvitationForUser,
@@ -382,7 +388,37 @@ const seedCompetition = async (
       feeAmount: seed.paid ? 150_000 : null,
       feeCurrency: seed.paid ? "IDR" : null,
     })
-    .returning({ id: competitions.id });
+    .returning({
+      id: competitions.id,
+      title: competitions.title,
+      registrationEndAt: competitions.registrationEndAt,
+      eventEndAt: competitions.eventEndAt,
+      resultAnnouncementAt: competitions.resultAnnouncementAt,
+    });
+  await insertHostedCategory(
+    control.db as never,
+    competition!.id,
+    {
+      id: null,
+      title: competition!.title,
+      registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
+      audience: [],
+      mode: "team",
+      minTeamSize: 3,
+      maxTeamSize: seed.maxTeamSize,
+      feeState: "free",
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: [],
+      description: null,
+      minimumParticipantEntries: null,
+      resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
+    },
+    0,
+  );
 
   return { competitionId: competition!.id, institutionId: institution!.id };
 };
@@ -1068,7 +1104,7 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
           updateCompetitionDraft(
             owner.id,
             competitionId,
-            parseCompetitionPatchInput({ maxTeamSize: 5 }),
+            parseCompetitionPatchInput({ description: "Deskripsi baru untuk peserta." }),
             racerOne.db as never,
           ),
         );
@@ -1088,7 +1124,7 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
     });
   });
 
-  it("refuses a published close move whose write lands after another edit of the row commits, and moves no invite", async () => {
+  it("refuses a published close move whose cabang save lands after an unpublish commits, and moves no invite", async () => {
     readyEnqueueSpies();
     const { competitionId, institutionId, teamId, captain } = await seedTeam("submitted", {
       maxTeamSize: 4,
@@ -1109,17 +1145,24 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
       backendPidOf(racerOne),
     ]);
 
+    const [firstCabang] = await loadHostedCategories(control.db as never, competitionId);
+
     const [outcome] = await withCompetitionChangeHeld(
       competitionId,
-      "max_team_size = 6",
+      "status = 'draft'",
       async (track) => {
         const run = track(
-          updateCompetitionDraft(
+          setHostedCategoriesForEditor(
             owner.id,
             competitionId,
-            parseCompetitionPatchInput({
-              registrationEndAt: new Date(Date.now() + 17 * DAY_MS).toISOString(),
-            }),
+            {
+              categories: [
+                {
+                  ...firstCabang!,
+                  registrationEnd: dateAndTimeOf(new Date(Date.now() + 17 * DAY_MS), true),
+                },
+              ],
+            },
             racerOne.db as never,
           ),
         );
@@ -1136,7 +1179,7 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
     }).toEqual({
       ok: false,
       code: "competition_changed_during_edit",
-      row: { ...before, maxTeamSize: 6 },
+      row: { ...before, status: "draft" },
       invites: invitesBefore,
     });
   });

@@ -202,6 +202,9 @@ import {
   getCompetitionPrizesForEditor,
   setCompetitionPrizesForEditor,
 } from "@/server/competitions/competition-prizes-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import {
   setCompetitionFee,
   setCompetitionPaymentWindow,
@@ -650,10 +653,12 @@ const makeCompetitionWait = async (
 // The after-publish edit that moves the registration close three days past its stored value.
 const moveCloseLater = async (tx: Database, owner: Owner, competitionId: string): Promise<void> => {
   const dates = await storedDatesOf(tx, competitionId);
-  await updateCompetitionDraft(
+  const [first] = await loadHostedCategories(tx, competitionId);
+  const newClose = new Date(dates.closeAt.getTime() + 3 * DAY_MS);
+  await setHostedCategoriesForEditor(
     owner.ownerId,
     competitionId,
-    { registrationEndAt: new Date(dates.closeAt.getTime() + 3 * DAY_MS) },
+    { categories: [{ ...first!, registrationEnd: dateAndTimeOf(newClose, true) }] },
     tx,
   );
 };
@@ -852,11 +857,13 @@ describe.skipIf(skipWithoutDatabase)(
         ]);
         expectRefused(topicsEdit, CompetitionError, "competition_frozen", 409);
 
+        const [firstCabang] = await loadHostedCategories(tx, competitionId);
         const prizesEdit = await settle(
           setCompetitionPrizesForEditor(
             owner.ownerId,
             competitionId,
             {
+              categoryId: firstCabang!.id,
               prizes: [
                 {
                   rankLabel: "Juara 1",
@@ -907,7 +914,7 @@ describe.skipIf(skipWithoutDatabase)(
           getCompetitionTopicsForEditor(owner.ownerId, competitionId, tx),
         ).resolves.toBeDefined();
         await expect(
-          getCompetitionPrizesForEditor(owner.ownerId, competitionId, tx),
+          getCompetitionPrizesForEditor(owner.ownerId, competitionId, firstCabang!.id, tx),
         ).resolves.toBeDefined();
         for (const exportCsv of [
           exportRegistrantsAsCsv,

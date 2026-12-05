@@ -3,8 +3,26 @@
 import { describe, expect, it } from "vitest";
 import {
   parseCompetitionPrizesInput,
+  readCompetitionPrizesCategoryId,
   CompetitionPrizesInputError,
 } from "@/server/competitions/competition-prizes-core";
+
+describe("readCompetitionPrizesCategoryId", () => {
+  it("reads the cabang a body names", () => {
+    expect(readCompetitionPrizesCategoryId({ categoryId: "cabang_1", prizes: [] })).toBe(
+      "cabang_1",
+    );
+  });
+
+  it.each([
+    ["a body with no cabang", { prizes: [] }],
+    ["an empty cabang id", { categoryId: "", prizes: [] }],
+    ["a cabang id that is not a string", { categoryId: 7, prizes: [] }],
+    ["a body that is not an object", null],
+  ])("reads null from %s", (_label, body) => {
+    expect(readCompetitionPrizesCategoryId(body)).toBeNull();
+  });
+});
 
 describe("parseCompetitionPrizesInput", () => {
   it("parses a valid prize list preserving order", () => {

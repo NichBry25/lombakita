@@ -563,6 +563,34 @@ export const hasCompetitionTransferAwaitingReview = async (
   return row !== undefined;
 };
 
+/** The same question for one cabang: a proof awaiting review on a registration filed under it. */
+export const hasCategoryTransferAwaitingReview = async (
+  competitionId: string,
+  categoryId: string,
+  db: Database = getDb(),
+): Promise<boolean> => {
+  const [row] = await db
+    .select({ id: financeManualPaymentProofs.id })
+    .from(financeManualPaymentProofs)
+    .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, financePayments.competitionRegistrationId),
+    )
+    .where(
+      and(
+        eq(financeManualPaymentProofs.competitionId, competitionId),
+        eq(competitionRegistrations.competitionId, competitionId),
+        eq(competitionRegistrations.categoryId, categoryId),
+        eq(financeManualPaymentProofs.status, "pending_review"),
+        gt(financePayments.grossAmount, 0),
+      ),
+    )
+    .limit(1);
+
+  return row !== undefined;
+};
+
 /**
  * Whether this institution receives a priced payment that is still open: no outcome folded from its
  * events, and its deadline not passed.

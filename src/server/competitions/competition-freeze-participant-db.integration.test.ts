@@ -149,7 +149,13 @@ import {
   createCompetitionDraft,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
-import type { CompetitionDraftFields } from "@/server/competitions/competition-core";
+import {
+  resolveTeamSizesForMode,
+  type CompetitionDraftFields,
+} from "@/server/competitions/competition-core";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
@@ -408,6 +414,63 @@ type StoredDates = { closeAt: Date; eventStartAt: Date };
 // publish. The patch is built from the dates the draft stored, so it can name an offset of them.
 type DraftPatchOf = (dates: StoredDates) => CompetitionDraftFields;
 
+// The competition PATCH refuses a cabang-owned field on a hosted competition, so those fields go
+// through the cabang save. Registration and team flows still read mode, team sizes and minimum
+// from the competition row, so that row is planted with the values the patch used to write.
+const applyDraftPatch = async (
+  tx: Database,
+  owner: Owner,
+  competitionId: string,
+  patch: CompetitionDraftFields,
+): Promise<void> => {
+  const {
+    registrationEndAt,
+    mode,
+    minTeamSize,
+    maxTeamSize,
+    minimumParticipantEntries,
+    ...competitionPatch
+  } = patch;
+  const cabangChange = {
+    ...(registrationEndAt instanceof Date
+      ? { registrationEnd: dateAndTimeOf(registrationEndAt, true) }
+      : {}),
+    ...(mode ? { mode } : {}),
+    ...(minTeamSize !== undefined ? { minTeamSize } : {}),
+    ...(maxTeamSize !== undefined ? { maxTeamSize } : {}),
+    ...(minimumParticipantEntries !== undefined ? { minimumParticipantEntries } : {}),
+  };
+  if (Object.keys(cabangChange).length > 0) {
+    const [first] = await loadHostedCategories(tx, competitionId);
+    await setHostedCategoriesForEditor(
+      owner.ownerId,
+      competitionId,
+      { categories: [{ ...first!, ...cabangChange }] },
+      tx,
+    );
+    const [row] = await tx
+      .select()
+      .from(schema.competitions)
+      .where(eq(schema.competitions.id, competitionId));
+    const sizes = resolveTeamSizesForMode(
+      mode ?? row!.mode ?? "individual",
+      minTeamSize ?? row!.minTeamSize,
+      maxTeamSize ?? row!.maxTeamSize,
+    );
+    await tx
+      .update(schema.competitions)
+      .set({
+        mode: mode ?? row!.mode,
+        ...sizes,
+        ...(minimumParticipantEntries === undefined ? {} : { minimumParticipantEntries }),
+      })
+      .where(eq(schema.competitions.id, competitionId));
+  }
+  if (Object.keys(competitionPatch).length > 0) {
+    await updateCompetitionDraft(owner.ownerId, competitionId, competitionPatch, tx);
+  }
+};
+
 const createPublishableDraft = async (
   tx: Database,
   owner: Owner,
@@ -436,12 +499,7 @@ const createPublishableDraft = async (
     tx,
   );
   if (patchOf) {
-    await updateCompetitionDraft(
-      owner.ownerId,
-      draft.id,
-      patchOf(await storedDatesOf(tx, draft.id)),
-      tx,
-    );
+    await applyDraftPatch(tx, owner, draft.id, patchOf(await storedDatesOf(tx, draft.id)));
   }
   return draft.id;
 };
@@ -715,10 +773,12 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
       const staffId = await seedStaff(tx);
       await makeCompetitionWait(tx, staffId, competitionId);
       const dates = await storedDatesOf(tx, competitionId);
-      await updateCompetitionDraft(
+      const [first] = await loadHostedCategories(tx, competitionId);
+      const laterClose = new Date(dates.closeAt.getTime() + 3 * DAY_MS);
+      await setHostedCategoriesForEditor(
         owner.ownerId,
         competitionId,
-        { registrationEndAt: new Date(dates.closeAt.getTime() + 3 * DAY_MS) },
+        { categories: [{ ...first!, registrationEnd: dateAndTimeOf(laterClose, true) }] },
         tx,
       );
       const candidateId = await signUpCandidate(tx);

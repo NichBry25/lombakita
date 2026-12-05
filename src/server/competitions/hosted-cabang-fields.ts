@@ -1,0 +1,222 @@
+import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
+import { categoryFieldKey, feeWaveFieldKey } from "@/lib/reposts/repost-field-labels";
+import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
+import {
+  BOTH_MODE_MIN_SIZE,
+  CompetitionError,
+  TEAM_MODE_MIN_SIZE,
+  type PublishValidationFailure,
+} from "@/server/competitions/competition-core";
+import {
+  readDateAndTime,
+  readWholeNumber,
+  type Body,
+  type DateAndTime,
+  type FieldRef,
+} from "@/server/reposts/repost-body-readers";
+import {
+  closeInstantOf,
+  readCategory,
+  type RepostCategoryInput,
+} from "@/server/reposts/repost-category-fields";
+import { RepostError } from "@/server/reposts/repost-error";
+
+export type HostedCategoryInput = RepostCategoryInput & {
+  id: string | null;
+  minimumParticipantEntries: number | null;
+  resultAnnouncement: DateAndTime | null;
+};
+
+export const CATEGORY_NOT_FOUND_MESSAGE = "Cabang tidak ditemukan di lomba ini.";
+
+const MAX_MINIMUM_PARTICIPANT_ENTRIES = 2_147_483_647;
+const MINIMUM_ENTRIES_LABEL = "Minimum peserta";
+const RESULT_ANNOUNCEMENT_LABEL = "Tanggal pengumuman hasil";
+
+const invalidHostedValue = (field: string, message: string): CompetitionError =>
+  new CompetitionError("competition_invalid_value", 400, message, { fields: [field] });
+
+const asCompetitionError = (error: unknown): unknown => {
+  if (!(error instanceof RepostError) || error.code !== "repost_invalid_value") return error;
+  return new CompetitionError("competition_invalid_value", 400, error.message, {
+    fields: error.details?.fields,
+  });
+};
+
+const readCategoryId = (source: Body, index: number): string | null => {
+  const raw = source.id;
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === "string" && raw !== "") return raw;
+  throw invalidHostedValue(categoryFieldKey(index, "id"), CATEGORY_NOT_FOUND_MESSAGE);
+};
+
+const assertPaidWaves = (category: RepostCategoryInput, index: number): void => {
+  const lastIndex = category.feeWaves.length - 1;
+
+  const freeWave = category.feeWaves.findIndex((wave) => wave.amount === 0);
+  if (freeWave !== -1) {
+    throw invalidHostedValue(
+      feeWaveFieldKey(index, freeWave, "amount"),
+      "Harga setiap gelombang harus lebih dari Rp0.",
+    );
+  }
+
+  const lastWave = category.feeWaves[lastIndex];
+  if (lastWave !== undefined && lastWave.endsOn !== null) {
+    throw invalidHostedValue(
+      feeWaveFieldKey(index, lastIndex, "endsOn"),
+      "Gelombang terakhir tidak boleh punya tanggal akhir. Harga terakhir berlaku sampai pendaftaran cabang ditutup.",
+    );
+  }
+
+  const closeDate = category.registrationEnd?.date ?? null;
+  if (closeDate === null) return;
+  const lateWave = category.feeWaves.findIndex(
+    (wave, position) => position < lastIndex && wave.endsOn !== null && wave.endsOn >= closeDate,
+  );
+  if (lateWave !== -1) {
+    throw invalidHostedValue(
+      feeWaveFieldKey(index, lateWave, "endsOn"),
+      "Tanggal akhir gelombang harus sebelum tanggal penutupan pendaftaran cabang.",
+    );
+  }
+};
+
+const readHostedTeamSizes = (
+  category: RepostCategoryInput,
+  index: number,
+): Pick<RepostCategoryInput, "minTeamSize" | "maxTeamSize"> => {
+  const { mode, minTeamSize, maxTeamSize } = category;
+  if (mode === "team" && minTeamSize !== null && minTeamSize < TEAM_MODE_MIN_SIZE) {
+    throw invalidHostedValue(
+      categoryFieldKey(index, "minTeamSize"),
+      `team mode requires minTeamSize >= ${TEAM_MODE_MIN_SIZE}`,
+    );
+  }
+  if (mode === "both" && minTeamSize !== null) {
+    return { minTeamSize: BOTH_MODE_MIN_SIZE, maxTeamSize };
+  }
+  return { minTeamSize, maxTeamSize };
+};
+
+const readHostedCategory = (raw: unknown, index: number): HostedCategoryInput => {
+  const shared = readCategory(raw, index);
+  const source = raw as Body;
+  const id = readCategoryId(source, index);
+
+  if (shared.feeState === "not_stated") {
+    throw invalidHostedValue(
+      categoryFieldKey(index, "feeState"),
+      "Cabang berbayar harus menyebut harganya. Pilih Gratis atau isi gelombang biaya.",
+    );
+  }
+  if (shared.feeState === "stated") assertPaidWaves(shared, index);
+
+  const minimumRef: FieldRef = {
+    key: categoryFieldKey(index, "minimumParticipantEntries"),
+    label: MINIMUM_ENTRIES_LABEL,
+  };
+  const resultRef: FieldRef = {
+    key: categoryFieldKey(index, "resultAnnouncement"),
+    label: RESULT_ANNOUNCEMENT_LABEL,
+  };
+
+  return {
+    ...shared,
+    ...readHostedTeamSizes(shared, index),
+    id,
+    feeBasis: null,
+    prizeTotalAmount: null,
+    prizeFirstAmount: null,
+    minimumParticipantEntries: readWholeNumber(
+      source,
+      "minimumParticipantEntries",
+      minimumRef,
+      MAX_MINIMUM_PARTICIPANT_ENTRIES,
+    ),
+    resultAnnouncement: readDateAndTime(source, "resultAnnouncement", resultRef),
+  };
+};
+
+/** The cabang list of a request, each one checked against itself. Whether it is complete is a later question. */
+export const readHostedCategories = (raw: unknown): HostedCategoryInput[] => {
+  if (!Array.isArray(raw)) {
+    throw invalidHostedValue("categories", "Cabang lomba harus berupa daftar.");
+  }
+  if (raw.length > MAX_REPOST_CATEGORIES) {
+    throw invalidHostedValue("categories", `Maksimal ${MAX_REPOST_CATEGORIES} cabang lomba.`);
+  }
+  if (raw.length === 0) {
+    throw invalidHostedValue("categories", "Lomba harus punya minimal satu cabang.");
+  }
+  try {
+    return raw.map(readHostedCategory);
+  } catch (error) {
+    throw asCompetitionError(error);
+  }
+};
+
+const missingFailure = (field: string): PublishValidationFailure => ({
+  field,
+  code: "missing",
+  message: `${field} is required to publish`,
+});
+
+const missingKeysOfCategory = (category: HostedCategoryInput): string[] => {
+  const keys: string[] = [];
+  if (category.title.trim() === "") keys.push("title");
+  if (category.registrationEnd === null) keys.push("registrationEnd");
+  if (category.submissionDeadline === null) keys.push("submissionDeadline");
+  if (category.audience.length === 0) keys.push("audience");
+  if (category.mode === null) keys.push("mode");
+  if (category.mode === "team" && category.minTeamSize === null) keys.push("minTeamSize");
+  if (category.mode === "team" && category.maxTeamSize === null) keys.push("maxTeamSize");
+  if (category.mode === "both" && category.maxTeamSize === null) keys.push("maxTeamSize");
+  if (category.feeState === null) keys.push("feeState");
+  if (category.feeState === "stated" && category.feeWaves.length === 0) keys.push("feeWaves");
+  if (category.topics.length < 1 || category.topics.length > MAX_COMPETITION_TOPICS) {
+    keys.push("topics");
+  }
+  if (category.resultAnnouncement === null) keys.push("resultAnnouncement");
+  return keys;
+};
+
+/** What a cabang list still lacks before it can publish, as failures keyed by request field. */
+export const findMissingHostedCabangFields = (
+  categories: readonly HostedCategoryInput[],
+): PublishValidationFailure[] => {
+  if (categories.length === 0) {
+    return [
+      {
+        field: "categories",
+        code: "missing",
+        message: "at least one category is required to publish",
+      },
+    ];
+  }
+  if (categories.length > MAX_REPOST_CATEGORIES) {
+    return [
+      {
+        field: "categories",
+        code: "missing",
+        message: `at most ${MAX_REPOST_CATEGORIES} categories are allowed`,
+      },
+    ];
+  }
+  return categories.flatMap((category, index) =>
+    missingKeysOfCategory(category).map((key) => missingFailure(categoryFieldKey(index, key))),
+  );
+};
+
+/** The latest result announcement instant of the list, or null when no cabang sets one. */
+export const latestHostedResultAnnouncement = (
+  categories: readonly HostedCategoryInput[],
+): Date | null => {
+  let latest: Date | null = null;
+  for (const category of categories) {
+    if (category.resultAnnouncement === null) continue;
+    const instant = closeInstantOf(category.resultAnnouncement);
+    if (latest === null || instant.getTime() > latest.getTime()) latest = instant;
+  }
+  return latest;
+};

@@ -22,13 +22,13 @@ type CategoryDb = Pick<Database, "select" | "insert" | "delete">;
 
 type CategoryRow = typeof competitionCategories.$inferSelect;
 
-const dateAndTimeOf = (at: Date | null, hasTime: boolean | null): DateAndTime | null => {
+export const dateAndTimeOf = (at: Date | null, hasTime: boolean | null): DateAndTime | null => {
   if (at === null) return null;
   const time = hasTime === true ? wibClockTimeOf(at) : null;
   return { date: formatWibDateStamp(at), time };
 };
 
-const toCategoryInput = (
+export const toCategoryInput = (
   row: CategoryRow,
   topics: RepostCategoryInput["topics"],
   feeWaves: RepostFeeWaveInput[],
@@ -84,7 +84,7 @@ export const loadRepostCategories = async (
   );
 };
 
-const toCategoryValues = (
+export const toCategoryValues = (
   competitionId: string,
   category: RepostCategoryInput,
   position: number,
@@ -111,7 +111,7 @@ const toCategoryValues = (
   };
 };
 
-const insertCategoryChildren = async (
+export const insertCategoryChildren = async (
   tx: CategoryDb,
   categoryId: string,
   category: RepostCategoryInput,

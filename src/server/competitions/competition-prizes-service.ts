@@ -4,7 +4,7 @@ assertServerOnly("server/competitions/competition-prizes-service");
 
 import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
-import { competitionPrizes, competitions } from "@/server/db/schema";
+import { competitionCategories, competitionPrizes, competitions } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
@@ -14,10 +14,12 @@ import {
   hasActiveRegistrationsForCompetition,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { CATEGORY_NOT_FOUND_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   parseCompetitionPrizesInput,
+  readCompetitionPrizesCategoryId,
   type CompetitionPrizeInput,
 } from "@/server/competitions/competition-prizes-core";
 import {
@@ -35,8 +37,9 @@ export type CompetitionPrizeRecord = {
   sortOrder: number;
 };
 
-const selectPrizesByCompetition = async (
+const selectPrizesByCategory = async (
   competitionId: string,
+  categoryId: string,
   db: Database,
 ): Promise<CompetitionPrizeRecord[]> =>
   db
@@ -50,23 +53,59 @@ const selectPrizesByCompetition = async (
       sortOrder: competitionPrizes.sortOrder,
     })
     .from(competitionPrizes)
-    .where(eq(competitionPrizes.competitionId, competitionId))
+    .where(
+      and(
+        eq(competitionPrizes.competitionId, competitionId),
+        eq(competitionPrizes.categoryId, categoryId),
+      ),
+    )
     .orderBy(asc(competitionPrizes.sortOrder));
+
+// The cabang a prize request names must be one of this competition's own. Absent, unknown and
+// another competition's all answer the same, so the answer says nothing about other tenants.
+const requireCategoryOfCompetition = async (
+  competitionId: string,
+  categoryId: string | null,
+  db: Database,
+): Promise<string> => {
+  const [row] =
+    categoryId === null
+      ? []
+      : await db
+          .select({ id: competitionCategories.id })
+          .from(competitionCategories)
+          .where(
+            and(
+              eq(competitionCategories.id, categoryId),
+              eq(competitionCategories.competitionId, competitionId),
+            ),
+          )
+          .limit(1);
+  if (!row) {
+    throw new CompetitionError("competition_category_not_found", 404, CATEGORY_NOT_FOUND_MESSAGE, {
+      fields: ["categoryId"],
+    });
+  }
+  return row.id;
+};
 
 export type CompetitionPrizesForEditor = {
   prizes: CompetitionPrizeRecord[];
   locked: boolean;
 };
 
-// Owner/staff read for the authoring surface. The prizes are locked once the competition is not a
-// draft.
+// Owner/staff read of one cabang's prizes for the authoring surface. The prizes are locked once the
+// competition is not a draft.
 export const getCompetitionPrizesForEditor = async (
   actorUserId: string,
   competitionId: string,
+  requestedCategoryId: string | null,
   db: Database = getDb(),
 ): Promise<CompetitionPrizesForEditor> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
-  const prizes = await selectPrizesByCompetition(competition.id, db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
+  const categoryId = await requireCategoryOfCompetition(competition.id, requestedCategoryId, db);
+  const prizes = await selectPrizesByCategory(competition.id, categoryId, db);
   return { prizes, locked: competition.status !== "draft" };
 };
 
@@ -103,7 +142,8 @@ const assertNoActiveRegistrations = async (competitionId: string, db: Database):
   }
 };
 
-// Full replacement of a draft competition's prize list. sort_order is assigned from array order.
+// Full replacement of one cabang's prize list on a draft competition. sort_order is assigned from
+// array order. The cabang is named by categoryId in the payload.
 export const setCompetitionPrizesForEditor = async (
   actorUserId: string,
   competitionId: string,
@@ -113,18 +153,33 @@ export const setCompetitionPrizesForEditor = async (
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   assertCompetitionIsHosted(competition, competitionNotHostedError);
   const prizes: CompetitionPrizeInput[] = parseCompetitionPrizesInput(payload);
+  const requestedCategoryId = readCompetitionPrizesCategoryId(payload);
 
-  await db.transaction(async (tx) => {
+  const categoryId = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
     await assertNoPendingHostCheck(tx, competition.id);
     await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
+    // Read under the lock a cabang save takes, so a cabang dropped meanwhile is not written to.
+    const ownCategoryId = await requireCategoryOfCompetition(
+      competition.id,
+      requestedCategoryId,
+      tx,
+    );
     await assertDraftAndHoldCompetitionRow(competition.id, tx);
     await assertNoActiveRegistrations(competition.id, tx);
-    await tx.delete(competitionPrizes).where(eq(competitionPrizes.competitionId, competition.id));
+    await tx
+      .delete(competitionPrizes)
+      .where(
+        and(
+          eq(competitionPrizes.competitionId, competition.id),
+          eq(competitionPrizes.categoryId, ownCategoryId),
+        ),
+      );
     if (prizes.length > 0) {
       await tx.insert(competitionPrizes).values(
         prizes.map((prize, index) => ({
           competitionId: competition.id,
+          categoryId: ownCategoryId,
           sortOrder: index,
           rankLabel: prize.rankLabel,
           title: prize.title,
@@ -134,7 +189,8 @@ export const setCompetitionPrizesForEditor = async (
         })),
       );
     }
+    return ownCategoryId;
   });
 
-  return selectPrizesByCompetition(competition.id, db);
+  return selectPrizesByCategory(competition.id, categoryId, db);
 };

@@ -156,6 +156,9 @@ import {
   unpublishCompetition,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { assertCompetitionAccess } from "@/server/competitions/competition-access";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
@@ -1271,10 +1274,18 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
       await lift(tx, staffId, competitionId, firstLiftAt);
       // The owner moves the registration close after publish, which is the edit the waiting state
       // asks for.
-      await updateCompetitionDraft(
+      const [firstCabang] = await loadHostedCategories(tx, competitionId);
+      await setHostedCategoriesForEditor(
         owner.ownerId,
         competitionId,
-        { registrationEndAt: new Date(dates.closeAt.getTime() + 3 * DAY_MS) },
+        {
+          categories: [
+            {
+              ...firstCabang!,
+              registrationEnd: dateAndTimeOf(new Date(dates.closeAt.getTime() + 3 * DAY_MS), true),
+            },
+          ],
+        },
         tx,
       );
       const secondReportId = await fileReport(tx, competitionId);

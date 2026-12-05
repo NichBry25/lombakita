@@ -1,0 +1,192 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/competitions/hosted-cabang-store");
+
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  CATEGORY_NOT_FOUND_MESSAGE,
+  type HostedCategoryInput,
+} from "@/server/competitions/hosted-cabang-fields";
+import type { Database } from "@/server/db/client";
+import {
+  competitionCategories,
+  competitionCategoryFeeWaves,
+  competitionCategoryTopics,
+  competitionRegistrations,
+  financeFeeDisclosureAcknowledgements,
+  teams,
+} from "@/server/db/schema";
+import { closeInstantOf } from "@/server/reposts/repost-category-fields";
+import {
+  dateAndTimeOf,
+  insertCategoryChildren,
+  toCategoryInput,
+  toCategoryValues,
+} from "@/server/reposts/repost-category-store";
+
+type HostedDb = Pick<Database, "select" | "insert" | "update" | "delete">;
+
+export type StoredHostedCategory = HostedCategoryInput & { id: string; position: number };
+
+const toResultAnnouncementAt = (category: HostedCategoryInput): Date | null =>
+  category.resultAnnouncement === null ? null : closeInstantOf(category.resultAnnouncement);
+
+const toHostedCategoryValues = (
+  competitionId: string,
+  category: HostedCategoryInput,
+  position: number,
+) => ({
+  ...toCategoryValues(competitionId, category, position),
+  minimumParticipantEntries: category.minimumParticipantEntries,
+  resultAnnouncementAt: toResultAnnouncementAt(category),
+});
+
+/** The cabang of one hosted competition in position order, in the shape a save request carries them. */
+export const loadHostedCategories = async (
+  db: HostedDb,
+  competitionId: string,
+): Promise<StoredHostedCategory[]> => {
+  const rows = await db
+    .select()
+    .from(competitionCategories)
+    .where(eq(competitionCategories.competitionId, competitionId))
+    .orderBy(asc(competitionCategories.position));
+  if (rows.length === 0) return [];
+
+  const categoryIds = rows.map((row) => row.id);
+  const topicRows = await db
+    .select()
+    .from(competitionCategoryTopics)
+    .where(inArray(competitionCategoryTopics.categoryId, categoryIds))
+    .orderBy(asc(competitionCategoryTopics.position));
+  const waveRows = await db
+    .select()
+    .from(competitionCategoryFeeWaves)
+    .where(inArray(competitionCategoryFeeWaves.categoryId, categoryIds))
+    .orderBy(asc(competitionCategoryFeeWaves.position));
+
+  return rows.map((row) => ({
+    ...toCategoryInput(
+      row,
+      topicRows.filter((topic) => topic.categoryId === row.id).map((topic) => topic.topic),
+      waveRows
+        .filter((wave) => wave.categoryId === row.id)
+        .map((wave) => ({ amount: wave.amount, endsOn: wave.endsOn })),
+    ),
+    id: row.id,
+    position: row.position,
+    minimumParticipantEntries: row.minimumParticipantEntries,
+    resultAnnouncement: dateAndTimeOf(row.resultAnnouncementAt, row.resultAnnouncementAt !== null),
+  }));
+};
+
+export const insertHostedCategory = async (
+  tx: HostedDb,
+  competitionId: string,
+  category: HostedCategoryInput,
+  position: number,
+): Promise<string> => {
+  const [row] = await tx
+    .insert(competitionCategories)
+    .values(toHostedCategoryValues(competitionId, category, position))
+    .returning({ id: competitionCategories.id });
+  if (!row) throw new Error("Failed to insert a cabang");
+  await insertCategoryChildren(tx, row.id, category);
+  return row.id;
+};
+
+export const updateHostedCategoryInPlace = async (
+  tx: HostedDb,
+  competitionId: string,
+  categoryId: string,
+  category: HostedCategoryInput,
+  position: number,
+  rewriteWaves: boolean,
+): Promise<string> => {
+  const [row] = await tx
+    .update(competitionCategories)
+    .set({
+      ...toHostedCategoryValues(competitionId, category, position),
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        eq(competitionCategories.id, categoryId),
+        eq(competitionCategories.competitionId, competitionId),
+      ),
+    )
+    .returning({ id: competitionCategories.id });
+  if (!row) {
+    throw new CompetitionError("competition_category_not_found", 404, CATEGORY_NOT_FOUND_MESSAGE, {
+      fields: ["categories"],
+    });
+  }
+
+  await tx
+    .delete(competitionCategoryTopics)
+    .where(eq(competitionCategoryTopics.categoryId, row.id));
+  if (rewriteWaves) {
+    await tx
+      .delete(competitionCategoryFeeWaves)
+      .where(eq(competitionCategoryFeeWaves.categoryId, row.id));
+  }
+  await insertCategoryChildren(tx, row.id, {
+    ...category,
+    feeWaves: rewriteWaves ? category.feeWaves : [],
+  });
+  return row.id;
+};
+
+export const deleteHostedCategory = async (
+  tx: HostedDb,
+  competitionId: string,
+  categoryId: string,
+): Promise<void> => {
+  await tx
+    .delete(competitionCategories)
+    .where(
+      and(
+        eq(competitionCategories.id, categoryId),
+        eq(competitionCategories.competitionId, competitionId),
+      ),
+    );
+};
+
+/** True when a registration or a team in any status, or a fee acknowledgement, points at the cabang. */
+export const isHostedCategoryReferenced = async (
+  tx: HostedDb,
+  competitionId: string,
+  categoryId: string,
+): Promise<boolean> => {
+  const [registration] = await tx
+    .select({ id: competitionRegistrations.id })
+    .from(competitionRegistrations)
+    .where(
+      and(
+        eq(competitionRegistrations.competitionId, competitionId),
+        eq(competitionRegistrations.categoryId, categoryId),
+      ),
+    )
+    .limit(1);
+  if (registration) return true;
+
+  const [team] = await tx
+    .select({ id: teams.id })
+    .from(teams)
+    .where(and(eq(teams.competitionId, competitionId), eq(teams.categoryId, categoryId)))
+    .limit(1);
+  if (team) return true;
+
+  const [acknowledgement] = await tx
+    .select({ id: financeFeeDisclosureAcknowledgements.id })
+    .from(financeFeeDisclosureAcknowledgements)
+    .where(
+      and(
+        eq(financeFeeDisclosureAcknowledgements.competitionId, competitionId),
+        eq(financeFeeDisclosureAcknowledgements.categoryId, categoryId),
+      ),
+    )
+    .limit(1);
+  return acknowledgement !== undefined;
+};

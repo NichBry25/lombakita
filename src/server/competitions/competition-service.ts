@@ -6,6 +6,7 @@ import {
   competitionRegistrations,
   institutionMemberships,
   institutions,
+  type CompetitionMode,
   type CompetitionStatus,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
@@ -75,6 +76,9 @@ import {
   type CompetitionRow,
   type CompetitionRowForResponse,
 } from "@/server/competitions/competition-access";
+import type { HostedCategoryInput } from "@/server/competitions/hosted-cabang-fields";
+import { insertHostedCategory } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import {
   CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
@@ -82,6 +86,7 @@ import {
 } from "@/lib/competitions/publish-locks";
 import {
   hasActiveFreeRegistrations,
+  hasCategoryTransferAwaitingReview,
   hasCompetitionPaymentInFlight,
   hasCompetitionTransferAwaitingReview,
 } from "@/server/finance/paid-registration";
@@ -265,6 +270,44 @@ const requireInstitutionMembershipBySlug = async (
   return { institutionId: row.id };
 };
 
+const wholeMinute = (instant: Date | null | undefined): Date | null => {
+  if (!instant) return null;
+  const cut = new Date(instant);
+  cut.setSeconds(0, 0);
+  return cut;
+};
+
+// The cabang a new hosted draft starts with: the competition's own title, close, end, mode, team
+// sizes, topics, minimum and result date, free of charge.
+const buildFirstCabang = (
+  input: CompetitionCreateInput,
+  mode: CompetitionMode,
+  teamSizes: { minTeamSize: number; maxTeamSize: number },
+  registrationEndAt: Date | null,
+  resultAnnouncementAt: Date | null,
+): HostedCategoryInput => {
+  const takesTeams = mode === "team" || mode === "both";
+  return {
+    id: null,
+    title: input.title,
+    registrationEnd: dateAndTimeOf(registrationEndAt, true),
+    submissionDeadline: dateAndTimeOf(input.eventEndAt ?? null, true),
+    audience: [],
+    mode,
+    minTeamSize: takesTeams ? teamSizes.minTeamSize : null,
+    maxTeamSize: takesTeams ? teamSizes.maxTeamSize : null,
+    feeState: "free",
+    feeBasis: null,
+    feeWaves: [],
+    prizeTotalAmount: null,
+    prizeFirstAmount: null,
+    topics: input.topics,
+    description: null,
+    minimumParticipantEntries: input.minimumParticipantEntries ?? null,
+    resultAnnouncement: dateAndTimeOf(resultAnnouncementAt, true),
+  };
+};
+
 export const createCompetitionDraft = async (
   actorUserId: string,
   input: CompetitionCreateInput,
@@ -310,6 +353,10 @@ export const createCompetitionDraft = async (
     resultAnnouncementAt: input.resultAnnouncementAt,
   });
 
+  // The first cabang holds these to the minute, so the competition holds the same instants.
+  const registrationEndAt = wholeMinute(input.registrationEndAt);
+  const resultAnnouncementAt = wholeMinute(input.resultAnnouncementAt);
+
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
     const candidate = buildSlugCandidate(baseSlug, attempt);
     if (await isCompetitionAddressTaken(db, institutionId, candidate)) {
@@ -331,10 +378,10 @@ export const createCompetitionDraft = async (
             minTeamSize,
             maxTeamSize,
             registrationStartAt: input.registrationStartAt ?? null,
-            registrationEndAt: input.registrationEndAt ?? null,
+            registrationEndAt,
             eventStartAt: input.eventStartAt ?? null,
             eventEndAt: input.eventEndAt ?? null,
-            resultAnnouncementAt: input.resultAnnouncementAt ?? null,
+            resultAnnouncementAt,
             minimumParticipantEntries: input.minimumParticipantEntries ?? null,
             allowCancellation,
             cancellationCutoffDays,
@@ -344,6 +391,14 @@ export const createCompetitionDraft = async (
           throw new Error("Failed to create competition draft");
         }
         await insertCompetitionTopics(tx, row.id, input.topics);
+        const firstCabang = buildFirstCabang(
+          input,
+          effectiveMode,
+          { minTeamSize, maxTeamSize },
+          registrationEndAt,
+          resultAnnouncementAt,
+        );
+        await insertHostedCategory(tx, row.id, firstCabang, 0);
         return row;
       });
     } catch (error) {
@@ -549,19 +604,22 @@ export const loadEditClassificationSnapshot = async (
   competitionId: string,
   dateCheckRequiredAt: Date | null,
   db: Database,
+  categoryId?: string,
 ): Promise<EditClassificationSnapshot> => {
+  const registrationScope =
+    categoryId === undefined
+      ? eq(competitionRegistrations.competitionId, competitionId)
+      : and(
+          eq(competitionRegistrations.competitionId, competitionId),
+          eq(competitionRegistrations.categoryId, categoryId),
+        );
   const rows = await db
     .select({
       registrationType: competitionRegistrations.registrationType,
       teamId: competitionRegistrations.teamId,
     })
     .from(competitionRegistrations)
-    .where(
-      and(
-        eq(competitionRegistrations.competitionId, competitionId),
-        ne(competitionRegistrations.status, "cancelled"),
-      ),
-    );
+    .where(and(registrationScope, ne(competitionRegistrations.status, "cancelled")));
 
   const teamCounts = new Map<string, number>();
   let hasActiveIndividual = false;
@@ -575,13 +633,18 @@ export const loadEditClassificationSnapshot = async (
     }
   }
 
+  const hasTransferAwaitingReview =
+    categoryId === undefined
+      ? await hasCompetitionTransferAwaitingReview(competitionId, db)
+      : await hasCategoryTransferAwaitingReview(competitionId, categoryId, db);
+
   return {
     nonCancelledCount: rows.length,
     hasActiveIndividual,
     hasActiveTeam,
     activeTeamSizes: [...teamCounts.values()],
     hasActiveFree: await hasActiveFreeRegistrations(competitionId, db),
-    hasTransferAwaitingReview: await hasCompetitionTransferAwaitingReview(competitionId, db),
+    hasTransferAwaitingReview,
     dateCheckRequiredAt,
   };
 };
@@ -923,6 +986,32 @@ const updatePublishedCompetition = async (
   return updated;
 };
 
+// The competition's registration close and result date follow its latest cabang, and the rest below
+// are set per cabang, so a patch that changes one of them would leave the competition and its cabang
+// apart. A field resent with its stored value changes nothing and passes.
+const CABANG_OWNED_COMPETITION_FIELDS: readonly string[] = [
+  "registrationEndAt",
+  "resultAnnouncementAt",
+  "mode",
+  "minTeamSize",
+  "maxTeamSize",
+  "minimumParticipantEntries",
+];
+
+const assertPatchLeavesCabangOwnedFieldsAlone = (
+  competition: CompetitionRow,
+  patch: CompetitionPatchInput,
+): void => {
+  const changed = fieldsChangedByPatch(CABANG_OWNED_COMPETITION_FIELDS, competition, patch);
+  if (changed.length === 0) return;
+  throw new CompetitionError(
+    "competition_field_owned_by_category",
+    409,
+    "Pengaturan ini diatur per cabang. Ubah lewat bagian Cabang lomba.",
+    { fields: changed },
+  );
+};
+
 export const updateCompetitionDraft = async (
   actorUserId: string,
   competitionId: string,
@@ -931,6 +1020,7 @@ export const updateCompetitionDraft = async (
 ): Promise<CompetitionRow> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   assertCompetitionIsHosted(competition, competitionNotHostedError);
+  assertPatchLeavesCabangOwnedFieldsAlone(competition, patch);
 
   // Published competitions are edited in place through the classifier, which judges each change by
   // its field and direction.

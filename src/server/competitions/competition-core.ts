@@ -118,6 +118,13 @@ type CompetitionErrorCode =
   | "competition_frozen"
   // A repost runs none of the hosted flow.
   | "competition_not_hosted"
+  // A registration, a team or a fee acknowledgement still points at the cabang a save drops.
+  | "competition_category_referenced"
+  // The cabang list of a published competition is fixed.
+  | "competition_categories_locked_after_publish"
+  | "competition_category_not_found"
+  // A hosted competition keeps this setting on each cabang.
+  | "competition_field_owned_by_category"
   | "competition_not_waiting_for_date_check"
   | "competition_dates_still_passed"
   | "competition_participation_decision_unavailable";

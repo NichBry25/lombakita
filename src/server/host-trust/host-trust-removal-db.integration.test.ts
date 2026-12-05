@@ -146,6 +146,8 @@ import {
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { setCompetitionPaymentWindow } from "@/server/competitions/competition-fee-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import { buildQrisObjectPrefix } from "@/server/institutions/payment-instructions-service";
 import {
@@ -160,6 +162,7 @@ import {
 import { acceptInstitutionInvitationForUser } from "@/server/institution-invitations/invitation-service";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
+import { PUT as categoriesRoute } from "@/app/api/v1/competitions/[competitionId]/categories/route";
 import { PUT as eligibilityRoute } from "@/app/api/v1/competitions/[competitionId]/eligibility/route";
 import { PUT as topicsRoute } from "@/app/api/v1/competitions/[competitionId]/topics/route";
 import { PUT as roundsRoute } from "@/app/api/v1/competitions/[competitionId]/rounds/route";
@@ -527,6 +530,21 @@ const patchThroughRoute = (
     path: "",
     body,
   });
+
+// The cabang save of a competition with one cabang: the stored cabang with `change` applied.
+const categoriesThroughRoute = async (
+  tx: Database,
+  actorUserId: string,
+  competitionId: string,
+  change: Record<string, unknown>,
+) => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  return sendEditThroughRoute(categoriesRoute, tx, actorUserId, competitionId, {
+    method: "PUT",
+    path: "/categories",
+    body: { categories: [{ ...first!, ...change }] },
+  });
+};
 
 const eligibilityThroughRoute = (
   tx: Database,
@@ -1269,8 +1287,10 @@ describe.skipIf(skipWithoutDatabase)(
         expect(retitled.body.error?.details?.fields).toEqual(["title"]);
         expect((await publicFieldsOf(tx, draft)).title).toBe(FIRST_TITLE);
 
-        const laterClose = new Date(storedClose.getTime() + 2 * DAY).toISOString();
-        const moved = await patchThroughRoute(tx, host, draft, { registrationEndAt: laterClose });
+        const laterClose = new Date(storedClose.getTime() + 2 * DAY);
+        const moved = await categoriesThroughRoute(tx, host, draft, {
+          registrationEnd: dateAndTimeOf(laterClose, true),
+        });
 
         expect(moved.status).toBe(403);
         expect(moved.body.error?.code).toBe(HELD_REFUSAL_CODE);
@@ -1448,15 +1468,62 @@ describe.skipIf(skipWithoutDatabase)(
       { field: "description", value: () => "Deskripsi kompetisi yang diubah." },
       { field: "location", value: () => "offline" },
       { field: "registrationStartAt", value: (before) => dayAfter(before.registrationStartAt) },
-      { field: "registrationEndAt", value: (before) => dayAfter(before.registrationEndAt) },
       { field: "eventStartAt", value: (before) => dayAfter(before.eventStartAt) },
       { field: "eventEndAt", value: (before) => dayAfter(before.eventEndAt) },
-      { field: "resultAnnouncementAt", value: (before) => dayAfter(before.resultAnnouncementAt) },
       { field: "allowCancellation", value: () => true },
       { field: "cancellationCutoffDays", value: () => 3 },
-      { field: "minTeamSize", value: () => 2 },
-      { field: "maxTeamSize", value: () => 5 },
     ];
+
+    type HeldCabangRow = {
+      field: string;
+      change: (before: Awaited<ReturnType<typeof publicFieldsOf>>) => Record<string, unknown>;
+      cabangKey: "title" | "description" | "registrationEnd" | "resultAnnouncement";
+    };
+
+    const HELD_CABANG_ROWS: HeldCabangRow[] = [
+      { field: "title", change: () => ({ title: NEW_TITLE }), cabangKey: "title" },
+      {
+        field: "description",
+        change: () => ({ description: "Deskripsi cabang yang diubah." }),
+        cabangKey: "description",
+      },
+      {
+        field: "registrationEndAt",
+        change: (before) => ({
+          registrationEnd: dateAndTimeOf(new Date(before.registrationEndAt!.getTime() + DAY), true),
+        }),
+        cabangKey: "registrationEnd",
+      },
+      {
+        field: "resultAnnouncementAt",
+        change: (before) => ({
+          resultAnnouncement: dateAndTimeOf(
+            new Date(before.resultAnnouncementAt!.getTime() + DAY),
+            true,
+          ),
+        }),
+        cabangKey: "resultAnnouncement",
+      },
+    ];
+
+    it.each(HELD_CABANG_ROWS)(
+      "refuses a host whose trust staff removed a new cabang $field on a live competition and keeps the stored cabang",
+      async ({ field, change, cabangKey }) => {
+        await inRollback(async (tx) => {
+          const { host, draft } = await hostWithLiveCompetitionAfterTrustRemoval(tx);
+          const before = await publicFieldsOf(tx, draft);
+          const [cabangBefore] = await loadHostedCategories(tx, draft);
+
+          const refused = await categoriesThroughRoute(tx, host, draft, change(before));
+
+          const [cabangAfter] = await loadHostedCategories(tx, draft);
+          expect(refused.status).toBe(403);
+          expect(refused.body.error?.code).toBe(HELD_REFUSAL_CODE);
+          expect(refused.body.error?.details?.fields).toEqual([field]);
+          expect(cabangAfter![cabangKey]).toEqual(cabangBefore![cabangKey]);
+        });
+      },
+    );
 
     it.each(HELD_FIELD_ROWS)(
       "refuses a host whose trust staff removed a new $field on a live competition and keeps the stored value",
