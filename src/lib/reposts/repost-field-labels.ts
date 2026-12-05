@@ -37,6 +37,8 @@ export const REPOST_CATEGORY_FIELD_LABELS = {
   prizeFirstAmount: "Hadiah juara 1 (rupiah)",
   topics: "Topik",
   description: "Deskripsi cabang",
+  minimumParticipantEntries: "Minimum peserta",
+  resultAnnouncement: "Tanggal pengumuman hasil",
 } as const;
 
 export const REPOST_FEE_WAVE_FIELD_LABELS = {

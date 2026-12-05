@@ -1524,3 +1524,30 @@ describe("using what the reading found", () => {
     expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
   });
 });
+
+describe("the repost cabang card next to the hosted one", () => {
+  it("keeps the repost cabang card as it was", () => {
+    renderForm();
+    const card = within(categoryCards()[0]!);
+
+    fireEvent.click(card.getByRole("radio", { name: /Berbayar/ }));
+
+    expect({
+      moveUp: card.queryByRole("button", { name: "Naikkan cabang 1" }) !== null,
+      moveDown: card.queryByRole("button", { name: "Turunkan cabang 1" }) !== null,
+      feeBasis: card.queryByRole("combobox", { name: /^Biaya dihitung/ }) !== null,
+      prizeTotal: card.queryByLabelText(/^Total hadiah \(rupiah\)/) !== null,
+      prizeFirst: card.queryByLabelText(/^Hadiah juara 1 \(rupiah\)/) !== null,
+      feeChoices: card.getAllByRole("radio").map((choice) => choice.textContent),
+      minimumEntries: card.queryByLabelText(/^Minimum peserta/),
+    }).toEqual({
+      moveUp: true,
+      moveDown: true,
+      feeBasis: true,
+      prizeTotal: true,
+      prizeFirst: true,
+      feeChoices: ["Gratis", "Berbayar", "Tidak disebutkan"],
+      minimumEntries: null,
+    });
+  });
+});

@@ -117,13 +117,13 @@ const textOrNull = (value: string): string | null => {
   return trimmed === "" ? null : trimmed;
 };
 
-const amountOrNull = (value: string): number | null => {
+export const amountOrNull = (value: string): number | null => {
   const digits = value.replace(/[.\s]/g, "");
   if (digits === "") return null;
   return Number(digits);
 };
 
-const dateAndTimeOrNull = (date: string, time: string) => {
+export const dateAndTimeOrNull = (date: string, time: string) => {
   if (date === "") return null;
   return { date, time: textOrNull(time) };
 };
@@ -142,7 +142,7 @@ const feeWavesOf = (category: RepostCategoryValues) => {
   }));
 };
 
-const toCategoryRequest = (category: RepostCategoryValues) => ({
+export const toCategoryRequest = (category: RepostCategoryValues) => ({
   title: category.title,
   registrationEnd: dateAndTimeOrNull(category.registrationEndDate, category.registrationEndTime),
   submissionDeadline: dateAndTimeOrNull(category.submissionDate, category.submissionTime),

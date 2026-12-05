@@ -38,6 +38,9 @@ vi.mock("@/components/institution/institution-competition-edit-shell", () => ({
 vi.mock("@/components/institution/competition-prizes-editor", () => ({
   CompetitionPrizesEditor: () => null,
 }));
+vi.mock("@/components/institution/competition-cabang-editor", () => ({
+  CompetitionCabangEditor: () => null,
+}));
 vi.mock("@/components/institution/competition-rounds-editor", () => ({
   CompetitionRoundsEditor: () => null,
 }));
@@ -111,28 +114,26 @@ describe("competition edit page institution-admin guard", () => {
     expect(mocks.lookup).not.toHaveBeenCalled();
   });
 
-  it("tells the fee section that a staff member is not the owner", async () => {
+  it("tells the shell that a staff member is not the owner", async () => {
     mocks.isAdmin.mockResolvedValue(true);
     mocks.isOwner.mockResolvedValue(false);
 
     const page = await renderEditPage();
 
-    expect(page.props.children[5].props).toMatchObject({ viewerIsOwner: false });
-    expect(page.props.stepChildren[4].props.children[1].props).toMatchObject({
-      viewerIsOwner: false,
-    });
+    expect(page.props.viewerIsOwner).toBe(false);
+    expect(page.props.children[4].props).not.toHaveProperty("viewerIsOwner");
+    expect(page.props.stepChildren[4].props).not.toHaveProperty("viewerIsOwner");
   });
 
-  it("tells the fee section that the owner is the owner, checked for the editor's institution", async () => {
+  it("tells the shell that the owner is the owner, checked for the editor's institution", async () => {
     mocks.isAdmin.mockResolvedValue(true);
     mocks.isOwner.mockResolvedValue(true);
 
     const page = await renderEditPage();
 
-    expect(page.props.children[5].props).toMatchObject({ viewerIsOwner: true });
-    expect(page.props.stepChildren[4].props.children[1].props).toMatchObject({
-      viewerIsOwner: true,
-    });
+    expect(page.props.viewerIsOwner).toBe(true);
+    expect(page.props.children[4].props).not.toHaveProperty("viewerIsOwner");
+    expect(page.props.stepChildren[4].props).not.toHaveProperty("viewerIsOwner");
     expect(mocks.isOwner).toHaveBeenCalledWith("recruiter-user", "institution");
   });
 

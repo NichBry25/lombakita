@@ -5,7 +5,7 @@
 // way to attempt one, and that a refusal that still arrives is explained on screen.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { CompetitionPrizesEditor } from "./competition-prizes-editor";
@@ -65,7 +65,12 @@ const mountEditor = async () => {
   render(
     <UIPrimitivesProvider>
       <CompetitionEditorPartsContext.Provider value={reportPart}>
-        <CompetitionPrizesEditor competitionId="comp_1" expectedUserId="org_1" />
+        <CompetitionPrizesEditor
+          competitionId="comp_1"
+          expectedUserId="org_1"
+          categoryId="cat_1"
+          categoryTitle="Biologi"
+        />
       </CompetitionEditorPartsContext.Provider>
     </UIPrimitivesProvider>,
   );
@@ -74,7 +79,7 @@ const mountEditor = async () => {
 };
 
 const lastReportedPart = (): CompetitionEditorPart => {
-  const reports = reportPart.mock.calls.filter(([key]) => key === "prizes");
+  const reports = reportPart.mock.calls.filter(([key]) => key === "prizes:cat_1");
   const part = reports[reports.length - 1]?.[1];
   if (!part) throw new Error("the prizes editor reported no part");
   return part;
@@ -197,5 +202,85 @@ describe("CompetitionPrizesEditor on a draft", () => {
     expect(getCount(fetchMock)).toBe(1);
     expect(screen.getByRole("button", { name: "Tambah hadiah" })).toBeTruthy();
     expect((screen.getByLabelText(/^Nama hadiah/) as HTMLInputElement).value).toBe("Medali Emas");
+  });
+});
+
+describe("CompetitionPrizesEditor inside a cabang", () => {
+  it("writes and reads the prize list of its cabang", async () => {
+    const fetchMock = stubPrizesRoute([() => okJson({ prizes: [], locked: false })]);
+    await mountEditor();
+    const firstRequest = fetchMock.mock.calls[0];
+
+    fireEvent.click(await screen.findByRole("button", { name: "Tambah hadiah" }));
+    fireEvent.change(screen.getByLabelText(/^Nama hadiah/), { target: { value: "Medali" } });
+    fireEvent.change(screen.getByLabelText(/^Nominal tunai \(Rp\)/), {
+      target: { value: "100000" },
+    });
+    const reportedAfterTyping = lastReportedPart();
+    const result = await saveReportedPart();
+
+    const putCalls = fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT");
+    const [putUrl, putInit] = putCalls[0] ?? [];
+    expect({
+      firstUrl: firstRequest?.[0],
+      label: reportedAfterTyping.label,
+      dirtyAfterTyping: reportedAfterTyping.isDirty,
+      result,
+      putCount: putCalls.length,
+      putUrl,
+      expectedUser: new Headers(putInit?.headers).get("X-Expected-User-Id"),
+      putBody: JSON.parse(String(putInit?.body)),
+    }).toEqual({
+      firstUrl: "/api/v1/competitions/comp_1/prizes?categoryId=cat_1",
+      label: "Hadiah cabang Biologi",
+      dirtyAfterTyping: true,
+      result: { ok: true },
+      putCount: 1,
+      putUrl: "/api/v1/competitions/comp_1/prizes",
+      expectedUser: "org_1",
+      putBody: {
+        categoryId: "cat_1",
+        prizes: [
+          {
+            rankLabel: null,
+            title: "Medali",
+            cashAmount: 100000,
+            isCertificate: false,
+            description: null,
+          },
+        ],
+      },
+    });
+  });
+
+  it("keeps the fields of two cabang apart", async () => {
+    stubPrizesRoute([() => okJson({ prizes: [], locked: false })]);
+    render(
+      <UIPrimitivesProvider>
+        <CompetitionEditorPartsContext.Provider value={reportPart}>
+          <CompetitionPrizesEditor
+            competitionId="comp_1"
+            expectedUserId="org_1"
+            categoryId="cat_1"
+            categoryTitle="Biologi"
+          />
+          <CompetitionPrizesEditor
+            competitionId="comp_1"
+            expectedUserId="org_1"
+            categoryId="cat_2"
+            categoryTitle="Fisika"
+          />
+        </CompetitionEditorPartsContext.Provider>
+      </UIPrimitivesProvider>,
+    );
+
+    const addButtons = await screen.findAllByRole("button", { name: "Tambah hadiah" });
+    expect(addButtons).toHaveLength(2);
+    for (const button of addButtons) fireEvent.click(button);
+
+    const ids = [...document.querySelectorAll("[id]")].map((element) => element.id);
+    expect(screen.getAllByLabelText(/^Nama hadiah/)).toHaveLength(2);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

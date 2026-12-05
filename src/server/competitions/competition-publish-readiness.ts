@@ -44,6 +44,8 @@ export const COMPETITION_PUBLISH_BLOCKER_CODES = [
   // The order is the publish path's execution order. Read it as a description of what a caller
   // sees first, not as a priority this module invents.
   "forbidden",
+  // A staff member on a paid draft: only the owner gives the fee consent a paid publish needs.
+  "paid_publish_owner_only",
   // The publish endpoint's refusal of a published competition. This read never reports it.
   "competition_invalid_transition",
   "institution_suspended",
@@ -156,11 +158,11 @@ export const resolveCompetitionPublishReadiness = async (
   // The charging gate is conditional in the publish path and conditional here, for the same reason
   // (DEC-0158): verification gates the right to CHARGE, so a free competition is not blocked by an
   // unverified institution and must not be described as if it were. Only the owner may press a paid
-  // publish (DEC-0179), so a staff member is told so here as the publish path tells them.
+  // publish (DEC-0179), so a staff member is told so here in its own words.
   if (hasPaidCabang(categories)) {
     await collectGate(() => assertInstitutionVerified(competition.institutionId, db), blockers);
     await collectGate(() => assertInstitutionNameChecked(competition.institutionId, db), blockers);
-    if (access.membershipRole !== "institution_owner") blockers.push("forbidden");
+    if (access.membershipRole !== "institution_owner") blockers.push("paid_publish_owner_only");
     await collectGate(
       () => requireFeeRuleInForce(competition.institutionId, new Date(), db),
       blockers,

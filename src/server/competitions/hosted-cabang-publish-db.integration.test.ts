@@ -881,9 +881,31 @@ describe.skipIf(skipWithoutDatabase)("readiness answers what publish answers", (
       }).toEqual({
         noAudience: ["competition_publish_validation_failed"],
         unverified: ["competition_institution_not_verified"],
-        staffOnPaid: ["forbidden"],
+        staffOnPaid: ["paid_publish_owner_only"],
         free: { canPublish: true, blockers: [] },
       });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the readiness answer for staff on a paid draft", () => {
+  it("a staff member on a paid draft is told only the owner publishes it", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createPaidDraft(tx, host);
+      await plantNameChecked(tx, host.institutionId);
+      const outsiderId = await seedUser(tx, "outsider");
+      const readinessOf = (actorUserId: string) =>
+        resolveCompetitionPublishReadiness(actorUserId, competitionId, tx);
+
+      const staff = await readinessOf(host.staffId);
+      const owner = await readinessOf(host.ownerId);
+      const outsider = await readinessOf(outsiderId);
+
+      expect(staff.blockers).toEqual(["paid_publish_owner_only"]);
+      expect(owner.blockers).toEqual([]);
+      expect(owner.canPublish).toBe(true);
+      expect(outsider.blockers).toEqual(["forbidden"]);
     });
   });
 });

@@ -1,6 +1,10 @@
 import { validateCompetitionTimeline } from "@/lib/competitions/competition-timeline";
 import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
-import { categoryFieldKey, feeWaveFieldKey } from "@/lib/reposts/repost-field-labels";
+import {
+  categoryFieldKey,
+  feeWaveFieldKey,
+  REPOST_CATEGORY_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import {
   BOTH_MODE_MIN_SIZE,
@@ -37,8 +41,6 @@ export const CATEGORY_OWNED_FIELD_MESSAGE =
   "Pengaturan ini diatur per cabang. Ubah lewat bagian Cabang lomba.";
 
 const MAX_MINIMUM_PARTICIPANT_ENTRIES = 2_147_483_647;
-const MINIMUM_ENTRIES_LABEL = "Minimum peserta";
-const RESULT_ANNOUNCEMENT_LABEL = "Tanggal pengumuman hasil";
 
 const invalidHostedValue = (field: string, message: string): CompetitionError =>
   new CompetitionError("competition_invalid_value", 400, message, { fields: [field] });
@@ -121,11 +123,11 @@ const readHostedCategory = (raw: unknown, index: number): HostedCategoryInput =>
 
   const minimumRef: FieldRef = {
     key: categoryFieldKey(index, "minimumParticipantEntries"),
-    label: MINIMUM_ENTRIES_LABEL,
+    label: REPOST_CATEGORY_FIELD_LABELS.minimumParticipantEntries,
   };
   const resultRef: FieldRef = {
     key: categoryFieldKey(index, "resultAnnouncement"),
-    label: RESULT_ANNOUNCEMENT_LABEL,
+    label: REPOST_CATEGORY_FIELD_LABELS.resultAnnouncement,
   };
 
   return {

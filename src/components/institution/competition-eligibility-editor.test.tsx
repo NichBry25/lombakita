@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import {
   CompetitionEditorPartsContext,
@@ -51,8 +51,7 @@ const saveReportedPart = async (): Promise<CompetitionPartSaveResult> => {
   return part.save();
 };
 
-const tick = (name: string): HTMLInputElement =>
-  screen.getByRole("checkbox", { name }) as HTMLInputElement;
+const NOTE_LABEL = /^Catatan kelayakan/;
 
 beforeEach(() => {
   reportedPart.current = null;
@@ -63,63 +62,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const typeNote = (text: string) =>
+  fireEvent.change(screen.getByLabelText(NOTE_LABEL), { target: { value: text } });
+
 describe("the audience of the eligibility part", () => {
-  it("shows the six levels in the fixed order under the sentence that restricts no one", async () => {
-    stubEligibility({ eligibilityNote: null, audience: null });
-    mount();
-
-    await screen.findByRole("group", { name: "Untuk" });
-    const labels = screen.getAllByRole("checkbox").map((box) => box.closest("label")?.textContent);
-
-    expect(labels).toEqual(["Umum", "Mahasiswa", "SMA/SMK", "SMP", "SD", "TK"]);
-    expect(
-      screen.getByText(
-        "Informasi kelayakan bersifat deskriptif dan tidak membatasi siapa pun untuk mendaftar.",
-      ),
-    ).toBeTruthy();
-  });
-
-  it("starts from the saved audience and is clean until a box changes", async () => {
-    stubEligibility({ eligibilityNote: null, audience: ["umum", "smp"] });
-    mount();
-
-    await screen.findByRole("group", { name: "Untuk" });
-
-    expect({
-      umum: tick("Umum").checked,
-      smp: tick("SMP").checked,
-      sd: tick("SD").checked,
-      dirty: reportedPart.current?.isDirty,
-    }).toEqual({ umum: true, smp: true, sd: false, dirty: false });
-  });
-
-  it("sends the ticked levels in the fixed order together with the note", async () => {
-    const puts = stubEligibility({ eligibilityNote: "Catatan.", audience: null });
-    mount();
-    await screen.findByRole("group", { name: "Untuk" });
-
-    fireEvent.click(tick("SD"));
-    fireEvent.click(tick("Mahasiswa"));
-    await waitFor(() => expect(reportedPart.current?.isDirty).toBe(true));
-    const result = await saveReportedPart();
-
-    expect({ result, puts }).toEqual({
-      result: { ok: true },
-      puts: [{ eligibilityNote: "Catatan.", audience: ["mahasiswa", "sd"] }],
-    });
-  });
-
-  it("sends an empty list when every box is cleared", async () => {
-    const puts = stubEligibility({ eligibilityNote: null, audience: ["mahasiswa"] });
-    mount();
-    await screen.findByRole("group", { name: "Untuk" });
-
-    fireEvent.click(tick("Mahasiswa"));
-    await saveReportedPart();
-
-    expect(puts).toEqual([{ eligibilityNote: "", audience: [] }]);
-  });
-
   it("gives the reload copy when the server refuses to empty a published competition", async () => {
     stubEligibility(
       { eligibilityNote: null, audience: ["mahasiswa"] },
@@ -129,9 +75,9 @@ describe("the audience of the eligibility part", () => {
       ),
     );
     mount();
-    await screen.findByRole("group", { name: "Untuk" });
+    await screen.findByLabelText(NOTE_LABEL);
 
-    fireEvent.click(tick("Mahasiswa"));
+    typeNote("Catatan baru.");
     const result = await saveReportedPart();
 
     expect(result).toEqual({
@@ -152,9 +98,9 @@ describe("the audience of the eligibility part", () => {
       ),
     );
     mount();
-    await screen.findByRole("group", { name: "Untuk" });
+    await screen.findByLabelText(NOTE_LABEL);
 
-    fireEvent.click(tick("Mahasiswa"));
+    typeNote("Catatan baru.");
     const result = await saveReportedPart();
 
     expect(result).toEqual({
@@ -175,9 +121,9 @@ describe("the audience of the eligibility part", () => {
       ),
     );
     mount();
-    await screen.findByRole("group", { name: "Untuk" });
+    await screen.findByLabelText(NOTE_LABEL);
 
-    fireEvent.click(tick("Mahasiswa"));
+    typeNote("Catatan baru.");
     const result = await saveReportedPart();
 
     expect(result).toEqual({
@@ -192,7 +138,7 @@ describe("the eligibility request", () => {
   it("is the route the part has always used", async () => {
     stubEligibility({ eligibilityNote: null, audience: null });
     mount();
-    await screen.findByRole("group", { name: "Untuk" });
+    await screen.findByLabelText(NOTE_LABEL);
 
     expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe(URL_OF_PART);
   });

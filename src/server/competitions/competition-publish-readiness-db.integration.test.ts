@@ -584,11 +584,14 @@ describe.skipIf(skipWithoutDatabase)(
 
     // Readiness never reports the transition code, the endpoint's answer for a published competition, tested below.
     // It never reports the audience code either, which no hosted publish answers: the checklist names a cabang with no audience.
-    it("covers every blocker code the module declares, except the transition code and the audience code", () => {
+    // The owner-only code is readiness's own wording of the endpoint's forbidden for staff on a paid draft, so the table cannot hold it, and the test of staff on a paid draft below pins both answers.
+    it("covers every blocker code the module declares, except the transition code, the audience code and the owner-only code", () => {
       const exercised = GATE_CASES.map((gate) => gate.code).sort();
       const reportedByReadiness = COMPETITION_PUBLISH_BLOCKER_CODES.filter(
         (code) =>
-          code !== "competition_invalid_transition" && code !== "competition_audience_missing",
+          code !== "competition_invalid_transition" &&
+          code !== "competition_audience_missing" &&
+          code !== "paid_publish_owner_only",
       );
       expect(exercised).toEqual([...reportedByReadiness].sort());
     });
@@ -741,7 +744,7 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
     });
   });
 
-  it("reports forbidden for staff on a paid draft of a verified institution, and the endpoint refuses it", async () => {
+  it("reports paid_publish_owner_only for staff on a paid draft of a verified institution, and the endpoint refuses it", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx, {
         actorRole: "institution_staff",
@@ -750,7 +753,7 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
       });
 
       const readiness = await readinessFor(fixture.actorUserId, fixture.competitionId, tx);
-      expect(readiness.blockers).toEqual(["forbidden"]);
+      expect(readiness.blockers).toEqual(["paid_publish_owner_only"]);
       expect(readiness.canPublish).toBe(false);
 
       const published = await publishViaRoute(fixture, fixture.actorUserId, tx);

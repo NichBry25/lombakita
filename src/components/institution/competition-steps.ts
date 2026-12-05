@@ -9,9 +9,9 @@ export const COMPETITION_STEP_COUNT = 5;
 
 export const COMPETITION_STEP_TITLES: Record<CompetitionStep, string> = {
   1: "Informasi dasar",
-  2: "Peserta",
+  2: "Cabang dan peserta",
   3: "Jadwal",
-  4: "Hadiah dan biaya",
+  4: "Pembayaran dan pembatalan",
   5: "Tinjau dan terbitkan",
 };
 
@@ -19,19 +19,10 @@ export const COMPETITION_STEP_TITLES: Record<CompetitionStep, string> = {
 const STEP_BY_MISSING_FIELD_LABEL: Record<string, CompetitionStep> = {
   Judul: 1,
   Deskripsi: 1,
-  Topik: 1,
-  Mode: 2,
   Lokasi: 2,
   "Pendaftaran mulai": 3,
-  "Pendaftaran berakhir": 3,
   "Acara mulai": 3,
   "Acara berakhir": 3,
-  "Pengumuman hasil": 3,
-};
-
-export type CompetitionResumeValues = CompetitionPublishFormValues & {
-  minTeamSize: string;
-  maxTeamSize: string;
 };
 
 const stepOfMissingField = (label: string): CompetitionStep => {
@@ -42,16 +33,9 @@ const stepOfMissingField = (label: string): CompetitionStep => {
   return step;
 };
 
-const hasMissingTeamSize = ({ mode, minTeamSize, maxTeamSize }: CompetitionResumeValues) => {
-  const isTeamMode = mode === "team" || mode === "both";
-  if (isTeamMode && maxTeamSize === "") return true;
-  return mode === "team" && minTeamSize === "";
-};
-
 /** The first step that holds a field the draft still needs before it can be published. */
-export const getCompetitionResumeStep = (values: CompetitionResumeValues): CompetitionStep => {
+export const getCompetitionResumeStep = (values: CompetitionPublishFormValues): CompetitionStep => {
   const missingSteps = getMissingCompetitionPublishFields(values).map(stepOfMissingField);
-  if (hasMissingTeamSize(values)) missingSteps.push(2);
   if (missingSteps.length === 0) return 5;
   return Math.min(...missingSteps) as CompetitionStep;
 };

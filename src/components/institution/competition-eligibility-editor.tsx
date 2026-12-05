@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckboxField, Feedback, FormLabel, FormLabelText, FormTextarea } from "@/components/ui";
+import { Feedback, FormLabel, FormTextarea } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
   describePartLoadFailure,
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
-import { COMPETITION_AUDIENCE_OPTIONS, normalizeAudience } from "@/lib/competitions/audiences";
 import {
   COMPETITION_AUDIENCE_CANNOT_BE_EMPTIED_REASON,
   COMPETITION_CHANGED_DURING_EDIT_REASON,
@@ -17,7 +16,6 @@ import {
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
-import type { CompetitionAudience } from "@/server/db/schema";
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
@@ -31,8 +29,6 @@ const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
 };
 
-const audienceKey = (values: readonly CompetitionAudience[]): string => values.join(",");
-
 const SAVE_FALLBACK = "Gagal menyimpan informasi. Coba lagi.";
 
 export const CompetitionEligibilityEditor = ({
@@ -45,8 +41,6 @@ export const CompetitionEligibilityEditor = ({
   const { addToast } = useToast();
   const [note, setNote] = useState("");
   const [savedNote, setSavedNote] = useState("");
-  const [audience, setAudience] = useState<CompetitionAudience[]>([]);
-  const [savedAudience, setSavedAudience] = useState<CompetitionAudience[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
 
@@ -61,15 +55,9 @@ export const CompetitionEligibilityEditor = ({
         addToast({ type: "error", message: "Gagal memuat informasi kelayakan." });
         return;
       }
-      const loaded = (await response.json()) as {
-        eligibilityNote: string | null;
-        audience: CompetitionAudience[] | null;
-      };
-      const loadedAudience = loaded.audience ?? [];
+      const loaded = (await response.json()) as { eligibilityNote: string | null };
       setNote(loaded.eligibilityNote ?? "");
       setSavedNote(loaded.eligibilityNote ?? "");
-      setAudience(loadedAudience);
-      setSavedAudience(loadedAudience);
       setHasLoaded(true);
     } catch {
       addToast({ type: "error", message: "Gagal memuat informasi kelayakan." });
@@ -82,16 +70,10 @@ export const CompetitionEligibilityEditor = ({
     void loadNote();
   }, [loadNote]);
 
-  const isDirty = note !== savedNote || audienceKey(audience) !== audienceKey(savedAudience);
-
-  const toggleAudience = (value: CompetitionAudience, isTicked: boolean) => {
-    const next = isTicked ? [...audience, value] : audience.filter((item) => item !== value);
-    setAudience(normalizeAudience(next) ?? []);
-  };
+  const isDirty = note !== savedNote;
 
   const saveNote = async (): Promise<CompetitionPartSaveResult> => {
     const sentNote = note;
-    const sentAudience = audience;
     try {
       const response = await sessionFetch(
         expectedUserId,
@@ -99,7 +81,7 @@ export const CompetitionEligibilityEditor = ({
         {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ eligibilityNote: sentNote, audience: sentAudience }),
+          body: JSON.stringify({ eligibilityNote: sentNote }),
         },
       );
       if (!response.ok) {
@@ -107,7 +89,6 @@ export const CompetitionEligibilityEditor = ({
         return { ok: false, errorMessage: errorMessageFor(code, SAVE_ERROR_COPY, SAVE_FALLBACK) };
       }
       setSavedNote(sentNote);
-      setSavedAudience(sentAudience);
       return { ok: true };
     } catch {
       return { ok: false, errorMessage: "Gagal menyimpan informasi karena gangguan koneksi." };
@@ -131,22 +112,6 @@ export const CompetitionEligibilityEditor = ({
         <Feedback tone="error">{describePartLoadFailure("eligibility")}</Feedback>
       ) : (
         <div className="stack-md">
-          <fieldset className="form-field">
-            <FormLabelText as="legend">Untuk</FormLabelText>
-            <span className="form-help">
-              Pilih satu atau lebih. Wajib diisi sebelum kompetisi diterbitkan.
-            </span>
-            {COMPETITION_AUDIENCE_OPTIONS.map((option) => (
-              <CheckboxField
-                key={option.value}
-                id={`competition-audience-${option.value}`}
-                checked={audience.includes(option.value)}
-                onChange={(event) => toggleAudience(option.value, event.target.checked)}
-              >
-                {option.label}
-              </CheckboxField>
-            ))}
-          </fieldset>
           <div className="form-field">
             <FormLabel htmlFor="competition-eligibility-note" optional>
               Catatan kelayakan

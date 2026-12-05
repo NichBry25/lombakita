@@ -10,6 +10,7 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
+import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import { InstitutionCompetitionEditShell } from "./institution-competition-edit-shell";
 import { CompetitionContactEditor } from "./competition-contact-editor";
 
@@ -74,8 +75,7 @@ const CONTACT_MISSING = {
 const CONTACT_MISSING_REASON =
   "Kontak untuk peserta belum diisi. Isi nomor WhatsApp, nomor telepon, atau email yang dapat dihubungi peserta.";
 
-// A competition read carries the stored topics beside it, like the route does. A body that names no
-// topics gets one, so the draft under test is a complete one.
+// A competition read carries the stored topics beside it, like the route does.
 const withStoredTopics = (body: unknown): unknown => {
   if (typeof body !== "object" || body === null) return body;
   if (!("competition" in body) || "topics" in body) return body;
@@ -103,13 +103,46 @@ const SAVED_CONTACT = () => okJson({ contact: { kind: "whatsapp", value: "628123
 // Answers in the order the shell asks, and records what it asked, so a test that drifts out of
 // sequence fails loudly instead of silently reading the wrong response. Each answer waits one
 // macrotask, as a network answer does, so a reload commits its skeleton and remounts the parts.
-const stubFetchSequence = (responses: Array<() => Response>) => {
+const CATEGORIES_FREE = {
+  categories: [
+    {
+      id: "cat_1",
+      position: 0,
+      title: "Cabang 1",
+      registrationEnd: { date: "2027-03-10", time: null },
+      submissionDeadline: { date: "2027-03-24", time: null },
+      audience: ["umum"],
+      mode: "individual",
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: "free",
+      feeWaves: [],
+      topics: ["hackathon"],
+      description: null,
+      minimumParticipantEntries: null,
+      resultAnnouncement: { date: "2027-03-27", time: null },
+    },
+  ] satisfies HostedCategoryResponse[],
+  locked: false,
+};
+
+const CATEGORIES_URL = "/api/v1/competitions/comp_1/categories";
+
+// The shell reads the stored cabang beside its own reads. Those answers sit outside the queue and
+// the calls list, so the sequence below stays the sequence of the reads a test is about.
+const stubFetchSequence = (
+  responses: Array<() => Response>,
+  categories: unknown = CATEGORIES_FREE,
+) => {
   const queue = [...responses];
   const calls: string[] = [];
 
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === CATEGORIES_URL && init?.method === undefined) {
+        return okJson(categories);
+      }
       calls.push(`${init?.method ?? "GET"} ${String(input)}`);
       const next = queue.shift();
       if (!next) throw new Error(`unexpected request: ${calls[calls.length - 1]}`);
@@ -129,6 +162,7 @@ const shellWithContactAt = (step: 1 | 5, initialPublishReadiness: CompetitionPub
         competitionId="comp_1"
         expectedUserId="org_1"
         initialPublishReadiness={initialPublishReadiness}
+        viewerIsOwner
         step={step}
         stepChildren={{ 1: <p>Sub-editor langkah 1</p> }}
         contactEditor={<CompetitionContactEditor competitionId="comp_1" expectedUserId="org_1" />}
