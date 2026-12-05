@@ -1266,7 +1266,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         await expectInsertAndMoveTriggers(
           tx,
           "competition_child_requires_repost",
-          [...REPOST_ONLY_CHILD_TABLES, "competition_categories", "competition_repost_images"],
+          [...REPOST_ONLY_CHILD_TABLES, "competition_repost_images"],
           "competition_id",
         );
       });

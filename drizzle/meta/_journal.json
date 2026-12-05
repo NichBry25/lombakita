@@ -708,6 +708,20 @@
       "when": 1796322314934,
       "tag": "0100_repost_link_drafts_reserve_nothing",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796460051835,
+      "tag": "0101_hosted_cabang_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796460062225,
+      "tag": "0102_hosted_cabang_backfill",
+      "breakpoints": true
     }
   ]
 }

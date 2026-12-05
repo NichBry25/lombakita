@@ -411,6 +411,11 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competition_categories.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  {
+    column: "competition_categories.cancellation_reason",
+    reason:
+      "the machine-readable cancellation token (`insufficient_participants`, pinned by competition_categories_cancellation_reason_chk)",
+  },
   // competition_category_fee_waves
   {
     column: "competition_category_fee_waves.category_id",
@@ -518,6 +523,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competition_prizes.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  {
+    column: "competition_prizes.category_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // competition_registrations
   {
     column: "competition_registrations.id",
@@ -533,6 +542,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "competition_registrations.team_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_registrations.category_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   {
@@ -648,7 +661,7 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   {
     column: "competitions.cancellation_reason",
     reason:
-      "the machine-readable cancellation token (`insufficient_participants` or `fraud`, pinned by competitions_cancellation_state_chk)",
+      "the machine-readable cancellation token (`insufficient_participants`, `fraud` or `all_cabang_cancelled`, pinned by competitions_cancellation_state_chk)",
   },
   {
     column: "competitions.frozen_by_user_id",
@@ -692,6 +705,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "finance_fee_disclosure_acknowledgements.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "finance_fee_disclosure_acknowledgements.category_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   {
@@ -1213,6 +1230,7 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   // teams
   { column: "teams.id", reason: "an app-minted id; nothing a person typed reaches it" },
   { column: "teams.competition_id", reason: "an app-minted id; nothing a person typed reaches it" },
+  { column: "teams.category_id", reason: "an app-minted id; nothing a person typed reaches it" },
   { column: "teams.captain_id", reason: "an app-minted id; nothing a person typed reaches it" },
   // user_email_verification_tokens
   {

@@ -184,14 +184,16 @@ const audienceOf = (...values: string[]): SQL =>
 const selectColumnAsText = (column: string) => sql.raw(`${column}::text as ${column}`);
 
 describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
-  it("a hosted competition refuses a cabang and a repost image", async () => {
+  it("a hosted competition holds a cabang and refuses a repost image", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
       const repost = await insertRow(tx, "competitions", draftRepost(institutionId));
 
-      const cabangOnHosted = await refusalOf(tx, (nested) =>
-        insertRow(nested, "competition_categories", categoryRow(hosted.id, 0)),
+      const cabangOnHosted = await insertRow(
+        tx,
+        "competition_categories",
+        categoryRow(hosted.id, 0),
       );
       const imageOnHosted = await refusalOf(tx, (nested) =>
         insertRow(
@@ -211,9 +213,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
         imageRow(repost.id, `repost-posters/${repost.id}/a.jpg`, 0),
       );
 
-      expect(cabangOnHosted.code).toBe(CHECK_VIOLATION);
-      expect(cabangOnHosted.message).toBe("hosted_not_repost");
-      expect(cabangOnHosted.constraint).toBe("competition_categories_requires_repost");
+      expect(cabangOnHosted.competition_id).toBe(hosted.id);
       expect(imageOnHosted.code).toBe(CHECK_VIOLATION);
       expect(imageOnHosted.message).toBe("hosted_not_repost");
       expect(imageOnHosted.constraint).toBe("competition_repost_images_requires_repost");
@@ -221,21 +221,25 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       expect(imageOnRepost.competition_id).toBe(repost.id);
     });
 
-    // The control: the owner connection drops the cabang trigger, so the insert that was refused
-    // with hosted_not_repost now goes through.
+    // The control: the owner connection drops the repost image trigger, so the insert that was
+    // refused with hosted_not_repost now goes through.
     await inDdlRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
-      const insertCabang = (db: Tx) =>
-        insertRow(db, "competition_categories", categoryRow(hosted.id, 0));
+      const insertImage = (db: Tx) =>
+        insertRow(
+          db,
+          "competition_repost_images",
+          imageRow(hosted.id, `repost-posters/${hosted.id}/a.jpg`, 0),
+        );
 
-      const withTrigger = await refusalOf(tx, insertCabang);
+      const withTrigger = await refusalOf(tx, insertImage);
       expect(withTrigger.message).toBe("hosted_not_repost");
 
       await tx.execute(
-        sql`drop trigger competition_categories_requires_repost on competition_categories`,
+        sql`drop trigger competition_repost_images_requires_repost on competition_repost_images`,
       );
-      const withoutTrigger = await insertCabang(tx);
+      const withoutTrigger = await insertImage(tx);
 
       expect(withoutTrigger.competition_id).toBe(hosted.id);
     });
