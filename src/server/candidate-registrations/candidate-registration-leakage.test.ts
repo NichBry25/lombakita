@@ -23,6 +23,7 @@ describe("candidate registration list paths do not expose internal review fields
     const chain: Record<string, unknown> = {
       from: () => chain,
       innerJoin: () => chain,
+      leftJoin: () => chain,
       where: () => chain,
       orderBy: () => chain,
       limit: () => Promise.resolve([]),

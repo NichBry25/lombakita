@@ -74,6 +74,7 @@ const confirmedIndReg = {
   registrationEndAt: FUTURE,
   eventStartAt: FUTURE,
   eventEndAt: FUTURE,
+  submissionClosesAt: FUTURE,
   institutionSlug: "ui",
 };
 
@@ -99,6 +100,7 @@ const captainTeamReg = {
   registrationEndAt: FUTURE,
   eventStartAt: FUTURE,
   eventEndAt: FUTURE,
+  submissionClosesAt: FUTURE,
   institutionSlug: "itb",
   teamId: "team_1",
   teamName: "Regu Alpha",
@@ -356,6 +358,7 @@ describe("Step 11 — Link hrefs", () => {
     const openWindow = {
       eventStartAt: new Date(Date.now() - DAY_MS),
       eventEndAt: new Date(Date.now() + DAY_MS),
+      submissionClosesAt: new Date(Date.now() + DAY_MS),
     };
 
     it("says Kirim karya while the submission window is open", async () => {
@@ -395,6 +398,7 @@ describe("Step 11 — Link hrefs", () => {
           ...confirmedIndReg,
           eventStartAt: new Date(Date.now() - 3 * DAY_MS),
           eventEndAt: new Date(Date.now() - DAY_MS),
+          submissionClosesAt: new Date(Date.now() - DAY_MS),
         },
       ]);
       mockListTeam.mockResolvedValue([]);

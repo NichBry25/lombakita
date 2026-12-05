@@ -64,6 +64,7 @@ import {
   buildRequestObjectPrefix,
   isDocumentAskingPausedUntilStart,
   isRequestClosedByEventStart,
+  type DocumentAskingPauseInput,
   type DocumentFileDeclaration,
   type DocumentFileFinalizeInput,
   type DocumentRequestInput,
@@ -587,25 +588,18 @@ const assertDueDateNotAfterEventStart = (
   }
 };
 
-export const assertAskingNotPausedUntilStart = async (
-  tx: TransactionClient,
+/**
+ * True when any of the registrations is between its close and the event start, each judged on the
+ * close of its cabang, or on its competition's close when it holds no cabang.
+ */
+export const isAnyRegistrationInAskingPause = async (
+  db: DatabaseOrTransaction,
   competitionId: string,
+  competition: DocumentAskingPauseInput,
   registrationIds: string[],
   now: Date,
-): Promise<void> => {
-  const [competition] = await tx
-    .select({
-      status: competitions.status,
-      registrationEndAt: competitions.registrationEndAt,
-      eventStartAt: competitions.eventStartAt,
-    })
-    .from(competitions)
-    .where(eq(competitions.id, competitionId))
-    .limit(1);
-
-  if (!competition) return notFound();
-
-  const askedRows = await tx
+): Promise<boolean> => {
+  const askedRows = await db
     .select({
       categoryId: competitionRegistrations.categoryId,
       cabangRegistrationEndAt: competitionCategories.registrationEndAt,
@@ -625,7 +619,7 @@ export const assertAskingNotPausedUntilStart = async (
       ),
     );
 
-  const anyRowIsPaused = askedRows.some((row) =>
+  return askedRows.some((row) =>
     isDocumentAskingPausedUntilStart(
       {
         status: competition.status,
@@ -636,7 +630,31 @@ export const assertAskingNotPausedUntilStart = async (
       now,
     ),
   );
-  if (!anyRowIsPaused) return;
+};
+
+export const assertAskingNotPausedUntilStart = async (
+  tx: TransactionClient,
+  competitionId: string,
+  registrationIds: string[],
+  now: Date,
+): Promise<void> => {
+  const [competition] = await tx
+    .select({
+      status: competitions.status,
+      registrationEndAt: competitions.registrationEndAt,
+      eventStartAt: competitions.eventStartAt,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+
+  if (!competition) return notFound();
+
+  if (
+    !(await isAnyRegistrationInAskingPause(tx, competitionId, competition, registrationIds, now))
+  ) {
+    return;
+  }
   throw new RegistrationDocumentError(
     "document_request_closed_until_start",
     409,

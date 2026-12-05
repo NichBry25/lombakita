@@ -113,6 +113,7 @@ const individualRegRow = {
   competitionSlug: "hackathon",
   eventStartAt: EVENT_START,
   eventEndAt: EVENT_END,
+  submissionClosesAt: EVENT_END,
   competitionFrozenAt: null,
 };
 

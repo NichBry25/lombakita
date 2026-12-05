@@ -76,6 +76,7 @@ import {
 } from "@/server/competitions/competition-access";
 import {
   CATEGORY_OWNED_FIELD_MESSAGE,
+  findHostedCabangDateFailures,
   findMissingHostedCabangFields,
   validateHostedPublishChecklist,
   type HostedCategoryInput,
@@ -789,9 +790,47 @@ const resolvePatchedTeamSizes = (
   return resolveTeamSizesForMode(effectiveMode, effectiveMin, effectiveMax);
 };
 
-// Post-publish edit path. Two layers:
+// A published competition keeps every cabang inside its event. The cabang are read after the
+// competition row this edit is judged against, and the write's compare-and-set on updatedAt
+// refuses the edit when a cabang save committed in between.
+const assertPublishedCabangDatesFitEvent = async (
+  competition: CompetitionRow,
+  patch: CompetitionPatchInput,
+  db: Database,
+): Promise<void> => {
+  const movedDateFields = fieldsChangedByPatch(
+    ["registrationStartAt", "eventStartAt", "eventEndAt"],
+    competition,
+    patch,
+  );
+  if (movedDateFields.length === 0) return;
+
+  const categories = await loadHostedCategories(db, competition.id);
+  const failures = findHostedCabangDateFailures(
+    {
+      registrationStartAt:
+        patch.registrationStartAt !== undefined
+          ? patch.registrationStartAt
+          : competition.registrationStartAt,
+      eventStartAt:
+        patch.eventStartAt !== undefined ? patch.eventStartAt : competition.eventStartAt,
+      eventEndAt: patch.eventEndAt !== undefined ? patch.eventEndAt : competition.eventEndAt,
+    },
+    categories,
+  );
+  const [firstFailure] = failures;
+  if (!firstFailure) return;
+
+  throw new CompetitionError("competition_invalid_value", 400, firstFailure.message, {
+    fields: failures.map((failure) => failure.field),
+    failures,
+  });
+};
+
+// Post-publish edit path. Three layers:
 //   outer (locked): IMMUTABLE_AFTER_PUBLISH fields can never change → 422.
 //   inner (classifier): each remaining change is refused or announced, by its field and direction.
+//   cabang: a moved registration start or event date keeps every cabang's dates in order → 400.
 // blocked → refuse; waitsForTransferReview → refuse until the transfer is decided;
 // notify → persist + fan out competition.edited.
 const updatePublishedCompetition = async (
@@ -895,6 +934,8 @@ const updatePublishedCompetition = async (
   if (classification.waitsForTransferReview.length > 0) {
     throw closeWaitsForTransferReviewError(classification.waitsForTransferReview);
   }
+
+  await assertPublishedCabangDatesFitEvent(competition, patch, db);
 
   const updates: Record<string, unknown> = { updatedAt: sql`now()` };
   applySimplePatchColumns(updates, patch);

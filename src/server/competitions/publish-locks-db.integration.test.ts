@@ -291,6 +291,13 @@ const startEventYesterday = async (tx: Tx, competitionId: string): Promise<numbe
       resultAnnouncementAt: new Date(now + 10 * DAY_MS),
     })
     .where(eq(competitions.id, competitionId));
+  await tx
+    .update(schema.competitionCategories)
+    .set({
+      registrationEndAt: new Date(now - 30 * DAY_MS),
+      submissionDeadlineAt: new Date(now + 2 * DAY_MS),
+    })
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
   return now;
 };
 
@@ -481,12 +488,19 @@ const ANNOUNCED_EDITS: Array<{
   payload: (seed: Seed) => Record<string, unknown>;
   field: string;
   stored: (seed: Seed) => Partial<StoredCompetition>;
+  plantBeforeEdit?: (tx: Tx, seed: Seed) => Promise<void>;
 }> = [
   {
     name: "an earlier event end before the event starts",
     payload: (seed) => ({ eventEndAt: isoShiftedBy(seed.eventEndAt, -12 * HOUR_MS) }),
     field: "eventEndAt",
     stored: (seed) => ({ eventEndAt: seed.eventEndAt.getTime() - 12 * HOUR_MS }),
+    plantBeforeEdit: async (tx, seed) => {
+      await tx
+        .update(schema.competitionCategories)
+        .set({ submissionDeadlineAt: new Date(seed.eventEndAt.getTime() - 12 * HOUR_MS) })
+        .where(eq(schema.competitionCategories.competitionId, seed.competitionId));
+    },
   },
   {
     name: "a smaller cancellation cutoff",
@@ -522,22 +536,26 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
     });
   });
 
-  it.each(ANNOUNCED_EDITS)("saves and announces $name", async ({ payload, field, stored }) => {
-    await inRollback(async (tx) => {
-      const seed = await seedCompetition(tx, { status: "published", paid: false });
-      const before = await readStored(tx, seed.competitionId);
+  it.each(ANNOUNCED_EDITS)(
+    "saves and announces $name",
+    async ({ payload, field, stored, plantBeforeEdit }) => {
+      await inRollback(async (tx) => {
+        const seed = await seedCompetition(tx, { status: "published", paid: false });
+        await plantBeforeEdit?.(tx, seed);
+        const before = await readStored(tx, seed.competitionId);
 
-      await editVia(tx, seed, payload(seed));
+        await editVia(tx, seed, payload(seed));
 
-      expect({
-        stored: await readStored(tx, seed.competitionId),
-        announced: announcedFields(),
-      }).toEqual({
-        stored: { ...before, ...stored(seed) },
-        announced: [[field]],
+        expect({
+          stored: await readStored(tx, seed.competitionId),
+          announced: announcedFields(),
+        }).toEqual({
+          stored: { ...before, ...stored(seed) },
+          announced: [[field]],
+        });
       });
-    });
-  });
+    },
+  );
 
   it("a later event start tells every registrant the new date once", async () => {
     await inRollback(async (tx) => {
@@ -547,6 +565,10 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
         .update(competitions)
         .set({ eventEndAt: new Date(seed.eventStartAt.getTime() + 3 * DAY_MS) })
         .where(eq(competitions.id, seed.competitionId));
+      await tx
+        .update(schema.competitionCategories)
+        .set({ submissionDeadlineAt: new Date(seed.eventStartAt.getTime() + 2 * DAY_MS) })
+        .where(eq(schema.competitionCategories.competitionId, seed.competitionId));
       const before = await readStored(tx, seed.competitionId);
       const newStart = new Date(seed.eventStartAt.getTime() + DAY_MS);
 

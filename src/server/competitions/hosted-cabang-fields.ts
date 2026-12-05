@@ -226,8 +226,13 @@ const CABANG_KEY_OF_TIMELINE_FIELD: Record<string, string> = {
 const instantOrNull = (value: DateAndTime | null): Date | null =>
   value === null ? null : closeInstantOf(value);
 
+type HostedEventDates = Pick<
+  PublishValidationCandidate,
+  "registrationStartAt" | "eventStartAt" | "eventEndAt"
+>;
+
 const timelineFailuresOfCategory = (
-  candidate: PublishValidationCandidate,
+  candidate: HostedEventDates,
   category: HostedCategoryInput,
   index: number,
 ): PublishValidationFailure[] =>
@@ -259,7 +264,7 @@ const closeFailuresOfCategory = (
 };
 
 const submissionWindowFailuresOfCategory = (
-  candidate: PublishValidationCandidate,
+  candidate: HostedEventDates,
   category: HostedCategoryInput,
   index: number,
 ): PublishValidationFailure[] => {
@@ -300,6 +305,19 @@ export const validateHostedPublishChecklist = (
   });
   return { passed: failures.length === 0, failures };
 };
+
+/**
+ * Each cabang's close, result date and submission deadline against the competition's registration
+ * start and event dates, judged as the publish checklist judges them, cabang by cabang.
+ */
+export const findHostedCabangDateFailures = (
+  dates: HostedEventDates,
+  categories: readonly HostedCategoryInput[],
+): PublishValidationFailure[] =>
+  categories.flatMap((category, index) => [
+    ...timelineFailuresOfCategory(dates, category, index),
+    ...submissionWindowFailuresOfCategory(dates, category, index),
+  ]);
 
 /** The latest result announcement instant of the list, or null when no cabang sets one. */
 export const latestHostedResultAnnouncement = (
