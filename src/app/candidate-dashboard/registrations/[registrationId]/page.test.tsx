@@ -71,7 +71,8 @@ const viewOf = (competitionUnderReview: boolean) => ({
 const paymentViewOf = (competitionUnderReview: boolean) => ({
   competitionId: "comp-1",
   currency: "IDR",
-  grossAmount: 150_000,
+  owedAmount: 150_000,
+  priceNow: null,
   dueAt: null,
   deadlineSuspended: false,
   competitionUnderReview,

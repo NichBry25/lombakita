@@ -1698,154 +1698,154 @@ describe.skipIf(skipWithoutDatabase)(
   },
 );
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A priced competition that passes the publish checklist, COMMITTED, with an owner who may
+ * publish it. Draft or published as asked, so the same fixture serves the extension of a live
+ * close and the fee edit that a publish overtakes.
+ */
+const seedCommittedPublishablePricedCompetition = async (status: "draft" | "published") => {
+  const id = `${Date.now()}_${seedCounter++}`;
+  const now = Date.now();
+  const registrationEndAt = new Date(now + 14 * DAY_MS);
+
+  const [owner] = await control.db
+    .insert(schema.users)
+    .values({
+      email: `${MARKER}_${id}_owner@example.test`,
+      username: `${MARKER}_${id}_owner`,
+      role: "recruiter",
+      candidateVerifiedAt: FEE_RULE_FROM,
+      recruiterVerifiedAt: FEE_RULE_FROM,
+      recruiterVerificationTier: "elevated",
+    })
+    .returning({ id: schema.users.id });
+
+  const [institution] = await control.db
+    .insert(schema.institutions)
+    .values({
+      slug: `${MARKER}-inst-${id}`,
+      institutionType: "company",
+      displayName: `Race close ${id}`,
+      verificationStatus: "verified",
+    })
+    .returning({ id: schema.institutions.id });
+
+  await control.db.insert(schema.institutionMemberships).values({
+    institutionId: institution!.id,
+    userId: owner!.id,
+    membershipRole: "institution_owner",
+    status: "active",
+  });
+
+  await control.db.insert(schema.institutionPaymentInstructions).values({
+    institutionId: institution!.id,
+    bankName: "Bank Contoh",
+    accountNumber: "1234567890",
+    accountHolderName: "Panitia Lomba",
+  });
+
+  await control.db.insert(schema.financeFeeRules).values({
+    institutionId: institution!.id,
+    currency: "IDR",
+    basisPoints: 250,
+    flatAmount: 0,
+    effectiveFrom: FEE_RULE_FROM,
+  });
+
+  const [competition] = await control.db
+    .insert(schema.competitions)
+    .values({
+      institutionId: institution!.id,
+      slug: `${MARKER}-comp-${id}`,
+      title: `Race close ${id}`,
+      description: "Deskripsi kompetisi untuk pengujian.",
+      mode: "individual",
+      location: "online",
+      audience: ["umum"],
+      organizerContactKind: "whatsapp",
+      organizerContactValue: "6281234567890",
+      status,
+      registrationStartAt: new Date(now - DAY_MS),
+      registrationEndAt,
+      eventStartAt: new Date(now + 30 * DAY_MS),
+      eventEndAt: new Date(now + 31 * DAY_MS),
+      resultAnnouncementAt: new Date(now + 40 * DAY_MS),
+      allowCancellation: true,
+      cancellationCutoffDays: 1,
+      feeAmount: 150_000,
+      feeCurrency: "IDR",
+      paymentWindowDays: 3,
+    })
+    .returning({ id: schema.competitions.id });
+  await control.db
+    .insert(schema.competitionTopics)
+    .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
+  const { insertHostedCategory } = await import("@/server/competitions/hosted-cabang-store");
+  const { dateAndTimeOf } = await import("@/server/reposts/repost-category-store");
+  await insertHostedCategory(
+    control.db as never,
+    competition!.id,
+    {
+      id: null,
+      title: `Race close ${id}`,
+      registrationEnd: dateAndTimeOf(registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(new Date(now + 31 * DAY_MS), true),
+      audience: ["umum"],
+      mode: "individual",
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: "stated",
+      feeBasis: null,
+      feeWaves: [{ amount: 150_000, endsOn: null }],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: ["hackathon"],
+      description: null,
+      minimumParticipantEntries: null,
+      resultAnnouncement: dateAndTimeOf(new Date(now + 40 * DAY_MS), true),
+    },
+    0,
+  );
+
+  return { ownerUserId: owner!.id, competitionId: competition!.id, registrationEndAt };
+};
+
+const registerCommittedCandidate = async (competitionId: string) => {
+  const { createIndividualRegistration } =
+    await import("@/server/registrations/registration-service");
+  const id = `${Date.now()}_${seedCounter++}`;
+  const [candidate] = await control.db
+    .insert(schema.users)
+    .values({
+      email: `${MARKER}_${id}_candidate@example.test`,
+      username: `${MARKER}_${id}_candidate`,
+      candidateVerifiedAt: FEE_RULE_FROM,
+    })
+    .returning({ id: schema.users.id });
+
+  const registration = await createIndividualRegistration(
+    candidate!.id,
+    competitionId,
+    control.db as never,
+  );
+  // Planted directly: no production path files a registration under a cabang yet.
+  const { loadHostedCategories } = await import("@/server/competitions/hosted-cabang-store");
+  const [firstCabang] = await loadHostedCategories(control.db as never, competitionId);
+  await control.sql`
+        update competition_registrations set category_id = ${firstCabang!.id}
+        where id = ${registration.id}`;
+  const payment = await control.db.query.financePayments.findFirst({
+    where: (fields, { eq }) => eq(fields.competitionRegistrationId, registration.id),
+  });
+
+  return { candidateUserId: candidate!.id, paymentId: payment!.id };
+};
+
 describe.skipIf(skipWithoutDatabase)(
   "a close extension and a fee edit decide under the participation lock",
   () => {
-    const DAY_MS = 24 * 60 * 60 * 1000;
-
-    /**
-     * A priced competition that passes the publish checklist, COMMITTED, with an owner who may
-     * publish it. Draft or published as asked, so the same fixture serves the extension of a live
-     * close and the fee edit that a publish overtakes.
-     */
-    const seedCommittedPublishablePricedCompetition = async (status: "draft" | "published") => {
-      const id = `${Date.now()}_${seedCounter++}`;
-      const now = Date.now();
-      const registrationEndAt = new Date(now + 14 * DAY_MS);
-
-      const [owner] = await control.db
-        .insert(schema.users)
-        .values({
-          email: `${MARKER}_${id}_owner@example.test`,
-          username: `${MARKER}_${id}_owner`,
-          role: "recruiter",
-          candidateVerifiedAt: FEE_RULE_FROM,
-          recruiterVerifiedAt: FEE_RULE_FROM,
-          recruiterVerificationTier: "elevated",
-        })
-        .returning({ id: schema.users.id });
-
-      const [institution] = await control.db
-        .insert(schema.institutions)
-        .values({
-          slug: `${MARKER}-inst-${id}`,
-          institutionType: "company",
-          displayName: `Race close ${id}`,
-          verificationStatus: "verified",
-        })
-        .returning({ id: schema.institutions.id });
-
-      await control.db.insert(schema.institutionMemberships).values({
-        institutionId: institution!.id,
-        userId: owner!.id,
-        membershipRole: "institution_owner",
-        status: "active",
-      });
-
-      await control.db.insert(schema.institutionPaymentInstructions).values({
-        institutionId: institution!.id,
-        bankName: "Bank Contoh",
-        accountNumber: "1234567890",
-        accountHolderName: "Panitia Lomba",
-      });
-
-      await control.db.insert(schema.financeFeeRules).values({
-        institutionId: institution!.id,
-        currency: "IDR",
-        basisPoints: 250,
-        flatAmount: 0,
-        effectiveFrom: FEE_RULE_FROM,
-      });
-
-      const [competition] = await control.db
-        .insert(schema.competitions)
-        .values({
-          institutionId: institution!.id,
-          slug: `${MARKER}-comp-${id}`,
-          title: `Race close ${id}`,
-          description: "Deskripsi kompetisi untuk pengujian.",
-          mode: "individual",
-          location: "online",
-          audience: ["umum"],
-          organizerContactKind: "whatsapp",
-          organizerContactValue: "6281234567890",
-          status,
-          registrationStartAt: new Date(now - DAY_MS),
-          registrationEndAt,
-          eventStartAt: new Date(now + 30 * DAY_MS),
-          eventEndAt: new Date(now + 31 * DAY_MS),
-          resultAnnouncementAt: new Date(now + 40 * DAY_MS),
-          allowCancellation: true,
-          cancellationCutoffDays: 1,
-          feeAmount: 150_000,
-          feeCurrency: "IDR",
-          paymentWindowDays: 3,
-        })
-        .returning({ id: schema.competitions.id });
-      await control.db
-        .insert(schema.competitionTopics)
-        .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
-      const { insertHostedCategory } = await import("@/server/competitions/hosted-cabang-store");
-      const { dateAndTimeOf } = await import("@/server/reposts/repost-category-store");
-      await insertHostedCategory(
-        control.db as never,
-        competition!.id,
-        {
-          id: null,
-          title: `Race close ${id}`,
-          registrationEnd: dateAndTimeOf(registrationEndAt, true),
-          submissionDeadline: dateAndTimeOf(new Date(now + 31 * DAY_MS), true),
-          audience: ["umum"],
-          mode: "individual",
-          minTeamSize: null,
-          maxTeamSize: null,
-          feeState: "stated",
-          feeBasis: null,
-          feeWaves: [{ amount: 150_000, endsOn: null }],
-          prizeTotalAmount: null,
-          prizeFirstAmount: null,
-          topics: ["hackathon"],
-          description: null,
-          minimumParticipantEntries: null,
-          resultAnnouncement: dateAndTimeOf(new Date(now + 40 * DAY_MS), true),
-        },
-        0,
-      );
-
-      return { ownerUserId: owner!.id, competitionId: competition!.id, registrationEndAt };
-    };
-
-    const registerCommittedCandidate = async (competitionId: string) => {
-      const { createIndividualRegistration } =
-        await import("@/server/registrations/registration-service");
-      const id = `${Date.now()}_${seedCounter++}`;
-      const [candidate] = await control.db
-        .insert(schema.users)
-        .values({
-          email: `${MARKER}_${id}_candidate@example.test`,
-          username: `${MARKER}_${id}_candidate`,
-          candidateVerifiedAt: FEE_RULE_FROM,
-        })
-        .returning({ id: schema.users.id });
-
-      const registration = await createIndividualRegistration(
-        candidate!.id,
-        competitionId,
-        control.db as never,
-      );
-      // Planted directly: no production path files a registration under a cabang yet.
-      const { loadHostedCategories } = await import("@/server/competitions/hosted-cabang-store");
-      const [firstCabang] = await loadHostedCategories(control.db as never, competitionId);
-      await control.sql`
-        update competition_registrations set category_id = ${firstCabang!.id}
-        where id = ${registration.id}`;
-      const payment = await control.db.query.financePayments.findFirst({
-        where: (fields, { eq }) => eq(fields.competitionRegistrationId, registration.id),
-      });
-
-      return { candidateUserId: candidate!.id, paymentId: payment!.id };
-    };
-
     // The proof is inserted directly because submitManualPaymentProof takes the lock the barrier holds.
     const commitPendingProof = async (
       competitionId: string,
@@ -2020,6 +2020,96 @@ describe.skipIf(skipWithoutDatabase)(
           changedFields: ["paymentWindowDays"],
         }),
       ]);
+    });
+  },
+);
+
+describe.skipIf(skipWithoutDatabase)(
+  "two proof uploads of one repriced payment, under real contention",
+  () => {
+    const runUpload = async (
+      connection: Connection,
+      upload: { candidateUserId: string; competitionId: string; paymentId: string },
+      fileName: string,
+    ) => {
+      const { submitManualPaymentProof } =
+        await import("@/server/finance/manual-payment-proof-service");
+      return submitManualPaymentProof(
+        {
+          paymentId: upload.paymentId,
+          submittedByUserId: upload.candidateUserId,
+          r2Key: `payment-proofs/${upload.competitionId}/${upload.paymentId}/${fileName}`,
+          originalFileName: fileName,
+        },
+        connection.db as never,
+      );
+    };
+
+    it("RC1 two concurrent uploads on one payment file one proof and reprice it once", async () => {
+      const fixture = await seedCommittedPublishablePricedCompetition("published");
+      const { candidateUserId, paymentId } = await registerCommittedCandidate(
+        fixture.competitionId,
+      );
+      const upload = { candidateUserId, competitionId: fixture.competitionId, paymentId };
+
+      const { loadHostedCategories } = await import("@/server/competitions/hosted-cabang-store");
+      const [cabang] = await loadHostedCategories(control.db as never, fixture.competitionId);
+      const yesterdayInWib = new Date(Date.now() + 7 * 60 * 60 * 1000 - DAY_MS)
+        .toISOString()
+        .slice(0, 10);
+      await control.sql`
+        update competition_category_fee_waves set ends_on = ${yesterdayInWib}::date
+        where category_id = ${cabang!.id} and position = 0`;
+      await control.sql`
+        insert into competition_category_fee_waves (category_id, position, amount, ends_on)
+        values (${cabang!.id}, 1, 200000, null)`;
+
+      const [barrierPid, firstPid, secondPid] = await Promise.all([
+        backendPidOf(barrier),
+        backendPidOf(racerOne),
+        backendPidOf(racerTwo),
+      ]);
+
+      const [first, second] = await withParticipationLockHeld(
+        fixture.competitionId,
+        async (track) => {
+          const firstRun = track(runUpload(racerOne, upload, "first.jpg"));
+          await awaitBlockedBy(firstPid, barrierPid, "the first upload");
+
+          const secondRun = track(runUpload(racerTwo, upload, "second.jpg"));
+          await awaitBlockedBy(secondPid, barrierPid, "the second upload");
+
+          return [firstRun, secondRun] as const;
+        },
+      ).then(async ([firstRun, secondRun]) => [await firstRun, await secondRun] as const);
+
+      expect(first.ok, "the first upload was refused although it arrived first").toBe(true);
+      if (!first.ok) throw first.error;
+      expect(second.ok).toBe(false);
+      if (second.ok) throw new Error("the second upload filed a second proof");
+      expect(errorCodeOf(second.error)).toBe("manual_proof_already_submitted");
+
+      const proofs = await proofRowsFor(paymentId);
+      expect(proofs).toHaveLength(1);
+      expect(proofs[0]).toMatchObject({
+        id: first.value.id,
+        status: "pending_review",
+        resubmission_count: 0,
+      });
+
+      const repriced = await control.sql<
+        { amount: string; currency: string; idempotency_key: string }[]
+      >`
+        select amount, currency, idempotency_key from finance_payment_events
+        where payment_id = ${paymentId} and event_type = 'repriced'`;
+      expect(repriced).toHaveLength(1);
+      expect(Number(repriced[0]!.amount)).toBe(200_000);
+      expect(repriced[0]!.currency).toBe("IDR");
+      expect(repriced[0]!.idempotency_key).toBe(`mn:repriced:${first.value.id}:0`);
+
+      const [payment] = await control.sql<{ gross_amount: string }[]>`
+        select gross_amount from finance_payments where id = ${paymentId}`;
+      expect(Number(payment!.gross_amount)).toBe(150_000);
     });
   },
 );

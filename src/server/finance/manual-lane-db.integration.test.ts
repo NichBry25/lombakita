@@ -4176,7 +4176,7 @@ describe.skipIf(skipWithoutDatabase)("what a candidate is told about money they 
       const result = await view(tx, fixture.registrationId, fixture.userId);
 
       expect(result).not.toBeNull();
-      expect(result!.grossAmount).toBe(1_000_000);
+      expect(result!.owedAmount).toBe(1_000_000);
       expect(result!.currency).toBe("IDR");
       expect(result!.dueAt?.toISOString()).toBe(DUE.toISOString());
       expect(result!.instructions?.accountNumber).toBe("1234567890");
@@ -4222,7 +4222,7 @@ describe.skipIf(skipWithoutDatabase)("what a candidate is told about money they 
       const result = await view(tx, memberRegistrationId, memberUserId);
 
       expect(result).not.toBeNull();
-      expect(result!.grossAmount).toBe(1_000_000);
+      expect(result!.owedAmount).toBe(1_000_000);
     });
   });
 
@@ -6269,7 +6269,7 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
           proofId: proof.id,
           attempt: 0,
           institutionId: fixture.institutionId,
-          grossAmount: 1_000_000,
+          owedAmount: 1_000_000,
           currency: "IDR",
         }),
       );
@@ -7446,7 +7446,7 @@ describe.skipIf(skipWithoutDatabase)("the finance_ops dispute view (real databas
       // The context finance needs to work the dispute is present even with no receipt to look at.
       expect(detail!.competitionTitle).toBeTruthy();
       expect(detail!.institutionSlug).toBeTruthy();
-      expect(detail!.grossAmount).toBeGreaterThan(0);
+      expect(detail!.owedAmount).toBeGreaterThan(0);
     });
   });
 

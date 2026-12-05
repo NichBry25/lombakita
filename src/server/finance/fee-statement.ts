@@ -42,7 +42,7 @@ export type FeeStatementLine = {
    */
   amount: number;
   currency: string;
-  /** The registration fee this fee was computed FROM, the accrual's own snapshot of it. */
+  /** The amount owed this fee was computed FROM, the accrual's own snapshot of it. */
   grossAmount: number;
   /** The rate as it stood when this line was priced. Never today's rate. */
   feeBasisPoints: number;

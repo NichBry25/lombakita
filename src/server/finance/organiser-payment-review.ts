@@ -5,6 +5,7 @@ assertServerOnly("server/finance/organiser-payment-review");
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
+import { paymentOwedAmountSql } from "@/server/finance/payment-owed-amount";
 import {
   candidateProfiles,
   competitions,
@@ -40,8 +41,11 @@ export type OrganiserProofRow = {
   resubmissionAllowed: boolean;
   rejectionReason: string | null;
   reviewedAt: Date | null;
-  /** What the payer owes, from the payment the proof is filed against, never re-derived. */
-  grossAmount: number;
+  /**
+   * What the payer owes on the payment the proof is filed against: its latest repriced amount, else
+   * the price at registration.
+   */
+  owedAmount: number;
   currency: string;
   dueAt: Date | null;
   payer: {
@@ -87,7 +91,7 @@ export const loadOrganiserPaymentQueue = async (
       resubmissionAllowed: financeManualPaymentProofs.resubmissionAllowed,
       rejectionReason: financeManualPaymentProofs.rejectionReason,
       reviewedAt: financeManualPaymentProofs.reviewedAt,
-      grossAmount: financePayments.grossAmount,
+      owedAmount: paymentOwedAmountSql,
       currency: financePayments.currency,
       dueAt: financePayments.dueAt,
       payerUserId: financePayments.payerUserId,
@@ -136,7 +140,7 @@ export const loadOrganiserPaymentQueue = async (
     resubmissionAllowed: row.resubmissionAllowed,
     rejectionReason: row.rejectionReason,
     reviewedAt: row.reviewedAt,
-    grossAmount: row.grossAmount,
+    owedAmount: row.owedAmount,
     currency: row.currency,
     dueAt: row.dueAt,
     payer: {

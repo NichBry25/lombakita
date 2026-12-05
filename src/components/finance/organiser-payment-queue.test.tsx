@@ -24,7 +24,7 @@ const proof = (overrides: Partial<OrganiserProofView> = {}): OrganiserProofView 
   submittedAt: "2026-08-18T02:00:00.000Z",
   originalFileName: "bukti.jpg",
   fileSizeBytes: 184_320,
-  grossAmount: 150_000,
+  owedAmount: 150_000,
   currency: "IDR",
   dueAt: "2026-08-21T02:00:00.000Z",
   payerDisplayName: "Bela Rahma",

@@ -20,6 +20,8 @@ import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { isExpirySuspendedByPendingProof } from "@/server/finance/payment-expiry-service";
 import { signQrisImageLink } from "@/server/finance/candidate-payment-qris";
+import { loadPaymentOwedAmount } from "@/server/finance/payment-owed-amount";
+import { loadCabangPriceNow, type CabangPriceNow } from "@/server/competitions/cabang-wave-price";
 
 // WHAT A CANDIDATE IS TOLD ABOUT MONEY THEY OWE.
 //
@@ -75,7 +77,13 @@ export type CandidatePaymentView = {
   paymentId: string;
   competitionId: string;
   currency: string;
-  grossAmount: number;
+  /** What the payer owes now: the latest repriced amount, else the price at registration. */
+  owedAmount: number;
+  /**
+   * The wave price in force at the page's now, and its next rise, while this viewer may send or
+   * resend a proof and the payment's registration is in a cabang that charges. Null otherwise.
+   */
+  priceNow: CabangPriceNow | null;
   dueAt: Date | null;
   /**
    * Whether the deadline above is currently held open by a proof awaiting a verdict.
@@ -205,9 +213,13 @@ export const loadCandidatePaymentView = async (
   registrationId: string,
   userId: string,
   db: Database = getDb(),
+  now: Date = new Date(),
 ): Promise<CandidatePaymentView | null> => {
   const group = await loadGroupPayment(registrationId, db);
   if (!group) return null;
+
+  const owedAmount = await loadPaymentOwedAmount(db, group.payment.id);
+  if (owedAmount === null) return null;
 
   const { payment, groupIds } = group;
 
@@ -264,6 +276,7 @@ export const loadCandidatePaymentView = async (
   const [anchor] = await db
     .select({
       competitionId: competitionRegistrations.competitionId,
+      categoryId: competitionRegistrations.categoryId,
       status: competitionRegistrations.status,
       competitionFrozenAt: competitions.frozenAt,
     })
@@ -299,6 +312,10 @@ export const loadCandidatePaymentView = async (
     ((proof.status === "rejected" && proof.resubmissionAllowed) || proof.status === "voided");
 
   const viewerCanSendProof = canSubmitProof || canResubmitProof;
+  const priceNow =
+    viewerCanSendProof && anchor !== undefined && anchor.categoryId !== null
+      ? await loadCabangPriceNow(db, anchor.competitionId, anchor.categoryId, now)
+      : null;
   const proofSender = proof ? await loadProofSender(proof.submittedByUserId, userId, db) : null;
   const instructionsAreForViewer =
     proof === undefined || viewerCanSendProof || proofSender?.isViewer === true;
@@ -313,7 +330,8 @@ export const loadCandidatePaymentView = async (
     paymentId: payment.id,
     competitionId: anchor?.competitionId ?? "",
     currency: payment.currency,
-    grossAmount: payment.grossAmount,
+    owedAmount,
+    priceNow,
     dueAt: payment.dueAt,
     deadlineSuspended: await isExpirySuspendedByPendingProof(payment.id, db),
     status,

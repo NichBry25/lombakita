@@ -58,7 +58,7 @@ export type OrganiserProofView = {
   submittedAt: string;
   originalFileName: string;
   fileSizeBytes: number;
-  grossAmount: number;
+  owedAmount: number;
   currency: string;
   dueAt: string | null;
   payerDisplayName: string;
@@ -163,7 +163,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
       body: (
         <>
           <p>
-            {`Anda menyatakan telah menerima ${formatRupiah(proof.grossAmount, proof.currency)} dari ` +
+            {`Anda menyatakan telah menerima ${formatRupiah(proof.owedAmount, proof.currency)} dari ` +
               `${proof.payerDisplayName}. Pastikan dana sudah terlihat pada mutasi rekening ` +
               `institusi Anda sebelum memverifikasi. Setelah diverifikasi, koreksi hanya dapat ` +
               `dilakukan oleh tim Lombakita.`}
@@ -238,7 +238,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                     label: "Jumlah",
                     value: (
                       <span className="data-text">
-                        {formatRupiah(proof.grossAmount, proof.currency)}
+                        {formatRupiah(proof.owedAmount, proof.currency)}
                       </span>
                     ),
                   },

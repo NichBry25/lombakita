@@ -12,6 +12,7 @@ import {
 } from "@/lib/competitions/competition-freeze-copy";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { sessionFetch } from "@/lib/session/session-fetch";
+import { formatWib } from "@/lib/dates/date-format";
 import { TEAM_ONE_TRANSFER_NOTICE, teamProofSentByNotice } from "@/lib/finance/team-payment-copy";
 import {
   PAYMENT_PROOF_ACCEPT_ATTRIBUTE,
@@ -77,7 +78,8 @@ export type CandidatePaymentPanelProps = {
   registrationId: string;
   payment: {
     currency: string;
-    grossAmount: number;
+    owedAmount: number;
+    priceNow: { amount: number; rise: { amount: number; on: string } | null } | null;
     dueAt: string | null;
     deadlineSuspended: boolean;
     competitionUnderReview: boolean;
@@ -309,8 +311,19 @@ export function CandidatePaymentPanel({
       <dl className="detail-grid">
         <div>
           <dt>Jumlah</dt>
-          <dd className="data-text">{formatRupiah(payment.grossAmount, payment.currency)}</dd>
+          <dd className="data-text">
+            {formatRupiah(payment.priceNow?.amount ?? payment.owedAmount, payment.currency)}
+          </dd>
         </div>
+        {payment.priceNow?.rise ? (
+          <div>
+            <dt>Harga berikutnya</dt>
+            <dd>
+              Naik jadi {formatRupiah(payment.priceNow.rise.amount, payment.currency)} pada{" "}
+              {formatWib(payment.priceNow.rise.on, "dayMonthShortNumeric")}
+            </dd>
+          </div>
+        ) : null}
         <PaymentDeadline deadline={deadline} />
       </dl>
 

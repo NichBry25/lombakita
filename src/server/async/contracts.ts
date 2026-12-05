@@ -229,7 +229,10 @@ export type PaymentProofSubmittedPayload = {
   institutionId: string;
   // The member who sent the proof, which for a team's payment need not be the payer.
   senderDisplayName: string;
-  grossAmount: number;
+  // What the payer owes, read when the notice was queued.
+  owedAmount: number;
+  // Carried only by a job queued before owedAmount existed, which then carries no owedAmount.
+  grossAmount?: number;
   currency: string;
 };
 
@@ -261,7 +264,10 @@ export type PaymentOutcomePayload = {
   rejectionReason: string | null;
   // Present only for `rejected`: whether the candidate may send new evidence.
   resubmissionAllowed: boolean | null;
-  grossAmount: number;
+  // What the payer owes, read when the notice was queued.
+  owedAmount: number;
+  // Carried only by a job queued before owedAmount existed, which then carries no owedAmount.
+  grossAmount?: number;
   currency: string;
   // The members the verdict is true for, read inside the verdict's own transaction. When the field
   // is absent the job resolves the whole payment group at delivery; `expired` never carries it. An

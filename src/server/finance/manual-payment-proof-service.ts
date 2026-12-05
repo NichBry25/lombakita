@@ -18,6 +18,9 @@ import {
   type FinanceManualPaymentProofRecord,
 } from "@/server/db/schema";
 import { teamProofAlreadySentMessage } from "@/lib/finance/team-payment-copy";
+import { formatWibDateStamp } from "@/lib/dates/date-format";
+import { loadCabangWavePriceAt } from "@/server/competitions/cabang-wave-price";
+import { loadPaymentOwedAmount } from "@/server/finance/payment-owed-amount";
 import { appendPaymentEvent } from "@/server/finance/payment-service";
 import { foldPaymentEvents } from "@/lib/finance/payment-state";
 import { recordFeeAccrual, recordFeeAccrualReversal } from "@/server/finance/fee-accrual-service";
@@ -702,6 +705,63 @@ export type SubmitManualProofInput = {
   originalFileName: string;
 };
 
+// DEC-0330. Priced at the proof's submitted_at, which is the now of the transaction that filed it.
+const appendRepricedEventWhenPriceDiffers = async (
+  tx: TransactionClient,
+  paymentId: string,
+  proof: FinanceManualPaymentProofRecord,
+): Promise<void> => {
+  const [anchor] = await tx
+    .select({
+      currency: financePayments.currency,
+      competitionId: competitionRegistrations.competitionId,
+      categoryId: competitionRegistrations.categoryId,
+    })
+    .from(financePayments)
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, financePayments.competitionRegistrationId),
+    )
+    .where(eq(financePayments.id, paymentId))
+    .limit(1);
+  if (!anchor || anchor.categoryId === null) return;
+
+  const price = await loadCabangWavePriceAt(
+    tx,
+    anchor.competitionId,
+    anchor.categoryId,
+    proof.submittedAt,
+  );
+  if (price === null) return;
+
+  const owedAmount = await loadPaymentOwedAmount(tx, paymentId);
+  if (owedAmount === null) return;
+  if (owedAmount === price) return;
+
+  await appendPaymentEvent(
+    { type: "system" },
+    {
+      paymentId,
+      eventType: "repriced",
+      occurredAt: proof.submittedAt,
+      amount: price,
+      currency: anchor.currency,
+      reason:
+        "Harga gelombang yang berlaku saat bukti transfer dikirim berbeda dari jumlah tagihan.",
+      metadata: {
+        categoryId: anchor.categoryId,
+        pricedOn: formatWibDateStamp(proof.submittedAt),
+      },
+      idempotencyKey: mintManualPaymentEventKey({
+        action: "repriced",
+        proofId: proof.id,
+        attempt: proof.resubmissionCount,
+      }),
+    },
+    tx,
+  );
+};
+
 /**
  * Records a candidate's first bukti transfer for a payment.
  *
@@ -790,6 +850,7 @@ export const submitManualPaymentProof = async (
       );
     }
 
+    await appendRepricedEventWhenPriceDiffers(tx, lane.paymentId, created);
     return created;
   });
 
@@ -1017,7 +1078,6 @@ export const verifyManualPaymentProof = async (
     const [payment] = await tx
       .select({
         id: financePayments.id,
-        grossAmount: financePayments.grossAmount,
         currency: financePayments.currency,
       })
       .from(financePayments)
@@ -1034,6 +1094,9 @@ export const verifyManualPaymentProof = async (
 
     await recordProofAttempt(tx as unknown as Database, proof, "verified", null);
 
+    const owedAmount = await loadPaymentOwedAmount(tx, payment.id);
+    if (owedAmount === null) throw paymentNotFoundError();
+
     await appendPaymentEvent(
       // A named human accepted this transfer, so the actor is that human. Positional by design,
       // see the type's docblock; it must never come from a request body.
@@ -1043,7 +1106,7 @@ export const verifyManualPaymentProof = async (
         eventType: "succeeded",
         occurredAt: now,
         // Amount and currency travel together or not at all (a CHECK enforces the pairing).
-        amount: payment.grossAmount,
+        amount: owedAmount,
         currency: payment.currency,
         idempotencyKey: mintManualPaymentEventKey({
           action: "succeeded",
@@ -1328,6 +1391,7 @@ export const reopenManualPaymentProof = async (
       );
     }
 
+    await appendRepricedEventWhenPriceDiffers(tx, lane.paymentId, reopened);
     return reopened;
   });
 

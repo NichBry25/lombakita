@@ -31,6 +31,10 @@ export type PaymentProofSubmittedJob = Job<
 const readSenderDisplayName = (data: PaymentProofSubmittedJob["data"]): string =>
   "senderDisplayName" in data ? data.senderDisplayName : data.payerDisplayName;
 
+// A job queued before owedAmount existed carries the amount as grossAmount alone.
+const readOwedAmount = (data: { owedAmount: number } | { grossAmount: number }): number =>
+  "owedAmount" in data ? data.owedAmount : data.grossAmount;
+
 /**
  * Tells the organiser a bukti transfer is waiting for them.
  *
@@ -66,7 +70,7 @@ export const processPaymentProofSubmittedJob = async (
     .from(users)
     .where(inArray(users.id, recipientIds));
 
-  const amount = formatRupiah(job.data.grossAmount, job.data.currency);
+  const amount = formatRupiah(readOwedAmount(job.data), job.data.currency);
   const title = `Bukti transfer baru untuk ${competitionTitle}`;
   const body = `${senderDisplayName} mengirim bukti transfer sebesar ${amount}. Tinjau dan beri keputusan.`;
 

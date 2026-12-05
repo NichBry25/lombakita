@@ -74,14 +74,16 @@ export type PaymentGateway = "xendit";
 export type PlatformPaymentAction = Extract<PaymentEventType, "refunded" | "corrected">;
 
 /**
- * The manual-lane actions a human organiser can originate by reviewing a bukti transfer.
+ * The manual-lane events identified by one attempt of a bukti transfer: the organiser's verdict on
+ * it, and the `repriced` event the system records when the attempt is filed at a price other than
+ * the one owed. A repriced event is identified by the proof attempt that was priced.
  *
  * `succeeded` is on THIS arm rather than the gateway one, and that is not a technicality: on the
  * manual lane nobody's API observed the money. An organiser looked at a transfer receipt and said
  * yes, so there is no provider event id to derive a key from, but the event still needs to
  * collapse on replay, which the platform arm's random UUID cannot do.
  */
-export type ManualPaymentAction = Extract<PaymentEventType, "succeeded" | "expired">;
+export type ManualPaymentAction = Extract<PaymentEventType, "succeeded" | "expired" | "repriced">;
 
 export const GATEWAY_KEY_PREFIX = "gw";
 export const PLATFORM_KEY_PREFIX = "pf";
@@ -168,7 +170,8 @@ export const mintPlatformPaymentEventKey = (params: {
 };
 
 /**
- * Mints the key for an event a human organiser originated by reviewing a bukti transfer.
+ * Mints the key for an event identified by one attempt of a bukti transfer: an organiser's verdict
+ * on it, or the reprice recorded when it is filed.
  * DETERMINISTIC, like the gateway arm and unlike the platform arm.
  *
  * Determinism is correct here for a reason the platform arm's header spells out in the negative.
@@ -223,7 +226,7 @@ export const mintManualPaymentEventKey = (params: {
  * `once` IS THE WHOLE SEPARATION BETWEEN THE TWO MANUAL SHAPES. It is load-bearing, not decorative,
  * and the reason is worth stating because the shape does not show it:
  *
- *   verification  mn:<succeeded|expired>:<proofId>:<attempt>
+ *   proof attempt mn:<succeeded|expired|repriced>:<proofId>:<attempt>
  *   expiry        mn:expired:<paymentId>:once
  *
  * `isPaymentEventIdempotencyKey` does NOT tell these apart. Its `mn:` branch checks four segments

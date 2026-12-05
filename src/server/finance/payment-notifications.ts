@@ -5,6 +5,7 @@ assertServerOnly("server/finance/payment-notifications");
 import { eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
+import { paymentOwedAmountSql } from "@/server/finance/payment-owed-amount";
 import {
   candidateProfiles,
   competitionRegistrations,
@@ -37,7 +38,7 @@ type PaymentFacts = {
   institutionSlug: string;
   // The member who sent the live proof; the payer when no proof was ever filed.
   senderDisplayName: string;
-  grossAmount: number;
+  owedAmount: number;
   currency: string;
   /**
    * Which attempt the live proof is on, or 0 where no proof was ever filed (an expiry).
@@ -57,7 +58,7 @@ const loadPaymentFacts = async (paymentId: string, db: Database): Promise<Paymen
   const [row] = await db
     .select({
       registrationId: financePayments.competitionRegistrationId,
-      grossAmount: financePayments.grossAmount,
+      owedAmount: paymentOwedAmountSql,
       currency: financePayments.currency,
       competitionTitle: competitions.title,
       competitionSlug: competitions.slug,
@@ -99,7 +100,7 @@ const loadPaymentFacts = async (paymentId: string, db: Database): Promise<Paymen
     // Their profile name where they have one, falling back to the handle. Never the email, since an
     // organiser reviewing a transfer needs to know whose it is, not how to reach them off-platform.
     senderDisplayName: row.senderFullName ?? row.senderUsername ?? row.fullName ?? row.username,
-    grossAmount: row.grossAmount,
+    owedAmount: row.owedAmount,
     currency: row.currency,
     attempt: row.attempt ?? 0,
   };
@@ -135,7 +136,7 @@ export const notifyPaymentProofSubmitted = async (
       competitionSlug: facts.competitionSlug,
       institutionId: facts.institutionId,
       senderDisplayName: facts.senderDisplayName,
-      grossAmount: facts.grossAmount,
+      owedAmount: facts.owedAmount,
       currency: facts.currency,
     });
   } catch (error) {
@@ -190,7 +191,7 @@ export const notifyPaymentOutcome = async <O extends VerdictOutcome | "expired">
           : null,
       resubmissionAllowed:
         outcome === "rejected" ? (verdictOptions?.resubmissionAllowed ?? null) : null,
-      grossAmount: facts.grossAmount,
+      owedAmount: facts.owedAmount,
       currency: facts.currency,
       recipientUserIds: verdictOptions?.recipientUserIds,
     });

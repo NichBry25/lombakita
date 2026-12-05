@@ -15,6 +15,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { formatRupiah } from "@/lib/finance/payment-display";
 import {
   COMPETITION_FREEZE_REFUSAL_COPY,
   PAYMENT_PAUSED_FOR_REVIEW_MESSAGE,
@@ -51,6 +52,8 @@ const panelElement = (
     competitionUnderReview?: boolean;
     withoutInstructions?: boolean;
     instructionsHiddenFromViewer?: boolean;
+    owedAmount?: number;
+    priceNow?: CandidatePaymentPanelProps["payment"]["priceNow"];
   } = {},
 ) => (
   <UIPrimitivesProvider>
@@ -60,7 +63,8 @@ const panelElement = (
       registrationId="reg-1"
       payment={{
         currency: "IDR",
-        grossAmount: 150_000,
+        owedAmount: overrides.owedAmount ?? 150_000,
+        priceNow: overrides.priceNow ?? null,
         dueAt: DUE,
         deadlineSuspended,
         competitionUnderReview: overrides.competitionUnderReview ?? false,
@@ -686,5 +690,27 @@ describe("a payment of a competition under staff review", () => {
       expect(screen.queryByRole("button", { name: "Kirim bukti transfer" })).toBeNull();
       unmount();
     }
+  });
+});
+
+describe("the amount row", () => {
+  it("PN2 shows the price in force and the rise row", () => {
+    renderPanel(null, false, {
+      canSubmitProof: true,
+      priceNow: { amount: 50_000, rise: { amount: 75_000, on: "2027-02-02" } },
+    });
+
+    const amount = screen.getByText("Jumlah", { selector: "dt" }).nextElementSibling;
+    expect(amount?.textContent).toBe(formatRupiah(50_000, "IDR"));
+    const rise = screen.getByText("Harga berikutnya", { selector: "dt" }).nextElementSibling;
+    expect(rise?.textContent).toBe(`Naik jadi ${formatRupiah(75_000, "IDR")} pada 2 Feb`);
+  });
+
+  it("PN3 shows the owed amount and no rise row when no price applies now", () => {
+    renderPanel(null, false, { canSubmitProof: true, owedAmount: 75_000, priceNow: null });
+
+    const amount = screen.getByText("Jumlah", { selector: "dt" }).nextElementSibling;
+    expect(amount?.textContent).toBe(formatRupiah(75_000, "IDR"));
+    expect(screen.queryByText("Harga berikutnya", { selector: "dt" })).toBeNull();
   });
 });

@@ -104,7 +104,7 @@ export default async function CompetitionPaymentsPage({ params }: Props) {
           submittedAt: proof.submittedAt.toISOString(),
           originalFileName: proof.originalFileName,
           fileSizeBytes: proof.fileSizeBytes,
-          grossAmount: proof.grossAmount,
+          owedAmount: proof.owedAmount,
           currency: proof.currency,
           dueAt: proof.dueAt?.toISOString() ?? null,
           payerDisplayName: proof.payer.displayName,

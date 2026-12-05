@@ -5,6 +5,7 @@ assertServerOnly("server/finance/ops-payment-review");
 import { and, desc, eq, gt, inArray, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
+import { paymentOwedAmountSql } from "@/server/finance/payment-owed-amount";
 import {
   candidateProfiles,
   competitionRegistrations,
@@ -47,7 +48,7 @@ export type OpsInFlightProof = {
   submittedAt: Date;
   /** The value `resubmission_count` holds now. Attempt 0 is the first submission. */
   attempt: number;
-  grossAmount: number;
+  owedAmount: number;
   currency: string;
   dueAt: Date | null;
   payerDisplayName: string;
@@ -72,7 +73,7 @@ export type OpsBarredProof = {
   attempt: number;
   /** The organiser's stated reason for the refusal, shown so the operator rules on the same facts. */
   rejectionReason: string | null;
-  grossAmount: number;
+  owedAmount: number;
   currency: string;
   dueAt: Date | null;
   payerDisplayName: string;
@@ -114,7 +115,7 @@ export const loadOpsBlockedCompetitions = async (
       status: financeManualPaymentProofs.status,
       submittedAt: financeManualPaymentProofs.submittedAt,
       attempt: financeManualPaymentProofs.resubmissionCount,
-      grossAmount: financePayments.grossAmount,
+      owedAmount: paymentOwedAmountSql,
       currency: financePayments.currency,
       dueAt: financePayments.dueAt,
       username: users.username,
@@ -170,7 +171,7 @@ export const loadOpsBlockedCompetitions = async (
       status: row.status,
       submittedAt: row.submittedAt,
       attempt: row.attempt,
-      grossAmount: row.grossAmount,
+      owedAmount: row.owedAmount,
       currency: row.currency,
       dueAt: row.dueAt,
       // The email is deliberately absent, as it is on the organiser's queue: an operator ruling on
@@ -211,7 +212,7 @@ export const loadOpsBarredProofs = async (db: Database = getDb()): Promise<OpsBa
       submittedAt: financeManualPaymentProofs.submittedAt,
       attempt: financeManualPaymentProofs.resubmissionCount,
       rejectionReason: financeManualPaymentProofs.rejectionReason,
-      grossAmount: financePayments.grossAmount,
+      owedAmount: paymentOwedAmountSql,
       currency: financePayments.currency,
       dueAt: financePayments.dueAt,
       username: users.username,
@@ -249,7 +250,7 @@ export const loadOpsBarredProofs = async (db: Database = getDb()): Promise<OpsBa
     submittedAt: row.submittedAt,
     attempt: row.attempt,
     rejectionReason: row.rejectionReason,
-    grossAmount: row.grossAmount,
+    owedAmount: row.owedAmount,
     currency: row.currency,
     dueAt: row.dueAt,
     payerDisplayName: row.fullName ?? row.username,

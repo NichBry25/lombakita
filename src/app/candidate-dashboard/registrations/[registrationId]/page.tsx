@@ -76,7 +76,8 @@ export default async function SubmissionPage({
           registrationId={registrationId}
           payment={{
             currency: payment.currency,
-            grossAmount: payment.grossAmount,
+            owedAmount: payment.owedAmount,
+            priceNow: payment.priceNow,
             dueAt: payment.dueAt ? payment.dueAt.toISOString() : null,
             deadlineSuspended: payment.deadlineSuspended,
             competitionUnderReview: payment.competitionUnderReview,

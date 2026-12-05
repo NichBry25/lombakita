@@ -344,7 +344,7 @@ describe("the manual lane's idempotency identities", () => {
     competitionSlug: "seed-coding-league",
     institutionId: "inst_1",
     senderDisplayName: "Sari Melati",
-    grossAmount: 150_000,
+    owedAmount: 150_000,
     currency: "IDR",
   });
 
@@ -356,7 +356,7 @@ describe("the manual lane's idempotency identities", () => {
     outcome: o,
     rejectionReason: null,
     resubmissionAllowed: null,
-    grossAmount: 150_000,
+    owedAmount: 150_000,
     currency: "IDR",
   });
 

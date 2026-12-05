@@ -21,6 +21,10 @@ export type PaymentOutcomeJob = Job<
   typeof ASYNC_JOB_NAMES.paymentOutcome
 >;
 
+// A job queued before owedAmount existed carries the amount as grossAmount alone.
+const readOwedAmount = (data: { owedAmount: number } | { grossAmount: number }): number =>
+  "owedAmount" in data ? data.owedAmount : data.grossAmount;
+
 const inboxCopy = (
   outcome: PaymentOutcomePayload["outcome"],
   competitionTitle: string,
@@ -122,7 +126,7 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
     .from(users)
     .where(inArray(users.id, recipientIds));
 
-  const amount = formatRupiah(job.data.grossAmount, job.data.currency);
+  const amount = formatRupiah(readOwedAmount(job.data), job.data.currency);
   const { title, body } = inboxCopy(
     outcome,
     competitionTitle,
