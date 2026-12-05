@@ -40,6 +40,7 @@ import {
   type CaptainOfferRefusal,
 } from "@/server/teams/team-captain-offer-core";
 import { lockTeamRow, type LockedTeam } from "@/server/teams/team-row-lock";
+import { teamCabang, teamCabangJoinOn, teamRegistrationCloseSql } from "@/server/teams/team-cabang";
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -95,15 +96,17 @@ const loadTeamIdentity = async (
 
 const hasRegistrationClosed = async (
   tx: TransactionClient,
-  competitionId: string,
+  teamId: string,
   now: Date,
 ): Promise<boolean> => {
-  const [competition] = await tx
-    .select({ registrationEndAt: competitions.registrationEndAt })
-    .from(competitions)
-    .where(eq(competitions.id, competitionId))
+  const [team] = await tx
+    .select({ registrationEndAt: teamRegistrationCloseSql() })
+    .from(teams)
+    .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+    .leftJoin(teamCabang, teamCabangJoinOn())
+    .where(eq(teams.id, teamId))
     .limit(1);
-  return isRegistrationEndPast(competition?.registrationEndAt, now.getTime());
+  return isRegistrationEndPast(team?.registrationEndAt, now.getTime());
 };
 
 const isActiveMemberOfTeam = async (
@@ -172,9 +175,9 @@ export const expireOpenCaptainOffersOfTeams = async (
   await closeOpenOffersOfTeams(tx, teamIds, "expired", now);
 };
 
-// The registration close job: every open offer of a team whose competition's registration has
-// closed. One statement, so the close it compares with is the one stored at the write and a close
-// moved later is not mistaken for a passed one.
+// The registration close job: every open offer of a team whose cabang's registration has closed
+// (its competition's for a team with no cabang). One statement, so the close it compares with is
+// the one stored at the write and a close moved later is not mistaken for a passed one.
 export const expireCaptainOffersPastRegistrationClose = async (
   now: Date,
   db: Database = getDb(),
@@ -183,7 +186,8 @@ export const expireCaptainOffersPastRegistrationClose = async (
     .select({ id: teams.id })
     .from(teams)
     .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-    .where(lte(competitions.registrationEndAt, now));
+    .leftJoin(teamCabang, teamCabangJoinOn())
+    .where(lte(teamRegistrationCloseSql(), sql`${now.toISOString()}::timestamptz`));
 
   const expired = await db
     .update(teamCaptainOffers)
@@ -252,11 +256,12 @@ export const readTeamCaptainHandOverState = async (
       id: teamCaptainOffers.id,
       toUserId: teamMemberships.userId,
       toName: sql<string>`coalesce(${userProfiles.displayName}, ${users.username})`,
-      registrationEndAt: competitions.registrationEndAt,
+      registrationEndAt: teamRegistrationCloseSql(),
     })
     .from(teamCaptainOffers)
     .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
     .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+    .leftJoin(teamCabang, teamCabangJoinOn())
     .innerJoin(
       teamMemberships,
       and(
@@ -348,7 +353,7 @@ const offerInsideTransaction = async (
   }
   assertTeamTakesACaptainChange(team.status);
 
-  if (await hasRegistrationClosed(tx, input.competitionId, input.now)) {
+  if (await hasRegistrationClosed(tx, team.id, input.now)) {
     await expireOpenCaptainOffersOfTeams(tx, [team.id], input.now);
     return refuseCaptainOffer("captain_offer_registration_closed");
   }
@@ -446,11 +451,10 @@ const findOfferTeamIdentity = async (
 const closeAnOfferThatIsNoLongerOpen = async (
   tx: TransactionClient,
   offer: OfferRow,
-  competitionId: string,
   now: Date,
 ): Promise<CaptainOfferRefusal | null> => {
   if (offer.status !== "open") throw toCaptainOfferError("captain_offer_not_open");
-  if (!(await hasRegistrationClosed(tx, competitionId, now))) return null;
+  if (!(await hasRegistrationClosed(tx, offer.teamId, now))) return null;
 
   await closeOpenOffer(tx, offer.id, "expired", now);
   return refuseCaptainOffer("captain_offer_registration_closed");
@@ -477,7 +481,7 @@ export const withdrawCaptainOffer = async (
       identity.competitionId,
       teamId,
     );
-    const refusal = await closeAnOfferThatIsNoLongerOpen(tx, offer, identity.competitionId, now);
+    const refusal = await closeAnOfferThatIsNoLongerOpen(tx, offer, now);
     if (refusal) return refusal;
 
     if (!(await closeOpenOffer(tx, offer.id, "withdrawn", now))) {
@@ -506,7 +510,7 @@ export const declineCaptainOffer = async (
       identity.competitionId,
       identity.teamId,
     );
-    const refusal = await closeAnOfferThatIsNoLongerOpen(tx, offer, identity.competitionId, now);
+    const refusal = await closeAnOfferThatIsNoLongerOpen(tx, offer, now);
     if (refusal) return refusal;
 
     if (!(await closeOpenOffer(tx, offer.id, "declined", now))) {
@@ -607,7 +611,7 @@ const acceptInsideTransaction = async (
 
   const decision = decideCaptainOfferAccept({
     offerStatus: offer.status,
-    registrationHasClosed: await hasRegistrationClosed(tx, identity.competitionId, now),
+    registrationHasClosed: await hasRegistrationClosed(tx, identity.teamId, now),
     offeredMemberIsActive: await isActiveMemberOfTeam(tx, team.id, offer.toUserId),
     makerIsStillCaptain: offer.fromUserId !== null && team.captainId === offer.fromUserId,
     teamPaymentIsOpen: await isTeamPaymentOpen(tx, team),

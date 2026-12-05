@@ -20,6 +20,7 @@ import { and, asc, desc, eq, exists, inArray, isNotNull, lt, ne, sql, type SQL }
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionCategories,
   competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionRegistrations,
@@ -589,6 +590,7 @@ const assertDueDateNotAfterEventStart = (
 export const assertAskingNotPausedUntilStart = async (
   tx: TransactionClient,
   competitionId: string,
+  registrationIds: string[],
   now: Date,
 ): Promise<void> => {
   const [competition] = await tx
@@ -602,7 +604,39 @@ export const assertAskingNotPausedUntilStart = async (
     .limit(1);
 
   if (!competition) return notFound();
-  if (!isDocumentAskingPausedUntilStart(competition, now)) return;
+
+  const askedRows = await tx
+    .select({
+      categoryId: competitionRegistrations.categoryId,
+      cabangRegistrationEndAt: competitionCategories.registrationEndAt,
+    })
+    .from(competitionRegistrations)
+    .leftJoin(
+      competitionCategories,
+      and(
+        eq(competitionCategories.id, competitionRegistrations.categoryId),
+        eq(competitionCategories.competitionId, competitionRegistrations.competitionId),
+      ),
+    )
+    .where(
+      and(
+        inArray(competitionRegistrations.id, registrationIds),
+        eq(competitionRegistrations.competitionId, competitionId),
+      ),
+    );
+
+  const anyRowIsPaused = askedRows.some((row) =>
+    isDocumentAskingPausedUntilStart(
+      {
+        status: competition.status,
+        registrationEndAt:
+          row.categoryId === null ? competition.registrationEndAt : row.cabangRegistrationEndAt,
+        eventStartAt: competition.eventStartAt,
+      },
+      now,
+    ),
+  );
+  if (!anyRowIsPaused) return;
   throw new RegistrationDocumentError(
     "document_request_closed_until_start",
     409,
@@ -781,7 +815,7 @@ export const createDocumentRequestsForRegistrations = async (
   const scopeByRegistration = new Map<string, CompetitionDocumentScope>();
 
   await db.transaction(async (tx) => {
-    await assertAskingNotPausedUntilStart(tx, competitionId, now);
+    await assertAskingNotPausedUntilStart(tx, competitionId, targets, now);
 
     for (const registrationId of targets) {
       await acquireRequestLock(tx, registrationId);

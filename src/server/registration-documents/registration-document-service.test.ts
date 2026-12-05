@@ -160,6 +160,8 @@ const DATES_OUTSIDE_THE_PAUSE = [
   { status: "published", registrationEndAt: null, eventStartAt: null },
 ];
 
+const REGISTRATION_WITH_NO_CABANG = { categoryId: null, cabangRegistrationEndAt: null };
+
 const catchError = async (fn: () => Promise<unknown>): Promise<RegistrationDocumentError> => {
   try {
     await fn();
@@ -200,6 +202,7 @@ describe("createDocumentRequestsForRegistrations", () => {
           { id: "reg_c", studentId: "u_c" },
         ],
         DATES_OUTSIDE_THE_PAUSE,
+        [REGISTRATION_WITH_NO_CABANG, REGISTRATION_WITH_NO_CABANG, REGISTRATION_WITH_NO_CABANG],
         [],
         [],
         [],
@@ -237,6 +240,7 @@ describe("createDocumentRequestsForRegistrations", () => {
           { id: "reg_b", studentId: "u_b" },
         ],
         DATES_OUTSIDE_THE_PAUSE,
+        [REGISTRATION_WITH_NO_CABANG, REGISTRATION_WITH_NO_CABANG],
         [],
         [],
       ],
@@ -269,6 +273,7 @@ describe("createDocumentRequestsForRegistrations", () => {
           { id: "reg_b", studentId: "u_b" },
         ],
         DATES_OUTSIDE_THE_PAUSE,
+        [REGISTRATION_WITH_NO_CABANG, REGISTRATION_WITH_NO_CABANG],
         [{ id: "req_existing" }],
         [],
       ],
@@ -334,6 +339,7 @@ describe("createDocumentRequestsForRegistrations", () => {
         COMPETITION_CONTEXT,
         [{ id: "reg_a", studentId: "u_a" }],
         DATES_OUTSIDE_THE_PAUSE,
+        [REGISTRATION_WITH_NO_CABANG],
         [],
       ],
       insertReturns: [[{ id: "req_a" }], []],
@@ -365,6 +371,7 @@ describe("the pause on asking, between the registration close and the event star
         COMPETITION_CONTEXT,
         [{ id: "reg_a", studentId: "u_a" }],
         competitionRow,
+        [REGISTRATION_WITH_NO_CABANG],
         [],
         [],
         [],
@@ -419,8 +426,8 @@ describe("the pause on asking, between the registration close and the event star
 
   it("answers the same through assertAskingNotPausedUntilStart", async () => {
     const check = (competitionRow: unknown[]) => {
-      const { db } = createDbMock({ selects: [competitionRow] });
-      return assertAskingNotPausedUntilStart(db, "comp_1", INSIDE_THE_WINDOW);
+      const { db } = createDbMock({ selects: [competitionRow, [REGISTRATION_WITH_NO_CABANG]] });
+      return assertAskingNotPausedUntilStart(db, "comp_1", ["reg_a"], INSIDE_THE_WINDOW);
     };
 
     const published = await catchError(() =>
@@ -446,6 +453,7 @@ describe("createDocumentRequest (single participant)", () => {
         COMPETITION_CONTEXT,
         [{ id: "reg_a", studentId: "u_a" }],
         DATES_OUTSIDE_THE_PAUSE,
+        [REGISTRATION_WITH_NO_CABANG],
         [{ id: "req_open" }],
       ],
     });
