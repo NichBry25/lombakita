@@ -27,6 +27,7 @@ export type PaymentSubjectType = (typeof PAYMENT_SUBJECT_TYPES)[number];
 //   refunded  — money went back; a REVERSING EVENT, never an edit of the payment it reverses
 //   corrected — an operator restated a figure that was recorded wrongly; carries its own reason
 //               and never hides the row it corrects
+//   repriced  — the amount owed changed because the price in force changed, and the event's amount is the new amount owed
 export const PAYMENT_EVENT_TYPES = [
   "initiated",
   "succeeded",
@@ -34,6 +35,7 @@ export const PAYMENT_EVENT_TYPES = [
   "expired",
   "refunded",
   "corrected",
+  "repriced",
 ] as const;
 
 export type PaymentEventType = (typeof PAYMENT_EVENT_TYPES)[number];

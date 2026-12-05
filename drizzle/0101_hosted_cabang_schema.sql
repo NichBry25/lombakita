@@ -1,0 +1,25 @@
+ALTER TYPE "public"."finance_payment_event_type" ADD VALUE 'repriced';--> statement-breakpoint
+ALTER TABLE "competitions" DROP CONSTRAINT "competitions_cancellation_state_chk";--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD COLUMN "minimum_participant_entries" integer;--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD COLUMN "participation_confirmed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD COLUMN "cancelled_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD COLUMN "cancellation_reason" text;--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD COLUMN "result_announcement_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "competition_prizes" ADD COLUMN "category_id" text;--> statement-breakpoint
+ALTER TABLE "competition_registrations" ADD COLUMN "category_id" text;--> statement-breakpoint
+ALTER TABLE "finance_fee_disclosure_acknowledgements" ADD COLUMN "category_id" text;--> statement-breakpoint
+ALTER TABLE "teams" ADD COLUMN "category_id" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "competition_categories_competition_id_id_unique_idx" ON "competition_categories" USING btree ("competition_id","id");--> statement-breakpoint
+ALTER TABLE "competition_prizes" ADD CONSTRAINT "competition_prizes_category_fk" FOREIGN KEY ("competition_id","category_id") REFERENCES "public"."competition_categories"("competition_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "competition_registrations" ADD CONSTRAINT "competition_registrations_category_fk" FOREIGN KEY ("competition_id","category_id") REFERENCES "public"."competition_categories"("competition_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "finance_fee_disclosure_acknowledgements" ADD CONSTRAINT "finance_fee_disclosure_acknowledgements_category_fk" FOREIGN KEY ("competition_id","category_id") REFERENCES "public"."competition_categories"("competition_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "teams" ADD CONSTRAINT "teams_category_fk" FOREIGN KEY ("competition_id","category_id") REFERENCES "public"."competition_categories"("competition_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "competition_prizes_category_id_idx" ON "competition_prizes" USING btree ("category_id");--> statement-breakpoint
+CREATE INDEX "competition_registrations_category_id_idx" ON "competition_registrations" USING btree ("category_id");--> statement-breakpoint
+CREATE INDEX "finance_fee_disclosure_acknowledgements_category_id_idx" ON "finance_fee_disclosure_acknowledgements" USING btree ("category_id");--> statement-breakpoint
+CREATE INDEX "teams_category_id_idx" ON "teams" USING btree ("category_id");--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD CONSTRAINT "competition_categories_minimum_entries_chk" CHECK ("competition_categories"."minimum_participant_entries" IS NULL OR "competition_categories"."minimum_participant_entries" >= 0);--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD CONSTRAINT "competition_categories_cancelled_pair_chk" CHECK (("competition_categories"."cancelled_at" IS NULL) = ("competition_categories"."cancellation_reason" IS NULL));--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD CONSTRAINT "competition_categories_cancellation_reason_chk" CHECK ("competition_categories"."cancellation_reason" IS NULL OR "competition_categories"."cancellation_reason" = 'insufficient_participants');--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD CONSTRAINT "competition_categories_participation_terminal_chk" CHECK ("competition_categories"."cancelled_at" IS NULL OR "competition_categories"."participation_confirmed_at" IS NULL);--> statement-breakpoint
+ALTER TABLE "competitions" ADD CONSTRAINT "competitions_cancellation_state_chk" CHECK (("competitions"."cancelled_at" IS NULL AND "competitions"."cancellation_reason" IS NULL) OR ("competitions"."cancelled_at" IS NOT NULL AND "competitions"."cancellation_reason" = 'insufficient_participants' AND "competitions"."status" = 'published' AND "competitions"."minimum_participant_entries" >= 1 AND "competitions"."registration_end_at" IS NOT NULL AND "competitions"."event_start_at" IS NOT NULL AND "competitions"."cancelled_at" >= "competitions"."registration_end_at" AND "competitions"."cancelled_at" < "competitions"."event_start_at") OR ("competitions"."cancelled_at" IS NOT NULL AND "competitions"."cancellation_reason" = 'fraud') OR ("competitions"."cancelled_at" IS NOT NULL AND "competitions"."cancellation_reason" = 'all_cabang_cancelled' AND "competitions"."channel" = 'hosted' AND "competitions"."status" = 'published' AND "competitions"."registration_end_at" IS NOT NULL AND "competitions"."event_start_at" IS NOT NULL AND "competitions"."cancelled_at" >= "competitions"."registration_end_at" AND "competitions"."cancelled_at" < "competitions"."event_start_at"));

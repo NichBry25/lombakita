@@ -1142,7 +1142,7 @@ export const competitions = pgTable(
     ),
     check(
       "competitions_cancellation_state_chk",
-      sql`(${table.cancelledAt} IS NULL AND ${table.cancellationReason} IS NULL) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'insufficient_participants' AND ${table.status} = 'published' AND ${table.minimumParticipantEntries} >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.cancelledAt} >= ${table.registrationEndAt} AND ${table.cancelledAt} < ${table.eventStartAt}) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'fraud')`,
+      sql`(${table.cancelledAt} IS NULL AND ${table.cancellationReason} IS NULL) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'insufficient_participants' AND ${table.status} = 'published' AND ${table.minimumParticipantEntries} >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.cancelledAt} >= ${table.registrationEndAt} AND ${table.cancelledAt} < ${table.eventStartAt}) OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'fraud') OR (${table.cancelledAt} IS NOT NULL AND ${table.cancellationReason} = 'all_cabang_cancelled' AND ${table.channel} = 'hosted' AND ${table.status} = 'published' AND ${table.registrationEndAt} IS NOT NULL AND ${table.eventStartAt} IS NOT NULL AND ${table.cancelledAt} >= ${table.registrationEndAt} AND ${table.cancelledAt} < ${table.eventStartAt})`,
     ),
     check(
       "competitions_participation_confirmation_state_chk",
@@ -1505,6 +1505,7 @@ export const competitionPrizes = pgTable(
     competitionId: text("competition_id")
       .notNull()
       .references(() => competitions.id, { onDelete: "cascade" }),
+    categoryId: text("category_id"),
     sortOrder: integer("sort_order").notNull().default(0),
     rankLabel: text("rank_label"),
     title: text("title").notNull(),
@@ -1516,10 +1517,17 @@ export const competitionPrizes = pgTable(
   },
   (table) => [
     index("competition_prizes_competition_id_idx").on(table.competitionId),
+    index("competition_prizes_category_id_idx").on(table.categoryId),
     check(
       "competition_prizes_cash_amount_non_negative_chk",
       sql`${table.cashAmount} IS NULL OR ${table.cashAmount} >= 0`,
     ),
+    // A prize's cabang must belong to the same competition the prize does.
+    foreignKey({
+      columns: [table.competitionId, table.categoryId],
+      foreignColumns: [competitionCategories.competitionId, competitionCategories.id],
+      name: "competition_prizes_category_fk",
+    }).onDelete("cascade"),
   ],
 );
 
@@ -1571,9 +1579,9 @@ export const competitionTopics = pgTable(
   ],
 );
 
-// One cabang lomba of a repost (1 to 20 per repost). A hosted competition never holds one
-// (hosted_not_repost). A draft repost's cabang may hold any nullable column NULL; what a published
-// repost needs from its cabang is checked at commit by repost_categories_require_complete.
+// One cabang lomba of a competition, 1 to 20 per competition, on a repost or a hosted competition.
+// A draft's cabang may hold any nullable column NULL. What a published repost needs from its cabang
+// is checked at commit by repost_categories_require_complete.
 export const competitionCategories = pgTable(
   "competition_categories",
   {
@@ -1604,6 +1612,17 @@ export const competitionCategories = pgTable(
     prizeFirstAmount: bigint("prize_first_amount", { mode: "number" }),
     // A written summary of the cabang, never a caption copy.
     description: text("description"),
+    minimumParticipantEntries: integer("minimum_participant_entries"),
+    participationConfirmedAt: timestamp("participation_confirmed_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
+    cancelledAt: timestamp("cancelled_at", { mode: "date", withTimezone: true }),
+    cancellationReason: text("cancellation_reason"),
+    resultAnnouncementAt: timestamp("result_announcement_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
@@ -1612,6 +1631,26 @@ export const competitionCategories = pgTable(
     uniqueIndex("competition_categories_competition_id_position_idx").on(
       table.competitionId,
       table.position,
+    ),
+    uniqueIndex("competition_categories_competition_id_id_unique_idx").on(
+      table.competitionId,
+      table.id,
+    ),
+    check(
+      "competition_categories_minimum_entries_chk",
+      sql`${table.minimumParticipantEntries} IS NULL OR ${table.minimumParticipantEntries} >= 0`,
+    ),
+    check(
+      "competition_categories_cancelled_pair_chk",
+      sql`(${table.cancelledAt} IS NULL) = (${table.cancellationReason} IS NULL)`,
+    ),
+    check(
+      "competition_categories_cancellation_reason_chk",
+      sql`${table.cancellationReason} IS NULL OR ${table.cancellationReason} = 'insufficient_participants'`,
+    ),
+    check(
+      "competition_categories_participation_terminal_chk",
+      sql`${table.cancelledAt} IS NULL OR ${table.participationConfirmedAt} IS NULL`,
     ),
     check("competition_categories_position_chk", sql`${table.position} BETWEEN 0 AND 19`),
     check(
@@ -1857,6 +1896,7 @@ export const competitionRegistrations = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     teamId: text("team_id").references(() => teams.id, { onDelete: "cascade" }),
+    categoryId: text("category_id"),
     registrationType: competitionRegistrationTypeEnum("registration_type")
       .notNull()
       .default("individual"),
@@ -1883,6 +1923,7 @@ export const competitionRegistrations = pgTable(
     index("competition_registrations_competition_id_idx").on(table.competitionId),
     index("competition_registrations_student_id_idx").on(table.studentId),
     index("competition_registrations_team_id_idx").on(table.teamId),
+    index("competition_registrations_category_id_idx").on(table.categoryId),
     // Partial unique index — see migration for the WHERE clause. Drizzle expresses this via the
     // `where` option on uniqueIndex.
     uniqueIndex("competition_registrations_student_competition_active_unique_idx")
@@ -1907,6 +1948,12 @@ export const competitionRegistrations = pgTable(
       foreignColumns: [teams.competitionId, teams.id],
       name: "competition_registrations_competition_team_fk",
     }).onDelete("cascade"),
+    // A registration's cabang must belong to the same competition the registration does.
+    foreignKey({
+      columns: [table.competitionId, table.categoryId],
+      foreignColumns: [competitionCategories.competitionId, competitionCategories.id],
+      name: "competition_registrations_category_fk",
+    }).onDelete("no action"),
   ],
 );
 
@@ -2145,6 +2192,7 @@ export const teams = pgTable(
     competitionId: text("competition_id")
       .notNull()
       .references(() => competitions.id, { onDelete: "cascade" }),
+    categoryId: text("category_id"),
     name: text("name").notNull(),
     captainId: text("captain_id")
       .notNull()
@@ -2161,11 +2209,18 @@ export const teams = pgTable(
       .on(table.competitionId, table.name)
       .where(sql`${table.status} <> 'cancelled'`),
     index("teams_competition_id_idx").on(table.competitionId),
+    index("teams_category_id_idx").on(table.categoryId),
     index("teams_captain_id_idx").on(table.captainId),
     // Redundant on its own, since `id` is already the primary key, and required by Postgres so that
     // competition_registrations can carry a composite foreign key on (competition_id, team_id). A
     // referenced column list must be backed by a unique constraint, so the pair needs its own.
     uniqueIndex("teams_competition_id_id_unique_idx").on(table.competitionId, table.id),
+    // A team's cabang must belong to the same competition the team does.
+    foreignKey({
+      columns: [table.competitionId, table.categoryId],
+      foreignColumns: [competitionCategories.competitionId, competitionCategories.id],
+      name: "teams_category_fk",
+    }).onDelete("no action"),
   ],
 );
 
@@ -3429,6 +3484,7 @@ export const financeFeeDisclosureAcknowledgements = pgTable(
       .primaryKey()
       .default(sql`gen_random_uuid()::text`),
     competitionId: text("competition_id").notNull(),
+    categoryId: text("category_id"),
     // Who is billed. Carried explicitly so a statement of fees owed can be assembled without
     // walking back through the competition, which may have moved or been deleted.
     institutionId: text("institution_id").notNull(),
@@ -3468,7 +3524,13 @@ export const financeFeeDisclosureAcknowledgements = pgTable(
     // NO unique index, deliberately. Repeated acknowledgements are the expected shape, one per act
     // of enabling a price, and collapsing them to the latest is exactly the loss this table exists
     // to prevent.
+    foreignKey({
+      columns: [table.competitionId, table.categoryId],
+      foreignColumns: [competitionCategories.competitionId, competitionCategories.id],
+      name: "finance_fee_disclosure_acknowledgements_category_fk",
+    }).onDelete("no action"),
     index("finance_fee_disclosure_acknowledgements_competition_id_idx").on(table.competitionId),
+    index("finance_fee_disclosure_acknowledgements_category_id_idx").on(table.categoryId),
     index("finance_fee_disclosure_acknowledgements_institution_id_idx").on(table.institutionId),
     // An acknowledgement is only meaningful against a price actually being charged. Disclosing a
     // rate while setting a competition back to free would record consent to a bill nobody incurs.
