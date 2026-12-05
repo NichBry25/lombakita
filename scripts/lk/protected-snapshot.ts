@@ -16,11 +16,15 @@
  *
  * Paths are matched case-folded, as the protect-file hook matches them, so two paths that differ
  * only in case are one path.
+ *
+ * In a linked worktree `.git` is a file, so `.git/config` and everything below `.git/hooks/` are
+ * read from the git common folder of the main repository, and their entries keep those paths. The
+ * `.git` entry itself is still the file it is.
  */
 
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 export type PathKind = "file" | "link" | "folder" | "absent";
 export type ChangeKind = "added" | "removed" | "changed" | "kind changed";
@@ -69,8 +73,49 @@ const readStats = (absolute: string): Stats | undefined => {
   }
 };
 
-const entryAt = (root: string, path: string): SnapshotEntry => {
-  const absolute = join(root, withoutTrailingSlash(path));
+const GIT_FILE_PREFIX = "gitdir: ";
+const GIT_ENTRY = ".git";
+const GIT_CONFIG_PATH = ".git/config";
+const GIT_HOOKS_PATH = ".git/hooks";
+
+/**
+ * In a linked worktree `.git` is a file that names the worktree's own git folder, and the config and
+ * the hooks live in the git folder of the main repository instead. This is that common folder, or
+ * undefined when `.git` at the root is not such a file.
+ */
+const commonGitFolderOf = (root: string): string | undefined => {
+  const gitPath = join(root, GIT_ENTRY);
+  const stats = readStats(gitPath);
+  if (stats === undefined || !stats.isFile()) return undefined;
+  const text = readFileSync(gitPath, "utf8").trim();
+  if (!text.startsWith(GIT_FILE_PREFIX)) return undefined;
+  const worktreeGitFolder = resolve(root, text.slice(GIT_FILE_PREFIX.length));
+  const commonDirFile = join(worktreeGitFolder, "commondir");
+  if (readStats(commonDirFile) === undefined) return worktreeGitFolder;
+  return resolve(worktreeGitFolder, readFileSync(commonDirFile, "utf8").trim());
+};
+
+const isSharedGitPath = (path: string): boolean => {
+  const bare = withoutTrailingSlash(path);
+  return (
+    bare === GIT_CONFIG_PATH || bare === GIT_HOOKS_PATH || bare.startsWith(`${GIT_HOOKS_PATH}/`)
+  );
+};
+
+const absolutePathOf = (
+  root: string,
+  path: string,
+  commonGitFolder: string | undefined,
+): string => {
+  const bare = withoutTrailingSlash(path);
+  if (commonGitFolder !== undefined && isSharedGitPath(bare)) {
+    return join(commonGitFolder, bare.slice(GIT_ENTRY.length + 1));
+  }
+  return join(root, bare);
+};
+
+const entryAt = (root: string, path: string, commonGitFolder?: string): SnapshotEntry => {
+  const absolute = absolutePathOf(root, path, commonGitFolder);
   const stats = readStats(absolute);
   if (stats === undefined) return { path, kind: "absent" };
   const mode = stats.mode & PERMISSION_BITS;
@@ -80,13 +125,18 @@ const entryAt = (root: string, path: string): SnapshotEntry => {
   throw new Error(`${path} is neither a file, a link nor a folder`);
 };
 
-const collectEntries = (root: string, path: string, into: SnapshotEntry[]): void => {
-  const entry = entryAt(root, path);
+const collectEntries = (
+  root: string,
+  path: string,
+  into: SnapshotEntry[],
+  commonGitFolder: string | undefined,
+): void => {
+  const entry = entryAt(root, path, commonGitFolder);
   into.push(entry);
   if (entry.kind !== "folder") return;
   const folder = withoutTrailingSlash(path);
-  const names = readdirSync(join(root, folder)).sort();
-  for (const name of names) collectEntries(root, `${folder}/${name}`, into);
+  const names = readdirSync(absolutePathOf(root, folder, commonGitFolder)).sort();
+  for (const name of names) collectEntries(root, `${folder}/${name}`, into, commonGitFolder);
 };
 
 // Two entries under one folded path would leave one of them unseen by every comparison.
@@ -121,8 +171,9 @@ export const ancestorFoldersOf = (set: readonly string[]): string[] => {
 };
 
 export const snapshotProtectedPaths = (root: string, set: readonly string[]): SnapshotEntry[] => {
+  const commonGitFolder = commonGitFolderOf(root);
   const entries: SnapshotEntry[] = ancestorFoldersOf(set).map((path) => entryAt(root, path));
-  for (const path of set) collectEntries(root, path, entries);
+  for (const path of set) collectEntries(root, path, entries, commonGitFolder);
   indexByFoldedPath(entries);
   return entries;
 };

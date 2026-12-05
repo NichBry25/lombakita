@@ -28,6 +28,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    globalSetup: ["./scripts/lk/vitest-shared-db-lock.ts"],
     // `scripts/` is included so the operator scripts' pure helpers are testable at all. Only
     // side-effect-free modules there may be imported from a test: `live-harness.ts` reads
     // `.env.local` and throws on a missing DATABASE_URL at import time, so a test reaching through
