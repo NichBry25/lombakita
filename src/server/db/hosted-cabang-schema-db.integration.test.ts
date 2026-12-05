@@ -220,6 +220,32 @@ const prizeRow = (competitionId: unknown, categoryId: unknown): Row => ({
   title: "Juara 1",
 });
 
+const plantHostedWithCabang = async (
+  tx: Tx,
+  institutionId: string,
+): Promise<{ competition: Row; cabang: Row }> => {
+  const competition = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+  const cabang = await insertRow(tx, "competition_categories", categoryRow(competition.id, 0));
+  return { competition, cabang };
+};
+
+const deleteCabang = (tx: Tx, categoryId: unknown) =>
+  tx.execute(sql`delete from competition_categories where id = ${categoryId}`);
+
+const countRowsWhere = async (
+  tx: Tx,
+  table: string,
+  column: string,
+  value: unknown,
+): Promise<number> => {
+  const rows = await rowsOf(
+    tx,
+    sql`select count(*)::int as total from ${sql.identifier(table)}
+      where ${sql.identifier(column)} = ${value}`,
+  );
+  return Number(rows[0]!.total);
+};
+
 describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
   it("a row points only at a cabang of its own competition", async () => {
     await inRollback(async (tx) => {
@@ -329,6 +355,180 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
     });
   });
 
+  it("a cabang that a registration, a team or an acknowledgement points at is never deleted, and its prizes go with it", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+      const feeRuleId = await plantFeeRule(tx);
+      const owner = { institutionId, userId, feeRuleId };
+      const withRegistration = await plantHostedWithCabang(tx, institutionId);
+      const withTeam = await plantHostedWithCabang(tx, institutionId);
+      const withAcknowledgement = await plantHostedWithCabang(tx, institutionId);
+      const withPrizes = await plantHostedWithCabang(tx, institutionId);
+      await insertRow(
+        tx,
+        "competition_registrations",
+        individualRegistrationRow(
+          withRegistration.competition.id,
+          userId,
+          withRegistration.cabang.id,
+        ),
+      );
+      await insertRow(tx, "teams", teamRow(withTeam.competition.id, userId, withTeam.cabang.id));
+      await insertRow(
+        tx,
+        "finance_fee_disclosure_acknowledgements",
+        acknowledgementRow(
+          withAcknowledgement.competition.id,
+          owner,
+          withAcknowledgement.cabang.id,
+        ),
+      );
+      await insertRow(tx, "competition_prizes", {
+        ...prizeRow(withPrizes.competition.id, withPrizes.cabang.id),
+        sort_order: 0,
+      });
+      await insertRow(tx, "competition_prizes", {
+        ...prizeRow(withPrizes.competition.id, withPrizes.cabang.id),
+        title: "Juara 2",
+        sort_order: 1,
+      });
+
+      const registrationRefusal = await refusalOf(tx, (nested) =>
+        deleteCabang(nested, withRegistration.cabang.id),
+      );
+      const teamRefusal = await refusalOf(tx, (nested) => deleteCabang(nested, withTeam.cabang.id));
+      const acknowledgementRefusal = await refusalOf(tx, (nested) =>
+        deleteCabang(nested, withAcknowledgement.cabang.id),
+      );
+      const registrationCabangLeft = await countRowsWhere(
+        tx,
+        "competition_categories",
+        "id",
+        withRegistration.cabang.id,
+      );
+      const teamCabangLeft = await countRowsWhere(
+        tx,
+        "competition_categories",
+        "id",
+        withTeam.cabang.id,
+      );
+      const acknowledgementCabangLeft = await countRowsWhere(
+        tx,
+        "competition_categories",
+        "id",
+        withAcknowledgement.cabang.id,
+      );
+      const prizesBeforeDelete = await countRowsWhere(
+        tx,
+        "competition_prizes",
+        "category_id",
+        withPrizes.cabang.id,
+      );
+      await deleteCabang(tx, withPrizes.cabang.id);
+      const prizesCabangLeft = await countRowsWhere(
+        tx,
+        "competition_categories",
+        "id",
+        withPrizes.cabang.id,
+      );
+      const prizesLeft = await countRowsWhere(
+        tx,
+        "competition_prizes",
+        "category_id",
+        withPrizes.cabang.id,
+      );
+
+      expect(registrationRefusal.code).toBe(FOREIGN_KEY_VIOLATION);
+      expect(registrationRefusal.constraint).toBe("competition_registrations_category_fk");
+      expect(registrationCabangLeft).toBe(1);
+      expect(teamRefusal.code).toBe(FOREIGN_KEY_VIOLATION);
+      expect(teamRefusal.constraint).toBe("teams_category_fk");
+      expect(teamCabangLeft).toBe(1);
+      expect(acknowledgementRefusal.code).toBe(FOREIGN_KEY_VIOLATION);
+      expect(acknowledgementRefusal.constraint).toBe(
+        "finance_fee_disclosure_acknowledgements_category_fk",
+      );
+      expect(acknowledgementCabangLeft).toBe(1);
+      expect(prizesBeforeDelete).toBe(2);
+      expect(prizesCabangLeft).toBe(0);
+      expect(prizesLeft).toBe(0);
+    });
+
+    // The control: the owner connection drops the team key, so the delete that the key refused goes
+    // through while the team still points at the deleted cabang.
+    await inDdlRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+      const { competition, cabang } = await plantHostedWithCabang(tx, institutionId);
+      const team = await insertRow(tx, "teams", teamRow(competition.id, userId, cabang.id));
+
+      const withKey = await refusalOf(tx, (nested) => deleteCabang(nested, cabang.id));
+      expect(withKey.code).toBe(FOREIGN_KEY_VIOLATION);
+      expect(withKey.constraint).toBe("teams_category_fk");
+
+      // The planted cabang left trigger events pending, and Postgres refuses an ALTER TABLE on a
+      // table that has them.
+      await tx.execute(sql`set constraints all immediate`);
+      await tx.execute(sql`alter table teams drop constraint teams_category_fk`);
+      await deleteCabang(tx, cabang.id);
+      const cabangLeft = await countRowsWhere(tx, "competition_categories", "id", cabang.id);
+      const teamLeft = await countRowsWhere(tx, "teams", "id", team.id);
+
+      expect(cabangLeft).toBe(0);
+      expect(teamLeft).toBe(1);
+    });
+  });
+
+  it("a hard delete of a hosted competition removes its cabang, registrations and teams", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const captainId = await plantUser(tx);
+      const teammateId = await plantUser(tx);
+      const individualId = await plantUser(tx);
+      const { competition, cabang } = await plantHostedWithCabang(tx, institutionId);
+      const team = await insertRow(tx, "teams", teamRow(competition.id, captainId, cabang.id));
+      for (const studentId of [captainId, teammateId]) {
+        await insertRow(tx, "competition_registrations", {
+          ...individualRegistrationRow(competition.id, studentId, cabang.id),
+          team_id: team.id,
+          registration_type: "team",
+        });
+      }
+      await insertRow(
+        tx,
+        "competition_registrations",
+        individualRegistrationRow(competition.id, individualId, cabang.id),
+      );
+      const registrationsBefore = await countRowsWhere(
+        tx,
+        "competition_registrations",
+        "competition_id",
+        competition.id,
+      );
+
+      await tx.execute(sql`delete from competitions where id = ${competition.id}`);
+      const cabangLeft = await countRowsWhere(
+        tx,
+        "competition_categories",
+        "competition_id",
+        competition.id,
+      );
+      const teamsLeft = await countRowsWhere(tx, "teams", "competition_id", competition.id);
+      const registrationsLeft = await countRowsWhere(
+        tx,
+        "competition_registrations",
+        "competition_id",
+        competition.id,
+      );
+
+      expect(registrationsBefore).toBe(3);
+      expect(cabangLeft).toBe(0);
+      expect(teamsLeft).toBe(0);
+      expect(registrationsLeft).toBe(0);
+    });
+  });
+
   it("a cabang keeps its minimum and cancel values consistent", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
@@ -343,6 +543,11 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
         {
           label: "cancelled_at without cancellation_reason",
           extra: { cancelled_at: decidedAt, cancellation_reason: null },
+          constraint: "competition_categories_cancelled_pair_chk",
+        },
+        {
+          label: "cancellation_reason insufficient_participants without cancelled_at",
+          extra: { cancelled_at: null, cancellation_reason: "insufficient_participants" },
           constraint: "competition_categories_cancelled_pair_chk",
         },
         {
@@ -428,6 +633,20 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
             cancelled_at: isoAfter(closeAt, -HOUR_MS),
           }),
         },
+        {
+          label: "registration_end_at NULL",
+          competition: hostedCompetition(institutionId, {
+            ...allCancelled,
+            registration_end_at: null,
+          }),
+        },
+        {
+          label: "event_start_at NULL",
+          competition: hostedCompetition(institutionId, {
+            ...allCancelled,
+            event_start_at: null,
+          }),
+        },
       ];
 
       const cancelled = await insertRow(
@@ -483,7 +702,7 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
         audience::text as audience, mode::text as mode, min_team_size, max_team_size,
         fee_state::text as fee_state, fee_basis::text as fee_basis,
         prize_total_amount, prize_first_amount, description,
-        minimum_participant_entries, participation_confirmed_at,
+        minimum_participant_entries, ${epochMs("participation_confirmed_at")},
         ${epochMs("cancelled_at")}, cancellation_reason,
         ${epochMs("result_announcement_at")}
         from competition_categories where competition_id = ${competitionId}
@@ -680,7 +899,7 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
         fee_state: "stated",
         fee_basis: null,
         minimum_participant_entries: 5,
-        participation_confirmed_at: null,
+        participation_confirmed_at_ms: null,
         cancelled_at_ms: null,
         result_announcement_at_ms: closeAt.getTime() + 9 * DAY_MS,
       });
@@ -749,10 +968,22 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
         }),
       );
 
+      const confirmedAt = new Date(closeAt.getTime() + DAY_MS);
+      const confirmed = await insertRow(
+        tx,
+        "competitions",
+        hostedCompetition(institutionId, {
+          ...publishedWindow,
+          minimum_participant_entries: 4,
+          participation_confirmed_at: confirmedAt.toISOString(),
+        }),
+      );
+
       await tx.execute(sql.raw(readFileSync(BACKFILL_MIGRATION, "utf8")));
 
       const cabangBelowMinimum = await cabangOf(tx, belowMinimum.id);
       const cabangFraud = await cabangOf(tx, fraud.id);
+      const cabangConfirmed = await cabangOf(tx, confirmed.id);
 
       expect(cabangBelowMinimum).toHaveLength(1);
       expect(cabangBelowMinimum[0]).toMatchObject({
@@ -764,6 +995,75 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
         cancelled_at_ms: null,
         cancellation_reason: null,
       });
+      expect(cabangConfirmed).toHaveLength(1);
+      expect(cabangConfirmed[0]).toMatchObject({
+        participation_confirmed_at_ms: confirmedAt.getTime(),
+        cancelled_at_ms: null,
+        minimum_participant_entries: 4,
+      });
+    });
+  });
+
+  it("the backfill attaches rows to a single existing cabang, leaves a competition with two cabang alone, and copies team sizes for both", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+
+      const competitionE = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+      const existingCabang = await insertRow(
+        tx,
+        "competition_categories",
+        categoryRow(competitionE.id, 0),
+      );
+      await insertRow(
+        tx,
+        "competition_registrations",
+        individualRegistrationRow(competitionE.id, userId, null),
+      );
+      await insertRow(tx, "competition_prizes", prizeRow(competitionE.id, null));
+
+      const competitionM = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+      await insertRow(tx, "competition_categories", categoryRow(competitionM.id, 0));
+      await insertRow(tx, "competition_categories", categoryRow(competitionM.id, 1));
+      await insertRow(
+        tx,
+        "competition_registrations",
+        individualRegistrationRow(competitionM.id, userId, null),
+      );
+
+      const competitionB = await insertRow(
+        tx,
+        "competitions",
+        hostedCompetition(institutionId, { mode: "both", min_team_size: 1, max_team_size: 4 }),
+      );
+
+      await tx.execute(sql.raw(readFileSync(BACKFILL_MIGRATION, "utf8")));
+
+      const cabangOfE = await cabangOf(tx, competitionE.id);
+      const registrationCabangOfE = await categoryIdsOf(
+        tx,
+        "competition_registrations",
+        competitionE.id,
+      );
+      const prizeCabangOfE = await categoryIdsOf(tx, "competition_prizes", competitionE.id);
+      const cabangOfM = await cabangOf(tx, competitionM.id);
+      const registrationCabangOfM = await categoryIdsOf(
+        tx,
+        "competition_registrations",
+        competitionM.id,
+      );
+      const cabangOfB = await cabangOf(tx, competitionB.id);
+
+      expect(cabangOfE).toHaveLength(1);
+      expect(cabangOfE[0]!.id).toBe(existingCabang.id);
+      expect(registrationCabangOfE).toEqual([existingCabang.id]);
+      expect(prizeCabangOfE).toEqual([existingCabang.id]);
+
+      expect(cabangOfM).toHaveLength(2);
+      expect(registrationCabangOfM).toEqual([null]);
+
+      expect(cabangOfB).toHaveLength(1);
+      expect(cabangOfB[0]).toMatchObject({ mode: "both", min_team_size: 1, max_team_size: 4 });
     });
   });
 });
