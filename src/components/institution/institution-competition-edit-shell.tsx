@@ -74,6 +74,7 @@ import {
   type CompetitionTimelineError,
   type CompetitionTimelineField,
 } from "@/lib/competitions/competition-timeline";
+import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 import {
@@ -193,6 +194,7 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
       "Slug ini sudah dipakai kompetisi lain di institusi ini. Pilih slug lain.",
     competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
     competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+    competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
   },
 };
 

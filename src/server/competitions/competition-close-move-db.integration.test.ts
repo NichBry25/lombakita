@@ -206,6 +206,12 @@ const seedCompetition = async (
       feeCurrency: input.paid ? "IDR" : null,
     })
     .returning({ id: competitions.id, registrationEndAt: competitions.registrationEndAt });
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   await seedFirstCabang(tx, competition!.id);
 
   return {

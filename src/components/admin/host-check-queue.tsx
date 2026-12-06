@@ -24,11 +24,7 @@ import {
 } from "@/lib/competitions/competition-guidelines";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
-import {
-  ORGANIZER_CONTACT_KIND_LABELS,
-  toOrganizerContact,
-  type OrganizerContactKind,
-} from "@/lib/competitions/organizer-contact";
+import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 
@@ -56,14 +52,13 @@ export type HostCheckQueueItem = {
       firstWaveAmount: number | null;
     }[];
     images: { id: string; position: number; previewUrl: string | null }[];
+    contacts: { id: string; name: string; phone: string; roleLabel: string }[];
     location: string | null;
     registrationStartAt: string | null;
     registrationEndAt: string | null;
     eventStartAt: string | null;
     eventEndAt: string | null;
     resultAnnouncementAt: string | null;
-    organizerContactKind: OrganizerContactKind | null;
-    organizerContactValue: string | null;
     institutionName: string | null;
   };
   earlierTurnDowns: { reviewedAt: string | null; guidelineItem: string; note: string | null }[];
@@ -170,12 +165,6 @@ const decisionSuccessMessageOf = (
   return answer.published ? APPROVED_PUBLISHED_MESSAGE : APPROVED_NOT_PUBLISHED_MESSAGE;
 };
 
-const contactLabelOf = (draft: HostCheckDraft): string => {
-  const contact = toOrganizerContact(draft.organizerContactKind, draft.organizerContactValue);
-  if (!contact) return NOT_FILLED;
-  return `${ORGANIZER_CONTACT_KIND_LABELS[contact.kind]} ${contact.value}`;
-};
-
 const cabangFeeLabelOf = (cabang: HostCheckDraftCabang): string => {
   if (cabang.firstWaveAmount === null) return FREE_LABEL;
   return formatRupiah(cabang.firstWaveAmount, "IDR");
@@ -194,6 +183,19 @@ function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
     <ul className="stack-xs">
       {cabang.map((entry, index) => (
         <li key={index}>{cabangLineOf(entry)}</li>
+      ))}
+    </ul>
+  );
+}
+
+function DraftContacts({ draft }: { draft: HostCheckDraft }) {
+  if (draft.contacts.length === 0) return <>Belum ada kontak</>;
+  return (
+    <ul className="stack-xs">
+      {draft.contacts.map((contact) => (
+        <li key={contact.id}>
+          {[contact.name, contact.roleLabel, formatContactPhone(contact.phone)].join(" · ")}
+        </li>
       ))}
     </ul>
   );
@@ -240,7 +242,7 @@ const factRowsOf = (item: HostCheckQueueItem) => {
     { label: "Pelaksanaan mulai", value: <DraftDate value={draft.eventStartAt} /> },
     { label: "Pelaksanaan selesai", value: <DraftDate value={draft.eventEndAt} /> },
     { label: "Pengumuman hasil", value: <DraftDate value={draft.resultAnnouncementAt} /> },
-    { label: "Kontak penyelenggara", value: contactLabelOf(draft) },
+    { label: "Kontak panitia", value: <DraftContacts draft={draft} /> },
   ];
 };
 

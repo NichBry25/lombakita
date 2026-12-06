@@ -14,6 +14,7 @@ import {
   isCompetitionGuidelineCode,
   type CompetitionGuidelineCode,
 } from "@/lib/competitions/competition-guidelines";
+import type { CompetitionContactView } from "@/lib/competitions/competition-contacts";
 import { logger } from "@/lib/logger";
 import { assertAccountNotDeactivated } from "@/server/accounts/deactivated-account";
 import {
@@ -22,6 +23,7 @@ import {
 } from "@/server/async/enqueue";
 import { AccessError } from "@/server/auth/access-core";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { listCompetitionContacts } from "@/server/competitions/competition-contacts-service";
 import {
   listCompetitionImages,
   type CompetitionImageView,
@@ -94,9 +96,11 @@ type HostCheckDraftFields = Pick<
   | "eventStartAt"
   | "eventEndAt"
   | "resultAnnouncementAt"
-  | "organizerContactKind"
-  | "organizerContactValue"
-> & { cabang: HostCheckDraftCabang[]; images: CompetitionImageView[] };
+> & {
+  cabang: HostCheckDraftCabang[];
+  images: CompetitionImageView[];
+  contacts: CompetitionContactView[];
+};
 
 // One open host check as the staff queue shows it: the person, the draft and the earlier turn-downs.
 export type HostCheckQueueEntry = {
@@ -140,8 +144,6 @@ const readOpenHostChecksOnLiveDrafts = (db: Database) =>
       eventStartAt: competitions.eventStartAt,
       eventEndAt: competitions.eventEndAt,
       resultAnnouncementAt: competitions.resultAnnouncementAt,
-      organizerContactKind: competitions.organizerContactKind,
-      organizerContactValue: competitions.organizerContactValue,
       institutionName: institutions.displayName,
     })
     .from(recruiterVerificationSubmissions)
@@ -277,10 +279,22 @@ const readDraftImagesByCompetition = async (
   return imagesByCompetition;
 };
 
+const readDraftContactsByCompetition = async (
+  db: Database,
+  competitionIds: string[],
+): Promise<Map<string, CompetitionContactView[]>> => {
+  const contactsByCompetition = new Map<string, CompetitionContactView[]>();
+  for (const competitionId of new Set(competitionIds)) {
+    contactsByCompetition.set(competitionId, await listCompetitionContacts(competitionId, db));
+  }
+  return contactsByCompetition;
+};
+
 const toHostCheckQueueEntry = (
   row: OpenHostCheckQueueRow,
   cabang: HostCheckDraftCabang[],
   images: CompetitionImageView[],
+  contacts: CompetitionContactView[],
   earlierTurnDowns: HostCheckTurnDown[],
   trustRemovalReason: string | null,
   removedHostMatch: RemovedHostMatch | null,
@@ -304,14 +318,13 @@ const toHostCheckQueueEntry = (
     description: row.description,
     cabang,
     images,
+    contacts,
     location: row.location,
     registrationStartAt: row.registrationStartAt,
     registrationEndAt: row.registrationEndAt,
     eventStartAt: row.eventStartAt,
     eventEndAt: row.eventEndAt,
     resultAnnouncementAt: row.resultAnnouncementAt,
-    organizerContactKind: row.organizerContactKind,
-    organizerContactValue: row.organizerContactValue,
     institutionName: row.institutionName,
   },
   earlierTurnDowns,
@@ -333,11 +346,16 @@ export const listHostChecks = async (db: Database = getDb()): Promise<HostCheckQ
     db,
     rows.map((row) => row.competitionId),
   );
+  const contactsByCompetition = await readDraftContactsByCompetition(
+    db,
+    rows.map((row) => row.competitionId),
+  );
   return rows.map((row) =>
     toHostCheckQueueEntry(
       row,
       cabangByCompetition.get(row.competitionId) ?? [],
       imagesByCompetition.get(row.competitionId) ?? [],
+      contactsByCompetition.get(row.competitionId) ?? [],
       turnDownsByHost.get(row.userId) ?? [],
       removalReasonsByHost.get(row.userId) ?? null,
       removedHostMatchesByHost.get(row.userId) ?? null,

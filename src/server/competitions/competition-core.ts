@@ -63,6 +63,8 @@ type CompetitionErrorCode =
   | "competition_invalid_transition"
   | "competition_publish_validation_failed"
   | "competition_organizer_contact_missing"
+  | "competition_contacts_required"
+  | "competition_contacts_invalid"
   | "competition_audience_missing"
   | "competition_organizer_contact_invalid"
   | "competition_organizer_contact_not_indonesian"

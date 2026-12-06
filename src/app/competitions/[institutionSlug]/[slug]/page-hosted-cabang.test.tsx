@@ -94,7 +94,7 @@ const COMPETITION: PublicCompetitionDetail = {
   feeAmount: null,
   feeCurrency: null,
   eligibilityNote: null,
-  organizerContact: null,
+  contacts: [],
   publishedAt: null,
   registrantCount: 0,
   prizes: [],
@@ -337,6 +337,28 @@ describe("the cabang lomba of a hosted competition's page", () => {
 
     const withMinimumHtml = await renderPage(hostedWith([BIOLOGI, FISIKA]));
     expect(withMinimumHtml).not.toContain("Terdaftar");
+  });
+
+  it("lists each contact person with a WhatsApp link, and no Kontak row when there are none", async () => {
+    const withContacts = await renderPage(
+      hostedWith([BIOLOGI], {
+        contacts: [
+          { name: "Budi Santoso", roleLabel: "Ketua panitia", phone: "6281234567890" },
+          { name: "Sari Dewi", roleLabel: "Sekretaris", phone: "6281298765432" },
+        ],
+      }),
+    );
+
+    expect(withContacts).toContain('<span class="ui-fact-label">Kontak</span>');
+    expect(withContacts).toContain("Budi Santoso · Ketua panitia ·");
+    expect(withContacts).toContain("Sari Dewi · Sekretaris ·");
+    expect(withContacts).toContain('href="https://wa.me/6281234567890"');
+    expect(withContacts).toContain(">+6281234567890</a>");
+    expect(withContacts).toContain('href="https://wa.me/6281298765432"');
+    expect(withContacts).toContain(">+6281298765432</a>");
+
+    const withoutContacts = await renderPage(hostedWith([BIOLOGI]));
+    expect(withoutContacts).not.toContain('<span class="ui-fact-label">Kontak</span>');
   });
 
   it("names a competition cancelled with its last cabang", async () => {

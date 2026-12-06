@@ -9,6 +9,7 @@ import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
   assertCompetitionNotFrozen,
+  assertPublishedHostedHasContact,
   competitionFrozenError,
   competitionNotHostedError,
   hasActiveRegistrationsForCompetition,
@@ -159,6 +160,7 @@ export const setCompetitionPrizesForEditor = async (
     await acquireCompetitionParticipationLock(tx, competition.id);
     await assertNoPendingHostCheck(tx, competition.id);
     await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
+    await assertPublishedHostedHasContact(tx, competition);
     // Read under the lock a cabang save takes, so a cabang dropped meanwhile is not written to.
     const ownCategoryId = await requireCategoryOfCompetition(
       competition.id,

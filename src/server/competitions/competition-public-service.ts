@@ -72,7 +72,7 @@ import {
   deriveCompetitionPhase,
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
-import { toOrganizerContact, type OrganizerContact } from "@/lib/competitions/organizer-contact";
+import { listCompetitionContacts } from "@/server/competitions/competition-contacts-service";
 import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 import {
   deriveCompetitionParticipationState,
@@ -1028,8 +1028,6 @@ const PUBLIC_DETAIL_COLUMNS = {
   ),
   feeCurrency: cabangOrOwnValueSql<string | null>(competitions.feeCurrency, sql`null`),
   eligibilityNote: competitions.eligibilityNote,
-  organizerContactKind: competitions.organizerContactKind,
-  organizerContactValue: competitions.organizerContactValue,
   publishedAt: competitions.publishedAt,
   frozenAt: competitions.frozenAt,
   dateCheckRequiredAt: competitions.dateCheckRequiredAt,
@@ -1058,6 +1056,16 @@ const resolveOrganizerLogoUrl = async (logoR2Key: string | null): Promise<string
   } catch {
     return null;
   }
+};
+
+export type PublicContactView = { name: string; roleLabel: string; phone: string };
+
+const readPublicContacts = async (
+  competitionId: string,
+  db: Database,
+): Promise<PublicContactView[]> => {
+  const contacts = await listCompetitionContacts(competitionId, db);
+  return contacts.map(({ name, roleLabel, phone }) => ({ name, roleLabel, phone }));
 };
 
 export type PublicCompetitionDetail = {
@@ -1089,8 +1097,8 @@ export type PublicCompetitionDetail = {
   feeAmount: number | null;
   feeCurrency: string | null;
   eligibilityNote: string | null;
-  // The contact the host chose at publish, or null for a competition published without one.
-  organizerContact: OrganizerContact | null;
+  // The contact persons of a hosted competition in the host's order. Empty for a repost.
+  contacts: PublicContactView[];
   publishedAt: Date | null;
   registrantCount: number;
   prizes: PublicPrizeView[];
@@ -1244,6 +1252,7 @@ export const getPublicCompetitionDetail = async (
   const cabang =
     row.channel === "hosted" && holdsCabang ? await loadPublicCategoryViews(db, row.id) : [];
   const images = row.channel === "hosted" ? await listCompetitionImages(row.id, db) : [];
+  const contacts = row.channel === "hosted" ? await readPublicContacts(row.id, db) : [];
   const cabangFeeFacts = holdsCabang
     ? {
         lowestPriceToday: row.cabangLowestPriceToday,
@@ -1279,7 +1288,7 @@ export const getPublicCompetitionDetail = async (
     feeAmount: row.feeAmount,
     feeCurrency: row.feeCurrency,
     eligibilityNote: row.eligibilityNote,
-    organizerContact: toOrganizerContact(row.organizerContactKind, row.organizerContactValue),
+    contacts,
     publishedAt: row.publishedAt,
     registrantCount,
     participantEntryCount,

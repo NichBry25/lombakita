@@ -84,7 +84,10 @@ import {
   setCompetitionFee,
   setCompetitionPaymentWindow,
 } from "@/server/competitions/competition-fee-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import {
+  listCompetitionContacts,
+  replaceCompetitionContactsForEditor,
+} from "@/server/competitions/competition-contacts-service";
 import {
   cancelCompetitionForInsufficientParticipation,
   confirmCompetitionWillProceed,
@@ -423,10 +426,10 @@ const createPublishableDraft = async (
   await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
   await completeFirstCabang(tx, host.ownerId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     host.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -937,16 +940,16 @@ describe.skipIf(skipWithoutDatabase)("the hosted flow refuses a repost (real dat
       });
 
       const error = await refusalOf(
-        setCompetitionOrganizerContactForEditor(
+        replaceCompetitionContactsForEditor(
           host.ownerId,
           repostId,
-          { kind: "whatsapp", value: "081298765432" },
+          { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
           tx,
         ),
       );
 
       expectNotHosted(error, CompetitionError);
-      expect((await competitionRowOf(tx, repostId)).organizerContactValue).toBeNull();
+      expect(await listCompetitionContacts(repostId, tx)).toEqual([]);
     });
   });
 

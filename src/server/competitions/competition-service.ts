@@ -68,6 +68,7 @@ import {
   assertInstitutionNotSuspended,
   assertInstitutionVerified,
   assertPublicFieldsUnchangedByRemovedHost,
+  assertPublishedHostedHasContact,
   assertUnpublishNotByRemovedHost,
   competitionNotHostedError,
   hasActiveRegistrationsForCompetition,
@@ -965,9 +966,18 @@ const updatePublishedCompetition = async (
     // registrations that ask for the list documents due at that start.
     const [persisted] =
       movedClose === null && movedEventStart === null
-        ? await writePublishedCompetitionUpdates(db, competition.id, competition.updatedAt, updates)
+        ? await db.transaction(async (tx) => {
+            await assertPublishedHostedHasContact(tx, competition);
+            return writePublishedCompetitionUpdates(
+              tx,
+              competition.id,
+              competition.updatedAt,
+              updates,
+            );
+          })
         : await db.transaction(async (tx) => {
             await acquireCompetitionParticipationLock(tx, competition.id);
+            await assertPublishedHostedHasContact(tx, competition);
             if (movedClose !== null)
               await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);
             const rows = await writePublishedCompetitionUpdates(
@@ -1314,6 +1324,26 @@ const recordFeeAcknowledgementsOfPaidCabang = async (
   }
 };
 
+// An account deletion can remove the contact persons after the gate above read them. FOR KEY SHARE
+// conflicts with that delete, so a publish and a delete of the last contact queue and the publish
+// sees the empty list (Rule 25).
+const assertContactPersonsHeldForPublish = async (
+  tx: Database,
+  competitionId: string,
+): Promise<void> => {
+  const held = await tx
+    .select({ id: competitionContacts.id })
+    .from(competitionContacts)
+    .where(eq(competitionContacts.competitionId, competitionId))
+    .for("key share");
+  if (held.length > 0) return;
+  throw new CompetitionError(
+    "competition_organizer_contact_missing",
+    422,
+    "Publishing requires an organizer contact",
+  );
+};
+
 export const transitionCompetitionStatus = async (
   actorUserId: string,
   competitionId: string,
@@ -1406,10 +1436,6 @@ export const transitionCompetitionStatus = async (
   // publishedAt records the first-publication timestamp as historical metadata, useful for audit
   // and discovery signals. unpublishCompetition preserves it (DEC-0030).
 
-  // An account deletion can clear the contact after the gate above read it, so the publish write
-  // itself refuses a row without one (Rule 25).
-  const contactStillSet =
-    targetStatus === "published" ? isNotNull(competitions.organizerContactValue) : undefined;
   // A staff member can clear the location between the checks above and this write.
   const listingFieldsStillSet =
     targetStatus === "published" ? isNotNull(competitions.location) : undefined;
@@ -1418,6 +1444,7 @@ export const transitionCompetitionStatus = async (
   // after it cannot change under the publish. A cabang saved between the checks above and the write
   // is judged here, and the fee acknowledgements land with the status or not at all.
   const row = await db.transaction(async (tx) => {
+    if (targetStatus === "published") await assertContactPersonsHeldForPublish(tx, competitionId);
     // CAS guard: WHERE also checks current status equals the snapshot status to prevent
     // concurrent transitions from landing on top of each other.
     const [written] = await tx
@@ -1427,7 +1454,6 @@ export const transitionCompetitionStatus = async (
         and(
           eq(competitions.id, competitionId),
           eq(competitions.status, competition.status),
-          contactStillSet,
           listingFieldsStillSet,
         ),
       )

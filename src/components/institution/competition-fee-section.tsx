@@ -7,6 +7,7 @@ import {
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
+import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
@@ -23,6 +24,7 @@ type LoadFailure = { code: string | null };
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
   competition_not_found: "Kompetisi tidak ditemukan.",
   forbidden: "Hanya pemilik institusi yang dapat mengatur biaya pendaftaran.",
   competition_invalid_value: "Periksa biaya, mata uang, dan batas waktu pembayaran lalu coba lagi.",

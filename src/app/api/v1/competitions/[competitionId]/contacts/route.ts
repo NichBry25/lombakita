@@ -9,9 +9,9 @@ import {
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
 import {
-  getCompetitionOrganizerContactForEditor,
-  setCompetitionOrganizerContactForEditor,
-} from "@/server/competitions/competition-organizer-contact-service";
+  getCompetitionContactsForEditor,
+  replaceCompetitionContactsForEditor,
+} from "@/server/competitions/competition-contacts-service";
 
 export async function GET(
   _request: Request,
@@ -20,11 +20,8 @@ export async function GET(
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
-    const contactForEditor = await getCompetitionOrganizerContactForEditor(
-      session.user.id,
-      competitionId,
-    );
-    return NextResponse.json(contactForEditor);
+    const contactsForEditor = await getCompetitionContactsForEditor(session.user.id, competitionId);
+    return NextResponse.json(contactsForEditor);
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
     return toAccessDeniedResponse(error);
@@ -37,7 +34,7 @@ export async function PUT(
 ): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
-    // Rule 16: a contact rendered for Account A must not land on Account B after a cookie flip.
+    // Rule 16: contacts rendered for Account A must not land on Account B after a cookie flip.
     assertSessionMatchesExpectedUser(request, session);
     const { competitionId } = await context.params;
     let body: unknown;
@@ -50,12 +47,12 @@ export async function PUT(
         "Request body must be valid JSON",
       );
     }
-    const contact = await setCompetitionOrganizerContactForEditor(
+    const contacts = await replaceCompetitionContactsForEditor(
       session.user.id,
       competitionId,
       body,
     );
-    return NextResponse.json({ contact });
+    return NextResponse.json({ contacts });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
     return toAccessDeniedResponse(error);

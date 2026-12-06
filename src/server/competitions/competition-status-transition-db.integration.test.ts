@@ -199,13 +199,17 @@ const seedPricedCompetition = async (tx: Tx, status: "draft" | "published"): Pro
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
       allowCancellation: true,
       cancellationCutoffDays: 1,
-      organizerContactKind: "whatsapp",
-      organizerContactValue: "628123456789",
       feeAmount: 150_000,
       feeCurrency: "IDR",
       paymentWindowDays: 3,
     })
     .returning({ id: competitions.id });
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "628123456789",
+    roleLabel: "Panitia",
+  });
   await tx
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });

@@ -13,6 +13,7 @@ export const REPORT_OVERDUE_AFTER_DAYS = 7;
 
 export const COMPETITION_REPORTS_CLOSED_EVENT = "platform_ops_competition_reports_closed";
 export const COMPETITION_FROZEN_EVENT = "platform_ops_competition_frozen";
+export const COMPETITION_HOSTED_CONTACT_REMOVED_EVENT = "platform_ops_hosted_contact_removed";
 
 export type CompetitionReportErrorCode =
   | "report_reason_invalid"

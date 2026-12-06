@@ -7,6 +7,10 @@ import { ButtonLink, Fact, Feedback, Icon, IconButtonLink, LinkPendingSlot } fro
 import { LocalDate } from "@/components/ui/local-date";
 import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { sessionHasRole } from "@/lib/access/roles";
+import {
+  buildContactWhatsAppHref,
+  formatContactPhone,
+} from "@/lib/competitions/competition-contacts";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
@@ -59,7 +63,6 @@ import { RegistrationButton } from "./registration-button";
 import { candidateRoleOfferPath } from "./candidate-role-offer-path";
 import { SaveButton } from "./save-button";
 import { DetailActions } from "./detail-actions";
-import { OrganizerContactLink } from "./organizer-contact-link";
 import { CompetitionReviewForm } from "./competition-review-form";
 import { formatTeamSizeText } from "./team-size-utils";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
@@ -73,6 +76,26 @@ const NOT_FILLED_IN_TEXT = "Belum diisi";
 // 50000 is Rp 50.000 under IDR's exponent 0 and $500.00 under USD's exponent 2. Formatting it
 // without reading the currency beside it is the exact defect that convention exists to prevent,
 // and it is why this surface previously showed a price the API never denominated.
+function ContactPersons({ contacts }: { contacts: PublicCompetitionDetail["contacts"] }) {
+  return (
+    <>
+      {contacts.map((contact, index) => (
+        <span key={index}>
+          {contact.name} · {contact.roleLabel} ·{" "}
+          <a
+            href={buildContactWhatsAppHref(contact.phone)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="data-text"
+          >
+            {formatContactPhone(contact.phone)}
+          </a>
+        </span>
+      ))}
+    </>
+  );
+}
+
 function FeeDisplay({
   feeAmount,
   feeCurrency,
@@ -766,6 +789,14 @@ export default async function CompetitionDetailPage({
             />
           ) : null}
 
+          {competition.contacts.length > 0 ? (
+            <Fact
+              icon="user"
+              label="Kontak"
+              value={<ContactPersons contacts={competition.contacts} />}
+            />
+          ) : null}
+
           {competition.eligibilityNote ? (
             <section className="stack-md">
               <div className="stack-xs">
@@ -961,12 +992,6 @@ export default async function CompetitionDetailPage({
               />
             ) : null}
           </div>
-          {competition.organizerContact ? (
-            <>
-              <div className="detail-rail-divider" />
-              <OrganizerContactLink contact={competition.organizerContact} />
-            </>
-          ) : null}
         </aside>
         {!isHostOfCompetition &&
         shouldShowRegisterBar({

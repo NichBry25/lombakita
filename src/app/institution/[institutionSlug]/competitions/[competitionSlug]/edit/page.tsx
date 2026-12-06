@@ -6,7 +6,7 @@ import { CompetitionRoundsEditor } from "@/components/institution/competition-ro
 import { CompetitionRequiredDocumentsEditor } from "@/components/institution/competition-required-documents-editor";
 import { CompetitionEligibilityEditor } from "@/components/institution/competition-eligibility-editor";
 import { CompetitionFeeSection } from "@/components/institution/competition-fee-section";
-import { CompetitionContactEditor } from "@/components/institution/competition-contact-editor";
+import { CompetitionContactsEditor } from "@/components/institution/competition-contacts-editor";
 import type { CompetitionStep } from "@/components/institution/competition-steps";
 import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
@@ -90,7 +90,7 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
         4: <CompetitionFeeSection competitionId={competitionId} expectedUserId={session.user.id} />,
       }}
       contactEditor={
-        <CompetitionContactEditor competitionId={competitionId} expectedUserId={session.user.id} />
+        <CompetitionContactsEditor competitionId={competitionId} expectedUserId={session.user.id} />
       }
     >
       <CompetitionCabangEditor competitionId={competitionId} expectedUserId={session.user.id} />

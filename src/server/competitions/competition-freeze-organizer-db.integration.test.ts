@@ -187,9 +187,10 @@ import {
   setCompetitionEligibilityForEditor,
 } from "@/server/competitions/competition-eligibility-service";
 import {
-  getCompetitionOrganizerContactForEditor,
-  setCompetitionOrganizerContactForEditor,
-} from "@/server/competitions/competition-organizer-contact-service";
+  getCompetitionContactsForEditor,
+  listCompetitionContacts,
+  replaceCompetitionContactsForEditor,
+} from "@/server/competitions/competition-contacts-service";
 import {
   getCompetitionRoundsForEditor,
   setCompetitionRoundsForEditor,
@@ -271,7 +272,6 @@ const FREEZE_NOTE = "Diminta transfer di luar rekening yang tertulis.";
 const LIFT_NOTE = "Tidak terbukti.";
 const REPORT_INPUT = { reason: "penipuan", note: "Panitia minta transfer ke rekening pribadi" };
 const ORIGINAL_DESCRIPTION = "Deskripsi kompetisi untuk pengujian.";
-const ORIGINAL_CONTACT_VALUE = "081298765432";
 const DOCUMENT_INPUT_TITLE = "Kartu pelajar";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
@@ -517,10 +517,10 @@ const createPublishableDraft = async (
   await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
   await completeFirstCabang(tx, owner.ownerId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     owner.ownerId,
     draft.id,
-    { kind: "whatsapp", value: ORIGINAL_CONTACT_VALUE },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -841,17 +841,16 @@ describe.skipIf(skipWithoutDatabase)(
         expect((await competitionRowOf(tx, competitionId)).description).toBe(ORIGINAL_DESCRIPTION);
         expectRefused(memberEdit, CompetitionError, "competition_frozen", 409);
 
+        const contactsBefore = await listCompetitionContacts(competitionId, tx);
         const contactEdit = await settle(
-          setCompetitionOrganizerContactForEditor(
+          replaceCompetitionContactsForEditor(
             owner.ownerId,
             competitionId,
-            { kind: "whatsapp", value: "081298765400" },
+            { contacts: [{ name: "Panitia Baru", phone: "081298765400", roleLabel: "Panitia" }] },
             tx,
           ),
         );
-        expect((await competitionRowOf(tx, competitionId)).organizerContactValue).toBe(
-          before.organizerContactValue,
-        );
+        expect(await listCompetitionContacts(competitionId, tx)).toEqual(contactsBefore);
         expectRefused(contactEdit, CompetitionError, "competition_frozen", 409);
 
         const eligibilityEdit = await settle(
@@ -929,7 +928,7 @@ describe.skipIf(skipWithoutDatabase)(
         expectRefused(windowEdit, CompetitionError, "competition_frozen", 409);
 
         await expect(
-          getCompetitionOrganizerContactForEditor(owner.ownerId, competitionId, tx),
+          getCompetitionContactsForEditor(owner.ownerId, competitionId, tx),
         ).resolves.toBeDefined();
         await expect(
           getCompetitionEligibilityForEditor(owner.ownerId, competitionId, tx),

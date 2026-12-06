@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
 import {
+  competitionContacts,
   competitionRegistrations,
   competitions,
   institutionMemberships,
@@ -236,6 +237,12 @@ const seedCompetition = async (
       eventEndAt: competitions.eventEndAt,
       resultAnnouncementAt: competitions.resultAnnouncementAt,
     });
+  await tx.insert(competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   await tx
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
@@ -1219,11 +1226,13 @@ describe.skipIf(skipWithoutDatabase)("accepting an invite of a registered free t
         status: "submitted",
       });
       const sariInvite = await openInviteToUser(tx, teamId, rina.id, sari, registrationEndAt);
-      // Publishing needs an organiser contact, which the seed leaves out.
-      await tx
-        .update(competitions)
-        .set({ organizerContactKind: "whatsapp", organizerContactValue: "628123456789" })
-        .where(eq(competitions.id, competitionId));
+      // Publishing needs a contact person, which the seed leaves out.
+      await tx.insert(competitionContacts).values({
+        competitionId,
+        name: "Panitia Uji",
+        phone: "628123456789",
+        roleLabel: "Panitia",
+      });
       await unpublishCompetition(ownerId, competitionId, tx as unknown as Database);
       await transitionCompetitionStatus(
         ownerId,

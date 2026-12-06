@@ -1085,6 +1085,71 @@ const refuseOpenClaimsOnReposts = async (
     .returning({ id: repostClaims.id });
 };
 
+const deleteHostedContactsWithNumbers = async (
+  tx: OperatorActorTransaction,
+  dialDigits: readonly string[],
+): Promise<{
+  contactIds: { id: string }[];
+  clearedCompetitions: { competitionId: string; institutionId: string }[];
+}> => {
+  if (dialDigits.length === 0) return { contactIds: [], clearedCompetitions: [] };
+
+  const matching = await tx
+    .select({
+      id: competitionContacts.id,
+      competitionId: competitions.id,
+      institutionId: competitions.institutionId,
+    })
+    .from(competitionContacts)
+    .innerJoin(competitions, eq(competitions.id, competitionContacts.competitionId))
+    .where(
+      and(eq(competitions.channel, "hosted"), inArray(competitionContacts.phone, [...dialDigits])),
+    );
+  if (matching.length === 0) return { contactIds: [], clearedCompetitions: [] };
+
+  const contactIds = await tx
+    .delete(competitionContacts)
+    .where(
+      inArray(
+        competitionContacts.id,
+        matching.map((row) => row.id),
+      ),
+    )
+    .returning({ id: competitionContacts.id });
+  const clearedByCompetition = new Map(
+    matching.map((row) => [
+      row.competitionId,
+      { competitionId: row.competitionId, institutionId: row.institutionId },
+    ]),
+  );
+  return { contactIds, clearedCompetitions: [...clearedByCompetition.values()] };
+};
+
+const deleteContactsOfHostedCompetitions = async (
+  tx: OperatorActorTransaction,
+  institutionIds: readonly string[],
+): Promise<{ id: string }[]> => {
+  if (institutionIds.length === 0) return [];
+
+  return tx
+    .delete(competitionContacts)
+    .where(
+      inArray(
+        competitionContacts.competitionId,
+        tx
+          .select({ id: competitions.id })
+          .from(competitions)
+          .where(
+            and(
+              eq(competitions.channel, "hosted"),
+              inArray(competitions.institutionId, [...institutionIds]),
+            ),
+          ),
+      ),
+    )
+    .returning({ id: competitionContacts.id });
+};
+
 const deleteContactsOfReposts = async (
   tx: OperatorActorTransaction,
   competitionIds: readonly string[],
@@ -1181,7 +1246,7 @@ const runDeidentificationWrites = async (
   const rowsScrubbed: Record<string, number> = {};
 
   const deleteFrom = async (table: string, remove: () => Promise<unknown[]>): Promise<void> => {
-    rowsDeleted[table] = (await remove()).length;
+    rowsDeleted[table] = (rowsDeleted[table] ?? 0) + (await remove()).length;
   };
 
   const scrubIn = async (table: string, update: () => Promise<unknown[]>): Promise<void> => {
@@ -1623,34 +1688,16 @@ const runDeidentificationWrites = async (
 
   await scrubIn("repost_claims_refused", () => refuseOpenClaimsOf(tx, accountId, actor.userId));
 
-  // The public contact of every competition that shows this person's own address or one of the
-  // sign-up numbers read above, whichever institution runs it: every sign-up of an elevated account,
-  // the approved ones of any other. The elevated reach is wider on purpose (DEC-0274). A contact that
-  // matches neither stays.
+  // The contact person rows of every hosted competition that show one of the sign-up numbers read
+  // above, whichever institution runs it: every sign-up of an elevated account, the approved ones
+  // of any other. The elevated reach is wider on purpose (DEC-0274). A contact with another number
+  // stays.
   // Nobody is told, so the audit row names every competition and institution it touched.
-  const ownEmailContact = and(
-    eq(competitions.organizerContactKind, "email"),
-    sql`lower(${competitions.organizerContactValue}) = lower(${facts.originalEmail})`,
-  );
-  const ownNumberContact =
-    ownContactDigits.length === 0
-      ? undefined
-      : and(
-          inArray(competitions.organizerContactKind, ["whatsapp", "phone"]),
-          inArray(competitions.organizerContactValue, ownContactDigits),
-        );
   let clearedOrganizerContacts: { competitionId: string; institutionId: string }[] = [];
-  await scrubIn("competitions", async () => {
-    const clearedRows = await tx
-      .update(competitions)
-      .set({ organizerContactKind: null, organizerContactValue: null, updatedAt: sql`now()` })
-      .where(or(ownEmailContact, ownNumberContact))
-      .returning({ id: competitions.id, institutionId: competitions.institutionId });
-    clearedOrganizerContacts = clearedRows.map((row) => ({
-      competitionId: row.id,
-      institutionId: row.institutionId,
-    }));
-    return clearedRows;
+  await deleteFrom("competition_contacts", async () => {
+    const deleted = await deleteHostedContactsWithNumbers(tx, ownContactDigits);
+    clearedOrganizerContacts = deleted.clearedCompetitions;
+    return deleted.contactIds;
   });
 
   // Revoked, not deleted: the membership row is what tells a reader the institution once had this
@@ -1704,6 +1751,10 @@ const runDeidentificationWrites = async (
     });
 
     await deleteFrom("competition_contacts", () => deleteContactsOfReposts(tx, takenDownRepostIds));
+
+    await deleteFrom("competition_contacts", () =>
+      deleteContactsOfHostedCompetitions(tx, soleOwnedInstitutionIds),
+    );
 
     await scrubIn("repost_takedown_requests", () =>
       closeOpenTakedownRequestsOfReposts(tx, takenDownRepostIds, actor.userId),
@@ -1773,7 +1824,6 @@ const runDeidentificationWrites = async (
     rowsDeleted.competition_address_redirects = 0;
     rowsScrubbed.institutions = 0;
     rowsScrubbed.competitions_reposts_taken_down = 0;
-    rowsDeleted.competition_contacts = 0;
     rowsScrubbed.repost_takedown_requests = 0;
     rowsScrubbed.repost_claims_refused_on_taken_down_reposts = 0;
     rowsDeleted.institution_social_links = 0;

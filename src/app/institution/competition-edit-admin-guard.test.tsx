@@ -57,8 +57,8 @@ vi.mock("@/components/institution/competition-eligibility-editor", () => ({
 vi.mock("@/components/institution/competition-fee-section", () => ({
   CompetitionFeeSection: () => null,
 }));
-vi.mock("@/components/institution/competition-contact-editor", () => ({
-  CompetitionContactEditor: () => null,
+vi.mock("@/components/institution/competition-contacts-editor", () => ({
+  CompetitionContactsEditor: () => null,
 }));
 
 const recruiterSession = (): Session => ({

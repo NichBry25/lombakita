@@ -145,7 +145,7 @@ import { POST as participationDecisionRoute } from "@/app/api/v1/institutions/[i
 import { processCompetitionCategoryCancelledJob } from "@/server/async/jobs/competition-category-cancelled";
 import { AccessError } from "@/server/auth/access-core";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   cancelCabangForInsufficientParticipation,
@@ -466,10 +466,10 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
   );
   await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     host.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;

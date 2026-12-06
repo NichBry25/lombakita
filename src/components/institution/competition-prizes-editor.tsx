@@ -20,6 +20,7 @@ import {
   DRAFT_PRIZES_HELD_BY_REGISTRATIONS_REASON,
   PUBLISH_LOCK_REASONS,
 } from "@/lib/competitions/publish-locks";
+import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
@@ -33,6 +34,7 @@ const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_prizes_invalid_value: "Periksa data hadiah lalu coba lagi.",
   [PRIZES_LOCKED_CODE]: PUBLISH_LOCK_REASONS.prizes,
   competition_prizes_held_by_registrations: DRAFT_PRIZES_HELD_BY_REGISTRATIONS_REASON,
+  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
 };
 
 const SAVE_FALLBACK = "Gagal menyimpan hadiah. Coba lagi.";

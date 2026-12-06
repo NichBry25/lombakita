@@ -115,7 +115,7 @@ import {
   setCompetitionFee,
   setCompetitionPaymentWindow,
 } from "@/server/competitions/competition-fee-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { setCompetitionPrizesForEditor } from "@/server/competitions/competition-prizes-service";
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
 import {
@@ -293,10 +293,10 @@ const createPublishableDraft = async (
   await updateCompetitionDraft(authorId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(authorId, draft.id, { audience: ["umum"] }, tx);
   await completeFirstCabang(tx, authorId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     authorId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -524,10 +524,10 @@ const createDraftMissing = async (
     await completeFirstCabang(tx, authorId, draft.id);
   }
   if (missing === "audience") {
-    await setCompetitionOrganizerContactForEditor(
+    await replaceCompetitionContactsForEditor(
       authorId,
       draft.id,
-      { kind: "whatsapp", value: "081298765432" },
+      { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
       tx,
     );
   }
@@ -1427,10 +1427,10 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
       await updateCompetitionDraft(owner, draft.id, { location: "online" }, tx);
       await setCompetitionEligibilityForEditor(owner, draft.id, { audience: ["umum"] }, tx);
       await completeFirstCabang(tx, owner, draft.id);
-      await setCompetitionOrganizerContactForEditor(
+      await replaceCompetitionContactsForEditor(
         owner,
         draft.id,
-        { kind: "whatsapp", value: "081298765432" },
+        { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
         tx,
       );
 
@@ -1635,14 +1635,18 @@ const seedRaceDraft = async (): Promise<{
       location: "online",
       audience: ["umum"],
       status: "draft",
-      organizerContactKind: "whatsapp",
-      organizerContactValue: "6281298765432",
       ...timeline,
     })
     .returning({ id: schema.competitions.id });
   await raceDb
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
+  await raceDb.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   await insertHostedCategory(
     raceDb,
     competition!.id,
@@ -2213,7 +2217,12 @@ const draftSnapshotOf = async (tx: Database, competitionId: string) => {
     .from(schema.competitionRequiredDocuments)
     .where(eq(schema.competitionRequiredDocuments.competitionId, competitionId))
     .orderBy(asc(schema.competitionRequiredDocuments.position));
-  return { competition, topics, rounds, prizes, documents };
+  const contacts = await tx
+    .select()
+    .from(schema.competitionContacts)
+    .where(eq(schema.competitionContacts.competitionId, competitionId))
+    .orderBy(asc(schema.competitionContacts.sortOrder));
+  return { competition, topics, rounds, prizes, documents, contacts };
 };
 
 type GuardedDraftWrite = {
@@ -2243,12 +2252,12 @@ const GUARDED_DRAFT_WRITES: GuardedDraftWrite[] = [
       ),
   },
   {
-    name: "setCompetitionOrganizerContactForEditor",
+    name: "replaceCompetitionContactsForEditor",
     write: (tx, hostId, competitionId) =>
-      setCompetitionOrganizerContactForEditor(
+      replaceCompetitionContactsForEditor(
         hostId,
         competitionId,
-        { kind: "whatsapp", value: "081211112222" },
+        { contacts: [{ name: "Panitia Baru", phone: "081211112222", roleLabel: "Panitia" }] },
         tx,
       ),
   },

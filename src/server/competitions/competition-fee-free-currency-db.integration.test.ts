@@ -110,6 +110,12 @@ const seedPublishedCompetitionWithFreeAmountAndCurrency = async (
       paymentWindowDays: 3,
     })
     .returning({ id: competitions.id });
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
 
   return { ownerUserId: owner!.id, competitionId: competition!.id };
 };

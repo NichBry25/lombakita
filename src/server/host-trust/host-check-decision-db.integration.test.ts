@@ -144,7 +144,7 @@ import {
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { listHostChecks } from "./host-check-decision-service";
 import {
@@ -314,10 +314,10 @@ const createPublishableDraft = async (
   await updateCompetitionDraft(authorId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(authorId, draft.id, { audience: ["umum"] }, tx);
   await completeFirstCabang(tx, authorId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     authorId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -526,15 +526,6 @@ const competitionSlugOf = async (tx: Database, competitionId: string) => {
     .where(eq(schema.competitions.id, competitionId));
   if (!row) throw new Error("No competition row");
   return row.slug;
-};
-
-const organizerContactValueOf = async (tx: Database, competitionId: string) => {
-  const [row] = await tx
-    .select({ value: schema.competitions.organizerContactValue })
-    .from(schema.competitions)
-    .where(eq(schema.competitions.id, competitionId));
-  if (!row) throw new Error("No competition row");
-  return row.value;
 };
 
 const institutionNameOf = async (tx: Database, institutionId: string) => {
@@ -1307,14 +1298,20 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
             },
           ],
           images: [],
+          contacts: [
+            {
+              id: expect.any(String),
+              name: "Panitia Uji",
+              phone: "6281234567890",
+              roleLabel: "Panitia",
+            },
+          ],
           location: "online",
           registrationStartAt: expect.any(Date),
           registrationEndAt: expect.any(Date),
           eventStartAt: expect.any(Date),
           eventEndAt: expect.any(Date),
           resultAnnouncementAt: expect.any(Date),
-          organizerContactKind: "whatsapp",
-          organizerContactValue: await organizerContactValueOf(tx, draftA),
           institutionName: await institutionNameOf(tx, workspaceA.institutionId),
         },
         earlierTurnDowns: [

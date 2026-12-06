@@ -1775,8 +1775,6 @@ const seedCommittedPublishablePricedCompetition = async (status: "draft" | "publ
       mode: "individual",
       location: "online",
       audience: ["umum"],
-      organizerContactKind: "whatsapp",
-      organizerContactValue: "6281234567890",
       status,
       registrationStartAt: new Date(now - DAY_MS),
       registrationEndAt,
@@ -1790,6 +1788,12 @@ const seedCommittedPublishablePricedCompetition = async (status: "draft" | "publ
       paymentWindowDays: 3,
     })
     .returning({ id: schema.competitions.id });
+  await control.db.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   await control.db
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });

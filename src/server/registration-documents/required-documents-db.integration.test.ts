@@ -200,6 +200,12 @@ const seedCompetition = async (tx: Tx, institutionId: string, label: string) => 
       cancellationCutoffDays: 1,
     })
     .returning({ id: competitions.id });
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   const cabangId = await plantCabangFromCompetition(tx, competition!.id);
   return { competitionId: competition!.id, cabangId, eventStartAt };
 };

@@ -79,7 +79,7 @@ describe("publish blocker reasons", () => {
         "Institusi ini sedang ditangguhkan oleh tim Lombakita. Kompetisi tidak dapat diterbitkan.",
       competition_publish_validation_failed: "Data kompetisi belum lengkap atau belum valid.",
       competition_organizer_contact_missing:
-        "Kontak untuk peserta belum diisi. Isi nomor WhatsApp, nomor telepon, atau email yang dapat dihubungi peserta.",
+        "Tambahkan minimal satu kontak panitia sebelum menerbitkan.",
       competition_audience_missing:
         "Untuk siapa kompetisi ini belum diisi. Pilih minimal satu pilihan Untuk di bagian Kelayakan.",
       competition_institution_not_verified:
@@ -103,7 +103,7 @@ describe("publish blocker reasons", () => {
       competition_invalid_transition: null,
       institution_suspended: null,
       competition_publish_validation_failed: null,
-      competition_organizer_contact_missing: "Isi kontak",
+      competition_organizer_contact_missing: "Isi kontak panitia",
       competition_audience_missing: "Isi Untuk",
       competition_institution_not_verified: "Ajukan verifikasi",
       competition_institution_name_check_pending: null,
@@ -127,7 +127,7 @@ describe("publish blocker reasons", () => {
   it("points the missing-contact reason at the editor", () => {
     expect(getPublishBlockerReason("competition_organizer_contact_missing").link).toEqual({
       kind: "edit",
-      label: "Isi kontak",
+      label: "Isi kontak panitia",
     });
   });
 

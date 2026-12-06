@@ -16,6 +16,7 @@ import {
   assertCompetitionAccess,
   isCompetitionHost,
 } from "@/server/competitions/competition-access";
+import { listCompetitionContacts } from "@/server/competitions/competition-contacts-service";
 import { buildPublicVisibilityCondition } from "@/server/competitions/competition-public-service";
 import {
   COMPETITION_FROZEN_EVENT,
@@ -27,6 +28,7 @@ import {
   type CompetitionReportReason,
 } from "@/server/competitions/competition-report-core";
 import { hasCompetitionPaymentInFlight } from "@/server/finance/paid-registration";
+import type { CompetitionContactView } from "@/lib/competitions/competition-contacts";
 import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
 import { NAME_CHECK_OPEN } from "@/server/institution-verification/name-check-service";
 import {
@@ -66,6 +68,8 @@ export type ReportQueueGroup = {
   oldestOpenAt: Date;
   overdue: boolean;
   viewerConflicted: boolean;
+  // The contact persons of a hosted competition, so staff can remove a number a report names.
+  contacts: CompetitionContactView[];
   reports: ReportQueueReport[];
 };
 
@@ -84,6 +88,7 @@ export type ReportQueueFrozen = {
   workspaceSuspended: boolean;
   frozenWithFraudOf: { competitionId: string; title: string } | null;
   viewerConflicted: boolean;
+  contacts: CompetitionContactView[];
   reports: ReportQueueReport[];
 };
 
@@ -249,6 +254,15 @@ const competitionStateOf = (competition: {
   return "live";
 };
 
+const readContactsOfHostedCompetition = async (
+  tx: TransactionClient,
+  competitionId: string,
+  channel: (typeof competitions.$inferSelect)["channel"],
+): Promise<CompetitionContactView[]> => {
+  if (channel !== "hosted") return [];
+  return listCompetitionContacts(competitionId, tx);
+};
+
 const readOpenReportGroups = async (
   tx: TransactionClient,
   readConflict: ConflictReader,
@@ -298,6 +312,7 @@ const readOpenReportGroups = async (
         oldestOpenAt: row.createdAt,
         overdue: isReportWindowOver(row.createdAt, now),
         viewerConflicted,
+        contacts: await readContactsOfHostedCompetition(tx, row.competitionId, row.channel),
         reports: [],
       };
       groupByCompetition.set(row.competitionId, group);
@@ -364,6 +379,7 @@ const readFrozenCompetitions = async (
     .select({
       competitionId: competitions.id,
       title: competitions.title,
+      channel: competitions.channel,
       frozenAt: competitions.frozenAt,
       frozenReason: competitions.frozenReason,
       institutionId: institutions.id,
@@ -415,6 +431,7 @@ const readFrozenCompetitions = async (
       workspaceSuspended: row.workspaceSuspendedAt !== null,
       frozenWithFraudOf: await readFrozenWithFraudOf(tx, row.institutionId, row.competitionId),
       viewerConflicted,
+      contacts: await readContactsOfHostedCompetition(tx, row.competitionId, row.channel),
       reports: reportRows
         .filter((report) => report.competitionId === row.competitionId)
         .map((report) => toQueueReport(report, viewerConflicted)),

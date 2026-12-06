@@ -86,7 +86,7 @@ const COMPETITION: PublicCompetitionDetail = {
   feeAmount: null,
   feeCurrency: null,
   eligibilityNote: null,
-  organizerContact: null,
+  contacts: [],
   publishedAt: null,
   registrantCount: 0,
   prizes: [],

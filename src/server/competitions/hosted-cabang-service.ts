@@ -19,6 +19,7 @@ import {
   assertCompetitionIsHosted,
   assertCompetitionNotFrozen,
   assertPublicFieldsUnchangedByRemovedHost,
+  assertPublishedHostedHasContact,
   competitionFrozenError,
   competitionNotHostedError,
   hasActiveRegistrationsForCompetition,
@@ -711,6 +712,7 @@ export const setHostedCategoriesForEditor = async (
     await acquireCompetitionParticipationLock(tx, competition.id);
     await assertNoPendingHostCheck(tx, competition.id);
     await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
+    await assertPublishedHostedHasContact(tx, competition);
     const heldCompetition = await holdCompetitionRow(tx, competition.id, competition.status);
     const context: SaveContext = {
       tx,

@@ -173,6 +173,12 @@ const seedCompetition = async (
       paymentWindowDays: pricing.paymentWindowDays,
     })
     .returning({ id: competitions.id });
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   if (pricing.feeAmount !== null) {
     await insertHostedCategory(
       tx,

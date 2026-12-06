@@ -98,7 +98,7 @@ import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitio
 import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
   createCompetitionDraft,
@@ -219,7 +219,7 @@ const seedHost = async (tx: Database): Promise<Host> => {
   };
 };
 
-type DraftOptions = { competitionAudience?: boolean };
+type DraftOptions = { competitionAudience?: boolean; contactPerson?: boolean };
 
 // A draft that passes the competition's own part of the publish checklist, created through the
 // production path. Its first cabang is the one createCompetitionDraft makes.
@@ -228,7 +228,7 @@ const createDraft = async (
   host: Host,
   options: DraftOptions = {},
 ): Promise<string> => {
-  const { competitionAudience = true } = options;
+  const { competitionAudience = true, contactPerson = true } = options;
   const draft = await createCompetitionDraft(
     host.ownerId,
     {
@@ -250,12 +250,14 @@ const createDraft = async (
   if (competitionAudience) {
     await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
   }
-  await setCompetitionOrganizerContactForEditor(
-    host.ownerId,
-    draft.id,
-    { kind: "whatsapp", value: "081298765432" },
-    tx,
-  );
+  if (contactPerson) {
+    await replaceCompetitionContactsForEditor(
+      host.ownerId,
+      draft.id,
+      { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
+      tx,
+    );
+  }
   return draft.id;
 };
 
@@ -611,6 +613,31 @@ describe.skipIf(skipWithoutDatabase)("the checklist and the paid gate of a hoste
         expect(await statusOf(tx, competitionId), `the case ${name}`).toBe("draft");
       });
     }
+  });
+
+  it("publishing a hosted draft with no contact person is refused", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createFreeDraft(tx, host, { contactPerson: false });
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId);
+
+      expect(answer.status).toBe(422);
+      expect(errorOf(answer).code).toBe("competition_organizer_contact_missing");
+      expect(await statusOf(tx, competitionId)).toBe("draft");
+    });
+  });
+
+  it("publishing with one contact person goes through", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createFreeDraft(tx, host);
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId);
+
+      expect(answer.status).toBe(200);
+      expect(await statusOf(tx, competitionId)).toBe("published");
+    });
   });
 
   it("publish reads the cabang, not the competition columns", async () => {

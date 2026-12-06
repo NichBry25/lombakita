@@ -2090,9 +2090,12 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     survival: "detached",
     reason:
       "child of `competitions`, which survives; nothing reaches it. These are people named on a " +
-      "listing who are not users: a takedown of the listing removes them, and the " +
-      "de-identification deletes the contacts of every repost it takes down in a workspace the " +
-      "account owned alone. Every other `name`, `phone` and `role_label` stays with the listing",
+      "listing who are not users: a takedown of the listing removes them, a host's delete of a " +
+      "hosted draft removes the draft's contacts, and staff can remove one contact of a hosted " +
+      "competition. The de-identification deletes the contacts of every repost it takes down in " +
+      "a workspace the account owned alone, the contacts of every hosted competition of that " +
+      "workspace, and the contacts of any hosted competition whose phone is one of the account's " +
+      "own numbers. Every other `name`, `phone` and `role_label` stays with the listing",
   },
   {
     store: "competition_document_request_files",

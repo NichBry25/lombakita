@@ -157,7 +157,7 @@ import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-caban
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { confirmCompetitionWillProceed } from "@/server/competitions/competition-participation-service";
 import {
   freezeCompetition,
@@ -508,10 +508,10 @@ const createPublishableDraft = async (
   await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
   await completeFirstCabang(tx, owner.ownerId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     owner.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   if (patchOf) {

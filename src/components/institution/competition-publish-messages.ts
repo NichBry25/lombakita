@@ -57,8 +57,8 @@ const REASONS: Record<CompetitionPublishBlockerCode, PublishBlockerReason> = {
   },
   competition_organizer_contact_missing: {
     code: "competition_organizer_contact_missing",
-    text: "Kontak untuk peserta belum diisi. Isi nomor WhatsApp, nomor telepon, atau email yang dapat dihubungi peserta.",
-    link: { kind: "edit", label: "Isi kontak" },
+    text: "Tambahkan minimal satu kontak panitia sebelum menerbitkan.",
+    link: { kind: "edit", label: "Isi kontak panitia" },
   },
   competition_audience_missing: {
     code: "competition_audience_missing",

@@ -125,7 +125,7 @@ import { PUT as putResultRoute } from "@/app/api/v1/institutions/[institutionSlu
 import { POST as publishSingleResultRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/registrations/[registrationId]/result/publish/route";
 import { POST as publishCabangResultsRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/results/publish/route";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { createCompetitionReport } from "@/server/competitions/competition-report-service";
 import { freezeCompetition } from "@/server/competitions/competition-freeze-service";
 import { cancelCabangForInsufficientParticipation } from "@/server/competitions/competition-participation-service";
@@ -520,10 +520,10 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
   );
   await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     host.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;

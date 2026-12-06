@@ -169,6 +169,7 @@ const GROUP: ReportQueueGroup = {
   oldestOpenAt: "2027-01-04T03:00:00.000Z",
   overdue: false,
   viewerConflicted: false,
+  contacts: [],
   reports: [R1, R2],
 };
 
@@ -187,6 +188,7 @@ const FROZEN: ReportQueueFrozen = {
   workspaceSuspended: false,
   frozenWithFraudOf: null,
   viewerConflicted: false,
+  contacts: [],
   reports: [R3, R4],
 };
 
@@ -317,6 +319,69 @@ const cardOf = (title: string): HTMLElement => {
   if (card === null) throw new Error(`No card for ${title}`);
   return card;
 };
+
+const CONTACT_BUDI = {
+  id: "contact_1",
+  name: "Budi Santoso",
+  phone: "6281234567890",
+  roleLabel: "Ketua panitia",
+};
+const CONTACT_SARI = {
+  id: "contact_2",
+  name: "Sari Dewi",
+  phone: "6281298765432",
+  roleLabel: "Sekretaris",
+};
+const CONTACT_REMOVE_FALLBACK = "Kontak gagal dihapus. Coba lagi.";
+
+describe("the contact persons of a reported hosted competition", () => {
+  it("shows each contact under the report with a Hapus kontak button", async () => {
+    await showQueue({
+      groups: [{ ...GROUP, contacts: [CONTACT_BUDI, CONTACT_SARI] }],
+      frozen: [],
+    });
+
+    const card = cardOf("Lomba Esai Nasional 2027");
+    expect(within(card).getByText("Budi Santoso · Ketua panitia · +6281234567890")).toBeTruthy();
+    expect(within(card).getByText("Sari Dewi · Sekretaris · +6281298765432")).toBeTruthy();
+    expect(within(card).getAllByRole("button", { name: "Hapus kontak" })).toHaveLength(2);
+  });
+
+  it("removes the row from the list once the route answers", async () => {
+    await showQueue({
+      groups: [{ ...GROUP, contacts: [CONTACT_BUDI, CONTACT_SARI] }],
+      frozen: [],
+    });
+    const card = cardOf("Lomba Esai Nasional 2027");
+
+    fireEvent.click(within(card).getAllByRole("button", { name: "Hapus kontak" })[0]!);
+
+    await waitFor(() => {
+      expect(within(card).queryByText("Budi Santoso · Ketua panitia · +6281234567890")).toBeNull();
+    });
+    expect(within(card).getByText("Sari Dewi · Sekretaris · +6281298765432")).toBeTruthy();
+    expect(postsTo(`${COMPETITIONS_URL}/comp_a/contacts/contact_1/remove`)).toHaveLength(1);
+  });
+
+  it("keeps the row and says why when the route refuses", async () => {
+    decisionResponse = () => jsonResponse({ error: { code: "unexpected" } }, 500);
+    await showQueue({ groups: [{ ...GROUP, contacts: [CONTACT_BUDI] }], frozen: [] });
+    const card = cardOf("Lomba Esai Nasional 2027");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Hapus kontak" }));
+
+    expect(await screen.findByText(CONTACT_REMOVE_FALLBACK)).toBeTruthy();
+    expect(within(card).getByText("Budi Santoso · Ketua panitia · +6281234567890")).toBeTruthy();
+  });
+
+  it("shows the contacts of a frozen competition too", async () => {
+    await showQueue({ groups: [], frozen: [{ ...FROZEN, contacts: [CONTACT_SARI] }] });
+
+    const card = cardOf("Lomba Puisi 2027");
+    expect(within(card).getByText("Sari Dewi · Sekretaris · +6281298765432")).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Hapus kontak" })).toBeTruthy();
+  });
+});
 
 describe("a report group of a repost", () => {
   it("offers Tutup laporan, Ubah and Turunkan repost and no freeze", async () => {

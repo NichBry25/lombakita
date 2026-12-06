@@ -35,14 +35,16 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
       { title: "Esai Umum", mode: "individual", topics: ["essay", "law"], firstWaveAmount: null },
     ],
     images: [],
+    contacts: [
+      { id: "contact_1", name: "Budi Santoso", phone: "6281234567890", roleLabel: "Ketua panitia" },
+      { id: "contact_2", name: "Sari Dewi", phone: "6281298765432", roleLabel: "Sekretaris" },
+    ],
     location: "online",
     registrationStartAt: "2026-12-01T03:00:00.000Z",
     registrationEndAt: "2026-12-10T03:00:00.000Z",
     eventStartAt: "2026-12-12T03:00:00.000Z",
     eventEndAt: "2026-12-13T03:00:00.000Z",
     resultAnnouncementAt: "2026-12-20T03:00:00.000Z",
-    organizerContactKind: "whatsapp",
-    organizerContactValue: "6281234567890",
     institutionName: "Universitas Contoh",
   },
   earlierTurnDowns: [],
@@ -159,7 +161,9 @@ describe("what the queue shows", () => {
     expect(factOf("Email akun")).toBe("rina@acme.example");
     expect(cabangLinesOf()).toEqual(["Esai Umum · Individu · Esai, Hukum · Gratis"]);
     expect(factOf("Lokasi")).toBe("Online");
-    expect(factOf("Kontak penyelenggara")).toBe("WhatsApp 6281234567890");
+    expect(factOf("Kontak panitia")).toBe(
+      "Budi Santoso · Ketua panitia · +6281234567890Sari Dewi · Sekretaris · +6281298765432",
+    );
     expect(screen.getByText("Deskripsi kompetisi untuk pengujian.")).toBeTruthy();
     expect(screen.queryByText("Penolakan sebelumnya")).toBeNull();
   });
@@ -181,14 +185,13 @@ describe("what the queue shows", () => {
             { title: "Fisika", mode: "team", topics: ["essay"], firstWaveAmount: 50000 },
           ],
           resultAnnouncementAt: null,
-          organizerContactKind: null,
-          organizerContactValue: null,
+          contacts: [],
         },
       }),
     ]);
 
     expect(factOf("Pengumuman hasil")).toBe("Belum diisi");
-    expect(factOf("Kontak penyelenggara")).toBe("Belum diisi");
+    expect(factOf("Kontak panitia")).toBe("Belum ada kontak");
     expect(cabangLinesOf()).toEqual([
       "Belum diisi · Belum diisi · Belum diisi · Gratis",
       `Fisika · Tim · Esai · ${formatRupiah(50000, "IDR")}`,

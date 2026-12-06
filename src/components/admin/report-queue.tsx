@@ -20,6 +20,7 @@ import {
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { COMPETITION_REPORT_REASON_LABELS } from "@/lib/competitions/competition-freeze-copy";
+import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
@@ -36,6 +37,9 @@ export type ReportQueueReport = {
   createdAt: string;
 };
 
+// A contact person of a hosted competition, as the queue route answers it.
+export type ReportQueueContact = { id: string; name: string; phone: string; roleLabel: string };
+
 export type ReportQueueGroup = {
   competitionId: string;
   title: string;
@@ -48,6 +52,7 @@ export type ReportQueueGroup = {
   oldestOpenAt: string;
   overdue: boolean;
   viewerConflicted: boolean;
+  contacts: ReportQueueContact[];
   reports: ReportQueueReport[];
 };
 
@@ -66,6 +71,7 @@ export type ReportQueueFrozen = {
   workspaceSuspended: boolean;
   frozenWithFraudOf: { competitionId: string; title: string } | null;
   viewerConflicted: boolean;
+  contacts: ReportQueueContact[];
   reports: ReportQueueReport[];
 };
 
@@ -134,6 +140,8 @@ const FRAUD_SENTENCE =
 
 const REPOST_TAKEDOWN_SENTENCE =
   "Repost keluar dari daftar, halaman dan pencarian. Semua kontaknya dihapus dan semua laporan yang masih terbuka ditandai sudah ditindak.";
+
+const CONTACT_REMOVE_FALLBACK = "Kontak gagal dihapus. Coba lagi.";
 
 const CLOSED_MESSAGE = "Laporan ditutup.";
 const REPOST_TAKEN_DOWN_MESSAGE = "Repost diturunkan.";
@@ -355,6 +363,67 @@ function ReportList({ reports }: { reports: ReportQueueReport[] }) {
   );
 }
 
+const contactRemoveUrlOf = (competitionId: string, contactId: string): string =>
+  `${COMPETITIONS_URL}/${encodeURIComponent(competitionId)}/contacts/${encodeURIComponent(contactId)}/remove`;
+
+function ContactRemovalList({
+  competitionId,
+  contacts,
+  canRemove,
+}: {
+  competitionId: string;
+  contacts: ReportQueueContact[];
+  canRemove: boolean;
+}) {
+  const { addToast } = useToast();
+  const [shown, setShown] = useState(contacts);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+
+  const removeContact = async (contactId: string) => {
+    setRemovingId(contactId);
+    try {
+      const response = await fetch(contactRemoveUrlOf(competitionId, contactId), {
+        method: "POST",
+      });
+      if (!response.ok) {
+        const message = await decisionRefusalOf(response, CONTACT_REMOVE_FALLBACK);
+        addToast({ type: "error", message });
+        return;
+      }
+      setShown((current) => current.filter((contact) => contact.id !== contactId));
+    } catch {
+      addToast({ type: "error", message: CONTACT_REMOVE_FALLBACK });
+    } finally {
+      setRemovingId(null);
+    }
+  };
+
+  if (shown.length === 0) return null;
+  return (
+    <ul className="stack-xs" aria-label="Kontak panitia">
+      {shown.map((contact) => (
+        <li key={contact.id} className="cluster">
+          <span>
+            {[contact.name, contact.roleLabel, formatContactPhone(contact.phone)].join(" · ")}
+          </span>
+          {canRemove ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              loading={removingId === contact.id}
+              disabled={removingId !== null}
+              onClick={() => void removeContact(contact.id)}
+            >
+              Hapus kontak
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // A repost has no workspace to freeze and no fraud to cancel. Staff close the report, correct the
 // listing while nobody has claimed it, or take it down.
 function RepostGroupActions({
@@ -433,6 +502,11 @@ function ReportGroupCard({
         <p className="muted-copy">{COMPETITION_STATE_LINES[group.competitionState]}</p>
       )}
       <ReportList reports={group.reports} />
+      <ContactRemovalList
+        competitionId={group.competitionId}
+        contacts={group.contacts}
+        canRemove={!group.viewerConflicted}
+      />
       {group.viewerConflicted ? (
         <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>
       ) : group.channel === "hosted" ? (
@@ -504,6 +578,11 @@ function FrozenCompetitionCard({
       )}
       {item.transferInFlight ? <Feedback tone="warning">{TRANSFER_IN_FLIGHT_LINE}</Feedback> : null}
       <ReportList reports={item.reports} />
+      <ContactRemovalList
+        competitionId={item.competitionId}
+        contacts={item.contacts}
+        canRemove={!item.viewerConflicted}
+      />
       {item.viewerConflicted ? (
         <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>
       ) : (

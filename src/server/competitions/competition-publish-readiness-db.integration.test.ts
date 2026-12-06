@@ -232,7 +232,7 @@ import {
   loadHostedCategories,
 } from "@/server/competitions/hosted-cabang-store";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import {
   confirmOrganizationEmailCode,
   issueOrganizationEmailCode,
@@ -369,11 +369,16 @@ const seedCompetition = async (
       // currency its integer counts.
       feeCurrency: input.feeAmount ? "IDR" : null,
       ...timeline,
-      ...(input.withContact
-        ? { organizerContactKind: "whatsapp" as const, organizerContactValue: "6281234567890" }
-        : {}),
     })
     .returning({ id: competitions.id });
+  if (input.withContact) {
+    await tx.insert(schema.competitionContacts).values({
+      competitionId: row!.id,
+      name: "Panitia Uji",
+      phone: "6281234567890",
+      roleLabel: "Panitia",
+    });
+  }
   if (input.validChecklist && input.withTopic) {
     await tx
       .insert(schema.competitionTopics)
@@ -634,7 +639,7 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
 
       const published = await publishViaRoute(fixture, fixture.actorUserId, tx);
       expect(published.status).toBe(422);
-      expect(published.code).toBe("competition_invalid_transition");
+      expect(published.code).toBe("competition_organizer_contact_missing");
 
       const [row] = await tx
         .select({ status: competitions.status, publishedAt: competitions.publishedAt })
@@ -1022,10 +1027,10 @@ const createPublishableDraft = async (
     database,
   );
   await completeFirstCabang(tx, owner.ownerId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     owner.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     database,
   );
   return draft.id;
