@@ -99,6 +99,7 @@ describe("the derived Postgres population", () => {
       "finance_payment_events.actor_user_id",
       "finance_payments.payer_user_id",
       "finance_payments.competition_registration_id",
+      "host_check_fee_consents.consented_by_user_id",
       "platform_ops_audit_logs.actor_user_id",
       "platform_ops_audit_logs.target_user_id",
       "platform_ops_notes.created_by_id",
@@ -230,6 +231,7 @@ describe("the rulings cover the derived population", () => {
       "repost_claims: detached",
       "team_captain_offers: detached",
       "team_invitations: detached",
+      "host_check_fee_consents: blocks-deletion",
       "platform_ops_notes: blocks-deletion",
     ]);
   });
@@ -313,6 +315,7 @@ describe("the rulings cover the derived population", () => {
       // the reminder that "holds no personal data" and "can be deleted" are different questions.
       "finance_payments",
       "finance_fee_disclosure_acknowledgements",
+      "host_check_fee_consents",
     ]);
   });
 });
@@ -434,6 +437,7 @@ describe("the rendered enumeration", () => {
         "finance_fee_disclosure_acknowledgements",
         "finance_fee_rules",
         "finance_payments",
+        "host_check_fee_consents",
         "infrastructure_probe",
         "institution_memberships",
         "mfa_factors",

@@ -1047,7 +1047,8 @@ export const competitions = pgTable(
     dateCheckRequiredAt: timestamp("date_check_required_at", { mode: "date", withTimezone: true }),
     channel: competitionChannelEnum("channel").notNull().default("hosted"),
     // Repost columns. Every one is NULL on a hosted competition
-    // (competitions_hosted_no_repost_columns_chk). A repost's poster is created_by_user_id.
+    // (competitions_hosted_no_repost_columns_chk), except guidebook_url and location_city, which a
+    // hosted competition also holds. A repost's poster is created_by_user_id.
     organizerDisplayName: text("organizer_display_name"),
     // The organiser's own website when the listing names one. The email claim proof is bound to
     // its domain.
@@ -1162,7 +1163,7 @@ export const competitions = pgTable(
     ),
     check(
       "competitions_hosted_no_repost_columns_chk",
-      sql`${table.channel} <> 'hosted' OR (${table.organizerDisplayName} IS NULL AND ${table.organizerWebsiteUrl} IS NULL AND ${table.sourcePlatform} IS NULL AND ${table.sourcePlatformOther} IS NULL AND ${table.sourceAccount} IS NULL AND ${table.sourceTakenOn} IS NULL AND ${table.originalPostUrl} IS NULL AND ${table.originalPostUrlKey} IS NULL AND ${table.registrationUrl} IS NULL AND ${table.registrationUrlKey} IS NULL AND ${table.guidebookUrl} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.locationCity} IS NULL AND ${table.registrationEndHasTime} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL AND ${table.claimedAt} IS NULL AND ${table.claimedByUserId} IS NULL AND ${table.takenDownAt} IS NULL AND ${table.takenDownKind} IS NULL AND ${table.takenDownReason} IS NULL AND ${table.takenDownByUserId} IS NULL AND ${table.linksReleasedAt} IS NULL AND ${table.linksReleasedByUserId} IS NULL)`,
+      sql`${table.channel} <> 'hosted' OR (${table.organizerDisplayName} IS NULL AND ${table.organizerWebsiteUrl} IS NULL AND ${table.sourcePlatform} IS NULL AND ${table.sourcePlatformOther} IS NULL AND ${table.sourceAccount} IS NULL AND ${table.sourceTakenOn} IS NULL AND ${table.originalPostUrl} IS NULL AND ${table.originalPostUrlKey} IS NULL AND ${table.registrationUrl} IS NULL AND ${table.registrationUrlKey} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.registrationEndHasTime} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL AND ${table.claimedAt} IS NULL AND ${table.claimedByUserId} IS NULL AND ${table.takenDownAt} IS NULL AND ${table.takenDownKind} IS NULL AND ${table.takenDownReason} IS NULL AND ${table.takenDownByUserId} IS NULL AND ${table.linksReleasedAt} IS NULL AND ${table.linksReleasedByUserId} IS NULL)`,
     ),
     check(
       "competitions_repost_description_length_chk",
@@ -1657,11 +1658,11 @@ export const competitionCategories = pgTable(
     // The event start and the published status that also bound these are on the competition.
     check(
       "competition_categories_cancellation_window_chk",
-      sql`${table.cancelledAt} IS NULL OR (${table.minimumParticipantEntries} >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.cancelledAt} >= ${table.registrationEndAt})`,
+      sql`${table.cancelledAt} IS NULL OR (COALESCE(${table.minimumParticipantEntries}, 0) >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.cancelledAt} >= ${table.registrationEndAt})`,
     ),
     check(
       "competition_categories_participation_confirmation_chk",
-      sql`${table.participationConfirmedAt} IS NULL OR (${table.minimumParticipantEntries} >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.participationConfirmedAt} >= ${table.registrationEndAt})`,
+      sql`${table.participationConfirmedAt} IS NULL OR (COALESCE(${table.minimumParticipantEntries}, 0) >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.participationConfirmedAt} >= ${table.registrationEndAt})`,
     ),
     check("competition_categories_position_chk", sql`${table.position} BETWEEN 0 AND 19`),
     check(
@@ -3516,6 +3517,7 @@ export const financeFeeDisclosureAcknowledgements = pgTable(
     acknowledgedAt: timestamp("acknowledged_at", { mode: "date", withTimezone: true })
       .defaultNow()
       .notNull(),
+    wavePosition: smallint("wave_position"),
   },
   (table) => [
     foreignKey({
@@ -3560,6 +3562,54 @@ export const financeFeeDisclosureAcknowledgements = pgTable(
       "finance_fee_disclosure_acknowledgements_currency_shape_chk",
       sql`${table.feeCurrency} ~ '^[A-Z]{3}$'`,
     ),
+    check(
+      "finance_fee_disclosure_acknowledgements_wave_position_chk",
+      sql`${table.wavePosition} IS NULL OR ${table.wavePosition} BETWEEN 0 AND 4`,
+    ),
+  ],
+);
+
+// A row is the fee terms one wave was shown at for the owner's publish press that opened the host
+// check. It is compared exactly with the terms in force when staff approval publishes the draft.
+export const hostCheckFeeConsents = pgTable(
+  "host_check_fee_consents",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    checkId: text("check_id")
+      .notNull()
+      .references(() => recruiterVerificationSubmissions.id, { onDelete: "cascade" }),
+    competitionId: text("competition_id").notNull(),
+    categoryId: text("category_id").notNull(),
+    wavePosition: smallint("wave_position").notNull(),
+    feeRuleId: text("fee_rule_id")
+      .notNull()
+      .references(() => financeFeeRules.id),
+    feeBasisPoints: integer("fee_basis_points").notNull(),
+    feeFlatAmount: bigint("fee_flat_amount", { mode: "number" }).notNull(),
+    feeAmount: bigint("fee_amount", { mode: "number" }).notNull(),
+    consentedByUserId: text("consented_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    consentedAt: timestamp("consented_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.competitionId, table.categoryId],
+      foreignColumns: [competitionCategories.competitionId, competitionCategories.id],
+      name: "host_check_fee_consents_category_fk",
+    }).onDelete("cascade"),
+    uniqueIndex("host_check_fee_consents_check_category_wave_unique_idx").on(
+      table.checkId,
+      table.categoryId,
+      table.wavePosition,
+    ),
+    index("host_check_fee_consents_check_id_idx").on(table.checkId),
+    check("host_check_fee_consents_wave_position_chk", sql`${table.wavePosition} BETWEEN 0 AND 4`),
+    check("host_check_fee_consents_fee_amount_chk", sql`${table.feeAmount} > 0`),
   ],
 );
 

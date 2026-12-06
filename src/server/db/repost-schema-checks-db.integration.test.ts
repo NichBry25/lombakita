@@ -217,9 +217,10 @@ const HOSTED_ONLY_CHILD_TABLES = [
   "finance_fee_disclosure_acknowledgements",
 ];
 
+const HOSTED_KEPT_REPOST_COLUMNS = ["guidebook_url", "location_city"];
+
 const REPOST_ONLY_CHILD_TABLES = [
   "repost_claims",
-  "competition_contacts",
   "repost_takedown_requests",
   "competition_address_redirects",
 ];
@@ -241,7 +242,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
     });
   });
 
-  it("a hosted competition refuses every repost column", async () => {
+  it("a hosted competition refuses every repost column except a guidebook link and a city", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const userId = await plantUser(tx);
@@ -282,6 +283,16 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       for (const column of REPOST_COLUMNS) {
         expect(validValues[column], column).toBeDefined();
         const extra: Row = { [column]: validValues[column], ...companions[column] };
+
+        if (HOSTED_KEPT_REPOST_COLUMNS.includes(column)) {
+          const inserted = await insertRow(
+            tx,
+            "competitions",
+            hostedCompetition(institutionId, extra),
+          );
+          expect(inserted[column], column).toBe(validValues[column]);
+          continue;
+        }
 
         const refusal = await refusalOf(tx, (nested) =>
           insertRow(nested, "competitions", hostedCompetition(institutionId, extra)),
@@ -1270,7 +1281,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         await expectInsertAndMoveTriggers(
           tx,
           "competition_child_requires_repost",
-          [...REPOST_ONLY_CHILD_TABLES, "competition_images"],
+          REPOST_ONLY_CHILD_TABLES,
           "competition_id",
         );
       });
@@ -1303,7 +1314,6 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
             method: "staff_check",
             claim_action: "move",
           },
-          competition_contacts: { competition_id: competitionId, name: "Budi" },
           repost_takedown_requests: {
             competition_id: competitionId,
             requester_email: "requester@example.test",
@@ -1346,25 +1356,6 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         sent_at: "2026-12-01T00:00:00.000Z",
       });
       expect(hostedSave.competition_id).toBe(hosted.id);
-    });
-
-    // The control: the owner connection drops the contacts trigger, so the insert that was refused
-    // with hosted_not_repost now goes through.
-    await inDdlRollback(async (tx) => {
-      const institutionId = await plantInstitution(tx);
-      const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
-      const insertContact = (db: Tx) =>
-        insertRow(db, "competition_contacts", { competition_id: hosted.id, name: "Budi" });
-
-      const withTrigger = await refusalOf(tx, insertContact);
-      expect(withTrigger.message).toBe("hosted_not_repost");
-
-      await tx.execute(
-        sql`drop trigger competition_contacts_requires_repost on competition_contacts`,
-      );
-      const withoutTrigger = await insertContact(tx);
-
-      expect(withoutTrigger.competition_id).toBe(hosted.id);
     });
   });
 

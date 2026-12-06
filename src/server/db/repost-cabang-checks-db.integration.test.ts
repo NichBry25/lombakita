@@ -18,20 +18,13 @@ import {
   findPostgresDriverError,
   type PostgresDriverError,
 } from "@/server/db/postgres-driver-error";
-import {
-  TEST_DATABASE_URL,
-  TEST_DDL_DATABASE_URL,
-  skipWithoutDatabase,
-} from "@/server/testing/database-url";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 
 const appClient = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
-const ddlClient = TEST_DDL_DATABASE_URL ? postgres(TEST_DDL_DATABASE_URL, { max: 1 }) : null;
 const appDb = appClient ? drizzle(appClient) : null;
-const ddlDb = ddlClient ? drizzle(ddlClient) : null;
 
 afterAll(async () => {
   await appClient?.end();
-  await ddlClient?.end();
 });
 
 type Database = ReturnType<typeof drizzle>;
@@ -54,8 +47,6 @@ const inRollbackOn = async (
 };
 
 const inRollback = (body: (tx: Tx) => Promise<void>): Promise<void> => inRollbackOn(appDb, body);
-
-const inDdlRollback = (body: (tx: Tx) => Promise<void>): Promise<void> => inRollbackOn(ddlDb, body);
 
 type Refusal = { code: string; constraint: string; message: string };
 
@@ -184,7 +175,7 @@ const audienceOf = (...values: string[]): SQL =>
 const selectColumnAsText = (column: string) => sql.raw(`${column}::text as ${column}`);
 
 describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
-  it("a hosted competition holds a cabang and refuses a repost image", async () => {
+  it("a hosted competition holds a cabang and a repost holds a cabang and an image", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
@@ -194,13 +185,6 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
         tx,
         "competition_categories",
         categoryRow(hosted.id, 0),
-      );
-      const imageOnHosted = await refusalOf(tx, (nested) =>
-        insertRow(
-          nested,
-          "competition_images",
-          imageRow(hosted.id, `repost-posters/${hosted.id}/a.jpg`, 0),
-        ),
       );
       const cabangOnRepost = await insertRow(
         tx,
@@ -214,32 +198,8 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       );
 
       expect(cabangOnHosted.competition_id).toBe(hosted.id);
-      expect(imageOnHosted.code).toBe(CHECK_VIOLATION);
-      expect(imageOnHosted.message).toBe("hosted_not_repost");
-      expect(imageOnHosted.constraint).toBe("competition_images_requires_repost");
       expect(cabangOnRepost.competition_id).toBe(repost.id);
       expect(imageOnRepost.competition_id).toBe(repost.id);
-    });
-
-    // The control: the owner connection drops the repost image trigger, so the insert that was
-    // refused with hosted_not_repost now goes through.
-    await inDdlRollback(async (tx) => {
-      const institutionId = await plantInstitution(tx);
-      const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
-      const insertImage = (db: Tx) =>
-        insertRow(
-          db,
-          "competition_images",
-          imageRow(hosted.id, `repost-posters/${hosted.id}/a.jpg`, 0),
-        );
-
-      const withTrigger = await refusalOf(tx, insertImage);
-      expect(withTrigger.message).toBe("hosted_not_repost");
-
-      await tx.execute(sql`drop trigger competition_images_requires_repost on competition_images`);
-      const withoutTrigger = await insertImage(tx);
-
-      expect(withoutTrigger.competition_id).toBe(hosted.id);
     });
   });
 

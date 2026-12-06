@@ -1335,8 +1335,7 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
         cancellation_reason: "insufficient_participants",
         ...extra,
       });
-      // A cabang with no minimum is not a case here: the comparison with NULL is NULL, which a
-      // CHECK accepts.
+      // The two cabang checks read COALESCE of the minimum, so an empty minimum is refused.
       const refusedCancels: { label: string; extra: Row }[] = [
         {
           label: "a cancel a day after the close with minimum 0",

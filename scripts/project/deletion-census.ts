@@ -843,6 +843,31 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "finance_payments.fee_rule_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  // host_check_fee_consents
+  {
+    column: "host_check_fee_consents.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "host_check_fee_consents.check_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "host_check_fee_consents.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "host_check_fee_consents.category_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "host_check_fee_consents.fee_rule_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "host_check_fee_consents.consented_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // host_organization_emails
   {
     column: "host_organization_emails.user_id",
@@ -2360,6 +2385,13 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     reason:
       "records that an institution's owner acknowledged a fee rule; the acknowledging user is " +
       "named on a NOT NULL NO ACTION edge and the row is part of the fee record",
+  },
+  {
+    store: "host_check_fee_consents",
+    survival: "blocks-deletion",
+    reason:
+      "the fee terms one wave was shown at for an owner's publish press; the consenting user is " +
+      "named on a NOT NULL RESTRICT edge and the row is part of the fee record",
   },
   {
     store: "finance_manual_payment_proofs",
