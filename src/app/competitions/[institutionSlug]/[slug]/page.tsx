@@ -14,6 +14,7 @@ import {
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
+import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/competition-participation";
 import {
@@ -53,9 +54,9 @@ import {
 } from "@/server/reposts/repost-public-read";
 import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
 import { PrizeList } from "./prize-list";
-import { CategoriesPart } from "./repost-category-section";
+import { CategoriesPart, NOT_STATED_TEXT } from "./repost-category-section";
 import { ImagesSection } from "./competition-images-section";
-import { RepostDetail } from "./repost-detail";
+import { ExternalLink, RepostDetail } from "./repost-detail";
 import { RepostRemoved } from "./repost-removed";
 import { RegisterStickyBar } from "./register-sticky-bar";
 import { shouldShowRegisterBar } from "./register-bar-rule";
@@ -779,6 +780,16 @@ export default async function CompetitionDetailPage({
           ) : null}
 
           <Fact icon="pin" label="Lokasi" value={locationText} />
+          {isPhysicalLocation(competition.location) ? (
+            <Fact icon="pin" label="Kota" value={competition.locationCity || NOT_STATED_TEXT} />
+          ) : null}
+          {competition.guidebookUrl ? (
+            <Fact
+              icon="link"
+              label="Buku panduan"
+              value={<ExternalLink href={competition.guidebookUrl}>Buka buku panduan</ExternalLink>}
+            />
+          ) : null}
           {holdsHostedCabang ? null : <Fact icon="users" label="Untuk" value={audienceText} />}
 
           {showTeamSize && !holdsHostedCabang ? (

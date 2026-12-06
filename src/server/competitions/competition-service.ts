@@ -44,6 +44,7 @@ import {
 import { insertCompetitionTopics } from "@/server/competitions/competition-topics-service";
 import {
   classifyCompetitionEdit,
+  isPhysicalLocation,
   type ClassifiableCompetition,
   type EditClassificationSnapshot,
 } from "@/server/competitions/edit-classification";
@@ -82,6 +83,7 @@ import {
   CATEGORY_OWNED_FIELD_MESSAGE,
   findHostedCabangDateFailures,
   findMissingHostedCabangFields,
+  HOSTED_CITY_MISSING_MESSAGE,
   validateHostedPublishChecklist,
   type HostedCategoryInput,
 } from "@/server/competitions/hosted-cabang-fields";
@@ -503,12 +505,27 @@ export const getCompetitionForReader = async (
 const patchChangesSlug = (patch: CompetitionPatchInput, stored: { slug: string }): boolean =>
   patch.slug !== undefined && patch.slug !== stored.slug;
 
+// An online or unset location has no city, whatever the body sent. Otherwise the sent city wins
+// over the stored one.
+const resolveCityAfterPatch = (
+  competition: CompetitionRow,
+  patch: CompetitionPatchInput,
+): string | null => {
+  const location = patch.location !== undefined ? patch.location : competition.location;
+  if (!isPhysicalLocation(location)) return null;
+  return patch.locationCity !== undefined ? patch.locationCity : competition.locationCity;
+};
+
 // Maps the simple (non-normalized) patch columns onto an update record. Shared by the draft and
 // published edit paths. Team-size normalization is layered on top by the draft path only.
 const applySimplePatchColumns = (
   updates: Record<string, unknown>,
+  competition: CompetitionRow,
   patch: CompetitionPatchInput,
 ): void => {
+  const city = resolveCityAfterPatch(competition, patch);
+  if (city !== competition.locationCity) updates.locationCity = city;
+  if (patch.guidebookUrl !== undefined) updates.guidebookUrl = patch.guidebookUrl;
   if (patch.title !== undefined) updates.title = patch.title;
   if (patch.description !== undefined) updates.description = patch.description;
   if (patch.slug !== undefined) updates.slug = patch.slug;
@@ -573,6 +590,7 @@ export const toClassifiable = (
   description: row.description,
   mode: row.mode,
   location: row.location,
+  locationCity: row.locationCity,
   minTeamSize: row.minTeamSize,
   maxTeamSize: row.maxTeamSize,
   registrationStartAt: row.registrationStartAt,
@@ -598,6 +616,7 @@ const mergeForClassification = (
   if (patch.description !== undefined) merged.description = patch.description;
   if (patch.mode !== undefined) merged.mode = patch.mode;
   if (patch.location !== undefined) merged.location = patch.location;
+  merged.locationCity = resolveCityAfterPatch(row, patch);
   if (patch.minTeamSize !== undefined) merged.minTeamSize = patch.minTeamSize;
   if (patch.maxTeamSize !== undefined) merged.maxTeamSize = patch.maxTeamSize;
   if (patch.registrationStartAt !== undefined)
@@ -833,6 +852,13 @@ const assertPublishedCabangDatesFitEvent = async (
   });
 };
 
+const assertPublishedCompetitionKeepsItsCity = (merged: ClassifiableCompetition): void => {
+  if (!isPhysicalLocation(merged.location) || merged.locationCity !== null) return;
+  throw new CompetitionError("competition_city_missing", 422, HOSTED_CITY_MISSING_MESSAGE, {
+    fields: ["locationCity"],
+  });
+};
+
 // Post-publish edit path. Three layers:
 //   outer (locked): IMMUTABLE_AFTER_PUBLISH fields can never change → 422.
 //   inner (classifier): each remaining change is refused or announced, by its field and direction.
@@ -917,6 +943,8 @@ const updatePublishedCompetition = async (
     );
   }
 
+  assertPublishedCompetitionKeepsItsCity(merged);
+
   const snapshot = await loadEditClassificationSnapshot(
     competition.id,
     competition.dateCheckRequiredAt,
@@ -944,7 +972,7 @@ const updatePublishedCompetition = async (
   await assertPublishedCabangDatesFitEvent(competition, patch, db);
 
   const updates: Record<string, unknown> = { updatedAt: sql`now()` };
-  applySimplePatchColumns(updates, patch);
+  applySimplePatchColumns(updates, competition, patch);
   if (teamSizes !== null) {
     updates.minTeamSize = teamSizes.minTeamSize;
     updates.maxTeamSize = teamSizes.maxTeamSize;
@@ -1126,7 +1154,7 @@ export const updateCompetitionDraft = async (
   validateRegistrationEndInFuture(patch.registrationEndAt);
 
   const updates: Record<string, unknown> = { updatedAt: sql`now()` };
-  applySimplePatchColumns(updates, patch);
+  applySimplePatchColumns(updates, competition, patch);
 
   // Validate the effective cancellation policy across patch + existing row.
   const effectiveAllowCancellation =
@@ -1397,6 +1425,7 @@ export const transitionCompetitionStatus = async (
         title: competition.title,
         description: competition.description,
         location: competition.location,
+        locationCity: competition.locationCity,
         registrationStartAt: competition.registrationStartAt,
         registrationEndAt: competition.registrationEndAt,
         eventStartAt: competition.eventStartAt,

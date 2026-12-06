@@ -47,6 +47,8 @@ export const PUBLIC_COMPETITION_COLUMNS = {
   channel: competitions.channel,
   mode: competitions.mode,
   location: competitions.location,
+  locationCity: competitions.locationCity,
+  guidebookUrl: competitions.guidebookUrl,
   minTeamSize: competitions.minTeamSize,
   maxTeamSize: competitions.maxTeamSize,
   registrationStartAt: competitions.registrationStartAt,
@@ -81,6 +83,8 @@ export type CompetitionRow = {
   channel: CompetitionChannel;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
+  locationCity: string | null;
+  guidebookUrl: string | null;
   minTeamSize: number | null;
   maxTeamSize: number | null;
   registrationStartAt: Date | null;

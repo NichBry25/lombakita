@@ -140,6 +140,7 @@ export const resolveCompetitionPublishReadiness = async (
       title: competition.title,
       description: competition.description,
       location: competition.location,
+      locationCity: competition.locationCity,
       registrationStartAt: competition.registrationStartAt,
       registrationEndAt: competition.registrationEndAt,
       eventStartAt: competition.eventStartAt,

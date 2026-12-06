@@ -1004,6 +1004,8 @@ const PUBLIC_DETAIL_COLUMNS = {
   cabangEveryStatesPrice: repostEveryCabangStatesPriceSql,
   cabangPricesAllEqual: repostStatedPricesAllEqualSql,
   location: competitions.location,
+  locationCity: competitions.locationCity,
+  guidebookUrl: competitions.guidebookUrl,
   audience: cabangOrOwnValueSql<CompetitionAudience[] | null>(
     competitions.audience,
     sql`null`,
@@ -1077,6 +1079,8 @@ export type PublicCompetitionDetail = {
   topics: CompetitionTopic[];
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
+  locationCity: string | null;
+  guidebookUrl: string | null;
   // A label only: it never gates registration (DEC-0106). Null when the host has not filled it,
   // and on a competition that holds cabang, whose cabang carry it with the team sizes and the fee.
   audience: CompetitionAudience[] | null;
@@ -1273,6 +1277,8 @@ export const getPublicCompetitionDetail = async (
     topics,
     mode: row.mode,
     location: row.location,
+    locationCity: row.locationCity,
+    guidebookUrl: row.guidebookUrl,
     audience: row.audience,
     minTeamSize: row.minTeamSize,
     maxTeamSize: row.maxTeamSize,

@@ -65,9 +65,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 1.8</span>");
-    expect(html).toContain("<span>Berlaku sejak 3 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 3 Desember 2026</span>");
+    expect(html).toContain("<span>Versi 1.9</span>");
+    expect(html).toContain("<span>Berlaku sejak 7 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 7 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isi dari postingan button sends and keeps", () => {
@@ -75,7 +75,7 @@ describe("PrivacyPage", () => {
 
     expect(html).toContain(
       "Anthropic, yang membaca keterangan, gambar poster, dokumen, dan halaman situs info lomba " +
-        "ketika Anda memakai tombol Isi dari postingan;",
+        "ketika Anda memakai tombol Isi dari postingan atau Isi dari poster atau buku panduan;",
     );
     expect(html).toContain(
       "Saat Anda memakai tombol Isi dari postingan, keterangan, gambar poster, dokumen yang " +
@@ -268,36 +268,46 @@ describe("PrivacyPage", () => {
     );
   });
 
-  describe("§10, the contact a host chooses for a competition", () => {
-    it("says the contact is public on the competition page and can appear in search engines", () => {
+  describe("§10, the contact persons a host lists for a competition", () => {
+    it("says the contacts are public on the competition page and can appear in search engines", () => {
       expect(renderPage()).toContain(
-        "Saat menerbitkan kompetisi, penyelenggara memilih satu kontak untuk peserta: nomor " +
-          "WhatsApp, nomor telepon, atau alamat email. Kontak itu tampil untuk semua orang di " +
-          "halaman kompetisi tersebut, termasuk pengunjung yang belum masuk, dan dapat muncul di " +
-          "mesin pencari.",
+        "Saat menerbitkan kompetisi, penyelenggara mencantumkan satu sampai sepuluh kontak " +
+          "panitia, masing-masing dengan nama, nomor WhatsApp atau telepon, dan peran. Kontak itu " +
+          "tampil untuk semua orang di halaman kompetisi tersebut, termasuk pengunjung yang belum " +
+          "masuk, dan dapat muncul di mesin pencari. Penyelenggara hanya boleh mencantumkan orang " +
+          "yang sudah setuju kontaknya tampil.",
       );
     });
 
-    it("says the publish form fills it from the host's own sign-up number or account email", () => {
+    it("says the contact form fills the first row from the host's own sign-up number", () => {
       expect(renderPage()).toContain(
-        "Formulir terbit mengisi kontak itu lebih dulu dengan nomor ponsel dari data pendaftaran " +
-          "akun Anda, atau, jika tidak ada, dengan nomor ponsel dari pendaftaran penyelenggara " +
-          "Anda yang sudah disetujui. Jika Anda memilih Email, formulir mengisinya dengan email " +
-          "akun Anda. Anda dapat mengubah kontak itu sebelum menerbitkan.",
+        "Formulir kontak mengisi baris pertama lebih dulu dengan nomor ponsel dari data " +
+          "pendaftaran akun Anda, atau, jika tidak ada, dengan nomor ponsel dari pendaftaran " +
+          "penyelenggara Anda yang sudah disetujui. Anda dapat mengubahnya sebelum menyimpan.",
       );
     });
 
-    it("says the contact goes when the account it belongs to is deleted", () => {
+    it("says a listed person can ask for removal and the contacts go with a deleted account", () => {
       const html = renderPage();
 
       expect(html).toContain(
-        "Jika sebuah akun dihapus, kontak yang sama dengan email akun itu, dengan nomor ponsel " +
-          "dari pendaftaran penyelenggara akun itu yang sudah disetujui, atau, untuk penyelenggara " +
-          "terverifikasi, dengan nomor ponsel dari pendaftaran penyelenggara mana pun milik akun " +
-          "itu, dihapus dari setiap kompetisi yang memakainya. Tombol untuk menghubungi " +
-          "penyelenggara tidak tampil lagi sampai penyelenggara mengisi kontak baru.",
+        "Orang yang tercantum sebagai kontak panitia dapat meminta tim Lombakita menghapus " +
+          "kontaknya lewat laporan pada halaman kompetisi. Jika sebuah akun dihapus, kontak " +
+          "panitia yang memakai nomor ponsel dari pendaftaran penyelenggara akun itu yang sudah " +
+          "disetujui, atau, untuk penyelenggara terverifikasi, dari pendaftaran penyelenggara " +
+          "mana pun milik akun itu, dihapus dari setiap kompetisi yang memakainya.",
       );
       expect(html).not.toContain("pemilik atau staf");
+    });
+
+    it("says what the poster and guidebook button sends to Anthropic and keeps", () => {
+      expect(renderPage()).toContain(
+        "Saat penyelenggara memakai tombol Isi dari poster atau buku panduan, gambar poster " +
+          "kompetisinya, dokumen yang diunggahnya, dan teks halaman situs yang ditautkannya " +
+          "dikirim ke Anthropic untuk dibaca. Lombakita tidak menyimpan teks situs tersebut. " +
+          "Dokumen dihapus setelah dibaca, atau paling lambat 2 hari setelah diunggah. Setiap " +
+          "pembacaan dihitung dalam batas pemakaian yang sama dengan tombol Isi dari postingan.",
+      );
     });
 
     it("numbers the policy change clause 14", () => {

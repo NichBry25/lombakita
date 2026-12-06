@@ -36,6 +36,7 @@ export type ClassifiableCompetition = {
   description: string;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
+  locationCity: string | null;
   minTeamSize: number | null;
   maxTeamSize: number | null;
   registrationStartAt: Date | null;
@@ -102,6 +103,9 @@ const removesAWayOfTakingPart = (
   to: CompetitionLocation | null,
 ): boolean => from !== null && to !== "hybrid";
 
+export const isPhysicalLocation = (location: CompetitionLocation | null): boolean =>
+  location === "offline" || location === "hybrid";
+
 const hasStarted = (row: ClassifiableCompetition, now: Date): boolean =>
   row.eventStartAt !== null && row.eventStartAt.getTime() <= now.getTime();
 
@@ -134,6 +138,16 @@ export const classifyCompetitionEdit = (
       blocked.push("location");
     } else {
       notify.push("location");
+    }
+  }
+
+  // The city is the place of an offline or hybrid competition, so it moves under the same rule as the
+  // location. A city cleared because the location became online is the location rule's to decide.
+  if (oldRow.locationCity !== newRow.locationCity) {
+    if (oldRow.locationCity === null) {
+      notify.push("locationCity");
+    } else if (isPhysicalLocation(newRow.location)) {
+      blocked.push("locationCity");
     }
   }
 

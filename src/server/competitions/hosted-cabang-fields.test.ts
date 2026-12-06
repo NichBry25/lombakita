@@ -315,6 +315,7 @@ describe("validateHostedPublishChecklist", () => {
     title: "Lomba Sains",
     description: "Deskripsi lomba",
     location: "online",
+    locationCity: null,
     minimumParticipantEntries: null,
     ...candidateDates(),
     ...overrides,

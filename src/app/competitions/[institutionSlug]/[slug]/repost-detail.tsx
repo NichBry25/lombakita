@@ -31,7 +31,7 @@ export type RepostDetailViewer = {
   isHost: boolean;
 };
 
-function ExternalLink({ href, children }: { href: string | null; children: string }) {
+export function ExternalLink({ href, children }: { href: string | null; children: string }) {
   if (!href) return <>{NOT_STATED_TEXT}</>;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer">

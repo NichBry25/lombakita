@@ -170,6 +170,14 @@ describe("publish refusal toasts", () => {
     expect(text.match(new RegExp(getCompetitionFieldLabel("description"), "g"))).toHaveLength(1);
   });
 
+  it("names a missing city under the label Kota", () => {
+    expect(
+      resolvePublishRefusalToastText("competition_publish_validation_failed", [
+        { field: "locationCity" },
+      ]),
+    ).toBe("Data kompetisi belum lengkap: Kota.");
+  });
+
   it("names a cabang field by its cabang and label", () => {
     expect(
       resolvePublishRefusalToastText("competition_publish_validation_failed", [

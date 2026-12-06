@@ -7,6 +7,7 @@ const COMPETITION_FIELD_LABELS: Record<string, string> = {
   topics: "Topik",
   mode: "Format peserta (mode)",
   location: "Lokasi",
+  locationCity: "Kota",
   minTeamSize: "Minimum anggota tim",
   maxTeamSize: "Maksimum anggota tim",
   registrationStartAt: "Pendaftaran mulai",

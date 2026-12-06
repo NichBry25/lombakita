@@ -77,6 +77,8 @@ const COMPETITION: PublicCompetitionDetail = {
   topics: [],
   mode: null,
   location: "online",
+  locationCity: null,
+  guidebookUrl: null,
   audience: null,
   minTeamSize: null,
   maxTeamSize: null,
@@ -370,5 +372,31 @@ describe("the cabang lomba of a hosted competition's page", () => {
     );
 
     expect(html).toContain("Semua cabang lomba dibatalkan.");
+  });
+});
+
+describe("the city and guidebook link of a hosted competition's page", () => {
+  it("shows Kota with the city for an offline competition and not for an online one", async () => {
+    const offline = await renderPage(
+      hostedWith([BIOLOGI], { location: "offline", locationCity: "Bandung" }),
+    );
+    const online = await renderPage(hostedWith([BIOLOGI], { location: "online" }));
+
+    expect(offline).toContain('<span class="ui-fact-label">Kota</span>');
+    expect(offline).toContain('<span class="ui-fact-value">Bandung</span>');
+    expect(online).not.toContain('<span class="ui-fact-label">Kota</span>');
+  });
+
+  it("shows Buka buku panduan linking to the stored link, and no row without one", async () => {
+    const withLink = await renderPage(
+      hostedWith([BIOLOGI], { guidebookUrl: "https://example.com/panduan.pdf" }),
+    );
+    const withoutLink = await renderPage(hostedWith([BIOLOGI], { guidebookUrl: null }));
+
+    expect(withLink).toContain('<span class="ui-fact-label">Buku panduan</span>');
+    expect(withLink).toContain(
+      '<a href="https://example.com/panduan.pdf" target="_blank" rel="noopener noreferrer">Buka buku panduan</a>',
+    );
+    expect(withoutLink).not.toContain("Buka buku panduan");
   });
 });

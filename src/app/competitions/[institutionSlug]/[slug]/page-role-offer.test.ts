@@ -64,6 +64,8 @@ const COMPETITION: PublicCompetitionDetail = {
   topics: [],
   mode: null,
   location: null,
+  locationCity: null,
+  guidebookUrl: null,
   audience: null,
   minTeamSize: null,
   maxTeamSize: null,

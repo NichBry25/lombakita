@@ -133,6 +133,8 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   channel: "hosted",
   mode: "both",
   location: null,
+  locationCity: null,
+  guidebookUrl: null,
   minTeamSize: 1,
   maxTeamSize: 4,
   registrationStartAt: new Date(Date.now() + 5 * DAY),

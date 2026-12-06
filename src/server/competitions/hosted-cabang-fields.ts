@@ -15,6 +15,7 @@ import {
   type PublishValidationFailure,
   type PublishValidationResult,
 } from "@/server/competitions/competition-core";
+import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import {
   readDateAndTime,
   readWholeNumber,
@@ -285,6 +286,15 @@ const submissionWindowFailuresOfCategory = (
   ];
 };
 
+export const HOSTED_CITY_MISSING_MESSAGE = "Isi kota lokasi lomba.";
+
+const findMissingHostedCity = (
+  candidate: PublishValidationCandidate,
+): PublishValidationFailure[] => {
+  if (!isPhysicalLocation(candidate.location) || candidate.locationCity !== null) return [];
+  return [{ field: "locationCity", code: "missing", message: HOSTED_CITY_MISSING_MESSAGE }];
+};
+
 /**
  * The publish checklist of a hosted competition: the competition's own fields and dates, then the
  * fields each cabang lacks, then each cabang's dates against the competition's. Every failure is
@@ -296,6 +306,7 @@ export const validateHostedPublishChecklist = (
 ): PublishValidationResult => {
   const failures: PublishValidationFailure[] = [
     ...validatePublishChecklist(candidate).failures,
+    ...findMissingHostedCity(candidate),
     ...findMissingHostedCabangFields(categories),
   ];
   categories.forEach((category, index) => {

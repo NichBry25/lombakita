@@ -92,6 +92,7 @@ import {
 } from "@/lib/competitions/status-labels";
 import {
   classifyCompetitionEdit,
+  isPhysicalLocation,
   type ClassifiableCompetition,
   type EditClassificationSnapshot,
 } from "@/server/competitions/edit-classification";
@@ -123,6 +124,8 @@ type Competition = {
   status: CompetitionStatus;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
+  locationCity?: string | null;
+  guidebookUrl?: string | null;
   minTeamSize: number | null;
   maxTeamSize: number | null;
   registrationStartAt: string | null;
@@ -148,7 +151,9 @@ type FormSnapshot = {
   title: string;
   slug: string;
   description: string;
+  guidebookUrl: string;
   location: string;
+  locationCity: string;
   regStart: string;
   evtStart: string;
   evtEnd: string;
@@ -195,7 +200,20 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
     competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
     competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
     competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
+    competition_city_missing: "Isi kota lokasi lomba.",
   },
+};
+
+// A refused value of these two fields says what is wrong with it. Any other refused value gets the
+// shared sentence of its code.
+const INVALID_VALUE_COPY_BY_FIELD: Partial<Record<string, string>> = {
+  locationCity: "Kota terlalu panjang. Maksimal 200 karakter.",
+  guidebookUrl: "Tautan buku panduan harus diawali http:// atau https://.",
+};
+
+const invalidValueCopyOf = (fields: string[] | undefined): string | null => {
+  const field = fields?.find((name) => INVALID_VALUE_COPY_BY_FIELD[name] !== undefined);
+  return field === undefined ? null : (INVALID_VALUE_COPY_BY_FIELD[field] ?? null);
 };
 
 const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
@@ -279,7 +297,9 @@ const snapshotEquals = (a: FormSnapshot, b: FormSnapshot): boolean =>
   a.title === b.title &&
   a.slug === b.slug &&
   a.description === b.description &&
+  a.guidebookUrl === b.guidebookUrl &&
   a.location === b.location &&
+  a.locationCity === b.locationCity &&
   a.regStart === b.regStart &&
   a.evtStart === b.evtStart &&
   a.evtEnd === b.evtEnd &&
@@ -306,6 +326,16 @@ const buildSnapshotSeenByTheEditor = (
   dateCheckRequiredAt,
 });
 
+const toLocationOrNull = (value: string): CompetitionLocation | null =>
+  value === "" ? null : (value as CompetitionLocation);
+
+// The city the server would keep: none for an online or unset location, and none for a blank one.
+const cityOrNullOf = (location: string, city: string): string | null => {
+  if (!isPhysicalLocation(toLocationOrNull(location))) return null;
+  const trimmed = city.trim();
+  return trimmed === "" ? null : trimmed;
+};
+
 // The form's values in the shape saveMainFields sends them. The price belongs to the fee part and
 // the close, result date, mode, team sizes and minimum to the cabang, so both sides of a comparison
 // carry none of them and they never read as changed here.
@@ -314,7 +344,8 @@ const toClassifiableForm = (values: FormSnapshot): ClassifiableCompetition => ({
   slug: values.slug,
   description: values.description,
   mode: null,
-  location: values.location === "" ? null : (values.location as CompetitionLocation),
+  location: toLocationOrNull(values.location),
+  locationCity: cityOrNullOf(values.location, values.locationCity),
   minTeamSize: null,
   maxTeamSize: null,
   registrationStartAt: dateFromInput(values.regStart),
@@ -420,15 +451,22 @@ const getBasicInfoRows = (values: FormSnapshot): SummaryRow[] => [
   { term: "Judul", value: orEmptyMark(values.title) },
   { term: "Deskripsi", value: orEmptyMark(values.description.trim()), isLongText: true },
   { term: "Slug", value: orEmptyMark(values.slug) },
+  { term: "Buku panduan", value: orEmptyMark(values.guidebookUrl.trim()) },
 ];
 
 const getParticipantRows = (
   values: FormSnapshot,
   cabangTitles: readonly string[],
-): SummaryRow[] => [
-  { term: "Cabang lomba", value: orEmptyMark(cabangTitles.join(", ")) },
-  { term: "Lokasi", value: orEmptyMark(getCompetitionLocationLabel(values.location)) },
-];
+): SummaryRow[] => {
+  const rows: SummaryRow[] = [
+    { term: "Cabang lomba", value: orEmptyMark(cabangTitles.join(", ")) },
+    { term: "Lokasi", value: orEmptyMark(getCompetitionLocationLabel(values.location)) },
+  ];
+  if (isPhysicalLocation(toLocationOrNull(values.location))) {
+    rows.push({ term: "Kota", value: orEmptyMark(values.locationCity.trim()) });
+  }
+  return rows;
+};
 
 const getScheduleRows = (values: FormSnapshot): SummaryRow[] => [
   { term: "Pendaftaran mulai", value: formatDateTimeInputValue(values.regStart) },
@@ -597,7 +635,9 @@ export const InstitutionCompetitionEditShell = ({
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
+  const [guidebookUrl, setGuidebookUrl] = useState("");
   const [competitionLocation, setCompetitionLocation] = useState<string>("");
+  const [locationCity, setLocationCity] = useState("");
   const [regStart, setRegStart] = useState("");
   const [evtStart, setEvtStart] = useState("");
   const [evtEnd, setEvtEnd] = useState("");
@@ -618,7 +658,9 @@ export const InstitutionCompetitionEditShell = ({
     title,
     slug,
     description,
+    guidebookUrl,
     location: competitionLocation,
+    locationCity,
     regStart,
     evtStart,
     evtEnd,
@@ -630,7 +672,9 @@ export const InstitutionCompetitionEditShell = ({
     setTitle(snapshot.title);
     setSlug(snapshot.slug);
     setDescription(snapshot.description);
+    setGuidebookUrl(snapshot.guidebookUrl);
     setCompetitionLocation(snapshot.location);
+    setLocationCity(snapshot.locationCity);
     setRegStart(snapshot.regStart);
     setEvtStart(snapshot.evtStart);
     setEvtEnd(snapshot.evtEnd);
@@ -855,7 +899,9 @@ export const InstitutionCompetitionEditShell = ({
     const loadedTitle = data.competition.title;
     const loadedSlug = data.competition.slug;
     const loadedDescription = data.competition.description ?? "";
+    const loadedGuidebookUrl = data.competition.guidebookUrl ?? "";
     const loadedLocation = data.competition.location ?? "";
+    const loadedLocationCity = data.competition.locationCity ?? "";
     const loadedRegStart = toDateTimeInput(data.competition.registrationStartAt);
     const loadedEvtStart = toDateTimeInput(data.competition.eventStartAt);
     const loadedEvtEnd = toDateTimeInput(data.competition.eventEndAt);
@@ -865,7 +911,9 @@ export const InstitutionCompetitionEditShell = ({
     setTitle(loadedTitle);
     setSlug(loadedSlug);
     setDescription(loadedDescription);
+    setGuidebookUrl(loadedGuidebookUrl);
     setCompetitionLocation(loadedLocation);
+    setLocationCity(loadedLocationCity);
     setRegStart(loadedRegStart);
     setEvtStart(loadedEvtStart);
     setEvtEnd(loadedEvtEnd);
@@ -876,7 +924,9 @@ export const InstitutionCompetitionEditShell = ({
       title: loadedTitle,
       slug: loadedSlug,
       description: loadedDescription,
+      guidebookUrl: loadedGuidebookUrl,
       location: loadedLocation,
+      locationCity: loadedLocationCity,
       regStart: loadedRegStart,
       evtStart: loadedEvtStart,
       evtEnd: loadedEvtEnd,
@@ -1020,6 +1070,8 @@ export const InstitutionCompetitionEditShell = ({
       slug,
       description,
       location: competitionLocation === "" ? null : competitionLocation,
+      locationCity: cityOrNullOf(competitionLocation, locationCity),
+      guidebookUrl: guidebookUrl.trim(),
       registrationStartAt: fromDateTimeInput(regStart),
       eventStartAt: fromDateTimeInput(evtStart),
       eventEndAt: fromDateTimeInput(evtEnd),
@@ -1033,6 +1085,10 @@ export const InstitutionCompetitionEditShell = ({
         slug: slug === savedSnapshot.slug,
         description: description === savedSnapshot.description,
         location: competitionLocation === savedSnapshot.location,
+        locationCity:
+          cityOrNullOf(competitionLocation, locationCity) ===
+          cityOrNullOf(savedSnapshot.location, savedSnapshot.locationCity),
+        guidebookUrl: guidebookUrl.trim() === savedSnapshot.guidebookUrl.trim(),
         registrationStartAt: regStart === savedSnapshot.regStart,
         eventStartAt: evtStart === savedSnapshot.evtStart,
         eventEndAt: evtEnd === savedSnapshot.evtEnd,
@@ -1058,7 +1114,10 @@ export const InstitutionCompetitionEditShell = ({
 
     if (!response.ok) {
       const { code, blockedFields } = await extractError(response);
-      const message = errorMessageFor(code, REFUSAL_COPY.save, REFUSAL_FALLBACK.save);
+      const invalidValueCopy =
+        code === "competition_invalid_value" ? invalidValueCopyOf(blockedFields) : null;
+      const message =
+        invalidValueCopy ?? errorMessageFor(code, REFUSAL_COPY.save, REFUSAL_FALLBACK.save);
       if (code === "competition_host_check_pending") {
         showHostCheckLockRefusal();
         return { status: "failed" };
@@ -1442,6 +1501,21 @@ export const InstitutionCompetitionEditShell = ({
       />
     </label>
   );
+  const guidebookField = (
+    <label className="form-field">
+      <FormLabelText optional>Tautan buku panduan</FormLabelText>
+      <FormInput
+        type="url"
+        inputMode="url"
+        value={guidebookUrl}
+        onChange={(e) => setGuidebookUrl(e.target.value)}
+      />
+      <span className="form-help">
+        Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya.
+      </span>
+    </label>
+  );
+  const showsCityField = isPhysicalLocation(toLocationOrNull(competitionLocation));
 
   const publishReadinessNote = (
     <div
@@ -1778,12 +1852,14 @@ export const InstitutionCompetitionEditShell = ({
                     {titleField}
                     {slugField}
                     {descriptionField}
+                    {guidebookField}
                   </>
                 ) : (
                   <>
                     {titleField}
                     {descriptionField}
                     {slugField}
+                    {guidebookField}
                   </>
                 )}
               </section>
@@ -1828,6 +1904,18 @@ export const InstitutionCompetitionEditShell = ({
                     />
                   ) : null}
                 </div>
+                {showsCityField ? (
+                  <label className="form-field">
+                    <FormLabelText required>Kota</FormLabelText>
+                    <FormInput
+                      type="text"
+                      value={locationCity}
+                      onChange={(e) => setLocationCity(e.target.value)}
+                      required
+                      maxLength={200}
+                    />
+                  </label>
+                ) : null}
               </section>
             ) : null}
 

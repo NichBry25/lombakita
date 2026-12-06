@@ -11,6 +11,7 @@ import {
   parseCompetitionTopicsInput,
 } from "@/server/competitions/competition-topics-core";
 import { COMPETITION_LOCATION_VALUES, isCompetitionLocation } from "@/lib/competitions/locations";
+import { cleanRepostLink } from "@/server/reposts/repost-link-key";
 import {
   validateCompetitionTimeline,
   type CompetitionTimelineInput,
@@ -21,6 +22,8 @@ export const MAX_SLUG_LENGTH = 120;
 const MIN_TITLE_LENGTH = 5;
 const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 10_000;
+const MAX_LOCATION_CITY_LENGTH = 200;
+const MAX_GUIDEBOOK_URL_LENGTH = 2048;
 const SLUG_PATTERN = /^[a-z0-9-]+$/;
 
 export const COMPETITION_STATUS_VALUES: readonly CompetitionStatus[] = [
@@ -63,6 +66,8 @@ type CompetitionErrorCode =
   | "competition_invalid_transition"
   | "competition_publish_validation_failed"
   | "competition_organizer_contact_missing"
+  // A published offline or hybrid competition keeps its city.
+  | "competition_city_missing"
   | "competition_contacts_required"
   | "competition_contacts_invalid"
   | "competition_audience_missing"
@@ -206,6 +211,8 @@ export type CompetitionDraftFields = {
   slug?: string;
   mode?: CompetitionMode | null;
   location?: CompetitionLocation | null;
+  locationCity?: string | null;
+  guidebookUrl?: string | null;
   minTeamSize?: number | null;
   maxTeamSize?: number | null;
   registrationStartAt?: Date | null;
@@ -418,6 +425,37 @@ const parseOptionalLocation = (value: unknown): CompetitionLocation | null => {
   return value;
 };
 
+const parseOptionalLocationCity = (value: unknown): string | null => {
+  if (value === null) return null;
+  const trimmed = typeof value === "string" ? value.trim() : null;
+  if (trimmed === null || trimmed.length > MAX_LOCATION_CITY_LENGTH) {
+    throw new CompetitionError(
+      "competition_invalid_value",
+      400,
+      `locationCity must be a string up to ${MAX_LOCATION_CITY_LENGTH} characters or null`,
+      { fields: ["locationCity"] },
+    );
+  }
+  return trimmed === "" ? null : trimmed;
+};
+
+const parseOptionalGuidebookUrl = (value: unknown): string | null => {
+  if (value === null) return null;
+  const trimmed = typeof value === "string" ? value.trim() : null;
+  if (trimmed === "") return null;
+  const link =
+    trimmed === null || trimmed.length > MAX_GUIDEBOOK_URL_LENGTH ? null : cleanRepostLink(trimmed);
+  if (link === null) {
+    throw new CompetitionError(
+      "competition_invalid_value",
+      400,
+      `guidebookUrl must be an http or https link up to ${MAX_GUIDEBOOK_URL_LENGTH} characters or null`,
+      { fields: ["guidebookUrl"] },
+    );
+  }
+  return link;
+};
+
 // Minimum team size by mode. team requires ≥ 2; individual and both require ≥ 1 (already
 // enforced by parseOptionalInt). The floor for team is stricter than the general positive-int
 // check, so it needs an explicit rule.
@@ -576,6 +614,8 @@ export const PATCH_FIELDS: readonly string[] = [
   "slug",
   "mode",
   "location",
+  "locationCity",
+  "guidebookUrl",
   "minTeamSize",
   "maxTeamSize",
   "registrationStartAt",
@@ -652,6 +692,12 @@ const parseDraftFields = (
   }
   if ("location" in filtered) {
     fields.location = parseOptionalLocation(filtered.location);
+  }
+  if ("locationCity" in filtered) {
+    fields.locationCity = parseOptionalLocationCity(filtered.locationCity);
+  }
+  if ("guidebookUrl" in filtered) {
+    fields.guidebookUrl = parseOptionalGuidebookUrl(filtered.guidebookUrl);
   }
   if ("minTeamSize" in filtered) {
     fields.minTeamSize = parseOptionalInt(filtered.minTeamSize, "minTeamSize");
@@ -825,6 +871,7 @@ export type PublishValidationCandidate = {
   title: string;
   description: string;
   location: CompetitionLocation | null;
+  locationCity: string | null;
   registrationStartAt: Date | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
@@ -835,7 +882,7 @@ export type PublishValidationCandidate = {
 
 // What the published-edit path can check. It has no location: a legacy published competition has
 // none, and an edit of it must not be refused for that. Location is judged at publish time only.
-export type PublishedEditCandidate = Omit<PublishValidationCandidate, "location">;
+export type PublishedEditCandidate = Omit<PublishValidationCandidate, "location" | "locationCity">;
 
 export type PublishValidationResult = {
   passed: boolean;

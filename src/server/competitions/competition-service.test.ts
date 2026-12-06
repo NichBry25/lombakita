@@ -96,6 +96,8 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   channel: "hosted",
   mode: null,
   location: null,
+  locationCity: null,
+  guidebookUrl: null,
   minTeamSize: null,
   maxTeamSize: null,
   registrationStartAt: null,

@@ -51,6 +51,8 @@ const competition = (overrides: Partial<CompetitionRow> = {}): CompetitionRow =>
   channel: "hosted",
   mode: "both",
   location: null,
+  locationCity: null,
+  guidebookUrl: null,
   minTeamSize: 1,
   maxTeamSize: 5,
   registrationStartAt: new Date("2026-07-01T00:00:00.000Z"),
