@@ -3,13 +3,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 
-const { requireSessionRole, getStudentRegistration } = vi.hoisted(() => ({
-  requireSessionRole: vi.fn(),
-  getStudentRegistration: vi.fn(),
-}));
+const { requireSessionRole, getStudentRegistration, resolveRegistrationCategoryId } = vi.hoisted(
+  () => ({
+    requireSessionRole: vi.fn(),
+    getStudentRegistration: vi.fn(),
+    resolveRegistrationCategoryId: vi.fn(async () => null),
+  }),
+);
 
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
-vi.mock("@/server/registrations/registration-service", () => ({ getStudentRegistration }));
+vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
+vi.mock("@/server/registrations/registration-service", () => ({
+  getStudentRegistration,
+  resolveRegistrationCategoryId,
+}));
 
 import { GET } from "./route";
 
@@ -47,7 +54,7 @@ describe("GET /api/v1/competitions/[competitionId]/registrations/me", () => {
 
     expect(res.status).toBe(200);
     expect(body.registration.id).toBe("reg_1");
-    expect(getStudentRegistration).toHaveBeenCalledWith("stud_1", "comp_1");
+    expect(getStudentRegistration).toHaveBeenCalledWith("stud_1", "comp_1", {}, null);
   });
 
   it("returns 404 when no registration exists for the calling candidate", async () => {
@@ -65,7 +72,27 @@ describe("GET /api/v1/competitions/[competitionId]/registrations/me", () => {
     getStudentRegistration.mockResolvedValue(null);
 
     await GET(makeRequest() as never, makeContext());
-    expect(getStudentRegistration).toHaveBeenCalledWith("stud_2", "comp_1");
+    expect(getStudentRegistration).toHaveBeenCalledWith("stud_2", "comp_1", {}, null);
+  });
+
+  it("passes the cabang of the address to the resolver and the resolved cabang to the read", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    getStudentRegistration.mockResolvedValue(null);
+    resolveRegistrationCategoryId.mockResolvedValueOnce("cat_1" as never);
+
+    await GET(
+      new Request(
+        "http://localhost/api/v1/competitions/comp_1/registrations/me?categoryId=cat_1",
+      ) as never,
+      makeContext(),
+    );
+
+    expect(resolveRegistrationCategoryId).toHaveBeenCalledWith({}, "comp_1", "cat_1");
+    expect(getStudentRegistration).toHaveBeenCalledWith("stud_1", "comp_1", {}, "cat_1");
+
+    await GET(makeRequest() as never, makeContext());
+
+    expect(resolveRegistrationCategoryId).toHaveBeenLastCalledWith({}, "comp_1", undefined);
   });
 
   it("returns 401 when unauthenticated", async () => {

@@ -20,6 +20,10 @@ import {
   registrationCabangJoinOn,
   registrationSubmissionClosesAtSql,
 } from "@/server/submissions/submission-window-sql";
+import {
+  registrationCabangTitleSql,
+  registrationCloseOfCabangSql,
+} from "@/server/candidate-registrations/registration-cabang-facts-sql";
 
 export type IndividualRegistrationSummary = {
   id: string;
@@ -31,6 +35,8 @@ export type IndividualRegistrationSummary = {
   competitionTitle: string;
   competitionSlug: string;
   competitionMode: CompetitionMode | null;
+  categoryId: string | null;
+  cabangTitle: string | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
   eventEndAt: Date | null;
@@ -55,7 +61,9 @@ const INDIVIDUAL_COLUMNS = {
   competitionTitle: competitions.title,
   competitionSlug: competitions.slug,
   competitionMode: competitions.mode,
-  registrationEndAt: competitions.registrationEndAt,
+  categoryId: competitionRegistrations.categoryId,
+  cabangTitle: registrationCabangTitleSql(),
+  registrationEndAt: registrationCloseOfCabangSql(),
   eventStartAt: competitions.eventStartAt,
   eventEndAt: competitions.eventEndAt,
   submissionClosesAt: registrationSubmissionClosesAtSql(),
@@ -72,7 +80,9 @@ const TEAM_COLUMNS = {
   competitionTitle: competitions.title,
   competitionSlug: competitions.slug,
   competitionMode: competitions.mode,
-  registrationEndAt: competitions.registrationEndAt,
+  categoryId: competitionRegistrations.categoryId,
+  cabangTitle: registrationCabangTitleSql(),
+  registrationEndAt: registrationCloseOfCabangSql(),
   eventStartAt: competitions.eventStartAt,
   eventEndAt: competitions.eventEndAt,
   submissionClosesAt: registrationSubmissionClosesAtSql(),
@@ -142,6 +152,8 @@ export const listCandidateTeamRegistrations = async (
     competitionTitle: row.competitionTitle,
     competitionSlug: row.competitionSlug,
     competitionMode: row.competitionMode,
+    categoryId: row.categoryId,
+    cabangTitle: row.cabangTitle,
     registrationEndAt: row.registrationEndAt,
     eventStartAt: row.eventStartAt,
     eventEndAt: row.eventEndAt,

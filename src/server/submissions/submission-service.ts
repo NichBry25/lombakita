@@ -36,6 +36,7 @@ import {
   registrationCabangJoinOn,
   registrationSubmissionClosesAtSql,
 } from "@/server/submissions/submission-window-sql";
+import { registrationCabangTitleSql } from "@/server/candidate-registrations/registration-cabang-facts-sql";
 import {
   familyMatchesFileName,
   SUBMISSION_FORMAT_HINT,
@@ -63,6 +64,7 @@ type AccessCompetition = {
   eventStartAt: Date | null;
   eventEndAt: Date | null;
   submissionClosesAt: Date | null;
+  cabangTitle: string | null;
   frozenAt: Date | null;
 };
 
@@ -91,6 +93,7 @@ const loadRegistrationWithCompetition = async (
       eventStartAt: competitions.eventStartAt,
       eventEndAt: competitions.eventEndAt,
       submissionClosesAt: registrationSubmissionClosesAtSql(),
+      cabangTitle: registrationCabangTitleSql(),
       competitionFrozenAt: competitions.frozenAt,
     })
     .from(competitionRegistrations)
@@ -119,6 +122,7 @@ const loadRegistrationWithCompetition = async (
       eventStartAt: row.eventStartAt,
       eventEndAt: row.eventEndAt,
       submissionClosesAt: row.submissionClosesAt,
+      cabangTitle: row.cabangTitle,
       frozenAt: row.competitionFrozenAt,
     },
   };
@@ -603,6 +607,7 @@ const enqueueSubmissionReceivedNotices = async (
 export type SubmissionView = {
   competitionId: string;
   competitionTitle: string;
+  cabangTitle: string | null;
   registrationStatus: "confirmed" | "cancelled" | "pending_payment";
   registrationType: "individual" | "team";
   eventStartAt: Date | null;
@@ -634,6 +639,7 @@ export const getSubmissionViewForRegistration = async (
   return {
     competitionId: loaded.competition.id,
     competitionTitle: loaded.competition.title,
+    cabangTitle: loaded.competition.cabangTitle,
     registrationStatus: loaded.registration.status,
     registrationType: loaded.registration.registrationType,
     eventStartAt: loaded.competition.eventStartAt,

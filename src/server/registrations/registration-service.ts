@@ -62,10 +62,12 @@ const REGISTRATION_COLUMNS = {
 // Returns the candidate's most recent registration row for this competition (any status) in its
 // current publication, or null when there is none. Callers must scope `studentId` to the
 // authenticated session. This helper performs no authorization of its own.
+// Called with a categoryId, it reads only the registration in that cabang.
 export const getStudentRegistration = async (
   studentId: string,
   competitionId: string,
   db: Database = getDb(),
+  categoryId?: string | null,
 ): Promise<RegistrationRecord | null> => {
   const [row] = await db
     .select(REGISTRATION_COLUMNS)
@@ -74,6 +76,9 @@ export const getStudentRegistration = async (
       and(
         eq(competitionRegistrations.studentId, studentId),
         eq(competitionRegistrations.competitionId, competitionId),
+        categoryId === undefined
+          ? undefined
+          : sql`${competitionRegistrations.categoryId} is not distinct from ${categoryId}`,
         isNull(competitionRegistrations.publicationClosedAt),
       ),
     )
@@ -257,7 +262,7 @@ const requireEntryCabang = (cabang: EntryCabang | null): EntryCabang => {
 
 // The cabang a request registers in: the one it names, the only one the competition holds, or
 // none when the competition holds none.
-const resolveRegistrationCategoryId = async (
+export const resolveRegistrationCategoryId = async (
   db: Database,
   competitionId: string,
   requestedCategoryId: unknown,

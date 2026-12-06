@@ -5,7 +5,12 @@ import {
 } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
 import { TeamError, toTeamErrorResponse } from "@/server/teams/team-core";
-import { createTeam, getTeamForCompetitionAndCandidate } from "@/server/teams/team-service";
+import { getDb } from "@/server/db/client";
+import {
+  createTeam,
+  getTeamForCompetitionAndCandidate,
+  resolveTeamCategoryId,
+} from "@/server/teams/team-service";
 
 type RouteContext = { params: Promise<{ competitionId: string }> };
 
@@ -35,13 +40,23 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
   }
 }
 
-// Convenience GET: returns the calling candidate's current team for this competition (or null).
-// Used by the minimal proof team page so it can render either the create form or the roster.
-export async function GET(_request: Request, context: RouteContext): Promise<Response> {
+// The calling candidate's current team in the cabang that categoryId names, in the only cabang,
+// or in the whole competition when it holds none (null when there is none).
+export async function GET(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);
     const { competitionId } = await context.params;
-    const result = await getTeamForCompetitionAndCandidate(session.user.id, competitionId);
+    const url = new URL(request.url);
+    const requested = url.searchParams.has("categoryId")
+      ? url.searchParams.get("categoryId")
+      : undefined;
+    const categoryId = await resolveTeamCategoryId(getDb(), competitionId, requested);
+    const result = await getTeamForCompetitionAndCandidate(
+      session.user.id,
+      competitionId,
+      getDb(),
+      categoryId,
+    );
     return NextResponse.json({ team: result });
   } catch (error) {
     if (error instanceof TeamError) return toTeamErrorResponse(error);

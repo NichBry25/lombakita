@@ -15,11 +15,13 @@ const reg = (overrides: {
   registrationEndAt?: Date | null;
   eventStartAt?: Date | null;
   competitionTitle?: string;
+  cabangTitle?: string | null;
 }) => ({
   registrationStatus: "confirmed",
   registrationEndAt: null,
   eventStartAt: null,
   competitionTitle: "Comp",
+  cabangTitle: null,
   ...overrides,
 });
 
@@ -98,5 +100,15 @@ describe("deriveUpcomingDeadlines", () => {
 
   it("returns empty array for empty input", () => {
     expect(deriveUpcomingDeadlines([], NOW)).toEqual([]);
+  });
+
+  it("carries the cabang title of each deadline", () => {
+    const regs = [
+      reg({ registrationEndAt: D1, cabangTitle: "Biologi" }),
+      reg({ registrationEndAt: D2, cabangTitle: null }),
+    ];
+    const result = deriveUpcomingDeadlines(regs, NOW);
+    expect(result.map((deadline) => deadline.cabangTitle)).toEqual(["Biologi", null]);
+    expect(result.map((deadline) => deadline.date)).toEqual([D1, D2]);
   });
 });

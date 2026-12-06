@@ -11,30 +11,48 @@ import {
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
+import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
 
 const mocks = vi.hoisted(() => ({
   requireActiveSessionPage: vi.fn(),
   competition: vi.fn(),
   findOpenRemovalReason: vi.fn(),
+  getStudentRegistration: vi.fn(async () => null),
+  getTeam: vi.fn(async () => null),
+  chargingReady: { ready: true },
+  individualSectionProps: vi.fn(),
+  teamSectionProps: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
+}));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  PageHeader: () => null,
+  PageHeader: ({ title, description }: { title: string; description?: string }) => (
+    <>
+      <h1>{title}</h1>
+      <p>{description}</p>
+    </>
+  ),
 }));
 vi.mock("@/server/auth/page-guard", () => ({
   requireActiveSessionPage: mocks.requireActiveSessionPage,
 }));
-vi.mock("@/server/competitions/competition-public-service", () => ({
+vi.mock("@/server/competitions/competition-public-service", async (importOriginal) => ({
   getPublicCompetitionDetail: mocks.competition,
+  deriveCTAState: (
+    await importOriginal<typeof import("@/server/competitions/competition-public-service")>()
+  ).deriveCTAState,
 }));
 vi.mock("@/server/registrations/registration-service", () => ({
-  getStudentRegistration: async () => null,
+  getStudentRegistration: mocks.getStudentRegistration,
   hasPaymentProofOnCancelledIndividualRegistrations: async () => false,
 }));
 vi.mock("@/server/teams/team-service", () => ({
-  getTeamForCompetitionAndCandidate: async () => null,
+  getTeamForCompetitionAndCandidate: mocks.getTeam,
 }));
 vi.mock("@/server/teams/team-registration-service", () => ({
   hasFormingTeamSentPaymentProof: async () => false,
@@ -47,16 +65,24 @@ vi.mock("@/server/finance/cancel-affordance", () => ({
   }),
 }));
 vi.mock("@/server/finance/charging-readiness", () => ({
-  resolveChargingReadinessBySlug: async () => ({ ready: true }),
+  resolveChargingReadinessBySlug: async () => ({ ready: mocks.chargingReady.ready }),
 }));
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
 vi.mock("@/server/participants/participant-removal-service", () => ({
   findOpenRemovalReason: mocks.findOpenRemovalReason,
 }));
 vi.mock("./individual-section", () => ({
-  IndividualRegistrationSection: () => <div>INDIVIDUAL SECTION</div>,
+  IndividualRegistrationSection: (props: unknown) => {
+    mocks.individualSectionProps(props);
+    return <div>INDIVIDUAL SECTION</div>;
+  },
 }));
-vi.mock("./team-section", () => ({ CompetitionTeamSection: () => <div>TEAM SECTION</div> }));
+vi.mock("./team-section", () => ({
+  CompetitionTeamSection: (props: unknown) => {
+    mocks.teamSectionProps(props);
+    return <div>TEAM SECTION</div>;
+  },
+}));
 
 import CompetitionRegistrationPage from "./page";
 
@@ -113,10 +139,14 @@ const CLOSED_BY_DATES_SENTENCE = "Pendaftaran sudah ditutup.";
 const MINIMUM_WARNING =
   "Kompetisi ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
 
-const renderPage = async (competition: PublicCompetitionDetail): Promise<string> => {
+const renderPage = async (
+  competition: PublicCompetitionDetail,
+  searchParams: { cabang?: string | string[] } = {},
+): Promise<string> => {
   mocks.competition.mockResolvedValue(competition);
   const element = await CompetitionRegistrationPage({
     params: Promise.resolve({ institutionSlug: "acme", slug: "lomba-1" }),
+    searchParams: Promise.resolve(searchParams),
   });
   return renderToStaticMarkup(element);
 };
@@ -129,6 +159,8 @@ const noticesOfTone = (html: string, tone: string): string[] =>
     .map((rest) => rest.slice(0, rest.indexOf("</div></div>")));
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.chargingReady.ready = true;
   mocks.requireActiveSessionPage.mockResolvedValue({
     user: { id: "user-42", role: "candidate", verifiedRoles: ["candidate"] },
   });
@@ -198,5 +230,164 @@ describe("the registration page's warning about the minimum", () => {
     const html = await renderPage({ ...COMPETITION, minimumParticipantEntries: null });
 
     expect(html).not.toContain(MINIMUM_WARNING);
+  });
+});
+
+const OPEN_CLOSE = new Date("2099-12-01T16:59:00.000Z");
+const PAST_CLOSE = new Date("2020-12-01T16:59:00.000Z");
+
+const cabangOf = (overrides: Partial<RepostCategoryView>): RepostCategoryView => ({
+  id: "cat_x",
+  title: "Cabang",
+  registrationEndAt: OPEN_CLOSE,
+  registrationEndHasTime: true,
+  submissionDeadlineAt: null,
+  submissionDeadlineHasTime: null,
+  audience: ["umum"],
+  mode: "individual",
+  minTeamSize: null,
+  maxTeamSize: null,
+  feeState: "free",
+  feeBasis: null,
+  feeWaves: [],
+  todayPrice: 0,
+  prizeTotalAmount: null,
+  prizeFirstAmount: null,
+  topics: ["olympiad"],
+  description: null,
+  minimumParticipantEntries: null,
+  resultAnnouncementAt: null,
+  cancelledAt: null,
+  cancellationReason: null,
+  prizes: [],
+  ...overrides,
+});
+
+const BIOLOGI = cabangOf({ id: "cat_bio", title: "Biologi" });
+const FISIKA = cabangOf({
+  id: "cat_fis",
+  title: "Fisika",
+  mode: "team",
+  minTeamSize: 3,
+  maxTeamSize: 4,
+  feeState: "stated",
+  feeWaves: [{ amount: 50000, endsOn: null, isCurrent: true }],
+  todayPrice: 50000,
+});
+
+const competitionWith = (cabang: RepostCategoryView[]): PublicCompetitionDetail => ({
+  ...COMPETITION,
+  title: "Olimpiade Sains Nasional",
+  registrationStartAt: new Date("2020-01-01T00:00:00.000Z"),
+  cabang,
+});
+
+// The opening tag of the link whose accessible name is the one given.
+const linkTagNamed = (html: string, name: string): string =>
+  html.match(new RegExp(`<a [^>]*aria-label="${name}"[^>]*>`))?.[0] ?? "";
+
+// The list item that holds the text given.
+const listItemHolding = (html: string, text: string): string =>
+  html.split("<li ").find((item) => item.includes(text)) ?? "";
+
+describe("the registration page of a competition with cabang", () => {
+  it("lists the cabang to choose from when the competition holds several", async () => {
+    const cancelledFisika = { ...FISIKA, cancelledAt: new Date("2026-12-01T03:00:00.000Z") };
+    const kimia = cabangOf({ id: "cat_kim", title: "Kimia", registrationEndAt: PAST_CLOSE });
+
+    const html = await renderPage(competitionWith([BIOLOGI, cancelledFisika, kimia]));
+
+    expect(html).toContain("<h1>Pilih cabang lomba</h1>");
+    expect(linkTagNamed(html, "Pilih cabang Biologi")).toContain(
+      'href="/competitions/acme/lomba-1/registration?cabang=cat_bio"',
+    );
+    expect(linkTagNamed(html, "Pilih cabang Fisika")).toContain(
+      'href="/competitions/acme/lomba-1/registration?cabang=cat_fis"',
+    );
+    expect(linkTagNamed(html, "Pilih cabang Kimia")).toContain(
+      'href="/competitions/acme/lomba-1/registration?cabang=cat_kim"',
+    );
+    expect(listItemHolding(html, "Pilih cabang Fisika")).toContain(
+      'data-status="closed">Dibatalkan</span>',
+    );
+    expect(listItemHolding(html, "Pilih cabang Kimia")).toContain(
+      'data-status="closed">Pendaftaran ditutup</span>',
+    );
+    expect(listItemHolding(html, "Pilih cabang Biologi")).not.toContain('data-status="closed"');
+    expect(html).not.toContain("INDIVIDUAL SECTION");
+    expect(html).not.toContain("TEAM SECTION");
+  });
+
+  it("opens the cabang named in the address", async () => {
+    const html = await renderPage(competitionWith([BIOLOGI, FISIKA]), { cabang: "cat_fis" });
+
+    expect(html).toContain("<p>Olimpiade Sains Nasional · Fisika</p>");
+    expect(mocks.teamSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({
+        categoryId: "cat_fis",
+        minTeamSize: 3,
+        maxTeamSize: 4,
+        isFreeCompetition: false,
+        registrationClosesAt: "2099-12-01T16:59:00.000Z",
+      }),
+    );
+    expect(mocks.getTeam).toHaveBeenCalledWith("user-42", "competition-1", {}, "cat_fis");
+    expect(html).not.toContain("INDIVIDUAL SECTION");
+  });
+
+  it("reads the cabang's close for the open state", async () => {
+    const pastBiologi = { ...BIOLOGI, registrationEndAt: PAST_CLOSE };
+
+    const html = await renderPage(
+      { ...competitionWith([pastBiologi, FISIKA]), ctaState: "open" },
+      { cabang: "cat_bio" },
+    );
+
+    expect(html).toContain("Pendaftaran sudah ditutup.");
+    expect(mocks.individualSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({ ctaState: "closed" }),
+    );
+  });
+
+  it("answers not found for a cabang of another competition", async () => {
+    const cancelledFisika = { ...FISIKA, cancelledAt: new Date("2026-12-01T03:00:00.000Z") };
+    const kimia = cabangOf({ id: "cat_kim", title: "Kimia", registrationEndAt: PAST_CLOSE });
+
+    await expect(
+      renderPage(competitionWith([BIOLOGI, cancelledFisika, kimia]), { cabang: "cat_other" }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("withholds a paid cabang whose organiser cannot take payment", async () => {
+    mocks.chargingReady.ready = false;
+    const paidMessage =
+      "Kompetisi ini berbayar, tetapi penyelenggaranya belum dapat menerima pembayaran.";
+
+    const paidHtml = await renderPage(competitionWith([BIOLOGI, FISIKA]), { cabang: "cat_fis" });
+    const freeHtml = await renderPage(competitionWith([BIOLOGI, FISIKA]), { cabang: "cat_bio" });
+
+    expect(paidHtml).toContain(paidMessage);
+    expect(freeHtml).not.toContain(paidMessage);
+  });
+
+  it("shows the only cabang with no choice and no cabang title", async () => {
+    const html = await renderPage(competitionWith([BIOLOGI]));
+
+    expect(html).not.toContain("Pilih cabang lomba");
+    expect(html).toContain("<p>Olimpiade Sains Nasional</p>");
+    expect(mocks.individualSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({ categoryId: "cat_bio" }),
+    );
+  });
+
+  it("warns about the minimum of the cabang", async () => {
+    const withMinimum = { ...BIOLOGI, minimumParticipantEntries: 5 };
+    const cabang = [withMinimum, { ...FISIKA, minimumParticipantEntries: null }];
+
+    const biologiHtml = await renderPage(competitionWith(cabang), { cabang: "cat_bio" });
+    const fisikaHtml = await renderPage(competitionWith(cabang), { cabang: "cat_fis" });
+
+    expect(biologiHtml).toContain(MINIMUM_WARNING);
+    expect(fisikaHtml).not.toContain(MINIMUM_WARNING);
   });
 });

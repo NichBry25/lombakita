@@ -26,7 +26,7 @@ vi.mock("@/server/participants/participant-removal-service", () => ({
 }));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  PageHeader: () => null,
+  PageHeader: ({ description }: { description?: string }) => <p>{`HEADER:${description}`}</p>,
 }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mocks.requireRolePage }));
 vi.mock("@/server/submissions/submission-service", () => ({
@@ -59,6 +59,7 @@ import SubmissionPage from "./page";
 const viewOf = (competitionUnderReview: boolean) => ({
   competitionId: "comp-1",
   competitionTitle: "Lomba Desain Poster",
+  cabangTitle: null,
   registrationStatus: "confirmed",
   registrationType: "individual",
   eventStartAt: null,
@@ -153,6 +154,18 @@ describe("the registration-detail page of a competition under staff review", () 
     expect(html).toContain("PAY:false");
     expect(html).toContain("DOCS:false");
     expect(html).toContain("SHELL:false");
+  });
+
+  it("names the cabang in the header", async () => {
+    const sentence =
+      "Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai.";
+    mocks.loadPayment.mockResolvedValue(null);
+
+    mocks.getView.mockResolvedValue({ ...viewOf(false), cabangTitle: "Fisika" });
+    expect(await renderPage()).toContain(`HEADER:Cabang Fisika. ${sentence}`);
+
+    mocks.getView.mockResolvedValue(viewOf(false));
+    expect(await renderPage()).toContain(`HEADER:${sentence}`);
   });
 
   it("shows the banner on a free competition, which has no payment panel", async () => {

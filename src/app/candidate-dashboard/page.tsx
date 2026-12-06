@@ -54,11 +54,14 @@ function RegistrationRow({
   metaLine: ReactNode;
 }) {
   const submissionIsOpen = isSubmissionOpenFor(reg);
+  const registrationPath = `/competitions/${reg.institutionSlug}/${reg.competitionSlug}/registration/`;
+  const registrationHref =
+    reg.cabangTitle !== null ? `${registrationPath}?cabang=${reg.categoryId}` : registrationPath;
 
   return (
     <LinkCard
       as="li"
-      href={`/competitions/${reg.institutionSlug}/${reg.competitionSlug}/registration/`}
+      href={registrationHref}
       title={reg.competitionTitle}
       trailing={
         <>
@@ -79,7 +82,10 @@ function RegistrationRow({
         </>
       }
     >
-      <span className="record-meta">{metaLine}</span>
+      <span className="record-meta">
+        {reg.cabangTitle !== null ? `${reg.cabangTitle} · ` : null}
+        {metaLine}
+      </span>
     </LinkCard>
   );
 }
@@ -174,7 +180,11 @@ export default async function CandidateDashboardPage() {
                   <LocalDate value={deadline.date} format="dayMonthShort" />
                 </span>
                 <div className="record-row-main">
-                  <span className="record-row-title">{deadline.competitionTitle}</span>
+                  <span className="record-row-title">
+                    {deadline.cabangTitle !== null
+                      ? `${deadline.competitionTitle} · ${deadline.cabangTitle}`
+                      : deadline.competitionTitle}
+                  </span>
                   <span className="record-meta">
                     {deadline.label === "registration_closes"
                       ? "Pendaftaran tutup"

@@ -1,11 +1,16 @@
 import { notFound } from "next/navigation";
 import { sessionHasRole } from "@/lib/access/roles";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
-import { getPublicCompetitionDetail } from "@/server/competitions/competition-public-service";
+import {
+  deriveCTAState,
+  getPublicCompetitionDetail,
+  type PublicCompetitionDetail,
+} from "@/server/competitions/competition-public-service";
 import {
   getStudentRegistration,
   hasPaymentProofOnCancelledIndividualRegistrations,
 } from "@/server/registrations/registration-service";
+import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
 import { getTeamForCompetitionAndCandidate } from "@/server/teams/team-service";
 import { hasFormingTeamSentPaymentProof } from "@/server/teams/team-registration-service";
 import { readTeamCaptainHandOverState } from "@/server/teams/team-captain-offer-service";
@@ -16,10 +21,11 @@ import {
   COMPETITION_UNDER_REVIEW_TITLE,
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
+import { hasPaidCabang, isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { getDb } from "@/server/db/client";
 import { findOpenRemovalReason } from "@/server/participants/participant-removal-service";
 import { removedByHostNotice } from "@/server/participants/participant-removal-core";
+import { CabangChoiceList } from "./cabang-choice";
 import { IndividualRegistrationSection } from "./individual-section";
 import { CompetitionTeamSection } from "./team-section";
 
@@ -27,21 +33,84 @@ const MINIMUM_PARTICIPANTS_WARNING =
   "Kompetisi ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
 import { Feedback, PageHeader } from "@/components/ui";
 
+const CABANG_CHOICE_TITLE = "Pilih cabang lomba";
+
+type CabangSelection =
+  | { kind: "no_cabang" }
+  | { kind: "choice_needed" }
+  | { kind: "chosen"; cabang: RepostCategoryView };
+
+const firstQueryValue = (value: string | string[] | undefined): string | undefined =>
+  Array.isArray(value) ? value[0] : value;
+
+// A parameter that names no cabang of the competition is a missing page, never the choice list.
+const selectCabang = (
+  cabang: RepostCategoryView[],
+  requestedCabangId: string | undefined,
+): CabangSelection => {
+  if (cabang.length === 0) return { kind: "no_cabang" };
+  if (requestedCabangId !== undefined) {
+    const named = cabang.find((entry) => entry.id === requestedCabangId);
+    if (!named) return notFound();
+    return { kind: "chosen", cabang: named };
+  }
+  const [only] = cabang;
+  if (cabang.length === 1 && only) return { kind: "chosen", cabang: only };
+  return { kind: "choice_needed" };
+};
+
+// With no cabang the reads are the whole competition's, as for a competition that holds none.
+const readOwnRegistration = (
+  userId: string,
+  competitionId: string,
+  cabang: RepostCategoryView | null,
+) =>
+  cabang
+    ? getStudentRegistration(userId, competitionId, getDb(), cabang.id)
+    : getStudentRegistration(userId, competitionId);
+
+const readOwnTeam = (userId: string, competitionId: string, cabang: RepostCategoryView | null) =>
+  cabang
+    ? getTeamForCompetitionAndCandidate(userId, competitionId, getDb(), cabang.id)
+    : getTeamForCompetitionAndCandidate(userId, competitionId);
+
+const readCancelledProofBlock = (
+  userId: string,
+  competitionId: string,
+  cabang: RepostCategoryView | null,
+) =>
+  cabang
+    ? hasPaymentProofOnCancelledIndividualRegistrations(userId, competitionId, getDb(), cabang.id)
+    : hasPaymentProofOnCancelledIndividualRegistrations(userId, competitionId);
+
+const ctaStateOfCabang = (
+  competition: PublicCompetitionDetail,
+  cabang: RepostCategoryView,
+  now: Date,
+) =>
+  deriveCTAState(
+    competition.registrationStartAt,
+    cabang.registrationEndAt,
+    now,
+    cabang.cancelledAt ?? competition.cancelledAt,
+    competition.underReview || competition.registrationPaused,
+  );
+
 // Dedicated registration surface. The detail page at `..` is read-only; candidates click
 // "Daftar" there which navigates here. This separation keeps reading vs. registering distinct
 // flows and gives the registration UI a full surface to host both individual and team paths.
-export default async function CompetitionRegistrationPage({
-  params,
-}: {
+export default async function CompetitionRegistrationPage(props: {
   params: Promise<{ institutionSlug: string; slug: string }>;
+  searchParams: Promise<{ cabang?: string | string[] }>;
 }) {
   const session = await requireActiveSessionPage({
-    callbackPath: params.then(
+    callbackPath: props.params.then(
       ({ institutionSlug, slug }) => `/competitions/${institutionSlug}/${slug}/registration`,
     ),
   });
-  const { institutionSlug, slug } = await params;
+  const { institutionSlug, slug } = await props.params;
   const detailPath = `/competitions/${institutionSlug}/${slug}`;
+  const registrationPath = `${detailPath}/registration`;
 
   if (!sessionHasRole(session.user.role, session.user.verifiedRoles, "candidate")) {
     return (
@@ -65,21 +134,59 @@ export default async function CompetitionRegistrationPage({
     notFound();
   }
 
-  const supportsTeams = competition.mode === "team" || competition.mode === "both";
-  const supportsIndividual = competition.mode === "individual" || competition.mode === "both";
+  const { cabang: requestedCabang } = await props.searchParams;
+  const selection = selectCabang(competition.cabang, firstQueryValue(requestedCabang));
+  const now = new Date();
+
+  if (selection.kind === "choice_needed") {
+    return (
+      <main className="page-shell app-page registration-page">
+        <PageHeader
+          title={CABANG_CHOICE_TITLE}
+          description={competition.title}
+          backHref={detailPath}
+          backName={competition.title}
+        />
+
+        {competition.underReview ? (
+          <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
+            {COMPETITION_UNDER_REVIEW_BODY}
+          </Feedback>
+        ) : competition.registrationPaused ? (
+          <Feedback tone="info">{REGISTRATION_PAUSED_NOTE}</Feedback>
+        ) : null}
+
+        <CabangChoiceList
+          cabang={competition.cabang}
+          registrationPath={registrationPath}
+          now={now}
+        />
+      </main>
+    );
+  }
+
+  const cabang = selection.kind === "chosen" ? selection.cabang : null;
+  const mode = cabang ? cabang.mode : competition.mode;
+  const ctaState = cabang ? ctaStateOfCabang(competition, cabang, now) : competition.ctaState;
+  const registrationClosesAt = cabang ? cabang.registrationEndAt : competition.registrationEndAt;
+  const minimumParticipantEntries = cabang
+    ? cabang.minimumParticipantEntries
+    : competition.minimumParticipantEntries;
+  const isPaid = cabang ? hasPaidCabang([cabang]) : isPaidCompetition(competition.feeAmount);
+  const supportsTeams = mode === "team" || mode === "both";
+  const supportsIndividual = mode === "individual" || mode === "both";
 
   // Individual side: load the calling candidate's existing registration (if any).
   const initialRegistration = supportsIndividual
-    ? await getStudentRegistration(session.user.id, competition.id)
+    ? await readOwnRegistration(session.user.id, competition.id, cabang)
     : null;
   const registerAgainClosedByPaymentProof =
-    supportsIndividual &&
-    (await hasPaymentProofOnCancelledIndividualRegistrations(session.user.id, competition.id));
+    supportsIndividual && (await readCancelledProofBlock(session.user.id, competition.id, cabang));
 
   // Team side: load team snapshot so the section renders fully server-side. After every client
   // mutation the section calls router.refresh() which re-runs this page and re-fetches all of this.
   const teamSnapshot = supportsTeams
-    ? await getTeamForCompetitionAndCandidate(session.user.id, competition.id)
+    ? await readOwnTeam(session.user.id, competition.id, cabang)
     : null;
   const teamMembers = teamSnapshot
     ? teamSnapshot.roster.map((m) => ({
@@ -129,15 +236,14 @@ export default async function CompetitionRegistrationPage({
   // it. The candidate is told only that payment is unavailable; which of the three conditions
   // failed is the organiser's business and is not surfaced.
   const paidRegistrationUnavailable =
-    isPaidCompetition(competition.feeAmount) &&
-    !(await resolveChargingReadinessBySlug(institutionSlug)).ready;
+    isPaid && !(await resolveChargingReadinessBySlug(institutionSlug)).ready;
 
   const removedByHostReason = await findOpenRemovalReason(getDb(), session.user.id, competition.id);
-  const registrationOpen = competition.ctaState === "open";
-  const hasMinimum = (competition.minimumParticipantEntries ?? 0) >= 1;
+  const registrationOpen = ctaState === "open";
+  const hasMinimum = (minimumParticipantEntries ?? 0) >= 1;
+  const headerNamesCabang = cabang !== null && competition.cabang.length >= 2;
 
   // The invites a free team's registration counts: pending and not expired.
-  const now = new Date();
   const openInvitationCount = teamSnapshot
     ? teamSnapshot.pendingInvitations.filter((invitation) => invitation.expiresAt > now).length
     : 0;
@@ -146,9 +252,11 @@ export default async function CompetitionRegistrationPage({
     <main className="page-shell app-page registration-page">
       <PageHeader
         title="Daftarkan diri"
-        description={competition.title}
-        backHref={detailPath}
-        backName={competition.title}
+        description={
+          headerNamesCabang ? `${competition.title} · ${cabang.title}` : competition.title
+        }
+        backHref={headerNamesCabang ? registrationPath : detailPath}
+        backName={headerNamesCabang ? CABANG_CHOICE_TITLE : competition.title}
       />
 
       {competition.underReview ? (
@@ -159,9 +267,7 @@ export default async function CompetitionRegistrationPage({
         <Feedback tone="info">{REGISTRATION_PAUSED_NOTE}</Feedback>
       ) : !registrationOpen ? (
         <Feedback tone="info">
-          {competition.ctaState === "not_yet_open"
-            ? "Pendaftaran belum dibuka."
-            : "Pendaftaran sudah ditutup."}
+          {ctaState === "not_yet_open" ? "Pendaftaran belum dibuka." : "Pendaftaran sudah ditutup."}
         </Feedback>
       ) : null}
 
@@ -185,14 +291,15 @@ export default async function CompetitionRegistrationPage({
         <IndividualRegistrationSection
           competitionId={competition.id}
           competitionTitle={competition.title}
-          ctaState={competition.ctaState}
+          categoryId={cabang?.id ?? null}
+          ctaState={ctaState}
           initialRegistration={
             initialRegistration
               ? { id: initialRegistration.id, status: initialRegistration.status }
               : null
           }
           expectedUserId={session.user.id}
-          modeLabel={competition.mode === "both" ? "Daftar sebagai individu" : "Daftar"}
+          modeLabel={mode === "both" ? "Daftar sebagai individu" : "Daftar"}
           cancellationClosedByPaymentProof={individualCancellationClosed}
           cancellationClosedForTeamRow={teamRowCancellationClosed}
           registrationWithheld={paidRegistrationUnavailable}
@@ -203,19 +310,18 @@ export default async function CompetitionRegistrationPage({
       {supportsTeams && removedByHostReason === null && (
         <CompetitionTeamSection
           competitionId={competition.id}
-          competitionMode={competition.mode}
-          minTeamSize={competition.minTeamSize}
-          maxTeamSize={competition.maxTeamSize}
+          categoryId={cabang?.id ?? null}
+          competitionMode={mode}
+          minTeamSize={cabang ? cabang.minTeamSize : competition.minTeamSize}
+          maxTeamSize={cabang ? cabang.maxTeamSize : competition.maxTeamSize}
           registrationOpen={registrationOpen && !paidRegistrationUnavailable}
           expectedUserId={session.user.id}
           cancellationClosedByPaymentProof={teamCancellationClosed}
           registrationWithheld={paidRegistrationUnavailable}
           registerAgainClosedByPaymentProof={teamRegisterAgainClosedByPaymentProof}
-          isFreeCompetition={!isPaidCompetition(competition.feeAmount)}
+          isFreeCompetition={!isPaid}
           openInvitationCount={openInvitationCount}
-          registrationClosesAt={
-            competition.registrationEndAt ? competition.registrationEndAt.toISOString() : null
-          }
+          registrationClosesAt={registrationClosesAt ? registrationClosesAt.toISOString() : null}
           initialTeam={
             teamSnapshot
               ? {

@@ -173,7 +173,7 @@ const assertCabangTakesTeams = (cabang: EntryCabang | null, now: Date): OpenEntr
 
 // The cabang a request creates a team in: the one it names, the only one the competition holds,
 // or none when the competition holds none.
-const resolveTeamCategoryId = async (
+export const resolveTeamCategoryId = async (
   db: Database,
   competitionId: string,
   requestedCategoryId: unknown,
@@ -204,7 +204,7 @@ const assertInstitutionTakesNewTeamRegistrations = async (
 };
 
 // Find any active team membership the candidate currently holds for this competition, in any
-// cabang. Used by the team page.
+// cabang. Used by the team page when the competition holds no cabang.
 const findActiveTeamMembershipForCompetition = async (
   userId: string,
   competitionId: string,
@@ -227,7 +227,7 @@ const findActiveTeamMembershipForCompetition = async (
 };
 
 // Find the active team membership the candidate holds in one cabang of the competition. Used by
-// create (captain auto-membership).
+// create (captain auto-membership) and by the team page of a cabang.
 const findActiveTeamMembershipForCabang = async (
   userId: string,
   competitionId: string,
@@ -616,12 +616,17 @@ export const getTeamForViewer = async (
 // Resolve the team that the calling candidate currently belongs to (active membership) for a
 // given competition. Returns the snapshot or null if the candidate is not on any team. Used by
 // the team page to bootstrap state.
+// Called with a categoryId, it reads only the team in that cabang.
 export const getTeamForCompetitionAndCandidate = async (
   userId: string,
   competitionId: string,
   db: Database = getDb(),
+  categoryId?: string | null,
 ): Promise<TeamWithRoster | null> => {
-  const membership = await findActiveTeamMembershipForCompetition(userId, competitionId, db);
+  const membership =
+    categoryId === undefined
+      ? await findActiveTeamMembershipForCompetition(userId, competitionId, db)
+      : await findActiveTeamMembershipForCabang(userId, competitionId, categoryId, db);
   if (!membership) return null;
   return getTeamForViewer(userId, membership.teamId, db);
 };

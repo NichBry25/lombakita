@@ -71,6 +71,8 @@ const confirmedIndReg = {
   competitionTitle: "Hackathon Nasional 2026",
   competitionSlug: "hackathon-2026",
   competitionMode: "individual" as const,
+  categoryId: null,
+  cabangTitle: null,
   registrationEndAt: FUTURE,
   eventStartAt: FUTURE,
   eventEndAt: FUTURE,
@@ -97,6 +99,8 @@ const captainTeamReg = {
   competitionTitle: "Battle of Minds",
   competitionSlug: "battle-of-minds",
   competitionMode: "team" as const,
+  categoryId: null,
+  cabangTitle: null,
   registrationEndAt: FUTURE,
   eventStartAt: FUTURE,
   eventEndAt: FUTURE,
@@ -242,6 +246,52 @@ describe("Content rendering — team registrations", () => {
     expect(html).toContain("Anggota");
     expect(html).toContain("Regu Alpha");
     expect(html).toContain("Regu Beta");
+  });
+});
+
+describe("Content rendering — registrations by cabang", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const renderWithIndividualRows = async (rows: unknown[]) => {
+    setupValidCandidate();
+    mockListIndividual.mockResolvedValue(rows);
+    mockListTeam.mockResolvedValue([]);
+    mockListSaved.mockResolvedValue(emptySaved);
+    return renderToStaticMarkup(await CandidateDashboardPage());
+  };
+
+  it("names the cabang of a registration in a competition of several", async () => {
+    const html = await renderWithIndividualRows([
+      { ...confirmedIndReg, categoryId: "cat_1", cabangTitle: "Biologi" },
+    ]);
+
+    expect(html).toContain('<span class="record-meta">Biologi · ');
+    expect(html).toContain('href="/competitions/ui/hackathon-2026/registration/?cabang=cat_1"');
+  });
+
+  it("names the cabang of an upcoming deadline", async () => {
+    const html = await renderWithIndividualRows([
+      {
+        ...confirmedIndReg,
+        categoryId: "cat_1",
+        cabangTitle: "Biologi",
+        registrationEndAt: new Date("2099-12-01T00:00:00.000Z"),
+      },
+    ]);
+
+    expect(html).toContain(
+      '<span class="record-row-title">Hackathon Nasional 2026 · Biologi</span>',
+    );
+  });
+
+  it("keeps today's row for a competition of one cabang", async () => {
+    const html = await renderWithIndividualRows([
+      { ...confirmedIndReg, categoryId: "cat_1", cabangTitle: null },
+    ]);
+
+    expect(html).toContain('href="/competitions/ui/hackathon-2026/registration/"');
+    expect(html).not.toContain("?cabang=");
+    expect(html).not.toContain("Biologi");
   });
 });
 

@@ -5,6 +5,7 @@ export type UpcomingDeadline = {
   label: "registration_closes" | "event_starts";
   date: Date;
   competitionTitle: string;
+  cabangTitle: string | null;
 };
 
 type RegistrationWithDates = {
@@ -12,11 +13,13 @@ type RegistrationWithDates = {
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
   competitionTitle: string;
+  cabangTitle: string | null;
 };
 
 // Collects upcoming deadline dates from non-cancelled registrations.
 // - Excludes cancelled registrations entirely.
 // - Excludes dates that are not strictly in the future relative to `now`.
+// - Carries the cabang title of the registration, null for a competition of one cabang.
 // - De-duplicates by label + date value (same date from two registrations → one entry).
 // - Returns the nearest 3 deadlines sorted ascending.
 export const deriveUpcomingDeadlines = (
@@ -34,7 +37,12 @@ export const deriveUpcomingDeadlines = (
       const key = `${label}:${date.getTime()}`;
       if (seen.has(key)) return;
       seen.add(key);
-      candidates.push({ label, date, competitionTitle: reg.competitionTitle });
+      candidates.push({
+        label,
+        date,
+        competitionTitle: reg.competitionTitle,
+        cabangTitle: reg.cabangTitle,
+      });
     };
 
     add("registration_closes", reg.registrationEndAt);

@@ -5,15 +5,29 @@ import {
   RegistrationError,
   toRegistrationErrorResponse,
 } from "@/server/registrations/registration-core";
-import { getStudentRegistration } from "@/server/registrations/registration-service";
+import { getDb } from "@/server/db/client";
+import {
+  getStudentRegistration,
+  resolveRegistrationCategoryId,
+} from "@/server/registrations/registration-service";
 
 type RouteContext = { params: Promise<{ competitionId: string }> };
 
-export async function GET(_request: Request, context: RouteContext): Promise<Response> {
+export async function GET(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);
     const { competitionId } = await context.params;
-    const registration = await getStudentRegistration(session.user.id, competitionId);
+    const url = new URL(request.url);
+    const requested = url.searchParams.has("categoryId")
+      ? url.searchParams.get("categoryId")
+      : undefined;
+    const categoryId = await resolveRegistrationCategoryId(getDb(), competitionId, requested);
+    const registration = await getStudentRegistration(
+      session.user.id,
+      competitionId,
+      getDb(),
+      categoryId,
+    );
 
     if (!registration) {
       return NextResponse.json(

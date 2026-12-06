@@ -50,6 +50,8 @@ type TeamSnapshot = {
 
 type Props = {
   competitionId: string;
+  // The cabang a new team is created in. Absent for a competition that holds none.
+  categoryId?: string | null;
   competitionMode: "individual" | "team" | "both" | null;
   minTeamSize: number | null;
   maxTeamSize: number | null;
@@ -96,6 +98,8 @@ const TEAM_REGISTER_AGAIN_CLOSED_MESSAGE =
 const TEAM_ERROR_COPY: SurfaceCopy = {
   ...CAPTAIN_OFFER_REFUSAL_MESSAGES,
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
+  team_category_required: "Pilih cabang lomba yang ingin diikuti.",
+  team_category_not_found: "Cabang tidak ditemukan di lomba ini.",
   team_invalid_name: "Nama tim harus 2 sampai 80 karakter.",
   team_invalid_identifier: "Masukkan username atau alamat email yang valid.",
   team_invite_recipient_not_found: "Tidak ada akun dengan username tersebut.",
@@ -228,6 +232,7 @@ function CreateTeamForm(props: Props) {
   const { addToast } = useToast();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const categoryId = props.categoryId ?? null;
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -239,7 +244,7 @@ function CreateTeamForm(props: Props) {
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name }),
+          body: JSON.stringify(categoryId === null ? { name } : { name, categoryId }),
         },
       );
       if (!res.ok) {

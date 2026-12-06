@@ -999,9 +999,16 @@ const PUBLIC_DETAIL_COLUMNS = {
   cabangEveryStatesPrice: repostEveryCabangStatesPriceSql,
   cabangPricesAllEqual: repostStatedPricesAllEqualSql,
   location: competitions.location,
-  audience: competitions.audience,
-  minTeamSize: competitions.minTeamSize,
-  maxTeamSize: competitions.maxTeamSize,
+  audience: cabangOrOwnValueSql<CompetitionAudience[] | null>(
+    competitions.audience,
+    sql`null`,
+  ).mapWith(competitions.audience),
+  minTeamSize: cabangOrOwnValueSql<number | null>(competitions.minTeamSize, sql`null`).mapWith(
+    numberOrNull,
+  ),
+  maxTeamSize: cabangOrOwnValueSql<number | null>(competitions.maxTeamSize, sql`null`).mapWith(
+    numberOrNull,
+  ),
   registrationStartAt: competitions.registrationStartAt,
   registrationEndAt: competitions.registrationEndAt,
   eventStartAt: competitions.eventStartAt,
@@ -1011,8 +1018,10 @@ const PUBLIC_DETAIL_COLUMNS = {
   participationConfirmedAt: competitions.participationConfirmedAt,
   cancelledAt: competitions.cancelledAt,
   cancellationReason: competitions.cancellationReason,
-  feeAmount: competitions.feeAmount,
-  feeCurrency: competitions.feeCurrency,
+  feeAmount: cabangOrOwnValueSql<number | null>(competitions.feeAmount, sql`null`).mapWith(
+    numberOrNull,
+  ),
+  feeCurrency: cabangOrOwnValueSql<string | null>(competitions.feeCurrency, sql`null`),
   eligibilityNote: competitions.eligibilityNote,
   organizerContactKind: competitions.organizerContactKind,
   organizerContactValue: competitions.organizerContactValue,
@@ -1055,7 +1064,8 @@ export type PublicCompetitionDetail = {
   topics: CompetitionTopic[];
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
-  // A label only: it never gates registration (DEC-0106). Null when the host has not filled it.
+  // A label only: it never gates registration (DEC-0106). Null when the host has not filled it,
+  // and on a competition that holds cabang, whose cabang carry it with the team sizes and the fee.
   audience: CompetitionAudience[] | null;
   minTeamSize: number | null;
   maxTeamSize: number | null;

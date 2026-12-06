@@ -654,6 +654,33 @@ describe.skipIf(skipWithoutDatabase)("the public reads of a hosted competition w
     });
   });
 
+  it("reads no competition-level audience, team sizes or fee for a competition with cabang", async () => {
+    await inRollback(async (tx) => {
+      const pair = await publishedPair(tx);
+
+      const detail = await getPublicCompetitionDetail(
+        pair.host.institutionSlug,
+        await slugOf(tx, pair.competitionId),
+        tx,
+      );
+      const oneCabangDetail = await getPublicCompetitionDetail(
+        pair.host.institutionSlug,
+        await slugOf(tx, pair.oneCabangId),
+        tx,
+      );
+
+      const legacyColumns = {
+        audience: null,
+        minTeamSize: null,
+        maxTeamSize: null,
+        feeAmount: null,
+        feeCurrency: null,
+      };
+      expect(detail).toMatchObject(legacyColumns);
+      expect(oneCabangDetail).toMatchObject(legacyColumns);
+    });
+  });
+
   it("builds the search document of a hosted competition from its cabang", async () => {
     await inRollback(async (tx) => {
       const pair = await publishedPair(tx);

@@ -41,12 +41,13 @@ const renderCancelledCard = (overrides: {
     </UIPrimitivesProvider>,
   );
 
-const renderRegisterCard = () =>
+const renderRegisterCard = (categoryId?: string) =>
   render(
     <UIPrimitivesProvider>
       <IndividualRegistrationSection
         competitionId="comp-1"
         competitionTitle="Seed Hackathon Nusantara"
+        categoryId={categoryId}
         ctaState="open"
         initialRegistration={null}
         expectedUserId="user-1"
@@ -229,6 +230,81 @@ describe("the register button's refusals", () => {
     expect(
       await screen.findByText(COMPETITION_FREEZE_REFUSAL_COPY.competition_registration_paused),
     ).toBeTruthy();
+  });
+});
+
+describe("the register button of a competition with cabang", () => {
+  it("names its cabang when it registers", async () => {
+    vi.mocked(sessionFetch).mockClear();
+    let release: (response: Response) => void = () => {};
+    const held = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    vi.mocked(sessionFetch).mockImplementationOnce(() => held);
+    renderRegisterCard("cat_1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Daftar" }).getAttribute("aria-busy")).toBe("true"),
+    );
+    release({
+      ok: true,
+      json: async () => ({ registration: { id: "reg-1", status: "confirmed" } }),
+    } as unknown as Response);
+    await waitFor(() => expect(screen.getByText("Terdaftar")).toBeTruthy());
+    expect(sessionFetch).toHaveBeenCalledTimes(1);
+    expect(sessionFetch).toHaveBeenCalledWith(
+      "user-1",
+      "/api/v1/competitions/comp-1/registrations",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: '{"categoryId":"cat_1"}',
+      },
+    );
+  });
+
+  it("registers with no body when the competition has no cabang", async () => {
+    vi.mocked(sessionFetch).mockClear();
+    renderRegisterCard();
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    await waitFor(() => expect(sessionFetch).toHaveBeenCalledTimes(1));
+    expect(sessionFetch).toHaveBeenCalledWith(
+      "user-1",
+      "/api/v1/competitions/comp-1/registrations",
+      {
+        method: "POST",
+      },
+    );
+  });
+
+  it("tells why a cabang was refused", async () => {
+    vi.mocked(sessionFetch).mockClear();
+    vi.mocked(sessionFetch).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: { code: "registration_category_required" } }),
+    } as unknown as Response);
+    renderRegisterCard("cat_1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    expect(await screen.findByText("Pilih cabang lomba yang ingin diikuti.")).toBeTruthy();
+  });
+
+  it("tells why a cabang that is not in the competition was refused", async () => {
+    vi.mocked(sessionFetch).mockClear();
+    vi.mocked(sessionFetch).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: { code: "registration_category_not_found" } }),
+    } as unknown as Response);
+    renderRegisterCard("cat_1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    expect(await screen.findByText("Cabang tidak ditemukan di lomba ini.")).toBeTruthy();
   });
 });
 

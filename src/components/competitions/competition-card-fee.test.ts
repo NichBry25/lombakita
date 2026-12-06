@@ -12,7 +12,7 @@ const repostFee = (
   statedPricesAllEqual: boolean,
 ) =>
   competitionCardFeeText({
-    kind: "repost",
+    kind: "cabang",
     lowestPriceToday,
     everyCabangStatesPrice,
     statedPricesAllEqual,

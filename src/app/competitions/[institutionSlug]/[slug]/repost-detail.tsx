@@ -17,11 +17,7 @@ import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicRepostDetail, RepostCategoryView } from "@/server/reposts/repost-public-read";
-import {
-  NOT_STATED_TEXT,
-  RepostCategorySection,
-  formatCalendarDate,
-} from "./repost-category-section";
+import { CategoriesPart, NOT_STATED_TEXT, formatCalendarDate } from "./repost-category-section";
 import { SaveButton } from "./save-button";
 
 const REPOST_LABEL = "Dikelola di luar Lombakita";
@@ -172,45 +168,6 @@ function LombaRows({
     { label: "Kontak", value: <ContactsValue contacts={repost.contacts} /> },
   );
   return <DetailList rows={rows} />;
-}
-
-function CategoriesPart({
-  categories,
-  isLombaClosed,
-  now,
-}: {
-  categories: RepostCategoryView[];
-  isLombaClosed: boolean;
-  now: Date;
-}) {
-  const [only] = categories;
-  if (categories.length === 1 && only) {
-    return (
-      <section className="stack-md">
-        <h2 className="section-title">Detail lomba</h2>
-        <RepostCategorySection
-          category={only}
-          heading={null}
-          isLombaClosed={isLombaClosed}
-          now={now}
-        />
-      </section>
-    );
-  }
-  return (
-    <section className="stack-md">
-      <h2 className="section-title">Cabang lomba</h2>
-      {categories.map((category, index) => (
-        <RepostCategorySection
-          key={index}
-          category={category}
-          heading={category.title}
-          isLombaClosed={isLombaClosed}
-          now={now}
-        />
-      ))}
-    </section>
-  );
 }
 
 // The Lomba close equals the latest cabang close, so the cabang that holds it says whether the

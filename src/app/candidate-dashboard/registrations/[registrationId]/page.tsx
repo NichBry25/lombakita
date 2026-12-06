@@ -15,6 +15,9 @@ import { getDb } from "@/server/db/client";
 import { findOpenRemovalReason } from "@/server/participants/participant-removal-service";
 import { removedByHostNotice } from "@/server/participants/participant-removal-core";
 
+const SUBMISSION_PAGE_DESCRIPTION =
+  "Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai.";
+
 export default async function SubmissionPage({
   params,
 }: {
@@ -51,7 +54,11 @@ export default async function SubmissionPage({
     <main className="page-shell app-page submission-page">
       <PageHeader
         title={`Submission ${view.competitionTitle}`}
-        description="Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai."
+        description={
+          view.cabangTitle !== null
+            ? `Cabang ${view.cabangTitle}. ${SUBMISSION_PAGE_DESCRIPTION}`
+            : SUBMISSION_PAGE_DESCRIPTION
+        }
         backHref="/candidate-dashboard"
         backName="Dasbor kandidat"
       />
