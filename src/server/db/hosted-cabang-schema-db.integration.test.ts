@@ -232,6 +232,22 @@ const plantHostedWithCabang = async (
 const deleteCabang = (tx: Tx, categoryId: unknown) =>
   tx.execute(sql`delete from competition_categories where id = ${categoryId}`);
 
+/** Lets a row with no cabang be written again, as it was before the contract migration. */
+const allowRowsWithNoCabang = async (tx: Tx): Promise<void> => {
+  await tx.execute(
+    sql`alter table competition_registrations alter column category_id drop not null`,
+  );
+  await tx.execute(sql`alter table teams alter column category_id drop not null`);
+};
+
+/** The schema that the batch 1 backfill file was written for: no required cabang, no cabang key. */
+const restoreSchemaBeforeContract = async (tx: Tx): Promise<void> => {
+  await allowRowsWithNoCabang(tx);
+  await tx.execute(
+    sql`alter table competition_registrations drop constraint competition_registrations_cabang_team_fk`,
+  );
+};
+
 const countRowsWhere = async (
   tx: Tx,
   table: string,
@@ -534,6 +550,13 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
       const institutionId = await plantInstitution(tx);
       const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
       const decidedAt = "2027-02-01T10:00:00.000Z";
+      // A cancel or a confirmation also needs a minimum and a close at or before it, so each case
+      // below is refused only by the check it names.
+      const minimumAndCloseBeforeDecision: Row = {
+        minimum_participant_entries: 5,
+        registration_end_at: "2027-01-31T10:00:00.000Z",
+        registration_end_has_time: true,
+      };
       const refusedCases: { label: string; extra: Row; constraint: string }[] = [
         {
           label: "minimum_participant_entries -1",
@@ -542,7 +565,11 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
         },
         {
           label: "cancelled_at without cancellation_reason",
-          extra: { cancelled_at: decidedAt, cancellation_reason: null },
+          extra: {
+            ...minimumAndCloseBeforeDecision,
+            cancelled_at: decidedAt,
+            cancellation_reason: null,
+          },
           constraint: "competition_categories_cancelled_pair_chk",
         },
         {
@@ -552,12 +579,17 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
         },
         {
           label: "cancellation_reason fraud",
-          extra: { cancelled_at: decidedAt, cancellation_reason: "fraud" },
+          extra: {
+            ...minimumAndCloseBeforeDecision,
+            cancelled_at: decidedAt,
+            cancellation_reason: "fraud",
+          },
           constraint: "competition_categories_cancellation_reason_chk",
         },
         {
           label: "cancelled_at and participation_confirmed_at together",
           extra: {
+            ...minimumAndCloseBeforeDecision,
             cancelled_at: decidedAt,
             cancellation_reason: "insufficient_participants",
             participation_confirmed_at: decidedAt,
@@ -578,7 +610,7 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
         tx,
         "competition_categories",
         categoryRow(hosted.id, 0, {
-          minimum_participant_entries: 5,
+          ...minimumAndCloseBeforeDecision,
           cancelled_at: decidedAt,
           cancellation_reason: "insufficient_participants",
         }),
@@ -755,7 +787,8 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
   };
 
   it("the backfill moves an existing hosted competition into one cabang", async () => {
-    await inRollback(async (tx) => {
+    await inDdlRollback(async (tx) => {
+      await restoreSchemaBeforeContract(tx);
       const institutionId = await plantInstitution(tx);
       const captainId = await plantUser(tx);
       const teammateId = await plantUser(tx);
@@ -938,7 +971,8 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
   });
 
   it("the backfill copies a minimum cancellation onto the cabang", async () => {
-    await inRollback(async (tx) => {
+    await inDdlRollback(async (tx) => {
+      await restoreSchemaBeforeContract(tx);
       const institutionId = await plantInstitution(tx);
       const closeAt = new Date("2027-06-10T10:00:00.000Z");
       const cancelledAt = new Date(closeAt.getTime() + DAY_MS);
@@ -1005,7 +1039,8 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
   });
 
   it("the backfill attaches rows to a single existing cabang, leaves a competition with two cabang alone, and copies team sizes for both", async () => {
-    await inRollback(async (tx) => {
+    await inDdlRollback(async (tx) => {
+      await restoreSchemaBeforeContract(tx);
       const institutionId = await plantInstitution(tx);
       const userId = await plantUser(tx);
 
@@ -1074,7 +1109,6 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
       const withCabang = await insertRow(tx, "competitions", hostedCompetition(institutionId));
       const cabangX = await insertRow(tx, "competition_categories", categoryRow(withCabang.id, 0));
       const cabangY = await insertRow(tx, "competition_categories", categoryRow(withCabang.id, 1));
-      const withoutCabang = await insertRow(tx, "competitions", hostedCompetition(institutionId));
       const confirmedIn = (competitionId: unknown, categoryId: unknown): Row => ({
         ...individualRegistrationRow(competitionId, userId, categoryId),
         status: "confirmed",
@@ -1090,18 +1124,10 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
         status: "cancelled",
         cancelled_at: new Date().toISOString(),
       });
-      await insertRow(tx, "competition_registrations", confirmedIn(withoutCabang.id, null));
-      const secondWithNoCabang = await refusalOf(tx, (nested) =>
-        insertRow(nested, "competition_registrations", confirmedIn(withoutCabang.id, null)),
-      );
 
       expect(thirdInX).toMatchObject({
         code: "23505",
-        constraint: "competition_registrations_student_cabang_active_unique_idx",
-      });
-      expect(secondWithNoCabang).toMatchObject({
-        code: "23505",
-        constraint: "competition_registrations_student_cabang_active_unique_idx",
+        constraint: "competition_registrations_student_category_active_unique_idx",
       });
     });
   });
@@ -1127,7 +1153,619 @@ describe.skipIf(skipWithoutDatabase)("hosted cabang schema", () => {
 
       expect(secondInX).toMatchObject({
         code: "23505",
-        constraint: "teams_competition_cabang_name_unique_idx",
+        constraint: "teams_category_name_unique_idx",
+      });
+    });
+  });
+
+  describe("the contract migration", () => {
+    const CONTRACT_BACKFILL_MIGRATION = resolve(
+      process.cwd(),
+      "drizzle/0104_hosted_cabang_contract_backfill.sql",
+    );
+    const NO_CABANG_MESSAGE =
+      "hosted cabang contract: a registration, team or prize of a hosted competition has no cabang";
+    const R = new Date("2027-02-12T03:00:00.000Z");
+
+    const contractBackfillStatements = (): string[] =>
+      readFileSync(CONTRACT_BACKFILL_MIGRATION, "utf8")
+        .split(/^--> statement-breakpoint$/m)
+        .map((statement) => statement.trim())
+        .filter((statement) => statement !== "");
+
+    const runStatements = async (tx: Tx, statements: string[]): Promise<void> => {
+      for (const statement of statements) {
+        await tx.execute(sql.raw(statement));
+      }
+    };
+
+    const runContractBackfill = (tx: Tx): Promise<void> =>
+      runStatements(tx, contractBackfillStatements());
+
+    const settleDeferredChecks = (tx: Tx) => tx.execute(sql`set constraints all immediate`);
+
+    const teamRegistrationRow = (
+      competitionId: unknown,
+      studentId: string,
+      teamId: unknown,
+      categoryId: unknown,
+    ): Row => ({
+      ...individualRegistrationRow(competitionId, studentId, categoryId),
+      team_id: teamId,
+      registration_type: "team",
+    });
+
+    const wavesSummaryOf = async (tx: Tx, categoryId: unknown): Promise<Row[]> =>
+      (await feeWavesOf(tx, categoryId)).map((wave) => ({
+        position: wave.position,
+        amount: Number(wave.amount),
+        ends_on: wave.ends_on,
+      }));
+
+    const cabangSnapshotOf = async (tx: Tx, competitionId: unknown) => {
+      const cabang = await cabangOf(tx, competitionId);
+      const categoryId = cabang[0]!.id;
+      return {
+        cabang,
+        waves: await wavesSummaryOf(tx, categoryId),
+        topics: await topicsOf(tx, categoryId),
+      };
+    };
+
+    it("N1 category_id is required on registrations and teams", async () => {
+      await inRollback(async (tx) => {
+        const institutionId = await plantInstitution(tx);
+        const userId = await plantUser(tx);
+        const { competition, cabang } = await plantHostedWithCabang(tx, institutionId);
+
+        const registrationWithNoCabang = await refusalOf(tx, (nested) =>
+          insertRow(
+            nested,
+            "competition_registrations",
+            individualRegistrationRow(competition.id, userId, null),
+          ),
+        );
+        const teamWithNoCabang = await refusalOf(tx, (nested) =>
+          insertRow(nested, "teams", teamRow(competition.id, userId, null)),
+        );
+        const registration = await insertRow(
+          tx,
+          "competition_registrations",
+          individualRegistrationRow(competition.id, userId, cabang.id),
+        );
+        const team = await insertRow(tx, "teams", teamRow(competition.id, userId, cabang.id));
+
+        expect(registrationWithNoCabang.code).toBe("23502");
+        expect(registrationWithNoCabang.message).toBe(
+          'null value in column "category_id" of relation "competition_registrations" violates not-null constraint',
+        );
+        expect(teamWithNoCabang.code).toBe("23502");
+        expect(teamWithNoCabang.message).toBe(
+          'null value in column "category_id" of relation "teams" violates not-null constraint',
+        );
+        expect(registration.category_id).toBe(cabang.id);
+        expect(team.category_id).toBe(cabang.id);
+      });
+
+      // The control: with the requirement dropped, the registration with no cabang is stored.
+      await inDdlRollback(async (tx) => {
+        const institutionId = await plantInstitution(tx);
+        const userId = await plantUser(tx);
+        const { competition } = await plantHostedWithCabang(tx, institutionId);
+
+        await settleDeferredChecks(tx);
+        await allowRowsWithNoCabang(tx);
+        const withoutRequirement = await insertRow(
+          tx,
+          "competition_registrations",
+          individualRegistrationRow(competition.id, userId, null),
+        );
+
+        expect(withoutRequirement.category_id).toBeNull();
+      });
+    });
+
+    it("N2 a team's registrations stay in the team's cabang", async () => {
+      const seedTwoCabangAndATeam = async (tx: Tx) => {
+        const institutionId = await plantInstitution(tx);
+        const captainId = await plantUser(tx);
+        const memberId = await plantUser(tx);
+        const { competition, cabang: cabangX } = await plantHostedWithCabang(tx, institutionId);
+        const cabangY = await insertRow(
+          tx,
+          "competition_categories",
+          categoryRow(competition.id, 1),
+        );
+        const team = await insertRow(tx, "teams", teamRow(competition.id, captainId, cabangX.id));
+        return { competition, cabangX, cabangY, team, memberId };
+      };
+
+      await inRollback(async (tx) => {
+        const { competition, cabangX, cabangY, team, memberId } = await seedTwoCabangAndATeam(tx);
+
+        const inOtherCabang = await refusalOf(tx, (nested) =>
+          insertRow(
+            nested,
+            "competition_registrations",
+            teamRegistrationRow(competition.id, memberId, team.id, cabangY.id),
+          ),
+        );
+        const inTeamCabang = await insertRow(
+          tx,
+          "competition_registrations",
+          teamRegistrationRow(competition.id, memberId, team.id, cabangX.id),
+        );
+        const individualInOtherCabang = await insertRow(
+          tx,
+          "competition_registrations",
+          individualRegistrationRow(competition.id, memberId, cabangY.id),
+        );
+
+        expect(inOtherCabang.code).toBe(FOREIGN_KEY_VIOLATION);
+        expect(inOtherCabang.constraint).toBe("competition_registrations_cabang_team_fk");
+        expect(inTeamCabang.category_id).toBe(cabangX.id);
+        expect(individualInOtherCabang.category_id).toBe(cabangY.id);
+      });
+
+      // The control: with the key dropped, the team registration in the other cabang is stored.
+      await inDdlRollback(async (tx) => {
+        const { competition, cabangY, team, memberId } = await seedTwoCabangAndATeam(tx);
+
+        await settleDeferredChecks(tx);
+        await tx.execute(
+          sql`alter table competition_registrations drop constraint competition_registrations_cabang_team_fk`,
+        );
+        const withoutKey = await insertRow(
+          tx,
+          "competition_registrations",
+          teamRegistrationRow(competition.id, memberId, team.id, cabangY.id),
+        );
+
+        expect(withoutKey.category_id).toBe(cabangY.id);
+      });
+    });
+
+    it("N3 a cabang cancel and a cabang confirmation need a minimum and fall at or after the cabang close", async () => {
+      const closeSettings: Row = {
+        registration_end_at: R.toISOString(),
+        registration_end_has_time: true,
+      };
+      const cancelled = (extra: Row): Row => ({
+        ...closeSettings,
+        cancellation_reason: "insufficient_participants",
+        ...extra,
+      });
+      // A cabang with no minimum is not a case here: the comparison with NULL is NULL, which a
+      // CHECK accepts.
+      const refusedCancels: { label: string; extra: Row }[] = [
+        {
+          label: "a cancel a day after the close with minimum 0",
+          extra: cancelled({ cancelled_at: isoAfter(R, DAY_MS), minimum_participant_entries: 0 }),
+        },
+        {
+          label: "a cancel an hour before the close",
+          extra: cancelled({ cancelled_at: isoAfter(R, -HOUR_MS), minimum_participant_entries: 5 }),
+        },
+        {
+          label: "a cancel on a cabang with no close",
+          extra: cancelled({
+            registration_end_at: null,
+            registration_end_has_time: null,
+            cancelled_at: isoAfter(R, DAY_MS),
+            minimum_participant_entries: 5,
+          }),
+        },
+      ];
+      const refusedConfirmations: { label: string; extra: Row }[] = [
+        {
+          label: "a confirmation a day after the close with minimum 0",
+          extra: {
+            ...closeSettings,
+            participation_confirmed_at: isoAfter(R, DAY_MS),
+            minimum_participant_entries: 0,
+          },
+        },
+        {
+          label: "a confirmation an hour before the close",
+          extra: {
+            ...closeSettings,
+            participation_confirmed_at: isoAfter(R, -HOUR_MS),
+            minimum_participant_entries: 5,
+          },
+        },
+        {
+          label: "a confirmation on a cabang with no close",
+          extra: {
+            participation_confirmed_at: isoAfter(R, DAY_MS),
+            minimum_participant_entries: 5,
+          },
+        },
+      ];
+
+      await inRollback(async (tx) => {
+        const institutionId = await plantInstitution(tx);
+        const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+
+        for (const { label, extra } of refusedCancels) {
+          const refusal = await refusalOf(tx, (nested) =>
+            insertRow(nested, "competition_categories", categoryRow(hosted.id, 0, extra)),
+          );
+          expect(refusal.code, label).toBe(CHECK_VIOLATION);
+          expect(refusal.constraint, label).toBe("competition_categories_cancellation_window_chk");
+        }
+        for (const { label, extra } of refusedConfirmations) {
+          const refusal = await refusalOf(tx, (nested) =>
+            insertRow(nested, "competition_categories", categoryRow(hosted.id, 0, extra)),
+          );
+          expect(refusal.code, label).toBe(CHECK_VIOLATION);
+          expect(refusal.constraint, label).toBe(
+            "competition_categories_participation_confirmation_chk",
+          );
+        }
+
+        const cancelAtClose = await insertRow(
+          tx,
+          "competition_categories",
+          categoryRow(
+            hosted.id,
+            0,
+            cancelled({ cancelled_at: R.toISOString(), minimum_participant_entries: 5 }),
+          ),
+        );
+        const confirmAtClose = await insertRow(
+          tx,
+          "competition_categories",
+          categoryRow(hosted.id, 1, {
+            ...closeSettings,
+            participation_confirmed_at: R.toISOString(),
+            minimum_participant_entries: 5,
+          }),
+        );
+
+        expect(cancelAtClose.cancellation_reason).toBe("insufficient_participants");
+        expect(confirmAtClose.participation_confirmed_at).not.toBeNull();
+      });
+
+      // Control: with the cancel check dropped, a cancel with minimum 0 is stored.
+      await inDdlRollback(async (tx) => {
+        const institutionId = await plantInstitution(tx);
+        const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+
+        await tx.execute(
+          sql`alter table competition_categories drop constraint competition_categories_cancellation_window_chk`,
+        );
+        const withoutCheck = await insertRow(
+          tx,
+          "competition_categories",
+          categoryRow(hosted.id, 0, refusedCancels[0]!.extra),
+        );
+
+        expect(withoutCheck.cancellation_reason).toBe("insufficient_participants");
+      });
+
+      // Control: with the confirmation check dropped, a confirmation with minimum 0 is stored.
+      await inDdlRollback(async (tx) => {
+        const institutionId = await plantInstitution(tx);
+        const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+
+        await tx.execute(
+          sql`alter table competition_categories drop constraint competition_categories_participation_confirmation_chk`,
+        );
+        const withoutCheck = await insertRow(
+          tx,
+          "competition_categories",
+          categoryRow(hosted.id, 0, refusedConfirmations[0]!.extra),
+        );
+
+        expect(withoutCheck.participation_confirmed_at).not.toBeNull();
+      });
+    });
+
+    it("N5 the contract backfill copies a single cabang again from its competition, and a second run changes nothing", async () => {
+      await inDdlRollback(async (tx) => {
+        const institutionId = await plantInstitution(tx);
+        const competitionH = await insertRow(
+          tx,
+          "competitions",
+          hostedCompetition(institutionId, {
+            status: "published",
+            title: "Olimpiade Sains",
+            fee_amount: 50000,
+            fee_currency: "IDR",
+            registration_end_at: R.toISOString(),
+            event_start_at: isoAfter(R, 5 * DAY_MS),
+            event_end_at: isoAfter(R, 7 * DAY_MS),
+            result_announcement_at: isoAfter(R, 9 * DAY_MS),
+            audience: audienceOf("sma_smk"),
+            mode: "team",
+            min_team_size: 2,
+            max_team_size: 3,
+            minimum_participant_entries: 5,
+          }),
+        );
+        await insertRow(tx, "competition_topics", {
+          competition_id: competitionH.id,
+          topic: "essay",
+          position: 0,
+        });
+        await insertRow(tx, "competition_topics", {
+          competition_id: competitionH.id,
+          topic: "debate",
+          position: 1,
+        });
+        const staleCabang = await insertRow(
+          tx,
+          "competition_categories",
+          categoryRow(competitionH.id, 0, {
+            title: "Cabang Lama",
+            registration_end_at: isoAfter(R, -2 * DAY_MS),
+            registration_end_has_time: true,
+            submission_deadline_at: isoAfter(R, 6 * DAY_MS),
+            submission_deadline_has_time: true,
+            audience: audienceOf("umum"),
+            mode: "individual",
+            min_team_size: null,
+            max_team_size: null,
+            fee_state: "stated",
+            minimum_participant_entries: 2,
+            result_announcement_at: isoAfter(R, 8 * DAY_MS),
+            description: "Deskripsi lama",
+          }),
+        );
+        await insertRow(tx, "competition_category_fee_waves", {
+          category_id: staleCabang.id,
+          position: 0,
+          amount: 30000,
+          ends_on: null,
+        });
+        await insertRow(tx, "competition_category_topics", {
+          category_id: staleCabang.id,
+          topic: "essay",
+          position: 0,
+        });
+
+        const competitionF = await insertRow(
+          tx,
+          "competitions",
+          hostedCompetition(institutionId, {
+            status: "draft",
+            fee_amount: null,
+            mode: "individual",
+            min_team_size: 1,
+            max_team_size: 1,
+          }),
+        );
+        const cabangG = await insertRow(
+          tx,
+          "competition_categories",
+          categoryRow(competitionF.id, 0, { fee_state: "stated" }),
+        );
+        await insertRow(tx, "competition_category_fee_waves", {
+          category_id: cabangG.id,
+          position: 0,
+          amount: 20000,
+          ends_on: null,
+        });
+
+        await runContractBackfill(tx);
+
+        const afterFirstRunH = await cabangSnapshotOf(tx, competitionH.id);
+        const afterFirstRunF = await cabangSnapshotOf(tx, competitionF.id);
+
+        await runContractBackfill(tx);
+
+        const afterSecondRunH = await cabangSnapshotOf(tx, competitionH.id);
+        const afterSecondRunF = await cabangSnapshotOf(tx, competitionF.id);
+
+        expect(afterFirstRunH.cabang).toHaveLength(1);
+        expect(afterFirstRunH.cabang[0]).toMatchObject({
+          id: staleCabang.id,
+          position: 0,
+          title: "Olimpiade Sains",
+          registration_end_at_ms: R.getTime(),
+          registration_end_has_time: true,
+          submission_deadline_at_ms: R.getTime() + 7 * DAY_MS,
+          submission_deadline_has_time: true,
+          audience: "{sma_smk}",
+          mode: "team",
+          min_team_size: 2,
+          max_team_size: 3,
+          fee_state: "stated",
+          fee_basis: null,
+          minimum_participant_entries: 5,
+          participation_confirmed_at_ms: null,
+          cancelled_at_ms: null,
+          cancellation_reason: null,
+          result_announcement_at_ms: R.getTime() + 9 * DAY_MS,
+          description: "Deskripsi lama",
+        });
+        expect(afterFirstRunH.waves).toEqual([{ position: 0, amount: 50000, ends_on: null }]);
+        expect(afterFirstRunH.topics).toEqual([
+          { topic: "essay", position: 0 },
+          { topic: "debate", position: 1 },
+        ]);
+        expect(afterFirstRunF.cabang).toHaveLength(1);
+        expect(afterFirstRunF.cabang[0]).toMatchObject({
+          id: cabangG.id,
+          fee_state: "free",
+          mode: "individual",
+          min_team_size: null,
+          max_team_size: null,
+        });
+        expect(afterFirstRunF.waves).toEqual([]);
+
+        expect(afterSecondRunH).toEqual(afterFirstRunH);
+        expect(afterSecondRunF).toEqual(afterFirstRunF);
+      });
+    });
+
+    it("N6 the contract backfill gives a hosted competition with no cabang one and attaches its rows", async () => {
+      await inDdlRollback(async (tx) => {
+        await allowRowsWithNoCabang(tx);
+        const institutionId = await plantInstitution(tx);
+        const captainId = await plantUser(tx);
+        const memberId = await plantUser(tx);
+        const individualId = await plantUser(tx);
+        const feeRuleId = await plantFeeRule(tx);
+        const competition = await insertRow(
+          tx,
+          "competitions",
+          hostedCompetition(institutionId, { title: "Lomba Tanpa Cabang" }),
+        );
+        const team = await insertRow(tx, "teams", teamRow(competition.id, captainId, null));
+        for (const studentId of [captainId, memberId]) {
+          await insertRow(
+            tx,
+            "competition_registrations",
+            teamRegistrationRow(competition.id, studentId, team.id, null),
+          );
+        }
+        await insertRow(
+          tx,
+          "competition_registrations",
+          individualRegistrationRow(competition.id, individualId, null),
+        );
+        await insertRow(tx, "competition_prizes", prizeRow(competition.id, null));
+        await insertRow(
+          tx,
+          "finance_fee_disclosure_acknowledgements",
+          acknowledgementRow(competition.id, { institutionId, userId: captainId, feeRuleId }, null),
+        );
+
+        await runContractBackfill(tx);
+
+        const cabang = await cabangOf(tx, competition.id);
+        const cabangId = cabang[0]!.id;
+        const teamCabang = await categoryIdsOf(tx, "teams", competition.id);
+        const registrationCabang = await categoryIdsOf(
+          tx,
+          "competition_registrations",
+          competition.id,
+        );
+        const prizeCabang = await categoryIdsOf(tx, "competition_prizes", competition.id);
+        const acknowledgementCabang = await categoryIdsOf(
+          tx,
+          "finance_fee_disclosure_acknowledgements",
+          competition.id,
+        );
+
+        expect(cabang).toHaveLength(1);
+        expect(cabang[0]).toMatchObject({ position: 0, title: "Lomba Tanpa Cabang" });
+        expect(teamCabang).toEqual([cabangId]);
+        expect(registrationCabang).toEqual([cabangId, cabangId, cabangId]);
+        expect(prizeCabang).toEqual([cabangId]);
+        expect(acknowledgementCabang).toEqual([cabangId]);
+      });
+    });
+
+    it("N7 the contract backfill attaches nothing to a competition holding two cabang, and refuses while such a row remains", async () => {
+      await inDdlRollback(async (tx) => {
+        await allowRowsWithNoCabang(tx);
+        const institutionId = await plantInstitution(tx);
+        const captainId = await plantUser(tx);
+        const feeRuleId = await plantFeeRule(tx);
+        const owner = { institutionId, userId: captainId, feeRuleId };
+        const competitionM = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+        await insertRow(tx, "competition_categories", categoryRow(competitionM.id, 0));
+        await insertRow(tx, "competition_categories", categoryRow(competitionM.id, 1));
+        await insertRow(tx, "teams", teamRow(competitionM.id, captainId, null));
+        await insertRow(tx, "competition_prizes", prizeRow(competitionM.id, null));
+        await insertRow(
+          tx,
+          "finance_fee_disclosure_acknowledgements",
+          acknowledgementRow(competitionM.id, owner, null),
+        );
+        const competitionE = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+        const cabangE = await insertRow(
+          tx,
+          "competition_categories",
+          categoryRow(competitionE.id, 0),
+        );
+        await insertRow(tx, "teams", teamRow(competitionE.id, captainId, null));
+        await insertRow(tx, "competition_prizes", prizeRow(competitionE.id, null));
+        await insertRow(
+          tx,
+          "finance_fee_disclosure_acknowledgements",
+          acknowledgementRow(competitionE.id, owner, null),
+        );
+
+        const statements = contractBackfillStatements();
+        await runStatements(tx, statements.slice(0, -1));
+
+        const attached = async (competitionId: unknown) => ({
+          teams: await categoryIdsOf(tx, "teams", competitionId),
+          prizes: await categoryIdsOf(tx, "competition_prizes", competitionId),
+          acknowledgements: await categoryIdsOf(
+            tx,
+            "finance_fee_disclosure_acknowledgements",
+            competitionId,
+          ),
+        });
+        const rowsOfM = await attached(competitionM.id);
+        const rowsOfE = await attached(competitionE.id);
+        const countRefusal = await refusalOf(tx, (nested) =>
+          nested.execute(sql.raw(statements.at(-1)!)),
+        );
+
+        expect(rowsOfM).toEqual({ teams: [null], prizes: [null], acknowledgements: [null] });
+        expect(rowsOfE).toEqual({
+          teams: [cabangE.id],
+          prizes: [cabangE.id],
+          acknowledgements: [cabangE.id],
+        });
+        expect(countRefusal.code).toBe("P0001");
+        expect(countRefusal.message).toBe(NO_CABANG_MESSAGE);
+      });
+    });
+
+    it("N8 a candidate holding a row with no cabang and a row in the single cabang makes the contract backfill refuse", async () => {
+      await inDdlRollback(async (tx) => {
+        await allowRowsWithNoCabang(tx);
+        const institutionId = await plantInstitution(tx);
+        const userId = await plantUser(tx);
+        const { competition, cabang } = await plantHostedWithCabang(tx, institutionId);
+        await insertRow(tx, "competition_registrations", {
+          ...individualRegistrationRow(competition.id, userId, cabang.id),
+          status: "confirmed",
+        });
+        await insertRow(tx, "competition_registrations", {
+          ...individualRegistrationRow(competition.id, userId, null),
+          status: "confirmed",
+        });
+
+        const refusal = await refusalOf(tx, runContractBackfill);
+
+        expect(refusal.code).toBe("23505");
+        expect(refusal.constraint).toBe(
+          "competition_registrations_student_category_active_unique_idx",
+        );
+      });
+    });
+
+    it("N9 the contract backfill leaves no deferred cabang check pending", async () => {
+      const addProbeCheck = (tx: Tx) =>
+        tx.execute(
+          sql`alter table competition_categories add constraint n9_probe_chk check (true)`,
+        );
+
+      await inDdlRollback(async (tx) => {
+        const institutionId = await plantInstitution(tx);
+        await plantHostedWithCabang(tx, institutionId);
+
+        await runContractBackfill(tx);
+        await addProbeCheck(tx);
+      });
+
+      // Control: the same run without its first statement leaves the events pending, and Postgres
+      // refuses the alter.
+      await inDdlRollback(async (tx) => {
+        const institutionId = await plantInstitution(tx);
+        await plantHostedWithCabang(tx, institutionId);
+
+        await runStatements(tx, contractBackfillStatements().slice(1));
+        const refusal = await refusalOf(tx, addProbeCheck);
+
+        expect(refusal.code).toBe("55006");
       });
     });
   });

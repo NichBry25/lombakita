@@ -175,8 +175,8 @@ export const expireOpenCaptainOffersOfTeams = async (
   await closeOpenOffersOfTeams(tx, teamIds, "expired", now);
 };
 
-// The registration close job: every open offer of a team whose cabang's registration has closed
-// (its competition's for a team with no cabang). One statement, so the close it compares with is
+// The registration close job: every open offer of a team whose cabang's registration has closed.
+// One statement, so the close it compares with is
 // the one stored at the write and a close moved later is not mistaken for a passed one.
 export const expireCaptainOffersPastRegistrationClose = async (
   now: Date,

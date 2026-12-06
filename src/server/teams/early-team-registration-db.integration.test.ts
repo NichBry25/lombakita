@@ -287,7 +287,7 @@ const seedTeam = async (
   },
 ): Promise<string> => {
   const [firstCabang] = await loadHostedCategories(tx, input.competitionId);
-  const categoryId = firstCabang?.id ?? null;
+  const categoryId = firstCabang!.id;
   const [team] = await tx
     .insert(teams)
     .values({

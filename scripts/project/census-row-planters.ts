@@ -423,12 +423,15 @@ const graphProbes: Probe[] = [
     return { table: "competition_registrations", identity: { id } };
   }),
   // ONE ROW, TWO CONSTRAINTS, AND THEY CANNOT BE SEPARATED. `team_id` and the composite
-  // `(competition_id, team_id)` both reference the same team row, both CASCADE, and both fire on
+  // `(competition_id, category_id, team_id)` both reference the same team row, both CASCADE, and both fire on
   // that one row's removal — so a single plant is the only honest evidence for either. Which
   // constraint removed the row is not observable here, and the report says so rather than counting
   // this as two independent confirmations.
   probe(
-    ["competition_registrations.team_id", "competition_registrations.competition_id+team_id"],
+    [
+      "competition_registrations.team_id",
+      "competition_registrations.competition_id+category_id+team_id",
+    ],
     async (sql, fx) => {
       const id = randomUUID();
       await sql`insert into competition_registrations (id, competition_id, category_id, student_id, registration_type, team_id, status)

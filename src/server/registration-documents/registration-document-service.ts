@@ -595,7 +595,7 @@ const assertDueDateNotAfterEventStart = (
 
 /**
  * True when any of the registrations is between its close and the event start, each judged on the
- * close of its cabang, or on its competition's close when it holds no cabang.
+ * close of its cabang.
  */
 export const isAnyRegistrationInAskingPause = async (
   db: DatabaseOrTransaction,
@@ -605,12 +605,9 @@ export const isAnyRegistrationInAskingPause = async (
   now: Date,
 ): Promise<boolean> => {
   const askedRows = await db
-    .select({
-      categoryId: competitionRegistrations.categoryId,
-      cabangRegistrationEndAt: competitionCategories.registrationEndAt,
-    })
+    .select({ registrationEndAt: competitionCategories.registrationEndAt })
     .from(competitionRegistrations)
-    .leftJoin(
+    .innerJoin(
       competitionCategories,
       and(
         eq(competitionCategories.id, competitionRegistrations.categoryId),
@@ -628,8 +625,7 @@ export const isAnyRegistrationInAskingPause = async (
     isDocumentAskingPausedUntilStart(
       {
         status: competition.status,
-        registrationEndAt:
-          row.categoryId === null ? competition.registrationEndAt : row.cabangRegistrationEndAt,
+        registrationEndAt: row.registrationEndAt,
         eventStartAt: competition.eventStartAt,
       },
       now,

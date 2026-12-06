@@ -9,7 +9,7 @@ const { requireSessionRole, createTeam, getTeamForCompetitionAndCandidate, resol
     requireSessionRole: vi.fn(),
     createTeam: vi.fn(),
     getTeamForCompetitionAndCandidate: vi.fn(),
-    resolveTeamCategoryId: vi.fn(async () => null),
+    resolveTeamCategoryId: vi.fn(async () => "category_1"),
   }));
 
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));

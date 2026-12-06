@@ -54,8 +54,8 @@ vi.mock("@/server/competitions/competition-access", async () => {
   };
 });
 
-// The stand-in competitions here hold no cabang, so the team's cabang is the competition's own
-// close, mode and sizes: the read before the lock answers with the competition row the queue
+// The stand-in competitions here hold one cabang, category_1, whose close, mode and sizes are the
+// competition row's own: the read before the lock answers with the competition row the queue
 // serves, and the read under the lock with the row the transaction serves. The reading of real
 // cabang rows is proven against a live Postgres in team-cabang-db.integration.test.ts.
 const { cabangAnswers } = vi.hoisted(() => ({ cabangAnswers: [] as unknown[] }));
@@ -114,7 +114,7 @@ const toCabangAnswer = (row: unknown) => {
     feeAmount: number | null;
   };
   return {
-    categoryId: null,
+    categoryId: "category_1",
     registrationEndAt: source.registrationEndAt,
     mode: source.mode,
     minTeamSize: source.minTeamSize,
@@ -178,7 +178,7 @@ const team = (over: Record<string, unknown> = {}) => ({
   competitionId: "comp_1",
   captainId: "cap_1",
   status: "forming",
-  categoryId: null,
+  categoryId: "category_1",
   ...over,
 });
 

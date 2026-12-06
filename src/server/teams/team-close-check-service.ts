@@ -333,11 +333,10 @@ const selectTeamsDueForJoinReminder = async (
       ),
     );
 
-// The close of the team an UPDATE of teams writes. The update's FROM cannot join a table on the row
-// it updates, so a team in a cabang reads its close through a subquery, and a team with no cabang
-// reads its competition's.
+// The close of the team an UPDATE of teams writes. The update's FROM cannot join a table on the
+// row it updates, so the team's close is read through a subquery.
 const updatedTeamCloseSql = (): SQL =>
-  sql`case when ${teams.categoryId} is null then ${competitions.registrationEndAt} else (select ${competitionCategories.registrationEndAt} from ${competitionCategories} where ${competitionCategories.id} = ${teams.categoryId} and ${competitionCategories.competitionId} = ${teams.competitionId}) end`;
+  sql`(select ${competitionCategories.registrationEndAt} from ${competitionCategories} where ${competitionCategories.id} = ${teams.categoryId} and ${competitionCategories.competitionId} = ${teams.competitionId})`;
 
 // The marker takes the team's close inside this statement and never a JavaScript copy of it:
 // the column keeps microseconds and a Date keeps milliseconds, so a copied close might never match.

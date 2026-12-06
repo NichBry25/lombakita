@@ -132,7 +132,7 @@ const loadCompetitionForRegistration = async (
 const findActiveRegistration = async (
   studentId: string,
   competitionId: string,
-  categoryId: string | null,
+  categoryId: string,
   db: DbOrTx,
 ): Promise<{ id: string; status: string } | null> => {
   const [row] = await db
@@ -142,7 +142,7 @@ const findActiveRegistration = async (
       and(
         eq(competitionRegistrations.studentId, studentId),
         eq(competitionRegistrations.competitionId, competitionId),
-        sql`${competitionRegistrations.categoryId} is not distinct from ${categoryId}`,
+        eq(competitionRegistrations.categoryId, categoryId),
         ne(competitionRegistrations.status, "cancelled"),
       ),
     )
@@ -160,7 +160,7 @@ export const hasPaymentProofOnCancelledIndividualRegistrations = async (
   studentId: string,
   competitionId: string,
   db: DbOrTx = getDb(),
-  categoryId?: string | null,
+  categoryId?: string,
 ): Promise<boolean> => {
   const cancelledRows = await db
     .select({ id: competitionRegistrations.id })
@@ -169,9 +169,7 @@ export const hasPaymentProofOnCancelledIndividualRegistrations = async (
       and(
         eq(competitionRegistrations.studentId, studentId),
         eq(competitionRegistrations.competitionId, competitionId),
-        categoryId === undefined
-          ? undefined
-          : sql`${competitionRegistrations.categoryId} is not distinct from ${categoryId}`,
+        categoryId === undefined ? undefined : eq(competitionRegistrations.categoryId, categoryId),
         eq(competitionRegistrations.status, "cancelled"),
         eq(competitionRegistrations.registrationType, "individual"),
         isNull(competitionRegistrations.publicationClosedAt),
@@ -209,7 +207,7 @@ const assertNoPaymentProofOnCancelledIndividualRegistrations = async (
   studentId: string,
   competitionId: string,
   tx: DbOrTx,
-  categoryId: string | null,
+  categoryId: string,
 ): Promise<void> => {
   if (
     await hasPaymentProofOnCancelledIndividualRegistrations(
@@ -260,13 +258,13 @@ const requireEntryCabang = (cabang: EntryCabang | null): EntryCabang => {
   return cabang;
 };
 
-// The cabang a request registers in: the one it names, the only one the competition holds, or
-// none when the competition holds none.
+// The cabang a request registers in: the one it names, or the only one the competition holds. A
+// competition that holds none is refused as a cabang that is not found.
 export const resolveRegistrationCategoryId = async (
   db: Database,
   competitionId: string,
   requestedCategoryId: unknown,
-): Promise<string | null> => {
+): Promise<string> => {
   const choice = await resolveRequestedCabang(db, competitionId, requestedCategoryId);
   if (choice.kind === "choice_required") {
     throw new RegistrationError(
@@ -275,7 +273,7 @@ export const resolveRegistrationCategoryId = async (
     );
   }
   if (choice.kind === "not_found") return throwCategoryNotFound();
-  if (choice.kind === "no_cabang") return null;
+  if (choice.kind === "no_cabang") return throwCategoryNotFound();
   return choice.categoryId;
 };
 

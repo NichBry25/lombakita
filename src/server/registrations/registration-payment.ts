@@ -43,26 +43,6 @@ export type RegistrationPricingSnapshot = {
   registrationEndAt: Date | null;
 };
 
-const loadCompetitionPricing = async (
-  competitionId: string,
-  db: Database,
-): Promise<RegistrationPricingSnapshot | null> => {
-  const [row] = await db
-    .select({
-      id: competitions.id,
-      institutionId: competitions.institutionId,
-      feeAmount: competitions.feeAmount,
-      feeCurrency: competitions.feeCurrency,
-      paymentWindowDays: competitions.paymentWindowDays,
-      registrationEndAt: competitions.registrationEndAt,
-    })
-    .from(competitions)
-    .where(eq(competitions.id, competitionId))
-    .limit(1);
-
-  return row ?? null;
-};
-
 const loadCabangPricing = async (
   competitionId: string,
   categoryId: string,
@@ -97,17 +77,15 @@ const loadCabangPricing = async (
  * projection: a money decision made from a projection that excludes the fee columns reads every
  * competition as free.
  *
- * A registration in a cabang is priced at the cabang's fee wave in force on the WIB date of `at`,
- * in IDR, and its deadline is clamped at the cabang's close. A registration with no cabang reads
- * the competition's fee and close.
+ * A registration is priced at its cabang's fee wave in force on the WIB date of `at`, in IDR, and
+ * its deadline is clamped at the cabang's close.
  */
 export const loadRegistrationPricing = async (
   competitionId: string,
-  categoryId: string | null,
+  categoryId: string,
   at: Date,
   db: Database = getDb(),
 ): Promise<RegistrationPricingSnapshot | null> => {
-  if (categoryId === null) return loadCompetitionPricing(competitionId, db);
   return loadCabangPricing(competitionId, categoryId, at, db);
 };
 
@@ -134,7 +112,7 @@ const organiserRefusalCodeOf = (error: unknown): string | null => {
  * ledger that every "has this been paid" question then has to learn to ignore.
  *
  * The deadline is resolved HERE, at the moment of registration, and clamped to the registration
- * close of the registration's cabang, or of the competition for a registration with no cabang.
+ * close of the registration's cabang.
  * It is snapshotted onto the payment, so an organiser who later shortens the window does not move a
  * deadline this candidate was already given. The one later change is the lift of a freeze, which
  * moves a running deadline later by the length of the freeze (payment-deadline-extension.ts).
@@ -155,7 +133,7 @@ export const createRegistrationPayment = async (
   if (!isPaidCompetition(pricing.feeAmount)) return;
 
   if (pricing.feeCurrency === null) {
-    // A priced registration always carries a currency: the competition's CHECK holds it for a registration with no cabang, and loadRegistrationPricing sets IDR for one in a cabang.
+    // A priced registration always carries a currency: loadRegistrationPricing sets IDR for every cabang.
     throw new Error("A priced competition has no currency, which its CHECK forbids");
   }
 

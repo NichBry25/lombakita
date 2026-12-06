@@ -40,8 +40,8 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
   }
 }
 
-// The calling candidate's current team in the cabang that categoryId names, in the only cabang,
-// or in the whole competition when it holds none (null when there is none).
+// The calling candidate's current team in the cabang that categoryId names, or in the only cabang
+// (null when there is none). A competition that holds no cabang is refused as a cabang not found.
 export async function GET(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);

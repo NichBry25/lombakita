@@ -52,9 +52,8 @@ vi.mock("@/server/competitions/competition-access", async () => {
   };
 });
 
-// The stand-in competitions here hold no cabang, so a request takes the path of a competition with
-// no cabang: the cabang list reads as empty and the cabang is the competition's own close, mode and
-// sizes, one answer per call in the order the service asks, taken from the competition rows the
+// The stand-in competitions here hold one cabang, category_1, whose close, mode and sizes are the
+// competition rows' own, one answer per call in the order the service asks, taken from the rows the
 // queues serve. The last answer repeats. The reading of real cabang rows is proven against a live
 // Postgres in team-cabang-db.integration.test.ts.
 const { cabangAnswers } = vi.hoisted(() => ({ cabangAnswers: [] as unknown[] }));
@@ -64,7 +63,7 @@ vi.mock("@/server/competitions/hosted-cabang-store", async () => {
   );
   return {
     ...actual,
-    resolveRequestedCabang: vi.fn().mockResolvedValue({ kind: "no_cabang" }),
+    resolveRequestedCabang: vi.fn().mockResolvedValue({ kind: "cabang", categoryId: "category_1" }),
     loadEntryCabang: vi.fn(async () =>
       cabangAnswers.length > 1 ? cabangAnswers.shift() : (cabangAnswers[0] ?? null),
     ),
@@ -118,7 +117,7 @@ const makeDb = (
       maxTeamSize?: number;
     };
     cabangAnswers.push({
-      categoryId: null,
+      categoryId: "category_1",
       registrationEndAt: competition.registrationEndAt,
       mode: competition.mode,
       minTeamSize: null,

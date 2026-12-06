@@ -504,11 +504,11 @@ describe.skipIf(skipWithoutDatabase)("the deletion census oracle", () => {
       .map((o) => o.constraint)
       .sort();
 
-    // `team_id` and `(competition_id, team_id)` both reference the same team row, both CASCADE, and
+    // `team_id` and `(competition_id, category_id, team_id)` both reference the same team row, both CASCADE, and
     // both fire on that row's removal, so no planting can tell them apart. Both are reported; this
     // says out loud that the second confirmation is not independent.
     expect(shared).toEqual([
-      "competition_registrations_competition_team_fk",
+      "competition_registrations_cabang_team_fk",
       "competition_registrations_team_id_teams_id_fk",
     ]);
   });

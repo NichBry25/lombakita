@@ -600,6 +600,24 @@ describe.skipIf(skipWithoutDatabase)("an individual registration is written in o
     });
   });
 
+  it("E11 refuses a registration on a hosted competition that holds no cabang", async () => {
+    await inRollback(async (tx) => {
+      const single = await publishedOneCabang(tx, await seedHost(tx));
+      await tx.delete(competitionCategories).where(eq(competitionCategories.id, single.cabangId));
+      const candidate = await seedCandidate(tx, "a");
+
+      const answer = await registerViaRoute(tx, candidate, single.competitionId);
+
+      expect(refusalOf(answer)).toEqual({
+        status: 404,
+        code: "registration_category_not_found",
+        message: NOT_FOUND_MESSAGE,
+        details: {},
+      });
+      expect(await registrationRowsOf(tx, candidate, single.competitionId)).toHaveLength(0);
+    });
+  });
+
   it("E6 refuses a cabang of another competition and a categoryId that is not text", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFourCabang(tx, await seedHost(tx));

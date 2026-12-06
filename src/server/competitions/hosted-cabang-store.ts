@@ -3,7 +3,6 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/competitions/hosted-cabang-store");
 
 import { and, asc, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   CATEGORY_NOT_FOUND_MESSAGE,
@@ -15,7 +14,6 @@ import {
   competitionCategoryFeeWaves,
   competitionCategoryTopics,
   competitionRegistrations,
-  competitions,
   financeFeeDisclosureAcknowledgements,
   teams,
   type CompetitionMode,
@@ -191,7 +189,7 @@ export const deleteHostedCategory = async (
 };
 
 export type EntryCabang = {
-  categoryId: string | null;
+  categoryId: string;
   registrationEndAt: Date | null;
   mode: CompetitionMode | null;
   minTeamSize: number | null;
@@ -199,29 +197,12 @@ export type EntryCabang = {
   isPaid: boolean;
 };
 
-/** The cabang a registration or team is checked against: a null categoryId reads the competition's own settings and fee. A cabang charges when it holds a fee wave. */
+/** The cabang a registration or team is checked against, read with the competition id of the route. A cabang charges when it holds a fee wave. */
 export const loadEntryCabang = async (
   db: HostedDb,
   competitionId: string,
-  categoryId: string | null,
+  categoryId: string,
 ): Promise<EntryCabang | null> => {
-  if (categoryId === null) {
-    const [competition] = await db
-      .select({
-        registrationEndAt: competitions.registrationEndAt,
-        mode: competitions.mode,
-        minTeamSize: competitions.minTeamSize,
-        maxTeamSize: competitions.maxTeamSize,
-        feeAmount: competitions.feeAmount,
-      })
-      .from(competitions)
-      .where(eq(competitions.id, competitionId))
-      .limit(1);
-    if (!competition) return null;
-    const { feeAmount, ...settings } = competition;
-    return { categoryId: null, ...settings, isPaid: isPaidCompetition(feeAmount) };
-  }
-
   const [cabang] = await db
     .select({
       registrationEndAt: competitionCategories.registrationEndAt,

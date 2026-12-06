@@ -160,7 +160,7 @@ const DATES_OUTSIDE_THE_PAUSE = [
   { status: "published", registrationEndAt: null, eventStartAt: null },
 ];
 
-const REGISTRATION_WITH_NO_CABANG = { categoryId: null, cabangRegistrationEndAt: null };
+const REGISTRATION_IN_A_CABANG = { registrationEndAt: null };
 
 const catchError = async (fn: () => Promise<unknown>): Promise<RegistrationDocumentError> => {
   try {
@@ -202,7 +202,7 @@ describe("createDocumentRequestsForRegistrations", () => {
           { id: "reg_c", studentId: "u_c" },
         ],
         DATES_OUTSIDE_THE_PAUSE,
-        [REGISTRATION_WITH_NO_CABANG, REGISTRATION_WITH_NO_CABANG, REGISTRATION_WITH_NO_CABANG],
+        [REGISTRATION_IN_A_CABANG, REGISTRATION_IN_A_CABANG, REGISTRATION_IN_A_CABANG],
         [],
         [],
         [],
@@ -240,7 +240,7 @@ describe("createDocumentRequestsForRegistrations", () => {
           { id: "reg_b", studentId: "u_b" },
         ],
         DATES_OUTSIDE_THE_PAUSE,
-        [REGISTRATION_WITH_NO_CABANG, REGISTRATION_WITH_NO_CABANG],
+        [REGISTRATION_IN_A_CABANG, REGISTRATION_IN_A_CABANG],
         [],
         [],
       ],
@@ -273,7 +273,7 @@ describe("createDocumentRequestsForRegistrations", () => {
           { id: "reg_b", studentId: "u_b" },
         ],
         DATES_OUTSIDE_THE_PAUSE,
-        [REGISTRATION_WITH_NO_CABANG, REGISTRATION_WITH_NO_CABANG],
+        [REGISTRATION_IN_A_CABANG, REGISTRATION_IN_A_CABANG],
         [{ id: "req_existing" }],
         [],
       ],
@@ -339,7 +339,7 @@ describe("createDocumentRequestsForRegistrations", () => {
         COMPETITION_CONTEXT,
         [{ id: "reg_a", studentId: "u_a" }],
         DATES_OUTSIDE_THE_PAUSE,
-        [REGISTRATION_WITH_NO_CABANG],
+        [REGISTRATION_IN_A_CABANG],
         [],
       ],
       insertReturns: [[{ id: "req_a" }], []],
@@ -364,6 +364,7 @@ describe("the pause on asking, between the registration close and the event star
   const CLOSE = new Date("2026-02-01T00:00:00.000Z");
   const START = new Date("2026-02-10T00:00:00.000Z");
   const INSIDE_THE_WINDOW = new Date("2026-02-05T00:00:00.000Z");
+  const REGISTRATION_CLOSED_AT_THE_CLOSE = { registrationEndAt: CLOSE };
 
   const askInsideTheWindow = (competitionRow: unknown[]) => {
     const { db, insertedValues } = createDbMock({
@@ -371,7 +372,7 @@ describe("the pause on asking, between the registration close and the event star
         COMPETITION_CONTEXT,
         [{ id: "reg_a", studentId: "u_a" }],
         competitionRow,
-        [REGISTRATION_WITH_NO_CABANG],
+        [REGISTRATION_CLOSED_AT_THE_CLOSE],
         [],
         [],
         [],
@@ -426,7 +427,9 @@ describe("the pause on asking, between the registration close and the event star
 
   it("answers the same through assertAskingNotPausedUntilStart", async () => {
     const check = (competitionRow: unknown[]) => {
-      const { db } = createDbMock({ selects: [competitionRow, [REGISTRATION_WITH_NO_CABANG]] });
+      const { db } = createDbMock({
+        selects: [competitionRow, [REGISTRATION_CLOSED_AT_THE_CLOSE]],
+      });
       return assertAskingNotPausedUntilStart(db, "comp_1", ["reg_a"], INSIDE_THE_WINDOW);
     };
 
@@ -453,7 +456,7 @@ describe("createDocumentRequest (single participant)", () => {
         COMPETITION_CONTEXT,
         [{ id: "reg_a", studentId: "u_a" }],
         DATES_OUTSIDE_THE_PAUSE,
-        [REGISTRATION_WITH_NO_CABANG],
+        [REGISTRATION_IN_A_CABANG],
         [{ id: "req_open" }],
       ],
     });

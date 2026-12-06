@@ -208,12 +208,9 @@ type Tenant = {
   reviewerUserId: string;
   institutionId: string;
   competitionId: string;
-  // Null only for a tenant seeded with plantCabang false.
-  cabangId: string | null;
+  cabangId: string;
   registrationId: string;
 };
-
-type SeedOptions = { plantCabang?: boolean };
 
 type Fixture = Tenant & {
   unverifiedInstitutionId: string;
@@ -246,12 +243,7 @@ const seedOperatorAccount = async (
   return operator!.id;
 };
 
-const seedTenant = async (
-  tx: Tx,
-  label: string,
-  verified: boolean,
-  options: SeedOptions = {},
-): Promise<Tenant> => {
+const seedTenant = async (tx: Tx, label: string, verified: boolean): Promise<Tenant> => {
   const id = uniqueSuffix();
 
   const [user] = await tx
@@ -291,8 +283,7 @@ const seedTenant = async (
       title: `Fixture ${label} ${id}`,
     })
     .returning({ id: competitions.id });
-  const cabangId =
-    options.plantCabang === false ? null : await plantCabangFromCompetition(tx, competition!.id);
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
   const [registration] = await tx
     .insert(competitionRegistrations)
@@ -314,10 +305,10 @@ const seedTenant = async (
   };
 };
 
-const seedFixture = async (tx: Tx, options: SeedOptions = {}): Promise<Fixture> => {
+const seedFixture = async (tx: Tx): Promise<Fixture> => {
   const id = uniqueSuffix();
-  const primary = await seedTenant(tx, "manual", true, options);
-  const other = await seedTenant(tx, "rival", true, options);
+  const primary = await seedTenant(tx, "manual", true);
+  const other = await seedTenant(tx, "rival", true);
 
   const [unverified] = await tx
     .insert(institutions)
@@ -2785,7 +2776,8 @@ describe.skipIf(skipWithoutDatabase)(
      */
     it("refuses a staff member setting a price, and admits the owner", async () => {
       await inRollback(async (tx) => {
-        const tenant = await seedFixture(tx, { plantCabang: false });
+        const tenant = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, tenant);
 
         await tx.insert(institutionMemberships).values({
           institutionId: tenant.institutionId,
@@ -2798,10 +2790,6 @@ describe.skipIf(skipWithoutDatabase)(
         expect((await readFee(tx, tenant.competitionId)).feeAmount).toBeNull();
 
         // The paired positive, so the refusal above cannot be passing for an unrelated reason.
-        await tx
-          .update(competitionRegistrations)
-          .set({ status: "cancelled", cancellationReason: "withdrew" })
-          .where(eq(competitionRegistrations.id, tenant.registrationId));
         await tx
           .update(institutionMemberships)
           .set({ membershipRole: "institution_owner" })
@@ -2844,12 +2832,12 @@ describe.skipIf(skipWithoutDatabase)(
       );
     };
 
-    /** Withdraws the free registration the fixture seeds. */
-    const clearFreeRegistrant = async (tx: Tx, tenant: Tenant): Promise<void> => {
+    /** Removes the free registration the fixture seeds and then the cabang it was made in. */
+    const removeRegistrationAndCabang = async (tx: Tx, tenant: Tenant): Promise<void> => {
       await tx
-        .update(competitionRegistrations)
-        .set({ status: "cancelled", cancellationReason: "withdrew" })
+        .delete(competitionRegistrations)
         .where(eq(competitionRegistrations.id, tenant.registrationId));
+      await tx.delete(competitionCategories).where(eq(competitionCategories.id, tenant.cabangId));
     };
 
     const acknowledgementsFor = async (tx: Tx, competitionId: string) =>
@@ -2861,12 +2849,9 @@ describe.skipIf(skipWithoutDatabase)(
     it("prices a competition that has no free registrants", async () => {
       // The negative control for every refusal below.
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await tx
-          .update(competitionRegistrations)
-          .set({ status: "cancelled", cancellationReason: "withdrew" })
-          .where(eq(competitionRegistrations.id, fixture.registrationId));
 
         await priceIt(tx, fixture);
 
@@ -2882,9 +2867,9 @@ describe.skipIf(skipWithoutDatabase)(
     // produces a candidate owing a debt they cannot discharge and nobody able to tell them where.
     it("REFUSES to price an institution that has published no payment instructions, and writes nothing", async () => {
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         // seedFixture publishes instructions for the primary tenant, because almost every other test
         // needs a chargeable institution. Removing them is what puts this fixture in the state the
@@ -2908,9 +2893,9 @@ describe.skipIf(skipWithoutDatabase)(
     it("prices the SAME institution once instructions exist, which is the control", async () => {
       // Without this the refusal above could be caused by anything the fixture happens to lack.
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         await tx
           .delete(institutionPaymentInstructions)
@@ -2934,9 +2919,9 @@ describe.skipIf(skipWithoutDatabase)(
       // Same asymmetry as the verification gate: the gates exist to stop money being taken, and none
       // of them has anything to say about stopping.
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
         await tx
           .delete(institutionPaymentInstructions)
           .where(eq(institutionPaymentInstructions.institutionId, fixture.institutionId));
@@ -2954,9 +2939,9 @@ describe.skipIf(skipWithoutDatabase)(
     // are billed at are the same fact only if the platform kept the evidence.
     it("REFUSES to price without an acknowledgement, and writes nothing", async () => {
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         await expect(
           priceIt(tx, fixture, 75_000, { feeDisclosureAcknowledged: false }),
@@ -2974,9 +2959,9 @@ describe.skipIf(skipWithoutDatabase)(
       // An omitted field must not read as consent. `feeDisclosureAcknowledged` is optional in the
       // input type, so absence is the shape a client produces by simply not implementing it.
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         await expect(
           priceIt(tx, fixture, 75_000, { feeDisclosureAcknowledged: undefined }),
@@ -2990,9 +2975,9 @@ describe.skipIf(skipWithoutDatabase)(
       // The columns are the point. A row saying only "somebody agreed" settles no dispute; the
       // dispute is always about WHICH RATE, so the terms are copied in rather than referenced.
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         await priceIt(tx, fixture, 75_000);
 
@@ -3020,9 +3005,9 @@ describe.skipIf(skipWithoutDatabase)(
       // gap the gate exists to close. Forcing the fee write to fail proves the pairing rather than
       // asserting it from the source.
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         // A negative payment window violates the competitions CHECK, so the UPDATE inside the
         // transaction fails after the acknowledgement insert has already run.
@@ -3033,33 +3018,12 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("REFUSES to price a published competition that already took a free registration, and writes nothing", async () => {
-      // A candidate who registered for free would owe a price they never agreed to.
-      await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
-        await grantOwnership(tx, fixture);
-        await tx
-          .update(competitions)
-          .set({ status: "published" })
-          .where(eq(competitions.id, fixture.competitionId));
-
-        await expect(priceIt(tx, fixture)).rejects.toMatchObject({
-          code: "competition_fee_locked_after_publish",
-        });
-
-        expect(await readFee(tx, fixture.competitionId)).toEqual({
-          feeAmount: null,
-          feeCurrency: null,
-        });
-      });
-    });
-
     it("still allows a price CHANGE on an already-priced competition", async () => {
       // A draft with no registrant takes any price, a new one over an old one included.
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
         await tx
           .update(competitions)
           .set({ feeAmount: 50_000, feeCurrency: "IDR" })
@@ -3076,16 +3040,13 @@ describe.skipIf(skipWithoutDatabase)(
       // the first expectation; moving it after the write leaves the throw in place and fails the
       // second. Presence alone is not enforcement.
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
         await tx
           .update(institutions)
           .set({ verificationStatus: "pending_verification" })
           .where(eq(institutions.id, fixture.institutionId));
-        await tx
-          .update(competitionRegistrations)
-          .set({ status: "cancelled", cancellationReason: "withdrew" })
-          .where(eq(competitionRegistrations.id, fixture.registrationId));
 
         await expect(priceIt(tx, fixture)).rejects.toMatchObject({
           code: "competition_institution_not_verified",
@@ -3102,9 +3063,9 @@ describe.skipIf(skipWithoutDatabase)(
       // Revocation is a credibility change, not a takedown. Trapping an organiser into keeping a price
       // it can no longer honour would make it one.
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
         await tx
           .update(competitions)
           .set({ feeAmount: 50_000, feeCurrency: "IDR" })
@@ -3123,56 +3084,13 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("REFUSES a price change on a published competition while a bukti transfer is outstanding, and writes nothing", async () => {
-      await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
-        await grantOwnership(tx, fixture);
-        await tx
-          .update(competitions)
-          .set({ feeAmount: 50_000, feeCurrency: "IDR", status: "published" })
-          .where(eq(competitions.id, fixture.competitionId));
-
-        const paymentId = await seedManualPayment(tx, fixture);
-        await seedProof(tx, fixture, paymentId);
-
-        await expect(priceIt(tx, fixture, 90_000)).rejects.toMatchObject({
-          code: "competition_fee_locked_after_publish",
-        });
-
-        expect((await readFee(tx, fixture.competitionId)).feeAmount).toBe(50_000);
-      });
-    });
-
-    it("REFUSES to CLEAR the fee of a published competition while a bukti transfer is outstanding, and writes nothing", async () => {
-      // A candidate has transferred real rupiah against this price, so it must stay on record.
-      await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
-        await grantOwnership(tx, fixture);
-        await tx
-          .update(competitions)
-          .set({ feeAmount: 50_000, feeCurrency: "IDR", status: "published" })
-          .where(eq(competitions.id, fixture.competitionId));
-
-        const paymentId = await seedManualPayment(tx, fixture);
-        await seedProof(tx, fixture, paymentId);
-
-        await expect(priceIt(tx, fixture, 0)).rejects.toMatchObject({
-          code: "competition_fee_locked_after_publish",
-        });
-
-        expect(await readFee(tx, fixture.competitionId)).toEqual({
-          feeAmount: 50_000,
-          feeCurrency: "IDR",
-        });
-      });
-    });
-
     it("tells a PUBLISH-LOCKED organiser nothing about the platform's pricing configuration", async () => {
       // The publish lock is read before the charging gates, so an organiser it refuses never learns
       // whether a fee rule is configured. The fixture is locked AND unpriceable at once, so the two
       // orders give different answers.
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
         await tx
           .update(competitions)
@@ -3196,12 +3114,9 @@ describe.skipIf(skipWithoutDatabase)(
 
     it("REFUSES to price when no fee rule is in force, and writes nothing", async () => {
       await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx, { plantCabang: false });
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await tx
-          .update(competitionRegistrations)
-          .set({ status: "cancelled", cancellationReason: "withdrew" })
-          .where(eq(competitionRegistrations.id, fixture.registrationId));
         await tx.delete(financeFeeRules).where(eq(financeFeeRules.id, fixture.feeRuleId));
 
         await expect(priceIt(tx, fixture)).rejects.toMatchObject({

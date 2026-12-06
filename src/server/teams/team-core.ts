@@ -258,7 +258,7 @@ export const maskToken = (rawToken: string): string => {
 export type TeamRecord = {
   id: string;
   competitionId: string;
-  categoryId: string | null;
+  categoryId: string;
   name: string;
   captainId: string;
   status: TeamStatus;

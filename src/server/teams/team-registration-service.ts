@@ -80,7 +80,7 @@ type CompetitionSnapshot = {
 type TeamSnapshot = {
   id: string;
   competitionId: string;
-  categoryId: string | null;
+  categoryId: string;
   captainId: string;
   status: "forming" | "submitted" | "cancelled";
 };
@@ -439,7 +439,7 @@ export const submitTeamRegistration = async (
         .where(
           and(
             eq(competitionRegistrations.competitionId, competitionId),
-            sql`${competitionRegistrations.categoryId} is not distinct from ${team.categoryId}`,
+            eq(competitionRegistrations.categoryId, team.categoryId),
             inArray(competitionRegistrations.studentId, memberUserIds),
           ),
         )

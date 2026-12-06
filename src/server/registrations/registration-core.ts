@@ -94,7 +94,7 @@ export type RegistrationRecord = {
   id: string;
   competitionId: string;
   studentId: string;
-  categoryId: string | null;
+  categoryId: string;
   registrationType: CompetitionRegistrationType;
   status: CompetitionRegistrationStatus;
   registeredAt: Date;

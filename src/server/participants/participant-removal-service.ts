@@ -43,10 +43,7 @@ import {
   lockRegistrationRow,
   resolvePaymentGroupRegistrationIds,
 } from "@/server/finance/paid-registration";
-import {
-  confirmCabangParticipationIfMinimumMet,
-  confirmParticipationIfMinimumMet,
-} from "@/server/competitions/competition-participation-service";
+import { confirmCabangParticipationIfMinimumMet } from "@/server/competitions/competition-participation-service";
 import { changeTeamCaptain } from "@/server/teams/team-captain-change";
 import { lockTeamRow } from "@/server/teams/team-row-lock";
 import {
@@ -165,7 +162,7 @@ const holdsPlaceInCompetition = async (
   tx: TransactionClient,
   userId: string,
   competitionId: string,
-  categoryId?: string | null,
+  categoryId?: string,
 ): Promise<boolean> => {
   const [ownRegistration] = await tx
     .select({ id: competitionRegistrations.id })
@@ -175,9 +172,7 @@ const holdsPlaceInCompetition = async (
         eq(competitionRegistrations.competitionId, competitionId),
         eq(competitionRegistrations.studentId, userId),
         ne(competitionRegistrations.status, "cancelled"),
-        categoryId === undefined
-          ? undefined
-          : sql`${competitionRegistrations.categoryId} is not distinct from ${categoryId}`,
+        categoryId === undefined ? undefined : eq(competitionRegistrations.categoryId, categoryId),
       ),
     )
     .limit(1);
@@ -193,9 +188,7 @@ const holdsPlaceInCompetition = async (
         eq(teamMemberships.status, "active"),
         eq(teams.competitionId, competitionId),
         ne(teams.status, "cancelled"),
-        categoryId === undefined
-          ? undefined
-          : sql`${teams.categoryId} is not distinct from ${categoryId}`,
+        categoryId === undefined ? undefined : eq(teams.categoryId, categoryId),
       ),
     )
     .limit(1);
@@ -207,7 +200,7 @@ type RemovalTarget = {
   id: string;
   studentId: string;
   teamId: string | null;
-  categoryId: string | null;
+  categoryId: string;
 };
 
 const loadRemovalTarget = async (
@@ -710,20 +703,12 @@ const removeInsideTransaction = async (
     throw new ParticipantRemovalError("payment_transfer_awaiting_review");
   }
 
-  if (target.categoryId === null) {
-    await confirmParticipationIfMinimumMet(
-      tx,
-      { id: input.competitionId, ...competition },
-      input.now,
-    );
-  } else {
-    await confirmCabangParticipationIfMinimumMet(
-      tx,
-      input.competitionId,
-      target.categoryId,
-      input.now,
-    );
-  }
+  await confirmCabangParticipationIfMinimumMet(
+    tx,
+    input.competitionId,
+    target.categoryId,
+    input.now,
+  );
 
   const plan = await planRemoval(tx, target, cabang, request, anchorRegistrationId);
   // The old captain's row is still live here, so the move of the team's documents reads it.
@@ -970,7 +955,7 @@ const loadCabangOfRemovalGroup = async (
 const assertRestoredPersonCanHoldAPlace = async (
   tx: TransactionClient,
   row: RemovalLogRow,
-  categoryId: string | null,
+  categoryId: string,
 ): Promise<void> => {
   if (row.removedUserId === null) {
     throw new ParticipantRemovalError("participant_removal_undo_unavailable");

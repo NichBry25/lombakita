@@ -1077,4 +1077,24 @@ describe.skipIf(skipWithoutDatabase)("a team is written in one cabang", () => {
       expect(await teamRowsOf(tx, captain.id)).toHaveLength(0);
     });
   });
+
+  it("TC14 refuses a team on a hosted competition that holds no cabang", async () => {
+    await inRollback(async (tx) => {
+      const single = await publishedOneCabang(tx, await seedHost(tx));
+      await tx.delete(competitionCategories).where(eq(competitionCategories.id, single.cabangId));
+      const captain = await seedCandidate(tx, "captain");
+
+      const answer = await createTeamViaRoute(tx, captain.id, single.competitionId, {
+        name: "Tim Garuda",
+      });
+
+      expect(refusalOf(answer, true)).toEqual({
+        status: 404,
+        code: "team_category_not_found",
+        message: NOT_FOUND_MESSAGE,
+        details: {},
+      });
+      expect(await teamRowsOf(tx, captain.id)).toHaveLength(0);
+    });
+  });
 });

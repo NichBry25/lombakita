@@ -23,7 +23,6 @@ import * as schema from "@/server/db/schema";
 import {
   competitionCategories,
   competitionDocumentRequests,
-  competitionRegistrations,
   competitionRequiredDocuments,
   competitionSubmissions,
   competitions,
@@ -519,48 +518,6 @@ const publishedFourCabang = async (tx: Database, host: Host): Promise<FourCabang
   };
 };
 
-// Planted directly: no production path writes a competition or a registration with no cabang.
-const seedPublishedCompetitionWithNoCabang = async (
-  tx: Database,
-  institutionId: string,
-): Promise<string> => {
-  const [competition] = await tx
-    .insert(competitions)
-    .values({
-      institutionId,
-      slug: `cabangdates-nocabang-${uniqueSuffix()}`,
-      title: "Lomba tanpa cabang",
-      status: "published",
-      mode: "individual",
-      registrationStartAt: new Date(Date.now() - DAY_MS),
-      registrationEndAt: wibInstantOf(15, "10:00"),
-      eventStartAt: wibInstantOf(20, "10:00"),
-      eventEndAt: wibInstantOf(25, "10:00"),
-      allowCancellation: true,
-      cancellationCutoffDays: 1,
-    })
-    .returning({ id: competitions.id });
-  return competition!.id;
-};
-
-const seedRegistrationWithNoCabang = async (
-  tx: Database,
-  competitionId: string,
-  studentId: string,
-): Promise<string> => {
-  const [registration] = await tx
-    .insert(competitionRegistrations)
-    .values({
-      competitionId,
-      studentId,
-      registrationType: "individual",
-      status: "confirmed",
-      categoryId: null,
-    })
-    .returning({ id: competitionRegistrations.id });
-  return registration!.id;
-};
-
 // ── Entries ──────────────────────────────────────────────────────────────────────────────────
 
 type Registered = { candidate: Candidate; registrationId: string };
@@ -835,33 +792,6 @@ describe.skipIf(skipWithoutDatabase)(
           closesForA: wibInstantOf(22, "23:59").getTime(),
           closesForL: wibInstantOf(24, "23:59").getTime(),
         });
-      });
-    });
-
-    it("S4 a registration with no cabang closes at the event end", async () => {
-      await inRollback(async (tx) => {
-        const host = await seedHost(tx);
-        const competitionId = await seedPublishedCompetitionWithNoCabang(tx, host.institutionId);
-        const candidateN = await seedCandidate(tx, "n");
-        const registrationId = await seedRegistrationWithNoCabang(tx, competitionId, candidateN.id);
-        const entrantN: Registered = { candidate: candidateN, registrationId };
-
-        const grantBeforeEnd = await uploadGrantAt(
-          tx,
-          competitionId,
-          entrantN,
-          wibInstantOf(25, "09:59"),
-        );
-        const refusalAfterEnd = await submissionRefusalOf(() =>
-          uploadGrantAt(tx, competitionId, entrantN, wibInstantOf(25, "10:01")),
-        );
-        const rows = await listCandidateIndividualRegistrations(candidateN.id, tx);
-
-        expect(grantBeforeEnd.fileKey).toContain(registrationId);
-        expect(refusalAfterEnd).toEqual(WINDOW_CLOSED_REFUSAL);
-        expect(rows.find((row) => row.id === registrationId)?.submissionClosesAt?.getTime()).toBe(
-          wibInstantOf(25, "10:00").getTime(),
-        );
       });
     });
   },

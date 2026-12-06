@@ -171,19 +171,19 @@ const assertCabangTakesTeams = (cabang: EntryCabang | null, now: Date): OpenEntr
   return { ...cabang, registrationEndAt: cabang.registrationEndAt };
 };
 
-// The cabang a request creates a team in: the one it names, the only one the competition holds,
-// or none when the competition holds none.
+// The cabang a request creates a team in: the one it names, or the only one the competition
+// holds. A competition that holds none is refused as a cabang that is not found.
 export const resolveTeamCategoryId = async (
   db: Database,
   competitionId: string,
   requestedCategoryId: unknown,
-): Promise<string | null> => {
+): Promise<string> => {
   const choice = await resolveRequestedCabang(db, competitionId, requestedCategoryId);
   if (choice.kind === "choice_required") {
     throw new TeamError("team_category_required", "Pilih cabang lomba yang ingin diikuti.");
   }
   if (choice.kind === "not_found") return throwTeamCategoryNotFound();
-  if (choice.kind === "no_cabang") return null;
+  if (choice.kind === "no_cabang") return throwTeamCategoryNotFound();
   return choice.categoryId;
 };
 
@@ -231,7 +231,7 @@ const findActiveTeamMembershipForCompetition = async (
 const findActiveTeamMembershipForCabang = async (
   userId: string,
   competitionId: string,
-  categoryId: string | null,
+  categoryId: string,
   db: Database,
 ): Promise<{ teamId: string } | null> => {
   const [row] = await db
@@ -242,7 +242,7 @@ const findActiveTeamMembershipForCabang = async (
       and(
         eq(teamMemberships.userId, userId),
         eq(teams.competitionId, competitionId),
-        sql`${teams.categoryId} is not distinct from ${categoryId}`,
+        eq(teams.categoryId, categoryId),
         eq(teamMemberships.status, "active"),
       ),
     )
@@ -429,7 +429,7 @@ export const createTeam = async (
   } catch (error) {
     if (error instanceof TeamError) throw error;
     if (pgErrorCode(error) === "23505") {
-      // Unique-violation can come from teams_competition_cabang_name_unique_idx or the team
+      // Unique-violation can come from teams_category_name_unique_idx or the team
       // membership partial unique. Both are name/duplicate problems for the user.
       throw new TeamError(
         "team_name_taken",
@@ -621,7 +621,7 @@ export const getTeamForCompetitionAndCandidate = async (
   userId: string,
   competitionId: string,
   db: Database = getDb(),
-  categoryId?: string | null,
+  categoryId?: string,
 ): Promise<TeamWithRoster | null> => {
   const membership =
     categoryId === undefined
@@ -1078,7 +1078,7 @@ const assertAccountCanJoinTeam = async (
   tx: DbOrTx,
   userId: string,
   competitionId: string,
-  categoryId: string | null,
+  categoryId: string,
 ): Promise<void> => {
   // Candidate-verification gate (team membership is candidate-scoped). The accepting account IS
   // the resolved target; it must hold candidate verification. Non-leaking 403.
@@ -1103,7 +1103,7 @@ const assertAccountCanJoinTeam = async (
       and(
         eq(teamMemberships.userId, userId),
         eq(teams.competitionId, competitionId),
-        sql`${teams.categoryId} is not distinct from ${categoryId}`,
+        eq(teams.categoryId, categoryId),
         eq(teamMemberships.status, "active"),
       ),
     )
@@ -1173,7 +1173,7 @@ const markInvitationAcceptedIfPending = async (
 const joinFormingTeam = async (
   tx: DbOrTx,
   invitationId: string,
-  team: { id: string; competitionId: string; categoryId: string | null },
+  team: { id: string; competitionId: string; categoryId: string },
   userId: string,
   now: Date,
 ): Promise<AcceptedInvitation> => {
@@ -1252,7 +1252,7 @@ const loadTeamReview = async (tx: DbOrTx, teamId: string): Promise<TeamReview> =
 
 const insertTeamMemberRegistration = async (
   tx: DbOrTx,
-  team: { id: string; competitionId: string; categoryId: string | null },
+  team: { id: string; competitionId: string; categoryId: string },
   userId: string,
   review: TeamReview,
   now: Date,
@@ -1303,7 +1303,7 @@ const touchSubmittedTeam = async (tx: DbOrTx, teamId: string, now: Date): Promis
 const joinRegisteredTeam = async (
   tx: DbOrTx,
   invitationId: string,
-  team: { id: string; competitionId: string; categoryId: string | null },
+  team: { id: string; competitionId: string; categoryId: string },
   userId: string,
   now: Date,
 ): Promise<AcceptedInvitation> => {

@@ -16,7 +16,6 @@ import type { AuthenticatedSession } from "@/server/auth/access-core";
 import * as schema from "@/server/db/schema";
 import {
   competitionCategories,
-  competitionRegistrations,
   financeFeeAccruals,
   financeFeeRules,
   financePaymentEvents,
@@ -778,23 +777,6 @@ describe.skipIf(skipWithoutDatabase)(
         );
 
         expect(await loadPaymentOwedAmount(tx, registrant.paymentId)).toBe(75_000);
-      });
-    });
-
-    it("RP7 a payment of a registration with no cabang is never repriced", async () => {
-      await inRollback(async (tx) => {
-        const fixture = await publishedMatematika(tx, RIDE_WAVES, 6);
-        const registrant = await registerInMatematika(tx, fixture, "a", wibInstantOf(-2, "10:00"));
-        // Planted directly: only a planted seed reaches a registration with no cabang.
-        await tx
-          .update(competitionRegistrations)
-          .set({ categoryId: null })
-          .where(eq(competitionRegistrations.id, registrant.registrationId));
-
-        await fileProof(tx, fixture, registrant);
-
-        expect(await eventsOf(tx, registrant.paymentId, "repriced")).toHaveLength(0);
-        expect(await loadPaymentOwedAmount(tx, registrant.paymentId)).toBe(50_000);
       });
     });
 

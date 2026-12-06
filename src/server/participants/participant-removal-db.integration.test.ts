@@ -43,13 +43,7 @@ import {
   cancelTeamRegistration,
   submitTeamRegistration,
 } from "@/server/teams/team-registration-service";
-import { CompetitionError } from "@/server/competitions/competition-core";
 import { PUBLIC_COMPETITION_COLUMNS } from "@/server/competitions/competition-access";
-import {
-  cancelCompetitionForInsufficientParticipation,
-  countCompetitionParticipantEntries,
-  getCompetitionParticipationSummary,
-} from "@/server/competitions/competition-participation-service";
 import {
   submitManualPaymentProof,
   verifyManualPaymentProof,
@@ -174,13 +168,11 @@ type World = {
   hostId: string;
   institutionId: string;
   competitionId: string;
-  // Null only for a world seeded with plantCabang false.
-  cabangId: string | null;
+  cabangId: string;
 };
 
 type WorldOptions = {
   marker?: string;
-  plantCabang?: boolean;
   mode?: "individual" | "team" | "both";
   priced?: boolean;
   minTeamSize?: number;
@@ -258,8 +250,7 @@ const seedWorld = async (tx: Tx, options: WorldOptions = {}): Promise<World> => 
         : {}),
     })
     .returning({ id: competitions.id });
-  const cabangId =
-    options.plantCabang === false ? null : await plantCabangFromCompetition(tx, competition!.id);
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
   return {
     marker,
@@ -815,7 +806,6 @@ const setCompetition = async (
   values: Partial<typeof competitions.$inferInsert>,
 ): Promise<void> => {
   await tx.update(competitions).set(values).where(eq(competitions.id, world.competitionId));
-  if (world.cabangId === null) return;
   await copyCompetitionSettingsToCabang(tx, world.competitionId);
 };
 
@@ -965,96 +955,7 @@ const readCompetition = async (tx: Tx, competitionId: string) => {
   return row!;
 };
 
-const competitionRefusalOf = async (work: Promise<unknown>): Promise<Refusal | null> => {
-  try {
-    await work;
-  } catch (error) {
-    if (error instanceof CompetitionError) return { code: error.code, status: error.httpStatus };
-    throw error;
-  }
-  return null;
-};
-
-const seedClosedCompetitionWithTwoEntries = async (tx: Tx, minimumParticipantEntries: number) => {
-  const world = await seedWorld(tx, { mode: "individual", plantCabang: false });
-  const first = await registerIndividual(tx, world, "first");
-  await registerIndividual(tx, world, "second");
-  await setCompetition(tx, world, {
-    minimumParticipantEntries,
-    registrationEndAt: CLOSE_AN_HOUR_BEFORE_REMOVAL,
-    eventStartAt: new Date(REMOVED_AT.getTime() + 2 * DAY_MS),
-  });
-  return { world, first };
-};
-
 describe.skipIf(skipWithoutDatabase)("a removal and the minimum of participants", () => {
-  it("a removal after the close at the minimum keeps the competition confirmed", async () => {
-    await inRollback(async (tx) => {
-      const { world, first } = await seedClosedCompetitionWithTwoEntries(tx, 2);
-
-      await removeParticipant(removeRequest(world, first.registrationId), tx as never);
-
-      const competition = await readCompetition(tx, world.competitionId);
-      const summary = await getCompetitionParticipationSummary(
-        competition,
-        tx as never,
-        REMOVED_AT,
-      );
-      const cancelRefusal = await competitionRefusalOf(
-        cancelCompetitionForInsufficientParticipation(
-          world.hostId,
-          world.competitionId,
-          tx as never,
-          REMOVED_AT,
-        ),
-      );
-      expect({
-        confirmedAt: competition.participationConfirmedAt,
-        state: summary.state,
-        cancelRefusal,
-        entries: await countCompetitionParticipantEntries(world.competitionId, tx as never),
-      }).toEqual({
-        confirmedAt: REMOVED_AT,
-        state: "confirmed",
-        cancelRefusal: { code: "competition_participation_decision_unavailable", status: 409 },
-        entries: 1,
-      });
-    });
-  });
-
-  it("a removal after the close below the minimum leaves the choice open", async () => {
-    await inRollback(async (tx) => {
-      const { world, first } = await seedClosedCompetitionWithTwoEntries(tx, 3);
-
-      await removeParticipant(removeRequest(world, first.registrationId), tx as never);
-
-      const competition = await readCompetition(tx, world.competitionId);
-      const summary = await getCompetitionParticipationSummary(
-        competition,
-        tx as never,
-        REMOVED_AT,
-      );
-      expect({ confirmedAt: competition.participationConfirmedAt, state: summary.state }).toEqual({
-        confirmedAt: null,
-        state: "decision_due",
-      });
-    });
-  });
-
-  it("a removal after the close of a competition with a minimum of 0 succeeds and records no confirmation", async () => {
-    await inRollback(async (tx) => {
-      const { world, first } = await seedClosedCompetitionWithTwoEntries(tx, 0);
-
-      await removeParticipant(removeRequest(world, first.registrationId), tx as never);
-
-      const competition = await readCompetition(tx, world.competitionId);
-      expect({
-        confirmedAt: competition.participationConfirmedAt,
-        entries: await countCompetitionParticipantEntries(world.competitionId, tx as never),
-      }).toEqual({ confirmedAt: null, entries: 1 });
-    });
-  });
-
   it("a removal before the close records no confirmation", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx, { mode: "individual" });

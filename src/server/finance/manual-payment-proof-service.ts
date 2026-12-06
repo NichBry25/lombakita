@@ -724,7 +724,7 @@ const appendRepricedEventWhenPriceDiffers = async (
     )
     .where(eq(financePayments.id, paymentId))
     .limit(1);
-  if (!anchor || anchor.categoryId === null) return;
+  if (!anchor) return;
 
   const price = await loadCabangWavePriceAt(
     tx,

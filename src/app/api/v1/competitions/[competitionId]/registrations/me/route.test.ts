@@ -7,7 +7,7 @@ const { requireSessionRole, getStudentRegistration, resolveRegistrationCategoryI
   () => ({
     requireSessionRole: vi.fn(),
     getStudentRegistration: vi.fn(),
-    resolveRegistrationCategoryId: vi.fn(async () => null),
+    resolveRegistrationCategoryId: vi.fn(async () => "category_1"),
   }),
 );
 
@@ -54,7 +54,7 @@ describe("GET /api/v1/competitions/[competitionId]/registrations/me", () => {
 
     expect(res.status).toBe(200);
     expect(body.registration.id).toBe("reg_1");
-    expect(getStudentRegistration).toHaveBeenCalledWith("stud_1", "comp_1", {}, null);
+    expect(getStudentRegistration).toHaveBeenCalledWith("stud_1", "comp_1", {}, "category_1");
   });
 
   it("returns 404 when no registration exists for the calling candidate", async () => {
@@ -72,7 +72,7 @@ describe("GET /api/v1/competitions/[competitionId]/registrations/me", () => {
     getStudentRegistration.mockResolvedValue(null);
 
     await GET(makeRequest() as never, makeContext());
-    expect(getStudentRegistration).toHaveBeenCalledWith("stud_2", "comp_1", {}, null);
+    expect(getStudentRegistration).toHaveBeenCalledWith("stud_2", "comp_1", {}, "category_1");
   });
 
   it("passes the cabang of the address to the resolver and the resolved cabang to the read", async () => {

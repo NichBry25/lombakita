@@ -1652,6 +1652,15 @@ export const competitionCategories = pgTable(
       "competition_categories_participation_terminal_chk",
       sql`${table.cancelledAt} IS NULL OR ${table.participationConfirmedAt} IS NULL`,
     ),
+    // The event start and the published status that also bound these are on the competition.
+    check(
+      "competition_categories_cancellation_window_chk",
+      sql`${table.cancelledAt} IS NULL OR (${table.minimumParticipantEntries} >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.cancelledAt} >= ${table.registrationEndAt})`,
+    ),
+    check(
+      "competition_categories_participation_confirmation_chk",
+      sql`${table.participationConfirmedAt} IS NULL OR (${table.minimumParticipantEntries} >= 1 AND ${table.registrationEndAt} IS NOT NULL AND ${table.participationConfirmedAt} >= ${table.registrationEndAt})`,
+    ),
     check("competition_categories_position_chk", sql`${table.position} BETWEEN 0 AND 19`),
     check(
       "competition_categories_registration_end_pair_chk",
@@ -1871,8 +1880,8 @@ export type CompetitionRegistrationReviewStatus =
   (typeof competitionRegistrationReviewStatusEnum.enumValues)[number];
 
 // Individual competition registration.
-// One non-cancelled row per (student_id, competition_id, cabang), enforced by a partial unique index
-// in the migration on (student_id, competition_id, coalesce(category_id, '')) WHERE status <> 'cancelled'. Cancelled
+// One non-cancelled row per (student_id, category_id), enforced by a partial unique index in the
+// migration on (student_id, category_id) WHERE status <> 'cancelled'. Cancelled
 // rows are kept as history and sit outside the index, so registering again inserts a new row.
 // A cancelled individual row that a payment proof was sent for still blocks registering again
 // as an individual, in the service (DEC-0264), until an unpublish closes its publication.
@@ -1880,9 +1889,8 @@ export type CompetitionRegistrationReviewStatus =
 // `team_id` joins a registration row to a `teams` row when registration_type='team'.
 // The DB CHECK `competition_registrations_type_team_id_chk` enforces co-presence: a 'team' row
 // must carry team_id non-null; an 'individual' row must carry team_id null. The partial unique
-// index on (student_id, competition_id, coalesce(category_id, '')) WHERE status<>'cancelled' covers
-// individual and team registrations: a candidate holds at most one registration that is not
-// cancelled per cabang, and the rows with no cabang count as one cabang of their competition.
+// index on (student_id, category_id) WHERE status<>'cancelled' covers individual and team
+// registrations: a candidate holds at most one registration that is not cancelled per cabang.
 export const competitionRegistrations = pgTable(
   "competition_registrations",
   {
@@ -1896,7 +1904,7 @@ export const competitionRegistrations = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     teamId: text("team_id").references(() => teams.id, { onDelete: "cascade" }),
-    categoryId: text("category_id"),
+    categoryId: text("category_id").notNull(),
     registrationType: competitionRegistrationTypeEnum("registration_type")
       .notNull()
       .default("individual"),
@@ -1926,27 +1934,27 @@ export const competitionRegistrations = pgTable(
     index("competition_registrations_category_id_idx").on(table.categoryId),
     // Partial unique index — see migration for the WHERE clause. Drizzle expresses this via the
     // `where` option on uniqueIndex.
-    uniqueIndex("competition_registrations_student_cabang_active_unique_idx")
-      .on(table.studentId, table.competitionId, sql`coalesce(${table.categoryId}, '')`)
+    uniqueIndex("competition_registrations_student_category_active_unique_idx")
+      .on(table.studentId, table.categoryId)
       .where(sql`${table.status} <> 'cancelled'`),
     // Co-presence invariant: registration_type and team_id must agree.
     check(
       "competition_registrations_type_team_id_chk",
       sql`(${table.registrationType} = 'team' AND ${table.teamId} IS NOT NULL) OR (${table.registrationType} = 'individual' AND ${table.teamId} IS NULL)`,
     ),
-    // A registration's team must belong to the SAME competition the registration does. The two
-    // single-column foreign keys above each hold on their own while the pair is nonsense: a row
-    // pointing at this competition and at a team from a different one satisfies both. That pairing
-    // is what the payment group is derived from, so a mismatched pair puts one competition's
-    // registrations into another competition's payment.
+    // A registration's team must belong to the same competition and the same cabang the
+    // registration does. The single-column keys each hold on their own while the triple is
+    // nonsense: a row pointing at one cabang and at a team of another satisfies both. The triple is
+    // what the payment group and the entry count are derived from, so a mismatched one puts one
+    // cabang's registrations into another cabang's payment.
     //
     // MATCH SIMPLE (the default) is what makes this correct for individual registrations: with
     // team_id NULL the constraint is satisfied without a referenced row, so nothing here forces a
     // team onto a registration that has none.
     foreignKey({
-      columns: [table.competitionId, table.teamId],
-      foreignColumns: [teams.competitionId, teams.id],
-      name: "competition_registrations_competition_team_fk",
+      columns: [table.competitionId, table.categoryId, table.teamId],
+      foreignColumns: [teams.competitionId, teams.categoryId, teams.id],
+      name: "competition_registrations_cabang_team_fk",
     }).onDelete("cascade"),
     // A registration's cabang must belong to the same competition the registration does.
     foreignKey({
@@ -2192,7 +2200,7 @@ export const teams = pgTable(
     competitionId: text("competition_id")
       .notNull()
       .references(() => competitions.id, { onDelete: "cascade" }),
-    categoryId: text("category_id"),
+    categoryId: text("category_id").notNull(),
     name: text("name").notNull(),
     captainId: text("captain_id")
       .notNull()
@@ -2204,19 +2212,22 @@ export const teams = pgTable(
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    // A team name is unique per cabang among teams not cancelled, and the teams with no cabang
-    // count as one cabang of their competition. A cancelled team keeps its row and gives up its
-    // name.
-    uniqueIndex("teams_competition_cabang_name_unique_idx")
-      .on(table.competitionId, sql`coalesce(${table.categoryId}, '')`, table.name)
+    // A team name is unique per cabang among teams not cancelled. A cancelled team keeps its row and
+    // gives up its name.
+    uniqueIndex("teams_category_name_unique_idx")
+      .on(table.categoryId, table.name)
       .where(sql`${table.status} <> 'cancelled'`),
     index("teams_competition_id_idx").on(table.competitionId),
     index("teams_category_id_idx").on(table.categoryId),
     index("teams_captain_id_idx").on(table.captainId),
     // Redundant on its own, since `id` is already the primary key, and required by Postgres so that
-    // competition_registrations can carry a composite foreign key on (competition_id, team_id). A
-    // referenced column list must be backed by a unique constraint, so the pair needs its own.
-    uniqueIndex("teams_competition_id_id_unique_idx").on(table.competitionId, table.id),
+    // competition_registrations can carry a composite foreign key on (competition_id, category_id,
+    // team_id). A referenced column list must be backed by a unique constraint.
+    uniqueIndex("teams_competition_id_category_id_id_unique_idx").on(
+      table.competitionId,
+      table.categoryId,
+      table.id,
+    ),
     // A team's cabang must belong to the same competition the team does.
     foreignKey({
       columns: [table.competitionId, table.categoryId],
@@ -3276,7 +3287,7 @@ export const financePaymentEvents = pgTable(
     currency: text("currency"),
     actorType: financePaymentEventActorEnum("actor_type").notNull(),
     actorUserId: text("actor_user_id"),
-    // Required for the two event types that restate already-recorded money.
+    // Required for a refund, a correction and a reprice.
     reason: text("reason"),
     metadata: jsonb("metadata"),
     // The replay guard, enforced by the unique index below — NOT by a read-then-insert check,
@@ -3297,9 +3308,11 @@ export const financePaymentEvents = pgTable(
     uniqueIndex("finance_payment_events_idempotency_key_idx").on(table.idempotencyKey),
     // The fold's read path: every event for one payment, in canonical order.
     index("finance_payment_events_payment_occurred_idx").on(table.paymentId, table.occurredAt),
+    // event_type is read as text in the two checks below: a database built from no migration adds
+    // repriced in the run that adds them, and Postgres refuses an enum value in that run (DEC-0330).
     check(
       "finance_payment_events_amount_currency_chk",
-      sql`(${table.amount} IS NULL AND ${table.currency} IS NULL) OR (${table.amount} IS NOT NULL AND ${table.currency} IS NOT NULL AND ${table.currency} ~ '^[A-Z]{3}$')`,
+      sql`((${table.amount} IS NULL AND ${table.currency} IS NULL) OR (${table.amount} IS NOT NULL AND ${table.currency} IS NOT NULL AND ${table.currency} ~ '^[A-Z]{3}$')) AND (${table.eventType}::text <> 'repriced' OR ${table.amount} IS NOT NULL)`,
     ),
     // Only a correction may be negative — it is the only way an append-only table can walk back an
     // over-recorded figure.
@@ -3309,7 +3322,7 @@ export const financePaymentEvents = pgTable(
     ),
     check(
       "finance_payment_events_reason_required_chk",
-      sql`${table.eventType} NOT IN ('refunded', 'corrected') OR (${table.reason} IS NOT NULL AND btrim(${table.reason}) <> '')`,
+      sql`${table.eventType}::text NOT IN ('refunded', 'corrected', 'repriced') OR (${table.reason} IS NOT NULL AND btrim(${table.reason}) <> '')`,
     ),
     // A named human is required for, and only for, a 'user' event.
     check(
