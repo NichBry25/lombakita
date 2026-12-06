@@ -1,0 +1,776 @@
+"use client";
+
+import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { Button, ChoiceCard, FormError, Panel } from "@/components/ui";
+import { useToast } from "@/components/ui/primitives";
+import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
+import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
+import { toCategoryValues } from "@/components/reposts/repost-form-initial-values";
+import {
+  documentRefusalOf,
+  NOTHING_FOUND_MESSAGE,
+  ReadingSourceFields,
+  requestReading,
+  uploadReadingDocument,
+  WEBSITE_FIELD_KEY,
+  type ReadingRoute,
+} from "@/components/reposts/repost-reading-control";
+import {
+  feeOf,
+  joinParts,
+  leftOutImageLineOf,
+  longDateOf,
+  ReadingRowView,
+  websiteSkipLineOf,
+  type ReadingRowDisplay,
+} from "@/components/reposts/repost-reading-panel";
+import {
+  emptyHostedCabang,
+  fromHostedCategoryResponse,
+  toHostedCategoriesRequestBody,
+  type HostedCabangValues,
+} from "@/components/institution/competition-cabang-values";
+import { formatAudienceLabels } from "@/lib/competitions/audiences";
+import {
+  formatContactPhone,
+  MAX_COMPETITION_CONTACTS,
+  type CompetitionContactView,
+} from "@/lib/competitions/competition-contacts";
+import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { HOST_CHECK_PENDING_LOCK_MESSAGE } from "@/lib/competitions/host-check-copy";
+import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
+import { getCompetitionModeLabel } from "@/lib/competitions/modes";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
+import { formatWib } from "@/lib/dates/date-format";
+import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
+import { sessionFetch } from "@/lib/session/session-fetch";
+import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
+import type { HostedCategoryInput } from "@/server/competitions/hosted-cabang-fields";
+import type {
+  HostedCompetitionProposal,
+  HostedProposal,
+} from "@/server/competitions/hosted-reading-proposal";
+import type { HostedReadingResult } from "@/server/competitions/hosted-reading-service";
+
+const HEADING = "Isi dari poster atau buku panduan";
+const HELP_LINE =
+  "Unggah poster di atas, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.";
+const READ_BUTTON_LABEL = "Baca dan isi";
+const SAVE_BUTTON_LABEL = "Simpan yang dipilih";
+const COMPETITION_GROUP = "Data lomba";
+const CONTACTS_GROUP = "Kontak panitia";
+const NEW_CABANG_CHOICE = "Tambahkan sebagai cabang baru";
+const EXISTING_CABANG_CHOICE = "Isi cabang yang sudah ada";
+
+const COMPETITION_SAVED = "Data lomba tersimpan.";
+const CABANG_SAVED = "Cabang tersimpan.";
+const CONTACTS_SAVED = "Kontak tersimpan.";
+
+const READING_API_BASE_PATH = "/api/v1/competitions";
+const DOCUMENT_INPUT_ID = "hosted-reading-document";
+
+const COMPETITION_SAVE_FALLBACK = "Perubahan gagal disimpan. Coba lagi.";
+const CABANG_SAVE_FALLBACK = "Cabang lomba gagal disimpan. Coba lagi.";
+const CONTACTS_SAVE_FALLBACK = "Kontak gagal disimpan. Coba lagi.";
+
+const SAVE_REFUSAL_COPY: Partial<Record<string, string>> = {
+  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+  competition_host_check_pending: HOST_CHECK_PENDING_LOCK_MESSAGE,
+};
+
+type CompetitionField = keyof HostedCompetitionProposal;
+
+const COMPETITION_ROWS: ReadonlyArray<{ field: CompetitionField; label: string }> = [
+  { field: "title", label: REPOST_FIELD_LABELS.title },
+  { field: "description", label: REPOST_FIELD_LABELS.description },
+  { field: "location", label: REPOST_FIELD_LABELS.location },
+  { field: "locationCity", label: REPOST_FIELD_LABELS.locationCity },
+  { field: "guidebookUrl", label: REPOST_FIELD_LABELS.guidebookUrl },
+  { field: "registrationStartAt", label: REPOST_FIELD_LABELS.registrationStartDate },
+  { field: "eventStartAt", label: REPOST_FIELD_LABELS.eventStartDate },
+  { field: "eventEndAt", label: REPOST_FIELD_LABELS.eventEndDate },
+];
+
+const COMPETITION_DATE_FIELDS: readonly CompetitionField[] = [
+  "registrationStartAt",
+  "eventStartAt",
+  "eventEndAt",
+];
+
+export type HostedCurrentValues = Record<CompetitionField, string>;
+
+type CabangField =
+  | "title"
+  | "registrationEnd"
+  | "submissionDeadline"
+  | "resultAnnouncement"
+  | "audience"
+  | "mode"
+  | "minTeamSize"
+  | "maxTeamSize"
+  | "fee"
+  | "topics"
+  | "description";
+
+type DateAndTimeValue = { date: string; time: string | null } | null;
+
+const dateAndTimeLineOf = (value: NonNullable<DateAndTimeValue>): string =>
+  value.time === null ? longDateOf(value.date) : `${longDateOf(value.date)} pukul ${value.time}`;
+
+type ProposedRow = { key: string; display: ReadingRowDisplay };
+
+const competitionLinesOf = (field: CompetitionField, value: string): string[] => {
+  if (COMPETITION_DATE_FIELDS.includes(field)) return [formatWib(value, "longDate")];
+  if (field === "location") return [getCompetitionLocationLabel(value) || value];
+  return [value];
+};
+
+const competitionRowsOf = (
+  proposal: HostedCompetitionProposal,
+  current: HostedCurrentValues,
+): ProposedRow[] =>
+  COMPETITION_ROWS.flatMap(({ field, label }) => {
+    const value = proposal[field];
+    if (value === undefined) return [];
+    const display = {
+      label,
+      lines: competitionLinesOf(field, value),
+      needsCheck: field === "guidebookUrl",
+      replacesCurrent: current[field] !== "",
+    };
+    return [{ key: `competition:${field}`, display }];
+  });
+
+const contactRowsOf = (contacts: HostedProposal["contacts"]): ProposedRow[] =>
+  contacts.map((contact, position) => ({
+    key: `contact:${position}`,
+    display: {
+      label: contact.name,
+      lines: [joinParts(contact.roleLabel, formatContactPhone(contact.phone))],
+      needsCheck: true,
+      replacesCurrent: false,
+    },
+  }));
+
+const cabangRowOf = (
+  position: number,
+  field: CabangField,
+  label: string,
+  lines: string[],
+): ProposedRow => ({
+  key: `cabang:${position}:${field}`,
+  display: { label, lines, needsCheck: false, replacesCurrent: false },
+});
+
+const cabangRowsOf = (cabang: HostedCategoryInput, position: number): ProposedRow[] => {
+  const labels = REPOST_CATEGORY_FIELD_LABELS;
+  const values = toCategoryValues(cabang);
+  const rows: ProposedRow[] = [];
+  if (cabang.title !== "") rows.push(cabangRowOf(position, "title", labels.title, [cabang.title]));
+  if (cabang.registrationEnd !== null) {
+    const line = dateAndTimeLineOf(cabang.registrationEnd);
+    rows.push(cabangRowOf(position, "registrationEnd", labels.registrationEnd, [line]));
+  }
+  if (cabang.submissionDeadline !== null) {
+    const line = dateAndTimeLineOf(cabang.submissionDeadline);
+    rows.push(cabangRowOf(position, "submissionDeadline", labels.submissionDeadline, [line]));
+  }
+  if (cabang.resultAnnouncement !== null) {
+    const line = dateAndTimeLineOf(cabang.resultAnnouncement);
+    rows.push(cabangRowOf(position, "resultAnnouncement", labels.resultAnnouncement, [line]));
+  }
+  if (cabang.audience.length > 0) {
+    rows.push(
+      cabangRowOf(position, "audience", labels.audience, [formatAudienceLabels(cabang.audience)]),
+    );
+  }
+  if (cabang.mode !== null) {
+    rows.push(cabangRowOf(position, "mode", labels.mode, [getCompetitionModeLabel(cabang.mode)]));
+  }
+  if (cabang.minTeamSize !== null) {
+    rows.push(
+      cabangRowOf(position, "minTeamSize", labels.minTeamSize, [String(cabang.minTeamSize)]),
+    );
+  }
+  if (cabang.maxTeamSize !== null) {
+    rows.push(
+      cabangRowOf(position, "maxTeamSize", labels.maxTeamSize, [String(cabang.maxTeamSize)]),
+    );
+  }
+  const fee = feeOf(values);
+  if (fee !== null) rows.push(cabangRowOf(position, "fee", labels.feeState, [fee]));
+  if (cabang.topics.length > 0) {
+    const topicNames = cabang.topics.map(getCompetitionTopicLabel).join(", ");
+    rows.push(cabangRowOf(position, "topics", labels.topics, [topicNames]));
+  }
+  if (cabang.description !== null && cabang.description !== "") {
+    rows.push(cabangRowOf(position, "description", labels.description, [cabang.description]));
+  }
+  return rows;
+};
+
+// What a ticked field of a proposed cabang sets on the editor's cabang values.
+const cabangPatchOf = (
+  cabang: HostedCategoryInput,
+  fields: ReadonlySet<CabangField>,
+): Partial<HostedCabangValues> => {
+  const values = toCategoryValues(cabang);
+  const patch: Partial<HostedCabangValues> = {};
+  if (fields.has("title")) Object.assign(patch, { title: values.title, titleEdited: true });
+  if (fields.has("registrationEnd")) {
+    patch.registrationEndDate = values.registrationEndDate;
+    patch.registrationEndTime = values.registrationEndTime;
+  }
+  if (fields.has("submissionDeadline")) {
+    patch.submissionDate = values.submissionDate;
+    patch.submissionTime = values.submissionTime;
+  }
+  if (fields.has("resultAnnouncement")) {
+    patch.resultAnnouncementDate = cabang.resultAnnouncement?.date ?? "";
+    patch.resultAnnouncementTime = cabang.resultAnnouncement?.time ?? "";
+  }
+  if (fields.has("audience")) patch.audience = values.audience;
+  if (fields.has("mode")) patch.mode = values.mode;
+  if (fields.has("minTeamSize")) patch.minTeamSize = values.minTeamSize;
+  if (fields.has("maxTeamSize")) patch.maxTeamSize = values.maxTeamSize;
+  if (fields.has("fee")) {
+    patch.feeState = values.feeState;
+    patch.feeWaves = values.feeWaves;
+  }
+  if (fields.has("topics")) patch.topics = values.topics;
+  if (fields.has("description")) patch.description = values.description;
+  return patch;
+};
+
+const refusalCodeOf = async (response: Response): Promise<string | null> => {
+  try {
+    const body = (await response.json()) as { error?: { code?: unknown } };
+    return typeof body.error?.code === "string" ? body.error.code : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveRefusalTextOf = async (response: Response, fallback: string): Promise<string> =>
+  errorMessageFor(await refusalCodeOf(response), SAVE_REFUSAL_COPY, fallback);
+
+type PartResult = { ok: true } | { ok: false; message: string };
+
+type TickedChoices = {
+  proposal: HostedProposal;
+  isTicked: (key: string) => boolean;
+  isFilledInto: (cabangPosition: number) => boolean;
+};
+
+const tickedCompetitionBody = (choices: TickedChoices): Record<string, string> => {
+  const body: Record<string, string> = {};
+  for (const { field } of COMPETITION_ROWS) {
+    const value = choices.proposal.competition[field];
+    if (value !== undefined && choices.isTicked(`competition:${field}`)) body[field] = value;
+  }
+  return body;
+};
+
+const tickedCabangFieldsOf = (choices: TickedChoices, position: number): Set<CabangField> => {
+  const prefix = `cabang:${position}:`;
+  const fields = new Set<CabangField>();
+  for (const row of cabangRowsOf(
+    choices.proposal.cabang[position] as HostedCategoryInput,
+    position,
+  )) {
+    if (choices.isTicked(row.key)) fields.add(row.key.slice(prefix.length) as CabangField);
+  }
+  return fields;
+};
+
+const tickedContactsOf = (choices: TickedChoices): HostedProposal["contacts"] =>
+  choices.proposal.contacts.filter((_, position) => choices.isTicked(`contact:${position}`));
+
+type SaveRoute = { expectedUserId: string; competitionId: string };
+
+const saveCompetitionFields = async (
+  route: SaveRoute,
+  body: Record<string, string>,
+): Promise<PartResult> => {
+  const response = await sessionFetch(
+    route.expectedUserId,
+    `${READING_API_BASE_PATH}/${encodeURIComponent(route.competitionId)}`,
+    jsonRequest("PATCH", body),
+  );
+  if (response.ok) return { ok: true };
+  return { ok: false, message: await saveRefusalTextOf(response, COMPETITION_SAVE_FALLBACK) };
+};
+
+type CategoriesAnswer = { categories: HostedCategoryResponse[]; locked: boolean };
+
+const loadCategories = async (competitionId: string): Promise<HostedCategoryResponse[] | null> => {
+  const response = await fetch(
+    `${READING_API_BASE_PATH}/${encodeURIComponent(competitionId)}/categories`,
+    {
+      cache: "no-store",
+      credentials: "include",
+    },
+  );
+  if (!response.ok) return null;
+  return ((await response.json()) as CategoriesAnswer).categories;
+};
+
+// The editor's cabang list after the ticked fields: the first group fills the one existing cabang
+// when it was told to, and every other group is appended as a new cabang.
+const cabangListAfter = (
+  existing: HostedCabangValues[],
+  choices: TickedChoices,
+): HostedCabangValues[] => {
+  const next = [...existing];
+  choices.proposal.cabang.forEach((cabang, position) => {
+    const fields = tickedCabangFieldsOf(choices, position);
+    if (fields.size === 0) return;
+    const patch = cabangPatchOf(cabang, fields);
+    const fillsExisting = position === 0 && choices.isFilledInto(0) && next[0] !== undefined;
+    if (fillsExisting) {
+      next[0] = { ...(next[0] as HostedCabangValues), ...patch };
+      return;
+    }
+    next.push({ ...emptyHostedCabang(), ...patch });
+  });
+  return next;
+};
+
+const saveCabangFields = async (route: SaveRoute, choices: TickedChoices): Promise<PartResult> => {
+  const stored = await loadCategories(route.competitionId);
+  if (stored === null) return { ok: false, message: CABANG_SAVE_FALLBACK };
+  const next = cabangListAfter(stored.map(fromHostedCategoryResponse), choices);
+  const response = await sessionFetch(
+    route.expectedUserId,
+    `${READING_API_BASE_PATH}/${encodeURIComponent(route.competitionId)}/categories`,
+    jsonRequest("PUT", toHostedCategoriesRequestBody(next)),
+  );
+  if (response.ok) return { ok: true };
+  return { ok: false, message: (await toRefusal(response, CABANG_SAVE_FALLBACK)).message };
+};
+
+const loadContacts = async (competitionId: string): Promise<CompetitionContactView[] | null> => {
+  const response = await fetch(
+    `${READING_API_BASE_PATH}/${encodeURIComponent(competitionId)}/contacts`,
+    {
+      cache: "no-store",
+      credentials: "include",
+    },
+  );
+  if (!response.ok) return null;
+  return ((await response.json()) as { contacts: CompetitionContactView[] }).contacts;
+};
+
+const saveContacts = async (route: SaveRoute, choices: TickedChoices): Promise<PartResult> => {
+  const saved = await loadContacts(route.competitionId);
+  if (saved === null) return { ok: false, message: CONTACTS_SAVE_FALLBACK };
+  const rows = [...saved, ...tickedContactsOf(choices)]
+    .slice(0, MAX_COMPETITION_CONTACTS)
+    .map((contact) => ({
+      name: contact.name,
+      phone: formatContactPhone(contact.phone),
+      roleLabel: contact.roleLabel,
+    }));
+  const response = await sessionFetch(
+    route.expectedUserId,
+    `${READING_API_BASE_PATH}/${encodeURIComponent(route.competitionId)}/contacts`,
+    jsonRequest("PUT", { contacts: rows }),
+  );
+  if (response.ok) return { ok: true };
+  return { ok: false, message: await saveRefusalTextOf(response, CONTACTS_SAVE_FALLBACK) };
+};
+
+type ReadingOpen = {
+  result: HostedReadingResult;
+  // The cabang the draft held when the reading arrived, to offer filling the only one.
+  storedCabangCount: number;
+};
+
+type HostedReadingPanelProps = {
+  competitionId: string;
+  expectedUserId: string;
+  isPublished: boolean;
+  // Open at once, as after the create screen's reader button.
+  startsOpen: boolean;
+  // Frozen, or a host check is pending: the reader stays visible and cannot start.
+  isReadOnly: boolean;
+  currentValues: HostedCurrentValues;
+  onSaved: () => void;
+};
+
+// The values a reading of the posters, a guidebook document and a website proposes for a hosted
+// competition, for the organizer to keep or leave out. Nothing is written before the press of
+// Simpan yang dipilih.
+export function HostedReadingPanel({
+  competitionId,
+  expectedUserId,
+  isPublished,
+  startsOpen,
+  isReadOnly,
+  currentValues,
+  onSaved,
+}: HostedReadingPanelProps) {
+  const { addToast } = useToast();
+  const documentInputRef = useRef<HTMLInputElement>(null);
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [websiteUrl, setWebsiteUrl] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<RepostFieldErrors>({});
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [isReading, setIsReading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [opened, setOpened] = useState<ReadingOpen | null>(null);
+  const [readingNumber, setReadingNumber] = useState(0);
+  const [unticked, setUnticked] = useState<Record<string, boolean>>({});
+  const [cabangChoice, setCabangChoice] = useState<"new" | "existing">("new");
+
+  const route: ReadingRoute = {
+    expectedUserId,
+    apiBasePath: READING_API_BASE_PATH,
+    competitionId,
+  };
+
+  const chooseDocument = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = "";
+    if (file === null) return;
+    const documentRefusal = documentRefusalOf(file);
+    setRefusal(documentRefusal);
+    setDocumentFile(documentRefusal === null ? file : null);
+  };
+
+  const changeWebsiteUrl = (value: string) => {
+    setWebsiteUrl(value);
+    setFieldErrors({});
+  };
+
+  const showResult = async (result: HostedReadingResult) => {
+    const { proposal } = result;
+    const offersCabang = !isPublished && proposal.cabang.length > 0;
+    const isEmpty =
+      Object.keys(proposal.competition).length === 0 &&
+      proposal.contacts.length === 0 &&
+      !offersCabang;
+    if (isEmpty) {
+      addToast({ type: "info", message: NOTHING_FOUND_MESSAGE });
+      return;
+    }
+    const stored = offersCabang ? await loadCategories(competitionId) : null;
+    const storedCabangCount = stored?.length ?? 0;
+    const fillsTheOnlyCabang = storedCabangCount === 1 && startsOpen;
+    setCabangChoice(fillsTheOnlyCabang ? "existing" : "new");
+    setUnticked({});
+    setReadingNumber((previous) => previous + 1);
+    setOpened({ result, storedCabangCount });
+  };
+
+  const readFiles = async () => {
+    setRefusal(null);
+    setFieldErrors({});
+    setOpened(null);
+    setIsReading(true);
+    try {
+      let documentKey: string | undefined;
+      if (documentFile !== null) {
+        const upload = await uploadReadingDocument(route, documentFile);
+        if ("refusal" in upload) {
+          setRefusal(upload.refusal);
+          return;
+        }
+        documentKey = upload.value;
+      }
+      const trimmedWebsiteUrl = websiteUrl.trim();
+      const reading = await requestReading<HostedReadingResult>(route, {
+        documentKey,
+        websiteUrl: trimmedWebsiteUrl === "" ? undefined : trimmedWebsiteUrl,
+      });
+      if ("refusal" in reading) {
+        const refusedFields = reading.fieldErrors ?? {};
+        setFieldErrors(refusedFields);
+        setRefusal(refusedFields[WEBSITE_FIELD_KEY] ? null : reading.refusal);
+        return;
+      }
+      await showResult(reading.value);
+    } catch {
+      setRefusal(NETWORK_ERROR_MESSAGE);
+    } finally {
+      setIsReading(false);
+    }
+  };
+
+  const readOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    void readFiles();
+  };
+
+  const choicesOf = (reading: ReadingOpen): TickedChoices => ({
+    proposal: reading.result.proposal,
+    isTicked: (key) => !unticked[key],
+    isFilledInto: (cabangPosition) =>
+      cabangPosition === 0 && cabangChoice === "existing" && reading.storedCabangCount === 1,
+  });
+
+  // Competition, then cabang, then contacts, stopping at the first refusal. A part with nothing
+  // ticked is skipped.
+  const saveTicked = async (reading: ReadingOpen) => {
+    const choices = choicesOf(reading);
+    const saveRoute: SaveRoute = { expectedUserId, competitionId };
+    const competitionBody = tickedCompetitionBody(choices);
+    const cabangIsTicked =
+      !isPublished &&
+      choices.proposal.cabang.some((_, at) => tickedCabangFieldsOf(choices, at).size > 0);
+    const parts: Array<{ isTicked: boolean; saved: string; save: () => Promise<PartResult> }> = [
+      {
+        isTicked: Object.keys(competitionBody).length > 0,
+        saved: COMPETITION_SAVED,
+        save: () => saveCompetitionFields(saveRoute, competitionBody),
+      },
+      {
+        isTicked: cabangIsTicked,
+        saved: CABANG_SAVED,
+        save: () => saveCabangFields(saveRoute, choices),
+      },
+      {
+        isTicked: tickedContactsOf(choices).length > 0,
+        saved: CONTACTS_SAVED,
+        save: () => saveContacts(saveRoute, choices),
+      },
+    ];
+    let savedAnything = false;
+    let allSaved = true;
+    for (const part of parts) {
+      if (!part.isTicked) continue;
+      const result = await part.save();
+      if (!result.ok) {
+        addToast({ type: "error", message: result.message });
+        allSaved = false;
+        break;
+      }
+      addToast({ type: "success", message: part.saved });
+      savedAnything = true;
+    }
+    if (savedAnything) onSaved();
+    if (allSaved) setOpened(null);
+  };
+
+  const pressSave = async () => {
+    if (opened === null) return;
+    setIsSaving(true);
+    try {
+      await saveTicked(opened);
+    } catch {
+      addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const websiteSkipLine = websiteSkipLineOf(opened?.result.websiteSkipReason ?? null);
+
+  return (
+    <details className="content-section stack-md" open={startsOpen}>
+      <summary>
+        <h2 className="section-title">{HEADING}</h2>
+      </summary>
+      <div className="stack-md">
+        <p className="form-help">{HELP_LINE}</p>
+        <ReadingSourceFields
+          readButton={
+            <Button
+              variant="outline"
+              loading={isReading}
+              disabled={isReadOnly || isSaving}
+              onClick={() => void readFiles()}
+            >
+              {READ_BUTTON_LABEL}
+            </Button>
+          }
+          documentInputId={DOCUMENT_INPUT_ID}
+          documentInputRef={documentInputRef}
+          documentFile={documentFile}
+          websiteUrl={websiteUrl}
+          fieldErrors={fieldErrors}
+          isReading={isReading || isReadOnly}
+          onChooseDocument={chooseDocument}
+          onReleaseDocument={() => setDocumentFile(null)}
+          onChangeWebsiteUrl={changeWebsiteUrl}
+          onReadOnEnter={readOnEnter}
+        />
+        {refusal ? <FormError id="hosted-reading-error">{refusal}</FormError> : null}
+        {opened ? (
+          <HostedReadingResultView
+            key={readingNumber}
+            opened={opened}
+            isPublished={isPublished}
+            currentValues={currentValues}
+            unticked={unticked}
+            cabangChoice={cabangChoice}
+            websiteSkipLine={websiteSkipLine}
+            isSaving={isSaving}
+            onToggle={(key, isChecked) =>
+              setUnticked((previous) => ({ ...previous, [key]: !isChecked }))
+            }
+            onChooseCabang={setCabangChoice}
+            onSave={() => void pressSave()}
+          />
+        ) : null}
+      </div>
+    </details>
+  );
+}
+
+type ResultViewProps = {
+  opened: ReadingOpen;
+  isPublished: boolean;
+  currentValues: HostedCurrentValues;
+  unticked: Record<string, boolean>;
+  cabangChoice: "new" | "existing";
+  websiteSkipLine: string | null;
+  isSaving: boolean;
+  onToggle: (key: string, isChecked: boolean) => void;
+  onChooseCabang: (choice: "new" | "existing") => void;
+  onSave: () => void;
+};
+
+function RowGroup({
+  headingId,
+  heading,
+  rows,
+  unticked,
+  onToggle,
+}: {
+  headingId: string;
+  heading: string;
+  rows: ProposedRow[];
+  unticked: Record<string, boolean>;
+  onToggle: (key: string, isChecked: boolean) => void;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <section className="stack-sm">
+      <h3 id={headingId} className="section-title">
+        {heading}
+      </h3>
+      {rows.map((row) => (
+        <ReadingRowView
+          key={row.key}
+          row={row.display}
+          checked={!unticked[row.key]}
+          onChange={(isChecked) => onToggle(row.key, isChecked)}
+        />
+      ))}
+    </section>
+  );
+}
+
+function CabangChoice({
+  headingId,
+  choice,
+  onChoose,
+}: {
+  headingId: string;
+  choice: "new" | "existing";
+  onChoose: (choice: "new" | "existing") => void;
+}) {
+  return (
+    <div role="radiogroup" aria-labelledby={headingId} className="stack-sm">
+      <ChoiceCard
+        title={NEW_CABANG_CHOICE}
+        selected={choice === "new"}
+        onSelect={() => onChoose("new")}
+      />
+      <ChoiceCard
+        title={EXISTING_CABANG_CHOICE}
+        selected={choice === "existing"}
+        onSelect={() => onChoose("existing")}
+      />
+    </div>
+  );
+}
+
+function HostedReadingResultView({
+  opened,
+  isPublished,
+  currentValues,
+  unticked,
+  cabangChoice,
+  websiteSkipLine,
+  isSaving,
+  onToggle,
+  onChooseCabang,
+  onSave,
+}: ResultViewProps) {
+  const { proposal, leftOutImagePositions } = opened.result;
+  const showsCabang = !isPublished;
+  const offersExistingCabang = !isPublished && opened.storedCabangCount === 1;
+  const cabangGroups = showsCabang
+    ? proposal.cabang.map((cabang, position) => ({
+        position,
+        heading: cabang.title === "" ? `Cabang ${position + 1}` : cabang.title,
+        rows: cabangRowsOf(cabang, position),
+      }))
+    : [];
+  const everyRow = [
+    ...competitionRowsOf(proposal.competition, currentValues),
+    ...contactRowsOf(proposal.contacts),
+    ...cabangGroups.flatMap((group) => group.rows),
+  ];
+  const nothingTicked = everyRow.every((row) => unticked[row.key]);
+
+  return (
+    <Panel className="repost-reading" role="region" aria-label={HEADING}>
+      <RowGroup
+        headingId="hosted-reading-group-competition"
+        heading={COMPETITION_GROUP}
+        rows={competitionRowsOf(proposal.competition, currentValues)}
+        unticked={unticked}
+        onToggle={onToggle}
+      />
+      <RowGroup
+        headingId="hosted-reading-group-contacts"
+        heading={CONTACTS_GROUP}
+        rows={contactRowsOf(proposal.contacts)}
+        unticked={unticked}
+        onToggle={onToggle}
+      />
+      {cabangGroups.map((group) => {
+        const headingId = `hosted-reading-group-cabang-${group.position}`;
+        return (
+          <div key={group.position} className="stack-sm">
+            <RowGroup
+              headingId={headingId}
+              heading={group.heading}
+              rows={group.rows}
+              unticked={unticked}
+              onToggle={onToggle}
+            />
+            {group.position === 0 && offersExistingCabang ? (
+              <CabangChoice headingId={headingId} choice={cabangChoice} onChoose={onChooseCabang} />
+            ) : null}
+          </div>
+        );
+      })}
+      {leftOutImagePositions.map((position) => (
+        <p className="form-help" key={position}>
+          {leftOutImageLineOf(position)}
+        </p>
+      ))}
+      {websiteSkipLine === null ? null : <p className="form-help">{websiteSkipLine}</p>}
+      <div className="pf-editor-form-actions">
+        <Button
+          type="button"
+          size="sm"
+          loading={isSaving}
+          disabled={nothingTicked}
+          onClick={onSave}
+        >
+          {SAVE_BUTTON_LABEL}
+        </Button>
+      </div>
+    </Panel>
+  );
+}

@@ -56,20 +56,15 @@ const assertDocumentFileAllowed = (file: {
 };
 
 /**
- * Presigns a direct-to-storage PUT for the one document the reader may be handed. It writes nothing
- * to the database: the object is read once by the reading and deleted right after.
+ * Presigns a direct-to-storage PUT for the one document the reader may be handed. It checks only the
+ * file and the storage: the caller has already checked who may upload. It writes nothing to the
+ * database, because the object is read once by the reading and deleted right after.
  */
-export const createReadingDocumentUploadGrant = async (
-  actor: RepostReadingActor,
+export const presignReadingDocumentUpload = async (
   competitionId: string,
   file: { contentType: unknown; sizeBytes: unknown },
-  db: Database = getDb(),
-  now: Date = new Date(),
+  now: Date,
 ): Promise<ReadingDocumentUploadGrant> => {
-  const repost = await loadRepost(db, competitionId);
-  await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
-  await assertActorFamilyMayReadRepost(actor, repost, db);
-  assertRepostNotTakenDown(repost);
   const { contentType, sizeBytes } = assertDocumentFileAllowed(file);
   if (!isR2Available()) throw documentStorageUnavailableError();
 
@@ -88,8 +83,22 @@ export const createReadingDocumentUploadGrant = async (
   };
 };
 
-/** The key as given, once it is shown to sit in this repost's own folder. Only such a key is ever read or deleted. */
-export const assertReadingDocumentKeyBelongsToRepost = (
+export const createReadingDocumentUploadGrant = async (
+  actor: RepostReadingActor,
+  competitionId: string,
+  file: { contentType: unknown; sizeBytes: unknown },
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<ReadingDocumentUploadGrant> => {
+  const repost = await loadRepost(db, competitionId);
+  await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
+  await assertActorFamilyMayReadRepost(actor, repost, db);
+  assertRepostNotTakenDown(repost);
+  return presignReadingDocumentUpload(competitionId, file, now);
+};
+
+/** The key as given, once it is shown to sit in this competition's own folder. Only such a key is ever read or deleted. */
+export const assertReadingDocumentKeyBelongsToCompetition = (
   competitionId: string,
   fileKey: string,
 ): string => {

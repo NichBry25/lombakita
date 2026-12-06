@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -39,6 +40,7 @@ import {
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
 import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
+import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
 import { useModal, useToast } from "@/components/ui/primitives";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
@@ -582,6 +584,7 @@ export const InstitutionCompetitionEditShell = ({
   initialPublishReadiness,
   viewerIsOwner,
   initialImages,
+  readerStartsOpen = false,
   step,
   stepChildren,
   contactEditor,
@@ -596,6 +599,8 @@ export const InstitutionCompetitionEditShell = ({
   viewerIsOwner: boolean;
   // The posters the competition already holds. Absent: the editor shows no poster section.
   initialImages?: CompetitionImageItem[];
+  // Opens the reader panel on step 1, as after the create screen's reader button.
+  readerStartsOpen?: boolean;
   // Additional authoring surfaces (e.g. the cabang editor) rendered inside the page shell so the
   // page keeps a single <main>. Each reports its unsaved state and its save to the shell, which
   // saves them with the step.
@@ -650,6 +655,8 @@ export const InstitutionCompetitionEditShell = ({
   // Counts the competition reads that landed, so each one is followed by a read of the cabang.
   const [competitionReadCount, setCompetitionReadCount] = useState(0);
   const [feeConsentGiven, setFeeConsentGiven] = useState(false);
+  // Counts the reader saves, so the cabang and contact parts mount again and read what it wrote.
+  const [readerSaveCount, setReaderSaveCount] = useState(0);
 
   // Track the last-saved snapshot as state (not a ref) so comparisons are safe during render.
   const [savedSnapshot, setSavedSnapshot] = useState<FormSnapshot | null>(null);
@@ -1876,6 +1883,30 @@ export const InstitutionCompetitionEditShell = ({
               />
             ) : null}
 
+            {showsStep(1) && initialImages !== undefined ? (
+              <HostedReadingPanel
+                competitionId={competitionId}
+                expectedUserId={expectedUserId}
+                isPublished={isPublished}
+                startsOpen={readerStartsOpen}
+                isReadOnly={isFrozen || isHostCheckPending}
+                currentValues={{
+                  title,
+                  description,
+                  location: competitionLocation,
+                  locationCity,
+                  guidebookUrl,
+                  registrationStartAt: regStart,
+                  eventStartAt: evtStart,
+                  eventEndAt: evtEnd,
+                }}
+                onSaved={() => {
+                  setReaderSaveCount((count) => count + 1);
+                  void load();
+                }}
+              />
+            ) : null}
+
             {showsStep(2) ? (
               <section className="content-section">
                 <div className="section-heading">
@@ -2063,7 +2094,7 @@ export const InstitutionCompetitionEditShell = ({
             role="none"
             disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
           >
-            {editorPartsNode}
+            <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
           </fieldset>
         )}
       </CompetitionEditorPartsContext.Provider>

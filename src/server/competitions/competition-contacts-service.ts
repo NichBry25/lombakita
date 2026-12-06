@@ -79,7 +79,7 @@ const parseRequiredContactText = (
   return trimmed;
 };
 
-const parseContactRow = (row: unknown, index: number): CompetitionContactInput => {
+export const parseContactRow = (row: unknown, index: number): CompetitionContactInput => {
   const fields = typeof row === "object" && row !== null ? (row as Record<string, unknown>) : {};
   return {
     name: parseRequiredContactText(

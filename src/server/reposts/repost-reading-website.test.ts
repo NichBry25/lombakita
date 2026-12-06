@@ -66,7 +66,7 @@ describe("readWebsitePage", () => {
     });
   });
 
-  it("reads http://localhost/page through the real guard and the real fetch as unreachable", async () => {
+  it("a refused connection maps to website_unreachable", async () => {
     const reading = await readWebsitePage("http://localhost/page");
 
     expect(reading).toEqual({

@@ -50,6 +50,19 @@ const extractErrorMessage = async (response: Response): Promise<string> => {
 
 type CreatedCompetition = { id: string; slug: string };
 
+type CreateDestination = "next-step" | "reader";
+
+const hrefOfDestination = (
+  institutionSlug: string,
+  competitionSlug: string,
+  destination: CreateDestination,
+): string => {
+  if (destination === "next-step") {
+    return getCompetitionStepHref(institutionSlug, competitionSlug, 2);
+  }
+  return `${getCompetitionStepHref(institutionSlug, competitionSlug, 1)}&baca=1`;
+};
+
 export const InstitutionCompetitionCreateShell = ({
   institutionSlug,
 }: {
@@ -60,7 +73,7 @@ export const InstitutionCompetitionCreateShell = ({
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
   const [topics, setTopics] = useState<string[]>([]);
-  const [isCreating, setIsCreating] = useState(false);
+  const [pendingDestination, setPendingDestination] = useState<CreateDestination | null>(null);
   const { addToast } = useToast();
   const { runAndNavigate } = usePageTransition();
   const confirmLeavingUnsavedChanges = useConfirmLeavingUnsavedChanges();
@@ -102,24 +115,25 @@ export const InstitutionCompetitionCreateShell = ({
     return data.competition;
   };
 
-  // Institution-side competition pages are slug-keyed, so the draft is opened by its slug.
-  const createAndOpen = async (): Promise<boolean> => {
-    setIsCreating(true);
+  // Institution-side competition pages are slug-keyed, so the draft is opened by its slug. The
+  // reader button opens step 1 with the reader panel open, and Lanjut opens step 2.
+  const createAndOpen = async (destination: CreateDestination): Promise<boolean> => {
+    setPendingDestination(destination);
     const created = await createDraft();
     if (!created) {
-      setIsCreating(false);
+      setPendingDestination(null);
       return false;
     }
-    router.replace(getCompetitionStepHref(institutionSlug, created.slug, 2));
+    router.replace(hrefOfDestination(institutionSlug, created.slug, destination));
     return true;
   };
 
-  const onCreate = () => {
+  const onCreate = (destination: CreateDestination) => {
     if (topics.length === 0) {
       addToast({ type: "error", message: "Pilih minimal satu topik." });
       return;
     }
-    void runAndNavigate(createAndOpen, { message: "Membuat kompetisi…" });
+    void runAndNavigate(() => createAndOpen(destination), { message: "Membuat kompetisi…" });
   };
 
   const goBackToList = () => router.push(backHref);
@@ -144,7 +158,7 @@ export const InstitutionCompetitionCreateShell = ({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onCreate();
+          onCreate("next-step");
         }}
         className="content-section stack-md"
       >
@@ -189,7 +203,21 @@ export const InstitutionCompetitionCreateShell = ({
           onClick={onBack}
         />
         <div className="form-action-bar-end">
-          <Button type="button" onClick={onCreate} loading={isCreating}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onCreate("reader")}
+            loading={pendingDestination === "reader"}
+            disabled={pendingDestination === "next-step"}
+          >
+            Isi dari poster atau buku panduan
+          </Button>
+          <Button
+            type="button"
+            onClick={() => onCreate("next-step")}
+            loading={pendingDestination === "next-step"}
+            disabled={pendingDestination === "reader"}
+          >
             Lanjut
           </Button>
         </div>

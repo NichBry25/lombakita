@@ -23,14 +23,15 @@ import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website"
 
 type FieldKey = keyof RepostFormValues;
 
-type ReadingRow = {
-  key: FieldKey;
+export type ReadingRowDisplay = {
   label: string;
   lines: string[];
   // A link or a contact a reader must open or call to be sure of.
   needsCheck: boolean;
   replacesCurrent: boolean;
 };
+
+type ReadingRow = ReadingRowDisplay & { key: FieldKey };
 
 const LINK_FIELDS: readonly FieldKey[] = [
   "organizerWebsiteUrl",
@@ -49,10 +50,10 @@ const DATE_FIELDS: readonly FieldKey[] = [
 
 const CATEGORY_KEYS_THAT_ARE_NOT_INPUT: readonly string[] = ["key", "titleEdited", "title"];
 
-const joinParts = (...parts: Array<string | null>): string =>
+export const joinParts = (...parts: Array<string | null>): string =>
   parts.filter((part): part is string => Boolean(part)).join(" · ");
 
-const longDateOf = (date: string): string => formatWib(`${date}T00:00:00+07:00`, "longDate");
+export const longDateOf = (date: string): string => formatWib(`${date}T00:00:00+07:00`, "longDate");
 
 const domainOf = (link: string): string | null => {
   try {
@@ -87,7 +88,7 @@ const feeWaveLineOf = (wave: RepostFeeWaveValues): string => {
   return amount;
 };
 
-const feeOf = (category: RepostCategoryValues): string | null => {
+export const feeOf = (category: RepostCategoryValues): string | null => {
   const stateLabel = REPOST_FEE_STATE_OPTIONS.find((option) => option.value === category.feeState);
   if (category.feeState !== "stated") return stateLabel?.label ?? null;
   if (category.feeWaves.length === 0) return stateLabel?.label ?? null;
@@ -193,7 +194,7 @@ const pickCheckedValues = (
   return picked as Partial<RepostFormValues>;
 };
 
-const leftOutImageLineOf = (position: number): string =>
+export const leftOutImageLineOf = (position: number): string =>
   `Gambar ke-${position + 1} tidak dibaca karena ukurannya terlalu besar.`;
 
 const WEBSITE_SKIP_COPY: Record<WebsiteSkipReason, string> = {
@@ -284,12 +285,12 @@ export function RepostReadingPanel({
   );
 }
 
-function ReadingRowView({
+export function ReadingRowView({
   row,
   checked,
   onChange,
 }: {
-  row: ReadingRow;
+  row: ReadingRowDisplay;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {

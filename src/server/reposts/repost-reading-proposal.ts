@@ -1,6 +1,7 @@
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { MAX_REPOST_CATEGORIES, MAX_REPOST_CONTACTS } from "@/lib/reposts/repost-limits";
+import { CompetitionError } from "@/server/competitions/competition-core";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import { readCategories, type RepostCategoryInput } from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
@@ -8,11 +9,11 @@ import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fiel
 import { readingFailedError } from "@/server/reposts/repost-reading-error";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
-type JsonObject = Record<string, unknown>;
+export type JsonObject = Record<string, unknown>;
 
 export type CalendarMonth = { year: number; month: number };
 
-const textOf = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+export const textOf = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
 const integerOf = (value: unknown): number | null =>
   typeof value === "number" && Number.isInteger(value) ? value : null;
@@ -22,7 +23,7 @@ const positiveIntegerOf = (value: unknown): number | null => {
   return integer !== null && integer > 0 ? integer : null;
 };
 
-const objectsOf = (value: unknown): JsonObject[] =>
+export const objectsOf = (value: unknown): JsonObject[] =>
   Array.isArray(value) ? value.filter(isBody) : [];
 
 const textsOf = (value: unknown): string[] =>
@@ -33,7 +34,7 @@ const isPresent = (value: unknown): boolean => {
   return !Array.isArray(value) || value.length > 0;
 };
 
-const putIfPresent = (body: JsonObject, key: string, value: unknown): void => {
+export const putIfPresent = (body: JsonObject, key: string, value: unknown): void => {
   if (isPresent(value)) body[key] = value;
 };
 
@@ -85,7 +86,7 @@ const registrationEndBody = (cabang: JsonObject, today: CalendarMonth): JsonObje
   return { date, time: time === "" ? null : time };
 };
 
-const cabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
+export const cabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
   const body: JsonObject = {};
   const feeState = textOf(cabang.fee_state);
   putIfPresent(body, "title", textOf(cabang.competition_title));
@@ -113,9 +114,14 @@ const cabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
 
 const CATEGORY_KEY_PREFIX = "categories.0.";
 
+type FieldRefusal = RepostError | CompetitionError;
+
+const isFieldRefusal = (error: unknown): error is FieldRefusal =>
+  error instanceof RepostError || error instanceof CompetitionError;
+
 // The refusal names a field as categories.0.feeWaves.1.endsOn, and the field to leave out is the
 // first segment after the prefix.
-const refusedCabangFields = (error: RepostError): string[] | null => {
+const refusedCabangFields = (error: FieldRefusal): string[] | null => {
   const keys = error.details?.fields ?? [];
   if (keys.length === 0) return null;
   if (!keys.every((key) => key.startsWith(CATEGORY_KEY_PREFIX))) return null;
@@ -139,17 +145,20 @@ const leaveOutRefusedFields = (candidate: JsonObject, refused: string[]): boolea
 };
 
 /**
- * The cabang as the form's parse reads it, with each field that parse refuses left out and the rest
+ * The cabang as the given parse reads it, with each field that parse refuses left out and the rest
  * kept. Null when the parse still refuses it with nothing more to leave out.
  */
-export const keepAcceptedCabangFields = (body: JsonObject): RepostCategoryInput | null => {
+export const keepCabangFieldsThatPass = <Accepted>(
+  body: JsonObject,
+  readOneCabang: (candidate: JsonObject) => Accepted | null,
+): Accepted | null => {
   const candidate = { ...body };
   const attempts = Object.keys(candidate).length + 1;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      return readCategories([candidate])[0] ?? null;
+      return readOneCabang(candidate);
     } catch (error) {
-      if (!(error instanceof RepostError)) throw error;
+      if (!isFieldRefusal(error)) throw error;
       const refused = refusedCabangFields(error);
       if (refused === null || !leaveOutRefusedFields(candidate, refused)) return null;
     }
@@ -157,7 +166,10 @@ export const keepAcceptedCabangFields = (body: JsonObject): RepostCategoryInput 
   return null;
 };
 
-type ContactBody = { name: string; phone: string | null; roleLabel: string | null };
+export const keepAcceptedCabangFields = (body: JsonObject): RepostCategoryInput | null =>
+  keepCabangFieldsThatPass(body, (candidate) => readCategories([candidate])[0] ?? null);
+
+export type ContactBody = { name: string; phone: string | null; roleLabel: string | null };
 
 const contactBody = (raw: JsonObject): ContactBody | null => {
   const name = textOf(raw.name);
@@ -173,7 +185,7 @@ const contactBody = (raw: JsonObject): ContactBody | null => {
 
 const contactKey = (contact: ContactBody): string => contact.phone ?? contact.name.toLowerCase();
 
-const collectContacts = (cabangs: JsonObject[]): ContactBody[] => {
+export const collectContacts = (cabangs: JsonObject[]): ContactBody[] => {
   const byKey = new Map<string, ContactBody>();
   for (const cabang of cabangs) {
     for (const raw of objectsOf(cabang.contacts)) {
@@ -195,10 +207,10 @@ const keepAcceptedContacts = (contacts: ContactBody[]): NonNullable<RepostInput[
     }
   });
 
-const firstText = (cabangs: JsonObject[], key: string): string =>
+export const firstText = (cabangs: JsonObject[], key: string): string =>
   cabangs.map((cabang) => textOf(cabang[key])).find((text) => text !== "") ?? "";
 
-const datesOf = (cabangs: JsonObject[], key: string, today: CalendarMonth): string[] =>
+export const datesOf = (cabangs: JsonObject[], key: string, today: CalendarMonth): string[] =>
   cabangs
     .map((cabang) => completeDate(cabang[key], today))
     .filter((date) => date !== null)

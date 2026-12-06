@@ -14,6 +14,7 @@ import { STAFF_EDITOR_ROLE } from "@/server/reposts/repost-staff-mutation";
 
 export type RepostReadingActor = Exclude<CompetitionImageActor, { kind: "host" }>;
 
+// DEC-0326: the platform_ops skip of the reading bounds keys on the role this returns.
 export const editorOfReadingActor = (actor: RepostReadingActor): RepostEditor =>
   actor.kind === "staff" ? { userId: actor.userId, role: STAFF_EDITOR_ROLE } : actor.editor;
 

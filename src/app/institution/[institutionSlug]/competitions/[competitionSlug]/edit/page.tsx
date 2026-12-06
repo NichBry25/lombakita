@@ -21,7 +21,7 @@ import {
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string }>;
-  searchParams?: Promise<{ langkah?: string | string[] }>;
+  searchParams?: Promise<{ langkah?: string | string[]; baca?: string | string[] }>;
 };
 
 // Only a single one-digit step is a step; anything else lets the shell pick where a draft resumes.
@@ -41,6 +41,7 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
   const viewerIsOwner = await isInstitutionOwnerBySlug(session.user.id, institutionSlug);
   const query = await searchParams;
   const step = parseCompetitionStep(query?.langkah);
+  const readerStartsOpen = query?.baca === "1";
 
   let competitionId: string;
   try {
@@ -66,6 +67,7 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
       initialPublishReadiness={publishReadiness}
       viewerIsOwner={viewerIsOwner}
       initialImages={images}
+      readerStartsOpen={readerStartsOpen}
       step={step}
       stepChildren={{
         2: (
