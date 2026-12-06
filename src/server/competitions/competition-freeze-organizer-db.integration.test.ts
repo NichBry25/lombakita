@@ -202,6 +202,9 @@ import {
   getCompetitionPrizesForEditor,
   setCompetitionPrizesForEditor,
 } from "@/server/competitions/competition-prizes-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import {
   setCompetitionFee,
   setCompetitionPaymentWindow,
@@ -475,6 +478,22 @@ const preparePaidSelling = async (tx: Database, owner: Owner): Promise<void> => 
   });
 };
 
+// The first cabang of a draft carries the draft's own dates, mode and topics. The publish checklist
+// reads the audience from the cabang, so it takes one here.
+const completeFirstCabang = async (
+  tx: Database,
+  ownerId: string,
+  competitionId: string,
+): Promise<void> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
+    ownerId,
+    competitionId,
+    { categories: [{ ...first!, audience: ["umum"] }] },
+    tx,
+  );
+};
+
 const createPublishableDraft = async (
   tx: Database,
   owner: Owner,
@@ -497,6 +516,7 @@ const createPublishableDraft = async (
   );
   await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
+  await completeFirstCabang(tx, owner.ownerId, draft.id);
   await setCompetitionOrganizerContactForEditor(
     owner.ownerId,
     draft.id,
@@ -509,12 +529,18 @@ const createPublishableDraft = async (
 const createPaidDraft = async (tx: Database, owner: Owner, title: string): Promise<string> => {
   await preparePaidSelling(tx, owner);
   const competitionId = await createPublishableDraft(tx, owner, title);
-  await setCompetitionFee(
+  const cabang = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
     owner.ownerId,
     competitionId,
-    { feeAmount: PAID_FEE_AMOUNT, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
+    {
+      categories: cabang.map((each) => ({
+        ...each,
+        feeState: "stated" as const,
+        feeWaves: [{ amount: PAID_FEE_AMOUNT, endsOn: null }],
+      })),
+    },
     tx,
-    new Date(),
   );
   return competitionId;
 };
@@ -538,7 +564,11 @@ const pressPublish = async (
   const response = await publishRoute(
     new Request(
       `http://localhost/api/v1/institutions/${owner.slug}/competitions/${competitionId}/publish`,
-      { method: "POST", headers: { [SESSION_USER_HEADER]: owner.ownerId } },
+      {
+        method: "POST",
+        headers: { [SESSION_USER_HEADER]: owner.ownerId, "content-type": "application/json" },
+        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+      },
     ),
     { params: Promise.resolve({ institutionSlug: owner.slug, competitionId }) },
   );
@@ -650,10 +680,12 @@ const makeCompetitionWait = async (
 // The after-publish edit that moves the registration close three days past its stored value.
 const moveCloseLater = async (tx: Database, owner: Owner, competitionId: string): Promise<void> => {
   const dates = await storedDatesOf(tx, competitionId);
-  await updateCompetitionDraft(
+  const [first] = await loadHostedCategories(tx, competitionId);
+  const newClose = new Date(dates.closeAt.getTime() + 3 * DAY_MS);
+  await setHostedCategoriesForEditor(
     owner.ownerId,
     competitionId,
-    { registrationEndAt: new Date(dates.closeAt.getTime() + 3 * DAY_MS) },
+    { categories: [{ ...first!, registrationEnd: dateAndTimeOf(newClose, true) }] },
     tx,
   );
 };
@@ -852,11 +884,13 @@ describe.skipIf(skipWithoutDatabase)(
         ]);
         expectRefused(topicsEdit, CompetitionError, "competition_frozen", 409);
 
+        const [firstCabang] = await loadHostedCategories(tx, competitionId);
         const prizesEdit = await settle(
           setCompetitionPrizesForEditor(
             owner.ownerId,
             competitionId,
             {
+              categoryId: firstCabang!.id,
               prizes: [
                 {
                   rankLabel: "Juara 1",
@@ -907,7 +941,7 @@ describe.skipIf(skipWithoutDatabase)(
           getCompetitionTopicsForEditor(owner.ownerId, competitionId, tx),
         ).resolves.toBeDefined();
         await expect(
-          getCompetitionPrizesForEditor(owner.ownerId, competitionId, tx),
+          getCompetitionPrizesForEditor(owner.ownerId, competitionId, firstCabang!.id, tx),
         ).resolves.toBeDefined();
         for (const exportCsv of [
           exportRegistrantsAsCsv,

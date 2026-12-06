@@ -152,7 +152,7 @@ beforeEach(() => {
     competitionTitle: "Test",
     payerDisplayName: "Test",
     institutionSlug: "test",
-    grossAmount: 0,
+    owedAmount: 0,
     currency: "IDR",
     dueAt: null,
     proofId: null,

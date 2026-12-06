@@ -236,6 +236,20 @@ describe("appendPaymentEvent", () => {
     expect(values).not.toHaveBeenCalled();
   });
 
+  it("requires a reason on a repriced event", async () => {
+    const { db, values } = makeInsertDb();
+
+    await expect(
+      appendPaymentEvent(
+        { type: "system" },
+        eventInput({ eventType: "repriced", amount: 75_000 }),
+        db,
+      ),
+    ).rejects.toMatchObject({ code: "payment_event_reason_required" });
+
+    expect(values).not.toHaveBeenCalled();
+  });
+
   it("allows a negative amount only on a correction", async () => {
     const { db } = makeInsertDb();
 

@@ -23,14 +23,18 @@ import {
 import { AccessError } from "@/server/auth/access-core";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { transitionCompetitionStatus } from "@/server/competitions/competition-service";
+import {
+  loadHostedCategories,
+  type StoredHostedCategory,
+} from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
-  competitionTopics,
   institutions,
   platformOpsAuditLogs,
   recruiterVerificationSubmissions,
   users,
+  type CompetitionMode,
   type CompetitionTopic,
 } from "@/server/db/schema";
 import {
@@ -67,30 +71,28 @@ export type HostCheckTurnDown = {
   note: string | null;
 };
 
+// The cabang of the draft in position order, one line each in the staff queue: its title, mode,
+// topics and the amount of its first fee wave, null for a cabang with no wave.
+export type HostCheckDraftCabang = {
+  title: string;
+  mode: CompetitionMode | null;
+  topics: CompetitionTopic[];
+  firstWaveAmount: number | null;
+};
+
 type HostCheckDraftFields = Pick<
   typeof competitions.$inferSelect,
   | "title"
   | "description"
-  | "mode"
   | "location"
   | "registrationStartAt"
   | "registrationEndAt"
   | "eventStartAt"
   | "eventEndAt"
   | "resultAnnouncementAt"
-  | "feeAmount"
-  | "feeCurrency"
   | "organizerContactKind"
   | "organizerContactValue"
-> & { topics: CompetitionTopic[] };
-
-// The topics of the draft in position order, empty when it has none. The outer reference must be
-// the literal `competitions.id`, as in competition-public-service.ts.
-const draftTopicsInOrderSql = sql<CompetitionTopic[]>`coalesce((
-  select array_agg(${competitionTopics.topic}::text order by ${competitionTopics.position})
-  from ${competitionTopics}
-  where ${competitionTopics.competitionId} = competitions.id
-), '{}'::text[])`;
+> & { cabang: HostCheckDraftCabang[] };
 
 // One open host check as the staff queue shows it: the person, the draft and the earlier turn-downs.
 export type HostCheckQueueEntry = {
@@ -128,16 +130,12 @@ const readOpenHostChecksOnLiveDrafts = (db: Database) =>
       competitionId: competitions.id,
       title: competitions.title,
       description: competitions.description,
-      topics: draftTopicsInOrderSql,
-      mode: competitions.mode,
       location: competitions.location,
       registrationStartAt: competitions.registrationStartAt,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
       eventEndAt: competitions.eventEndAt,
       resultAnnouncementAt: competitions.resultAnnouncementAt,
-      feeAmount: competitions.feeAmount,
-      feeCurrency: competitions.feeCurrency,
       organizerContactKind: competitions.organizerContactKind,
       organizerContactValue: competitions.organizerContactValue,
       institutionName: institutions.displayName,
@@ -245,8 +243,28 @@ const readRemovedHostMatchesByHost = async (
   return matchesByHost;
 };
 
+const toHostCheckDraftCabang = (category: StoredHostedCategory): HostCheckDraftCabang => ({
+  title: category.title,
+  mode: category.mode,
+  topics: category.topics,
+  firstWaveAmount: category.feeWaves[0]?.amount ?? null,
+});
+
+const readDraftCabangByCompetition = async (
+  db: Database,
+  competitionIds: string[],
+): Promise<Map<string, HostCheckDraftCabang[]>> => {
+  const cabangByCompetition = new Map<string, HostCheckDraftCabang[]>();
+  for (const competitionId of new Set(competitionIds)) {
+    const categories = await loadHostedCategories(db, competitionId);
+    cabangByCompetition.set(competitionId, categories.map(toHostCheckDraftCabang));
+  }
+  return cabangByCompetition;
+};
+
 const toHostCheckQueueEntry = (
   row: OpenHostCheckQueueRow,
+  cabang: HostCheckDraftCabang[],
   earlierTurnDowns: HostCheckTurnDown[],
   trustRemovalReason: string | null,
   removedHostMatch: RemovedHostMatch | null,
@@ -268,16 +286,13 @@ const toHostCheckQueueEntry = (
     competitionId: row.competitionId,
     title: row.title,
     description: row.description,
-    topics: row.topics,
-    mode: row.mode,
+    cabang,
     location: row.location,
     registrationStartAt: row.registrationStartAt,
     registrationEndAt: row.registrationEndAt,
     eventStartAt: row.eventStartAt,
     eventEndAt: row.eventEndAt,
     resultAnnouncementAt: row.resultAnnouncementAt,
-    feeAmount: row.feeAmount,
-    feeCurrency: row.feeCurrency,
     organizerContactKind: row.organizerContactKind,
     organizerContactValue: row.organizerContactValue,
     institutionName: row.institutionName,
@@ -293,9 +308,14 @@ export const listHostChecks = async (db: Database = getDb()): Promise<HostCheckQ
   const turnDownsByHost = await readEarlierTurnDownsByHost(db, hostIds);
   const removalReasonsByHost = await readTrustRemovalReasonsByHost(db, hostIds);
   const removedHostMatchesByHost = await readRemovedHostMatchesByHost(db, hostIds);
+  const cabangByCompetition = await readDraftCabangByCompetition(
+    db,
+    rows.map((row) => row.competitionId),
+  );
   return rows.map((row) =>
     toHostCheckQueueEntry(
       row,
+      cabangByCompetition.get(row.competitionId) ?? [],
       turnDownsByHost.get(row.userId) ?? [],
       removalReasonsByHost.get(row.userId) ?? null,
       removedHostMatchesByHost.get(row.userId) ?? null,

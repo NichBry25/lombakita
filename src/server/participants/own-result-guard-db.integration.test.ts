@@ -17,6 +17,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
 import {
+  competitionRegistrations,
   competitionResults,
   competitions,
   institutionAuditLogs,
@@ -26,6 +27,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import {
@@ -186,6 +188,7 @@ const seedWorld = async (tx: Tx): Promise<World> => {
       cancellationCutoffDays: 1,
     })
     .returning({ id: competitions.id });
+  await plantCabangFromCompetition(tx, competition!.id);
 
   return { institutionId, ownerId: owner.id, ownerMembershipId, competitionId: competition!.id };
 };
@@ -414,6 +417,17 @@ const unpublishWriter: Writer = {
   name: "unpublishResult",
   prepareRows: async (tx, world, registrationId) => {
     await writeDraftAsOwner(tx, world, registrationId);
+    const [registration] = await tx
+      .select({ status: competitionRegistrations.status })
+      .from(competitionRegistrations)
+      .where(eq(competitionRegistrations.id, registrationId));
+    if (registration?.status === "cancelled") {
+      await tx
+        .update(competitionResults)
+        .set({ resultStatus: "published", publishedAt: new Date() })
+        .where(eq(competitionResults.registrationId, registrationId));
+      return;
+    }
     await publishAsOwner(tx, world, registrationId);
   },
   attempt: (tx, world, registrationId, actor) =>

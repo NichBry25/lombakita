@@ -10,10 +10,22 @@ import {
   getCompetitionIdentityByInstitutionAndSlug,
   loadCompetitionPricing,
 } from "@/server/competitions/competition-service";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
+import { hasPaidCabang, isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
 import { truncateText } from "@/lib/text/truncate";
-import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
+import {
+  isInstitutionOwnerBySlug,
+  requireAdminInstitutionBySlug,
+} from "@/server/institution-members/member-service";
+import {
+  loadHostedCategories,
+  resolveRequestedCabang,
+  type StoredHostedCategory,
+} from "@/server/competitions/hosted-cabang-store";
+import { getCabangParticipationSummary } from "@/server/competitions/competition-participation-service";
+import { closeInstantOf } from "@/server/reposts/repost-category-fields";
+import { CabangParticipationPanel } from "@/components/institution/cabang-participation-panel";
+import { CabangResultsPublishButton } from "@/components/institution/cabang-results-publish-button";
 import {
   listCompetitionParticipants,
   type ParticipantRecord,
@@ -91,6 +103,25 @@ const PARTICIPANT_COLUMNS: readonly TableColumn[] = [
   { key: "registeredAt", header: "Terdaftar", kind: "date" },
 ];
 
+const PAYMENT_COLUMN: TableColumn = { key: "payment", header: "Pembayaran", kind: "pill" };
+
+const PAID_CABANG_COLUMNS: readonly TableColumn[] = PARTICIPANT_COLUMNS.flatMap((column) =>
+  column.key === "status" ? [column, PAYMENT_COLUMN] : [column],
+);
+
+function PaymentStateBadge({ paymentState }: { paymentState: ParticipantRecord["paymentState"] }) {
+  if (paymentState === "not_required") return null;
+  const isPaid = paymentState === "paid";
+  return (
+    <span className="status-badge" data-status={isPaid ? "open" : "awaiting"}>
+      {isPaid ? "Sudah bayar" : "Belum bayar"}
+    </span>
+  );
+}
+
+const closeInstantOfCabang = (cabang: StoredHostedCategory): Date | null =>
+  cabang.registrationEnd ? closeInstantOf(cabang.registrationEnd) : null;
+
 // The members of the unmet list the host may still remove, by registration id. The removal route
 // refuses what this does not offer, so a row missing here is only a missing button.
 const loadRemovableStates = async (
@@ -144,6 +175,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   let competitionStatus: string;
   let registrationEndAt: Date | null;
   let eventStartAt: Date | null;
+  let frozenAt: Date | null;
   try {
     ({
       id: competitionId,
@@ -151,6 +183,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
       status: competitionStatus,
       registrationEndAt = null,
       eventStartAt = null,
+      frozenAt = null,
     } = await getCompetitionIdentityByInstitutionAndSlug(institutionSlug, competitionSlug, db));
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -158,10 +191,28 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     throw error;
   }
 
-  // Gates the payments link below. Reusing the pricing read the charging gate and the edit
-  // classifier already share, rather than adding a third query that reads the same three columns.
-  const { feeAmount } = await loadCompetitionPricing(competitionId, db);
-  const isPaid = isPaidCompetition(feeAmount);
+  const competitionPath = `/institution/${institutionSlug}/competitions/${competitionSlug}`;
+  const requestedCabang = Array.isArray(sp.cabang) ? sp.cabang[0] : sp.cabang;
+  const categories = await loadHostedCategories(db, competitionId);
+  const choice = await resolveRequestedCabang(db, competitionId, requestedCabang);
+  if (choice.kind === "choice_required") redirect(competitionPath);
+  if (choice.kind === "not_found") notFound();
+
+  const categoryId = choice.kind === "cabang" ? choice.categoryId : undefined;
+  const cabang = categories.find((category) => category.id === categoryId) ?? null;
+  const hasSeveralCabang = categories.length > 1;
+  const cabangParam = hasSeveralCabang ? (categoryId ?? null) : null;
+
+  let isPaid: boolean;
+  if (cabang) {
+    isPaid = hasPaidCabang([cabang]);
+  } else {
+    // Gates the payments link below. Reusing the pricing read the charging gate and the edit
+    // classifier already share, rather than adding a third query that reads the same three columns.
+    const { feeAmount } = await loadCompetitionPricing(competitionId, db);
+    isPaid = isPaidCompetition(feeAmount);
+  }
+  const cabangIsPaid = cabang !== null && isPaid;
   const exportsWithheld = await isWorkspaceSuspended(institutionId, db);
 
   const resolveParam = (val: string | string[] | undefined, fallback: string): string => {
@@ -171,9 +222,15 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
 
   const status = resolveParam(sp.status, "all");
   const type = resolveParam(sp.type, "all");
+  const q = resolveParam(sp.q, "").trim();
+  const bayarParam = resolveParam(sp.bayar, "all");
+  const payment =
+    cabangIsPaid && (bayarParam === "paid" || bayarParam === "unpaid") ? bayarParam : "all";
+  const documents = resolveParam(sp.dokumen, "all") === "missing" ? "missing" : "all";
   const page = parseInt(resolveParam(sp.page, "1"), 10);
   const limit = 20;
-  const hasActiveFilter = status !== "all" || type !== "all";
+  const hasActiveFilter =
+    status !== "all" || type !== "all" || q !== "" || payment !== "all" || documents !== "all";
 
   const result = await listCompetitionParticipants(
     institutionId,
@@ -181,6 +238,11 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     {
       status: status as "all" | "confirmed" | "cancelled",
       type: type as "all" | "individual" | "team",
+      categoryId,
+      q: q === "" ? undefined : q,
+      payment,
+      documents,
+      cabangIsPaid,
       page,
       limit,
     },
@@ -191,13 +253,17 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   // participant's document state without a per-row lookup. Only the newest request per participant
   // is displayed — the list is already ordered newest-first.
   const [documentRequests, eligibleRegistrationIds, unmetDocumentEntries] = await Promise.all([
-    listDocumentRequestsForCompetition(institutionId, competitionId, {}, db),
-    listRegistrationIdsEligibleForDocumentRequest(institutionId, competitionId, db),
-    listUnmetDocumentRegistrations(institutionId, competitionId, db),
+    listDocumentRequestsForCompetition(institutionId, competitionId, { categoryId }, db),
+    listRegistrationIdsEligibleForDocumentRequest(institutionId, competitionId, db, categoryId),
+    listUnmetDocumentRegistrations(institutionId, competitionId, db, categoryId),
   ]);
   const eventHasStarted = hasCompetitionStarted(eventStartAt);
   const askingPausedUntilStart = isDocumentAskingPausedUntilStart(
-    { status: competitionStatus, registrationEndAt, eventStartAt },
+    {
+      status: competitionStatus,
+      registrationEndAt: cabang ? closeInstantOfCabang(cabang) : registrationEndAt,
+      eventStartAt,
+    },
     new Date(),
   );
   const removableStates = await loadRemovableStates(
@@ -251,6 +317,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
               : getRegistrationStatusLabel(participant.status)}
           </span>
         ),
+        payment: <PaymentStateBadge paymentState={participant.paymentState} />,
         members: team ? (
           <TableExpandToggle label={`Daftar anggota ${team.teamName}`}>
             {team.activeMemberCount}
@@ -280,8 +347,12 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
 
   const buildSearchParams = (overrides: Record<string, string>): string => {
     const p = new URLSearchParams();
+    if (cabangParam) p.set("cabang", cabangParam);
     if (status !== "all") p.set("status", status);
     if (type !== "all") p.set("type", type);
+    if (payment !== "all") p.set("bayar", payment);
+    if (documents !== "all") p.set("dokumen", documents);
+    if (q !== "") p.set("q", q);
     for (const [k, v] of Object.entries(overrides)) p.set(k, v);
     const qs = p.toString();
     return qs ? `?${qs}` : "";
@@ -290,23 +361,42 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   const buildPageHref = (target: number): string =>
     `${path}${buildSearchParams({ page: String(target) })}`;
 
+  const exportQuery = categoryId ? `?categoryId=${encodeURIComponent(categoryId)}` : "";
+  const exportBasePath = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export`;
+  const clearFiltersHref = cabangParam ? `${path}?cabang=${encodeURIComponent(cabangParam)}` : path;
+  const cabangSummary = cabang
+    ? await getCabangParticipationSummary(competitionId, cabang.id, db)
+    : null;
+  const canDecide = cabang
+    ? await isInstitutionOwnerBySlug(session.user.id, institutionSlug)
+    : false;
+
   return (
     <main className="page-shell app-page participants-page">
-      <PageHeader
-        // The name is capped so a long title cannot push the heading across the whole page; the
-        // full title stays available in the description below it.
-        title={`Peserta ${truncateText(competitionTitle, 38)}`}
-        description={`Tinjau pendaftaran, submission, dan hasil untuk ${competitionTitle}.`}
-        backHref={`/institution/${institutionSlug}/competitions/${competitionSlug}`}
-        backName={competitionTitle}
-      />
+      {cabang && hasSeveralCabang ? (
+        <PageHeader
+          title={truncateText(cabang.title, 38)}
+          description={`Cabang ${cabang.title} di ${competitionTitle}. Tinjau pendaftaran, submission, dan hasil.`}
+          backHref={competitionPath}
+          backName={competitionTitle}
+        />
+      ) : (
+        <PageHeader
+          // The name is capped so a long title cannot push the heading across the whole page; the
+          // full title stays available in the description below it.
+          title={`Peserta ${truncateText(competitionTitle, 38)}`}
+          description={`Tinjau pendaftaran, submission, dan hasil untuk ${competitionTitle}.`}
+          backHref={competitionPath}
+          backName={competitionTitle}
+        />
+      )}
 
       {/* Shown only on a PAID competition. A free one has no bukti transfer and never will, so the
           link would lead every organiser who tried it to a permanently empty queue. */}
       {isPaid ? (
         <section className="export-toolbar glass-chrome" aria-label="Pembayaran peserta">
           <ButtonLink
-            href={`/institution/${institutionSlug}/competitions/${competitionSlug}/payments`}
+            href={`${competitionPath}/payments${cabangParam ? `?cabang=${encodeURIComponent(cabangParam)}` : ""}`}
             variant="outline"
             size="sm"
           >
@@ -320,7 +410,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
       ) : (
         <section className="export-toolbar glass-chrome" aria-label="Ekspor data kompetisi">
           <a
-            href={`/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export/registrants`}
+            href={`${exportBasePath}/registrants${exportQuery}`}
             download
             className="ui-button"
             data-variant="link"
@@ -330,7 +420,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             <span>Pendaftar</span>
           </a>
           <a
-            href={`/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export/submissions`}
+            href={`${exportBasePath}/submissions${exportQuery}`}
             download
             className="ui-button"
             data-variant="link"
@@ -340,7 +430,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             <span>Submission</span>
           </a>
           <a
-            href={`/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export/results`}
+            href={`${exportBasePath}/results${exportQuery}`}
             download
             className="ui-button"
             data-variant="link"
@@ -375,7 +465,47 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         </div>
       </section>
 
-      <ParticipantsFilterForm path={path} status={status} type={type} />
+      {cabang &&
+      cabangSummary !== null &&
+      cabangSummary.minimumParticipantEntries !== null &&
+      cabangSummary.minimumParticipantEntries >= 1 ? (
+        <CabangParticipationPanel
+          institutionSlug={institutionSlug}
+          competitionId={competitionId}
+          categoryId={cabang.id}
+          categoryTitle={cabang.title}
+          summary={{
+            minimumParticipantEntries: cabangSummary.minimumParticipantEntries,
+            participantEntryCount: cabangSummary.participantEntryCount,
+            state: cabangSummary.state,
+            canCancel: cabangSummary.canCancel,
+            canConfirmProceed: cabangSummary.canConfirmProceed,
+          }}
+          canDecide={canDecide}
+          isFrozen={Boolean(frozenAt)}
+          expectedUserId={session.user.id}
+        />
+      ) : null}
+
+      {cabang && (cabangSummary === null || cabangSummary.state !== "cancelled") ? (
+        <CabangResultsPublishButton
+          institutionSlug={institutionSlug}
+          competitionId={competitionId}
+          categoryId={cabang.id}
+          categoryTitle={cabang.title}
+        />
+      ) : null}
+
+      <ParticipantsFilterForm
+        path={path}
+        cabang={cabangParam}
+        status={status}
+        type={type}
+        q={q}
+        payment={payment}
+        documents={documents}
+        cabangIsPaid={cabangIsPaid}
+      />
 
       <UnmetDocumentsSection
         entries={unmetDocumentEntries}
@@ -408,11 +538,15 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         <EmptyState
           kind="no-match"
           title="Belum ada peserta yang cocok"
-          description="Coba ubah filter status atau tipe untuk melihat peserta lain."
-          action={{ label: "Bersihkan filter", href: path }}
+          description="Coba ubah pencarian atau filter untuk melihat peserta lain."
+          action={{ label: "Bersihkan filter", href: clearFiltersHref }}
         />
       ) : (
-        <Table label="Peserta" columns={PARTICIPANT_COLUMNS} rows={participantRows} />
+        <Table
+          label="Peserta"
+          columns={cabangIsPaid ? PAID_CABANG_COLUMNS : PARTICIPANT_COLUMNS}
+          rows={participantRows}
+        />
       )}
 
       <Pagination

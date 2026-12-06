@@ -1,0 +1,4 @@
+DROP INDEX "competition_registrations_student_competition_active_unique_idx";--> statement-breakpoint
+DROP INDEX "teams_competition_id_name_unique_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "competition_registrations_student_cabang_active_unique_idx" ON "competition_registrations" USING btree ("student_id","competition_id",coalesce("category_id", '')) WHERE "competition_registrations"."status" <> 'cancelled';--> statement-breakpoint
+CREATE UNIQUE INDEX "teams_competition_cabang_name_unique_idx" ON "teams" USING btree ("competition_id",coalesce("category_id", ''),"name") WHERE "teams"."status" <> 'cancelled';

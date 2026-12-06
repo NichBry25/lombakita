@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { COMPETITION_FREEZE_REFUSAL_COPY } from "@/lib/competitions/competition-freeze-copy";
 import { CompetitionTeamSection } from "./team-section";
@@ -202,5 +202,65 @@ describe("the team section's refusals", () => {
     expect(
       await screen.findByText(COMPETITION_FREEZE_REFUSAL_COPY.competition_registration_paused),
     ).toBeTruthy();
+  });
+});
+
+const renderCreateTeamForm = (categoryId: string) =>
+  render(
+    <UIPrimitivesProvider>
+      <CompetitionTeamSection
+        competitionId="comp-1"
+        categoryId={categoryId}
+        competitionMode="team"
+        minTeamSize={2}
+        maxTeamSize={4}
+        registrationOpen
+        expectedUserId="user-new"
+        initialTeam={null}
+        initialMembers={[]}
+        initialPendingInvitations={[]}
+        registrationWithheld={false}
+        cancellationClosedByPaymentProof={false}
+        isFreeCompetition={false}
+        openInvitationCount={0}
+        registrationClosesAt={null}
+        registerAgainClosedByPaymentProof={false}
+      />
+    </UIPrimitivesProvider>,
+  );
+
+describe("the create-team form of a competition with cabang", () => {
+  it("names its cabang when it creates a team", async () => {
+    const fetchSpy = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ team: { id: "team-1" } }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    renderCreateTeamForm("cat_2");
+
+    fireEvent.change(screen.getByPlaceholderText("Nama tim"), { target: { value: "Tim Garuda" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buat tim" }));
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/v1/competitions/comp-1/teams",
+      expect.objectContaining({
+        method: "POST",
+        body: '{"name":"Tim Garuda","categoryId":"cat_2"}',
+      }),
+    );
+  });
+
+  it("tells why a team's cabang was refused", async () => {
+    stubRefusal("team_category_not_found", 404);
+    renderCreateTeamForm("cat_2");
+
+    fireEvent.change(screen.getByPlaceholderText("Nama tim"), { target: { value: "Tim Garuda" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buat tim" }));
+
+    expect(await screen.findByText("Cabang tidak ditemukan di lomba ini.")).toBeTruthy();
   });
 });

@@ -10,6 +10,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
+import { formatRupiah } from "@/lib/finance/payment-display";
 
 const {
   mockGetDb,
@@ -104,7 +105,7 @@ const submittedJob = (): PaymentProofSubmittedJob =>
       competitionSlug: "seed-coding-league",
       institutionId: "inst_1",
       senderDisplayName: "Sari Melati",
-      grossAmount: 150_000,
+      owedAmount: 150_000,
       currency: "IDR",
     },
   }) as unknown as PaymentProofSubmittedJob;
@@ -120,7 +121,7 @@ const outcomeJob = (overrides: Partial<PaymentOutcomePayload> = {}): PaymentOutc
       outcome: "verified",
       rejectionReason: null,
       resubmissionAllowed: null,
-      grossAmount: 150_000,
+      owedAmount: 150_000,
       currency: "IDR",
       ...overrides,
     },
@@ -368,5 +369,51 @@ describe("the payment verdict notice", () => {
 
     expect(mockWriteNotification).not.toHaveBeenCalled();
     expect(mockSendPaymentOutcomeEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("the amount a notice names", () => {
+  const queuedBeforeOwedAmount = (data: Record<string, unknown>): Record<string, unknown> => {
+    const copy = { ...data };
+    delete copy.owedAmount;
+    return copy;
+  };
+
+  it("names the owed amount, or the amount of a job queued before it", async () => {
+    mockListInstitutionAdminUserIds.mockResolvedValue(["u_owner"]);
+    mockResolvePaymentGroupMemberUserIds.mockResolvedValue(["u_1"]);
+
+    const submittedWithOwed = {
+      id: "job_sub",
+      data: { ...submittedJob().data, owedAmount: 75_000 },
+    };
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_owner", email: "owner@test.com" }]]));
+    await processPaymentProofSubmittedJob(submittedWithOwed as unknown as PaymentProofSubmittedJob);
+    expect(mockWriteNotification.mock.calls[0]![4]).toContain(formatRupiah(75_000, "IDR"));
+
+    mockWriteNotification.mockClear();
+    const submittedQueuedEarlier = {
+      id: "job_sub",
+      data: { ...queuedBeforeOwedAmount(submittedJob().data), grossAmount: 50_000 },
+    };
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_owner", email: "owner@test.com" }]]));
+    await processPaymentProofSubmittedJob(
+      submittedQueuedEarlier as unknown as PaymentProofSubmittedJob,
+    );
+    expect(mockWriteNotification.mock.calls[0]![4]).toContain(formatRupiah(50_000, "IDR"));
+
+    mockWriteNotification.mockClear();
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    await processPaymentOutcomeJob(outcomeJob({ outcome: "verified", owedAmount: 75_000 }));
+    expect(mockWriteNotification.mock.calls[0]![4]).toContain(formatRupiah(75_000, "IDR"));
+
+    mockWriteNotification.mockClear();
+    const outcomeQueuedEarlier = {
+      id: "job_out",
+      data: { ...queuedBeforeOwedAmount(outcomeJob().data), grossAmount: 50_000 },
+    };
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    await processPaymentOutcomeJob(outcomeQueuedEarlier as unknown as PaymentOutcomeJob);
+    expect(mockWriteNotification.mock.calls[0]![4]).toContain(formatRupiah(50_000, "IDR"));
   });
 });

@@ -8,7 +8,9 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitions } from "@/server/db/schema";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { resolvePaymentDueAt } from "@/lib/finance/payment-window";
+import { loadCabangWavePriceAt } from "@/server/competitions/cabang-wave-price";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { loadEntryCabang } from "@/server/competitions/hosted-cabang-store";
 import { createPayment, PaymentError } from "@/server/finance/payment-service";
 import { PaymentInstructionsError } from "@/server/institutions/payment-instructions-service";
 import { RegistrationPaymentError } from "@/server/registrations/registration-payment-core";
@@ -31,7 +33,7 @@ import { RegistrationPaymentError } from "@/server/registrations/registration-pa
 // function has no notion of team versus individual, deliberately. That distinction lives in which
 // registration id the caller hands it.
 
-/** Everything the pricing decision needs, read from the competition being registered for. */
+/** Everything the pricing decision needs: the competition's institution and payment window, and the price and close the registration is held to. */
 export type RegistrationPricingSnapshot = {
   id: string;
   institutionId: string;
@@ -41,31 +43,50 @@ export type RegistrationPricingSnapshot = {
   registrationEndAt: Date | null;
 };
 
-/**
- * The pricing fields for one competition.
- *
- * Read as its own query rather than taken from a caller's projection: the registration paths' guard
- * snapshot omits most of these, and a money decision made from a projection that excludes the fee
- * columns reads every competition as free.
- */
-export const loadRegistrationPricing = async (
+const loadCabangPricing = async (
   competitionId: string,
-  db: Database = getDb(),
+  categoryId: string,
+  at: Date,
+  db: Database,
 ): Promise<RegistrationPricingSnapshot | null> => {
-  const [row] = await db
+  const [competition] = await db
     .select({
       id: competitions.id,
       institutionId: competitions.institutionId,
-      feeAmount: competitions.feeAmount,
-      feeCurrency: competitions.feeCurrency,
       paymentWindowDays: competitions.paymentWindowDays,
-      registrationEndAt: competitions.registrationEndAt,
     })
     .from(competitions)
     .where(eq(competitions.id, competitionId))
     .limit(1);
+  if (!competition) return null;
 
-  return row ?? null;
+  const cabang = await loadEntryCabang(db, competitionId, categoryId);
+  if (!cabang) return null;
+
+  const feeAmount = await loadCabangWavePriceAt(db, competitionId, categoryId, at);
+  return {
+    ...competition,
+    feeAmount,
+    feeCurrency: feeAmount === null ? null : "IDR",
+    registrationEndAt: cabang.registrationEndAt,
+  };
+};
+
+/**
+ * The pricing fields of one registration, read as their own query rather than taken from a caller's
+ * projection: a money decision made from a projection that excludes the fee columns reads every
+ * competition as free.
+ *
+ * A registration is priced at its cabang's fee wave in force on the WIB date of `at`, in IDR, and
+ * its deadline is clamped at the cabang's close.
+ */
+export const loadRegistrationPricing = async (
+  competitionId: string,
+  categoryId: string,
+  at: Date,
+  db: Database = getDb(),
+): Promise<RegistrationPricingSnapshot | null> => {
+  return loadCabangPricing(competitionId, categoryId, at, db);
 };
 
 // The codes of the three refusals that mean the organiser is not ready to take money yet. Any other
@@ -84,13 +105,14 @@ const organiserRefusalCodeOf = (error: unknown): string | null => {
 };
 
 /**
- * Records the payment a new registration owes, or does nothing when the competition is free.
+ * Records the payment a new registration owes, or does nothing when its price is free.
  *
  * FREE COMPETITIONS GET NO PAYMENT ROW AT ALL. Not a zero-gross row, none. A free registration has
  * no debt, no deadline and no instructions to snapshot, and recording one would put a row in the
  * ledger that every "has this been paid" question then has to learn to ignore.
  *
- * The deadline is resolved HERE, at the moment of registration, and clamped to registration close.
+ * The deadline is resolved HERE, at the moment of registration, and clamped to the registration
+ * close of the registration's cabang.
  * It is snapshotted onto the payment, so an organiser who later shortens the window does not move a
  * deadline this candidate was already given. The one later change is the lift of a freeze, which
  * moves a running deadline later by the length of the freeze (payment-deadline-extension.ts).
@@ -111,9 +133,7 @@ export const createRegistrationPayment = async (
   if (!isPaidCompetition(pricing.feeAmount)) return;
 
   if (pricing.feeCurrency === null) {
-    // A CHECK makes this unreachable: a priced competition must carry a currency. Asserted rather
-    // than coerced to a default, because a default here would price somebody in a currency nobody
-    // chose.
+    // A priced registration always carries a currency: loadRegistrationPricing sets IDR for every cabang.
     throw new Error("A priced competition has no currency, which its CHECK forbids");
   }
 

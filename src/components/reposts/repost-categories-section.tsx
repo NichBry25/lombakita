@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Button, Icon } from "@/components/ui";
 import { RepostCategoryCard } from "@/components/reposts/repost-category-card";
 import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
@@ -7,23 +8,34 @@ import { FieldError } from "@/components/reposts/repost-field-controls";
 import { emptyCategory, type RepostCategoryValues } from "@/components/reposts/repost-form-values";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 
-type RepostCategoriesSectionProps = {
-  categories: RepostCategoryValues[];
+type RepostCategoriesSectionProps<T extends RepostCategoryValues> = {
+  categories: T[];
   errors: RepostFieldErrors;
   today: string;
   // A card was added, removed or moved: errors filed under a position no longer point at the same card.
-  onStructureChange: (categories: RepostCategoryValues[]) => void;
+  onStructureChange: (categories: T[]) => void;
   onCategoryChange: (position: number, patch: Partial<RepostCategoryValues>) => void;
+  kind?: "repost" | "hosted";
+  locked?: boolean;
+  newCategory?: () => T;
+  extraFieldsOf?: (category: T, position: number) => ReactNode;
 };
 
-export function RepostCategoriesSection({
+export function RepostCategoriesSection<T extends RepostCategoryValues = RepostCategoryValues>({
   categories,
   errors,
   today,
   onStructureChange,
   onCategoryChange,
-}: RepostCategoriesSectionProps) {
-  const addCategory = () => onStructureChange([...categories, emptyCategory()]);
+  kind = "repost",
+  locked = false,
+  newCategory,
+  extraFieldsOf,
+}: RepostCategoriesSectionProps<T>) {
+  const hosted = kind === "hosted";
+  const headingId = hosted ? "hosted-categories-heading" : "repost-categories-heading";
+  const addCategory = () =>
+    onStructureChange([...categories, newCategory ? newCategory() : (emptyCategory() as T)]);
   const removeCategory = (position: number) =>
     onStructureChange(categories.filter((_, at) => at !== position));
   const moveCategory = (position: number, direction: -1 | 1) => {
@@ -37,15 +49,16 @@ export function RepostCategoriesSection({
   };
 
   return (
-    <section className="content-section stack-lg" aria-labelledby="repost-categories-heading">
+    <section className="content-section stack-lg" aria-labelledby={headingId}>
       <div className="section-heading">
         <div>
-          <h2 id="repost-categories-heading">Cabang lomba</h2>
+          <h2 id={headingId}>Cabang lomba</h2>
         </div>
       </div>
       <p className="form-help">
-        Satu cabang untuk setiap lomba yang disebut di post, sebanyak-banyaknya{" "}
-        {MAX_REPOST_CATEGORIES}.
+        {hosted
+          ? `Satu cabang untuk setiap lomba yang diikuti peserta, sebanyak-banyaknya ${MAX_REPOST_CATEGORIES}. Daftar cabang terkunci setelah lomba tayang.`
+          : `Satu cabang untuk setiap lomba yang disebut di post, sebanyak-banyaknya ${MAX_REPOST_CATEGORIES}.`}
       </p>
       <FieldError errorKey="categories" errors={errors} />
       {categories.map((category, position) => (
@@ -58,10 +71,13 @@ export function RepostCategoriesSection({
           today={today}
           onChange={(patch) => onCategoryChange(position, patch)}
           onRemove={() => removeCategory(position)}
-          onMove={(direction) => moveCategory(position, direction)}
+          onMove={hosted ? undefined : (direction) => moveCategory(position, direction)}
+          kind={kind}
+          locked={locked}
+          extraFields={extraFieldsOf?.(category, position)}
         />
       ))}
-      {categories.length < MAX_REPOST_CATEGORIES ? (
+      {categories.length < MAX_REPOST_CATEGORIES && !locked ? (
         <div>
           <Button variant="outline" leadingIcon={<Icon name="plus" />} onClick={addCategory}>
             Tambah cabang

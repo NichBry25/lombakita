@@ -12,6 +12,7 @@ import {
 } from "@/server/db/schema";
 import { computePlatformFee } from "@/lib/finance/fee";
 import { toFeeRuleTerms } from "@/server/finance/fee-rule-service";
+import { loadPaymentOwedAmount } from "@/server/finance/payment-owed-amount";
 
 // WHAT AN INSTITUTION OWES THE PLATFORM on the manual lane, and the only code that writes it.
 //
@@ -76,6 +77,9 @@ const violatesUniqueIndex = (error: unknown, indexName: string): boolean => {
 /**
  * Records the fee an institution owes on one confirmed manual-lane payment.
  *
+ * The fee is on the payment's owed amount, the amount the `succeeded` event of the same transaction
+ * records.
+ *
  * MUST be called inside the transaction that transitioned the proof row, and only by the CAS
  * winner. Two guarantees stack, deliberately:
  *
@@ -115,6 +119,11 @@ export const recordFeeAccrual = async (
     throw new FeeAccrualError("fee_accrual_payment_not_found", "Payment not found", 404);
   }
 
+  const owedAmount = await loadPaymentOwedAmount(db, paymentId);
+  if (owedAmount === null) {
+    throw new FeeAccrualError("fee_accrual_payment_not_found", "Payment not found", 404);
+  }
+
   if (payment.origin !== "manual_transfer") {
     // A gateway payment's fee already moved apart at transaction time and is recorded on the
     // payment row. Accruing it again would bill the institution twice for one fee.
@@ -139,7 +148,7 @@ export const recordFeeAccrual = async (
     );
   }
 
-  const fee = computePlatformFee(payment.grossAmount, toFeeRuleTerms(rule));
+  const fee = computePlatformFee(owedAmount, toFeeRuleTerms(rule));
 
   try {
     const [created] = await db
@@ -153,7 +162,7 @@ export const recordFeeAccrual = async (
         feeRuleId: rule.id,
         feeBasisPoints: fee.feeBasisPoints,
         feeFlatAmount: fee.feeFlatAmount,
-        grossAmount: payment.grossAmount,
+        grossAmount: owedAmount,
       })
       .returning();
 

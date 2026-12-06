@@ -93,9 +93,13 @@ import { POST as declineRoute } from "@/app/api/v1/me/invitations/team/[invitati
 import {
   transitionCompetitionStatus,
   unpublishCompetition,
-  updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
-import { parseCompetitionPatchInput } from "@/server/competitions/competition-core";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import {
+  insertHostedCategory,
+  loadHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import {
   parseReviewUpdatePayload,
   updateRegistrationReview,
@@ -122,6 +126,11 @@ let seq = 0;
 const uniqueSuffix = (): string => `${Date.now().toString(36)}${seq++}`;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+// A cabang holds its close to the minute, so the competition close that follows it does too.
+const wholeMinute = (instant: Date): number =>
+  Math.floor(instant.getTime() / MINUTE_MS) * MINUTE_MS;
 
 type SeededUser = { id: string; email: string; username: string };
 
@@ -221,10 +230,43 @@ const seedCompetition = async (
       feeAmount: input.paid ? 150_000 : null,
       feeCurrency: input.paid ? "IDR" : null,
     })
-    .returning({ id: competitions.id, registrationEndAt: competitions.registrationEndAt });
+    .returning({
+      id: competitions.id,
+      registrationEndAt: competitions.registrationEndAt,
+      eventEndAt: competitions.eventEndAt,
+      resultAnnouncementAt: competitions.resultAnnouncementAt,
+    });
   await tx
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
+  await insertHostedCategory(
+    tx,
+    competition!.id,
+    {
+      id: null,
+      title: `Kompetisi tim ${id}`,
+      registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
+      audience: ["umum"],
+      mode: "team",
+      minTeamSize: input.minTeamSize,
+      maxTeamSize: input.maxTeamSize,
+      feeState: input.paid ? "stated" : "free",
+      feeBasis: null,
+      feeWaves: input.paid ? [{ amount: 150_000, endsOn: null }] : [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: ["hackathon"],
+      description: null,
+      minimumParticipantEntries: null,
+      resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
+    },
+    0,
+  );
+  await tx
+    .update(schema.competitionCategories)
+    .set({ registrationEndAt: competition!.registrationEndAt })
+    .where(eq(schema.competitionCategories.competitionId, competition!.id));
 
   return {
     institutionId: institution!.id,
@@ -244,10 +286,13 @@ const seedTeam = async (
     status: "forming" | "submitted";
   },
 ): Promise<string> => {
+  const [firstCabang] = await loadHostedCategories(tx, input.competitionId);
+  const categoryId = firstCabang!.id;
   const [team] = await tx
     .insert(teams)
     .values({
       competitionId: input.competitionId,
+      categoryId,
       captainId: input.captainId,
       name: `Tim ${uniqueSuffix()}`,
       status: input.status,
@@ -269,6 +314,7 @@ const seedTeam = async (
     await tx.insert(competitionRegistrations).values(
       everyUserId.map((userId) => ({
         competitionId: input.competitionId,
+        categoryId,
         studentId: userId,
         teamId: team!.id,
         registrationType: "team" as const,
@@ -332,6 +378,10 @@ const passTheClose = async (tx: Tx, competitionId: string): Promise<Date> => {
     .update(competitions)
     .set({ registrationEndAt: closedAt })
     .where(eq(competitions.id, competitionId));
+  await tx
+    .update(schema.competitionCategories)
+    .set({ registrationEndAt: closedAt })
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
   return closedAt;
 };
 
@@ -1278,13 +1328,15 @@ describe.skipIf(skipWithoutDatabase)("a team invite lasts until registration clo
     return { competitionId, registrationEndAt, teamId, dewi, answer, invitationId };
   };
 
-  const moveCloseTo = (tx: Tx, ownerId: string, competitionId: string, newClose: Date) =>
-    updateCompetitionDraft(
+  const moveCloseTo = async (tx: Tx, ownerId: string, competitionId: string, newClose: Date) => {
+    const [first] = await loadHostedCategories(tx, competitionId);
+    await setHostedCategoriesForEditor(
       ownerId,
       competitionId,
-      parseCompetitionPatchInput({ registrationEndAt: newClose.toISOString() }),
+      { categories: [{ ...first!, registrationEnd: dateAndTimeOf(newClose, true) }] },
       tx as unknown as Database,
     );
+  };
 
   it("an invite to a forming free team is open until the registration close", async () => {
     await inRollback(async (tx) => {
@@ -1417,7 +1469,7 @@ describe.skipIf(skipWithoutDatabase)("a team invite lasts until registration clo
         registered: registerAnswer.status,
         sari: sariInvite.expiresAt.getTime(),
         gita: gitaInvite.expiresAt.getTime(),
-      }).toEqual({ registered: 201, sari: newClose.getTime(), gita: newClose.getTime() });
+      }).toEqual({ registered: 201, sari: wholeMinute(newClose), gita: wholeMinute(newClose) });
     });
   });
 
@@ -1444,7 +1496,7 @@ describe.skipIf(skipWithoutDatabase)("a team invite lasts until registration clo
       await moveCloseTo(tx, ownerId, competitionId, newClose);
 
       const sariInvite = await invitationOf(tx, (sariAnswer.body.invitation as { id: string }).id);
-      expect({ sari: sariInvite.expiresAt.getTime() }).toEqual({ sari: newClose.getTime() });
+      expect({ sari: sariInvite.expiresAt.getTime() }).toEqual({ sari: wholeMinute(newClose) });
     });
   });
 });

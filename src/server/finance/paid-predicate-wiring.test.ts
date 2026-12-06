@@ -178,12 +178,14 @@ describe("the fee-setting write path enforces the edit matrix THROUGH the classi
     // A second, lighter verification check written locally is how one path ends up permitting what
     // the shared guard refuses.
     //
-    // The handle is `tx`, not `db`: these gates run inside the transaction that holds the
-    // participation lock, so they see the same snapshot the classification above them saw. Passing
-    // `db` here would read outside the lock and reintroduce the race the transaction closes.
-    expect(source).toContain("assertInstitutionVerified(competition.institutionId, tx)");
-    expect(source).toContain("requireFeeRuleInForce(competition.institutionId, now, tx)");
-    expect(source).toContain("requirePaymentInstructions(competition.institutionId, tx)");
+    // The three gates sit in one function, and the fee write calls it with `tx`, not `db`: it runs
+    // inside the transaction that holds the participation lock, so it sees the same snapshot the
+    // classification above it saw. Passing `db` here would read outside the lock and reintroduce
+    // the race the transaction closes.
+    expect(source).toContain("requireInstitutionCanCharge(competition.institutionId, tx, now)");
+    expect(source).toContain("assertInstitutionVerified(institutionId, db)");
+    expect(source).toContain("requirePaymentInstructions(institutionId, db)");
+    expect(source).toContain("requireFeeRuleInForce(institutionId, now, db)");
   });
 });
 

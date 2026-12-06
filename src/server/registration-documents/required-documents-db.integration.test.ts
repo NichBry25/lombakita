@@ -22,6 +22,10 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  copyCompetitionSettingsToCabang,
+  plantCabangFromCompetition,
+} from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import {
   RegistrationDocumentError,
@@ -154,6 +158,7 @@ const oncePerTeam = (title: string): RequiredDocumentInput => ({
 type World = {
   institutionId: string;
   competitionId: string;
+  cabangId: string;
   hostId: string;
   eventStartAt: Date;
 };
@@ -195,7 +200,8 @@ const seedCompetition = async (tx: Tx, institutionId: string, label: string) => 
       cancellationCutoffDays: 1,
     })
     .returning({ id: competitions.id });
-  return { competitionId: competition!.id, eventStartAt };
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
+  return { competitionId: competition!.id, cabangId, eventStartAt };
 };
 
 const seedWorld = async (tx: Tx): Promise<World> => {
@@ -216,8 +222,12 @@ const seedWorld = async (tx: Tx): Promise<World> => {
     membershipRole: "institution_owner",
     status: "active",
   });
-  const { competitionId, eventStartAt } = await seedCompetition(tx, institution!.id, "docs");
-  return { institutionId: institution!.id, competitionId, hostId, eventStartAt };
+  const { competitionId, cabangId, eventStartAt } = await seedCompetition(
+    tx,
+    institution!.id,
+    "docs",
+  );
+  return { institutionId: institution!.id, competitionId, cabangId, hostId, eventStartAt };
 };
 
 const putList = (tx: Tx, world: World, documents: RequiredDocumentInput[], now?: Date) =>
@@ -349,6 +359,7 @@ const seedRegisteredTeam = async (
     .insert(teams)
     .values({
       competitionId: world.competitionId,
+      categoryId: world.cabangId,
       captainId,
       name: `Tim ${uniqueSuffix()}`,
       status: "forming",
@@ -1009,6 +1020,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
           eventStartAt: new Date(Date.now() - 60 * MINUTE_MS),
         })
         .where(eq(competitions.id, world.competitionId));
+      await copyCompetitionSettingsToCabang(tx, world.competitionId);
 
       await createDocumentRequest(
         world.institutionId,

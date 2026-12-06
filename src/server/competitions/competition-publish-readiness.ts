@@ -6,17 +6,17 @@ import { AccessError } from "@/server/auth/access-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
   assertCompetitionAccess,
-  assertCompetitionHasAudience,
   assertCompetitionHasOrganizerContact,
   assertInstitutionNameChecked,
   assertInstitutionNotSuspended,
   assertInstitutionVerified,
   type CompetitionAccessResult,
 } from "@/server/competitions/competition-access";
-import { CompetitionError, validatePublishChecklist } from "@/server/competitions/competition-core";
-import { loadCompetitionPricing } from "@/server/competitions/competition-service";
-import { countCompetitionTopics } from "@/server/competitions/competition-topics-service";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
+import { CompetitionError } from "@/server/competitions/competition-core";
+import { validateHostedPublishChecklist } from "@/server/competitions/hosted-cabang-fields";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import { hasPaidCabang } from "@/lib/competitions/paid-competition";
+import { FeeRuleError, requireFeeRuleInForce } from "@/server/finance/fee-rule-service";
 import {
   readHostCheckStateForActor,
   type HostCheckReadout,
@@ -44,6 +44,8 @@ export const COMPETITION_PUBLISH_BLOCKER_CODES = [
   // The order is the publish path's execution order. Read it as a description of what a caller
   // sees first, not as a priority this module invents.
   "forbidden",
+  // A staff member on a paid draft: only the owner gives the fee consent a paid publish needs.
+  "paid_publish_owner_only",
   // The publish endpoint's refusal of a published competition. This read never reports it.
   "competition_invalid_transition",
   "institution_suspended",
@@ -52,6 +54,8 @@ export const COMPETITION_PUBLISH_BLOCKER_CODES = [
   "competition_audience_missing",
   "competition_institution_not_verified",
   "competition_institution_name_check_pending",
+  // The publish path asks the fee rule last, inside its transaction.
+  "fee_rule_not_in_force",
 ] as const;
 
 export type CompetitionPublishBlockerCode = (typeof COMPETITION_PUBLISH_BLOCKER_CODES)[number];
@@ -80,7 +84,8 @@ const collectGate = async (
   try {
     await gate();
   } catch (error) {
-    if (!(error instanceof CompetitionError) || !isCompetitionPublishBlockerCode(error.code)) {
+    const isRefusal = error instanceof CompetitionError || error instanceof FeeRuleError;
+    if (!isRefusal || !isCompetitionPublishBlockerCode(error.code)) {
       throw error;
     }
     blockers.push(error.code);
@@ -129,36 +134,39 @@ export const resolveCompetitionPublishReadiness = async (
   // The checklist returns rather than throws, so it is read rather than caught. Its input is the
   // merged DB row, not a caller payload — the same source the publish path validates, for the same
   // reason: a partial PATCH that left the row inconsistent has to be caught by whoever publishes.
-  const topicCount = await countCompetitionTopics(competitionId, db);
-  const checklist = validatePublishChecklist({
-    title: competition.title,
-    description: competition.description,
-    topicCount,
-    mode: competition.mode,
-    location: competition.location,
-    minTeamSize: competition.minTeamSize,
-    maxTeamSize: competition.maxTeamSize,
-    registrationStartAt: competition.registrationStartAt,
-    registrationEndAt: competition.registrationEndAt,
-    eventStartAt: competition.eventStartAt,
-    eventEndAt: competition.eventEndAt,
-    resultAnnouncementAt: competition.resultAnnouncementAt,
-    minimumParticipantEntries: competition.minimumParticipantEntries,
-  });
+  const categories = await loadHostedCategories(db, competitionId);
+  const checklist = validateHostedPublishChecklist(
+    {
+      title: competition.title,
+      description: competition.description,
+      location: competition.location,
+      registrationStartAt: competition.registrationStartAt,
+      registrationEndAt: competition.registrationEndAt,
+      eventStartAt: competition.eventStartAt,
+      eventEndAt: competition.eventEndAt,
+      resultAnnouncementAt: competition.resultAnnouncementAt,
+      minimumParticipantEntries: competition.minimumParticipantEntries,
+    },
+    categories,
+  );
   if (!checklist.passed) {
     blockers.push("competition_publish_validation_failed");
   }
 
   await collectGate(() => assertCompetitionHasOrganizerContact(competitionId, db), blockers);
-  await collectGate(() => assertCompetitionHasAudience(competitionId, db), blockers);
 
   // The charging gate is conditional in the publish path and conditional here, for the same reason
   // (DEC-0158): verification gates the right to CHARGE, so a free competition is not blocked by an
-  // unverified institution and must not be described as if it were.
-  const pricing = await loadCompetitionPricing(competitionId, db);
-  if (isPaidCompetition(pricing.feeAmount)) {
+  // unverified institution and must not be described as if it were. Only the owner may press a paid
+  // publish (DEC-0179), so a staff member is told so here in its own words.
+  if (hasPaidCabang(categories)) {
     await collectGate(() => assertInstitutionVerified(competition.institutionId, db), blockers);
     await collectGate(() => assertInstitutionNameChecked(competition.institutionId, db), blockers);
+    if (access.membershipRole !== "institution_owner") blockers.push("paid_publish_owner_only");
+    await collectGate(
+      () => requireFeeRuleInForce(competition.institutionId, new Date(), db),
+      blockers,
+    );
   }
 
   const hostCheck = await readHostCheckStateForActor(actorUserId, competition, db);

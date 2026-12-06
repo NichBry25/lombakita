@@ -54,7 +54,7 @@ export default async function FinanceDisputePaymentsPage() {
       ),
       competition: payment.competitionTitle,
       institution: payment.institutionSlug,
-      amount: formatRupiah(payment.grossAmount, payment.currency),
+      amount: formatRupiah(payment.owedAmount, payment.currency),
       proof: payment.proofStatus ? (
         <span className="status-badge" data-status={PROOF_STATUS_TONES[payment.proofStatus]}>
           {PROOF_STATUS_LABELS[payment.proofStatus]}

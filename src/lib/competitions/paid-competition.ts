@@ -29,3 +29,12 @@ export const isPaidCompetition = (feeAmount: number | null | undefined): boolean
   if (!isMinorUnitAmount(feeAmount)) return false;
   return feeAmount > 0;
 };
+
+/**
+ * True when a hosted competition charges: any one of its cabang holds at least one fee wave.
+ * The one definition for a hosted competition, where `isPaidCompetition` reads the retired
+ * competition-level amount.
+ */
+export const hasPaidCabang = (
+  categories: ReadonlyArray<{ feeWaves: ReadonlyArray<unknown> }>,
+): boolean => categories.some((category) => category.feeWaves.length > 0);

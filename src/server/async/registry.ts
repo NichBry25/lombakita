@@ -19,6 +19,7 @@ import { processSubmissionReceivedJob } from "@/server/async/jobs/submission-rec
 import { processCompetitionEditedJob } from "@/server/async/jobs/competition-edited";
 import { processCompetitionEventStartMovedJob } from "@/server/async/jobs/competition-event-start-moved";
 import { processCompetitionCancelledJob } from "@/server/async/jobs/competition-cancelled";
+import { processCompetitionCategoryCancelledJob } from "@/server/async/jobs/competition-category-cancelled";
 import { processInstitutionInvitationDispatchJob } from "@/server/async/jobs/institution-invitation-dispatch";
 import { processTeamInvitationDispatchJob } from "@/server/async/jobs/team-invitation-dispatch";
 import { processRecruiterVerificationRejectedJob } from "@/server/async/jobs/recruiter-verification-rejected";
@@ -78,6 +79,10 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(ASYNC_JOB_NAMES.competitionEdited, processCompetitionEditedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.competitionEventStartMoved, processCompetitionEventStartMovedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.competitionCancelled, processCompetitionCancelledJob),
+  defineAsyncJob(
+    ASYNC_JOB_NAMES.competitionCategoryCancelled,
+    processCompetitionCategoryCancelledJob,
+  ),
   defineAsyncJob(
     ASYNC_JOB_NAMES.institutionInvitationDispatch,
     processInstitutionInvitationDispatchJob,

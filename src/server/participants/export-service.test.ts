@@ -45,6 +45,7 @@ function createDbMock(opts: { selects?: unknown[][] }) {
 
   return {
     select: () => selectChain(selects.shift() ?? []),
+    selectDistinctOn: () => selectChain(selects.shift() ?? []),
   } as never;
 }
 
@@ -142,8 +143,8 @@ describe("exportRegistrantsAsCsv", () => {
     expect(lines).toHaveLength(2); // header + 1 row
     const headerCols = lines[0]!.split(",");
     const dataCols = lines[1]!.split(",");
-    expect(headerCols).toHaveLength(10);
-    expect(dataCols).toHaveLength(10);
+    expect(headerCols).toHaveLength(13);
+    expect(dataCols).toHaveLength(13);
     expect(headerCols).toEqual([
       "registration_id",
       "registration_type",
@@ -155,6 +156,9 @@ describe("exportRegistrantsAsCsv", () => {
       "internal_review_status",
       "has_submission",
       "registered_at",
+      "category_title",
+      "payment_status",
+      "document_status",
     ]);
     // internal_notes must not appear in any column
     expect(lines[0]).not.toContain("internal_notes");
@@ -241,7 +245,7 @@ describe("exportSubmissionsAsCsv", () => {
     const lines = csv.slice(CSV_BOM.length).split("\n");
     expect(lines).toHaveLength(2);
     const headerCols = lines[0]!.split(",");
-    expect(headerCols).toHaveLength(6);
+    expect(headerCols).toHaveLength(7);
     expect(headerCols).not.toContain("finalized");
   });
 });
@@ -287,7 +291,7 @@ describe("exportResultsAsCsv", () => {
     const lines = csv.slice(CSV_BOM.length).split("\n");
     expect(lines).toHaveLength(2);
     const headerCols = lines[0]!.split(",");
-    expect(headerCols).toHaveLength(7);
+    expect(headerCols).toHaveLength(8);
   });
 });
 

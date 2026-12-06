@@ -40,10 +40,14 @@ export const PAYMENT_EVENT_TYPES = [
 
 export type PaymentEventType = (typeof PAYMENT_EVENT_TYPES)[number];
 
-// Event types whose reason is mandatory. Both restate money that was already recorded, so "why"
-// is the only thing that makes the restatement auditable. Enforced by a DB CHECK, not by
-// politeness.
-export const REASON_REQUIRED_EVENT_TYPES: readonly PaymentEventType[] = ["refunded", "corrected"];
+// Event types whose reason is mandatory. Each restates money that was already recorded or owed, so
+// "why" is the only thing that makes the restatement auditable. A DB CHECK enforces it for all
+// three (DEC-0330), and this list is the same rule in the service.
+export const REASON_REQUIRED_EVENT_TYPES: readonly PaymentEventType[] = [
+  "refunded",
+  "corrected",
+  "repriced",
+];
 
 // Event types whose amount may be negative. A correction that walks back an over-recorded figure
 // has no other way to express itself in an append-only table. Everything else is non-negative.

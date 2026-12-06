@@ -32,6 +32,15 @@ describe("wasWithdrawnByCandidate", () => {
     ).toBe(false);
   });
 
+  it("is false for the reason written when a cabang is cancelled for missing its minimum", () => {
+    expect(
+      wasWithdrawnByCandidate({
+        status: "cancelled",
+        cancellationReason: "insufficient_participants",
+      }),
+    ).toBe(false);
+  });
+
   it("is false for a cancelled registration with no reason", () => {
     expect(wasWithdrawnByCandidate({ status: "cancelled", cancellationReason: null })).toBe(false);
   });

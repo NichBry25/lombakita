@@ -12,6 +12,7 @@
 
 import { afterAll, describe, expect, it } from "vitest";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { TransactionRollbackError, eq } from "drizzle-orm";
 import postgres from "postgres";
@@ -56,6 +57,7 @@ type Fixture = {
   payerUserId: string;
   institutionId: string;
   competitionId: string;
+  cabangId: string;
   registrationId: string;
 };
 
@@ -90,11 +92,13 @@ const seedFixture = async (tx: Tx): Promise<Fixture> => {
       title: `View registration fixture ${id}`,
     })
     .returning({ id: competitions.id });
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
   const [registration] = await tx
     .insert(competitionRegistrations)
     .values({
       competitionId: competition!.id,
+      categoryId: cabangId,
       studentId: user!.id,
       registrationType: "individual",
     })
@@ -119,6 +123,7 @@ const seedFixture = async (tx: Tx): Promise<Fixture> => {
     payerUserId: user!.id,
     institutionId: institution!.id,
     competitionId: competition!.id,
+    cabangId,
     registrationId: registration!.id,
   };
 };
@@ -179,6 +184,7 @@ describe.skipIf(skipWithoutDatabase)(
           .where(eq(competitionRegistrations.id, fixture.registrationId));
         await tx.insert(competitionRegistrations).values({
           competitionId: fixture.competitionId,
+          categoryId: fixture.cabangId,
           studentId: fixture.payerUserId,
           registrationType: "individual",
         });

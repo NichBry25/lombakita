@@ -102,6 +102,8 @@ const loadOk = (
   okJson({
     competition,
     topics,
+    cabang: [],
+    withdrawalClosesAt: (competition as { registrationEndAt: string | null }).registrationEndAt,
     hasActiveRegistrations: true,
     participation: PARTICIPATION,
     publishReadiness,
@@ -134,6 +136,7 @@ const stubFetchSequence = (responses: Array<() => Response>) => {
 const mount = (
   institutionSlug = "institusi-contoh",
   freezeNotice: OrganizerFreezeNoticeView | null = null,
+  canDecideParticipation = true,
 ) =>
   render(
     <UIPrimitivesProvider>
@@ -143,7 +146,7 @@ const mount = (
           competitionId="comp_1"
           expectedUserId="org_1"
           initialPublishReadiness={BLOCKED}
-          canDecideParticipation
+          canDecideParticipation={canDecideParticipation}
           freezeNotice={freezeNotice}
         />
       </PageTransitionProvider>
@@ -217,26 +220,6 @@ describe("InstitutionCompetitionDetailShell publish readiness", () => {
 
     expect(await screen.findByText(UNVERIFIED_REASON)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
-  });
-});
-
-describe("InstitutionCompetitionDetailShell topics", () => {
-  it("shows the labels of the topics joined by commas, in position order", async () => {
-    stubFetchSequence([() => loadOk(BLOCKED, COMPETITION, ["law", "essay", "debate"])]);
-
-    mount();
-
-    const term = await screen.findByText("Topik");
-    expect(term.nextElementSibling?.textContent).toBe("Hukum, Esai, Debat");
-  });
-
-  it("shows the empty mark when the competition has no topic", async () => {
-    stubFetchSequence([() => loadOk(BLOCKED)]);
-
-    mount();
-
-    const term = await screen.findByText("Topik");
-    expect(term.nextElementSibling?.textContent).toBe("—");
   });
 });
 
@@ -593,6 +576,8 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
   const loadWithParticipation = (competition: unknown, participation: unknown) =>
     okJson({
       competition,
+      cabang: [],
+      withdrawalClosesAt: (competition as { registrationEndAt: string | null }).registrationEndAt,
       hasActiveRegistrations: true,
       participation,
       publishReadiness: BLOCKED,
@@ -831,5 +816,193 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
     expect(screen.queryByText(ORGANIZER_FREEZE_BANNER_TITLE)).toBeNull();
     expect(screen.queryByText(DATE_CHECK_BANNER_TITLE)).toBeNull();
     expect(screen.queryByRole("button", { name: "Tampilkan lagi" })).toBeNull();
+  });
+});
+
+describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
+  const GET_COMPETITION = "/api/v1/competitions/comp_1";
+  const FEE_URL = "/api/v1/competitions/comp_1/fee";
+  const PUBLISH_URL = "/api/v1/institutions/institusi-contoh/competitions/comp_1/publish";
+  const READY = { canPublish: true, blockers: [] };
+  const CONSENT_LABEL = "Saya menyetujui rincian biaya layanan di atas.";
+  const CONSENT_REASON =
+    "Setujui rincian biaya layanan Lombakita sebelum menerbitkan lomba berbayar.";
+
+  const cardOf = (overrides: Record<string, unknown>) => ({
+    id: "cat_1",
+    position: 0,
+    title: "Biologi",
+    registrationEndAt: "2027-03-10T16:59:00.000Z",
+    isPaid: false,
+    firstWaveAmount: null,
+    participationState: "collecting_entries",
+    entrantCount: 0,
+    unpaidCount: null,
+    missingDocumentCount: 0,
+    resultPublishedCount: 0,
+    ...overrides,
+  });
+
+  const loadWithCabang = (
+    competition: Record<string, unknown>,
+    cabang: unknown[],
+    overrides: Record<string, unknown> = {},
+  ) =>
+    okJson({
+      competition,
+      cabang,
+      withdrawalClosesAt: competition.registrationEndAt,
+      hasActiveRegistrations: true,
+      participation: PARTICIPATION,
+      publishReadiness: READY,
+      ...overrides,
+    });
+
+  it("shows one card per cabang under Cabang lomba", async () => {
+    stubFetchSequence([
+      () =>
+        loadWithCabang(PUBLISHED_COMPETITION, [
+          cardOf({ id: "cat_1", title: "Biologi", participationState: "decision_due" }),
+          cardOf({ id: "cat_2", position: 1, title: "Fisika", participationState: "decision_due" }),
+        ]),
+    ]);
+
+    mount();
+
+    expect(await screen.findByRole("heading", { name: "Cabang lomba" })).toBeTruthy();
+    const biologi = screen.getByRole("article", { name: "Biologi" });
+    const fisika = screen.getByRole("article", { name: "Fisika" });
+    const base = "/institution/institusi-contoh/competitions/lomba-1/participants";
+    expect(within(biologi).getByRole("link", { name: "Kelola cabang" }).getAttribute("href")).toBe(
+      `${base}?cabang=cat_1`,
+    );
+    expect(within(fisika).getByRole("link", { name: "Kelola cabang" }).getAttribute("href")).toBe(
+      `${base}?cabang=cat_2`,
+    );
+    expect(screen.queryByText("Mode")).toBeNull();
+    expect(screen.queryByText("Topik")).toBeNull();
+    expect(screen.queryByText("Minimum peserta")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Menunggu keputusan" })).toBeNull();
+  });
+
+  it("shows the only cabang under Peserta with no cabang heading", async () => {
+    stubFetchSequence([() => loadWithCabang(PUBLISHED_COMPETITION, [cardOf({})])]);
+
+    mount();
+
+    expect(await screen.findByRole("heading", { name: "Peserta" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Cabang lomba" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Kelola peserta" }).getAttribute("href")).toBe(
+      "/institution/institusi-contoh/competitions/lomba-1/participants",
+    );
+  });
+
+  it("names a competition cancelled with its last cabang", async () => {
+    const cancelled = {
+      ...PUBLISHED_COMPETITION,
+      cancelledAt: new Date(now() - DAY).toISOString(),
+      cancellationReason: "all_cabang_cancelled",
+    };
+    stubFetchSequence([
+      () => loadWithCabang(cancelled, [cardOf({ participationState: "cancelled" })]),
+    ]);
+
+    mount();
+
+    expect(await screen.findByText("Semua cabang lomba dibatalkan.")).toBeTruthy();
+  });
+
+  it("closes withdrawal at the earliest cabang close", async () => {
+    const competition = {
+      ...PUBLISHED_COMPETITION,
+      registrationEndAt: new Date(now() + 5 * DAY).toISOString(),
+      eventStartAt: new Date(now() + 10 * DAY).toISOString(),
+    };
+    stubFetchSequence([
+      () =>
+        loadWithCabang(competition, [cardOf({})], {
+          withdrawalClosesAt: new Date(now() - DAY).toISOString(),
+        }),
+    ]);
+
+    mount();
+
+    const withdraw = (await screen.findByRole("button", { name: "Tarik" })) as HTMLButtonElement;
+    expect(withdraw.disabled).toBe(true);
+    expect(document.getElementById("unpublish-blocked-reason")?.textContent).toBe(
+      "Pendaftaran sudah ditutup. Kompetisi tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia.",
+    );
+  });
+
+  type PaidDraftCall = { method: string; url: string; headers: Headers; body: unknown };
+
+  const stubPaidDraft = () => {
+    const calls: PaidDraftCall[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        calls.push({
+          method: init?.method ?? "GET",
+          url,
+          headers: new Headers(init?.headers),
+          body: init?.body,
+        });
+        if (url === FEE_URL) {
+          return okJson({
+            feeRule: {
+              basisPoints: 250,
+              flatAmount: 0,
+              minimumFeeAmount: null,
+              maximumFeeAmount: null,
+              currency: "IDR",
+            },
+          });
+        }
+        if (url === PUBLISH_URL) return okJson({});
+        if (url === GET_COMPETITION) {
+          return loadWithCabang(COMPETITION, [
+            cardOf({ title: "Fisika", isPaid: true, firstWaveAmount: 50000, unpaidCount: 0 }),
+          ]);
+        }
+        throw new Error(`unexpected request: ${url}`);
+      }),
+    );
+    return calls;
+  };
+
+  it("asks the owner to agree before publishing a paid draft from the dashboard", async () => {
+    const calls = stubPaidDraft();
+
+    mount();
+
+    const publish = (await screen.findByRole("button", { name: "Terbitkan" })) as HTMLButtonElement;
+    expect(publish.disabled).toBe(true);
+    expect(publish.getAttribute("aria-describedby")).toBe("publish-fee-consent-reason");
+    expect(document.getElementById("publish-fee-consent-reason")?.textContent).toBe(CONSENT_REASON);
+    fireEvent.click(publish);
+    expect(calls.filter((call) => call.url === PUBLISH_URL)).toHaveLength(0);
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: CONSENT_LABEL }));
+
+    await waitFor(() => expect(publish.disabled).toBe(false));
+    fireEvent.click(publish);
+
+    await waitFor(() => expect(calls.filter((call) => call.url === PUBLISH_URL)).toHaveLength(1));
+    const publishCall = calls.find((call) => call.url === PUBLISH_URL)!;
+    expect(publishCall.method).toBe("POST");
+    expect(publishCall.headers.get("content-type")).toBe("application/json");
+    expect(publishCall.headers.get(SESSION_USER_HEADER)).toBe("org_1");
+    expect(publishCall.body).toBe('{"feeDisclosureAcknowledged":true}');
+  });
+
+  it("shows staff no consent on a paid draft", async () => {
+    const calls = stubPaidDraft();
+
+    mount("institusi-contoh", null, false);
+
+    await screen.findByRole("button", { name: "Terbitkan" });
+    expect(screen.queryByRole("checkbox", { name: CONSENT_LABEL })).toBeNull();
+    expect(calls.filter((call) => call.url === FEE_URL)).toHaveLength(0);
   });
 });

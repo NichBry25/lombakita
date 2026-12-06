@@ -32,6 +32,11 @@ import {
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import type { Database } from "@/server/db/client";
+import {
+  insertHostedCategory,
+  loadHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 
 const DATABASE_URL = TEST_DATABASE_URL;
 const client = DATABASE_URL ? postgres(DATABASE_URL, { max: 1 }) : null;
@@ -156,6 +161,40 @@ type Seed = {
   ownerId: string;
   institutionSlug: string;
   competitionId: string;
+  categoryId: string;
+};
+
+const seedFirstCabang = async (tx: Tx, competitionId: string): Promise<string> => {
+  const [competition] = await tx
+    .select()
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  await insertHostedCategory(
+    tx,
+    competitionId,
+    {
+      id: null,
+      title: competition!.title,
+      registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
+      audience: ["mahasiswa"],
+      mode: competition!.mode,
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: "free",
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: ["hackathon"],
+      description: null,
+      minimumParticipantEntries: competition!.minimumParticipantEntries,
+      resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
+    },
+    0,
+  );
+  const [first] = await loadHostedCategories(tx, competitionId);
+  return first!.id;
 };
 
 const seedOwner = async (tx: Tx): Promise<{ id: string; institutionId: string; slug: string }> => {
@@ -218,12 +257,19 @@ const seedDraftCompetition = async (tx: Tx): Promise<Seed> => {
   await tx
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
-  return { ownerId: owner.id, institutionSlug: owner.slug, competitionId: competition!.id };
+  const categoryId = await seedFirstCabang(tx, competition!.id);
+  return {
+    ownerId: owner.id,
+    institutionSlug: owner.slug,
+    competitionId: competition!.id,
+    categoryId,
+  };
 };
 
 const seedRegistration = async (
   tx: Tx,
   competitionId: string,
+  categoryId: string,
   status: CompetitionRegistrationStatus,
 ): Promise<void> => {
   const id = uniqueSuffix();
@@ -237,6 +283,7 @@ const seedRegistration = async (
     .returning({ id: users.id });
   await tx.insert(competitionRegistrations).values({
     competitionId,
+    categoryId,
     studentId: candidate!.id,
     registrationType: "individual",
     status,
@@ -273,7 +320,7 @@ const putPrizesVia = async (tx: Tx, seed: Seed, prizes: PrizePayload[]): Promise
     {
       method: "PUT",
       headers: { "content-type": "application/json", "X-Expected-User-Id": seed.ownerId },
-      body: JSON.stringify({ prizes }),
+      body: JSON.stringify({ categoryId: seed.categoryId, prizes }),
     },
   );
   const response = await putPrizes(request, {
@@ -285,7 +332,7 @@ const putPrizesVia = async (tx: Tx, seed: Seed, prizes: PrizePayload[]): Promise
 const getPrizesVia = async (tx: Tx, seed: Seed): Promise<RouteAnswer> => {
   stageActor(tx, seed.ownerId);
   const request = new Request(
-    `https://lombakita.test/api/v1/competitions/${seed.competitionId}/prizes`,
+    `https://lombakita.test/api/v1/competitions/${seed.competitionId}/prizes?categoryId=${seed.categoryId}`,
     { method: "GET" },
   );
   const response = await getPrizes(request, {
@@ -396,7 +443,7 @@ describe.skipIf(skipWithoutDatabase)("the prizes of a draft competition", () => 
   it("saves a draft whose every registration is cancelled", async () => {
     await inRollback(async (tx) => {
       const seed = await seedDraftWithSavedPrizes(tx);
-      await seedRegistration(tx, seed.competitionId, "cancelled");
+      await seedRegistration(tx, seed.competitionId, seed.categoryId, "cancelled");
 
       const answer = await putPrizesVia(tx, seed, [SECOND_PRIZE]);
 
@@ -412,7 +459,7 @@ describe.skipIf(skipWithoutDatabase)("the prizes of a draft competition", () => 
     async (registrationStatus) => {
       await inRollback(async (tx) => {
         const seed = await seedDraftWithSavedPrizes(tx);
-        await seedRegistration(tx, seed.competitionId, registrationStatus);
+        await seedRegistration(tx, seed.competitionId, seed.categoryId, registrationStatus);
         const before = await readPrizeRows(tx, seed.competitionId);
 
         const answer = await putPrizesVia(tx, seed, [SECOND_PRIZE]);

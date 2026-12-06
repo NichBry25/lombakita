@@ -31,6 +31,10 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  copyCompetitionSettingsToCabang,
+  plantCabangFromCompetition,
+} from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { changeMemberRole } from "@/server/institution-members/member-service";
 import { MemberError } from "@/server/institution-members/member-core";
@@ -174,6 +178,7 @@ const seedCompetition = async (
       ...priceColumns,
     })
     .returning({ id: competitions.id });
+  await plantCabangFromCompetition(tx, row!.id);
   return row!.id;
 };
 
@@ -258,10 +263,12 @@ const seedFormingTeam = async (
   captainId: string,
   memberId: string,
 ): Promise<string> => {
+  const categoryId = await plantCabangFromCompetition(tx, competitionId);
   const [team] = await tx
     .insert(teams)
     .values({
       competitionId,
+      categoryId,
       captainId,
       name: `Tim ${uniqueSuffix()}`,
       status: "forming",
@@ -328,10 +335,12 @@ const endTheEvent = async (tx: Tx, competitionId: string): Promise<void> => {
       eventEndAt: daysFromNow(-1),
     })
     .where(eq(competitions.id, competitionId));
+  await copyCompetitionSettingsToCabang(tx, competitionId);
 };
 
 const clearTheEventEnd = async (tx: Tx, competitionId: string): Promise<void> => {
   await tx.update(competitions).set({ eventEndAt: null }).where(eq(competitions.id, competitionId));
+  await copyCompetitionSettingsToCabang(tx, competitionId);
 };
 
 const softDeleteCompetition = async (tx: Tx, competitionId: string): Promise<void> => {

@@ -18,6 +18,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { copyCompetitionSettingsToCabang } from "@/server/testing/hosted-cabang-seed";
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -38,6 +39,12 @@ import {
   unpublishCompetition,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import {
+  insertHostedCategory,
+  loadHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { hashToken } from "@/server/teams/team-core";
 import {
   acceptTeamInvitationForUser,
@@ -349,7 +356,7 @@ const FREE_TEAM_OF_THREE: CompetitionSeed = { maxTeamSize: 3, paid: false };
 
 const seedCompetition = async (
   seed: CompetitionSeed,
-): Promise<{ competitionId: string; institutionId: string }> => {
+): Promise<{ competitionId: string; institutionId: string; cabangId: string }> => {
   const id = nextSeedId();
 
   const [institution] = await control.db
@@ -382,9 +389,40 @@ const seedCompetition = async (
       feeAmount: seed.paid ? 150_000 : null,
       feeCurrency: seed.paid ? "IDR" : null,
     })
-    .returning({ id: competitions.id });
+    .returning({
+      id: competitions.id,
+      title: competitions.title,
+      registrationEndAt: competitions.registrationEndAt,
+      eventEndAt: competitions.eventEndAt,
+      resultAnnouncementAt: competitions.resultAnnouncementAt,
+    });
+  const cabangId = await insertHostedCategory(
+    control.db as never,
+    competition!.id,
+    {
+      id: null,
+      title: competition!.title,
+      registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
+      audience: [],
+      mode: "team",
+      minTeamSize: 3,
+      maxTeamSize: seed.maxTeamSize,
+      feeState: "free",
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: [],
+      description: null,
+      minimumParticipantEntries: null,
+      resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
+    },
+    0,
+  );
+  await copyCompetitionSettingsToCabang(control.db, competition!.id);
 
-  return { competitionId: competition!.id, institutionId: institution!.id };
+  return { competitionId: competition!.id, institutionId: institution!.id, cabangId };
 };
 
 /**
@@ -401,7 +439,7 @@ const seedTeam = async (
   captain: SeededUser;
   budi: SeededUser;
 }> => {
-  const { competitionId, institutionId } = await seedCompetition(seed);
+  const { competitionId, institutionId, cabangId } = await seedCompetition(seed);
   const captain = await seedUser("captain");
   const budi = await seedUser("budi");
 
@@ -409,6 +447,7 @@ const seedTeam = async (
     .insert(teams)
     .values({
       competitionId,
+      categoryId: cabangId,
       captainId: captain.id,
       name: `Tim ${nextSeedId()}`,
       status,
@@ -424,6 +463,7 @@ const seedTeam = async (
     await control.db.insert(competitionRegistrations).values(
       [captain, budi].map((user) => ({
         competitionId,
+        categoryId: cabangId,
         studentId: user.id,
         teamId: team!.id,
         registrationType: "team" as const,
@@ -598,6 +638,9 @@ const countMarkedSurvivors = async (): Promise<Record<string, number>> => {
     union all
     select 'teams', count(*) from teams t
       join competitions c on c.id = t.competition_id where c.slug like ${slug}
+    union all
+    select 'competition_categories', count(*) from competition_categories k
+      join competitions c on c.id = k.competition_id where c.slug like ${slug}
     union all
     select 'competitions', count(*) from competitions where slug like ${slug}
     union all
@@ -1068,7 +1111,7 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
           updateCompetitionDraft(
             owner.id,
             competitionId,
-            parseCompetitionPatchInput({ maxTeamSize: 5 }),
+            parseCompetitionPatchInput({ description: "Deskripsi baru untuk peserta." }),
             racerOne.db as never,
           ),
         );
@@ -1088,7 +1131,7 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
     });
   });
 
-  it("refuses a published close move whose write lands after another edit of the row commits, and moves no invite", async () => {
+  it("refuses a published close move whose cabang save lands after an unpublish commits, and moves no invite", async () => {
     readyEnqueueSpies();
     const { competitionId, institutionId, teamId, captain } = await seedTeam("submitted", {
       maxTeamSize: 4,
@@ -1109,17 +1152,24 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
       backendPidOf(racerOne),
     ]);
 
+    const [firstCabang] = await loadHostedCategories(control.db as never, competitionId);
+
     const [outcome] = await withCompetitionChangeHeld(
       competitionId,
-      "max_team_size = 6",
+      "status = 'draft'",
       async (track) => {
         const run = track(
-          updateCompetitionDraft(
+          setHostedCategoriesForEditor(
             owner.id,
             competitionId,
-            parseCompetitionPatchInput({
-              registrationEndAt: new Date(Date.now() + 17 * DAY_MS).toISOString(),
-            }),
+            {
+              categories: [
+                {
+                  ...firstCabang!,
+                  registrationEnd: dateAndTimeOf(new Date(Date.now() + 17 * DAY_MS), true),
+                },
+              ],
+            },
             racerOne.db as never,
           ),
         );
@@ -1136,7 +1186,7 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
     }).toEqual({
       ok: false,
       code: "competition_changed_during_edit",
-      row: { ...before, maxTeamSize: 6 },
+      row: { ...before, status: "draft" },
       invites: invitesBefore,
     });
   });
@@ -1197,6 +1247,7 @@ describe.skipIf(skipWithoutDatabase)("an accept queued on the lock while the clo
       .update(competitions)
       .set({ registrationEndAt: closesAt })
       .where(eq(competitions.id, competitionId));
+    await copyCompetitionSettingsToCabang(control.db, competitionId);
     await control.db
       .update(teamInvitations)
       .set({ expiresAt: closesAt })
@@ -1246,6 +1297,7 @@ describe.skipIf(skipWithoutDatabase)("an accept queued on the lock while the clo
       .update(competitions)
       .set({ registrationEndAt: closesAt })
       .where(eq(competitions.id, competitionId));
+    await copyCompetitionSettingsToCabang(control.db, competitionId);
     await control.db
       .update(teamInvitations)
       .set({ expiresAt: closesAt })

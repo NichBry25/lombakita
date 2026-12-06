@@ -47,6 +47,9 @@ import {
   getPublicRepostDetail,
   isTakenDownRepostAt,
 } from "@/server/reposts/repost-public-read";
+import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
+import { PrizeList } from "./prize-list";
+import { CategoriesPart } from "./repost-category-section";
 import { RepostDetail } from "./repost-detail";
 import { RepostRemoved } from "./repost-removed";
 import { RegisterStickyBar } from "./register-sticky-bar";
@@ -93,6 +96,21 @@ function FeeDisplay({
           maximumFractionDigits: 0,
         }).format(feeAmount as number)}
       </p>
+      <p className="detail-rail-note">Pembayaran online segera hadir.</p>
+    </div>
+  );
+}
+
+function CabangFeeDisplay({
+  facts,
+}: {
+  facts: NonNullable<PublicCompetitionDetail["cabangFeeFacts"]>;
+}) {
+  const feeText = competitionCardFeeText({ kind: "cabang", ...facts });
+  if (feeText === "Gratis") return <p className="detail-fee-free">{feeText}</p>;
+  return (
+    <div className="stack-xs">
+      <p className="detail-fee-amount">{feeText}</p>
       <p className="detail-rail-note">Pembayaran online segera hadir.</p>
     </div>
   );
@@ -468,6 +486,10 @@ export default async function CompetitionDetailPage({
     session?.user?.verifiedRoles,
     competitionPath,
   );
+  const holdsHostedCabang = competition.cabang.length > 0;
+  const showsRegistrantCount = holdsHostedCabang
+    ? competition.cabang.every((cabang) => (cabang.minimumParticipantEntries ?? 0) === 0)
+    : (competition.minimumParticipantEntries ?? 0) === 0;
   const showTeamSize =
     competition.mode !== "individual" &&
     (competition.minTeamSize !== null || competition.maxTeamSize !== null);
@@ -697,7 +719,16 @@ export default async function CompetitionDetailPage({
             </section>
           ) : null}
 
-          {competition.prizes.length > 0 ? (
+          {holdsHostedCabang ? (
+            <CategoriesPart
+              categories={competition.cabang}
+              kind="hosted"
+              isLombaClosed={competition.ctaState === "closed"}
+              now={new Date()}
+            />
+          ) : null}
+
+          {competition.prizes.length > 0 && !holdsHostedCabang ? (
             <section className="stack-md">
               <div className="stack-xs">
                 <h2 className="section-title">Hadiah</h2>
@@ -707,36 +738,14 @@ export default async function CompetitionDetailPage({
                   </p>
                 ) : null}
               </div>
-              <ul className="detail-prize-list stack-sm">
-                {competition.prizes.map((prize, index) => (
-                  <li
-                    key={`${prize.title}-${index}`}
-                    className="detail-prize-item stack-xs"
-                    data-main={index === 0 ? "true" : undefined}
-                  >
-                    {prize.rankLabel ? <p>{prize.rankLabel}</p> : null}
-                    <div className="cluster">
-                      <strong>{prize.title}</strong>
-                      {prize.cashAmount && parseFloat(prize.cashAmount) > 0 ? (
-                        <span className="status-badge">
-                          Rp {parseFloat(prize.cashAmount).toLocaleString("id-ID")}
-                        </span>
-                      ) : null}
-                      {prize.isCertificate ? (
-                        <span className="status-badge">Sertifikat</span>
-                      ) : null}
-                    </div>
-                    {prize.description ? <p className="muted-copy">{prize.description}</p> : null}
-                  </li>
-                ))}
-              </ul>
+              <PrizeList prizes={competition.prizes} />
             </section>
           ) : null}
 
           <Fact icon="pin" label="Lokasi" value={locationText} />
-          <Fact icon="users" label="Untuk" value={audienceText} />
+          {holdsHostedCabang ? null : <Fact icon="users" label="Untuk" value={audienceText} />}
 
-          {showTeamSize ? (
+          {showTeamSize && !holdsHostedCabang ? (
             <Fact
               icon="users"
               label="Ukuran tim"
@@ -840,7 +849,7 @@ export default async function CompetitionDetailPage({
               resultAnnouncementAt={competition.resultAnnouncementAt}
               eventEndAt={competition.eventEndAt}
             />
-            {(competition.minimumParticipantEntries ?? 0) === 0 ? (
+            {showsRegistrantCount ? (
               <div className="stack-xs">
                 <p>Terdaftar</p>
                 <p className="detail-deadline data-text">
@@ -862,7 +871,11 @@ export default async function CompetitionDetailPage({
 
           <div className="stack-xs">
             <p>Biaya pendaftaran</p>
-            <FeeDisplay feeAmount={competition.feeAmount} feeCurrency={competition.feeCurrency} />
+            {competition.cabangFeeFacts !== null ? (
+              <CabangFeeDisplay facts={competition.cabangFeeFacts} />
+            ) : (
+              <FeeDisplay feeAmount={competition.feeAmount} feeCurrency={competition.feeCurrency} />
+            )}
           </div>
           <div className="detail-rail-actions">
             <div className="detail-primary-actions" id="register-actions">

@@ -17,6 +17,11 @@ import {
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { CATEGORY_OWNED_FIELD_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
+import {
+  hostedCompetitionHoldsCabang,
+  listPaidHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { isMinorUnitAmount, isSupportedCurrency } from "@/lib/finance/money";
 import { isValidPaymentWindowDays } from "@/lib/finance/payment-window";
@@ -46,6 +51,9 @@ import {
 // and patch endpoints drop them without error and no other service writes either column. Every
 // price change in the system passes through here, which is what lets the guards below be complete
 // rather than merely present.
+//
+// A hosted competition that holds a cabang takes its price from the cabang save, so for one this
+// path only clears the competition's price and moves the payment window.
 //
 // Six gates, in an order chosen so the cheapest refusal that is also the most informative comes
 // first, and so nothing about the platform's pricing configuration leaks to someone who is not
@@ -85,6 +93,29 @@ export type SetCompetitionFeeInput = {
   // price and refused when absent. A disclosure the organiser can skip is not a disclosure, and
   // the recorded acknowledgement is the platform's only evidence when a bill is later disputed.
   feeDisclosureAcknowledged?: boolean;
+};
+
+/**
+ * The three gates that decide whether an institution may take money, in the order they refuse:
+ * verified, published payment instructions, a fee rule in force at `now`. Returns that rule.
+ */
+export const requireInstitutionCanCharge = async (
+  institutionId: string,
+  db: Database,
+  now: Date,
+) => {
+  await assertInstitutionVerified(institutionId, db);
+
+  // NOWHERE TO SEND THE MONEY IS NOT A CHARGEABLE STATE. The payer transfers directly into the
+  // institution's own account, so an institution that has published none leaves a candidate owing
+  // a debt with no way to discharge it and no party able to tell them where to send it.
+  await requirePaymentInstructions(institutionId, db);
+
+  // FAIL-CLOSED FEE RESOLUTION. `resolveFeeRule` returning null is a real state (no commercial
+  // rate is seeded) and treating it as zero here would let an organiser switch pricing on, take
+  // real money, and accrue nothing, with every downstream assertion passing. A refusal is
+  // recoverable by configuring a rule; a ledger of silently free transactions is not.
+  return requireFeeRuleInForce(institutionId, now, db);
 };
 
 /**
@@ -176,6 +207,15 @@ export const setCompetitionFee = async (
       return { lockedStatus: status, notify: announcedFields };
     }
 
+    if (await hostedCompetitionHoldsCabang(tx, competitionId)) {
+      throw new CompetitionError(
+        "competition_field_owned_by_category",
+        409,
+        CATEGORY_OWNED_FIELD_MESSAGE,
+        { fields: ["feeAmount"] },
+      );
+    }
+
     const currency = input.feeCurrency;
 
     if (currency === null || !isSupportedCurrency(currency)) {
@@ -187,18 +227,7 @@ export const setCompetitionFee = async (
       );
     }
 
-    await assertInstitutionVerified(competition.institutionId, tx);
-
-    // NOWHERE TO SEND THE MONEY IS NOT A CHARGEABLE STATE. The payer transfers directly into the
-    // institution's own account, so an institution that has published none leaves a candidate owing
-    // a debt with no way to discharge it and no party able to tell them where to send it.
-    await requirePaymentInstructions(competition.institutionId, tx);
-
-    // FAIL-CLOSED FEE RESOLUTION. `resolveFeeRule` returning null is a real state (no commercial
-    // rate is seeded) and treating it as zero here would let an organiser switch pricing on, take
-    // real money, and accrue nothing, with every downstream assertion passing. A refusal is
-    // recoverable by configuring a rule; a ledger of silently free transactions is not.
-    const rule = await requireFeeRuleInForce(competition.institutionId, now, tx);
+    const rule = await requireInstitutionCanCharge(competition.institutionId, tx, now);
 
     if (input.feeDisclosureAcknowledged !== true) {
       throw new CompetitionError(
@@ -263,8 +292,8 @@ export const setCompetitionPaymentWindow = async (
     await assertNoPendingHostCheck(tx, competitionId);
     await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
 
-    const pricing = await loadCompetitionPricing(competitionId, tx);
-    if (pricing.feeAmount === null || pricing.feeAmount <= 0) {
+    const paidCabang = await listPaidHostedCategories(tx, competitionId);
+    if (paidCabang.length === 0) {
       throw new CompetitionError(
         "competition_fee_not_enabled",
         409,
@@ -272,6 +301,7 @@ export const setCompetitionPaymentWindow = async (
         { fields: ["paymentWindowDays"] },
       );
     }
+    const pricing = await loadCompetitionPricing(competitionId, tx);
     const nextPricing: CompetitionPricing = { ...pricing, paymentWindowDays };
 
     const snapshot = await loadEditClassificationSnapshot(

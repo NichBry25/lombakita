@@ -26,6 +26,7 @@ import {
 
 const BLOCKER_CODES: CompetitionPublishBlockerCode[] = [
   "forbidden",
+  "paid_publish_owner_only",
   "competition_invalid_transition",
   "institution_suspended",
   "competition_publish_validation_failed",
@@ -33,6 +34,7 @@ const BLOCKER_CODES: CompetitionPublishBlockerCode[] = [
   "competition_audience_missing",
   "competition_institution_not_verified",
   "competition_institution_name_check_pending",
+  "fee_rule_not_in_force",
 ];
 
 const TITLE_OTHER = "Lomba Poster Digital";
@@ -46,8 +48,9 @@ const KONTAK_TEXT = "Penyelenggara mencantumkan kontak yang benar-benar bisa dih
 // The refusal messages the server actually sends, quoted from the functions the publish path calls:
 // assertCompetitionAccess, assertPublishTrustSatisfied, assertInstitutionNotSuspended,
 // transitionCompetitionStatus, assertInstitutionVerified, assertInstitutionNameChecked,
-// assertCompetitionInInstitution, isAllowedStatusTransition and
-// assertCompetitionHasOrganizerContact. The toast must never show one of these sentences.
+// assertCompetitionInInstitution, isAllowedStatusTransition,
+// assertCompetitionHasOrganizerContact and requireFeeRuleInForce. The toast must never show one of
+// these sentences.
 const SERVER_REFUSAL_MESSAGES = [
   "Institution owner/staff access required",
   "institution_owner access required",
@@ -62,12 +65,15 @@ const SERVER_REFUSAL_MESSAGES = [
   "Publishing requires an audience (Untuk)",
   "Another draft of this account is waiting for its host check",
   "A host check needs a name and a phone number, and this account has neither",
+  "No platform fee rule is in force. Paid registration cannot be enabled until one is configured",
 ];
 
 describe("publish blocker reasons", () => {
   it("names every blocker code with the reason the shell shows", () => {
     const reasons: Record<CompetitionPublishBlockerCode, string> = {
       forbidden: "Hanya pemilik dan staf institusi yang dapat menerbitkan kompetisi.",
+      paid_publish_owner_only:
+        "Lomba berbayar hanya dapat diterbitkan oleh pemilik institusi, karena pemilik yang menyetujui biaya layanan Lombakita.",
       competition_invalid_transition: "Hanya kompetisi berstatus draf yang dapat diterbitkan.",
       institution_suspended:
         "Institusi ini sedang ditangguhkan oleh tim Lombakita. Kompetisi tidak dapat diterbitkan.",
@@ -80,6 +86,8 @@ describe("publish blocker reasons", () => {
         "Kompetisi berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.",
       competition_institution_name_check_pending:
         "Nama ruang kerja sedang diperiksa staf sebelum kompetisi berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
+      fee_rule_not_in_force:
+        "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
     };
 
     for (const code of BLOCKER_CODES) {
@@ -91,6 +99,7 @@ describe("publish blocker reasons", () => {
   it("links only the reasons that name a next step, and labels each one", () => {
     const links: Record<CompetitionPublishBlockerCode, string | null> = {
       forbidden: null,
+      paid_publish_owner_only: null,
       competition_invalid_transition: null,
       institution_suspended: null,
       competition_publish_validation_failed: null,
@@ -98,12 +107,21 @@ describe("publish blocker reasons", () => {
       competition_audience_missing: "Isi Untuk",
       competition_institution_not_verified: "Ajukan verifikasi",
       competition_institution_name_check_pending: null,
+      fee_rule_not_in_force: null,
     };
 
     for (const code of BLOCKER_CODES) {
       const { link } = getPublishBlockerReason(code);
       expect(link?.label ?? null, code).toBe(links[code]);
     }
+  });
+
+  it("gives staff on a paid draft its own sentence", () => {
+    expect(getPublishBlockerReason("paid_publish_owner_only")).toEqual({
+      code: "paid_publish_owner_only",
+      text: "Lomba berbayar hanya dapat diterbitkan oleh pemilik institusi, karena pemilik yang menyetujui biaya layanan Lombakita.",
+      link: null,
+    });
   });
 
   it("points the missing-contact reason at the editor", () => {
@@ -150,6 +168,17 @@ describe("publish refusal toasts", () => {
     );
     // De-duplicated: the repeated field contributes one label, not two.
     expect(text.match(new RegExp(getCompetitionFieldLabel("description"), "g"))).toHaveLength(1);
+  });
+
+  it("names a cabang field by its cabang and label", () => {
+    expect(
+      resolvePublishRefusalToastText("competition_publish_validation_failed", [
+        { field: "categories.1.registrationEnd" },
+        { field: "categories.0.resultAnnouncement" },
+      ]),
+    ).toBe(
+      "Data kompetisi belum lengkap: Cabang 2: Pendaftaran ditutup, Cabang 1: Tanggal pengumuman hasil.",
+    );
   });
 
   it("drops the clause when the envelope carried no field list", () => {

@@ -17,6 +17,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
@@ -195,6 +196,7 @@ const seedCompetition = async (tx: Tx): Promise<SeededCompetition> => {
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
     })
     .returning({ id: competitions.id, registrationEndAt: competitions.registrationEndAt });
+  await plantCabangFromCompetition(tx, competition!.id);
 
   return {
     competitionId: competition!.id,
@@ -213,10 +215,12 @@ const seedTeam = async (
     status: "forming" | "submitted";
   },
 ): Promise<string> => {
+  const categoryId = await plantCabangFromCompetition(tx, input.competitionId);
   const [team] = await tx
     .insert(teams)
     .values({
       competitionId: input.competitionId,
+      categoryId,
       captainId: input.captainId,
       name: `Tim ${uniqueSuffix()}`,
       status: input.status,
@@ -238,6 +242,7 @@ const seedTeam = async (
     await tx.insert(competitionRegistrations).values(
       everyUserId.map((userId) => ({
         competitionId: input.competitionId,
+        categoryId,
         studentId: userId,
         teamId: team!.id,
         registrationType: "team" as const,

@@ -118,6 +118,8 @@ const COMPETITION: PublicCompetitionDetail = {
   prizes: [],
   prizePoolTotal: null,
   rounds: [],
+  cabang: [],
+  cabangFeeFacts: null,
   organizer: {
     slug: "lombakita",
     name: "Nama Ruang Rumah",
@@ -134,6 +136,7 @@ const COMPETITION: PublicCompetitionDetail = {
 };
 
 const CATEGORY: RepostCategoryView = {
+  id: "cat_1",
   title: "Cabang Satu",
   registrationEndAt: FUTURE_CLOSE,
   registrationEndHasTime: false,
@@ -151,6 +154,11 @@ const CATEGORY: RepostCategoryView = {
   prizeFirstAmount: null,
   topics: ["olympiad"],
   description: null,
+  minimumParticipantEntries: null,
+  resultAnnouncementAt: null,
+  cancelledAt: null,
+  cancellationReason: null,
+  prizes: [],
 };
 
 const REPOST: PublicRepostDetail = {

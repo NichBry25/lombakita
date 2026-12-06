@@ -16,9 +16,7 @@ import {
 import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
-import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import {
   getCompetitionHeaderPillTone,
   getCompetitionStatusLabel,
@@ -36,6 +34,18 @@ import {
   resolvePublishRefusalToastText,
 } from "@/components/institution/competition-publish-messages";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
+import {
+  CabangDashboardCard,
+  type CabangDashboardCardView,
+} from "@/components/institution/cabang-dashboard-card";
+import {
+  PARTICIPATION_DECISION_REFUSAL_COPY,
+  PARTICIPATION_DECISION_REFUSAL_FALLBACK,
+} from "@/components/institution/cabang-participation-panel";
+import {
+  FEE_CONSENT_REQUIRED_REASON,
+  PaidPublishConsent,
+} from "@/components/institution/paid-publish-consent";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
   getCompetitionCancellationReasonLabel,
@@ -105,9 +115,6 @@ const formatFailures = (failures: PublishValidationFailure[] | undefined): strin
 
 type RefusalAction = "load" | "unpublish" | "decision" | "delete" | "showAgain";
 
-const INVALID_PAYLOAD_MESSAGE =
-  "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.";
-
 const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
   load: {
     competition_not_found: "Kompetisi tidak ditemukan.",
@@ -129,17 +136,7 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
     competition_unpublish_blocked_trust_removed:
       "Status tepercaya akun Anda dicabut staf, jadi kompetisi yang sudah terbit tidak dapat Anda tarik. Minta pemilik atau staf lain di ruang kerja ini menariknya, atau hubungi staf Lombakita lewat halaman Kontak.",
   },
-  decision: {
-    competition_not_found: "Kompetisi tidak ditemukan.",
-    forbidden: "Hanya pemilik institusi yang dapat memutuskan kelanjutan kompetisi.",
-    competition_already_cancelled: "Kompetisi ini sudah dibatalkan.",
-    competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-    competition_invalid_payload: INVALID_PAYLOAD_MESSAGE,
-    competition_participation_decision_unavailable:
-      "Keputusan kelanjutan belum tersedia atau sudah diambil. Muat ulang halaman lalu coba lagi.",
-    competition_participation_not_configured:
-      "Kompetisi ini tidak memiliki syarat minimum peserta, jadi tidak perlu keputusan kelanjutan.",
-  },
+  decision: PARTICIPATION_DECISION_REFUSAL_COPY,
   delete: {
     competition_not_found: "Kompetisi tidak ditemukan.",
     forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
@@ -156,7 +153,7 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
 const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
   load: "Data kompetisi gagal dimuat. Muat ulang halaman lalu coba lagi.",
   unpublish: "Kompetisi gagal ditarik. Coba lagi atau hubungi dukungan Lombakita.",
-  decision: "Keputusan gagal disimpan. Coba lagi.",
+  decision: PARTICIPATION_DECISION_REFUSAL_FALLBACK,
   delete: "Draf gagal dihapus. Coba lagi.",
   showAgain: "Kompetisi gagal ditampilkan lagi. Coba lagi.",
 };
@@ -214,7 +211,9 @@ export const InstitutionCompetitionDetailShell = ({
   const { addToast } = useToast();
   const { begin: beginPageTransition } = usePageTransition();
   const [competition, setCompetition] = useState<Competition | null>(null);
-  const [topics, setTopics] = useState<string[]>([]);
+  const [cabang, setCabang] = useState<CabangDashboardCardView[]>([]);
+  const [withdrawalClosesAt, setWithdrawalClosesAt] = useState<string | null>(null);
+  const [feeConsentGiven, setFeeConsentGiven] = useState(false);
   const [hasActiveRegistrations, setHasActiveRegistrations] = useState(false);
   const [participation, setParticipation] = useState<ParticipationSummary | null>(null);
   // Seeded from the page's server answer, then refreshed by every `load()` — the same request that
@@ -253,13 +252,15 @@ export const InstitutionCompetitionDetailShell = ({
     }
     const data = (await response.json()) as {
       competition: Competition;
-      topics?: string[];
+      cabang: CabangDashboardCardView[];
+      withdrawalClosesAt: string | null;
       hasActiveRegistrations: boolean;
       participation: ParticipationSummary;
       publishReadiness?: CompetitionPublishReadiness;
     };
     setCompetition(data.competition);
-    setTopics(data.topics ?? []);
+    setCabang(data.cabang);
+    setWithdrawalClosesAt(data.withdrawalClosesAt);
     setHasActiveRegistrations(data.hasActiveRegistrations);
     setParticipation(data.participation);
     if (data.publishReadiness) setPublishReadiness(data.publishReadiness);
@@ -281,15 +282,36 @@ export const InstitutionCompetitionDetailShell = ({
   // competition is absent on the first pass, which reads as "not started" and is never shown.
   const canWithdraw = useWithdrawalAvailability({
     eventStartAt: competition?.eventStartAt ?? null,
-    registrationEndAt: competition?.registrationEndAt ?? null,
+    registrationEndAt: withdrawalClosesAt,
     hasActiveRegistrations,
   });
+
+  // DEC-0179: only the owner agrees to the platform fee, so a staff member's publish carries no
+  // acknowledgement and the server decides whether that is enough.
+  const paidCabang = cabang.flatMap((card) =>
+    card.isPaid && card.firstWaveAmount !== null
+      ? [{ id: card.id, title: card.title, firstWaveAmount: card.firstWaveAmount }]
+      : [],
+  );
+  const feeConsentIsRequired =
+    competition?.status === "draft" && paidCabang.length > 0 && canDecideParticipation;
+  const feeConsentIsMissing = feeConsentIsRequired && !feeConsentGiven;
 
   // Reports an outcome instead of toasting the refusal, so a pop-up can show it inside itself and
   // the page's own button can toast it.
   const requestAction = async (action: ActionKind): Promise<ModalOutcome> => {
     const url = `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionId)}/${action}`;
-    const response = await sessionFetch(expectedUserId, url, { method: "POST" });
+    const init: RequestInit =
+      action === "publish"
+        ? {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              feeDisclosureAcknowledged: feeConsentIsRequired && feeConsentGiven,
+            }),
+          }
+        : { method: "POST" };
+    const response = await sessionFetch(expectedUserId, url, init);
     if (!response.ok) {
       const { code, failures, pendingCompetitionTitle } = await extractError(response);
       // A publish refusal is translated from its code, never relayed. The server's message is
@@ -485,8 +507,8 @@ export const InstitutionCompetitionDetailShell = ({
   // Whether the server is known to refuse. An answer the shell could not REFRESH is not an answer,
   // so an unknown readiness neither disables the control nor prints a reason against it.
   const publishIsBlockedByServer = readinessIsKnown && !publishReadiness.canPublish;
-  // Every reason the server would refuse a publish, in the publish path's own order. The detail
-  // shell has no form, so there are no client-side reasons to add after these.
+  // Every reason the server would refuse a publish, in the publish path's own order. The one
+  // reason only this shell can see, a fee breakdown not yet agreed to, is shown beside the consent.
   const publishBlockers = publishIsBlockedByServer
     ? publishReadiness.blockers.map(getPublishBlockerReason)
     : [];
@@ -495,12 +517,22 @@ export const InstitutionCompetitionDetailShell = ({
   const publishControl = describePublishControl(
     readinessIsKnown ? publishReadiness.hostCheck : undefined,
   );
+  const publishHostCheckNoteId =
+    publishControl.note === null ? undefined : "publish-host-check-note";
+  const publishDescribedBy = feeConsentIsMissing
+    ? "publish-fee-consent-reason"
+    : publishHostCheckNoteId;
   // When no date was entered the public page falls back to one derived from the event end; show
   // the organizer the same value, marked as the estimate it is.
   const resolvedAnnouncement = resolveResultAnnouncement(competition);
   const announcementIsDerived = resolvedAnnouncement.source === "derived";
   const publicPath = `/competitions/${encodeURIComponent(institutionSlug)}/${encodeURIComponent(competition.slug)}`;
   const publicUrl = `${window.location.origin}${publicPath}`;
+  const participantsPath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competition.slug)}/participants`;
+  const cabangPageHref = (cabangId: string): string =>
+    cabang.length > 1
+      ? `${participantsPath}?cabang=${encodeURIComponent(cabangId)}`
+      : participantsPath;
 
   const copyPublicUrl = async () => {
     try {
@@ -608,18 +640,6 @@ export const InstitutionCompetitionDetailShell = ({
         </div>
         <dl className="management-detail-grid">
           <div>
-            <dt>Mode</dt>
-            <dd className="data-text">
-              {competition.mode ? getCompetitionModeLabel(competition.mode) : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt>Topik</dt>
-            <dd className="data-text">
-              {topics.length > 0 ? topics.map(getCompetitionTopicLabel).join(", ") : "—"}
-            </dd>
-          </div>
-          <div>
             <dt>Pendaftaran mulai</dt>
             <dd className="data-text">
               {competition.registrationStartAt ? (
@@ -680,16 +700,37 @@ export const InstitutionCompetitionDetailShell = ({
               )}
             </dd>
           </div>
-          <div>
-            <dt>Minimum peserta</dt>
-            <dd className="data-text">
-              {competition.minimumParticipantEntries?.toLocaleString("id-ID") ?? "—"}
-            </dd>
-          </div>
         </dl>
       </section>
 
-      {participation &&
+      {cabang.length > 0 ? (
+        <section className="content-section">
+          <div className="section-heading">
+            <div>
+              <h2>{cabang.length > 1 ? "Cabang lomba" : "Peserta"}</h2>
+            </div>
+          </div>
+          {isCancelled ? (
+            <p className="feedback" data-tone="error">
+              {getCompetitionCancellationReasonLabel(competition.cancellationReason) ??
+                "Kompetisi dibatalkan."}
+            </p>
+          ) : null}
+          <div className="summary-grid">
+            {cabang.map((card) => (
+              <CabangDashboardCard
+                key={card.id}
+                card={card}
+                href={cabangPageHref(card.id)}
+                showsTitle={cabang.length > 1}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {cabang.length === 0 &&
+      participation &&
       competition.minimumParticipantEntries !== null &&
       competition.minimumParticipantEntries >= 1 ? (
         <section className="content-section">
@@ -760,15 +801,20 @@ export const InstitutionCompetitionDetailShell = ({
         </div>
         {isDraft ? (
           <div className="stack-sm">
+            {feeConsentIsRequired && !publishIsBlockedByServer ? (
+              <PaidPublishConsent
+                competitionId={competitionId}
+                paidCabang={paidCabang}
+                onConsentChange={setFeeConsentGiven}
+              />
+            ) : null}
             <div className="record-actions">
               {publishIsBlockedByServer ? null : (
                 <Button
                   onClick={() => onAction("publish")}
                   loading={pendingAction === "publish"}
-                  disabled={isSubmitting || !publishControl.pressable}
-                  aria-describedby={
-                    publishControl.note === null ? undefined : "publish-host-check-note"
-                  }
+                  disabled={isSubmitting || !publishControl.pressable || feeConsentIsMissing}
+                  aria-describedby={publishDescribedBy}
                 >
                   {publishControl.label}
                 </Button>
@@ -786,6 +832,11 @@ export const InstitutionCompetitionDetailShell = ({
                 Hapus
               </Button>
             </div>
+            {!publishIsBlockedByServer && feeConsentIsMissing ? (
+              <p className="form-field-aside" id="publish-fee-consent-reason">
+                {FEE_CONSENT_REQUIRED_REASON}
+              </p>
+            ) : null}
             {!publishIsBlockedByServer && publishControl.note !== null ? (
               <p className="form-field-aside" id="publish-host-check-note">
                 {publishControl.note}
@@ -841,8 +892,7 @@ export const InstitutionCompetitionDetailShell = ({
               </p>
             ) : canWithdraw ? null : (
               <p className="form-field-aside" id="unpublish-blocked-reason">
-                {competition.registrationEndAt &&
-                new Date() >= new Date(competition.registrationEndAt)
+                {withdrawalClosesAt && new Date() >= new Date(withdrawalClosesAt)
                   ? "Pendaftaran sudah ditutup. Kompetisi tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia."
                   : "Kompetisi sudah dimulai dan pesertanya sudah terdaftar. Menarik publikasi akan membatalkan pendaftaran mereka semua, jadi tombol ini terkunci. Untuk memperbaiki informasi yang keliru, ubah lewat halaman edit. Semua peserta akan diberi tahu."}
               </p>

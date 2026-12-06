@@ -5,6 +5,7 @@ assertServerOnly("server/finance/dispute-view");
 import { asc, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
+import { paymentOwedAmountSql } from "@/server/finance/payment-owed-amount";
 import {
   candidateProfiles,
   competitionRegistrations,
@@ -69,7 +70,7 @@ export type DisputePaymentSummary = {
   payerDisplayName: string;
   competitionTitle: string;
   institutionSlug: string;
-  grossAmount: number;
+  owedAmount: number;
   currency: string;
   proofStatus: ManualPaymentProofStatus | null;
   submittedAt: Date | null;
@@ -102,7 +103,7 @@ export const loadDisputePayments = async (
   const rows = await db
     .select({
       paymentId: financePayments.id,
-      grossAmount: financePayments.grossAmount,
+      owedAmount: paymentOwedAmountSql,
       currency: financePayments.currency,
       dueAt: financePayments.dueAt,
       proofId: financeManualPaymentProofs.id,
@@ -127,7 +128,7 @@ export const loadDisputePayments = async (
     payerDisplayName: row.fullName ?? row.username,
     competitionTitle: row.competitionTitle,
     institutionSlug: row.institutionSlug,
-    grossAmount: row.grossAmount,
+    owedAmount: row.owedAmount,
     currency: row.currency,
     proofStatus: row.proofStatus,
     submittedAt: row.submittedAt,
@@ -155,7 +156,7 @@ export const loadDisputePaymentDetail = async (
     .select({
       paymentId: financePayments.id,
       payerUserId: financePayments.payerUserId,
-      grossAmount: financePayments.grossAmount,
+      owedAmount: paymentOwedAmountSql,
       currency: financePayments.currency,
       dueAt: financePayments.dueAt,
       proofId: financeManualPaymentProofs.id,
@@ -208,7 +209,7 @@ export const loadDisputePaymentDetail = async (
     sentByDisplayName: row.senderFullName ?? row.senderUsername,
     competitionTitle: row.competitionTitle,
     institutionSlug: row.institutionSlug,
-    grossAmount: row.grossAmount,
+    owedAmount: row.owedAmount,
     currency: row.currency,
     proofStatus: row.proofStatus,
     submittedAt: row.submittedAt,

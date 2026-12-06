@@ -44,6 +44,21 @@ vi.mock("@/server/competitions/competition-access", async () => {
     isCompetitionHost: vi.fn().mockResolvedValue(false),
   };
 });
+// The stand-in competitions here hold one cabang, category_1, whose close and mode are the
+// competition rows' own, one answer per call in the order the service asks, taken from the rows the
+// queue serves. The reading of real cabang rows is proven against a live Postgres in
+// registration-cabang-db.integration.test.ts.
+const { cabangAnswers } = vi.hoisted(() => ({ cabangAnswers: [] as unknown[] }));
+vi.mock("@/server/competitions/hosted-cabang-store", async () => {
+  const actual = await vi.importActual<typeof import("@/server/competitions/hosted-cabang-store")>(
+    "@/server/competitions/hosted-cabang-store",
+  );
+  return {
+    ...actual,
+    resolveRequestedCabang: vi.fn().mockResolvedValue({ kind: "cabang", categoryId: "category_1" }),
+    loadEntryCabang: vi.fn(async () => cabangAnswers.shift() ?? null),
+  };
+});
 
 import {
   cancelRegistration,
@@ -124,6 +139,19 @@ const makeQueuedDb = (
   } = {},
 ) => {
   const selectCallTraces: Array<unknown[]> = [];
+
+  cabangAnswers.length = 0;
+  for (const row of selectQueue.flat()) {
+    if (typeof row !== "object" || row === null || !("registrationEndAt" in row)) continue;
+    const competition = row as CompetitionRow;
+    cabangAnswers.push({
+      categoryId: "category_1",
+      registrationEndAt: competition.registrationEndAt,
+      mode: competition.mode,
+      minTeamSize: null,
+      maxTeamSize: null,
+    });
+  }
 
   const select = vi.fn(() => {
     const result = selectQueue.shift() ?? [];

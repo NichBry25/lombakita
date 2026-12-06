@@ -71,9 +71,12 @@ const confirmedIndReg = {
   competitionTitle: "Hackathon Nasional 2026",
   competitionSlug: "hackathon-2026",
   competitionMode: "individual" as const,
+  categoryId: null,
+  cabangTitle: null,
   registrationEndAt: FUTURE,
   eventStartAt: FUTURE,
   eventEndAt: FUTURE,
+  submissionClosesAt: FUTURE,
   institutionSlug: "ui",
 };
 
@@ -96,9 +99,12 @@ const captainTeamReg = {
   competitionTitle: "Battle of Minds",
   competitionSlug: "battle-of-minds",
   competitionMode: "team" as const,
+  categoryId: null,
+  cabangTitle: null,
   registrationEndAt: FUTURE,
   eventStartAt: FUTURE,
   eventEndAt: FUTURE,
+  submissionClosesAt: FUTURE,
   institutionSlug: "itb",
   teamId: "team_1",
   teamName: "Regu Alpha",
@@ -243,6 +249,52 @@ describe("Content rendering — team registrations", () => {
   });
 });
 
+describe("Content rendering — registrations by cabang", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const renderWithIndividualRows = async (rows: unknown[]) => {
+    setupValidCandidate();
+    mockListIndividual.mockResolvedValue(rows);
+    mockListTeam.mockResolvedValue([]);
+    mockListSaved.mockResolvedValue(emptySaved);
+    return renderToStaticMarkup(await CandidateDashboardPage());
+  };
+
+  it("names the cabang of a registration in a competition of several", async () => {
+    const html = await renderWithIndividualRows([
+      { ...confirmedIndReg, categoryId: "cat_1", cabangTitle: "Biologi" },
+    ]);
+
+    expect(html).toContain('<span class="record-meta">Biologi · ');
+    expect(html).toContain('href="/competitions/ui/hackathon-2026/registration/?cabang=cat_1"');
+  });
+
+  it("names the cabang of an upcoming deadline", async () => {
+    const html = await renderWithIndividualRows([
+      {
+        ...confirmedIndReg,
+        categoryId: "cat_1",
+        cabangTitle: "Biologi",
+        registrationEndAt: new Date("2099-12-01T00:00:00.000Z"),
+      },
+    ]);
+
+    expect(html).toContain(
+      '<span class="record-row-title">Hackathon Nasional 2026 · Biologi</span>',
+    );
+  });
+
+  it("keeps today's row for a competition of one cabang", async () => {
+    const html = await renderWithIndividualRows([
+      { ...confirmedIndReg, categoryId: "cat_1", cabangTitle: null },
+    ]);
+
+    expect(html).toContain('href="/competitions/ui/hackathon-2026/registration/"');
+    expect(html).not.toContain("?cabang=");
+    expect(html).not.toContain("Biologi");
+  });
+});
+
 describe("Saved competitions preview", () => {
   afterEach(() => vi.clearAllMocks());
 
@@ -356,6 +408,7 @@ describe("Step 11 — Link hrefs", () => {
     const openWindow = {
       eventStartAt: new Date(Date.now() - DAY_MS),
       eventEndAt: new Date(Date.now() + DAY_MS),
+      submissionClosesAt: new Date(Date.now() + DAY_MS),
     };
 
     it("says Kirim karya while the submission window is open", async () => {
@@ -395,6 +448,7 @@ describe("Step 11 — Link hrefs", () => {
           ...confirmedIndReg,
           eventStartAt: new Date(Date.now() - 3 * DAY_MS),
           eventEndAt: new Date(Date.now() - DAY_MS),
+          submissionClosesAt: new Date(Date.now() - DAY_MS),
         },
       ]);
       mockListTeam.mockResolvedValue([]);

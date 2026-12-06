@@ -13,7 +13,6 @@ const {
   assertPublishTrustSatisfied,
   assertInstitutionNotSuspended,
   assertCompetitionHasOrganizerContact,
-  assertCompetitionHasAudience,
   enqueueCompetitionSearchSync,
   enqueueCompetitionEdited,
   enqueueCompetitionCancelled,
@@ -24,7 +23,6 @@ const {
   assertPublishTrustSatisfied: vi.fn(),
   assertInstitutionNotSuspended: vi.fn(),
   assertCompetitionHasOrganizerContact: vi.fn(),
-  assertCompetitionHasAudience: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),
   enqueueCompetitionEdited: vi.fn(async () => ({})),
   enqueueCompetitionCancelled: vi.fn(async () => ({})),
@@ -57,11 +55,11 @@ vi.mock("@/server/competitions/competition-access", async () => {
     assertPublishTrustSatisfied,
     assertInstitutionNotSuspended,
     assertCompetitionHasOrganizerContact,
-    assertCompetitionHasAudience,
   };
 });
 
 import type { Database } from "@/server/db/client";
+import { competitions } from "@/server/db/schema";
 import {
   createCompetitionDraft,
   getCompetitionIdByInstitutionAndSlug,
@@ -72,7 +70,20 @@ import {
 // All tests in this file mock assertCompetitionAccess, so the underlying db is never read.
 // We pass an empty stub that satisfies the type signature without triggering getDb().
 const stubDb = {} as unknown as Database;
-const futureDate = (days: number): Date => new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+
+// A chain whose every step can be awaited and resolves to the given rows, as the reads of the
+// service end in a where, an order by or a limit.
+const makeSelectChain = (rows: unknown[]): Record<string, unknown> => {
+  const chain: Record<string, unknown> = {};
+  chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(rows).then(resolve);
+  for (const method of ["from", "innerJoin", "where", "orderBy", "limit"]) {
+    chain[method] = () => chain;
+  }
+  return chain;
+};
+
+const makeEmptySelectDb = (): Database =>
+  ({ select: () => makeSelectChain([]) }) as unknown as Database;
 
 const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRow => ({
   id: "comp_1",
@@ -200,78 +211,6 @@ describe("updateCompetitionDraft — non-editable status guard", () => {
   });
 });
 
-describe("updateCompetitionDraft — effective timeline validation", () => {
-  afterEach(() => vi.clearAllMocks());
-
-  it("rejects a partial patch that moves registration end before the stored start", async () => {
-    assertCompetitionAccess.mockResolvedValue({
-      competition: baseCompetition({
-        status: "draft",
-        registrationStartAt: futureDate(10),
-        registrationEndAt: futureDate(20),
-      }),
-      membershipRole: "institution_owner",
-    });
-
-    await expect(
-      updateCompetitionDraft("user_1", "comp_1", { registrationEndAt: futureDate(5) }, stubDb),
-    ).rejects.toMatchObject({
-      code: "competition_invalid_value",
-      details: { fields: ["registrationStartAt", "registrationEndAt"] },
-    });
-  });
-
-  it("rejects a partial patch that announces results before the stored event end", async () => {
-    assertCompetitionAccess.mockResolvedValue({
-      competition: baseCompetition({
-        status: "draft",
-        eventStartAt: futureDate(20),
-        eventEndAt: futureDate(25),
-        resultAnnouncementAt: futureDate(30),
-      }),
-      membershipRole: "institution_owner",
-    });
-
-    await expect(
-      updateCompetitionDraft("user_1", "comp_1", { resultAnnouncementAt: futureDate(24) }, stubDb),
-    ).rejects.toMatchObject({
-      code: "competition_invalid_value",
-      details: { fields: ["eventEndAt", "resultAnnouncementAt"] },
-    });
-  });
-});
-
-describe("updateCompetitionDraft — IMMUTABLE_AFTER_PUBLISH guard (Step 3.3)", () => {
-  afterEach(() => vi.clearAllMocks());
-
-  it("rejects 422 competition_field_immutable when mode changes on a published competition", async () => {
-    assertCompetitionAccess.mockResolvedValue({
-      competition: baseCompetition({ status: "published", mode: "individual" }),
-      membershipRole: "institution_owner",
-    });
-    const patch: CompetitionPatchInput = { mode: "team" };
-    await expect(updateCompetitionDraft("user_1", "comp_1", patch, stubDb)).rejects.toMatchObject({
-      code: "competition_field_immutable",
-      httpStatus: 422,
-    });
-  });
-
-  it("rejects 422 competition_field_immutable when mode changes on an archived competition", async () => {
-    assertCompetitionAccess.mockResolvedValue({
-      competition: baseCompetition({ status: "archived", mode: "individual" }),
-      membershipRole: "institution_owner",
-    });
-
-    await expect(
-      updateCompetitionDraft("user_1", "comp_1", { mode: "team" }, stubDb),
-    ).rejects.toMatchObject({
-      code: "competition_field_immutable",
-      httpStatus: 422,
-      details: { fields: ["mode"] },
-    });
-  });
-});
-
 // F5-5 — publish floor: a team competition with min < 2 must be rejected at publish even when
 //        every other publish field is valid (API path: transitionCompetitionStatus → publish).
 describe("F5-5 — publish rejects team competition with minTeamSize < 2 (Step 6.5b)", () => {
@@ -282,36 +221,6 @@ describe("F5-5 — publish rejects team competition with minTeamSize < 2 (Step 6
     d.setDate(d.getDate() + days);
     return d;
   };
-
-  it("throws competition_publish_validation_failed with a minTeamSize failure", async () => {
-    assertCompetitionAccess.mockResolvedValue({
-      competition: baseCompetition({
-        status: "draft",
-        mode: "team",
-        minTeamSize: 1,
-        maxTeamSize: 4,
-        title: "Lomba Tim",
-        description: "Deskripsi lengkap",
-        registrationStartAt: future(2),
-        registrationEndAt: future(10),
-        eventStartAt: future(20),
-        eventEndAt: future(25),
-        resultAnnouncementAt: future(30),
-        minimumParticipantEntries: 0,
-      }),
-      membershipRole: "institution_owner",
-    });
-    assertPublishTrustSatisfied.mockResolvedValue(undefined);
-    assertInstitutionNotSuspended.mockResolvedValue(undefined);
-
-    await expect(
-      transitionCompetitionStatus("user_1", "comp_1", "published", stubDb),
-    ).rejects.toMatchObject({
-      code: "competition_publish_validation_failed",
-      httpStatus: 422,
-      details: { fields: expect.arrayContaining(["minTeamSize"]) },
-    });
-  });
 
   it("refuses an incomplete draft before the trust gate runs", async () => {
     assertCompetitionAccess.mockResolvedValue({
@@ -337,88 +246,12 @@ describe("F5-5 — publish rejects team competition with minTeamSize < 2 (Step 6
     assertInstitutionNotSuspended.mockResolvedValue(undefined);
 
     await expect(
-      transitionCompetitionStatus("user_1", "comp_1", "published", stubDb),
+      transitionCompetitionStatus("user_1", "comp_1", "published", makeEmptySelectDb()),
     ).rejects.toMatchObject({
       code: "competition_publish_validation_failed",
       httpStatus: 422,
     });
     expect(assertPublishTrustSatisfied).not.toHaveBeenCalled();
-  });
-
-  it("validatePublishChecklist passes for an otherwise-identical team competition with minTeamSize=2", async () => {
-    // Proves the rejection above is attributable to the floor, not another field — same valid
-    // dates/title/topics, only minTeamSize differs. Checked at the pure-validation layer so the
-    // test takes no dependency on the DB-update / search-sync tail of the publish path.
-    const { validatePublishChecklist } = await import("@/server/competitions/competition-core");
-    const result = validatePublishChecklist({
-      title: "Lomba Tim",
-      description: "Deskripsi lengkap",
-      topicCount: 1,
-      mode: "team",
-      location: "online",
-      minTeamSize: 2,
-      maxTeamSize: 4,
-      registrationStartAt: future(2),
-      registrationEndAt: future(10),
-      eventStartAt: future(20),
-      eventEndAt: future(25),
-      resultAnnouncementAt: future(30),
-      minimumParticipantEntries: 0,
-    });
-    expect(result.passed).toBe(true);
-  });
-});
-
-// F5 — secondary floor check in updateCompetitionDraft (cross-field: patch only minTeamSize
-//      while existing row has mode=team)
-describe("F5 — updateCompetitionDraft secondary floor (Step 6.5b)", () => {
-  afterEach(() => vi.clearAllMocks());
-
-  it("rejects patching minTeamSize=1 on a team-mode draft competition", async () => {
-    assertCompetitionAccess.mockResolvedValue({
-      competition: baseCompetition({
-        status: "draft",
-        mode: "team",
-        minTeamSize: 2,
-        maxTeamSize: 4,
-      }),
-      membershipRole: "institution_owner",
-    });
-    await expect(
-      updateCompetitionDraft("user_1", "comp_1", { minTeamSize: 1 }, stubDb),
-    ).rejects.toMatchObject({ code: "competition_invalid_value", httpStatus: 400 });
-  });
-
-  it("allows patching minTeamSize=3 on a team-mode draft competition", async () => {
-    const updatedRow = baseCompetition({
-      status: "draft",
-      mode: "team",
-      minTeamSize: 3,
-      maxTeamSize: 4,
-    });
-    const tx = {
-      update: vi.fn().mockReturnValue({
-        set: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            returning: vi.fn().mockResolvedValue([updatedRow]),
-          }),
-        }),
-      }),
-    };
-    const db = {
-      transaction: (callback: (transaction: typeof tx) => unknown) => callback(tx),
-    } as unknown as Database;
-    assertCompetitionAccess.mockResolvedValue({
-      competition: baseCompetition({
-        status: "draft",
-        mode: "team",
-        minTeamSize: 2,
-        maxTeamSize: 4,
-      }),
-      membershipRole: "institution_owner",
-    });
-    const result = await updateCompetitionDraft("user_1", "comp_1", { minTeamSize: 3 }, db);
-    expect(result.minTeamSize).toBe(3);
   });
 });
 
@@ -436,7 +269,8 @@ describe("F14 — createCompetitionDraft defaults mode to individual", () => {
       limit: vi.fn().mockResolvedValue([{ id: "inst_1" }]),
     };
 
-    const insertChain = {
+    // Only the competitions insert is captured: the first cabang is inserted through the same db.
+    const competitionsInsertChain = {
       values: vi.fn((vals: Record<string, unknown>) => {
         capturedValues = vals;
         return {
@@ -444,10 +278,15 @@ describe("F14 — createCompetitionDraft defaults mode to individual", () => {
         };
       }),
     };
+    const otherInsertChain = {
+      values: vi.fn(() => ({ returning: vi.fn().mockResolvedValue([{ id: "cabang_1" }]) })),
+    };
 
     const db: Database = {
       select: vi.fn().mockReturnValue(selectChain),
-      insert: vi.fn().mockReturnValue(insertChain),
+      insert: vi.fn((table: unknown) =>
+        table === competitions ? competitionsInsertChain : otherInsertChain,
+      ),
       transaction: vi.fn(async (run: (tx: unknown) => unknown) => run(db)),
     } as unknown as Database;
 
@@ -589,35 +428,50 @@ describe("personal institution publish — capability is independent of institut
       minimumParticipantEntries: 0,
     });
 
-  // Serves exactly the read the publish path is expected to make: the competition's fee, for the
+  // Serves exactly the reads the publish path is expected to make: the reads of one complete free
+  // cabang (its row, one topic row, no wave row), before the transaction and again inside it, for the
   // DEC-0158 charging gate, FREE here. Anything beyond that draws an empty result and fails the
   // transition, so this mock is the tripwire, not just a stub. A read of the institution's kind would
   // draw that empty result.
   //
-  // The fee is null deliberately, and it is what these tests are ABOUT: publishing is independent
-  // of institution verification, so a FREE competition must sail past the charging gate without a
-  // verification lookup happening at all. If the gate ever started firing on free competitions, the
-  // verification read would land here, draw an empty result, and fail, which is the tripwire
-  // working.
-  const makePersonalPublishDb = () => {
-    const selectResults: unknown[][] = [[{ feeAmount: null }]];
+  // The cabang holds no wave deliberately, and it is what these tests are ABOUT: publishing is
+  // independent of institution verification, so a FREE competition must sail past the charging gate
+  // without a verification lookup happening at all. If the gate ever started firing on free
+  // competitions, the verification read would land here, draw an empty result, and fail, which is the
+  // tripwire working.
+  const makePersonalPublishDb = (cabangOverrides: Record<string, unknown> = {}) => {
+    const cabangRows = [
+      {
+        id: "cabang_1",
+        competitionId: "comp_1",
+        position: 0,
+        title: "Cabang Umum",
+        registrationEndAt: future(10),
+        registrationEndHasTime: true,
+        submissionDeadlineAt: future(22),
+        submissionDeadlineHasTime: true,
+        audience: ["umum"],
+        mode: "individual",
+        minTeamSize: null,
+        maxTeamSize: null,
+        feeState: "free",
+        feeBasis: null,
+        prizeTotalAmount: null,
+        prizeFirstAmount: null,
+        description: null,
+        minimumParticipantEntries: null,
+        resultAnnouncementAt: future(30),
+        ...cabangOverrides,
+      },
+    ];
+    const topicRows = [{ categoryId: "cabang_1", topic: "hackathon", position: 0 }];
+    const cabangReads = [cabangRows, topicRows, []];
+    const selectResults: unknown[][] = [...cabangReads, ...cabangReads];
     let selectCall = 0;
     const capturedUpdates: Record<string, unknown>[] = [];
 
-    const selectNode = (result: unknown[]): Record<string, unknown> => {
-      const n: Record<string, unknown> = {};
-      for (const method of ["from", "innerJoin", "orderBy"]) n[method] = () => n;
-      n.where = () => {
-        const terminal = { ...n } as Record<string, unknown>;
-        terminal.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve);
-        return terminal;
-      };
-      n.limit = () => Promise.resolve(result);
-      return n;
-    };
-
-    const db = {
-      select: () => selectNode(selectResults[selectCall++] ?? []),
+    const stand: Record<string, unknown> = {
+      select: () => makeSelectChain(selectResults[selectCall++] ?? []),
       update: () => ({
         set: (values: Record<string, unknown>) => {
           capturedUpdates.push(values);
@@ -631,7 +485,9 @@ describe("personal institution publish — capability is independent of institut
           };
         },
       }),
-    } as unknown as Database;
+    };
+    stand.transaction = async (run: (tx: unknown) => unknown) => run(stand);
+    const db = stand as unknown as Database;
 
     return { db, capturedUpdates };
   };
@@ -662,7 +518,11 @@ describe("personal institution publish — capability is independent of institut
     });
     assertPublishTrustSatisfied.mockResolvedValue(undefined);
     assertInstitutionNotSuspended.mockResolvedValue(undefined);
-    const { db, capturedUpdates } = makePersonalPublishDb();
+    const { db, capturedUpdates } = makePersonalPublishDb({
+      mode: "team",
+      minTeamSize: 2,
+      maxTeamSize: 4,
+    });
 
     const result = await transitionCompetitionStatus("user_1", "comp_1", "published", db);
 

@@ -1,0 +1,17 @@
+ALTER TABLE "finance_payment_events" DROP CONSTRAINT "finance_payment_events_amount_currency_chk";--> statement-breakpoint
+ALTER TABLE "finance_payment_events" DROP CONSTRAINT "finance_payment_events_reason_required_chk";--> statement-breakpoint
+ALTER TABLE "competition_registrations" DROP CONSTRAINT "competition_registrations_competition_team_fk";
+--> statement-breakpoint
+DROP INDEX "competition_registrations_student_cabang_active_unique_idx";--> statement-breakpoint
+DROP INDEX "teams_competition_cabang_name_unique_idx";--> statement-breakpoint
+DROP INDEX "teams_competition_id_id_unique_idx";--> statement-breakpoint
+ALTER TABLE "competition_registrations" ALTER COLUMN "category_id" SET NOT NULL;--> statement-breakpoint
+ALTER TABLE "teams" ALTER COLUMN "category_id" SET NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "teams_competition_id_category_id_id_unique_idx" ON "teams" USING btree ("competition_id","category_id","id");--> statement-breakpoint
+ALTER TABLE "competition_registrations" ADD CONSTRAINT "competition_registrations_cabang_team_fk" FOREIGN KEY ("competition_id","category_id","team_id") REFERENCES "public"."teams"("competition_id","category_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "competition_registrations_student_category_active_unique_idx" ON "competition_registrations" USING btree ("student_id","category_id") WHERE "competition_registrations"."status" <> 'cancelled';--> statement-breakpoint
+CREATE UNIQUE INDEX "teams_category_name_unique_idx" ON "teams" USING btree ("category_id","name") WHERE "teams"."status" <> 'cancelled';--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD CONSTRAINT "competition_categories_cancellation_window_chk" CHECK ("competition_categories"."cancelled_at" IS NULL OR ("competition_categories"."minimum_participant_entries" >= 1 AND "competition_categories"."registration_end_at" IS NOT NULL AND "competition_categories"."cancelled_at" >= "competition_categories"."registration_end_at"));--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD CONSTRAINT "competition_categories_participation_confirmation_chk" CHECK ("competition_categories"."participation_confirmed_at" IS NULL OR ("competition_categories"."minimum_participant_entries" >= 1 AND "competition_categories"."registration_end_at" IS NOT NULL AND "competition_categories"."participation_confirmed_at" >= "competition_categories"."registration_end_at"));--> statement-breakpoint
+ALTER TABLE "finance_payment_events" ADD CONSTRAINT "finance_payment_events_amount_currency_chk" CHECK ((("finance_payment_events"."amount" IS NULL AND "finance_payment_events"."currency" IS NULL) OR ("finance_payment_events"."amount" IS NOT NULL AND "finance_payment_events"."currency" IS NOT NULL AND "finance_payment_events"."currency" ~ '^[A-Z]{3}$')) AND ("finance_payment_events"."event_type"::text <> 'repriced' OR "finance_payment_events"."amount" IS NOT NULL));--> statement-breakpoint
+ALTER TABLE "finance_payment_events" ADD CONSTRAINT "finance_payment_events_reason_required_chk" CHECK ("finance_payment_events"."event_type"::text NOT IN ('refunded', 'corrected', 'repriced') OR ("finance_payment_events"."reason" IS NOT NULL AND btrim("finance_payment_events"."reason") <> ''));

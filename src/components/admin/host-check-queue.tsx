@@ -29,7 +29,6 @@ import {
   toOrganizerContact,
   type OrganizerContactKind,
 } from "@/lib/competitions/organizer-contact";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 
@@ -50,16 +49,18 @@ export type HostCheckQueueItem = {
     competitionId: string;
     title: string;
     description: string;
-    topics: string[];
-    mode: string | null;
+    cabang: {
+      title: string;
+      mode: string | null;
+      topics: string[];
+      firstWaveAmount: number | null;
+    }[];
     location: string | null;
     registrationStartAt: string | null;
     registrationEndAt: string | null;
     eventStartAt: string | null;
     eventEndAt: string | null;
     resultAnnouncementAt: string | null;
-    feeAmount: number | null;
-    feeCurrency: string | null;
     organizerContactKind: OrganizerContactKind | null;
     organizerContactValue: string | null;
     institutionName: string | null;
@@ -71,6 +72,8 @@ export type HostCheckQueueItem = {
 };
 
 type HostCheckDraft = HostCheckQueueItem["draft"];
+
+type HostCheckDraftCabang = HostCheckDraft["cabang"][number];
 
 type EarlierTurnDown = HostCheckQueueItem["earlierTurnDowns"][number];
 
@@ -166,16 +169,34 @@ const decisionSuccessMessageOf = (
   return answer.published ? APPROVED_PUBLISHED_MESSAGE : APPROVED_NOT_PUBLISHED_MESSAGE;
 };
 
-const feeLabelOf = (draft: HostCheckDraft): string => {
-  if (draft.feeAmount === null || !isPaidCompetition(draft.feeAmount)) return FREE_LABEL;
-  return formatRupiah(draft.feeAmount, draft.feeCurrency ?? "IDR");
-};
-
 const contactLabelOf = (draft: HostCheckDraft): string => {
   const contact = toOrganizerContact(draft.organizerContactKind, draft.organizerContactValue);
   if (!contact) return NOT_FILLED;
   return `${ORGANIZER_CONTACT_KIND_LABELS[contact.kind]} ${contact.value}`;
 };
+
+const cabangFeeLabelOf = (cabang: HostCheckDraftCabang): string => {
+  if (cabang.firstWaveAmount === null) return FREE_LABEL;
+  return formatRupiah(cabang.firstWaveAmount, "IDR");
+};
+
+const cabangLineOf = (cabang: HostCheckDraftCabang): string => {
+  const title = cabang.title || NOT_FILLED;
+  const mode = getCompetitionModeLabel(cabang.mode) || NOT_FILLED;
+  const topics = cabang.topics.map(getCompetitionTopicLabel).join(", ") || NOT_FILLED;
+  return [title, mode, topics, cabangFeeLabelOf(cabang)].join(" · ");
+};
+
+function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
+  if (cabang.length === 0) return <>{NOT_FILLED}</>;
+  return (
+    <ul className="stack-xs">
+      {cabang.map((entry, index) => (
+        <li key={index}>{cabangLineOf(entry)}</li>
+      ))}
+    </ul>
+  );
+}
 
 function DraftDate({ value }: { value: string | null }) {
   if (value === null) return <>{NOT_FILLED}</>;
@@ -189,15 +210,13 @@ const factRowsOf = (item: HostCheckQueueItem) => {
     { label: "Nomor ponsel", value: host.mobileNumber },
     { label: "Email akun", value: host.email },
     { label: "Dikirim", value: <LocalDate value={item.submittedAt} format="longDateTime" /> },
-    { label: "Topik", value: draft.topics.map(getCompetitionTopicLabel).join(", ") || NOT_FILLED },
-    { label: "Mode", value: getCompetitionModeLabel(draft.mode) || NOT_FILLED },
+    { label: "Cabang lomba", value: <DraftCabangList cabang={draft.cabang} /> },
     { label: "Lokasi", value: getCompetitionLocationLabel(draft.location) || NOT_FILLED },
     { label: "Pendaftaran dibuka", value: <DraftDate value={draft.registrationStartAt} /> },
     { label: "Pendaftaran ditutup", value: <DraftDate value={draft.registrationEndAt} /> },
     { label: "Pelaksanaan mulai", value: <DraftDate value={draft.eventStartAt} /> },
     { label: "Pelaksanaan selesai", value: <DraftDate value={draft.eventEndAt} /> },
     { label: "Pengumuman hasil", value: <DraftDate value={draft.resultAnnouncementAt} /> },
-    { label: "Biaya", value: feeLabelOf(draft) },
     { label: "Kontak penyelenggara", value: contactLabelOf(draft) },
   ];
 };

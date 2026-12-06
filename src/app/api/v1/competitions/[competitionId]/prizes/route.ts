@@ -18,13 +18,18 @@ import {
 } from "@/server/competitions/competition-prizes-service";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ competitionId: string }> },
 ): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
-    const { prizes, locked } = await getCompetitionPrizesForEditor(session.user.id, competitionId);
+    const categoryId = new URL(request.url).searchParams.get("categoryId");
+    const { prizes, locked } = await getCompetitionPrizesForEditor(
+      session.user.id,
+      competitionId,
+      categoryId,
+    );
     return NextResponse.json({ prizes, locked });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);

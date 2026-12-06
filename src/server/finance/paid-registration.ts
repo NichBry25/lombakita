@@ -172,10 +172,14 @@ export const lockPaymentGroupAnchorRow = async (
  *
  * Manual lane only. A gateway payment is refunded through the gateway, and pointing its payer at
  * the organiser's bank account would send them somewhere the money never was.
+ *
+ * Given a cabang, only the payments anchored on a registration of that cabang count, which is the
+ * group a cabang cancel tells about a refund.
  */
 export const loadCompetitionPaymentGroupUserIds = async (
   competitionId: string,
   db: Database = getDb(),
+  categoryId?: string,
 ): Promise<Set<string>> => {
   const payments = await db
     .select({
@@ -191,6 +195,7 @@ export const loadCompetitionPaymentGroupUserIds = async (
     .where(
       and(
         eq(competitionRegistrations.competitionId, competitionId),
+        categoryId === undefined ? undefined : eq(competitionRegistrations.categoryId, categoryId),
         gt(financePayments.grossAmount, 0),
         eq(financePayments.origin, "manual_transfer"),
       ),
@@ -554,6 +559,34 @@ export const hasCompetitionTransferAwaitingReview = async (
     .where(
       and(
         eq(financeManualPaymentProofs.competitionId, competitionId),
+        eq(financeManualPaymentProofs.status, "pending_review"),
+        gt(financePayments.grossAmount, 0),
+      ),
+    )
+    .limit(1);
+
+  return row !== undefined;
+};
+
+/** The same question for one cabang: a proof awaiting review on a registration filed under it. */
+export const hasCategoryTransferAwaitingReview = async (
+  competitionId: string,
+  categoryId: string,
+  db: Database = getDb(),
+): Promise<boolean> => {
+  const [row] = await db
+    .select({ id: financeManualPaymentProofs.id })
+    .from(financeManualPaymentProofs)
+    .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, financePayments.competitionRegistrationId),
+    )
+    .where(
+      and(
+        eq(financeManualPaymentProofs.competitionId, competitionId),
+        eq(competitionRegistrations.competitionId, competitionId),
+        eq(competitionRegistrations.categoryId, categoryId),
         eq(financeManualPaymentProofs.status, "pending_review"),
         gt(financePayments.grossAmount, 0),
       ),

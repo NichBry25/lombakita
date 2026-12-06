@@ -24,6 +24,7 @@ import {
   TEST_DDL_DATABASE_URL,
   skipWithoutDatabase,
 } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 
 const appClient = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const ddlClient = TEST_DDL_DATABASE_URL ? postgres(TEST_DDL_DATABASE_URL, { max: 1 }) : null;
@@ -932,6 +933,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       const institutionId = await plantInstitution(tx);
       const repost = await insertRow(tx, "competitions", draftRepost(institutionId));
       const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+      const hostedCabangId = await plantCabangFromCompetition(tx, String(hosted.id));
 
       for (const table of HOSTED_ONLY_CHILD_TABLES) {
         const refusal = await refusalOf(tx, (nested) =>
@@ -953,12 +955,14 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       const userId = await plantUser(tx);
       const registration = await insertRow(tx, "competition_registrations", {
         competition_id: hosted.id,
+        category_id: hostedCabangId,
         student_id: userId,
         registration_type: "individual",
         status: "confirmed",
       });
       const team = await insertRow(tx, "teams", {
         competition_id: hosted.id,
+        category_id: hostedCabangId,
         name: "Tim Hosted",
         captain_id: userId,
         status: "forming",

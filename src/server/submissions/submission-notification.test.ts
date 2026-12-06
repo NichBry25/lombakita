@@ -87,6 +87,7 @@ const individualRegistrationRow = {
   competitionSlug: "lomba-x",
   eventStartAt: new Date("2026-06-01"),
   eventEndAt: new Date("2026-06-30"),
+  submissionClosesAt: new Date("2026-06-30"),
 };
 
 const teamRegistrationRow = {

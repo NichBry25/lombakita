@@ -51,6 +51,8 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
 }));
 
 import { transitionCompetitionStatus } from "@/server/competitions/competition-service";
+import { insertHostedCategory } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { submitManualPaymentProof } from "@/server/finance/manual-payment-proof-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 
@@ -103,6 +105,39 @@ const seedUser = async (
     })
     .returning({ id: users.id });
   return row!.id;
+};
+
+// The one complete cabang a hosted competition publishes with, carrying the row's own dates, mode
+// and audience, and charging the row's own fee as one wave.
+const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => {
+  const [competition] = await tx
+    .select()
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  await insertHostedCategory(
+    tx,
+    competitionId,
+    {
+      id: null,
+      title: competition!.title,
+      registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
+      audience: competition!.audience ?? [],
+      mode: competition!.mode,
+      minTeamSize: competition!.mode === "individual" ? null : competition!.minTeamSize,
+      maxTeamSize: competition!.mode === "individual" ? null : competition!.maxTeamSize,
+      feeState: "stated",
+      feeBasis: null,
+      feeWaves: [{ amount: competition!.feeAmount!, endsOn: null }],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: ["hackathon"],
+      description: null,
+      minimumParticipantEntries: competition!.minimumParticipantEntries,
+      resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
+    },
+    0,
+  );
 };
 
 /** A priced competition of a verified institution that can take payment, in the status asked for. */
@@ -174,6 +209,7 @@ const seedPricedCompetition = async (tx: Tx, status: "draft" | "published"): Pro
   await tx
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
+  await insertFirstCabang(tx, competition!.id);
 
   return { ownerId, competitionId: competition!.id };
 };
@@ -283,6 +319,7 @@ describe.skipIf(skipWithoutDatabase)("transitionCompetitionStatus, published to 
         seed.competitionId,
         "published",
         tx as never,
+        { feeDisclosureAcknowledged: true },
       );
 
       expect(result.competition.status).toBe("published");

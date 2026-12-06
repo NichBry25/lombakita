@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { formatRupiah } from "@/lib/finance/payment-display";
 import { CompetitionCard, type CompetitionCardItem } from "./competition-card";
 
 const HOSTED_ITEM: CompetitionCardItem = {
@@ -38,6 +39,7 @@ const REPOST_ITEM: CompetitionCardItem = {
   institutionSlug: "lombakita",
   institutionName: "Himpunan Contoh",
   channel: "staff_repost",
+  categoryCount: 1,
 };
 
 const render = (competition: CompetitionCardItem): string =>
@@ -115,5 +117,45 @@ describe("the fee on a hosted card", () => {
     const html = render({ ...HOSTED_ITEM, feeAmount: null, feeCurrency: null });
 
     expect(html).toContain('<p class="competition-fee">Gratis</p>');
+  });
+
+  it("shows a hosted competition's cabang count and its cabang price", () => {
+    const html = render({
+      ...HOSTED_ITEM,
+      categoryCount: 2,
+      feeAmount: null,
+      repostLowestPriceToday: 50000,
+      repostEveryCabangStatesPrice: true,
+      repostStatedPricesAllEqual: false,
+    });
+
+    expect(html).toContain("2 cabang lomba");
+    expect(html).toContain(`<p class="competition-fee">Mulai ${formatRupiah(50000, "IDR")}</p>`);
+    expect(html).not.toContain("Dikelola di luar Lombakita");
+  });
+
+  it("shows no cabang badge for one cabang", () => {
+    const html = render({
+      ...HOSTED_ITEM,
+      categoryCount: 1,
+      repostLowestPriceToday: 0,
+      repostEveryCabangStatesPrice: true,
+      repostStatedPricesAllEqual: true,
+    });
+
+    expect(html).not.toContain("cabang lomba");
+    expect(html).toContain('<p class="competition-fee">Gratis</p>');
+  });
+
+  it("shows the competition's own fee with no cabang", () => {
+    const html = render({
+      ...HOSTED_ITEM,
+      categoryCount: 0,
+      feeAmount: 50000,
+      feeCurrency: "IDR",
+      repostLowestPriceToday: 0,
+    });
+
+    expect(html).toContain(`<p class="competition-fee">${formatRupiah(50000, "IDR")}</p>`);
   });
 });

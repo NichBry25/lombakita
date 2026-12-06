@@ -19,7 +19,7 @@ const COMPETITION: OpsCompetitionView = {
       status: "pending_review",
       submittedAt: "2026-11-01T00:00:00.000Z",
       attempt: 0,
-      grossAmount: 150_000,
+      owedAmount: 150_000,
       currency: "IDR",
       dueAt: null,
       payerDisplayName: "Dewi Lestari",

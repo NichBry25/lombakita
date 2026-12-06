@@ -80,6 +80,13 @@ vi.mock("@/server/competitions/competition-service", () => ({
   getCompetitionForReader: state.reader,
   updateCompetitionDraft: vi.fn(),
   softDeleteCompetitionDraft: vi.fn(),
+  earliestHostedCabangClose: vi.fn(() => null),
+}));
+vi.mock("@/server/competitions/cabang-dashboard-service", () => ({
+  listCabangDashboardCards: vi.fn(async () => []),
+}));
+vi.mock("@/server/competitions/hosted-cabang-store", () => ({
+  loadHostedCategories: vi.fn(async () => []),
 }));
 vi.mock("@/server/competitions/competition-access", () => ({
   hasActiveRegistrationsForCompetition: state.registrations,

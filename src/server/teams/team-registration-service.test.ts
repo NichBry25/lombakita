@@ -54,6 +54,24 @@ vi.mock("@/server/competitions/competition-access", async () => {
   };
 });
 
+// The stand-in competitions here hold one cabang, category_1, whose close, mode and sizes are the
+// competition row's own: the read before the lock answers with the competition row the queue
+// serves, and the read under the lock with the row the transaction serves. The reading of real
+// cabang rows is proven against a live Postgres in team-cabang-db.integration.test.ts.
+const { cabangAnswers } = vi.hoisted(() => ({ cabangAnswers: [] as unknown[] }));
+vi.mock("@/server/competitions/hosted-cabang-store", async () => {
+  const actual = await vi.importActual<typeof import("@/server/competitions/hosted-cabang-store")>(
+    "@/server/competitions/hosted-cabang-store",
+  );
+  return {
+    ...actual,
+    loadEntryCabang: vi.fn(async () =>
+      cabangAnswers.length > 1 ? cabangAnswers.shift() : (cabangAnswers[0] ?? null),
+    ),
+  };
+});
+
+import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { cancelTeamRegistration, submitTeamRegistration } from "./team-registration-service";
 
 type SelectResult = unknown[];
@@ -87,7 +105,32 @@ type DbOptions = {
   txMemberRows?: SelectResult;
 };
 
+const toCabangAnswer = (row: unknown) => {
+  const source = row as {
+    registrationEndAt: Date | null;
+    mode: "individual" | "team" | "both" | null;
+    minTeamSize: number | null;
+    maxTeamSize: number | null;
+    feeAmount: number | null;
+  };
+  return {
+    categoryId: "category_1",
+    registrationEndAt: source.registrationEndAt,
+    mode: source.mode,
+    minTeamSize: source.minTeamSize,
+    maxTeamSize: source.maxTeamSize,
+    isPaid: isPaidCompetition(source.feeAmount),
+  };
+};
+
 const makeDb = (selectQueue: SelectResult[], options: DbOptions = {}) => {
+  cabangAnswers.length = 0;
+  const competitionRow = selectQueue[1]?.[0];
+  if (competitionRow !== undefined) {
+    cabangAnswers.push(toCabangAnswer(competitionRow));
+    const lockedRow = options.txCompetitionReturning?.[0] ?? competitionRow;
+    cabangAnswers.push(toCabangAnswer(lockedRow));
+  }
   const select = buildSelect(selectQueue);
 
   const tx = {
@@ -135,6 +178,7 @@ const team = (over: Record<string, unknown> = {}) => ({
   competitionId: "comp_1",
   captainId: "cap_1",
   status: "forming",
+  categoryId: "category_1",
   ...over,
 });
 

@@ -4,6 +4,7 @@
 
 export const INSUFFICIENT_PARTICIPANTS_REASON = "insufficient_participants" as const;
 export const FRAUD_CANCELLATION_REASON = "fraud" as const;
+export const ALL_CABANG_CANCELLED_REASON = "all_cabang_cancelled" as const;
 
 export type CompetitionParticipationState =
   | "not_configured"
@@ -89,6 +90,7 @@ export const getCompetitionCancellationReasonLabel = (reason: string | null): st
   if (reason === FRAUD_CANCELLATION_REASON) {
     return "Dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.";
   }
+  if (reason === ALL_CABANG_CANCELLED_REASON) return "Semua cabang lomba dibatalkan.";
   return null;
 };
 
@@ -99,3 +101,13 @@ export const fraudCancellationNoticeOpening = (competitionTitle: string): string
 
 export const FRAUD_CANCELLATION_MONEY_NOTICE =
   "Uang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.";
+
+export const cabangCancellationNoticeOpening = (
+  categoryTitle: string,
+  competitionTitle: string,
+): string =>
+  `Cabang "${categoryTitle}" di "${competitionTitle}" dibatalkan oleh penyelenggara. Alasan: ${getCompetitionCancellationReasonLabel(INSUFFICIENT_PARTICIPANTS_REASON)}`;
+
+// DEC-0130: the transfer went to the organizer's account, so the notice points a payer at the
+// organizer and promises nothing of the platform.
+export const CABANG_CANCELLATION_REFUND_NOTICE = "Hubungi penyelenggara untuk pengembalian dana.";

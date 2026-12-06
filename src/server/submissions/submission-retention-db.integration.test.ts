@@ -15,6 +15,7 @@
 
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { eq, TransactionRollbackError } from "drizzle-orm";
 import postgres from "postgres";
@@ -140,8 +141,13 @@ const seedEndedCompetition = async (tx: Tx) => {
       eventEndAt,
     })
     .returning({ id: competitions.id });
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
-  return { competitionId: competition!.id, uploadedAt: new Date(Date.now() - 110 * DAY_MS) };
+  return {
+    competitionId: competition!.id,
+    cabangId,
+    uploadedAt: new Date(Date.now() - 110 * DAY_MS),
+  };
 };
 
 const recordEntry = (
@@ -180,11 +186,16 @@ describe.skipIf(skipWithoutDatabase)("an entry is kept forever (real database)",
 
   it("keeps the entry row and its file key after the retention job runs 100 days past the event end", async () => {
     await inRollback(async (tx) => {
-      const { competitionId, uploadedAt } = await seedEndedCompetition(tx);
+      const { competitionId, cabangId, uploadedAt } = await seedEndedCompetition(tx);
       const userId = await seedUser(tx, "entry");
       const [registration] = await tx
         .insert(competitionRegistrations)
-        .values({ competitionId, studentId: userId, registrationType: "individual" })
+        .values({
+          competitionId,
+          categoryId: cabangId,
+          studentId: userId,
+          registrationType: "individual",
+        })
         .returning({ id: competitionRegistrations.id });
       const { fileKey, saved } = recordEntry(tx, {
         competitionId,
@@ -207,14 +218,14 @@ describe.skipIf(skipWithoutDatabase)("an entry is kept forever (real database)",
 
   it("tells the three active members of a team and not the removed one", async () => {
     await inRollback(async (tx) => {
-      const { competitionId, uploadedAt } = await seedEndedCompetition(tx);
+      const { competitionId, cabangId, uploadedAt } = await seedEndedCompetition(tx);
       const captainId = await seedUser(tx, "captain");
       const memberId = await seedUser(tx, "member");
       const thirdId = await seedUser(tx, "third");
       const removedId = await seedUser(tx, "removed");
       const [team] = await tx
         .insert(teams)
-        .values({ competitionId, name: `Team ${uniqueSuffix()}`, captainId })
+        .values({ competitionId, categoryId: cabangId, name: `Team ${uniqueSuffix()}`, captainId })
         .returning({ id: teams.id });
       await tx.insert(teamMemberships).values([
         { teamId: team!.id, userId: captainId, role: "captain", status: "active" },
@@ -226,6 +237,7 @@ describe.skipIf(skipWithoutDatabase)("an entry is kept forever (real database)",
         .insert(competitionRegistrations)
         .values({
           competitionId,
+          categoryId: cabangId,
           studentId: captainId,
           registrationType: "team",
           teamId: team!.id,

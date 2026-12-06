@@ -48,8 +48,8 @@ export type CompetitionCardItem = {
   channel?: string;
   categoryCount?: number;
   coverImageUrl?: string | null;
-  // The fee facts of the listing read. A hosted competition shows feeAmount in feeCurrency, and
-  // a repost shows the facts of its cabang.
+  // The fee facts of the listing read. A competition that holds cabang shows the facts of its
+  // cabang, and a hosted competition that holds none shows feeAmount in feeCurrency.
   feeAmount: number | null;
   feeCurrency: string | null;
   repostLowestPriceToday: number | null;
@@ -101,11 +101,11 @@ const isRepostChannel = (channel: string | undefined): boolean =>
 
 const feeFactsOf = (
   competition: CompetitionCardItem,
-  isRepost: boolean,
+  categoryCount: number,
 ): CompetitionCardFeeFacts =>
-  isRepost
+  categoryCount >= 1
     ? {
-        kind: "repost",
+        kind: "cabang",
         lowestPriceToday: competition.repostLowestPriceToday,
         everyCabangStatesPrice: competition.repostEveryCabangStatesPrice,
         statedPricesAllEqual: competition.repostStatedPricesAllEqual,
@@ -195,7 +195,7 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
           ) : null}
           {locationLabel ? <span className="status-badge">{locationLabel}</span> : null}
           {isRepost ? <span className="status-badge">Dikelola di luar Lombakita</span> : null}
-          {isRepost && categoryCount >= 2 ? (
+          {categoryCount >= 2 ? (
             <span className="status-badge">{`${categoryCount} cabang lomba`}</span>
           ) : null}
         </div>
@@ -210,7 +210,7 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
           </Link>
           <p className="competition-organizer">{competition.institutionName}</p>
           <p className="competition-fee">
-            {competitionCardFeeText(feeFactsOf(competition, isRepost))}
+            {competitionCardFeeText(feeFactsOf(competition, categoryCount))}
           </p>
         </div>
 

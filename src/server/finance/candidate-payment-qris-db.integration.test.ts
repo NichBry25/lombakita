@@ -15,6 +15,7 @@
 
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { TransactionRollbackError, eq } from "drizzle-orm";
 import postgres from "postgres";
@@ -134,6 +135,7 @@ type Fixture = {
   reviewerUserId: string;
   institutionId: string;
   competitionId: string;
+  cabangId: string;
   payerRegistrationId: string;
   platformOpsUserId: string;
   qrisR2Key: string;
@@ -166,11 +168,13 @@ const seedFixture = async (
     .insert(competitions)
     .values({ institutionId, slug: `qris-comp-${id}`, title: `QRIS fixture ${id}` })
     .returning({ id: competitions.id });
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
   const [registration] = await tx
     .insert(competitionRegistrations)
     .values({
       competitionId: competition!.id,
+      categoryId: cabangId,
       studentId: payerUserId,
       registrationType: "individual",
     })
@@ -200,6 +204,7 @@ const seedFixture = async (
     reviewerUserId,
     institutionId,
     competitionId: competition!.id,
+    cabangId,
     payerRegistrationId: registration!.id,
     platformOpsUserId: await seedOperatorAccount(tx),
     qrisR2Key: qrisR2Key ?? "",
@@ -268,6 +273,7 @@ const addTeammate = async (tx: Tx, fixture: Fixture) => {
     .insert(teams)
     .values({
       competitionId: fixture.competitionId,
+      categoryId: fixture.cabangId,
       captainId: fixture.payerUserId,
       name: `Tim ${uniqueSuffix()}`,
       status: "submitted",
@@ -284,6 +290,7 @@ const addTeammate = async (tx: Tx, fixture: Fixture) => {
     .insert(competitionRegistrations)
     .values({
       competitionId: fixture.competitionId,
+      categoryId: fixture.cabangId,
       studentId: teammateUserId,
       registrationType: "team",
       teamId: team!.id,

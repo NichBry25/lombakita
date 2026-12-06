@@ -42,7 +42,7 @@ export type OpsProofView = {
   status: ManualPaymentProofStatus;
   submittedAt: string;
   attempt: number;
-  grossAmount: number;
+  owedAmount: number;
   currency: string;
   dueAt: string | null;
   payerDisplayName: string;
@@ -64,7 +64,7 @@ export type OpsBarredProofView = {
   submittedAt: string;
   attempt: number;
   rejectionReason: string | null;
-  grossAmount: number;
+  owedAmount: number;
   currency: string;
   dueAt: string | null;
   payerDisplayName: string;
@@ -131,7 +131,7 @@ export function OpsPaymentActions({
       formId: OPS_REASON_FORM_ID,
       body: (
         <ReasonForm
-          intro={`${proof.payerDisplayName} · ${formatRupiah(proof.grossAmount, proof.currency)} · ${competition.title}`}
+          intro={`${proof.payerDisplayName} · ${formatRupiah(proof.owedAmount, proof.currency)} · ${competition.title}`}
           // Both consequences, stated before the operator commits. The second is the one that is
           // easy to forget: a void releases the DEC-0132 block, so the organiser can then unpublish
           // this competition themselves.
@@ -160,7 +160,7 @@ export function OpsPaymentActions({
       formId: OPS_REASON_FORM_ID,
       body: (
         <ReasonForm
-          intro={`${proof.payerDisplayName} · ${formatRupiah(proof.grossAmount, proof.currency)} · ${proof.competitionTitle}`}
+          intro={`${proof.payerDisplayName} · ${formatRupiah(proof.owedAmount, proof.currency)} · ${proof.competitionTitle}`}
           warning="Penyelenggara menolak bukti ini dan melarang pengiriman ulang, sehingga peserta tidak dapat berbuat apa pun. Membatalkannya membuka kembali kesempatan mengirim bukti baru sebelum batas waktu. Tidak ada catatan keuangan yang ditulis dan tidak ada keputusan atas dananya."
           placeholder="Contoh: peserta menghubungi dukungan dengan bukti transfer yang sah."
           onSubmit={(reason) =>
@@ -216,7 +216,7 @@ export function OpsPaymentActions({
                             <div>
                               <h4>{proof.payerDisplayName}</h4>
                               <p className="muted-copy">
-                                {formatRupiah(proof.grossAmount, proof.currency)}
+                                {formatRupiah(proof.owedAmount, proof.currency)}
                                 {proof.attempt > 0 ? ` · Percobaan ke-${proof.attempt + 1}` : ""}
                               </p>
                             </div>
@@ -301,7 +301,7 @@ export function OpsPaymentActions({
                       <p>{proof.institutionSlug}</p>
                       <h3>{proof.payerDisplayName}</h3>
                       <p className="muted-copy">
-                        {`${formatRupiah(proof.grossAmount, proof.currency)} · ${proof.competitionTitle}`}
+                        {`${formatRupiah(proof.owedAmount, proof.currency)} · ${proof.competitionTitle}`}
                         {proof.attempt > 0 ? ` · Percobaan ke-${proof.attempt + 1}` : ""}
                       </p>
                     </div>

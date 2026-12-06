@@ -69,7 +69,23 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
   },
 }));
 
+vi.mock("@/server/async/enqueue", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
+  return {
+    ...actual,
+    enqueueCompetitionSearchSync: vi.fn(async () => ({})),
+    enqueueCompetitionEdited: vi.fn(async () => ({})),
+  };
+});
+
 import { PATCH, PUT } from "@/app/api/v1/competitions/[competitionId]/fee/route";
+import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
+import { createCompetitionDraft } from "@/server/competitions/competition-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import {
+  insertHostedCategory,
+  loadHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
 
 beforeAll(() => {
   routeState.testRunStarted = true;
@@ -157,8 +173,91 @@ const seedCompetition = async (
       paymentWindowDays: pricing.paymentWindowDays,
     })
     .returning({ id: competitions.id });
+  if (pricing.feeAmount !== null) {
+    await insertHostedCategory(
+      tx,
+      competition!.id,
+      {
+        id: null,
+        title: `Fee Window Fixture ${id}`,
+        registrationEnd: { date: "2027-02-15", time: null },
+        submissionDeadline: { date: "2027-03-10", time: null },
+        audience: ["umum"],
+        mode: "individual",
+        minTeamSize: null,
+        maxTeamSize: null,
+        feeState: "stated",
+        feeBasis: null,
+        feeWaves: [{ amount: pricing.feeAmount, endsOn: null }],
+        prizeTotalAmount: null,
+        prizeFirstAmount: null,
+        topics: ["essay"],
+        description: null,
+        minimumParticipantEntries: null,
+        resultAnnouncement: { date: "2027-03-20", time: null },
+      },
+      0,
+    );
+  }
 
   return { institutionId: institution!.id, competitionId: competition!.id, ownerUserId };
+};
+
+type VerifiedWorkspace = { institutionId: string; slug: string; ownerUserId: string };
+
+// Planted directly: a verified workspace with the payment instructions and the fee rule a paid cabang
+// needs. The drafts are then built through the draft service and the cabang service.
+const seedVerifiedWorkspaceWithFeeRule = async (tx: Tx): Promise<VerifiedWorkspace> => {
+  const id = uniqueSuffix();
+  const slug = `fee-window-verified-${id}`;
+  const [institution] = await tx
+    .insert(institutions)
+    .values({
+      slug,
+      institutionType: "company",
+      displayName: `Fee Window Verified ${id}`,
+      status: NEW_INSTITUTION_DEFAULT_STATUS,
+      verificationStatus: "verified",
+    })
+    .returning({ id: institutions.id });
+  const ownerUserId = await seedMember(tx, institution!.id, "institution_owner");
+  await tx.insert(schema.institutionPaymentInstructions).values({
+    institutionId: institution!.id,
+    bankName: "Bank Contoh",
+    accountNumber: "1234567890",
+    accountHolderName: "Panitia Lomba",
+  });
+  await tx.insert(schema.financeFeeRules).values({
+    institutionId: institution!.id,
+    currency: "IDR",
+    basisPoints: 250,
+    flatAmount: 0,
+    effectiveFrom: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+  });
+  return { institutionId: institution!.id, slug, ownerUserId };
+};
+
+const createHostedDraft = async (tx: Tx, workspace: VerifiedWorkspace): Promise<string> => {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const draft = await createCompetitionDraft(
+    workspace.ownerUserId,
+    {
+      institutionSlug: workspace.slug,
+      title: `Kompetisi ${uniqueSuffix()}`,
+      description: "Deskripsi kompetisi untuk pengujian.",
+      slug: null,
+      topics: ["hackathon"],
+      mode: "individual",
+      registrationStartAt: new Date(now + 7 * day),
+      registrationEndAt: new Date(now + 14 * day),
+      eventStartAt: new Date(now + 30 * day),
+      eventEndAt: new Date(now + 31 * day),
+      resultAnnouncementAt: new Date(now + 40 * day),
+    },
+    tx as unknown as Database,
+  );
+  return draft.id;
 };
 
 const sendFeeRequest = async (
@@ -260,6 +359,54 @@ describe.skipIf(skipWithoutDatabase)("the payment window change, against a real 
         paymentWindowDays: 5,
       });
       expect(await countConsentRows(tx, fixture.competitionId)).toBe(consentRowsBefore);
+    });
+  });
+
+  it("staff move the payment window of a competition paid by its waves", async () => {
+    await inRollback(async (tx) => {
+      const workspace = await seedVerifiedWorkspaceWithFeeRule(tx);
+      const staffUserId = await seedMember(tx, workspace.institutionId, "institution_staff");
+
+      const paidByWavesId = await createHostedDraft(tx, workspace);
+      const [first] = await loadHostedCategories(tx, paidByWavesId);
+      await setHostedCategoriesForEditor(
+        workspace.ownerUserId,
+        paidByWavesId,
+        {
+          categories: [
+            { ...first!, feeState: "stated", feeWaves: [{ amount: 50_000, endsOn: null }] },
+          ],
+        },
+        tx as unknown as Database,
+      );
+
+      const allowed = await patchWindowViaRoute(tx, staffUserId, paidByWavesId, {
+        paymentWindowDays: 5,
+      });
+
+      expect(allowed.status).toBe(200);
+      expect((await readStoredPricing(tx, paidByWavesId)).paymentWindowDays).toBe(5);
+
+      const amountOnlyId = await createHostedDraft(tx, workspace);
+      await tx
+        .update(competitions)
+        .set({ feeAmount: 50_000, feeCurrency: "IDR" })
+        .where(eq(competitions.id, amountOnlyId));
+      const windowBefore = (await readStoredPricing(tx, amountOnlyId)).paymentWindowDays;
+
+      const refused = await patchWindowViaRoute(tx, staffUserId, amountOnlyId, {
+        paymentWindowDays: 5,
+      });
+
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({
+        error: {
+          code: "competition_fee_not_enabled",
+          message:
+            "Biaya pendaftaran belum aktif. Hanya pemilik institusi yang dapat mengaktifkannya.",
+        },
+      });
+      expect((await readStoredPricing(tx, amountOnlyId)).paymentWindowDays).toBe(windowBefore);
     });
   });
 
@@ -408,6 +555,62 @@ describe.skipIf(skipWithoutDatabase)("the payment window change, against a real 
         pricing: PAID,
         consentRows: consentRowsBefore,
       });
+    });
+  });
+
+  it("F1 the fee path refuses a price on a competition that holds a cabang, and writes nothing", async () => {
+    await inRollback(async (tx) => {
+      const workspace = await seedVerifiedWorkspaceWithFeeRule(tx);
+      const competitionId = await createHostedDraft(tx, workspace);
+      const windowBefore = (await readStoredPricing(tx, competitionId)).paymentWindowDays;
+
+      const refused = setCompetitionFee(
+        workspace.ownerUserId,
+        competitionId,
+        {
+          feeAmount: 50_000,
+          feeCurrency: "IDR",
+          paymentWindowDays: 5,
+          feeDisclosureAcknowledged: true,
+        },
+        tx as unknown as Database,
+        new Date(),
+      );
+
+      await expect(refused).rejects.toMatchObject({
+        httpStatus: 409,
+        code: "competition_field_owned_by_category",
+        message: "Pengaturan ini diatur per cabang. Ubah lewat bagian Cabang lomba.",
+        details: { fields: ["feeAmount"] },
+      });
+      expect(await readStoredPricing(tx, competitionId)).toEqual({
+        feeAmount: null,
+        feeCurrency: null,
+        paymentWindowDays: windowBefore,
+      });
+      expect(await countConsentRows(tx, competitionId)).toBe(0);
+    });
+  });
+
+  it("F2 the fee path still takes a free save with a new window on a competition that holds a cabang", async () => {
+    await inRollback(async (tx) => {
+      const workspace = await seedVerifiedWorkspaceWithFeeRule(tx);
+      const competitionId = await createHostedDraft(tx, workspace);
+
+      await setCompetitionFee(
+        workspace.ownerUserId,
+        competitionId,
+        { feeAmount: null, feeCurrency: null, paymentWindowDays: 5 },
+        tx as unknown as Database,
+        new Date(),
+      );
+
+      expect(await readStoredPricing(tx, competitionId)).toEqual({
+        feeAmount: null,
+        feeCurrency: null,
+        paymentWindowDays: 5,
+      });
+      expect(await countConsentRows(tx, competitionId)).toBe(0);
     });
   });
 });

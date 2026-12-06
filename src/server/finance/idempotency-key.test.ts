@@ -227,6 +227,13 @@ describe("mintManualPaymentEventKey", () => {
     expect(new Set([a, b, c]).size).toBe(3);
   });
 
+  it("mints a repriced key per proof attempt", () => {
+    const key = mintManualPaymentEventKey({ action: "repriced", proofId: "p1", attempt: 2 });
+
+    expect(key).toBe("mn:repriced:p1:2");
+    expect(isPaymentEventIdempotencyKey(key)).toBe(true);
+  });
+
   it("refuses a negative or fractional attempt", () => {
     expect(() =>
       mintManualPaymentEventKey({ action: "succeeded", proofId: "proof_1", attempt: -1 }),

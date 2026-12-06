@@ -24,6 +24,11 @@ import {
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
+  loadEntryCabang,
+  resolveRequestedCabang,
+  type EntryCabang,
+} from "@/server/competitions/hosted-cabang-store";
+import {
   hasSubmittedPaymentProof,
   lockPaymentGroupAnchorRow,
 } from "@/server/finance/paid-registration";
@@ -43,6 +48,7 @@ const REGISTRATION_COLUMNS = {
   id: competitionRegistrations.id,
   competitionId: competitionRegistrations.competitionId,
   studentId: competitionRegistrations.studentId,
+  categoryId: competitionRegistrations.categoryId,
   registrationType: competitionRegistrations.registrationType,
   status: competitionRegistrations.status,
   registeredAt: competitionRegistrations.registeredAt,
@@ -56,10 +62,12 @@ const REGISTRATION_COLUMNS = {
 // Returns the candidate's most recent registration row for this competition (any status) in its
 // current publication, or null when there is none. Callers must scope `studentId` to the
 // authenticated session. This helper performs no authorization of its own.
+// Called with a categoryId, it reads only the registration in that cabang.
 export const getStudentRegistration = async (
   studentId: string,
   competitionId: string,
   db: Database = getDb(),
+  categoryId?: string | null,
 ): Promise<RegistrationRecord | null> => {
   const [row] = await db
     .select(REGISTRATION_COLUMNS)
@@ -68,6 +76,9 @@ export const getStudentRegistration = async (
       and(
         eq(competitionRegistrations.studentId, studentId),
         eq(competitionRegistrations.competitionId, competitionId),
+        categoryId === undefined
+          ? undefined
+          : sql`${competitionRegistrations.categoryId} is not distinct from ${categoryId}`,
         isNull(competitionRegistrations.publicationClosedAt),
       ),
     )
@@ -89,7 +100,6 @@ type CompetitionGuardSnapshot = {
   frozenAt: Date | null;
   allowCancellation: boolean;
   cancellationCutoffDays: number | null;
-  feeAmount: number | null;
 };
 
 type DbOrTx = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -111,7 +121,6 @@ const loadCompetitionForRegistration = async (
       frozenAt: competitions.frozenAt,
       allowCancellation: competitions.allowCancellation,
       cancellationCutoffDays: competitions.cancellationCutoffDays,
-      feeAmount: competitions.feeAmount,
     })
     .from(competitions)
     .where(and(eq(competitions.id, competitionId), isNull(competitions.deletedAt)))
@@ -123,6 +132,7 @@ const loadCompetitionForRegistration = async (
 const findActiveRegistration = async (
   studentId: string,
   competitionId: string,
+  categoryId: string,
   db: DbOrTx,
 ): Promise<{ id: string; status: string } | null> => {
   const [row] = await db
@@ -132,6 +142,7 @@ const findActiveRegistration = async (
       and(
         eq(competitionRegistrations.studentId, studentId),
         eq(competitionRegistrations.competitionId, competitionId),
+        eq(competitionRegistrations.categoryId, categoryId),
         ne(competitionRegistrations.status, "cancelled"),
       ),
     )
@@ -141,14 +152,15 @@ const findActiveRegistration = async (
 };
 
 // A cancelled individual registration that a payment proof was sent for keeps blocking a new one
-// (DEC-0264: the proof, not the competition's price) within its publication. A row whose
-// publication an unpublish closed blocks nothing. The page asks the same question with this reader,
-// so the card does not offer what the server refuses. A stale tab can still show it, and the server
-// refuses.
+// (DEC-0264: the proof, not the competition's price) within its cabang and its publication. A row
+// whose publication an unpublish closed blocks nothing. The page asks the same question with this
+// reader, so the card does not offer what the server refuses. A stale tab can still show it, and
+// the server refuses. Called with no categoryId, as the page calls it, it counts every cabang.
 export const hasPaymentProofOnCancelledIndividualRegistrations = async (
   studentId: string,
   competitionId: string,
   db: DbOrTx = getDb(),
+  categoryId?: string,
 ): Promise<boolean> => {
   const cancelledRows = await db
     .select({ id: competitionRegistrations.id })
@@ -157,6 +169,7 @@ export const hasPaymentProofOnCancelledIndividualRegistrations = async (
       and(
         eq(competitionRegistrations.studentId, studentId),
         eq(competitionRegistrations.competitionId, competitionId),
+        categoryId === undefined ? undefined : eq(competitionRegistrations.categoryId, categoryId),
         eq(competitionRegistrations.status, "cancelled"),
         eq(competitionRegistrations.registrationType, "individual"),
         isNull(competitionRegistrations.publicationClosedAt),
@@ -194,8 +207,16 @@ const assertNoPaymentProofOnCancelledIndividualRegistrations = async (
   studentId: string,
   competitionId: string,
   tx: DbOrTx,
+  categoryId: string,
 ): Promise<void> => {
-  if (await hasPaymentProofOnCancelledIndividualRegistrations(studentId, competitionId, tx)) {
+  if (
+    await hasPaymentProofOnCancelledIndividualRegistrations(
+      studentId,
+      competitionId,
+      tx,
+      categoryId,
+    )
+  ) {
     throw new RegistrationError(
       "registration_already_exists",
       "A payment proof was sent for the cancelled registration, so it cannot register again",
@@ -204,25 +225,62 @@ const assertNoPaymentProofOnCancelledIndividualRegistrations = async (
   }
 };
 
-const assertCompetitionAcceptsIndividualRegistration = (
-  competition: CompetitionGuardSnapshot,
-  now: Date,
-): void => {
+const assertCompetitionOpenForRegistration = (competition: CompetitionGuardSnapshot): void => {
   if (competition.status !== "published" || competition.cancelledAt) {
     throw new RegistrationError(
       "competition_not_published",
       "Competition is not open for registration",
     );
   }
-  if (competition.mode !== "individual" && competition.mode !== "both") {
+};
+
+const assertCabangTakesIndividualRegistration = (cabang: EntryCabang, now: Date): void => {
+  if (cabang.cancelledAt) {
+    throw new RegistrationError(
+      "competition_not_published",
+      "Competition is not open for registration",
+    );
+  }
+  if (cabang.mode !== "individual" && cabang.mode !== "both") {
     throw new RegistrationError(
       "competition_wrong_mode",
       "This competition does not accept individual registrations",
     );
   }
-  if (!competition.registrationEndAt || competition.registrationEndAt.getTime() <= now.getTime()) {
+  if (!cabang.registrationEndAt || cabang.registrationEndAt.getTime() <= now.getTime()) {
     throw new RegistrationError("registration_deadline_passed", "Registration deadline has passed");
   }
+};
+
+const throwCategoryNotFound = (): never => {
+  throw new RegistrationError(
+    "registration_category_not_found",
+    "Cabang tidak ditemukan di lomba ini.",
+  );
+};
+
+const requireEntryCabang = (cabang: EntryCabang | null): EntryCabang => {
+  if (!cabang) return throwCategoryNotFound();
+  return cabang;
+};
+
+// The cabang a request registers in: the one it names, or the only one the competition holds. A
+// competition that holds none is refused as a cabang that is not found.
+export const resolveRegistrationCategoryId = async (
+  db: Database,
+  competitionId: string,
+  requestedCategoryId: unknown,
+): Promise<string> => {
+  const choice = await resolveRequestedCabang(db, competitionId, requestedCategoryId);
+  if (choice.kind === "choice_required") {
+    throw new RegistrationError(
+      "registration_category_required",
+      "Pilih cabang lomba yang ingin diikuti.",
+    );
+  }
+  if (choice.kind === "not_found") return throwCategoryNotFound();
+  if (choice.kind === "no_cabang") return throwCategoryNotFound();
+  return choice.categoryId;
 };
 
 // A competition whose institution is suspended, by staff or by an account deletion that anonymised
@@ -246,9 +304,10 @@ const assertInstitutionTakesNewRegistrations = async (
 
 const assertParticipantCancellationWindowOpen = (
   competition: CompetitionGuardSnapshot,
+  cabangClose: Date | null,
   now: Date,
 ): void => {
-  if (isParticipantCancellationClosedByRegistrationClose(competition.registrationEndAt, now)) {
+  if (isParticipantCancellationClosedByRegistrationClose(cabangClose, now)) {
     throw new RegistrationError(
       "cancellation_window_closed",
       "The cancellation window closed when registration closed",
@@ -272,8 +331,8 @@ const assertParticipantCancellationWindowOpen = (
 // Enforcement order matches the contract:
 //   (a) competition exists (and is not soft-deleted)
 //   (b) competition.status === 'published'
-//   (c) competition.mode === 'individual' or 'both'
-//   (d) registration_deadline (registrationEndAt) not yet passed
+//   (c) the cabang's mode is 'individual' or 'both'
+//   (d) the cabang's registration close not yet passed
 //   (e) eligibility helper returns eligible
 //   (f) no registration that is not cancelled, and no cancelled individual one that a payment
 //       proof was sent for
@@ -285,6 +344,7 @@ export const createIndividualRegistration = async (
   competitionId: string,
   db: Database = getDb(),
   now?: Date,
+  requestedCategoryId?: unknown,
 ): Promise<RegistrationRecord> => {
   const requestAt = now ?? new Date();
 
@@ -304,11 +364,14 @@ export const createIndividualRegistration = async (
   // for parity, or downgrade the team-side enforcement. Decision deferred until the contract
   // pass.
   assertCompetitionIsHosted(competition, (code, message) => new RegistrationError(code, message));
-  assertCompetitionAcceptsIndividualRegistration(competition, requestAt);
+  assertCompetitionOpenForRegistration(competition);
+  const categoryId = await resolveRegistrationCategoryId(db, competitionId, requestedCategoryId);
+  const cabang = requireEntryCabang(await loadEntryCabang(db, competitionId, categoryId));
+  assertCabangTakesIndividualRegistration(cabang, requestAt);
 
-  // (f) duplicate guard: a registration that is not cancelled always blocks. The
+  // (f) duplicate guard: a registration that is not cancelled in this cabang always blocks. The
   // partial unique index still refuses a second active row that races past this read.
-  const active = await findActiveRegistration(studentId, competitionId, db);
+  const active = await findActiveRegistration(studentId, competitionId, categoryId, db);
 
   if (active) {
     throw new RegistrationError(
@@ -347,7 +410,9 @@ export const createIndividualRegistration = async (
         lockedCompetition,
         (code, message) => new RegistrationError(code, message),
       );
-      assertCompetitionAcceptsIndividualRegistration(lockedCompetition, mutationAt);
+      assertCompetitionOpenForRegistration(lockedCompetition);
+      const lockedCabang = requireEntryCabang(await loadEntryCabang(tx, competitionId, categoryId));
+      assertCabangTakesIndividualRegistration(lockedCabang, mutationAt);
       await assertInstitutionTakesNewRegistrations(lockedCompetition.institutionId, tx);
       if (await isRemovedFromCompetition(tx, studentId, competitionId)) {
         throw new RegistrationError(
@@ -355,7 +420,12 @@ export const createIndividualRegistration = async (
           REMOVED_BY_HOST_REGISTRATION_MESSAGE,
         );
       }
-      await assertNoPaymentProofOnCancelledIndividualRegistrations(studentId, competitionId, tx);
+      await assertNoPaymentProofOnCancelledIndividualRegistrations(
+        studentId,
+        competitionId,
+        tx,
+        categoryId,
+      );
       if (await isCompetitionHost(studentId, competitionId, tx)) {
         throw new RegistrationError(
           "registration_host_of_competition",
@@ -367,6 +437,7 @@ export const createIndividualRegistration = async (
         .insert(competitionRegistrations)
         .values({
           competitionId,
+          categoryId,
           studentId,
           registrationType: "individual",
           status: "confirmed",
@@ -379,7 +450,7 @@ export const createIndividualRegistration = async (
       // IN THE SAME TRANSACTION as the registration it prices, so a paid registration without its
       // payment cannot exist. A refusal here (unverified institution, no published account, no fee
       // rule) rolls the registration back with it.
-      const pricing = await loadRegistrationPricing(competitionId, tx);
+      const pricing = await loadRegistrationPricing(competitionId, categoryId, mutationAt, tx);
 
       if (pricing) {
         await createRegistrationPayment(pricing, row.id, studentId, mutationAt, tx);
@@ -527,6 +598,10 @@ export const cancelRegistration = async (
     throw new RegistrationError("competition_not_found", "Competition not found");
   }
 
+  const cabang = requireEntryCabang(
+    await loadEntryCabang(db, competitionId, registration.categoryId),
+  );
+
   // (e) a paid registration may self-cancel until its payer has claimed to have sent money.
   //
   // This was a blanket refusal on every priced competition. It is now conditional, because the
@@ -566,7 +641,7 @@ export const cancelRegistration = async (
   // moment arrives, participant withdrawals close even when the older policy cutoff would allow
   // them; otherwise a confirmed competition could fall below its minimum and reopen cancellation.
   // (g) confirmation and event cutoffs.
-  assertParticipantCancellationWindowOpen(competition, requestAt);
+  assertParticipantCancellationWindowOpen(competition, cabang.registrationEndAt, requestAt);
 
   const updated = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
@@ -575,7 +650,14 @@ export const cancelRegistration = async (
     if (!lockedCompetition) {
       throw new RegistrationError("competition_not_found", "Competition not found");
     }
-    assertParticipantCancellationWindowOpen(lockedCompetition, mutationAt);
+    const lockedCabang = requireEntryCabang(
+      await loadEntryCabang(tx, competitionId, registration.categoryId),
+    );
+    assertParticipantCancellationWindowOpen(
+      lockedCompetition,
+      lockedCabang.registrationEndAt,
+      mutationAt,
+    );
 
     // Read again under the payment's row lock. The read above runs before this transaction, so a
     // proof sent after it would land on a registration this cancel ends. Here, a proof whose upload

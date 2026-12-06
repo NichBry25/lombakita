@@ -25,7 +25,6 @@ import {
 } from "@/server/teams/registered-team";
 import { MAX_CANCELLATION_REASON_LENGTH } from "@/server/registrations/registration-core";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   assertCompetitionTakesNewParticipantsUnderLock,
@@ -33,6 +32,7 @@ import {
   isCompetitionHost,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { loadEntryCabang, type EntryCabang } from "@/server/competitions/hosted-cabang-store";
 import {
   findAnyTeamRegistrationRow,
   hasSubmittedPaymentProof,
@@ -75,12 +75,12 @@ type CompetitionSnapshot = {
   frozenAt: Date | null;
   allowCancellation: boolean;
   cancellationCutoffDays: number | null;
-  feeAmount: number | null;
 };
 
 type TeamSnapshot = {
   id: string;
   competitionId: string;
+  categoryId: string;
   captainId: string;
   status: "forming" | "submitted" | "cancelled";
 };
@@ -100,6 +100,7 @@ const loadTeam = async (teamId: string, db: Database): Promise<TeamSnapshot | nu
     .select({
       id: teams.id,
       competitionId: teams.competitionId,
+      categoryId: teams.categoryId,
       captainId: teams.captainId,
       status: teams.status,
     })
@@ -107,6 +108,13 @@ const loadTeam = async (teamId: string, db: Database): Promise<TeamSnapshot | nu
     .where(eq(teams.id, teamId))
     .limit(1);
   return row ?? null;
+};
+
+const requireTeamEntryCabang = (cabang: EntryCabang | null): EntryCabang => {
+  if (!cabang) {
+    throw new TeamError("team_category_not_found", "Cabang tidak ditemukan di lomba ini.");
+  }
+  return cabang;
 };
 
 const loadCompetition = async (
@@ -128,7 +136,6 @@ const loadCompetition = async (
       frozenAt: competitions.frozenAt,
       allowCancellation: competitions.allowCancellation,
       cancellationCutoffDays: competitions.cancellationCutoffDays,
-      feeAmount: competitions.feeAmount,
     })
     .from(competitions)
     .where(and(eq(competitions.id, competitionId), isNull(competitions.deletedAt)))
@@ -136,9 +143,10 @@ const loadCompetition = async (
   return row ?? null;
 };
 
-// Returns the registration close it checked.
+// Returns the registration close it checked, which is the cabang's.
 const assertCompetitionAcceptsTeamRegistration = (
   competition: CompetitionSnapshot,
+  cabang: EntryCabang,
   now: Date,
 ): Date => {
   if (competition.status !== "published" || competition.cancelledAt) {
@@ -147,7 +155,13 @@ const assertCompetitionAcceptsTeamRegistration = (
       "Competition is not open for registration",
     );
   }
-  if (competition.mode === "individual") {
+  if (cabang.cancelledAt) {
+    throw new TeamError(
+      "team_competition_not_published",
+      "Competition is not open for registration",
+    );
+  }
+  if (cabang.mode === "individual") {
     throw new TeamError(
       "team_registration_not_allowed",
       "This competition does not accept team registration",
@@ -159,10 +173,10 @@ const assertCompetitionAcceptsTeamRegistration = (
   ) {
     throw new TeamError("registration_not_yet_open", "Registration window has not yet opened");
   }
-  if (!competition.registrationEndAt || competition.registrationEndAt.getTime() <= now.getTime()) {
+  if (!cabang.registrationEndAt || cabang.registrationEndAt.getTime() <= now.getTime()) {
     throw new TeamError("registration_window_closed", "Registration window has closed");
   }
-  return competition.registrationEndAt;
+  return cabang.registrationEndAt;
 };
 
 // A competition whose institution is suspended, by staff or by an account deletion that anonymised
@@ -181,8 +195,12 @@ const assertInstitutionTakesNewTeamRegistrations = async (
   }
 };
 
-const assertTeamCancellationWindowOpen = (competition: CompetitionSnapshot, now: Date): void => {
-  if (isParticipantCancellationClosedByRegistrationClose(competition.registrationEndAt, now)) {
+const assertTeamCancellationWindowOpen = (
+  competition: CompetitionSnapshot,
+  cabangClose: Date | null,
+  now: Date,
+): void => {
+  if (isParticipantCancellationClosedByRegistrationClose(cabangClose, now)) {
     throw new TeamError(
       "cancellation_window_closed",
       "The cancellation window closed when registration closed",
@@ -227,20 +245,20 @@ const countOpenTeamInvitations = async (db: DbOrTx, teamId: string, now: Date): 
 
 const assertFreeTeamSeatsWithinSize = (
   seatCount: number,
-  competition: CompetitionSnapshot,
+  sizes: { minTeamSize: number | null; maxTeamSize: number | null },
 ): void => {
-  if (competition.minTeamSize !== null && seatCount < competition.minTeamSize) {
+  if (sizes.minTeamSize !== null && seatCount < sizes.minTeamSize) {
     throw new TeamError(
       "team_size_insufficient",
-      `Team has ${seatCount} member(s) and open invitation(s); minimum is ${competition.minTeamSize}`,
-      { seatCount, minTeamSize: competition.minTeamSize },
+      `Team has ${seatCount} member(s) and open invitation(s); minimum is ${sizes.minTeamSize}`,
+      { seatCount, minTeamSize: sizes.minTeamSize },
     );
   }
-  if (competition.maxTeamSize !== null && seatCount > competition.maxTeamSize) {
+  if (sizes.maxTeamSize !== null && seatCount > sizes.maxTeamSize) {
     throw new TeamError(
       "team_size_exceeded",
-      `Team has ${seatCount} member(s) and open invitation(s); maximum is ${competition.maxTeamSize}`,
-      { seatCount, maxTeamSize: competition.maxTeamSize },
+      `Team has ${seatCount} member(s) and open invitation(s); maximum is ${sizes.maxTeamSize}`,
+      { seatCount, maxTeamSize: sizes.maxTeamSize },
     );
   }
 };
@@ -383,39 +401,40 @@ export const submitTeamRegistration = async (
   }
   // (c-e) publication, mode, and registration window. If start is null the window is treated
   // as immediately open (matches the individual-registration helper which only enforces end).
-  assertCompetitionAcceptsTeamRegistration(competition, requestAt);
-  // A free team registers once joined members plus open invites reach the size. A paid team still
-  // needs every member joined.
-  const countsOpenInvitations = !isPaidCompetition(competition.feeAmount);
+  const cabang = requireTeamEntryCabang(await loadEntryCabang(db, competitionId, team.categoryId));
+  assertCompetitionAcceptsTeamRegistration(competition, cabang, requestAt);
+  // A team of a free cabang registers once joined members plus open invites reach the size. A team
+  // of a paid cabang still needs every member joined.
+  const countsOpenInvitations = !cabang.isPaid;
 
   // (f) load active members. Must include the captain — captain has an active membership row
   // by construction of createTeam.
   const members = await loadActiveMemberUserIds(teamId, db);
   const memberCount = members.length;
 
-  // (g) team size bounds. Both bounds optional; only enforced when set on the competition.
+  // (g) team size bounds. Both bounds optional; only enforced when set on the cabang.
   if (!countsOpenInvitations) {
-    if (competition.minTeamSize !== null && memberCount < competition.minTeamSize) {
+    if (cabang.minTeamSize !== null && memberCount < cabang.minTeamSize) {
       throw new TeamError(
         "team_size_insufficient",
-        `Team has ${memberCount} active member(s); minimum is ${competition.minTeamSize}`,
-        { activeMemberCount: memberCount, minTeamSize: competition.minTeamSize },
+        `Team has ${memberCount} active member(s); minimum is ${cabang.minTeamSize}`,
+        { activeMemberCount: memberCount, minTeamSize: cabang.minTeamSize },
       );
     }
-    if (competition.maxTeamSize !== null && memberCount > competition.maxTeamSize) {
+    if (cabang.maxTeamSize !== null && memberCount > cabang.maxTeamSize) {
       throw new TeamError(
         "team_size_exceeded",
-        `Team has ${memberCount} active member(s); maximum is ${competition.maxTeamSize}`,
-        { activeMemberCount: memberCount, maxTeamSize: competition.maxTeamSize },
+        `Team has ${memberCount} active member(s); maximum is ${cabang.maxTeamSize}`,
+        { activeMemberCount: memberCount, maxTeamSize: cabang.maxTeamSize },
       );
     }
   }
 
   const memberUserIds = members.map((m) => m.userId);
 
-  // (h) pre-check existing non-cancelled registrations for any member. The partial unique
-  // index is the safety net; this pre-check produces a clean 409 with the conflicting member
-  // ids rather than relying on the index to surface the violation.
+  // (h) pre-check existing non-cancelled registrations for any member in the team's cabang. The
+  // partial unique index is the safety net; this pre-check produces a clean 409 with the
+  // conflicting member ids rather than relying on the index to surface the violation.
   const existingRegs = memberUserIds.length
     ? await db
         .select({
@@ -426,6 +445,7 @@ export const submitTeamRegistration = async (
         .where(
           and(
             eq(competitionRegistrations.competitionId, competitionId),
+            eq(competitionRegistrations.categoryId, team.categoryId),
             inArray(competitionRegistrations.studentId, memberUserIds),
           ),
         )
@@ -459,9 +479,16 @@ export const submitTeamRegistration = async (
       if (!lockedCompetition) {
         throw new TeamError("team_competition_not_found", "Competition not found");
       }
-      const closesAt = assertCompetitionAcceptsTeamRegistration(lockedCompetition, mutationAt);
+      const lockedCabang = requireTeamEntryCabang(
+        await loadEntryCabang(tx, competitionId, team.categoryId),
+      );
+      const closesAt = assertCompetitionAcceptsTeamRegistration(
+        lockedCompetition,
+        lockedCabang,
+        mutationAt,
+      );
       await assertInstitutionTakesNewTeamRegistrations(lockedCompetition.institutionId, tx);
-      const lockedCountsOpenInvitations = !isPaidCompetition(lockedCompetition.feeAmount);
+      const lockedCountsOpenInvitations = !lockedCabang.isPaid;
       // The size rule was chosen from the fee read before the lock, so a fee changed since is refused.
       if (lockedCountsOpenInvitations !== countsOpenInvitations) {
         throw new TeamError(
@@ -476,10 +503,7 @@ export const submitTeamRegistration = async (
         // moment is either registered here or joins the registered team with their own registration.
         const lockedMembers = await loadActiveMemberUserIds(teamId, tx);
         const openInvitationCount = await countOpenTeamInvitations(tx, teamId, mutationAt);
-        assertFreeTeamSeatsWithinSize(
-          lockedMembers.length + openInvitationCount,
-          lockedCompetition,
-        );
+        assertFreeTeamSeatsWithinSize(lockedMembers.length + openInvitationCount, lockedCabang);
         registrationUserIds = lockedMembers.map((member) => member.userId);
       }
 
@@ -492,6 +516,7 @@ export const submitTeamRegistration = async (
         .values(
           registrationUserIds.map((userId) => ({
             competitionId,
+            categoryId: team.categoryId,
             studentId: userId,
             teamId,
             registrationType: "team" as const,
@@ -547,7 +572,7 @@ export const submitTeamRegistration = async (
         );
       }
 
-      const pricing = await loadRegistrationPricing(competitionId, tx);
+      const pricing = await loadRegistrationPricing(competitionId, team.categoryId, mutationAt, tx);
 
       if (pricing) {
         await createRegistrationPayment(
@@ -725,6 +750,8 @@ export const cancelTeamRegistration = async (
     throw new TeamError("team_competition_not_found", "Competition not found");
   }
 
+  const cabang = requireTeamEntryCabang(await loadEntryCabang(db, competitionId, team.categoryId));
+
   // The same conditional the individual cancel path applies, deliberately reached through the same
   // predicate rather than restated. A team pays ONCE, anchored on the captain's row, and the
   // predicate resolves the whole payment group, so a captain cancelling a team whose payment is
@@ -760,7 +787,7 @@ export const cancelTeamRegistration = async (
 
   // Freeze the entry count at the registration close. A team is one threshold
   // entry, so reverting a submitted team after this boundary would reopen a terminal decision.
-  assertTeamCancellationWindowOpen(competition, requestAt);
+  assertTeamCancellationWindowOpen(competition, cabang.registrationEndAt, requestAt);
 
   const cancelResult = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
@@ -770,7 +797,10 @@ export const cancelTeamRegistration = async (
     if (!lockedCompetition) {
       throw new TeamError("team_competition_not_found", "Competition not found");
     }
-    assertTeamCancellationWindowOpen(lockedCompetition, mutationAt);
+    const lockedCabang = requireTeamEntryCabang(
+      await loadEntryCabang(tx, competitionId, team.categoryId),
+    );
+    assertTeamCancellationWindowOpen(lockedCompetition, lockedCabang.registrationEndAt, mutationAt);
 
     // Read again under the payment's row lock. The read above runs before this transaction, so a
     // proof sent after it would land on a registration this withdrawal cancels. Here, a proof whose

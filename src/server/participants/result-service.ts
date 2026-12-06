@@ -14,6 +14,7 @@ import { NextResponse } from "next/server";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionCategories,
   competitions,
   competitionRegistrations,
   competitionResults,
@@ -22,12 +23,14 @@ import {
   teamMemberships,
   teams,
   type CompetitionResultStatus,
+  type CompetitionRegistrationStatus,
   type CompetitionRegistrationType,
 } from "@/server/db/schema";
 import { isNotNull } from "drizzle-orm";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import { CATEGORY_NOT_FOUND_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
 import { isActiveTeamMember } from "@/server/teams/team-membership-reads";
 
 assertServerOnly("server/participants/result-service");
@@ -39,11 +42,13 @@ export type ResultErrorCode =
   | "result_invalid_status"
   | "result_label_required"
   | "result_registration_not_found"
+  | "result_registration_cancelled"
   | "result_already_published"
   | "result_competition_cancelled"
   | "result_own_place"
   | "result_actor_is_entrant"
-  | "competition_frozen";
+  | "competition_frozen"
+  | "result_category_not_found";
 
 export class ResultError extends Error {
   constructor(
@@ -294,6 +299,7 @@ const assertActorHoldsNoEntryInCompetition = async (
 
 type RegistrationMeta = {
   registrationType: CompetitionRegistrationType;
+  status: CompetitionRegistrationStatus;
   teamId: string | null;
   teamName: string | null;
 };
@@ -306,6 +312,7 @@ const loadRegistrationMeta = async (
   const [row] = await db
     .select({
       registrationType: competitionRegistrations.registrationType,
+      status: competitionRegistrations.status,
       teamId: competitionRegistrations.teamId,
       teamName: teams.name,
     })
@@ -322,6 +329,7 @@ const loadRegistrationMeta = async (
   if (!row) return null;
   return {
     registrationType: row.registrationType,
+    status: row.status,
     teamId: row.teamId,
     teamName: row.teamName ?? null,
   };
@@ -468,6 +476,79 @@ export const upsertResultDraft = async (
   });
 };
 
+const publishTeamResultRows = async (
+  tx: DbOrTx,
+  competitionId: string,
+  teamId: string,
+  draft: { resultLabel: string | null; resultNotes: string | null },
+  now: Date,
+) => {
+  // Fetch all team member registration IDs, then upsert a published result row
+  // for each — this creates rows for members who have no result row yet
+  // (only the captain's registration has a draft row from upsertResultDraft).
+  const memberRegs = await tx
+    .select({ id: competitionRegistrations.id })
+    .from(competitionRegistrations)
+    .where(
+      and(
+        eq(competitionRegistrations.teamId, teamId),
+        eq(competitionRegistrations.competitionId, competitionId),
+      ),
+    );
+
+  return tx
+    .insert(competitionResults)
+    .values(
+      memberRegs.map((r) => ({
+        registrationId: r.id,
+        competitionId,
+        resultStatus: "published" as const,
+        resultLabel: draft.resultLabel,
+        resultNotes: draft.resultNotes,
+        publishedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: competitionResults.registrationId,
+      set: {
+        resultStatus: "published" as const,
+        resultLabel: draft.resultLabel,
+        resultNotes: draft.resultNotes,
+        publishedAt: now,
+        updatedAt: now,
+      },
+    })
+    .returning();
+};
+
+const writeResultPublishedAudit = async (
+  tx: DbOrTx,
+  entry: {
+    institutionId: string;
+    actorMembershipId: string;
+    competitionId: string;
+    registrationId: string;
+    resultLabel: string | null;
+    registrationType: CompetitionRegistrationType;
+    teamId: string | null;
+  },
+): Promise<void> => {
+  await tx.insert(institutionAuditLogs).values({
+    institutionId: entry.institutionId,
+    targetMembershipId: entry.actorMembershipId,
+    action: "result_published",
+    metadata: {
+      competitionId: entry.competitionId,
+      registrationId: entry.registrationId,
+      resultLabel: entry.resultLabel,
+      registrationType: entry.registrationType,
+      ...(entry.teamId ? { teamId: entry.teamId } : {}),
+    },
+  });
+};
+
 /**
  * Transition result draft → published for a registration.
  * Validates result_label is non-null/non-blank before commit.
@@ -506,6 +587,13 @@ export const publishResult = async (
 
     await assertResultIsNotOnOwnEntry(tx, competitionId, registrationId, actorUserId);
     await assertActorHoldsNoEntryInCompetition(tx, competitionId, actorUserId);
+    if (meta.status === "cancelled") {
+      throw new ResultError(
+        "result_registration_cancelled",
+        409,
+        "Results cannot be published for a cancelled registration",
+      );
+    }
 
     // Label check inside the transaction: prevents a concurrent null-label upsert
     // from producing a published row between the check and the UPDATE commit.
@@ -528,44 +616,7 @@ export const publishResult = async (
 
     let rows;
     if (meta.teamId) {
-      // Fetch all team member registration IDs, then upsert a published result row
-      // for each — this creates rows for members who have no result row yet
-      // (only the captain's registration has a draft row from upsertResultDraft).
-      const memberRegs = await tx
-        .select({ id: competitionRegistrations.id })
-        .from(competitionRegistrations)
-        .where(
-          and(
-            eq(competitionRegistrations.teamId, meta.teamId),
-            eq(competitionRegistrations.competitionId, competitionId),
-          ),
-        );
-
-      rows = await tx
-        .insert(competitionResults)
-        .values(
-          memberRegs.map((r) => ({
-            registrationId: r.id,
-            competitionId,
-            resultStatus: "published" as const,
-            resultLabel: existing.resultLabel,
-            resultNotes: existing.resultNotes,
-            publishedAt: now,
-            createdAt: now,
-            updatedAt: now,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: competitionResults.registrationId,
-          set: {
-            resultStatus: "published" as const,
-            resultLabel: existing.resultLabel,
-            resultNotes: existing.resultNotes,
-            publishedAt: now,
-            updatedAt: now,
-          },
-        })
-        .returning();
+      rows = await publishTeamResultRows(tx, competitionId, meta.teamId, existing, now);
     } else {
       rows = await tx
         .update(competitionResults)
@@ -579,17 +630,14 @@ export const publishResult = async (
         .returning();
     }
 
-    await tx.insert(institutionAuditLogs).values({
+    await writeResultPublishedAudit(tx, {
       institutionId,
-      targetMembershipId: actorMembershipId,
-      action: "result_published",
-      metadata: {
-        competitionId,
-        registrationId,
-        resultLabel: existing.resultLabel,
-        registrationType: meta.registrationType,
-        ...(meta.teamId ? { teamId: meta.teamId } : {}),
-      },
+      actorMembershipId,
+      competitionId,
+      registrationId,
+      resultLabel: existing.resultLabel,
+      registrationType: meta.registrationType,
+      teamId: meta.teamId,
     });
 
     return { rows, meta };
@@ -602,6 +650,164 @@ export const publishResult = async (
   }
 
   return { result: row, teamId: outcome.meta.teamId, publishedAt: now };
+};
+
+export type CabangResultsPublished = {
+  entries: Array<{ registrationId: string; teamId: string | null }>;
+  skippedWithoutLabelCount: number;
+  publishedAt: Date;
+};
+
+type CabangDraft = {
+  registrationId: string;
+  resultLabel: string | null;
+  resultNotes: string | null;
+  updatedAt: Date;
+  teamId: string | null;
+  registrationType: CompetitionRegistrationType;
+};
+
+const isNewerDraft = (candidate: CabangDraft, current: CabangDraft): boolean => {
+  const candidateTime = candidate.updatedAt.getTime();
+  const currentTime = current.updatedAt.getTime();
+  if (candidateTime !== currentTime) return candidateTime > currentTime;
+  return candidate.registrationId < current.registrationId;
+};
+
+const planCabangEntries = (
+  drafts: CabangDraft[],
+): { entries: CabangDraft[]; skippedWithoutLabelCount: number } => {
+  const labelled = drafts.filter((draft) => Boolean(draft.resultLabel?.trim()));
+  const entries: CabangDraft[] = [];
+  const entryIndexByTeamId = new Map<string, number>();
+
+  for (const draft of labelled) {
+    if (draft.teamId === null) {
+      entries.push(draft);
+      continue;
+    }
+
+    const teamEntryIndex = entryIndexByTeamId.get(draft.teamId);
+    if (teamEntryIndex === undefined) {
+      entryIndexByTeamId.set(draft.teamId, entries.length);
+      entries.push(draft);
+    } else if (isNewerDraft(draft, entries[teamEntryIndex]!)) {
+      entries[teamEntryIndex] = draft;
+    }
+  }
+
+  return { entries, skippedWithoutLabelCount: drafts.length - labelled.length };
+};
+
+/**
+ * Publishes every draft result of one cabang in one transaction, as publishResult publishes one.
+ * A draft with a blank label is left as it is and counted, a cancelled registration's draft is not
+ * read, and a team is published once to every row of the team. The cabang is read with the route's
+ * competition, so a cabang of another competition publishes nothing.
+ */
+export const publishCabangResults = async (
+  institutionId: string,
+  competitionId: string,
+  categoryId: string,
+  actorUserId: string,
+  actorMembershipId: string,
+  db: Database = getDb(),
+): Promise<CabangResultsPublished> => {
+  const now = new Date();
+
+  const plan = await db.transaction(async (tx) => {
+    await acquireCompetitionParticipationLock(tx, competitionId);
+    await assertOwnedCompetitionAcceptsResultMutations(institutionId, competitionId, tx);
+    await assertCompetitionNotFrozen(
+      tx,
+      competitionId,
+      (code, message) => new ResultError(code, 409, message),
+    );
+
+    const [cabang] = await tx
+      .select({ id: competitionCategories.id })
+      .from(competitionCategories)
+      .where(
+        and(
+          eq(competitionCategories.id, categoryId),
+          eq(competitionCategories.competitionId, competitionId),
+        ),
+      )
+      .limit(1);
+    if (!cabang) {
+      throw new ResultError("result_category_not_found", 404, CATEGORY_NOT_FOUND_MESSAGE);
+    }
+
+    await assertActorHoldsNoEntryInCompetition(tx, competitionId, actorUserId);
+
+    const drafts = await tx
+      .select({
+        registrationId: competitionResults.registrationId,
+        resultLabel: competitionResults.resultLabel,
+        resultNotes: competitionResults.resultNotes,
+        updatedAt: competitionResults.updatedAt,
+        teamId: competitionRegistrations.teamId,
+        registrationType: competitionRegistrations.registrationType,
+      })
+      .from(competitionResults)
+      .innerJoin(
+        competitionRegistrations,
+        eq(competitionRegistrations.id, competitionResults.registrationId),
+      )
+      .where(
+        and(
+          eq(competitionResults.competitionId, competitionId),
+          eq(competitionResults.resultStatus, "draft"),
+          eq(competitionRegistrations.competitionId, competitionId),
+          eq(competitionRegistrations.categoryId, categoryId),
+          ne(competitionRegistrations.status, "cancelled"),
+        ),
+      );
+
+    const { entries, skippedWithoutLabelCount } = planCabangEntries(drafts);
+
+    for (const entry of entries) {
+      await assertResultIsNotOnOwnEntry(tx, competitionId, entry.registrationId, actorUserId);
+    }
+
+    for (const entry of entries) {
+      if (entry.teamId === null) {
+        await tx
+          .update(competitionResults)
+          .set({ resultStatus: "published", publishedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(competitionResults.registrationId, entry.registrationId),
+              eq(competitionResults.competitionId, competitionId),
+              eq(competitionResults.resultStatus, "draft"),
+            ),
+          );
+      } else {
+        await publishTeamResultRows(tx, competitionId, entry.teamId, entry, now);
+      }
+
+      await writeResultPublishedAudit(tx, {
+        institutionId,
+        actorMembershipId,
+        competitionId,
+        registrationId: entry.registrationId,
+        resultLabel: entry.resultLabel,
+        registrationType: entry.registrationType,
+        teamId: entry.teamId,
+      });
+    }
+
+    return { entries, skippedWithoutLabelCount };
+  });
+
+  return {
+    entries: plan.entries.map((entry) => ({
+      registrationId: entry.registrationId,
+      teamId: entry.teamId,
+    })),
+    skippedWithoutLabelCount: plan.skippedWithoutLabelCount,
+    publishedAt: now,
+  };
 };
 
 /**

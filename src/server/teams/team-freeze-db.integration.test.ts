@@ -117,7 +117,13 @@ import {
   createCompetitionDraft,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
-import type { CompetitionDraftFields } from "@/server/competitions/competition-core";
+import {
+  resolveTeamSizesForMode,
+  type CompetitionDraftFields,
+} from "@/server/competitions/competition-core";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import {
@@ -331,6 +337,87 @@ const timelineFrom = (r: number): CompetitionDraftFields => {
   };
 };
 
+// The competition PATCH refuses a cabang-owned field on a hosted competition, so those fields go
+// through the cabang save, which also carries the new event end as the cabang's submission
+// deadline. Registration and team flows still read mode, team sizes and minimum from the
+// competition row, so that row is planted with the values the patch used to write.
+const applyDraftPatch = async (
+  tx: Database,
+  owner: Owner,
+  competitionId: string,
+  patch: CompetitionDraftFields,
+): Promise<void> => {
+  const {
+    registrationEndAt,
+    resultAnnouncementAt,
+    mode,
+    minTeamSize,
+    maxTeamSize,
+    minimumParticipantEntries,
+    ...competitionPatch
+  } = patch;
+  if (Object.keys(competitionPatch).length > 0) {
+    await updateCompetitionDraft(owner.ownerId, competitionId, competitionPatch, tx);
+  }
+  const cabangChange = {
+    ...(registrationEndAt instanceof Date
+      ? { registrationEnd: dateAndTimeOf(registrationEndAt, true) }
+      : {}),
+    ...(resultAnnouncementAt instanceof Date
+      ? { resultAnnouncement: dateAndTimeOf(resultAnnouncementAt, true) }
+      : {}),
+    ...(competitionPatch.eventEndAt instanceof Date
+      ? { submissionDeadline: dateAndTimeOf(competitionPatch.eventEndAt, true) }
+      : {}),
+    ...(mode ? { mode } : {}),
+    ...(minTeamSize !== undefined ? { minTeamSize } : {}),
+    ...(maxTeamSize !== undefined ? { maxTeamSize } : {}),
+    ...(minimumParticipantEntries !== undefined ? { minimumParticipantEntries } : {}),
+  };
+  if (Object.keys(cabangChange).length > 0) {
+    const [first] = await loadHostedCategories(tx, competitionId);
+    await setHostedCategoriesForEditor(
+      owner.ownerId,
+      competitionId,
+      { categories: [{ ...first!, ...cabangChange }] },
+      tx,
+    );
+    const [row] = await tx
+      .select()
+      .from(schema.competitions)
+      .where(eq(schema.competitions.id, competitionId));
+    const sizes = resolveTeamSizesForMode(
+      mode ?? row!.mode ?? "individual",
+      minTeamSize ?? row!.minTeamSize,
+      maxTeamSize ?? row!.maxTeamSize,
+    );
+    await tx
+      .update(schema.competitions)
+      .set({
+        mode: mode ?? row!.mode,
+        ...sizes,
+        ...(minimumParticipantEntries === undefined ? {} : { minimumParticipantEntries }),
+      })
+      .where(eq(schema.competitions.id, competitionId));
+  }
+};
+
+// The first cabang of a draft carries the draft's own dates, mode and topics. The publish checklist
+// reads the audience from the cabang, so it takes one here.
+const completeFirstCabang = async (
+  tx: Database,
+  ownerId: string,
+  competitionId: string,
+): Promise<void> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
+    ownerId,
+    competitionId,
+    { categories: [{ ...first!, audience: ["umum"] }] },
+    tx,
+  );
+};
+
 const createPublishableDraft = async (
   tx: Database,
   owner: Owner,
@@ -352,13 +439,14 @@ const createPublishableDraft = async (
   );
   await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
+  await completeFirstCabang(tx, owner.ownerId, draft.id);
   await setCompetitionOrganizerContactForEditor(
     owner.ownerId,
     draft.id,
     { kind: "whatsapp", value: "081298765432" },
     tx,
   );
-  await updateCompetitionDraft(owner.ownerId, draft.id, patch, tx);
+  await applyDraftPatch(tx, owner, draft.id, patch);
   return draft.id;
 };
 
@@ -744,10 +832,21 @@ describe.skipIf(skipWithoutDatabase)(
           new Date(dates.closeAt.getTime() - 2 * DAY_MS),
         );
         await makeCompetitionWait(tx, staffId, waiting);
-        await updateCompetitionDraft(
+        const [waitingCabang] = await loadHostedCategories(tx, waiting);
+        await setHostedCategoriesForEditor(
           owner.ownerId,
           waiting,
-          { registrationEndAt: new Date(dates.closeAt.getTime() + 3 * DAY_MS) },
+          {
+            categories: [
+              {
+                ...waitingCabang!,
+                registrationEnd: dateAndTimeOf(
+                  new Date(dates.closeAt.getTime() + 3 * DAY_MS),
+                  true,
+                ),
+              },
+            ],
+          },
           tx,
         );
         const firstWindow = new Date(dates.closeAt.getTime() - 12 * HOUR_MS);

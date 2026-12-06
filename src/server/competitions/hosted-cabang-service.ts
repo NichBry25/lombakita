@@ -1,0 +1,729 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/competitions/hosted-cabang-service");
+
+import { and, eq, sql } from "drizzle-orm";
+import { logger } from "@/lib/logger";
+import {
+  CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
+  COMPETITION_CHANGED_DURING_EDIT_REASON,
+  DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
+  PUBLISH_LOCK_REASONS,
+} from "@/lib/competitions/publish-locks";
+import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
+import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
+import { enqueueCompetitionEdited, enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { AccessError } from "@/server/auth/access-core";
+import {
+  assertCompetitionAccess,
+  assertCompetitionIsHosted,
+  assertCompetitionNotFrozen,
+  assertPublicFieldsUnchangedByRemovedHost,
+  competitionFrozenError,
+  competitionNotHostedError,
+  hasActiveRegistrationsForCompetition,
+  PUBLIC_COMPETITION_COLUMNS,
+  type CompetitionRow,
+} from "@/server/competitions/competition-access";
+import {
+  assertCompetitionTimelineChronological,
+  CompetitionError,
+  IMMUTABLE_AFTER_PUBLISH,
+  validateMinimumParticipation,
+  validateRegistrationEndInFuture,
+} from "@/server/competitions/competition-core";
+import { requireInstitutionCanCharge } from "@/server/competitions/competition-fee-service";
+import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import {
+  loadCompetitionPricing,
+  loadEditClassificationSnapshot,
+  toClassifiable,
+  type CompetitionPricing,
+} from "@/server/competitions/competition-service";
+import {
+  classifyCompetitionEdit,
+  type ClassifiableCompetition,
+} from "@/server/competitions/edit-classification";
+import {
+  CATEGORY_NOT_FOUND_MESSAGE,
+  findMissingHostedCabangFields,
+  latestHostedResultAnnouncement,
+  readHostedCategories,
+  type HostedCategoryInput,
+} from "@/server/competitions/hosted-cabang-fields";
+import {
+  deleteHostedCategory,
+  insertHostedCategory,
+  isHostedCategoryReferenced,
+  listCancelledOrConfirmedCabangIds,
+  loadHostedCategories,
+  updateHostedCategoryInPlace,
+  type StoredHostedCategory,
+} from "@/server/competitions/hosted-cabang-store";
+import { getDb, type Database } from "@/server/db/client";
+import { competitions, type InstitutionMembershipRole } from "@/server/db/schema";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
+import type { DateAndTime } from "@/server/reposts/repost-body-readers";
+import { closeInstantOf, latestCategoryClose } from "@/server/reposts/repost-category-fields";
+import {
+  moveOpenTeamInvitationsOfCabangToClose,
+  moveOpenTeamInvitationsToClose,
+} from "@/server/teams/team-invitation-expiry";
+
+export type HostedCategoryResponse = {
+  id: string;
+  position: number;
+  title: string;
+  registrationEnd: DateAndTime | null;
+  submissionDeadline: DateAndTime | null;
+  audience: HostedCategoryInput["audience"];
+  mode: HostedCategoryInput["mode"];
+  minTeamSize: number | null;
+  maxTeamSize: number | null;
+  feeState: HostedCategoryInput["feeState"];
+  feeWaves: HostedCategoryInput["feeWaves"];
+  topics: HostedCategoryInput["topics"];
+  description: string | null;
+  minimumParticipantEntries: number | null;
+  resultAnnouncement: DateAndTime | null;
+};
+
+export type HostedCategoriesForEditor = {
+  categories: HostedCategoryResponse[];
+  locked: boolean;
+};
+
+type KeptCabang = { index: number; stored: StoredHostedCategory; requested: HostedCategoryInput };
+type AddedCabang = { index: number; requested: HostedCategoryInput };
+// The index of a dropped cabang is its place in the stored list, which is the order a read returns.
+type DroppedCabang = { index: number; stored: StoredHostedCategory };
+type SavePlan = { kept: KeptCabang[]; added: AddedCabang[]; dropped: DroppedCabang[] };
+
+type SaveContext = {
+  tx: Database;
+  actorUserId: string;
+  membershipRole: InstitutionMembershipRole | null;
+  competition: CompetitionRow;
+  now: Date;
+};
+
+const COMPETITION_FIELD_TO_CABANG_FIELD = new Map([
+  ["registrationEndAt", "registrationEnd"],
+  ["resultAnnouncementAt", "resultAnnouncement"],
+  ["eventEndAt", "submissionDeadline"],
+]);
+
+const cabangKeyOf = (index: number, competitionField: string): string =>
+  categoryFieldKey(
+    index,
+    COMPETITION_FIELD_TO_CABANG_FIELD.get(competitionField) ?? competitionField,
+  );
+
+const categoryNotFoundError = (index: number): CompetitionError =>
+  new CompetitionError("competition_category_not_found", 404, CATEGORY_NOT_FOUND_MESSAGE, {
+    fields: [categoryFieldKey(index, "id")],
+  });
+
+const changedDuringEditError = (): CompetitionError =>
+  new CompetitionError(
+    "competition_changed_during_edit",
+    409,
+    COMPETITION_CHANGED_DURING_EDIT_REASON,
+  );
+
+const instantOf = (value: DateAndTime | null): Date | null =>
+  value === null ? null : closeInstantOf(value);
+
+const timeOf = (value: Date | null): number | null => (value === null ? null : value.getTime());
+
+const sameInstant = (left: DateAndTime | null, right: DateAndTime | null): boolean =>
+  timeOf(instantOf(left)) === timeOf(instantOf(right));
+
+const sameList = (left: readonly unknown[], right: readonly unknown[]): boolean =>
+  JSON.stringify(left) === JSON.stringify(right);
+
+const wavesOf = (category: HostedCategoryInput): unknown[] =>
+  category.feeWaves.map((wave) => [wave.amount, wave.endsOn]);
+
+const sameFee = (left: HostedCategoryInput, right: HostedCategoryInput): boolean =>
+  left.feeState === right.feeState && sameList(wavesOf(left), wavesOf(right));
+
+const toCategoryResponse = (category: StoredHostedCategory): HostedCategoryResponse => ({
+  id: category.id,
+  position: category.position,
+  title: category.title,
+  registrationEnd: category.registrationEnd,
+  submissionDeadline: category.submissionDeadline,
+  audience: category.audience,
+  mode: category.mode,
+  minTeamSize: category.minTeamSize,
+  maxTeamSize: category.maxTeamSize,
+  feeState: category.feeState,
+  feeWaves: category.feeWaves,
+  topics: category.topics,
+  description: category.description,
+  minimumParticipantEntries: category.minimumParticipantEntries,
+  resultAnnouncement: category.resultAnnouncement,
+});
+
+/** Owner and staff read of the cabang list. The list is locked once the competition is not a draft. */
+export const getHostedCategoriesForEditor = async (
+  actorUserId: string,
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<HostedCategoriesForEditor> => {
+  const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  const categories = await loadHostedCategories(db, competition.id);
+  return { categories: categories.map(toCategoryResponse), locked: competition.status !== "draft" };
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const buildSavePlan = (
+  stored: readonly StoredHostedCategory[],
+  requested: readonly HostedCategoryInput[],
+): SavePlan => {
+  const storedById = new Map(stored.map((category) => [category.id, category]));
+  const kept: KeptCabang[] = [];
+  const added: AddedCabang[] = [];
+  requested.forEach((category, index) => {
+    if (category.id === null) {
+      added.push({ index, requested: category });
+      return;
+    }
+    const storedCategory = storedById.get(category.id);
+    if (storedCategory === undefined) throw categoryNotFoundError(index);
+    kept.push({ index, stored: storedCategory, requested: category });
+  });
+  const keptIds = new Set(kept.map((entry) => entry.stored.id));
+  const dropped = stored.flatMap((category, index) =>
+    keptIds.has(category.id) ? [] : [{ index, stored: category }],
+  );
+  return { kept, added, dropped };
+};
+
+// The competition row is updated under the judged status, so a publish that commits between the
+// read and this write matches nothing, and the row lock holds every later writer until commit. The
+// row that comes back is the one every later check reads.
+const holdCompetitionRow = async (
+  tx: Database,
+  competitionId: string,
+  judgedStatus: CompetitionRow["status"],
+): Promise<CompetitionRow> => {
+  const [row] = await tx
+    .update(competitions)
+    .set({ updatedAt: sql`now()` })
+    .where(and(eq(competitions.id, competitionId), eq(competitions.status, judgedStatus)))
+    .returning(PUBLIC_COMPETITION_COLUMNS);
+  if (!row) throw changedDuringEditError();
+  return row;
+};
+
+const assertPublishedListAndFeesUnchanged = (plan: SavePlan): void => {
+  if (plan.added.length > 0 || plan.dropped.length > 0) {
+    throw new CompetitionError(
+      "competition_categories_locked_after_publish",
+      409,
+      "Daftar cabang terkunci setelah lomba tayang. Cabang tidak bisa ditambah atau dihapus.",
+      { fields: ["categories"] },
+    );
+  }
+  const feeChanged = plan.kept.filter((entry) => !sameFee(entry.stored, entry.requested));
+  if (feeChanged.length === 0) return;
+  throw new CompetitionError(
+    "competition_fee_locked_after_publish",
+    409,
+    PUBLISH_LOCK_REASONS.feeAmount,
+    { fields: feeChanged.map((entry) => categoryFieldKey(entry.index, "feeWaves")) },
+  );
+};
+
+const assertDroppedCabangUnreferenced = async (
+  tx: Database,
+  competitionId: string,
+  dropped: readonly DroppedCabang[],
+): Promise<void> => {
+  for (const entry of dropped) {
+    const referenced = await isHostedCategoryReferenced(tx, competitionId, entry.stored.id);
+    if (!referenced) continue;
+    throw new CompetitionError(
+      "competition_category_referenced",
+      409,
+      "Cabang ini sudah punya pendaftar, tim, atau persetujuan biaya, jadi tidak bisa dihapus.",
+      { fields: [`categories.${entry.index}`] },
+    );
+  }
+};
+
+// The request keys of every cabang whose price list this save writes: a kept cabang whose fee state
+// or ordered waves differ, an added stated cabang and a dropped stated cabang.
+const keysOfChangedWaves = (plan: SavePlan): string[] => {
+  const kept = plan.kept
+    .filter((entry) => !sameFee(entry.stored, entry.requested))
+    .map((entry) => categoryFieldKey(entry.index, "feeWaves"));
+  const added = plan.added
+    .filter((entry) => entry.requested.feeState === "stated")
+    .map((entry) => categoryFieldKey(entry.index, "feeWaves"));
+  const dropped = plan.dropped
+    .filter((entry) => entry.stored.feeState === "stated")
+    .map((entry) => categoryFieldKey(entry.index, "feeWaves"));
+  return [...kept, ...added, ...dropped];
+};
+
+// DEC-0179: a price binds the institution, so only its owner writes one.
+const assertOwnerWritesWaves = (membershipRole: InstitutionMembershipRole | null): void => {
+  if (membershipRole === "institution_owner") return;
+  throw new AccessError("forbidden", 403, "institution_owner access required");
+};
+
+const assertWaveWriteAllowedOnDraft = async (
+  context: SaveContext,
+  plan: SavePlan,
+  requested: readonly HostedCategoryInput[],
+  changedWaveKeys: readonly string[],
+): Promise<void> => {
+  const { tx, competition, now } = context;
+  assertOwnerWritesWaves(context.membershipRole);
+
+  const holdsRegistration = await hasActiveRegistrationsForCompetition(competition.id, tx);
+  if (holdsRegistration) {
+    throw new CompetitionError(
+      "competition_fee_blocked_active_registrations",
+      409,
+      DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
+      { fields: [...changedWaveKeys] },
+    );
+  }
+
+  const chargesAfterSave = requested.some((category) => category.feeState === "stated");
+  if (chargesAfterSave) await requireInstitutionCanCharge(competition.institutionId, tx, now);
+};
+
+// A refusal of the competition's own date rules names competition fields, so it is re-keyed to the
+// cabang the request carried.
+const withCabangFields = (error: unknown, index: number): unknown => {
+  if (!(error instanceof CompetitionError) || error.details?.fields === undefined) return error;
+  return new CompetitionError(error.code, error.httpStatus, error.message, {
+    ...error.details,
+    fields: error.details.fields.map((field) => cabangKeyOf(index, field)),
+  });
+};
+
+const assertSubmissionDeadlineInsideEvent = (
+  category: HostedCategoryInput,
+  competition: CompetitionRow,
+  index: number,
+): void => {
+  const deadline = instantOf(category.submissionDeadline);
+  if (deadline === null) return;
+  const startsBeforeEvent =
+    competition.eventStartAt !== null && deadline.getTime() <= competition.eventStartAt.getTime();
+  const endsAfterEvent =
+    competition.eventEndAt !== null && deadline.getTime() > competition.eventEndAt.getTime();
+  if (!startsBeforeEvent && !endsAfterEvent) return;
+  throw new CompetitionError(
+    "competition_invalid_value",
+    400,
+    "Batas pengumpulan karya harus setelah lomba dimulai dan paling lambat saat lomba berakhir.",
+    { fields: [categoryFieldKey(index, "submissionDeadline")] },
+  );
+};
+
+const assertCabangDatesAndMinimum = (
+  category: HostedCategoryInput,
+  stored: StoredHostedCategory | null,
+  competition: CompetitionRow,
+  index: number,
+): void => {
+  assertSubmissionDeadlineInsideEvent(category, competition, index);
+  const close = instantOf(category.registrationEnd);
+  const closeChanged =
+    stored === null || !sameInstant(stored.registrationEnd, category.registrationEnd);
+  try {
+    if (closeChanged) validateRegistrationEndInFuture(close);
+    assertCompetitionTimelineChronological({
+      registrationStartAt: competition.registrationStartAt,
+      registrationEndAt: close,
+      eventStartAt: competition.eventStartAt,
+      eventEndAt: competition.eventEndAt,
+      resultAnnouncementAt: instantOf(category.resultAnnouncement),
+    });
+    validateMinimumParticipation({
+      minimumParticipantEntries: category.minimumParticipantEntries,
+      registrationEndAt: close,
+      eventStartAt: competition.eventStartAt,
+    });
+  } catch (error) {
+    throw withCabangFields(error, index);
+  }
+};
+
+// The names are the competition field names a published edit is judged by today.
+const changedPublicFieldNames = (
+  stored: StoredHostedCategory,
+  requested: HostedCategoryInput,
+): string[] => {
+  const changed: string[] = [];
+  if (stored.title !== requested.title) changed.push("title");
+  if (stored.description !== requested.description) changed.push("description");
+  if (!sameInstant(stored.registrationEnd, requested.registrationEnd)) {
+    changed.push("registrationEndAt");
+  }
+  // The submission deadline is judged as the event end, as classifyPublishedCabangEdit judges it.
+  if (!sameInstant(stored.submissionDeadline, requested.submissionDeadline)) {
+    changed.push("eventEndAt");
+  }
+  if (!sameInstant(stored.resultAnnouncement, requested.resultAnnouncement)) {
+    changed.push("resultAnnouncementAt");
+  }
+  if (stored.minTeamSize !== requested.minTeamSize) changed.push("minTeamSize");
+  if (stored.maxTeamSize !== requested.maxTeamSize) changed.push("maxTeamSize");
+  if (!sameList(stored.topics, requested.topics)) changed.push("topics");
+  if (!sameList(stored.audience, requested.audience)) changed.push("audience");
+  return changed;
+};
+
+const assertImmutableFieldsUnchanged = (
+  stored: StoredHostedCategory,
+  requested: HostedCategoryInput,
+  index: number,
+): void => {
+  const storedValues: Record<string, unknown> = { ...stored };
+  const requestedValues: Record<string, unknown> = { ...requested };
+  const changed = IMMUTABLE_AFTER_PUBLISH.filter(
+    (field) => storedValues[field] !== requestedValues[field],
+  );
+  if (changed.length === 0) return;
+  throw new CompetitionError(
+    "competition_field_immutable",
+    422,
+    `Cannot modify immutable field(s) on a published competition: ${changed.join(", ")}`,
+    { fields: changed.map((field) => categoryFieldKey(index, field)) },
+  );
+};
+
+const classifiableOfCabang = (
+  base: ClassifiableCompetition,
+  category: HostedCategoryInput,
+): ClassifiableCompetition => ({
+  ...base,
+  mode: category.mode,
+  minTeamSize: category.minTeamSize,
+  maxTeamSize: category.maxTeamSize,
+  registrationEndAt: instantOf(category.registrationEnd),
+  eventEndAt: instantOf(category.submissionDeadline),
+  resultAnnouncementAt: instantOf(category.resultAnnouncement),
+});
+
+// Judges one cabang edit with the classifier a competition edit uses. The submission deadline stands
+// in for the event end, so it follows the event end rule. The snapshot is read with the
+// participation lock held, so a proof committed while this save waited for the lock is seen.
+const classifyPublishedCabangEdit = async (
+  context: SaveContext,
+  pricing: CompetitionPricing,
+  entry: KeptCabang,
+) => {
+  const { tx, competition } = context;
+  const snapshot = await loadEditClassificationSnapshot(
+    competition.id,
+    competition.dateCheckRequiredAt,
+    tx,
+    entry.stored.id,
+  );
+  const base = toClassifiable(competition, pricing);
+  return classifyCompetitionEdit(
+    classifiableOfCabang(base, entry.stored),
+    classifiableOfCabang(base, entry.requested),
+    snapshot,
+  );
+};
+
+const assertEditNotBlocked = (
+  classification: { blocked: string[]; waitsForTransferReview: string[] },
+  index: number,
+): void => {
+  const { blocked, waitsForTransferReview } = classification;
+  if (blocked.length > 0) {
+    const fields = blocked.map((field) => cabangKeyOf(index, field));
+    throw new CompetitionError(
+      "competition_post_publish_blocked",
+      422,
+      `Cannot apply edit: ${blocked.join(", ")} cannot move this way after publish`,
+      { fields, blockedFields: fields },
+    );
+  }
+  if (waitsForTransferReview.length === 0) return;
+  throw new CompetitionError(
+    "competition_close_waits_for_transfer_review",
+    409,
+    CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
+    { fields: waitsForTransferReview.map((field) => cabangKeyOf(index, field)) },
+  );
+};
+
+// A field this save empties on a published cabang. A field that was already missing in storage is
+// not refused, so a legacy cabang still takes unrelated edits.
+const failuresOfNewlyMissingFields = (plan: SavePlan) => {
+  const requested = plan.kept.map((entry) => entry.requested);
+  const stored = plan.kept.map((entry) => entry.stored);
+  const alreadyMissing = new Set(findMissingHostedCabangFields(stored).map((item) => item.field));
+  return findMissingHostedCabangFields(requested).filter((item) => !alreadyMissing.has(item.field));
+};
+
+const assertNoRequiredFieldCleared = (
+  allFailures: ReturnType<typeof failuresOfNewlyMissingFields>,
+  keptPosition: number,
+  index: number,
+): void => {
+  const prefix = `categories.${keptPosition}.`;
+  const failures = allFailures
+    .filter((failure) => failure.field.startsWith(prefix))
+    .map((failure) => ({
+      ...failure,
+      field: failure.field.replace(prefix, `categories.${index}.`),
+      message: failure.message.replace(prefix, `categories.${index}.`),
+    }));
+  if (failures.length === 0) return;
+  throw new CompetitionError(
+    "competition_publish_validation_failed",
+    422,
+    `Cannot clear required field(s) on a published competition: ${failures
+      .map((failure) => failure.field)
+      .join(", ")}`,
+    { fields: failures.map((failure) => failure.field), failures },
+  );
+};
+
+// A cancelled or confirmed cabang was judged against its close, and the database holds its cancel
+// and its confirmation at or after that close, so that close no longer moves.
+const assertCancelledOrConfirmedCabangKeepsClose = (
+  entry: KeptCabang,
+  cancelledOrConfirmedIds: ReadonlySet<string>,
+): void => {
+  if (!cancelledOrConfirmedIds.has(entry.stored.id)) return;
+  if (sameInstant(entry.stored.registrationEnd, entry.requested.registrationEnd)) return;
+  throw new CompetitionError(
+    "competition_category_close_locked",
+    409,
+    "Tutup pendaftaran cabang ini tidak bisa diubah karena cabang sudah dibatalkan atau terkonfirmasi.",
+    { fields: [categoryFieldKey(entry.index, "registrationEnd")] },
+  );
+};
+
+const judgePublishedEdits = async (context: SaveContext, plan: SavePlan): Promise<string[]> => {
+  const pricing = await loadCompetitionPricing(context.competition.id, context.tx);
+  const cancelledOrConfirmedIds = await listCancelledOrConfirmedCabangIds(
+    context.tx,
+    context.competition.id,
+  );
+  const newlyMissing = failuresOfNewlyMissingFields(plan);
+  const notify = new Set<string>();
+  for (const [keptPosition, entry] of plan.kept.entries()) {
+    const { stored, requested, index } = entry;
+    const changedNames = changedPublicFieldNames(stored, requested);
+    await assertPublicFieldsUnchangedByRemovedHost(context.actorUserId, changedNames, context.tx);
+    assertImmutableFieldsUnchanged(stored, requested, index);
+    assertCancelledOrConfirmedCabangKeepsClose(entry, cancelledOrConfirmedIds);
+    const classification = await classifyPublishedCabangEdit(context, pricing, entry);
+    assertEditNotBlocked(classification, index);
+    assertNoRequiredFieldCleared(newlyMissing, keptPosition, index);
+    classification.notify.forEach((field) => notify.add(field));
+  }
+  return [...notify];
+};
+
+const lowestFreePosition = (taken: ReadonlySet<number>): number => {
+  for (let position = 0; position < MAX_REPOST_CATEGORIES; position += 1) {
+    if (!taken.has(position)) return position;
+  }
+  throw new Error("No free cabang position");
+};
+
+const writeCabangChanges = async (
+  tx: Database,
+  competitionId: string,
+  plan: SavePlan,
+  isDraft: boolean,
+): Promise<void> => {
+  if (isDraft) {
+    for (const entry of plan.dropped) {
+      await deleteHostedCategory(tx, competitionId, entry.stored.id);
+    }
+  }
+  for (const entry of plan.kept) {
+    const rewriteWaves = isDraft && !sameFee(entry.stored, entry.requested);
+    await updateHostedCategoryInPlace(
+      tx,
+      competitionId,
+      entry.stored.id,
+      entry.requested,
+      entry.stored.position,
+      rewriteWaves,
+    );
+  }
+  const takenPositions = new Set(plan.kept.map((entry) => entry.stored.position));
+  for (const entry of plan.added) {
+    const position = lowestFreePosition(takenPositions);
+    takenPositions.add(position);
+    await insertHostedCategory(tx, competitionId, entry.requested, position);
+  }
+};
+
+// The competition's close and result date are the latest of its cabang, read back from what was
+// written. competitions.registration_end_has_time stays NULL on a hosted competition.
+const syncCompetitionWithLatestCabang = async (context: SaveContext): Promise<Date | null> => {
+  const { tx, competition } = context;
+  const saved = await loadHostedCategories(tx, competition.id);
+  const latestClose = latestCategoryClose(saved)?.at ?? null;
+  const [row] = await tx
+    .update(competitions)
+    .set({
+      registrationEndAt: latestClose,
+      resultAnnouncementAt: latestHostedResultAnnouncement(saved),
+      updatedAt: sql`now()`,
+    })
+    .where(and(eq(competitions.id, competition.id), eq(competitions.status, competition.status)))
+    .returning({ id: competitions.id });
+  if (!row) throw changedDuringEditError();
+  return latestClose;
+};
+
+const moveOpenTeamInvitationsOfMovedCabang = async (
+  tx: Database,
+  competitionId: string,
+  plan: SavePlan,
+  now: Date,
+): Promise<void> => {
+  for (const entry of plan.kept) {
+    const requestedClose = instantOf(entry.requested.registrationEnd);
+    if (requestedClose === null) continue;
+    const storedClose = instantOf(entry.stored.registrationEnd);
+    if (timeOf(requestedClose) === timeOf(storedClose)) continue;
+    await moveOpenTeamInvitationsOfCabangToClose(
+      tx,
+      competitionId,
+      entry.stored.id,
+      requestedClose,
+      now,
+    );
+  }
+};
+
+const saveInTransaction = async (
+  context: SaveContext,
+  requested: readonly HostedCategoryInput[],
+): Promise<string[]> => {
+  const { tx, competition } = context;
+  const isDraft = competition.status === "draft";
+  const stored = await loadHostedCategories(tx, competition.id);
+  const plan = buildSavePlan(stored, requested);
+
+  let notify: string[] = [];
+  if (isDraft) {
+    await assertDroppedCabangUnreferenced(tx, competition.id, plan.dropped);
+  } else {
+    assertPublishedListAndFeesUnchanged(plan);
+    notify = await judgePublishedEdits(context, plan);
+  }
+
+  const changedWaveKeys = keysOfChangedWaves(plan);
+  if (isDraft && changedWaveKeys.length > 0) {
+    await assertWaveWriteAllowedOnDraft(context, plan, requested, changedWaveKeys);
+  }
+
+  for (const entry of plan.kept) {
+    assertCabangDatesAndMinimum(entry.requested, entry.stored, competition, entry.index);
+  }
+  for (const entry of plan.added) {
+    assertCabangDatesAndMinimum(entry.requested, null, competition, entry.index);
+  }
+
+  await writeCabangChanges(tx, competition.id, plan, isDraft);
+  const newClose = await syncCompetitionWithLatestCabang(context);
+  const closeMoved =
+    newClose !== null && timeOf(newClose) !== timeOf(competition.registrationEndAt);
+  if (closeMoved) await moveOpenTeamInvitationsToClose(tx, competition.id, newClose, context.now);
+  await moveOpenTeamInvitationsOfMovedCabang(tx, competition.id, plan, context.now);
+  return notify;
+};
+
+const announceEditedCabang = (competitionId: string, notify: readonly string[]): void => {
+  if (notify.length > 0) {
+    enqueueCompetitionEdited({
+      competitionId,
+      changedFields: [...notify],
+      epoch: Date.now(),
+    }).catch((error) => {
+      logger.warn("competition.edited.enqueue-failed", {
+        competitionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
+  enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
+    logger.error("competition.search-sync.enqueue-failed", {
+      competitionId,
+      action: "upsert",
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+};
+
+/**
+ * Saves the whole cabang list of a hosted competition. Each cabang is updated in place by its id.
+ * A draft adds and drops cabang, a published competition keeps its list and its price lists and
+ * edits each cabang by today's competition rules. The competition's close and result date follow the
+ * latest cabang, written in the same transaction.
+ */
+export const setHostedCategoriesForEditor = async (
+  actorUserId: string,
+  competitionId: string,
+  payload: unknown,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<HostedCategoriesForEditor> => {
+  const { competition, membershipRole } = await assertCompetitionAccess(
+    actorUserId,
+    competitionId,
+    "member",
+    db,
+  );
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
+  if (!isRecord(payload)) {
+    throw new CompetitionError(
+      "competition_invalid_payload",
+      400,
+      "Request body must be a JSON object",
+    );
+  }
+  const requested = readHostedCategories(payload.categories);
+
+  if (competition.status !== "draft" && competition.status !== "published") {
+    throw new CompetitionError(
+      "competition_not_draft",
+      409,
+      `Cannot edit fields on a ${competition.status} competition.`,
+    );
+  }
+
+  const { judgedStatus, notify } = await db.transaction(async (tx) => {
+    await acquireCompetitionParticipationLock(tx, competition.id);
+    await assertNoPendingHostCheck(tx, competition.id);
+    await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
+    const heldCompetition = await holdCompetitionRow(tx, competition.id, competition.status);
+    const context: SaveContext = {
+      tx,
+      actorUserId,
+      membershipRole,
+      competition: heldCompetition,
+      now,
+    };
+    const changedFields = await saveInTransaction(context, requested);
+    return { judgedStatus: heldCompetition.status, notify: changedFields };
+  });
+
+  if (judgedStatus === "published") announceEditedCabang(competition.id, notify);
+
+  return getHostedCategoriesForEditor(actorUserId, competition.id, db);
+};

@@ -221,12 +221,17 @@ import {
   createCompetitionDraft,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
-import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import {
   selectTopicsByCompetition,
   setCompetitionTopicsForEditor,
 } from "@/server/competitions/competition-topics-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import {
+  insertHostedCategory,
+  loadHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import {
   confirmOrganizationEmailCode,
@@ -287,7 +292,7 @@ type SeedOptions = {
   maxTeamSize?: number | null;
   /** Whether the competition passes the publish checklist. */
   validChecklist?: boolean;
-  /** Registration fee in the currency's smallest unit. Non-zero makes it a paid competition. */
+  /** Registration fee in the currency's smallest unit. Non-zero also gives the cabang one wave of that amount. */
   feeAmount?: number | null;
   /** How many OTHER already-published competitions this institution owns. */
   otherPublished?: number;
@@ -295,10 +300,10 @@ type SeedOptions = {
   status?: "draft" | "published";
   /** Whether the competition has no contact for participants. Publishing needs one. */
   withoutContact?: boolean;
-  /** Whether the competition has no audience (Untuk). Publishing needs one. */
-  withoutAudience?: boolean;
-  /** Whether the competition has no topic. Publishing needs one. */
+  /** Whether the cabang has no topic. Publishing needs one. */
   withoutTopic?: boolean;
+  /** Whether a paid fixture leaves its institution with no fee rule in force. */
+  withoutFeeRule?: boolean;
 };
 
 type Fixture = {
@@ -335,12 +340,12 @@ const seedCompetition = async (
     feeAmount: number | null;
     status?: "draft" | "published";
     withContact: boolean;
-    withAudience: boolean;
     withTopic: boolean;
   },
 ): Promise<string> => {
   const id = uniqueSuffix();
-  const timeline = input.validChecklist ? validTimeline() : {};
+  const dates = input.validChecklist ? validTimeline() : null;
+  const timeline = dates ?? {};
   const [row] = await tx
     .insert(competitions)
     .values({
@@ -355,7 +360,7 @@ const seedCompetition = async (
       // Every fixture names a location, so a gate case fails the one gate it is about. The
       // location itself is part of the checklist, which its own suite covers.
       location: "online",
-      audience: input.withAudience ? ["umum"] : null,
+      audience: ["umum"],
       minTeamSize: input.minTeamSize,
       maxTeamSize: input.maxTeamSize,
       status: input.status ?? "draft",
@@ -374,6 +379,30 @@ const seedCompetition = async (
       .insert(schema.competitionTopics)
       .values({ competitionId: row!.id, topic: "hackathon", position: 0 });
   }
+  await insertHostedCategory(
+    tx,
+    row!.id,
+    {
+      id: null,
+      title: `Readiness Fixture ${id}`,
+      registrationEnd: dateAndTimeOf(dates?.registrationEndAt ?? null, true),
+      submissionDeadline: dateAndTimeOf(dates?.eventEndAt ?? null, true),
+      audience: ["umum"],
+      mode: input.mode,
+      minTeamSize: input.mode === "individual" ? null : input.minTeamSize,
+      maxTeamSize: input.mode === "individual" ? null : input.maxTeamSize,
+      feeState: input.feeAmount ? "stated" : "free",
+      feeBasis: null,
+      feeWaves: input.feeAmount ? [{ amount: input.feeAmount, endsOn: null }] : [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: input.validChecklist && input.withTopic ? ["hackathon"] : [],
+      description: null,
+      minimumParticipantEntries: null,
+      resultAnnouncement: dateAndTimeOf(dates?.resultAnnouncementAt ?? null, true),
+    },
+    0,
+  );
   return row!.id;
 };
 
@@ -398,6 +427,16 @@ const seedFixture = async (tx: Tx, options: SeedOptions = {}): Promise<Fixture> 
     })
     .returning({ id: institutions.id, slug: institutions.slug });
 
+  if (options.feeAmount && !options.withoutFeeRule) {
+    await tx.insert(schema.financeFeeRules).values({
+      institutionId: institution!.id,
+      currency: "IDR",
+      basisPoints: 250,
+      flatAmount: 0,
+      effectiveFrom: new Date(Date.now() - 24 * 60 * 60 * 1000),
+    });
+  }
+
   const actorUserId = await seedUser(tx, options.actorTier ?? "elevated");
   await tx.insert(institutionMemberships).values({
     institutionId: institution!.id,
@@ -418,7 +457,6 @@ const seedFixture = async (tx: Tx, options: SeedOptions = {}): Promise<Fixture> 
     feeAmount: options.feeAmount ?? null,
     status: options.status,
     withContact: !options.withoutContact,
-    withAudience: !options.withoutAudience,
     withTopic: !options.withoutTopic,
   });
 
@@ -432,7 +470,6 @@ const seedFixture = async (tx: Tx, options: SeedOptions = {}): Promise<Fixture> 
       feeAmount: null,
       status: "published",
       withContact: false,
-      withAudience: false,
       withTopic: false,
     });
   }
@@ -459,13 +496,18 @@ const publishViaRoute = async (
   fixture: Pick<Fixture, "institutionSlug" | "competitionId">,
   actorUserId: string,
   tx: Tx,
+  feeDisclosureAcknowledged = false,
 ): Promise<{ status: number; code: string | null; body: PublishResponseBody }> => {
   routeState.transaction = tx as unknown as Database;
   routeState.actorUserId = actorUserId;
 
   const request = new Request(
     `https://lombakita.test/api/v1/institutions/${fixture.institutionSlug}/competitions/${fixture.competitionId}/publish`,
-    { method: "POST", headers: { "X-Expected-User-Id": actorUserId } },
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Expected-User-Id": actorUserId },
+      body: JSON.stringify({ feeDisclosureAcknowledged }),
+    },
   );
   const response = await publishCompetition(request, {
     params: Promise.resolve({
@@ -508,12 +550,6 @@ const GATE_CASES: GateCase[] = [
     expectedHttpStatus: 422,
   },
   {
-    code: "competition_audience_missing",
-    // A complete draft with a location and no audience.
-    seed: (tx) => seedFixture(tx, { withoutAudience: true }),
-    expectedHttpStatus: 422,
-  },
-  {
     code: "competition_institution_not_verified",
     // The charging gate (DEC-0158): paid, under an institution that is not verified.
     seed: (tx) => seedFixture(tx, { feeAmount: 50_000 }),
@@ -528,6 +564,13 @@ const GATE_CASES: GateCase[] = [
       seedFixture(tx, { feeAmount: 50_000, verificationStatus: "verified", tickPath: "domain" }),
     expectedHttpStatus: 422,
   },
+  {
+    code: "fee_rule_not_in_force",
+    // Paid, under a verified institution with no fee rule in force, so only the last gate refuses.
+    seed: (tx) =>
+      seedFixture(tx, { feeAmount: 50_000, verificationStatus: "verified", withoutFeeRule: true }),
+    expectedHttpStatus: 422,
+  },
 ];
 
 describe.skipIf(skipWithoutDatabase)(
@@ -540,10 +583,15 @@ describe.skipIf(skipWithoutDatabase)(
     });
 
     // Readiness never reports the transition code, the endpoint's answer for a published competition, tested below.
-    it("covers every blocker code the module declares, except the transition code", () => {
+    // It never reports the audience code either, which no hosted publish answers: the checklist names a cabang with no audience.
+    // The owner-only code is readiness's own wording of the endpoint's forbidden for staff on a paid draft, so the table cannot hold it, and the test of staff on a paid draft below pins both answers.
+    it("covers every blocker code the module declares, except the transition code, the audience code and the owner-only code", () => {
       const exercised = GATE_CASES.map((gate) => gate.code).sort();
       const reportedByReadiness = COMPETITION_PUBLISH_BLOCKER_CODES.filter(
-        (code) => code !== "competition_invalid_transition",
+        (code) =>
+          code !== "competition_invalid_transition" &&
+          code !== "competition_audience_missing" &&
+          code !== "paid_publish_owner_only",
       );
       expect(exercised).toEqual([...reportedByReadiness].sort());
     });
@@ -560,7 +608,7 @@ describe.skipIf(skipWithoutDatabase)(
           ).toEqual([gate.code]);
           expect(readiness.canPublish).toBe(false);
 
-          const published = await publishViaRoute(fixture, fixture.actorUserId, tx);
+          const published = await publishViaRoute(fixture, fixture.actorUserId, tx, true);
           expect(
             published.code,
             `the publish endpoint refused with a different code than readiness reported`,
@@ -650,14 +698,15 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
       expect(refused.status).toBe(422);
       expect(refused.code).toBe("competition_publish_validation_failed");
       expect(refused.body.error?.details?.failures?.map((failure) => failure.message)).toContain(
-        "at least one topic is required to publish",
+        "categories.0.topics is required to publish",
       );
       expect(await storedStatusOf(tx, fixture.competitionId)).toBe("draft");
 
-      await setCompetitionTopicsForEditor(
+      const [first] = await loadHostedCategories(asDatabase(tx), fixture.competitionId);
+      await setHostedCategoriesForEditor(
         fixture.actorUserId,
         fixture.competitionId,
-        { topics: ["hackathon"] },
+        { categories: [{ ...first!, topics: ["hackathon"] }] },
         asDatabase(tx),
       );
 
@@ -695,7 +744,7 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
     });
   });
 
-  it("reports canPublish for staff on a paid draft of a verified institution, and the endpoint publishes it", async () => {
+  it("reports paid_publish_owner_only for staff on a paid draft of a verified institution, and the endpoint refuses it", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx, {
         actorRole: "institution_staff",
@@ -704,19 +753,14 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
       });
 
       const readiness = await readinessFor(fixture.actorUserId, fixture.competitionId, tx);
-      expect(readiness.blockers).toEqual([]);
-      expect(readiness.canPublish).toBe(true);
+      expect(readiness.blockers).toEqual(["paid_publish_owner_only"]);
+      expect(readiness.canPublish).toBe(false);
 
       const published = await publishViaRoute(fixture, fixture.actorUserId, tx);
-      expect(published.status).toBe(200);
-      expect(published.code).toBeNull();
+      expect(published.status).toBe(403);
+      expect(published.code).toBe("forbidden");
 
-      const [row] = await tx
-        .select({ status: competitions.status })
-        .from(competitions)
-        .where(eq(competitions.id, fixture.competitionId))
-        .limit(1);
-      expect(row?.status).toBe("published");
+      expect(await storedStatusOf(tx, fixture.competitionId)).toBe("draft");
     });
   });
 
@@ -934,6 +978,23 @@ const preparePaidSelling = async (tx: Tx, owner: NameCheckOwner): Promise<void> 
   });
 };
 
+// The first cabang of a draft carries the draft's own dates, mode and topics. The publish checklist
+// reads the audience from the cabang, so it takes one here.
+const completeFirstCabang = async (
+  tx: Tx,
+  ownerId: string,
+  competitionId: string,
+): Promise<void> => {
+  const database = asDatabase(tx);
+  const [first] = await loadHostedCategories(database, competitionId);
+  await setHostedCategoriesForEditor(
+    ownerId,
+    competitionId,
+    { categories: [{ ...first!, audience: ["umum"] }] },
+    database,
+  );
+};
+
 const createPublishableDraft = async (
   tx: Tx,
   owner: NameCheckOwner,
@@ -960,6 +1021,7 @@ const createPublishableDraft = async (
     { audience: ["umum"] },
     database,
   );
+  await completeFirstCabang(tx, owner.ownerId, draft.id);
   await setCompetitionOrganizerContactForEditor(
     owner.ownerId,
     draft.id,
@@ -969,14 +1031,27 @@ const createPublishableDraft = async (
   return draft.id;
 };
 
-const setPaidFee = (tx: Tx, owner: NameCheckOwner, competitionId: string, feeAmount: number) =>
-  setCompetitionFee(
+const setPaidFee = async (
+  tx: Tx,
+  owner: NameCheckOwner,
+  competitionId: string,
+  feeAmount: number,
+): Promise<void> => {
+  const database = asDatabase(tx);
+  const cabang = await loadHostedCategories(database, competitionId);
+  await setHostedCategoriesForEditor(
     owner.ownerId,
     competitionId,
-    { feeAmount, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-    asDatabase(tx),
-    new Date(),
+    {
+      categories: cabang.map((each) => ({
+        ...each,
+        feeState: "stated" as const,
+        feeWaves: [{ amount: feeAmount, endsOn: null }],
+      })),
+    },
+    database,
   );
+};
 
 const createPaidDraft = async (tx: Tx, owner: NameCheckOwner, title: string): Promise<string> => {
   const competitionId = await createPublishableDraft(tx, owner, title);
@@ -1129,6 +1204,7 @@ describe.skipIf(skipWithoutDatabase)("the name check of a paid publish", () => {
           { institutionSlug: owner.slug, competitionId: paidDraftId },
           owner.ownerId,
           tx,
+          true,
         );
         return { status: answer.status, stored: await storedStatusOf(tx, paidDraftId) };
       };
@@ -1231,12 +1307,8 @@ describe.skipIf(skipWithoutDatabase)("the name check of a paid publish", () => {
 
       await expect(setPaidFee(tx, owner, draftId, 75_000)).resolves.toBeUndefined();
 
-      // setCompetitionFee returns nothing, so the row is read.
-      const [row] = await tx
-        .select({ feeAmount: competitions.feeAmount, feeCurrency: competitions.feeCurrency })
-        .from(competitions)
-        .where(eq(competitions.id, draftId));
-      expect(row).toEqual({ feeAmount: 75_000, feeCurrency: "IDR" });
+      const cabang = await loadHostedCategories(asDatabase(tx), draftId);
+      expect(cabang.map((each) => each.feeWaves)).toEqual([[{ amount: 75_000, endsOn: null }]]);
     });
   });
 });

@@ -28,6 +28,10 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  copyCompetitionSettingsToCabang,
+  plantCabangFromCompetition,
+} from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 
 const DATABASE_URL = TEST_DATABASE_URL;
@@ -125,7 +129,7 @@ import {
   declineTeamInvitationForUser,
 } from "@/server/teams/team-service";
 import { unpublishCompetition } from "@/server/competitions/competition-service";
-import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
+import { moveOpenTeamInvitationsOfCabangToClose } from "@/server/teams/team-invitation-expiry";
 import { hashToken } from "@/server/teams/team-core";
 import { formatWib } from "@/lib/dates/date-format";
 
@@ -269,6 +273,7 @@ const seedCompetition = async (tx: Tx, input: CompetitionSeed): Promise<SeededCo
       ...participationColumns,
     })
     .returning({ id: competitions.id, registrationEndAt: competitions.registrationEndAt });
+  await plantCabangFromCompetition(tx, competition!.id);
 
   return {
     ownerId: owner.id,
@@ -292,10 +297,12 @@ const seedTeam = async (
     registeredAt?: Date;
   },
 ): Promise<string> => {
+  const categoryId = await plantCabangFromCompetition(tx, input.competitionId);
   const [team] = await tx
     .insert(teams)
     .values({
       competitionId: input.competitionId,
+      categoryId,
       captainId: input.captainId,
       name: `Tim ${uniqueSuffix()}`,
       status: input.status,
@@ -318,6 +325,7 @@ const seedTeam = async (
     await tx.insert(competitionRegistrations).values(
       everyUserId.map((userId) => ({
         competitionId: input.competitionId,
+        categoryId,
         studentId: userId,
         teamId: team!.id,
         registrationType: "team" as const,
@@ -515,6 +523,7 @@ const closeRegistration = async (tx: Tx, competitionId: string): Promise<void> =
   await tx.execute(
     sql`update competitions set registration_end_at = now() - interval '1 minute' where id = ${competitionId}`,
   );
+  await copyCompetitionSettingsToCabang(tx, competitionId);
 };
 
 const callsForTeam = (spy: Mock, teamId: string): Record<string, unknown>[] =>
@@ -570,6 +579,7 @@ describe.skipIf(skipWithoutDatabase)("the reminder a day before registration clo
       await tx.execute(
         sql`update competitions set registration_end_at = date_trunc('milliseconds', now()) + interval '23 hours' + interval '123 microseconds' where id = ${competition.competitionId}`,
       );
+      await copyCompetitionSettingsToCabang(tx, competition.competitionId);
       const [stored] = await tx.execute<{ micro: number }>(
         sql`select (extract(microseconds from registration_end_at)::bigint % 1000)::int as micro from competitions where id = ${competition.competitionId}`,
       );
@@ -734,8 +744,16 @@ describe.skipIf(skipWithoutDatabase)("the reminder a day before registration clo
       await tx.execute(
         sql`update competitions set registration_end_at = registration_end_at - interval '2 hours' where id = ${competition.competitionId}`,
       );
+      await copyCompetitionSettingsToCabang(tx, competition.competitionId);
       const movedClose = await closeOf(tx, competition.competitionId);
-      await moveOpenTeamInvitationsToClose(tx, competition.competitionId, movedClose, new Date());
+      const cabangId = await plantCabangFromCompetition(tx, competition.competitionId);
+      await moveOpenTeamInvitationsOfCabangToClose(
+        tx,
+        competition.competitionId,
+        cabangId,
+        movedClose,
+        new Date(),
+      );
       await runTeamCloseCheckJob();
       await runTeamCloseCheckJob();
 
@@ -1686,6 +1704,7 @@ describe.skipIf(skipWithoutDatabase)("the captain's reminder and the members' no
         .update(competitions)
         .set({ registrationEndAt: passedClose })
         .where(eq(competitions.id, competition.competitionId));
+      await copyCompetitionSettingsToCabang(tx, competition.competitionId);
       await setMarkerToCurrentClose(tx, teamId);
 
       await expect(
@@ -1736,6 +1755,7 @@ describe.skipIf(skipWithoutDatabase)("the captain's reminder and the members' no
       await tx.execute(
         sql`update competitions set registration_end_at = registration_end_at + interval '4 days' where id = ${competition.competitionId}`,
       );
+      await copyCompetitionSettingsToCabang(tx, competition.competitionId);
       await expect(
         processTeamJoinReminderJob(reminderJob(teamId, competition.competitionId, markedClose)),
       ).resolves.toBeUndefined();
@@ -1743,6 +1763,7 @@ describe.skipIf(skipWithoutDatabase)("the captain's reminder and the members' no
       await tx.execute(
         sql`update competitions set registration_end_at = now() + interval '20 hours' where id = ${competition.competitionId}`,
       );
+      await copyCompetitionSettingsToCabang(tx, competition.competitionId);
       await runTeamCloseCheckJob();
       const dueClose = await closeOf(tx, competition.competitionId);
 
@@ -1786,6 +1807,7 @@ describe.skipIf(skipWithoutDatabase)("the captain's reminder and the members' no
       await tx.execute(
         sql`update competitions set registration_end_at = now() + interval '2 hours' where id = ${competition.competitionId}`,
       );
+      await copyCompetitionSettingsToCabang(tx, competition.competitionId);
       await expect(
         processTeamJoinReminderJob(reminderJob(teamId, competition.competitionId, markedClose)),
       ).resolves.toBeUndefined();
@@ -1862,6 +1884,7 @@ describe.skipIf(skipWithoutDatabase)("the captain's reminder and the members' no
       await tx.execute(
         sql`update competitions set registration_end_at = now() + interval '20 hours' where id = ${competition.competitionId}`,
       );
+      await copyCompetitionSettingsToCabang(tx, competition.competitionId);
       await runTeamCloseCheckJob();
       const newMarkedClose = String(
         callsForTeam(enqueueSpies.enqueueTeamJoinReminder, teamId)[1]?.markedClose,
@@ -1899,6 +1922,7 @@ describe.skipIf(skipWithoutDatabase)("the captain's reminder and the members' no
       await tx.execute(
         sql`update competitions set registration_end_at = date_trunc('milliseconds', now()) + interval '23 hours' + interval '123 microseconds' where id = ${competition.competitionId}`,
       );
+      await copyCompetitionSettingsToCabang(tx, competition.competitionId);
 
       await runTeamCloseCheckJob();
       const markedClose = String(
@@ -1929,6 +1953,7 @@ describe.skipIf(skipWithoutDatabase)("the captain's reminder and the members' no
       await tx.execute(
         sql`update competitions set registration_end_at = date_trunc('milliseconds', now()) + interval '23 hours' where id = ${competition.competitionId}`,
       );
+      await copyCompetitionSettingsToCabang(tx, competition.competitionId);
 
       await runTeamCloseCheckJob();
       const markedClose = String(
@@ -1962,10 +1987,12 @@ describe.skipIf(skipWithoutDatabase)("the captain's reminder and the members' no
         memberIds: [budi.id],
         status: "forming",
       });
+      const cabangId = await plantCabangFromCompetition(tx, competition.competitionId);
       const [budiRegistration] = await tx
         .insert(competitionRegistrations)
         .values({
           competitionId: competition.competitionId,
+          categoryId: cabangId,
           studentId: budi.id,
           teamId,
           registrationType: "team",

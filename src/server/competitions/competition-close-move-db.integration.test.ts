@@ -68,8 +68,12 @@ vi.mock("@/server/teams/team-invitation-expiry", async (importOriginal) => {
   };
 });
 
-import { updateCompetitionDraft } from "@/server/competitions/competition-service";
-import { parseCompetitionPatchInput } from "@/server/competitions/competition-core";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import {
+  insertHostedCategory,
+  loadHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { hashToken } from "@/server/teams/team-core";
 
 beforeAll(() => {
@@ -88,6 +92,47 @@ let seq = 0;
 const uniqueSuffix = (): string => `${Date.now().toString(36)}${seq++}`;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+// A cabang holds its close to the minute, so the competition close that follows it does too.
+const wholeMinute = (instant: Date): number =>
+  Math.floor(instant.getTime() / MINUTE_MS) * MINUTE_MS;
+
+const seedFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => {
+  const [competition] = await tx
+    .select()
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  await insertHostedCategory(
+    tx,
+    competitionId,
+    {
+      id: null,
+      title: competition!.title,
+      registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
+      audience: [],
+      mode: competition!.mode,
+      minTeamSize: competition!.minTeamSize,
+      maxTeamSize: competition!.maxTeamSize,
+      feeState: "free",
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: [],
+      description: null,
+      minimumParticipantEntries: competition!.minimumParticipantEntries,
+      resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
+    },
+    0,
+  );
+};
+
+const firstCabangIdOf = async (tx: Tx, competitionId: string): Promise<string> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  return first!.id;
+};
 
 const seedCandidate = async (tx: Tx, label: string): Promise<{ id: string; email: string }> => {
   const username = `closemove_${label}_${uniqueSuffix()}`;
@@ -161,6 +206,7 @@ const seedCompetition = async (
       feeCurrency: input.paid ? "IDR" : null,
     })
     .returning({ id: competitions.id, registrationEndAt: competitions.registrationEndAt });
+  await seedFirstCabang(tx, competition!.id);
 
   return {
     ownerId: owner!.id,
@@ -175,11 +221,13 @@ const seedTeam = async (
 ): Promise<{ teamId: string; captainId: string }> => {
   const captain = await seedCandidate(tx, "captain");
   const budi = await seedCandidate(tx, "budi");
+  const categoryId = await firstCabangIdOf(tx, input.competitionId);
 
   const [team] = await tx
     .insert(teams)
     .values({
       competitionId: input.competitionId,
+      categoryId,
       captainId: captain.id,
       name: `Tim ${uniqueSuffix()}`,
       status: input.status,
@@ -195,6 +243,7 @@ const seedTeam = async (
     await tx.insert(competitionRegistrations).values(
       [captain, budi].map((user) => ({
         competitionId: input.competitionId,
+        categoryId,
         studentId: user.id,
         teamId: team!.id,
         registrationType: "team" as const,
@@ -245,13 +294,16 @@ const closeOf = async (tx: Tx, competitionId: string): Promise<number> => {
   return row!.registrationEndAt!.getTime();
 };
 
-const moveCloseTo = (tx: Tx, ownerId: string, competitionId: string, newClose: Date) =>
-  updateCompetitionDraft(
+const moveCloseTo = async (tx: Tx, ownerId: string, competitionId: string, newClose: Date) => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  const categories = [{ ...first!, registrationEnd: dateAndTimeOf(newClose, true) }];
+  await setHostedCategoriesForEditor(
     ownerId,
     competitionId,
-    parseCompetitionPatchInput({ registrationEndAt: newClose.toISOString() }),
+    { categories },
     tx as unknown as Database,
   );
+};
 
 describe.skipIf(skipWithoutDatabase)(
   "a published competition's registration close outside the date check",
@@ -259,7 +311,7 @@ describe.skipIf(skipWithoutDatabase)(
     const blockedRefusal = {
       code: "competition_post_publish_blocked",
       httpStatus: 422,
-      details: { blockedFields: ["registrationEndAt"] },
+      details: { blockedFields: ["categories.0.registrationEnd"] },
     };
 
     it("refuses a close one day later and keeps the stored close", async () => {
@@ -295,7 +347,7 @@ describe.skipIf(skipWithoutDatabase)(
 
         await moveCloseTo(tx, ownerId, competitionId, laterClose);
 
-        expect(await closeOf(tx, competitionId)).toBe(laterClose.getTime());
+        expect(await closeOf(tx, competitionId)).toBe(wholeMinute(laterClose));
       });
     });
 
@@ -351,11 +403,11 @@ describe.skipIf(skipWithoutDatabase)("moving a competition's registration close"
 
       await moveCloseTo(tx, ownerId, competitionId, newClose);
 
-      expect(await closeOf(tx, competitionId)).toBe(newClose.getTime());
-      expect(await expiryOf(tx, sariInvite)).toBe(newClose.getTime());
-      expect(await expiryOf(tx, claimInvite)).toBe(newClose.getTime());
+      expect(await closeOf(tx, competitionId)).toBe(wholeMinute(newClose));
+      expect(await expiryOf(tx, sariInvite)).toBe(wholeMinute(newClose));
+      expect(await expiryOf(tx, claimInvite)).toBe(wholeMinute(newClose));
       expect(await expiryOf(tx, ekoInvite)).toBe(oldClose.getTime());
-      expect(await expiryOf(tx, formingInvite)).toBe(newClose.getTime());
+      expect(await expiryOf(tx, formingInvite)).toBe(wholeMinute(newClose));
     });
   });
 
@@ -406,8 +458,8 @@ describe.skipIf(skipWithoutDatabase)("moving a competition's registration close"
 
       await moveCloseTo(tx, ownerId, competitionId, newClose);
 
-      expect(await closeOf(tx, competitionId)).toBe(newClose.getTime());
-      expect(await expiryOf(tx, sariInvite)).toBe(newClose.getTime());
+      expect(await closeOf(tx, competitionId)).toBe(wholeMinute(newClose));
+      expect(await expiryOf(tx, sariInvite)).toBe(wholeMinute(newClose));
     });
   });
 
@@ -439,7 +491,7 @@ describe.skipIf(skipWithoutDatabase)("moving a competition's registration close"
 
       await moveCloseTo(tx, first.ownerId, first.competitionId, newClose);
 
-      expect(await expiryOf(tx, firstInvite)).toBe(newClose.getTime());
+      expect(await expiryOf(tx, firstInvite)).toBe(wholeMinute(newClose));
       expect(await expiryOf(tx, otherInvite)).toBe(other.oldClose.getTime());
       expect(await closeOf(tx, other.competitionId)).toBe(other.oldClose.getTime());
     });
@@ -477,9 +529,9 @@ describe.skipIf(skipWithoutDatabase)("moving a competition's registration close"
         claim: await expiryOf(tx, claimInvite),
         accepted: await expiryOf(tx, acceptedInvite),
       }).toEqual({
-        close: earlierClose.getTime(),
-        pending: earlierClose.getTime(),
-        claim: earlierClose.getTime(),
+        close: wholeMinute(earlierClose),
+        pending: wholeMinute(earlierClose),
+        claim: wholeMinute(earlierClose),
         accepted: oldClose.getTime(),
       });
     });

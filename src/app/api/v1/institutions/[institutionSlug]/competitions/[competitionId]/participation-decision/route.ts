@@ -4,19 +4,25 @@ import {
   toAccessDeniedResponse,
 } from "@/server/auth/access-core";
 import { requireAuthenticatedSession } from "@/server/auth/session";
+import { assertCompetitionAccess } from "@/server/competitions/competition-access";
 import {
   CompetitionError,
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
 import {
+  cancelCabangForInsufficientParticipation,
   cancelCompetitionForInsufficientParticipation,
+  confirmCabangWillProceed,
   confirmCompetitionWillProceed,
+  resolveParticipationTarget,
 } from "@/server/competitions/competition-participation-service";
 import { assertCompetitionInInstitution } from "@/server/competitions/competition-service";
 
 type ParticipationDecision = "cancel" | "proceed";
 
-const parseDecision = async (request: Request): Promise<ParticipationDecision> => {
+const parseDecisionBody = async (
+  request: Request,
+): Promise<{ decision: ParticipationDecision; requestedCategoryId: unknown }> => {
   let payload: unknown;
   try {
     payload = await request.json();
@@ -43,7 +49,8 @@ const parseDecision = async (request: Request): Promise<ParticipationDecision> =
     );
   }
 
-  return (payload as { decision: ParticipationDecision }).decision;
+  const body = payload as { decision: ParticipationDecision; categoryId?: unknown };
+  return { decision: body.decision, requestedCategoryId: body.categoryId };
 };
 
 export async function POST(
@@ -58,7 +65,22 @@ export async function POST(
     assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId } = await context.params;
     await assertCompetitionInInstitution(institutionSlug.trim().toLowerCase(), competitionId);
-    const decision = await parseDecision(request);
+    const { decision, requestedCategoryId } = await parseDecisionBody(request);
+    // The owner is checked before the cabang is read, so a refusal tells a caller who is not the
+    // owner nothing about the competition's cabang.
+    await assertCompetitionAccess(session.user.id, competitionId, "admin");
+    const target = await resolveParticipationTarget(competitionId, requestedCategoryId);
+    if (target.kind === "cabang") {
+      const cabangResult =
+        decision === "cancel"
+          ? await cancelCabangForInsufficientParticipation(
+              session.user.id,
+              competitionId,
+              target.categoryId,
+            )
+          : await confirmCabangWillProceed(session.user.id, competitionId, target.categoryId);
+      return NextResponse.json(cabangResult);
+    }
     const result =
       decision === "cancel"
         ? await cancelCompetitionForInsufficientParticipation(session.user.id, competitionId)

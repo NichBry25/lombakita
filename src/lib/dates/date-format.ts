@@ -43,6 +43,7 @@ const DATE_FORMATS = {
   },
   dayMonth: { options: { day: "numeric", month: "long" }, withTime: false },
   dayMonthShort: { options: { day: "2-digit", month: "short" }, withTime: false },
+  dayMonthShortNumeric: { options: { day: "numeric", month: "short" }, withTime: false },
   financeDateTime: {
     options: { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" },
     withTime: true,

@@ -4,14 +4,10 @@ import { getMissingCompetitionPublishFields } from "./competition-publish-requir
 const completeForm = () => ({
   title: "Lomba Inovasi",
   description: "Deskripsi kompetisi",
-  topics: "hackathon,essay",
-  mode: "individual",
   location: "online",
   registrationStartAt: "2026-08-01T09:00",
-  registrationEndAt: "2026-08-10T09:00",
   eventStartAt: "2026-08-15T09:00",
   eventEndAt: "2026-08-16T17:00",
-  resultAnnouncementAt: "2026-08-20T09:00",
 });
 
 describe("getMissingCompetitionPublishFields", () => {
@@ -23,25 +19,11 @@ describe("getMissingCompetitionPublishFields", () => {
     const missing = getMissingCompetitionPublishFields({
       ...completeForm(),
       registrationStartAt: "",
-      registrationEndAt: "",
       eventStartAt: "",
       eventEndAt: "",
-      resultAnnouncementAt: "",
     });
 
-    expect(missing).toEqual([
-      "Pendaftaran mulai",
-      "Pendaftaran berakhir",
-      "Acara mulai",
-      "Acara berakhir",
-      "Pengumuman hasil",
-    ]);
-  });
-
-  it("names Topik when no topic is picked", () => {
-    const missing = getMissingCompetitionPublishFields({ ...completeForm(), topics: "" });
-
-    expect(missing).toEqual(["Topik"]);
+    expect(missing).toEqual(["Pendaftaran mulai", "Acara mulai", "Acara berakhir"]);
   });
 
   it("names Lokasi when no location is chosen", () => {

@@ -18,6 +18,7 @@
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
@@ -248,6 +249,7 @@ const withRowHeld = async <T>(
 type Fixture = {
   institutionId: string;
   competitionId: string;
+  cabangId: string;
   staffId: string;
   candidateId: string;
   reportId: string;
@@ -297,6 +299,7 @@ const seedCommittedCompetition = async (options: { priced: boolean }): Promise<F
         : {}),
     })
     .returning({ id: schema.competitions.id });
+  const cabangId = await plantCabangFromCompetition(control.db, competition!.id);
 
   const [staff] = await control.db
     .insert(schema.users)
@@ -336,6 +339,7 @@ const seedCommittedCompetition = async (options: { priced: boolean }): Promise<F
   return {
     institutionId: institution!.id,
     competitionId: competition!.id,
+    cabangId,
     staffId: staff!.id,
     candidateId: candidate!.id,
     reportId: report.id,
@@ -361,8 +365,8 @@ const seedPayableRegistration = async (
     values (${fixture.institutionId}, ${payer!.id}, 'institution_owner', 'active')`;
 
   const [registration] = await control.sql<{ id: string }[]>`
-    insert into competition_registrations (competition_id, student_id, registration_type)
-    values (${fixture.competitionId}, ${payer!.id}, 'individual')
+    insert into competition_registrations (competition_id, category_id, student_id, registration_type)
+    values (${fixture.competitionId}, ${fixture.cabangId}, ${payer!.id}, 'individual')
     returning id`;
 
   const [feeRule] = await control.sql<{ id: string }[]>`
@@ -548,6 +552,9 @@ const countMarkedSurvivors = async (): Promise<Record<string, number>> => {
     union all
     select 'teams', count(*) from teams t
       join competitions c on c.id = t.competition_id where c.slug like ${slug}
+    union all
+    select 'competition_categories', count(*) from competition_categories k
+      join competitions c on c.id = k.competition_id where c.slug like ${slug}
     union all
     select 'competition_reports', count(*) from competition_reports r
       join competitions c on c.id = r.competition_id where c.slug like ${slug}

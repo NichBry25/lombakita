@@ -26,6 +26,13 @@ const makeContext = (competitionId = "comp_1") => ({
 const makeRequest = () =>
   new Request("http://localhost/api/v1/competitions/comp_1/registrations", { method: "POST" });
 
+const makeRequestWithBody = (body: string) =>
+  new Request("http://localhost/api/v1/competitions/comp_1/registrations", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  });
+
 describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
   afterEach(() => vi.clearAllMocks());
 
@@ -51,7 +58,51 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
 
     expect(res.status).toBe(201);
     expect(body.registration.id).toBe("reg_1");
-    expect(createIndividualRegistration).toHaveBeenCalledWith("stud_1", "comp_1");
+    expect(createIndividualRegistration).toHaveBeenCalledWith(
+      "stud_1",
+      "comp_1",
+      undefined,
+      undefined,
+      undefined,
+    );
+  });
+
+  it("passes the cabang of the body to the service", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    createIndividualRegistration.mockResolvedValue(sampleRegistration);
+
+    const withCabang = await POST(
+      makeRequestWithBody(JSON.stringify({ categoryId: "cat_1" })),
+      makeContext(),
+    );
+    expect(withCabang.status).toBe(201);
+    expect(createIndividualRegistration).toHaveBeenLastCalledWith(
+      "stud_1",
+      "comp_1",
+      undefined,
+      undefined,
+      "cat_1",
+    );
+
+    const notJson = await POST(makeRequestWithBody("not json"), makeContext());
+    expect(notJson.status).toBe(201);
+    expect(createIndividualRegistration).toHaveBeenLastCalledWith(
+      "stud_1",
+      "comp_1",
+      undefined,
+      undefined,
+      undefined,
+    );
+
+    const emptyObject = await POST(makeRequestWithBody("{}"), makeContext());
+    expect(emptyObject.status).toBe(201);
+    expect(createIndividualRegistration).toHaveBeenLastCalledWith(
+      "stud_1",
+      "comp_1",
+      undefined,
+      undefined,
+      undefined,
+    );
   });
 
   it("returns 401 when unauthenticated", async () => {

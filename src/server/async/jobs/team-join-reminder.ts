@@ -13,6 +13,12 @@ import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { getTeamForViewer } from "@/server/teams/team-service";
 import { isPublishedAndNotCancelledOrDeleted } from "@/server/teams/registered-team";
 import {
+  teamCabang,
+  teamCabangJoinOn,
+  teamMinTeamSizeSql,
+  teamRegistrationCloseSql,
+} from "@/server/teams/team-cabang";
+import {
   JOIN_REMINDER_LEAD_HOURS,
   buildTeamJoinReminderNotice,
   buildTeamPagePath,
@@ -36,18 +42,19 @@ const loadReminderRecipient = async (teamId: string, markedClose: string, db: Da
       competitionTitle: competitions.title,
       competitionSlug: competitions.slug,
       institutionSlug: institutions.slug,
-      minTeamSize: competitions.minTeamSize,
-      registrationEndAt: competitions.registrationEndAt,
+      minTeamSize: teamMinTeamSizeSql(),
+      registrationEndAt: teamRegistrationCloseSql(),
       competitionStatus: competitions.status,
       cancelledAt: competitions.cancelledAt,
       deletedAt: competitions.deletedAt,
       queuedCloseIsCurrent: sql<
         boolean | null
-      >`${teams.joinReminderCloseAt} = ${markedClose}::timestamptz and ${competitions.registrationEndAt} = ${markedClose}::timestamptz`,
+      >`${teams.joinReminderCloseAt} = ${markedClose}::timestamptz and ${teamRegistrationCloseSql()} = ${markedClose}::timestamptz`,
     })
     .from(teams)
     .innerJoin(users, eq(users.id, teams.captainId))
     .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+    .leftJoin(teamCabang, teamCabangJoinOn())
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(eq(teams.id, teamId))
     .limit(1);

@@ -4,16 +4,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 import { TeamError } from "@/server/teams/team-core";
 
-const { requireSessionRole, createTeam, getTeamForCompetitionAndCandidate } = vi.hoisted(() => ({
-  requireSessionRole: vi.fn(),
-  createTeam: vi.fn(),
-  getTeamForCompetitionAndCandidate: vi.fn(),
-}));
+const { requireSessionRole, createTeam, getTeamForCompetitionAndCandidate, resolveTeamCategoryId } =
+  vi.hoisted(() => ({
+    requireSessionRole: vi.fn(),
+    createTeam: vi.fn(),
+    getTeamForCompetitionAndCandidate: vi.fn(),
+    resolveTeamCategoryId: vi.fn(async () => "category_1"),
+  }));
 
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
+vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
 vi.mock("@/server/teams/team-service", () => ({
   createTeam,
   getTeamForCompetitionAndCandidate,
+  resolveTeamCategoryId,
 }));
 
 import { GET, POST } from "./route";
@@ -111,5 +115,23 @@ describe("GET /api/v1/competitions/[competitionId]/teams", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.team).toBeNull();
+  });
+
+  it("passes the cabang of the address to the resolver and the resolved cabang to the read", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    getTeamForCompetitionAndCandidate.mockResolvedValue(null);
+    resolveTeamCategoryId.mockResolvedValueOnce("cat_2" as never);
+
+    await GET(
+      new Request("http://localhost/api/v1/competitions/comp_1/teams?categoryId=cat_2"),
+      makeContext(),
+    );
+
+    expect(resolveTeamCategoryId).toHaveBeenCalledWith({}, "comp_1", "cat_2");
+    expect(getTeamForCompetitionAndCandidate).toHaveBeenCalledWith("cand_1", "comp_1", {}, "cat_2");
+
+    await GET(new Request("http://localhost/api/v1/competitions/comp_1/teams"), makeContext());
+
+    expect(resolveTeamCategoryId).toHaveBeenLastCalledWith({}, "comp_1", undefined);
   });
 });

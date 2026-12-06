@@ -8,6 +8,7 @@ import {
   ASYNC_JOB_QUEUE_BY_NAME,
   type AsyncJobName,
   type AsyncJobPayloadByName,
+  type CompetitionCategoryCancelledPayload,
   type CompetitionFreezeNoticePayload,
   type InstitutionTickNoticePayload,
   type PaymentOutcomePayload,
@@ -232,6 +233,22 @@ export const enqueueCompetitionCancelled = async (input: {
     idempotencyKey: `${input.competitionId}__${input.epoch}`,
     payload: {
       competitionId: input.competitionId,
+      epoch: input.epoch,
+    },
+  });
+};
+
+// Idempotency key: the cabang and the cancel time, so one cancel is one job. Fire-and-forget,
+// callers must catch errors.
+export const enqueueCompetitionCategoryCancelled = async (
+  input: CompetitionCategoryCancelledPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.competitionCategoryCancelled>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.competitionCategoryCancelled,
+    idempotencyKey: `${input.categoryId}__${input.epoch}`,
+    payload: {
+      competitionId: input.competitionId,
+      categoryId: input.categoryId,
       epoch: input.epoch,
     },
   });

@@ -16,7 +16,7 @@ describe("isSubmissionWindowOpen", () => {
   it("returns false before the window opens", () => {
     expect(
       isSubmissionWindowOpen(
-        { eventStartAt: START, eventEndAt: END },
+        { eventStartAt: START, submissionClosesAt: END },
         new Date("2026-05-31T23:59:59.000Z"),
       ),
     ).toBe(false);
@@ -25,7 +25,7 @@ describe("isSubmissionWindowOpen", () => {
   it("returns true inside the window", () => {
     expect(
       isSubmissionWindowOpen(
-        { eventStartAt: START, eventEndAt: END },
+        { eventStartAt: START, submissionClosesAt: END },
         new Date("2026-06-15T12:00:00.000Z"),
       ),
     ).toBe(true);
@@ -34,7 +34,7 @@ describe("isSubmissionWindowOpen", () => {
   it("returns false after the window closes", () => {
     expect(
       isSubmissionWindowOpen(
-        { eventStartAt: START, eventEndAt: END },
+        { eventStartAt: START, submissionClosesAt: END },
         new Date("2026-07-01T00:00:01.000Z"),
       ),
     ).toBe(false);
@@ -43,24 +43,28 @@ describe("isSubmissionWindowOpen", () => {
   it("returns false when eventStartAt is null", () => {
     expect(
       isSubmissionWindowOpen(
-        { eventStartAt: null, eventEndAt: END },
+        { eventStartAt: null, submissionClosesAt: END },
         new Date("2026-06-15T00:00:00.000Z"),
       ),
     ).toBe(false);
   });
 
-  it("returns false when eventEndAt is null", () => {
+  it("returns false when submissionClosesAt is null", () => {
     expect(
       isSubmissionWindowOpen(
-        { eventStartAt: START, eventEndAt: null },
+        { eventStartAt: START, submissionClosesAt: null },
         new Date("2026-06-15T00:00:00.000Z"),
       ),
     ).toBe(false);
   });
 
   it("is inclusive at both boundaries (now === start and now === end)", () => {
-    expect(isSubmissionWindowOpen({ eventStartAt: START, eventEndAt: END }, START)).toBe(true);
-    expect(isSubmissionWindowOpen({ eventStartAt: START, eventEndAt: END }, END)).toBe(true);
+    expect(isSubmissionWindowOpen({ eventStartAt: START, submissionClosesAt: END }, START)).toBe(
+      true,
+    );
+    expect(isSubmissionWindowOpen({ eventStartAt: START, submissionClosesAt: END }, END)).toBe(
+      true,
+    );
   });
 });
 

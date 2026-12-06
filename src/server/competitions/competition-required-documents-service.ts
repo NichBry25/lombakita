@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/competition-required-documents-service");
 
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionDocumentRequests,
@@ -26,9 +26,13 @@ import {
   parseCompetitionRequiredDocumentsInput,
   type RequiredDocumentInput,
 } from "@/server/competitions/competition-required-documents-core";
-import { isDocumentAskingPausedUntilStart } from "@/server/registration-documents/registration-document-core";
+import {
+  isDocumentAskingPausedUntilStart,
+  type DocumentAskingPauseInput,
+} from "@/server/registration-documents/registration-document-core";
 import {
   askRequiredDocumentsForRegistrations,
+  isAnyRegistrationInAskingPause,
   notifyParticipantsOfAddedDocuments,
 } from "@/server/registration-documents/registration-document-service";
 
@@ -48,7 +52,8 @@ export type RequiredDocumentsEditorView = {
   takesTeams: boolean;
   // True from the event start on, when the list stops changing.
   listClosed: boolean;
-  // True from the registration close until the event start of a published competition, when no document can be added.
+  // True while no document can be added: from the competition's close, or the close of the cabang of
+  // any registration not cancelled, until the event start of a published competition.
   addingPausedUntilStart: boolean;
 };
 
@@ -93,6 +98,29 @@ const selectLockedDocumentIds = async (
   return new Set(rows.flatMap((row) => (row.id === null ? [] : [row.id])));
 };
 
+// Adding a document asks every registration not cancelled, so adding pauses while the competition,
+// or the cabang of any of those registrations, is between its close and the event start.
+const isDocumentAddingPaused = async (
+  db: Database | TransactionClient,
+  competitionId: string,
+  competition: DocumentAskingPauseInput,
+  now: Date,
+): Promise<boolean> => {
+  if (isDocumentAskingPausedUntilStart(competition, now)) return true;
+
+  const liveRegistrations = await db
+    .select({ id: competitionRegistrations.id })
+    .from(competitionRegistrations)
+    .where(
+      and(
+        eq(competitionRegistrations.competitionId, competitionId),
+        ne(competitionRegistrations.status, "cancelled"),
+      ),
+    );
+  const registrationIds = liveRegistrations.map((registration) => registration.id);
+  return isAnyRegistrationInAskingPause(db, competitionId, competition, registrationIds, now);
+};
+
 const toEditorView = async (
   competition: CompetitionRow,
   now: Date,
@@ -107,7 +135,7 @@ const toEditorView = async (
     documents: stored.map((document) => ({ ...document, isLocked: lockedIds.has(document.id) })),
     takesTeams: competitionTakesTeams(competition),
     listClosed: eventHasStarted(competition, now),
-    addingPausedUntilStart: isDocumentAskingPausedUntilStart(competition, now),
+    addingPausedUntilStart: await isDocumentAddingPaused(db, competition.id, competition, now),
   };
 };
 
@@ -218,7 +246,7 @@ const assertNoDocumentAddedWhileAskingPaused = async (
     .limit(1);
 
   if (!current) throw new CompetitionError("competition_not_found", 404, "Competition not found");
-  if (!isDocumentAskingPausedUntilStart(current, now)) return;
+  if (!(await isDocumentAddingPaused(tx, competitionId, current, now))) return;
   throw new CompetitionRequiredDocumentsError(
     "competition_document_add_closed_until_start",
     "Dokumen baru tidak dapat ditambahkan sejak pendaftaran ditutup sampai acara dimulai.",

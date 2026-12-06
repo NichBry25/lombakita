@@ -21,6 +21,7 @@ export const ASYNC_JOB_NAMES = {
   competitionEdited: "competition.edited",
   competitionEventStartMoved: "competition.event_start_moved",
   competitionCancelled: "competition.cancelled",
+  competitionCategoryCancelled: "competition.category_cancelled",
   institutionInvitationDispatch: "institution.invitation.dispatch",
   teamInvitationDispatch: "team.invitation.dispatch",
   recruiterVerificationRejected: "recruiter.verification.rejected",
@@ -117,6 +118,14 @@ export type CompetitionEventStartMovedPayload = {
 
 export type CompetitionCancelledPayload = {
   competitionId: string;
+  epoch: number;
+};
+
+// The notice of a cancelled cabang. Its recipients are read at run time from the rows the cancel
+// wrote at epoch.
+export type CompetitionCategoryCancelledPayload = {
+  competitionId: string;
+  categoryId: string;
   epoch: number;
 };
 
@@ -229,7 +238,10 @@ export type PaymentProofSubmittedPayload = {
   institutionId: string;
   // The member who sent the proof, which for a team's payment need not be the payer.
   senderDisplayName: string;
-  grossAmount: number;
+  // What the payer owes, read when the notice was queued.
+  owedAmount: number;
+  // Carried only by a job queued before owedAmount existed, which then carries no owedAmount.
+  grossAmount?: number;
   currency: string;
 };
 
@@ -261,7 +273,10 @@ export type PaymentOutcomePayload = {
   rejectionReason: string | null;
   // Present only for `rejected`: whether the candidate may send new evidence.
   resubmissionAllowed: boolean | null;
-  grossAmount: number;
+  // What the payer owes, read when the notice was queued.
+  owedAmount: number;
+  // Carried only by a job queued before owedAmount existed, which then carries no owedAmount.
+  grossAmount?: number;
   currency: string;
   // The members the verdict is true for, read inside the verdict's own transaction. When the field
   // is absent the job resolves the whole payment group at delivery; `expired` never carries it. An
@@ -445,6 +460,7 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.competitionEdited]: CompetitionEditedPayload;
   [ASYNC_JOB_NAMES.competitionEventStartMoved]: CompetitionEventStartMovedPayload;
   [ASYNC_JOB_NAMES.competitionCancelled]: CompetitionCancelledPayload;
+  [ASYNC_JOB_NAMES.competitionCategoryCancelled]: CompetitionCategoryCancelledPayload;
   [ASYNC_JOB_NAMES.institutionInvitationDispatch]: InstitutionInvitationDispatchPayload;
   [ASYNC_JOB_NAMES.teamInvitationDispatch]: TeamInvitationDispatchPayload;
   [ASYNC_JOB_NAMES.recruiterVerificationRejected]: RecruiterVerificationRejectedPayload;
@@ -484,6 +500,7 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.competitionEdited]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionEventStartMoved]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.competitionCancelled]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.competitionCategoryCancelled]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.institutionInvitationDispatch]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.teamInvitationDispatch]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.recruiterVerificationRejected]: ASYNC_QUEUE_NAMES.notifications,

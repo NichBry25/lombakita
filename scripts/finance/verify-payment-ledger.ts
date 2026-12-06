@@ -50,6 +50,7 @@ const main = async (): Promise<void> => {
 
   const { createPayment, appendPaymentEvent, loadPaymentLedger } =
     await import("@/server/finance/payment-service");
+  const { plantCabangFromCompetition } = await import("@/server/testing/hosted-cabang-seed");
 
   const tag = `ledger_${Date.now()}`;
   const created: { users: string[]; institutions: string[]; feeRules: string[] } = {
@@ -90,11 +91,12 @@ const main = async (): Promise<void> => {
         RETURNING id`,
       "competition",
     );
+    const cabangId = await plantCabangFromCompetition(db, competition.id);
 
     const registration = oneRow(
       await client<{ id: string }[]>`
-        INSERT INTO competition_registrations (competition_id, student_id, registration_type)
-        VALUES (${competition.id}, ${user.id}, 'individual') RETURNING id`,
+        INSERT INTO competition_registrations (competition_id, category_id, student_id, registration_type)
+        VALUES (${competition.id}, ${cabangId}, ${user.id}, 'individual') RETURNING id`,
       "registration",
     );
 

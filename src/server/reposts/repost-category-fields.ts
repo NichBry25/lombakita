@@ -226,7 +226,7 @@ const readPrizes = (
   return { prizeTotalAmount, prizeFirstAmount };
 };
 
-const readCategory = (raw: unknown, position: number): RepostCategoryInput => {
+export const readCategory = (raw: unknown, position: number): RepostCategoryInput => {
   if (!isBody(raw)) {
     throw invalidRepostValue(categoryFieldKey(position, "title"), "Cabang lomba tidak valid.");
   }

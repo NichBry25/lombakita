@@ -1,21 +1,23 @@
 /*
  * Rule 36 probes for two guards of the manual payment lane.
  *
- * The published-to-draft refusal, CLASS B. transitionCompetitionStatus refuses published to draft
- * before it writes anything.
+ * The published-to-draft refusal: its removal is CLASS B and its move CLASS A1-PRE.
+ * transitionCompetitionStatus refuses published to draft before it writes anything.
  * Unpublishing cancels the registrations and refuses while a transfer proof is in flight, and only
  * unpublishCompetition does both. The harmful move is a published competition written to draft with
- * a proof in flight. The refusal has no transaction around it, so a refusal moved below the status
- * write commits draft and then throws the same error: the detector is the stored state that the
- * service test reads afterwards, never the refusal alone.
+ * a proof in flight. The refusal runs before the transaction of the status write, so a refusal
+ * moved below the status write runs after that transaction committed draft and then throws the same
+ * error: the detector is the stored state that the service test reads afterwards, never the
+ * refusal alone.
  *
- * The close-extension wait, CLASS A1-IN. The close-move transaction takes the participation lock
- * and then re-reads whether a transfer awaits review, and the wait check throws inside the
- * transaction, which rolls the write back. The harmful move is the close moving while a proof sent during the extension waits for
- * review. The detector is a committing race: the extension parks on the lock, the lock holder
- * commits a proof, and the extension must be refused with the close unchanged. Moving the check
- * below the write inside the same transaction is benign, because the throw rolls the write back, so
- * it is not probed.
+ * The close-extension wait, CLASS A1-IN. The cabang save transaction takes the participation lock
+ * first, and the classification of a published cabang edit then reads inside it whether a transfer
+ * awaits review, and its refusal throws inside the transaction, which rolls the write back. The
+ * harmful move is a cabang close moving while a proof sent during the extension waits for review.
+ * The detector is a committing race: the extension parks on the lock, the lock holder commits a
+ * proof, and the extension must be refused with the close unchanged. Moving the read below the
+ * write inside the same transaction is benign, because the throw rolls the write back, so it is not
+ * probed.
  *
  * The green precondition is the G1 service suite alone, which runs inside a rolled-back transaction
  * and leaves the database as it found it. The G2 race suite commits real rows and purges them by
@@ -83,24 +85,33 @@ const PUBLISHED_TO_DRAFT_REFUSAL_MOVED =
   "  // probe: the published-to-draft refusal now runs after the status write\n" +
   PUBLISHED_TO_DRAFT_REFUSAL;
 
-const LOCK_THEN_WAIT_CHECK = [
-  "            await acquireCompetitionParticipationLock(tx, competition.id);",
-  "            if (movedClose !== null)",
-  "              await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);",
+const CABANG_SAVE_SERVICE = "src/server/competitions/hosted-cabang-service.ts";
+
+const CABANG_SAVE_LOCK_THEN_CHECKS = [
+  "    await acquireCompetitionParticipationLock(tx, competition.id);",
+  "    await assertNoPendingHostCheck(tx, competition.id);",
   "",
 ].join("\n");
 
-const WAIT_CHECK_WITHOUT_LOCK = [
-  "            // probe: the participation lock is not taken in the close-move transaction",
-  "            if (movedClose !== null)",
-  "              await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);",
+const CABANG_SAVE_CHECKS_WITHOUT_LOCK = [
+  "    // probe: the participation lock is not taken in the cabang save transaction",
+  "    await assertNoPendingHostCheck(tx, competition.id);",
   "",
 ].join("\n");
 
-const WAIT_CHECK_THEN_LOCK = [
-  "            if (movedClose !== null)",
-  "              await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);",
-  "            await acquireCompetitionParticipationLock(tx, competition.id);",
+const CABANG_SAVE_CHECKS = ["    await assertNoPendingHostCheck(tx, competition.id);", ""].join(
+  "\n",
+);
+
+const CABANG_SAVE_CLASSIFICATION = [
+  "    const changedFields = await saveInTransaction(context, requested);",
+  "",
+].join("\n");
+
+const CABANG_SAVE_CLASSIFICATION_THEN_LOCK = [
+  "    const changedFields = await saveInTransaction(context, requested);",
+  "    // probe: the participation lock is taken after the cabang save read the transfers",
+  "    await acquireCompetitionParticipationLock(tx, competition.id);",
   "",
 ].join("\n");
 
@@ -124,11 +135,12 @@ export const probes = [
   },
   {
     name: "published to draft: refusal MOVED below the status write",
-    klass: "B",
+    klass: "A1-pre",
     harmfulMove:
       "refusing only after the status write has committed draft: the caller reads the same " +
-      "competition_invalid_transition while the competition is already a draft. The transition " +
-      "has no transaction around its write, so nothing rolls it back",
+      "competition_invalid_transition while the competition is already a draft. The refusal sits " +
+      "above the transaction of the status write, so moved below it, it runs after that " +
+      "transaction has committed draft",
     files: [COMPETITION_SERVICE],
     appliedMarkers: ["// probe: the published-to-draft refusal now runs after the status write"],
     mutate: () => {
@@ -142,17 +154,23 @@ export const probes = [
     detect: async () => transitionCaseFailedWith(TRANSITION_LEFT_DRAFT_STORED),
   },
   {
-    name: "close extension: participation lock REMOVED from the close-move transaction",
+    name: "close extension: participation lock REMOVED from the cabang save transaction",
     klass: "A1-in",
     harmfulMove:
-      "the close moving while a proof sent during the extension waits for review. Without the lock " +
-      "the extension never parks, so a proof committed by the lock holder cannot be seen. The " +
-      "detector is the committing race: the barrier times out and the extension settled ok, so an " +
-      "extension that failed for another reason is not read as the lock gap",
-    files: [COMPETITION_SERVICE],
-    appliedMarkers: ["// probe: the participation lock is not taken in the close-move transaction"],
+      "the cabang close moving while a proof sent during the extension waits for review. Without " +
+      "the lock the extension never parks, so a proof committed by the lock holder cannot be seen. " +
+      "The detector is the committing race: the barrier times out and the extension settled ok, so " +
+      "an extension that failed for another reason is not read as the lock gap",
+    files: [CABANG_SAVE_SERVICE],
+    appliedMarkers: [
+      "// probe: the participation lock is not taken in the cabang save transaction",
+    ],
     mutate: () =>
-      substituteOnce(COMPETITION_SERVICE, LOCK_THEN_WAIT_CHECK, WAIT_CHECK_WITHOUT_LOCK),
+      substituteOnce(
+        CABANG_SAVE_SERVICE,
+        CABANG_SAVE_LOCK_THEN_CHECKS,
+        CABANG_SAVE_CHECKS_WITHOUT_LOCK,
+      ),
     detect: async () => extensionCaseFailedWith(EXTENSION_NEVER_QUEUED),
   },
   {
@@ -160,12 +178,21 @@ export const probes = [
     klass: "A1-in",
     harmfulMove:
       "reading whether a transfer awaits review before the lock is held, so a proof committed " +
-      "while the extension waits for the lock is not seen and the close moves with the proof " +
-      "pending review. The detector is the committing race: refusal competition_close_waits_for_" +
-      "transfer_review and registration_end_at unchanged",
-    files: [COMPETITION_SERVICE],
-    appliedMarkers: [WAIT_CHECK_THEN_LOCK],
-    mutate: () => substituteOnce(COMPETITION_SERVICE, LOCK_THEN_WAIT_CHECK, WAIT_CHECK_THEN_LOCK),
+      "while the extension waits for the lock is not seen and the cabang close moves with the " +
+      "proof pending review. The detector is the committing race: refusal " +
+      "competition_close_waits_for_transfer_review and registration_end_at unchanged",
+    files: [CABANG_SAVE_SERVICE],
+    appliedMarkers: [
+      "// probe: the participation lock is taken after the cabang save read the transfers",
+    ],
+    mutate: () => {
+      substituteOnce(CABANG_SAVE_SERVICE, CABANG_SAVE_LOCK_THEN_CHECKS, CABANG_SAVE_CHECKS);
+      substituteOnce(
+        CABANG_SAVE_SERVICE,
+        CABANG_SAVE_CLASSIFICATION,
+        CABANG_SAVE_CLASSIFICATION_THEN_LOCK,
+      );
+    },
     detect: async () => extensionCaseFailedWith(EXTENSION_RETURNED_NO_REFUSAL),
   },
 ];

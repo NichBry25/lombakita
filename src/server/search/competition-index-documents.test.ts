@@ -23,6 +23,7 @@ import { competitions } from "@/server/db/schema";
 const row = (overrides: Partial<CompetitionIndexRow> = {}): CompetitionIndexRow => ({
   id: "11111111-1111-4111-8111-111111111111",
   title: "Lomba Robotik Nasional",
+  categoryTitles: [],
   slug: "lomba-robotik-nasional",
   topics: ["engineering", "programming"],
   mode: "team",
@@ -36,10 +37,17 @@ const row = (overrides: Partial<CompetitionIndexRow> = {}): CompetitionIndexRow 
 });
 
 describe("toCompetitionIndexDocument", () => {
+  it("carries the cabang titles in the order given", () => {
+    const document = toCompetitionIndexDocument(row({ categoryTitles: ["Biologi", "Fisika"] }));
+
+    expect(document.categoryTitles).toEqual(["Biologi", "Fisika"]);
+  });
+
   it("maps a full institution's competition", () => {
     expect(toCompetitionIndexDocument(row())).toEqual({
       id: "11111111-1111-4111-8111-111111111111",
       title: "Lomba Robotik Nasional",
+      categoryTitles: [],
       slug: "lomba-robotik-nasional",
       topics: ["engineering", "programming"],
       mode: "team",
@@ -175,6 +183,7 @@ describe("the document, across every branch of the mapping", () => {
 
     expect(toCompetitionIndexDocument(source)).toEqual({
       ...base,
+      categoryTitles: source.categoryTitles,
       topics: source.topics,
       mode: source.mode,
       deadline: source.registrationEndAt
@@ -243,6 +252,7 @@ describe("COMPETITION_INDEX_COLUMNS", () => {
       [
         "id",
         "title",
+        "categoryTitles",
         "slug",
         "topics",
         "mode",

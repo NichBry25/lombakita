@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SUSPENDED_WORKSPACE_EXPORTS_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { notFound, redirect } from "next/navigation";
 
 const DB = { name: "the-database" };
 
 const {
   mockRequireRolePage,
   mockRequireAdminInstitutionBySlug,
+  mockIsInstitutionOwnerBySlug,
   mockGetCompetitionIdentity,
   mockLoadCompetitionPricing,
   mockListCompetitionParticipants,
@@ -17,16 +19,29 @@ const {
   mockListUnmetDocumentRegistrations,
   mockGetParticipantRemovalPanelData,
   mockBatchDocumentRequestForm,
+  mockLoadHostedCategories,
+  mockResolveRequestedCabang,
+  mockGetCabangParticipationSummary,
+  mockCabangParticipationPanel,
+  mockCabangResultsPublishButton,
+  mockPageHeader,
 } = vi.hoisted(() => ({
   mockBatchDocumentRequestForm: vi.fn(),
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
+  mockIsInstitutionOwnerBySlug: vi.fn(),
   mockGetCompetitionIdentity: vi.fn(),
   mockLoadCompetitionPricing: vi.fn(),
   mockListCompetitionParticipants: vi.fn(),
   mockAssertInstitutionNotSuspended: vi.fn(),
   mockListUnmetDocumentRegistrations: vi.fn(),
   mockGetParticipantRemovalPanelData: vi.fn(),
+  mockLoadHostedCategories: vi.fn(),
+  mockResolveRequestedCabang: vi.fn(),
+  mockGetCabangParticipationSummary: vi.fn(),
+  mockCabangParticipationPanel: vi.fn(),
+  mockCabangResultsPublishButton: vi.fn(),
+  mockPageHeader: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
@@ -34,6 +49,26 @@ vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePag
 vi.mock("@/server/db/client", () => ({ getDb: () => DB }));
 vi.mock("@/server/institution-members/member-service", () => ({
   requireAdminInstitutionBySlug: mockRequireAdminInstitutionBySlug,
+  isInstitutionOwnerBySlug: mockIsInstitutionOwnerBySlug,
+}));
+vi.mock("@/server/competitions/hosted-cabang-store", () => ({
+  loadHostedCategories: mockLoadHostedCategories,
+  resolveRequestedCabang: mockResolveRequestedCabang,
+}));
+vi.mock("@/server/competitions/competition-participation-service", () => ({
+  getCabangParticipationSummary: mockGetCabangParticipationSummary,
+}));
+vi.mock("@/components/institution/cabang-participation-panel", () => ({
+  CabangParticipationPanel: (props: Record<string, unknown>) => {
+    mockCabangParticipationPanel(props);
+    return null;
+  },
+}));
+vi.mock("@/components/institution/cabang-results-publish-button", () => ({
+  CabangResultsPublishButton: (props: Record<string, unknown>) => {
+    mockCabangResultsPublishButton(props);
+    return null;
+  },
 }));
 vi.mock("@/server/competitions/competition-service", () => ({
   getCompetitionIdentityByInstitutionAndSlug: mockGetCompetitionIdentity,
@@ -68,7 +103,10 @@ vi.mock("./batch-document-request-form", () => ({
 vi.mock("./participant-team-members", () => ({ ParticipantTeamMembers: () => null }));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui")>()),
-  PageHeader: () => null,
+  PageHeader: (props: Record<string, unknown>) => {
+    mockPageHeader(props);
+    return null;
+  },
   Pagination: () => null,
 }));
 
@@ -81,13 +119,13 @@ const EXPORT_PATHS = [
   `${EXPORT_BASE}/results`,
 ];
 
-const renderPage = async (): Promise<string> => {
+const renderPage = async (searchParams: Record<string, string> = {}): Promise<string> => {
   const page = await ParticipantsPage({
     params: Promise.resolve({
       institutionSlug: "komunitas-pena",
       competitionSlug: "lomba-puisi-2027",
     }),
-    searchParams: Promise.resolve({}),
+    searchParams: Promise.resolve(searchParams),
   });
   return renderToStaticMarkup(page);
 };
@@ -107,6 +145,10 @@ beforeEach(() => {
     title: "Lomba Puisi 2027",
     eventStartAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
   });
+  mockIsInstitutionOwnerBySlug.mockResolvedValue(true);
+  mockLoadHostedCategories.mockResolvedValue([]);
+  mockResolveRequestedCabang.mockResolvedValue({ kind: "no_cabang" });
+  mockGetCabangParticipationSummary.mockResolvedValue(null);
   mockListUnmetDocumentRegistrations.mockResolvedValue([]);
   mockGetParticipantRemovalPanelData.mockResolvedValue({ kind: "hidden" });
   mockLoadCompetitionPricing.mockResolvedValue({
@@ -249,6 +291,7 @@ describe("the organizer participants page unmet documents", () => {
       "inst-1",
       "comp-1",
       DB,
+      undefined,
     );
   });
 
@@ -343,5 +386,204 @@ describe("the organizer participants page batch document section", () => {
     );
 
     expect(archivedInTheWindow).toBe(false);
+  });
+});
+
+describe("the organizer participants page per cabang", () => {
+  const COMPETITION_PATH = "/institution/komunitas-pena/competitions/lomba-puisi-2027";
+  const BIOLOGI = {
+    id: "cat_1",
+    title: "Biologi",
+    position: 0,
+    registrationEnd: null,
+    feeWaves: [],
+  };
+  const FISIKA = {
+    id: "cat_2",
+    title: "Fisika",
+    position: 1,
+    registrationEnd: null,
+    feeWaves: [{ amount: 60000, endsOn: null }],
+  };
+  const DECISION_DUE_SUMMARY = {
+    minimumParticipantEntries: 5,
+    participantEntryCount: 2,
+    state: "decision_due",
+    canCancel: true,
+    canConfirmProceed: true,
+    registrationEndAt: new Date("2027-03-10T16:59:00.000Z"),
+    participationConfirmedAt: null,
+  };
+
+  const pickCabang = (categories: unknown[], categoryId: string) => {
+    mockLoadHostedCategories.mockResolvedValue(categories);
+    mockResolveRequestedCabang.mockResolvedValue({ kind: "cabang", categoryId });
+  };
+
+  const throwOnce = (mocked: unknown, message: string) => {
+    vi.mocked(mocked as () => never).mockImplementationOnce(() => {
+      throw new Error(message);
+    });
+  };
+
+  const hrefsMatching = (html: string, part: string): string[] =>
+    Array.from(html.matchAll(/href="([^"]*)"/g), (match) => match[1] ?? "").filter((href) =>
+      href.includes(part),
+    );
+
+  beforeEach(() => {
+    mockAssertInstitutionNotSuspended.mockResolvedValue(undefined);
+  });
+
+  it("keeps today's header for the only cabang", async () => {
+    pickCabang([BIOLOGI], "cat_1");
+
+    const html = await renderPage();
+
+    expect(mockPageHeader).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Peserta Lomba Puisi 2027",
+        description: "Tinjau pendaftaran, submission, dan hasil untuk Lomba Puisi 2027.",
+      }),
+    );
+    const exportHrefs = exportHrefsIn(html);
+    expect(exportHrefs).toHaveLength(3);
+    for (const href of exportHrefs) expect(href.endsWith("?categoryId=cat_1")).toBe(true);
+    expect(mockListCompetitionParticipants).toHaveBeenCalledWith(
+      "inst-1",
+      "comp-1",
+      expect.objectContaining({ categoryId: "cat_1" }),
+      DB,
+    );
+  });
+
+  it("sends a competition of several cabang without a cabang to its dashboard", async () => {
+    mockLoadHostedCategories.mockResolvedValue([BIOLOGI, FISIKA]);
+    mockResolveRequestedCabang.mockResolvedValue({ kind: "choice_required" });
+    throwOnce(redirect, "NEXT_REDIRECT");
+
+    await expect(renderPage()).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(redirect).toHaveBeenCalledWith(COMPETITION_PATH);
+    expect(mockListCompetitionParticipants).not.toHaveBeenCalled();
+  });
+
+  it("names the cabang in the header", async () => {
+    pickCabang([BIOLOGI, FISIKA], "cat_2");
+
+    await renderPage({ cabang: "cat_2" });
+
+    expect(mockPageHeader).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Fisika",
+        description:
+          "Cabang Fisika di Lomba Puisi 2027. Tinjau pendaftaran, submission, dan hasil.",
+        backHref: COMPETITION_PATH,
+        backName: "Lomba Puisi 2027",
+      }),
+    );
+  });
+
+  it("answers not found for a cabang of another competition", async () => {
+    mockLoadHostedCategories.mockResolvedValue([BIOLOGI, FISIKA]);
+    mockResolveRequestedCabang.mockResolvedValue({ kind: "not_found" });
+    throwOnce(notFound, "NEXT_NOT_FOUND");
+
+    await expect(renderPage({ cabang: "cat_other" })).rejects.toThrow("NEXT_NOT_FOUND");
+
+    expect(notFound).toHaveBeenCalled();
+    expect(mockListCompetitionParticipants).not.toHaveBeenCalled();
+  });
+
+  it("passes the search and filters of a paid cabang", async () => {
+    pickCabang([BIOLOGI, FISIKA], "cat_2");
+    mockListCompetitionParticipants.mockResolvedValue({
+      participants: [
+        participantOf({ registrationId: "reg-9", status: "confirmed", paymentState: "unpaid" }),
+      ],
+      counts: { total: 1, confirmed: 1, cancelled: 0, removed: 0, withSubmissions: 0 },
+      pagination: { page: 1, totalPages: 1, totalCount: 1 },
+    });
+
+    const html = await renderPage({
+      cabang: "cat_2",
+      q: " garuda ",
+      bayar: "unpaid",
+      dokumen: "missing",
+    });
+
+    expect(mockListCompetitionParticipants).toHaveBeenCalledWith(
+      "inst-1",
+      "comp-1",
+      expect.objectContaining({
+        categoryId: "cat_2",
+        q: "garuda",
+        payment: "unpaid",
+        documents: "missing",
+        cabangIsPaid: true,
+      }),
+      DB,
+    );
+    expect(mockListUnmetDocumentRegistrations).toHaveBeenCalledWith(
+      "inst-1",
+      "comp-1",
+      DB,
+      "cat_2",
+    );
+    const exportHrefs = exportHrefsIn(html);
+    expect(exportHrefs).toHaveLength(3);
+    for (const href of exportHrefs) expect(href.endsWith("?categoryId=cat_2")).toBe(true);
+    const [paymentsHref] = hrefsMatching(html, "/payments");
+    expect(paymentsHref?.endsWith("/payments?cabang=cat_2")).toBe(true);
+    expect(html).toContain("Pembayaran");
+    expect(html).toContain("Belum bayar");
+  });
+
+  it("gives the cabang its decision and its bulk publish", async () => {
+    pickCabang([BIOLOGI, FISIKA], "cat_2");
+    mockGetCabangParticipationSummary.mockResolvedValue(DECISION_DUE_SUMMARY);
+
+    await renderPage({ cabang: "cat_2" });
+
+    expect(mockCabangParticipationPanel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        categoryId: "cat_2",
+        categoryTitle: "Fisika",
+        canDecide: true,
+        summary: expect.objectContaining({ state: "decision_due" }),
+      }),
+    );
+    expect(mockCabangResultsPublishButton).toHaveBeenCalledWith(
+      expect.objectContaining({ categoryId: "cat_2" }),
+    );
+
+    mockCabangParticipationPanel.mockClear();
+    mockIsInstitutionOwnerBySlug.mockResolvedValue(false);
+    await renderPage({ cabang: "cat_2" });
+    expect(mockCabangParticipationPanel).toHaveBeenCalledWith(
+      expect.objectContaining({ canDecide: false }),
+    );
+
+    mockCabangResultsPublishButton.mockClear();
+    mockGetCabangParticipationSummary.mockResolvedValue({
+      ...DECISION_DUE_SUMMARY,
+      state: "cancelled",
+    });
+    await renderPage({ cabang: "cat_2" });
+    expect(mockCabangResultsPublishButton).not.toHaveBeenCalled();
+  });
+
+  it("gives a free cabang no payment filter and no payments link", async () => {
+    pickCabang([BIOLOGI, FISIKA], "cat_1");
+
+    const html = await renderPage({ cabang: "cat_1", bayar: "unpaid" });
+
+    expect(mockListCompetitionParticipants).toHaveBeenCalledWith(
+      "inst-1",
+      "comp-1",
+      expect.objectContaining({ payment: "all", cabangIsPaid: false }),
+      DB,
+    );
+    expect(html).not.toContain("/payments");
   });
 });

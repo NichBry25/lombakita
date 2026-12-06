@@ -14,6 +14,7 @@ vi.mock("@/server/async/queue", () => ({
 
 import {
   enqueueAsyncJob,
+  enqueueCompetitionCategoryCancelled,
   enqueueCompetitionSearchSync,
   enqueueProbeJob,
   enqueueTeamCancelledBelowMinimum,
@@ -215,5 +216,35 @@ describe("the team close check's notices", () => {
     expect(queue.add).toHaveBeenCalledWith(ASYNC_JOB_NAMES.teamCancelledBelowMinimum, notice, {
       jobId: "team.cancelled.below_minimum__reg-1",
     });
+  });
+});
+
+describe("the cabang cancel notice", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getAsyncQueue.mockReturnValue(createAcceptingQueue());
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("keys a cabang notice by its cabang and its cancel time", async () => {
+    const queue = createAcceptingQueue();
+    getAsyncQueue.mockReturnValue(queue);
+
+    const result = await enqueueCompetitionCategoryCancelled({
+      competitionId: "comp-1",
+      categoryId: "cat-1",
+      epoch: 1767225600000,
+    });
+
+    expect(result.jobId).toBe("competition.category_cancelled__cat-1__1767225600000");
+    expect(getAsyncQueue).toHaveBeenCalledWith(ASYNC_QUEUE_NAMES.notifications);
+    expect(queue.add).toHaveBeenCalledWith(
+      ASYNC_JOB_NAMES.competitionCategoryCancelled,
+      { competitionId: "comp-1", categoryId: "cat-1", epoch: 1767225600000 },
+      { jobId: "competition.category_cancelled__cat-1__1767225600000" },
+    );
   });
 });

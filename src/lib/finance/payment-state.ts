@@ -110,6 +110,9 @@ export const foldPaymentEvents = (events: readonly FoldablePaymentEvent[]): Paym
       case "expired":
         unsuccessfulOutcome = "expired";
         break;
+      // A reprice changes what is owed, not what moved, so it moves no status and no amount.
+      case "repriced":
+        break;
       case "initiated":
         break;
     }

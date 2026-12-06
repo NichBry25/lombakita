@@ -1,21 +1,13 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
 import type { InstitutionTickNoticePayload } from "@/server/async/contracts";
 import { enqueueInstitutionTickNotice } from "@/server/async/enqueue";
+import {
+  hostedCompetitionHasPaidCabangSql,
+  listPaidHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionReports,
@@ -826,7 +818,8 @@ const readOwnerEmailDomains = async (
 const PAID_DRAFT: SQL = and(
   eq(competitions.status, "draft"),
   isNull(competitions.deletedAt),
-  gt(competitions.feeAmount, 0),
+  eq(competitions.channel, "hosted"),
+  hostedCompetitionHasPaidCabangSql(competitions.id),
 )!;
 
 // A ticked workspace whose name no staff member has checked and that has no name proof running.
@@ -860,8 +853,6 @@ const listPaidDraftNameChecks = async (tx: TransactionClient): Promise<NameCheck
       tickDomain: institutions.tickDomain,
       competitionId: competitions.id,
       title: competitions.title,
-      feeAmount: competitions.feeAmount,
-      feeCurrency: competitions.feeCurrency,
       draftCreatedAt: competitions.createdAt,
     })
     .from(institutions)
@@ -869,21 +860,27 @@ const listPaidDraftNameChecks = async (tx: TransactionClient): Promise<NameCheck
     .where(and(NAME_CHECK_OPEN, PAID_DRAFT))
     .orderBy(asc(institutions.id), asc(competitions.createdAt), asc(competitions.id));
 
-  return rows.map((row) => ({
-    institutionId: row.institutionId,
-    institutionSlug: row.institutionSlug,
-    institutionDisplayName: row.displayName,
-    tickDomain: row.tickDomain,
-    trigger: "paid_draft",
-    paidDraft: {
-      competitionId: row.competitionId,
-      title: row.title,
-      feeAmount: row.feeAmount ?? 0,
-      feeCurrency: row.feeCurrency,
-    },
-    reportedCompetition: null,
-    since: row.draftCreatedAt,
-  }));
+  const dues: NameCheckDue[] = [];
+  for (const row of rows) {
+    const [firstPaidCabang] = await listPaidHostedCategories(tx, row.competitionId);
+    if (!firstPaidCabang) continue;
+    dues.push({
+      institutionId: row.institutionId,
+      institutionSlug: row.institutionSlug,
+      institutionDisplayName: row.displayName,
+      tickDomain: row.tickDomain,
+      trigger: "paid_draft",
+      paidDraft: {
+        competitionId: row.competitionId,
+        title: row.title,
+        feeAmount: firstPaidCabang.firstWaveAmount,
+        feeCurrency: "IDR",
+      },
+      reportedCompetition: null,
+      since: row.draftCreatedAt,
+    });
+  }
+  return dues;
 };
 
 // The tick time bound is the reason a report filed before the tick lists nothing: the tick decision

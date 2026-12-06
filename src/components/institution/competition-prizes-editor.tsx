@@ -109,9 +109,13 @@ const ReadOnlyPrizeList = ({ prizes }: { prizes: PrizeRow[] }) => (
 export const CompetitionPrizesEditor = ({
   competitionId,
   expectedUserId,
+  categoryId,
+  categoryTitle,
 }: {
   competitionId: string;
   expectedUserId: string;
+  categoryId: string;
+  categoryTitle: string;
 }) => {
   const { addToast } = useToast();
   const [rows, setRows] = useState<PrizeRow[]>([]);
@@ -123,10 +127,13 @@ export const CompetitionPrizesEditor = ({
   const loadPrizes = useCallback(async () => {
     setIsLoading(true);
     try {
-      const response = await fetch(`/api/v1/competitions/${competitionId}/prizes`, {
-        cache: "no-store",
-        credentials: "include",
-      });
+      const response = await fetch(
+        `/api/v1/competitions/${competitionId}/prizes?categoryId=${encodeURIComponent(categoryId)}`,
+        {
+          cache: "no-store",
+          credentials: "include",
+        },
+      );
       if (!response.ok) {
         addToast({ type: "error", message: "Gagal memuat hadiah." });
         return;
@@ -148,7 +155,7 @@ export const CompetitionPrizesEditor = ({
     } finally {
       setIsLoading(false);
     }
-  }, [competitionId, addToast]);
+  }, [competitionId, categoryId, addToast]);
 
   useEffect(() => {
     void loadPrizes();
@@ -190,7 +197,7 @@ export const CompetitionPrizesEditor = ({
         {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prizes }),
+          body: JSON.stringify({ categoryId, prizes }),
         },
       );
       if (!response.ok) {
@@ -207,12 +214,17 @@ export const CompetitionPrizesEditor = ({
     }
   };
 
-  useCompetitionEditorPart("prizes", isDirty, savePrizes);
+  useCompetitionEditorPart(
+    `prizes:${categoryId}`,
+    isDirty,
+    savePrizes,
+    `Hadiah cabang ${categoryTitle}`,
+  );
 
   return (
-    <section className="content-section stack-md">
+    <section className="stack-md">
       <div className="stack-xs">
-        <h2 className="section-title">Hadiah</h2>
+        <h4 className="section-title">Hadiah</h4>
         {hasLoaded && isLocked ? null : (
           <p className="form-help">
             Tambahkan hadiah kompetisi. Nominal tunai hanya ditampilkan, karena pembayaran belum
@@ -239,22 +251,22 @@ export const CompetitionPrizesEditor = ({
           {rows.map((row, index) => (
             <Panel key={index} className="stack-sm">
               <div className="form-field">
-                <FormLabel htmlFor={`prize-rank-${index}`} optional>
+                <FormLabel htmlFor={`prize-rank-${categoryId}-${index}`} optional>
                   Tingkat (mis. Juara 1)
                 </FormLabel>
                 <FormInput
-                  id={`prize-rank-${index}`}
+                  id={`prize-rank-${categoryId}-${index}`}
                   value={row.rankLabel}
                   maxLength={80}
                   onChange={(event) => updateRow(index, { rankLabel: event.target.value })}
                 />
               </div>
               <div className="form-field">
-                <FormLabel htmlFor={`prize-title-${index}`} required>
+                <FormLabel htmlFor={`prize-title-${categoryId}-${index}`} required>
                   Nama hadiah
                 </FormLabel>
                 <FormInput
-                  id={`prize-title-${index}`}
+                  id={`prize-title-${categoryId}-${index}`}
                   value={row.title}
                   maxLength={160}
                   onChange={(event) => updateRow(index, { title: event.target.value })}
@@ -262,14 +274,14 @@ export const CompetitionPrizesEditor = ({
               </div>
               <div className="form-field">
                 <FormLabel
-                  htmlFor={`prize-cash-${index}`}
+                  htmlFor={`prize-cash-${categoryId}-${index}`}
                   required={!row.isCertificate}
                   optional={row.isCertificate}
                 >
                   Nominal tunai (Rp)
                 </FormLabel>
                 <FormInput
-                  id={`prize-cash-${index}`}
+                  id={`prize-cash-${categoryId}-${index}`}
                   type="number"
                   min={0}
                   value={row.cashAmount}
@@ -278,7 +290,7 @@ export const CompetitionPrizesEditor = ({
               </div>
               <div className="form-field">
                 <CheckboxField
-                  id={`prize-cert-${index}`}
+                  id={`prize-cert-${categoryId}-${index}`}
                   checked={row.isCertificate}
                   onChange={(event) => updateRow(index, { isCertificate: event.target.checked })}
                 >
@@ -286,11 +298,11 @@ export const CompetitionPrizesEditor = ({
                 </CheckboxField>
               </div>
               <div className="form-field">
-                <FormLabel htmlFor={`prize-desc-${index}`} optional>
+                <FormLabel htmlFor={`prize-desc-${categoryId}-${index}`} optional>
                   Deskripsi
                 </FormLabel>
                 <FormTextarea
-                  id={`prize-desc-${index}`}
+                  id={`prize-desc-${categoryId}-${index}`}
                   rows={2}
                   value={row.description}
                   maxLength={1000}

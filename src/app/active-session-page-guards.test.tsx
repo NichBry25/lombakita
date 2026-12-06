@@ -136,6 +136,10 @@ const CASES = [
     run: async () =>
       (await import("./competitions/[institutionSlug]/[slug]/registration/page")).default({
         params: Promise.resolve({ institutionSlug: "institution", slug: "competition" }),
+        get searchParams() {
+          mocks.search();
+          return Promise.resolve({});
+        },
       }),
   },
 ] as const;
@@ -163,6 +167,7 @@ beforeEach(() => {
     mode: "both",
     feeAmount: 0,
     ctaState: "open",
+    cabang: [],
   });
   mocks.registration.mockResolvedValue(null);
   mocks.registerAgainProof.mockResolvedValue(false);

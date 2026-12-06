@@ -46,6 +46,11 @@ describe("date formats", () => {
     expect(formatWib(value, "longDateTime")).toBe("20 November 2026 pukul 23.30");
     expect(formatWib(value, "dayMonth")).toBe("20 November");
     expect(formatWib(value, "dayMonthShort")).toBe("20 Nov");
+    expect(formatWib(value, "dayMonthShortNumeric")).toBe("20 Nov");
     expect(formatWib(value, "financeDateTime")).toBe("20 November 2026 Pukul 23.30");
+  });
+
+  it("formats a WIB calendar date as day and short month", () => {
+    expect(formatWib("2027-02-02", "dayMonthShortNumeric")).toBe("2 Feb");
   });
 });

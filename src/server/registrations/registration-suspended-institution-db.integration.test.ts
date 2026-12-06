@@ -16,6 +16,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { RegistrationError } from "@/server/registrations/registration-core";
 import {
@@ -161,6 +162,7 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
       cancellationCutoffDays: 1,
     })
     .returning({ id: competitions.id });
+  await plantCabangFromCompetition(tx, competition!.id);
 
   return {
     operator,

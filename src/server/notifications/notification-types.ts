@@ -17,6 +17,7 @@ export const NOTIFICATION_TYPES = {
   competitionEdited: "competition_edited",
   competitionEventStartMoved: "competition_event_start_moved",
   competitionCancelled: "competition_cancelled",
+  competitionCategoryCancelled: "competition_category_cancelled",
   recruiterVerificationRejected: "recruiter_verification_rejected",
   recruiterVerificationApproved: "recruiter_verification_approved",
   registrationDocumentRequested: "registration_document_requested",

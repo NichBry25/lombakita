@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionCategories,
   competitionRegistrations,
   competitions,
   competitionSubmissions,
@@ -32,6 +33,11 @@ import {
   SUBMISSIONS_UPLOAD_EXPIRY_SECONDS,
 } from "@/server/submissions/submission-constants";
 import {
+  registrationCabangJoinOn,
+  registrationSubmissionClosesAtSql,
+} from "@/server/submissions/submission-window-sql";
+import { registrationCabangTitleSql } from "@/server/candidate-registrations/registration-cabang-facts-sql";
+import {
   familyMatchesFileName,
   SUBMISSION_FORMAT_HINT,
   submissionMimeTypeForFileName,
@@ -57,6 +63,8 @@ type AccessCompetition = {
   slug: string;
   eventStartAt: Date | null;
   eventEndAt: Date | null;
+  submissionClosesAt: Date | null;
+  cabangTitle: string | null;
   frozenAt: Date | null;
 };
 
@@ -65,7 +73,8 @@ export type SubmissionAccess = {
   competition: AccessCompetition;
 };
 
-// Load the registration joined to its competition (for event dates + competitionId cross-check).
+// Load the registration joined to its competition and its cabang (for the submission window and the
+// competitionId cross-check).
 // Soft-deleted competitions are excluded — their registration surface returns null (→ 404).
 const loadRegistrationWithCompetition = async (
   registrationId: string,
@@ -83,10 +92,13 @@ const loadRegistrationWithCompetition = async (
       competitionSlug: competitions.slug,
       eventStartAt: competitions.eventStartAt,
       eventEndAt: competitions.eventEndAt,
+      submissionClosesAt: registrationSubmissionClosesAtSql(),
+      cabangTitle: registrationCabangTitleSql(),
       competitionFrozenAt: competitions.frozenAt,
     })
     .from(competitionRegistrations)
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
+    .leftJoin(competitionCategories, registrationCabangJoinOn())
     .where(and(eq(competitionRegistrations.id, registrationId), isNull(competitions.deletedAt)))
     .limit(1);
 
@@ -109,6 +121,8 @@ const loadRegistrationWithCompetition = async (
       slug: row.competitionSlug,
       eventStartAt: row.eventStartAt,
       eventEndAt: row.eventEndAt,
+      submissionClosesAt: row.submissionClosesAt,
+      cabangTitle: row.cabangTitle,
       frozenAt: row.competitionFrozenAt,
     },
   };
@@ -593,6 +607,7 @@ const enqueueSubmissionReceivedNotices = async (
 export type SubmissionView = {
   competitionId: string;
   competitionTitle: string;
+  cabangTitle: string | null;
   registrationStatus: "confirmed" | "cancelled" | "pending_payment";
   registrationType: "individual" | "team";
   eventStartAt: Date | null;
@@ -624,6 +639,7 @@ export const getSubmissionViewForRegistration = async (
   return {
     competitionId: loaded.competition.id,
     competitionTitle: loaded.competition.title,
+    cabangTitle: loaded.competition.cabangTitle,
     registrationStatus: loaded.registration.status,
     registrationType: loaded.registration.registrationType,
     eventStartAt: loaded.competition.eventStartAt,

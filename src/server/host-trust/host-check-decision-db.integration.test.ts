@@ -142,6 +142,8 @@ import {
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { listHostChecks } from "./host-check-decision-service";
@@ -274,6 +276,22 @@ const validTimeline = () => {
   };
 };
 
+// The first cabang of a draft carries the draft's own dates, mode and topics. The publish checklist
+// reads the audience from the cabang, so it takes one here.
+const completeFirstCabang = async (
+  tx: Database,
+  authorId: string,
+  competitionId: string,
+): Promise<void> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
+    authorId,
+    competitionId,
+    { categories: [{ ...first!, audience: ["umum"] }] },
+    tx,
+  );
+};
+
 const createPublishableDraft = async (
   tx: Database,
   authorId: string,
@@ -295,6 +313,7 @@ const createPublishableDraft = async (
   );
   await updateCompetitionDraft(authorId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(authorId, draft.id, { audience: ["umum"] }, tx);
+  await completeFirstCabang(tx, authorId, draft.id);
   await setCompetitionOrganizerContactForEditor(
     authorId,
     draft.id,
@@ -1279,16 +1298,20 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
           competitionId: draftA,
           title: FIRST_TITLE,
           description: "Deskripsi kompetisi untuk pengujian.",
-          topics: ["hackathon"],
-          mode: "individual",
+          cabang: [
+            {
+              title: FIRST_TITLE,
+              mode: "individual",
+              topics: ["hackathon"],
+              firstWaveAmount: null,
+            },
+          ],
           location: "online",
           registrationStartAt: expect.any(Date),
           registrationEndAt: expect.any(Date),
           eventStartAt: expect.any(Date),
           eventEndAt: expect.any(Date),
           resultAnnouncementAt: expect.any(Date),
-          feeAmount: null,
-          feeCurrency: null,
           organizerContactKind: "whatsapp",
           organizerContactValue: await organizerContactValueOf(tx, draftA),
           institutionName: await institutionNameOf(tx, workspaceA.institutionId),
@@ -1686,6 +1709,55 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
 
       expect(entry?.host.trustRemovedAt).toBe(null);
       expect(entry?.host.trustRemovalReason).toBe(null);
+    });
+  });
+
+  it("lists each cabang of the draft on its own line in the staff queue, with the first wave amount of a paid cabang", async () => {
+    await inRollback(async (tx) => {
+      const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, host);
+      const draft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
+      const [first] = await loadHostedCategories(tx, draft);
+      await setHostedCategoriesForEditor(
+        host,
+        draft,
+        {
+          categories: [
+            first!,
+            {
+              ...first!,
+              id: null,
+              title: "Fisika",
+              mode: "team",
+              minTeamSize: 2,
+              maxTeamSize: 3,
+              topics: ["essay", "law"],
+            },
+          ],
+        },
+        tx,
+      );
+      const pressed = await pressOn(tx, host, workspace, draft);
+      expect(pressed.status).toBe(202);
+      const checkId = pressed.body.hostCheck!.id;
+      const fisika = (await loadHostedCategories(tx, draft)).find(
+        (category) => category.title === "Fisika",
+      );
+      // Planted directly: a paid wave needs a verified workspace with payment instructions and a fee rule in force, and a paid press a name check; the queue reads only the cabang rows.
+      await tx
+        .insert(schema.competitionCategoryFeeWaves)
+        .values({ categoryId: fisika!.id, position: 0, amount: 75000, endsOn: null });
+      await tx
+        .update(schema.competitionCategories)
+        .set({ feeState: "stated" })
+        .where(eq(schema.competitionCategories.id, fisika!.id));
+
+      const entry = (await listHostChecks(tx)).find((queued) => queued.id === checkId);
+
+      expect(entry?.draft.cabang).toEqual([
+        { title: FIRST_TITLE, mode: "individual", topics: ["hackathon"], firstWaveAmount: null },
+        { title: "Fisika", mode: "team", topics: ["essay", "law"], firstWaveAmount: 75000 },
+      ]);
     });
   });
 

@@ -11,6 +11,7 @@ import {
   HOST_CHECK_PENDING_LOCK_MESSAGE,
   HOST_CHECK_PENDING_LOCK_NOTE,
 } from "@/lib/competitions/host-check-copy";
+import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import { HOST_CHECK_WITHDRAWN_TOAST_TEXT } from "./competition-publish-messages";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
@@ -84,13 +85,43 @@ const failedJson = (body: unknown): Response => {
 const loadOk = (publishReadiness: unknown) =>
   okJson({ competition: COMPETITION, topics: ["hackathon"], publishReadiness });
 
+const CATEGORIES_FREE = {
+  categories: [
+    {
+      id: "cat_1",
+      position: 0,
+      title: "Cabang 1",
+      registrationEnd: { date: "2027-03-10", time: null },
+      submissionDeadline: { date: "2027-03-24", time: null },
+      audience: ["umum"],
+      mode: "individual",
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: "free",
+      feeWaves: [],
+      topics: ["hackathon"],
+      description: null,
+      minimumParticipantEntries: null,
+      resultAnnouncement: { date: "2027-03-27", time: null },
+    },
+  ] satisfies HostedCategoryResponse[],
+  locked: false,
+};
+
+const CATEGORIES_URL = "/api/v1/competitions/comp_1/categories";
+
 // Answers in the order the shell asks, and records what it asked, so a test that drifts out of
-// sequence fails loudly instead of silently reading the wrong response.
-const stubFetchSequence = (responses: Array<() => Response>) => {
+// sequence fails loudly instead of silently reading the wrong response. The stored cabang the shell
+// reads beside its own reads are answered outside the queue.
+const stubFetchSequence = (
+  responses: Array<() => Response>,
+  categories: unknown = CATEGORIES_FREE,
+) => {
   const queue = [...responses];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === CATEGORIES_URL && init?.method === undefined) return okJson(categories);
       const next = queue.shift();
       if (!next) throw new Error(`unexpected request: ${init?.method ?? "GET"} ${String(input)}`);
       return next();
@@ -107,6 +138,7 @@ const mount = () =>
           competitionId="comp_1"
           expectedUserId="org_1"
           initialPublishReadiness={NEEDED}
+          viewerIsOwner
         />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
@@ -176,7 +208,8 @@ describe("the edit shell while the host check of the draft is pending", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    // The competition read and the read of the stored cabang after it.
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(HOST_CHECK_WITHDRAWN_TOAST_TEXT)).toBeNull();
   });
 

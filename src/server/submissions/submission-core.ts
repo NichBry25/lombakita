@@ -89,20 +89,20 @@ export type ValidatedFileMetadata = {
   fileSizeBytes: number | null;
 };
 
-// Submission window is derived from the competition's event dates: eventStartAt <= now <=
-// eventEndAt (both bounds inclusive). Returns false when either date is null — an unscheduled
-// competition has no open window. now defaults to the current server time; callers never pass a
-// client-supplied clock.
+// The submission window runs from the competition's event start to the submission deadline of the
+// registration's cabang, both bounds inclusive, and to the event end for a registration with no
+// cabang. It is closed when either bound is null. now defaults to the current server time, and
+// callers never pass a client-supplied clock.
 export const isSubmissionWindowOpen = (
-  competition: { eventStartAt: Date | null; eventEndAt: Date | null },
+  window: { eventStartAt: Date | null; submissionClosesAt: Date | null },
   now: Date = new Date(),
 ): boolean => {
-  if (!competition.eventStartAt || !competition.eventEndAt) {
+  if (!window.eventStartAt || !window.submissionClosesAt) {
     return false;
   }
 
   const t = now.getTime();
-  return t >= competition.eventStartAt.getTime() && t <= competition.eventEndAt.getTime();
+  return t >= window.eventStartAt.getTime() && t <= window.submissionClosesAt.getTime();
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {

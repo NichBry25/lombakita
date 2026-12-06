@@ -152,8 +152,9 @@ import {
 } from "@/server/competitions/competition-service";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
-import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { loadOrganiserPaymentQueue } from "@/server/finance/organiser-payment-review";
 import {
   generateManualProofUploadUrl,
@@ -405,6 +406,22 @@ const preparePaidSelling = async (tx: Database, owner: Owner): Promise<void> => 
   });
 };
 
+// The first cabang of a draft carries the draft's own dates, mode and topics. The publish checklist
+// reads the audience from the cabang, so it takes one here.
+const completeFirstCabang = async (
+  tx: Database,
+  ownerId: string,
+  competitionId: string,
+): Promise<void> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
+    ownerId,
+    competitionId,
+    { categories: [{ ...first!, audience: ["umum"] }] },
+    tx,
+  );
+};
+
 const createPublishableDraft = async (
   tx: Database,
   owner: Owner,
@@ -425,6 +442,7 @@ const createPublishableDraft = async (
   );
   await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
+  await completeFirstCabang(tx, owner.ownerId, draft.id);
   await setCompetitionOrganizerContactForEditor(
     owner.ownerId,
     draft.id,
@@ -437,12 +455,18 @@ const createPublishableDraft = async (
 const createPaidDraft = async (tx: Database, owner: Owner, title: string): Promise<string> => {
   await preparePaidSelling(tx, owner);
   const competitionId = await createPublishableDraft(tx, owner, title);
-  await setCompetitionFee(
+  const cabang = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
     owner.ownerId,
     competitionId,
-    { feeAmount: PAID_FEE_AMOUNT, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
+    {
+      categories: cabang.map((each) => ({
+        ...each,
+        feeState: "stated" as const,
+        feeWaves: [{ amount: PAID_FEE_AMOUNT, endsOn: null }],
+      })),
+    },
     tx,
-    new Date(),
   );
   return competitionId;
 };
@@ -466,7 +490,11 @@ const pressPublish = async (
   const response = await publishRoute(
     new Request(
       `http://localhost/api/v1/institutions/${owner.slug}/competitions/${competitionId}/publish`,
-      { method: "POST", headers: { [SESSION_USER_HEADER]: owner.ownerId } },
+      {
+        method: "POST",
+        headers: { [SESSION_USER_HEADER]: owner.ownerId, "content-type": "application/json" },
+        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+      },
     ),
     { params: Promise.resolve({ institutionSlug: owner.slug, competitionId }) },
   );

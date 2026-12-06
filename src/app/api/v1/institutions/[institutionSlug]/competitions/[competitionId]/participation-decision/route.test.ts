@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
@@ -10,20 +10,32 @@ const {
   assertCompetitionInInstitution,
   cancelCompetitionForInsufficientParticipation,
   confirmCompetitionWillProceed,
+  resolveParticipationTarget,
+  cancelCabangForInsufficientParticipation,
+  confirmCabangWillProceed,
+  assertCompetitionAccess,
 } = vi.hoisted(() => ({
+  assertCompetitionAccess: vi.fn(),
   requireAuthenticatedSession: vi.fn(),
   assertCompetitionInInstitution: vi.fn(),
   cancelCompetitionForInsufficientParticipation: vi.fn(),
   confirmCompetitionWillProceed: vi.fn(),
+  resolveParticipationTarget: vi.fn(),
+  cancelCabangForInsufficientParticipation: vi.fn(),
+  confirmCabangWillProceed: vi.fn(),
 }));
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
+vi.mock("@/server/competitions/competition-access", () => ({ assertCompetitionAccess }));
 vi.mock("@/server/competitions/competition-service", () => ({
   assertCompetitionInInstitution,
 }));
 vi.mock("@/server/competitions/competition-participation-service", () => ({
   cancelCompetitionForInsufficientParticipation,
   confirmCompetitionWillProceed,
+  resolveParticipationTarget,
+  cancelCabangForInsufficientParticipation,
+  confirmCabangWillProceed,
 }));
 
 import { POST } from "./route";
@@ -47,7 +59,21 @@ const context = (institutionSlug = "lk-univ") => ({
   params: Promise.resolve({ institutionSlug, competitionId: "comp_1" }),
 });
 
+const jsonRequest = (body: unknown) =>
+  new Request("http://localhost", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
 describe("POST .../participation-decision", () => {
+  beforeEach(() => {
+    resolveParticipationTarget.mockResolvedValue({ kind: "competition" });
+    assertCompetitionAccess.mockResolvedValue({
+      competition: {},
+      membershipRole: "institution_owner",
+    });
+  });
   afterEach(() => vi.clearAllMocks());
 
   it("cancels through the owner-scoped service", async () => {
@@ -155,5 +181,97 @@ describe("POST .../participation-decision", () => {
     expect(body.error.code).toBe("session_user_mismatch");
     // A guard below this line would still answer 409, with the competition already cancelled.
     expect(cancelCompetitionForInsufficientParticipation).not.toHaveBeenCalled();
+  });
+
+  it("checks the owner before it reads the cabang", async () => {
+    requireAuthenticatedSession.mockResolvedValue(session);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    assertCompetitionAccess.mockRejectedValueOnce(
+      new AccessError("forbidden", 403, "institution_owner access required"),
+    );
+
+    const response = await POST(
+      jsonRequest({ decision: "cancel", categoryId: "cat_other" }),
+      context(),
+    );
+    const body = (await response.json()) as { error?: { code?: string } };
+
+    expect(response.status).toBe(403);
+    expect(body.error?.code).toBe("forbidden");
+    expect(assertCompetitionAccess).toHaveBeenCalledWith("owner_1", "comp_1", "admin");
+    expect(resolveParticipationTarget).not.toHaveBeenCalled();
+    expect(cancelCabangForInsufficientParticipation).not.toHaveBeenCalled();
+    expect(cancelCompetitionForInsufficientParticipation).not.toHaveBeenCalled();
+  });
+
+  it("decides the cabang the body names", async () => {
+    requireAuthenticatedSession.mockResolvedValue(session);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    resolveParticipationTarget.mockResolvedValue({ kind: "cabang", categoryId: "cat_1" });
+    cancelCabangForInsufficientParticipation.mockResolvedValue({
+      category: {
+        id: "cat_1",
+        cancelledAt: new Date(),
+        cancellationReason: "insufficient_participants",
+        participationConfirmedAt: null,
+      },
+      cancelledRegistrationCount: 2,
+      competitionCancelled: false,
+    });
+    confirmCabangWillProceed.mockResolvedValue({
+      category: {
+        id: "cat_1",
+        cancelledAt: null,
+        cancellationReason: null,
+        participationConfirmedAt: new Date(),
+      },
+      cancelledRegistrationCount: 0,
+      competitionCancelled: false,
+    });
+
+    const cancelResponse = await POST(
+      jsonRequest({ decision: "cancel", categoryId: "cat_1" }),
+      context(),
+    );
+
+    expect(cancelResponse.status).toBe(200);
+    expect(resolveParticipationTarget).toHaveBeenCalledWith("comp_1", "cat_1");
+    expect(cancelCabangForInsufficientParticipation).toHaveBeenCalledWith(
+      "owner_1",
+      "comp_1",
+      "cat_1",
+    );
+    expect(cancelCompetitionForInsufficientParticipation).not.toHaveBeenCalled();
+    expect(confirmCompetitionWillProceed).not.toHaveBeenCalled();
+
+    const proceedResponse = await POST(
+      jsonRequest({ decision: "proceed", categoryId: "cat_1" }),
+      context(),
+    );
+
+    expect(proceedResponse.status).toBe(200);
+    expect(confirmCabangWillProceed).toHaveBeenCalledWith("owner_1", "comp_1", "cat_1");
+  });
+
+  it("answers the refusal of the cabang choice and decides nothing", async () => {
+    requireAuthenticatedSession.mockResolvedValue(session);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    resolveParticipationTarget.mockRejectedValue(
+      new CompetitionError(
+        "competition_invalid_payload",
+        400,
+        "categoryId is required for a competition with more than one cabang",
+      ),
+    );
+
+    const response = await POST(jsonRequest({ decision: "cancel" }), context());
+    const body = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(400);
+    expect(body.error.code).toBe("competition_invalid_payload");
+    expect(cancelCompetitionForInsufficientParticipation).not.toHaveBeenCalled();
+    expect(confirmCompetitionWillProceed).not.toHaveBeenCalled();
+    expect(cancelCabangForInsufficientParticipation).not.toHaveBeenCalled();
+    expect(confirmCabangWillProceed).not.toHaveBeenCalled();
   });
 });

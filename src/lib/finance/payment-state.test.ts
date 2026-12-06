@@ -129,6 +129,29 @@ describe("foldPaymentEvents", () => {
     expect(state.status).toBe("failed");
   });
 
+  it("a repriced event moves no status and no amount", () => {
+    const pending = foldPaymentEvents([
+      event("initiated", "2026-08-01T00:00:00Z"),
+      event("repriced", "2026-08-02T00:00:00Z", 75_000),
+    ]);
+
+    expect(pending.status).toBe("pending");
+    expect(pending.capturedAmount).toBe(0);
+    expect(pending.refundedAmount).toBe(0);
+    expect(pending.correctionAmount).toBe(0);
+    expect(pending.netRecordedAmount).toBe(0);
+    expect(pending.eventCount).toBe(2);
+
+    const succeeded = foldPaymentEvents([
+      event("succeeded", "2026-08-01T00:05:00Z", 150_000),
+      event("repriced", "2026-08-02T00:00:00Z", 175_000),
+    ]);
+
+    expect(succeeded.status).toBe("succeeded");
+    expect(succeeded.capturedAmount).toBe(150_000);
+    expect(succeeded.netRecordedAmount).toBe(150_000);
+  });
+
   it("folds to the same state whatever order the events arrive in", () => {
     const events = [
       event("initiated", "2026-08-01T00:00:00Z"),

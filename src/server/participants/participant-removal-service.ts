@@ -33,6 +33,7 @@ import {
 import { enqueueQuietly } from "@/server/async/enqueue-quietly";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { isCompetitionHost } from "@/server/competitions/competition-access";
+import { loadEntryCabang, type EntryCabang } from "@/server/competitions/hosted-cabang-store";
 import {
   hasSubmittedPaymentProof,
   hasTransferAwaitingReviewOnPlace,
@@ -42,7 +43,7 @@ import {
   lockRegistrationRow,
   resolvePaymentGroupRegistrationIds,
 } from "@/server/finance/paid-registration";
-import { confirmParticipationIfMinimumMet } from "@/server/competitions/competition-participation-service";
+import { confirmCabangParticipationIfMinimumMet } from "@/server/competitions/competition-participation-service";
 import { changeTeamCaptain } from "@/server/teams/team-captain-change";
 import { lockTeamRow } from "@/server/teams/team-row-lock";
 import {
@@ -161,6 +162,7 @@ const holdsPlaceInCompetition = async (
   tx: TransactionClient,
   userId: string,
   competitionId: string,
+  categoryId?: string,
 ): Promise<boolean> => {
   const [ownRegistration] = await tx
     .select({ id: competitionRegistrations.id })
@@ -170,6 +172,7 @@ const holdsPlaceInCompetition = async (
         eq(competitionRegistrations.competitionId, competitionId),
         eq(competitionRegistrations.studentId, userId),
         ne(competitionRegistrations.status, "cancelled"),
+        categoryId === undefined ? undefined : eq(competitionRegistrations.categoryId, categoryId),
       ),
     )
     .limit(1);
@@ -185,6 +188,7 @@ const holdsPlaceInCompetition = async (
         eq(teamMemberships.status, "active"),
         eq(teams.competitionId, competitionId),
         ne(teams.status, "cancelled"),
+        categoryId === undefined ? undefined : eq(teams.categoryId, categoryId),
       ),
     )
     .limit(1);
@@ -196,6 +200,7 @@ type RemovalTarget = {
   id: string;
   studentId: string;
   teamId: string | null;
+  categoryId: string;
 };
 
 const loadRemovalTarget = async (
@@ -207,6 +212,7 @@ const loadRemovalTarget = async (
       id: competitionRegistrations.id,
       studentId: competitionRegistrations.studentId,
       teamId: competitionRegistrations.teamId,
+      categoryId: competitionRegistrations.categoryId,
     })
     .from(competitionRegistrations)
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
@@ -352,7 +358,7 @@ const planCaptainHandOver = (
 const planTeamRemoval = async (
   tx: TransactionClient,
   target: RemovalTarget & { teamId: string },
-  competition: RemovalCompetition,
+  cabang: EntryCabang,
   request: RemovalRequestInput,
   anchorRegistrationId: string | null,
 ): Promise<RemovalPlan> => {
@@ -373,7 +379,7 @@ const planTeamRemoval = async (
     };
   }
 
-  if (removalLeavesTeamBelowMinimum(members.length, competition.minTeamSize)) {
+  if (removalLeavesTeamBelowMinimum(members.length, cabang.minTeamSize)) {
     throw new ParticipantRemovalError("team_removal_needs_whole_team");
   }
 
@@ -400,7 +406,7 @@ const planTeamRemoval = async (
 const planRemoval = async (
   tx: TransactionClient,
   target: RemovalTarget,
-  competition: RemovalCompetition,
+  cabang: EntryCabang,
   request: RemovalRequestInput,
   anchorRegistrationId: string | null,
 ): Promise<RemovalPlan> => {
@@ -422,7 +428,7 @@ const planRemoval = async (
   return planTeamRemoval(
     tx,
     { ...target, teamId: target.teamId },
-    competition,
+    cabang,
     request,
     anchorRegistrationId,
   );
@@ -554,7 +560,7 @@ const insertRemovalRows = async (
   input: RemoveParticipantInput,
   request: RemovalRequestInput,
   plan: RemovalPlan,
-  competition: RemovalCompetition,
+  cabang: EntryCabang,
   removalGroupId: string,
 ): Promise<InsertedRemoval[]> => {
   const names = await loadDisplayNames(
@@ -562,8 +568,7 @@ const insertRemovalRows = async (
     plan.rows.map((row) => row.userId),
   );
   const removedAfterRegistrationClose =
-    competition.registrationEndAt !== null &&
-    input.now.getTime() >= competition.registrationEndAt.getTime();
+    cabang.registrationEndAt !== null && input.now.getTime() >= cabang.registrationEndAt.getTime();
 
   const inserted = await tx
     .insert(competitionParticipantRemovals)
@@ -688,6 +693,8 @@ const removeInsideTransaction = async (
 
   const competition = await loadCompetitionForRemoval(tx, input.competitionId);
   assertCompetitionAllowsRemoval(competition, input.now);
+  const cabang = await loadEntryCabang(tx, input.competitionId, target.categoryId);
+  if (cabang === null) throw new ParticipantRemovalError("participant_removal_not_found");
   // DEC-0287 shape: a host who holds a place in the competition removes no one from it.
   if (await holdsPlaceInCompetition(tx, input.actorUserId, input.competitionId)) {
     throw new ParticipantRemovalError("participant_removal_host_participant");
@@ -696,13 +703,14 @@ const removeInsideTransaction = async (
     throw new ParticipantRemovalError("payment_transfer_awaiting_review");
   }
 
-  await confirmParticipationIfMinimumMet(
+  await confirmCabangParticipationIfMinimumMet(
     tx,
-    { id: input.competitionId, ...competition },
+    input.competitionId,
+    target.categoryId,
     input.now,
   );
 
-  const plan = await planRemoval(tx, target, competition, request, anchorRegistrationId);
+  const plan = await planRemoval(tx, target, cabang, request, anchorRegistrationId);
   // The old captain's row is still live here, so the move of the team's documents reads it.
   if (plan.team !== null && plan.handOver !== null) {
     await handOverCaptaincy(tx, plan.team, plan.handOver, input.now);
@@ -711,7 +719,7 @@ const removeInsideTransaction = async (
   const lapsedOfferIds = await applyTeamChanges(tx, plan, input.now);
 
   const removalGroupId = randomUUID();
-  const inserted = await insertRemovalRows(tx, input, request, plan, competition, removalGroupId);
+  const inserted = await insertRemovalRows(tx, input, request, plan, cabang, removalGroupId);
   await writeRemovalAudit(tx, input, "participant.removed", removalGroupId);
 
   const payersToTell = await loadPayersToTellAboutTheirTransfer(tx, target.id);
@@ -917,9 +925,37 @@ const loadOpenGroupRows = async (
   return rows;
 };
 
+const loadCabangOfRemovalGroup = async (
+  tx: TransactionClient,
+  rows: RemovalLogRow[],
+  competitionId: string,
+): Promise<EntryCabang> => {
+  const registrationId = rows[0]?.registrationId ?? null;
+  if (registrationId === null) {
+    throw new ParticipantRemovalError("participant_removal_undo_unavailable");
+  }
+
+  const [registration] = await tx
+    .select({ categoryId: competitionRegistrations.categoryId })
+    .from(competitionRegistrations)
+    .where(
+      and(
+        eq(competitionRegistrations.id, registrationId),
+        eq(competitionRegistrations.competitionId, competitionId),
+      ),
+    )
+    .limit(1);
+  if (!registration) throw new ParticipantRemovalError("participant_removal_undo_unavailable");
+
+  const cabang = await loadEntryCabang(tx, competitionId, registration.categoryId);
+  if (cabang === null) throw new ParticipantRemovalError("participant_removal_undo_unavailable");
+  return cabang;
+};
+
 const assertRestoredPersonCanHoldAPlace = async (
   tx: TransactionClient,
   row: RemovalLogRow,
+  categoryId: string,
 ): Promise<void> => {
   if (row.removedUserId === null) {
     throw new ParticipantRemovalError("participant_removal_undo_unavailable");
@@ -934,7 +970,12 @@ const assertRestoredPersonCanHoldAPlace = async (
     throw new ParticipantRemovalError("participant_removal_undo_unavailable");
   }
 
-  const holdsPlace = await holdsPlaceInCompetition(tx, row.removedUserId, row.competitionId);
+  const holdsPlace = await holdsPlaceInCompetition(
+    tx,
+    row.removedUserId,
+    row.competitionId,
+    categoryId,
+  );
   const runsTheCompetition = await isCompetitionHost(row.removedUserId, row.competitionId, tx);
   if (holdsPlace || runsTheCompetition) {
     throw new ParticipantRemovalError("participant_removal_undo_unavailable");
@@ -982,7 +1023,7 @@ const assertPaymentsOfRestoredRowsStillOpen = async (
 const assertTeamStateAllowsUndo = async (
   tx: TransactionClient,
   rows: RemovalLogRow[],
-  competition: RemovalCompetition,
+  cabang: EntryCabang,
 ): Promise<void> => {
   const [first] = rows;
   if (!first || first.scope === "participant") return;
@@ -1000,9 +1041,9 @@ const assertTeamStateAllowsUndo = async (
     throw new ParticipantRemovalError("participant_removal_undo_unavailable");
   }
 
-  if (first.scope === "team_member" && competition.maxTeamSize !== null) {
+  if (first.scope === "team_member" && cabang.maxTeamSize !== null) {
     const active = await loadActiveMemberships(tx, first.teamId);
-    if (active.length + rows.length > competition.maxTeamSize) {
+    if (active.length + rows.length > cabang.maxTeamSize) {
       throw new ParticipantRemovalError("participant_removal_undo_unavailable");
     }
   }
@@ -1012,6 +1053,7 @@ const assertUndoAllowed = async (
   tx: TransactionClient,
   rows: RemovalLogRow[],
   competition: RemovalCompetition,
+  cabang: EntryCabang,
   now: Date,
 ): Promise<void> => {
   const [first] = rows;
@@ -1026,17 +1068,16 @@ const assertUndoAllowed = async (
   }
 
   const registrationCloseHasPassed =
-    competition.registrationEndAt === null ||
-    now.getTime() >= competition.registrationEndAt.getTime();
+    cabang.registrationEndAt === null || now.getTime() >= cabang.registrationEndAt.getTime();
   if (!isCompetitionOpenToHostChanges(competition) || registrationCloseHasPassed) {
     throw new ParticipantRemovalError("participant_removal_undo_unavailable");
   }
 
   for (const row of rows) {
-    await assertRestoredPersonCanHoldAPlace(tx, row);
+    await assertRestoredPersonCanHoldAPlace(tx, row, cabang.categoryId);
   }
   await assertPaymentsOfRestoredRowsStillOpen(tx, rows);
-  await assertTeamStateAllowsUndo(tx, rows, competition);
+  await assertTeamStateAllowsUndo(tx, rows, cabang);
 };
 
 const restoreRegistrationRow = async (tx: TransactionClient, row: RemovalLogRow): Promise<void> => {
@@ -1158,7 +1199,8 @@ const undoInsideTransaction = async (
   );
 
   const competition = await loadCompetitionForRemoval(tx, input.competitionId);
-  await assertUndoAllowed(tx, rows, competition, input.now);
+  const cabang = await loadCabangOfRemovalGroup(tx, rows, input.competitionId);
+  await assertUndoAllowed(tx, rows, competition, cabang, input.now);
 
   for (const row of rows) {
     await restoreRegistrationRow(tx, row);
@@ -1233,7 +1275,8 @@ const describeRemovedRegistration = async (
   let canUndo = true;
   try {
     const groupRows = await loadOpenGroupRows(tx, removal.removalGroupId);
-    await assertUndoAllowed(tx, groupRows, competition, input.now);
+    const cabang = await loadCabangOfRemovalGroup(tx, groupRows, input.competitionId);
+    await assertUndoAllowed(tx, groupRows, competition, cabang, input.now);
   } catch (error) {
     if (!(error instanceof ParticipantRemovalError)) throw error;
     canUndo = false;

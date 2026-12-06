@@ -13,6 +13,7 @@ export const COMPETITION_INDEX_NAME = "competitions" as const;
 // Field mapping from DB:
 //   competitions.id                → id
 //   competitions.title             → title
+//   competition_categories.title   → categoryTitles (the cabang titles in position order)
 //   competitions.slug              → slug
 //   competition_topics.topic       → topics (the tokens in position order)
 //   competitions.mode              → mode
@@ -22,9 +23,11 @@ export const COMPETITION_INDEX_NAME = "competitions" as const;
 //   competitions.featured_order    → featuredOrder
 //   institutions.slug              → institutionSlug
 //   institutions.display_name      → institutionName
+// A competition that holds cabang takes topics and mode from its cabang (competition-index-documents.ts).
 export type CompetitionIndexDocument = {
   id: string;
   title: string;
+  categoryTitles: string[];
   slug: string;
   topics: string[];
   mode: string | null;
@@ -53,4 +56,8 @@ export const COMPETITION_INDEX_SORTABLE_ATTRIBUTES = [
   "featuredOrder",
 ] as const;
 
-export const COMPETITION_INDEX_SEARCHABLE_ATTRIBUTES = ["title", "institutionName"] as const;
+export const COMPETITION_INDEX_SEARCHABLE_ATTRIBUTES = [
+  "title",
+  "categoryTitles",
+  "institutionName",
+] as const;

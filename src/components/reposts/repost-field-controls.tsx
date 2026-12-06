@@ -85,6 +85,7 @@ type RepostChoiceFieldProps = {
   onChange: (value: string) => void;
   options: ReadonlyArray<{ value: string; label: string }>;
   required?: boolean;
+  disabled?: boolean;
 };
 
 export function RepostChoiceField({
@@ -95,6 +96,7 @@ export function RepostChoiceField({
   onChange,
   options,
   required = false,
+  disabled,
 }: RepostChoiceFieldProps) {
   return (
     <FormField>
@@ -110,6 +112,7 @@ export function RepostChoiceField({
         options={[...options]}
         value={value}
         onChange={onChange}
+        disabled={disabled}
         aria-invalid={errors[errorKey] ? true : undefined}
         aria-describedby={describedByOf(errorKey, errors)}
       />

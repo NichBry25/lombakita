@@ -72,6 +72,12 @@ import {
   setCompetitionFee,
   setCompetitionPaymentWindow,
 } from "@/server/competitions/competition-fee-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import {
+  insertHostedCategory,
+  loadHostedCategories,
+} from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import {
   submitManualPaymentProof,
@@ -89,6 +95,48 @@ let seq = 0;
 const uniqueSuffix = (): string => `${Date.now().toString(36)}${seq++}`;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+// A cabang holds its close to the minute, so the competition close that follows it does too.
+const wholeMinute = (instant: number): number => Math.floor(instant / MINUTE_MS) * MINUTE_MS;
+
+const seedFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => {
+  const [competition] = await tx
+    .select()
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  const paidAmount =
+    competition!.feeAmount !== null && competition!.feeAmount > 0 ? competition!.feeAmount : null;
+  await insertHostedCategory(
+    tx,
+    competitionId,
+    {
+      id: null,
+      title: competition!.title,
+      registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
+      audience: [],
+      mode: competition!.mode,
+      minTeamSize: competition!.minTeamSize,
+      maxTeamSize: competition!.maxTeamSize,
+      feeState: paidAmount === null ? "free" : "stated",
+      feeBasis: null,
+      feeWaves: paidAmount === null ? [] : [{ amount: paidAmount, endsOn: null }],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: [],
+      description: null,
+      minimumParticipantEntries: competition!.minimumParticipantEntries,
+      resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
+    },
+    0,
+  );
+};
+
+const firstCabangOf = async (tx: Tx, competitionId: string) => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  return first!;
+};
 
 const PRICE_REASON = "Biaya pendaftaran tidak dapat diubah setelah kompetisi terbit.";
 const HOUR_MS = 60 * 60 * 1000;
@@ -182,6 +230,7 @@ const seedCompetition = async (
       eventStartAt: competitions.eventStartAt,
       eventEndAt: competitions.eventEndAt,
     });
+  await seedFirstCabang(tx, competition!.id);
 
   return {
     ownerId: owner!.id,
@@ -242,7 +291,27 @@ const startEventYesterday = async (tx: Tx, competitionId: string): Promise<numbe
       resultAnnouncementAt: new Date(now + 10 * DAY_MS),
     })
     .where(eq(competitions.id, competitionId));
+  await tx
+    .update(schema.competitionCategories)
+    .set({
+      registrationEndAt: new Date(now - 30 * DAY_MS),
+      submissionDeadlineAt: new Date(now + 2 * DAY_MS),
+    })
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
   return now;
+};
+
+// Planted directly: no production path files a registration under a cabang yet.
+const fileRegistrationUnderFirstCabang = async (
+  tx: Tx,
+  competitionId: string,
+  registrationId: string,
+): Promise<void> => {
+  const first = await firstCabangOf(tx, competitionId);
+  await tx
+    .update(competitionRegistrations)
+    .set({ categoryId: first.id })
+    .where(eq(competitionRegistrations.id, registrationId));
 };
 
 const seedTransferAwaitingReview = async (
@@ -253,6 +322,10 @@ const seedTransferAwaitingReview = async (
     .update(competitions)
     .set({ mode: "both", minTeamSize: 1 })
     .where(eq(competitions.id, seed.competitionId));
+  await tx
+    .update(schema.competitionCategories)
+    .set({ mode: "both", minTeamSize: 1 })
+    .where(eq(schema.competitionCategories.competitionId, seed.competitionId));
   const id = uniqueSuffix();
   const [candidate] = await tx
     .insert(users)
@@ -267,6 +340,7 @@ const seedTransferAwaitingReview = async (
     seed.competitionId,
     tx as never,
   );
+  await fileRegistrationUnderFirstCabang(tx, seed.competitionId, registration.id);
   const [payment] = await tx
     .select({ id: financePayments.id })
     .from(financePayments)
@@ -288,6 +362,10 @@ const seedIndividualRegistration = async (tx: Tx, seed: Seed): Promise<string> =
     .update(competitions)
     .set({ mode: "both", minTeamSize: 1 })
     .where(eq(competitions.id, seed.competitionId));
+  await tx
+    .update(schema.competitionCategories)
+    .set({ mode: "both", minTeamSize: 1 })
+    .where(eq(schema.competitionCategories.competitionId, seed.competitionId));
   const id = uniqueSuffix();
   const [candidate] = await tx
     .insert(users)
@@ -302,6 +380,7 @@ const seedIndividualRegistration = async (tx: Tx, seed: Seed): Promise<string> =
     seed.competitionId,
     tx as never,
   );
+  await fileRegistrationUnderFirstCabang(tx, seed.competitionId, registration.id);
   return registration.id;
 };
 
@@ -348,6 +427,27 @@ const editVia = (tx: Tx, seed: Seed, payload: Record<string, unknown>) =>
     tx as unknown as Database,
   );
 
+// The competition PATCH no longer takes a cabang-owned field, so a test that changes one writes the
+// stored cabang list with that field changed.
+const editCabangVia = async (
+  tx: Tx,
+  seed: Seed,
+  change: Partial<Awaited<ReturnType<typeof firstCabangOf>>>,
+): Promise<void> => {
+  const first = await firstCabangOf(tx, seed.competitionId);
+  await setHostedCategoriesForEditor(
+    seed.ownerId,
+    seed.competitionId,
+    { categories: [{ ...first, ...change }] },
+    tx as unknown as Database,
+  );
+};
+
+const moveCloseVia = (tx: Tx, seed: Seed, shiftMs: number) =>
+  editCabangVia(tx, seed, {
+    registrationEnd: dateAndTimeOf(new Date(seed.registrationEndAt.getTime() + shiftMs), true),
+  });
+
 const priceVia = (tx: Tx, seed: Seed, input: Parameters<typeof setCompetitionFee>[2]) =>
   setCompetitionFee(seed.ownerId, seed.competitionId, input, tx as unknown as Database, new Date());
 
@@ -357,30 +457,6 @@ const REFUSED_EDITS: Array<{
   code: string;
   fields: string[];
 }> = [
-  {
-    name: "a raised team minimum",
-    payload: () => ({ minTeamSize: 4 }),
-    code: "competition_post_publish_blocked",
-    fields: ["minTeamSize"],
-  },
-  {
-    name: "a lowered team maximum",
-    payload: () => ({ maxTeamSize: 3 }),
-    code: "competition_post_publish_blocked",
-    fields: ["maxTeamSize"],
-  },
-  {
-    name: "an earlier registration close",
-    payload: (seed) => ({ registrationEndAt: isoShiftedBy(seed.registrationEndAt, -4 * DAY_MS) }),
-    code: "competition_post_publish_blocked",
-    fields: ["registrationEndAt"],
-  },
-  {
-    name: "a later registration close",
-    payload: (seed) => ({ registrationEndAt: isoShiftedBy(seed.registrationEndAt, 4 * DAY_MS) }),
-    code: "competition_post_publish_blocked",
-    fields: ["registrationEndAt"],
-  },
   {
     name: "an earlier event start",
     payload: (seed) => ({ eventStartAt: isoShiftedBy(seed.eventStartAt, -5 * DAY_MS) }),
@@ -405,12 +481,6 @@ const REFUSED_EDITS: Array<{
     code: "competition_post_publish_blocked",
     fields: ["slug"],
   },
-  {
-    name: "a new mode",
-    payload: () => ({ mode: "both", maxTeamSize: 4 }),
-    code: "competition_field_immutable",
-    fields: ["mode"],
-  },
 ];
 
 const ANNOUNCED_EDITS: Array<{
@@ -418,24 +488,19 @@ const ANNOUNCED_EDITS: Array<{
   payload: (seed: Seed) => Record<string, unknown>;
   field: string;
   stored: (seed: Seed) => Partial<StoredCompetition>;
+  plantBeforeEdit?: (tx: Tx, seed: Seed) => Promise<void>;
 }> = [
-  {
-    name: "a lowered team minimum",
-    payload: () => ({ minTeamSize: 2 }),
-    field: "minTeamSize",
-    stored: () => ({ minTeamSize: 2 }),
-  },
-  {
-    name: "a raised team maximum",
-    payload: () => ({ maxTeamSize: 6 }),
-    field: "maxTeamSize",
-    stored: () => ({ maxTeamSize: 6 }),
-  },
   {
     name: "an earlier event end before the event starts",
     payload: (seed) => ({ eventEndAt: isoShiftedBy(seed.eventEndAt, -12 * HOUR_MS) }),
     field: "eventEndAt",
     stored: (seed) => ({ eventEndAt: seed.eventEndAt.getTime() - 12 * HOUR_MS }),
+    plantBeforeEdit: async (tx, seed) => {
+      await tx
+        .update(schema.competitionCategories)
+        .set({ submissionDeadlineAt: new Date(seed.eventEndAt.getTime() - 12 * HOUR_MS) })
+        .where(eq(schema.competitionCategories.competitionId, seed.competitionId));
+    },
   },
   {
     name: "a smaller cancellation cutoff",
@@ -471,22 +536,26 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
     });
   });
 
-  it.each(ANNOUNCED_EDITS)("saves and announces $name", async ({ payload, field, stored }) => {
-    await inRollback(async (tx) => {
-      const seed = await seedCompetition(tx, { status: "published", paid: false });
-      const before = await readStored(tx, seed.competitionId);
+  it.each(ANNOUNCED_EDITS)(
+    "saves and announces $name",
+    async ({ payload, field, stored, plantBeforeEdit }) => {
+      await inRollback(async (tx) => {
+        const seed = await seedCompetition(tx, { status: "published", paid: false });
+        await plantBeforeEdit?.(tx, seed);
+        const before = await readStored(tx, seed.competitionId);
 
-      await editVia(tx, seed, payload(seed));
+        await editVia(tx, seed, payload(seed));
 
-      expect({
-        stored: await readStored(tx, seed.competitionId),
-        announced: announcedFields(),
-      }).toEqual({
-        stored: { ...before, ...stored(seed) },
-        announced: [[field]],
+        expect({
+          stored: await readStored(tx, seed.competitionId),
+          announced: announcedFields(),
+        }).toEqual({
+          stored: { ...before, ...stored(seed) },
+          announced: [[field]],
+        });
       });
-    });
-  });
+    },
+  );
 
   it("a later event start tells every registrant the new date once", async () => {
     await inRollback(async (tx) => {
@@ -496,6 +565,10 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
         .update(competitions)
         .set({ eventEndAt: new Date(seed.eventStartAt.getTime() + 3 * DAY_MS) })
         .where(eq(competitions.id, seed.competitionId));
+      await tx
+        .update(schema.competitionCategories)
+        .set({ submissionDeadlineAt: new Date(seed.eventStartAt.getTime() + 2 * DAY_MS) })
+        .where(eq(schema.competitionCategories.competitionId, seed.competitionId));
       const before = await readStored(tx, seed.competitionId);
       const newStart = new Date(seed.eventStartAt.getTime() + DAY_MS);
 
@@ -538,31 +611,40 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
       const seed = await seedCompetition(tx, { status: "draft", paid: false });
       const before = await readStored(tx, seed.competitionId);
 
-      await editVia(tx, seed, {
-        slug: `${seed.slug}-baru`,
+      await editCabangVia(tx, seed, {
         mode: "both",
         maxTeamSize: 3,
-        registrationEndAt: isoShiftedBy(seed.registrationEndAt, -4 * DAY_MS),
+        registrationEnd: dateAndTimeOf(
+          new Date(seed.registrationEndAt.getTime() - 4 * DAY_MS),
+          true,
+        ),
+      });
+      await editVia(tx, seed, {
+        slug: `${seed.slug}-baru`,
         eventStartAt: isoShiftedBy(seed.eventStartAt, -5 * DAY_MS),
         allowCancellation: false,
         cancellationCutoffDays: null,
       });
 
+      const cabang = await firstCabangOf(tx, seed.competitionId);
       expect({
         stored: await readStored(tx, seed.competitionId),
+        cabang: {
+          mode: cabang.mode,
+          minTeamSize: cabang.minTeamSize,
+          maxTeamSize: cabang.maxTeamSize,
+        },
         announced: announcedFields(),
       }).toEqual({
         stored: {
           ...before,
           slug: `${seed.slug}-baru`,
-          mode: "both",
-          minTeamSize: 1,
-          maxTeamSize: 3,
-          registrationEndAt: seed.registrationEndAt.getTime() - 4 * DAY_MS,
+          registrationEndAt: wholeMinute(seed.registrationEndAt.getTime() - 4 * DAY_MS),
           eventStartAt: seed.eventStartAt.getTime() - 5 * DAY_MS,
           allowCancellation: false,
           cancellationCutoffDays: null,
         },
+        cabang: { mode: "both", minTeamSize: 1, maxTeamSize: 3 },
         announced: [],
       });
     });
@@ -573,13 +655,21 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
       const seed = await seedCompetition(tx, { status: "draft", paid: false });
       const before = await readStored(tx, seed.competitionId);
 
-      await editVia(tx, seed, { minTeamSize: 4, cancellationCutoffDays: 5 });
+      await editCabangVia(tx, seed, { minTeamSize: 4 });
+      await editVia(tx, seed, { cancellationCutoffDays: 5 });
 
+      const cabang = await firstCabangOf(tx, seed.competitionId);
       expect({
         stored: await readStored(tx, seed.competitionId),
+        cabangMinTeamSize: cabang.minTeamSize,
         announced: announcedFields(),
       }).toEqual({
-        stored: { ...before, minTeamSize: 4, cancellationCutoffDays: 5 },
+        stored: {
+          ...before,
+          registrationEndAt: wholeMinute(before.registrationEndAt),
+          cancellationCutoffDays: 5,
+        },
+        cabangMinTeamSize: 4,
         announced: [],
       });
     });
@@ -641,11 +731,7 @@ describe.skipIf(skipWithoutDatabase)(
         await markWaitingForDateCheck(tx, seed.competitionId);
         const before = await readStored(tx, seed.competitionId);
 
-        const refusal = await refusalOf(
-          editVia(tx, seed, {
-            registrationEndAt: isoShiftedBy(seed.registrationEndAt, 4 * DAY_MS),
-          }),
-        );
+        const refusal = await refusalOf(moveCloseVia(tx, seed, 4 * DAY_MS));
 
         expect({
           refusal,
@@ -657,7 +743,7 @@ describe.skipIf(skipWithoutDatabase)(
             httpStatus: 409,
             message:
               "Pendaftaran belum dapat diperpanjang karena masih ada bukti transfer yang menunggu verifikasi. Verifikasi atau tolak bukti transfer itu terlebih dahulu, lalu simpan lagi.",
-            fields: ["registrationEndAt"],
+            fields: ["categories.0.registrationEnd"],
           },
           stored: before,
           announced: [],
@@ -673,15 +759,16 @@ describe.skipIf(skipWithoutDatabase)(
         await markWaitingForDateCheck(tx, seed.competitionId);
         const before = await readStored(tx, seed.competitionId);
 
-        await editVia(tx, seed, {
-          registrationEndAt: isoShiftedBy(seed.registrationEndAt, 4 * DAY_MS),
-        });
+        await moveCloseVia(tx, seed, 4 * DAY_MS);
 
         expect({
           stored: await readStored(tx, seed.competitionId),
           announced: announcedFields(),
         }).toEqual({
-          stored: { ...before, registrationEndAt: seed.registrationEndAt.getTime() + 4 * DAY_MS },
+          stored: {
+            ...before,
+            registrationEndAt: wholeMinute(seed.registrationEndAt.getTime() + 4 * DAY_MS),
+          },
           announced: [["registrationEndAt"]],
         });
       });
@@ -698,11 +785,7 @@ describe.skipIf(skipWithoutDatabase)(
           .where(eq(financePayments.competitionRegistrationId, registrationId));
         const before = await readStored(tx, seed.competitionId);
 
-        const refusal = await refusalOf(
-          editVia(tx, seed, {
-            registrationEndAt: isoShiftedBy(seed.registrationEndAt, 4 * DAY_MS),
-          }),
-        );
+        const refusal = await refusalOf(moveCloseVia(tx, seed, 4 * DAY_MS));
 
         expect({
           refusal,
@@ -710,7 +793,10 @@ describe.skipIf(skipWithoutDatabase)(
           announced: announcedFields(),
         }).toEqual({
           refusal: null,
-          stored: { ...before, registrationEndAt: seed.registrationEndAt.getTime() + 4 * DAY_MS },
+          stored: {
+            ...before,
+            registrationEndAt: wholeMinute(seed.registrationEndAt.getTime() + 4 * DAY_MS),
+          },
           announced: [["registrationEndAt"]],
         });
       });
@@ -724,11 +810,7 @@ describe.skipIf(skipWithoutDatabase)(
         await seedTransferAwaitingReview(tx, other);
         const before = await readStored(tx, seed.competitionId);
 
-        const refusal = await refusalOf(
-          editVia(tx, seed, {
-            registrationEndAt: isoShiftedBy(seed.registrationEndAt, 4 * DAY_MS),
-          }),
-        );
+        const refusal = await refusalOf(moveCloseVia(tx, seed, 4 * DAY_MS));
 
         expect({
           refusal,
@@ -736,7 +818,10 @@ describe.skipIf(skipWithoutDatabase)(
           announced: announcedFields(),
         }).toEqual({
           refusal: null,
-          stored: { ...before, registrationEndAt: seed.registrationEndAt.getTime() + 4 * DAY_MS },
+          stored: {
+            ...before,
+            registrationEndAt: wholeMinute(seed.registrationEndAt.getTime() + 4 * DAY_MS),
+          },
           announced: [["registrationEndAt"]],
         });
       });
@@ -889,48 +974,66 @@ describe.skipIf(skipWithoutDatabase)("the price of a published competition", () 
     });
   });
 
-  it("takes the unchanged price of a published competition with a new window through the price path", async () => {
+  it("refuses the unchanged price of a published competition with a new window through the price path, and writes nothing", async () => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, { status: "published", paid: true });
       const before = await readStored(tx, seed.competitionId);
 
-      await priceVia(tx, seed, {
-        feeAmount: 150_000,
-        feeCurrency: "IDR",
-        paymentWindowDays: 5,
-        feeDisclosureAcknowledged: true,
-      });
+      const refusal = await refusalOf(
+        priceVia(tx, seed, {
+          feeAmount: 150_000,
+          feeCurrency: "IDR",
+          paymentWindowDays: 5,
+          feeDisclosureAcknowledged: true,
+        }),
+      );
 
       expect({
+        refusal,
         stored: await readStored(tx, seed.competitionId),
         acknowledgements: await countAcknowledgements(tx, seed.competitionId),
         announced: announcedFields(),
       }).toEqual({
-        stored: { ...before, paymentWindowDays: 5 },
-        acknowledgements: 1,
-        announced: [["paymentWindowDays"]],
+        refusal: {
+          code: "competition_field_owned_by_category",
+          httpStatus: 409,
+          message: "Pengaturan ini diatur per cabang. Ubah lewat bagian Cabang lomba.",
+          fields: ["feeAmount"],
+        },
+        stored: before,
+        acknowledgements: 0,
+        announced: [],
       });
     });
   });
 
-  it("still prices a draft", async () => {
+  it("refuses a price on a draft that holds a cabang, and writes nothing", async () => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, { status: "draft", paid: false });
       const before = await readStored(tx, seed.competitionId);
 
-      await priceVia(tx, seed, {
-        feeAmount: 150_000,
-        feeCurrency: "IDR",
-        feeDisclosureAcknowledged: true,
-      });
+      const refusal = await refusalOf(
+        priceVia(tx, seed, {
+          feeAmount: 150_000,
+          feeCurrency: "IDR",
+          feeDisclosureAcknowledged: true,
+        }),
+      );
 
       expect({
+        refusal,
         stored: await readStored(tx, seed.competitionId),
         acknowledgements: await countAcknowledgements(tx, seed.competitionId),
         announced: announcedFields(),
       }).toEqual({
-        stored: { ...before, feeAmount: 150_000, feeCurrency: "IDR" },
-        acknowledgements: 1,
+        refusal: {
+          code: "competition_field_owned_by_category",
+          httpStatus: 409,
+          message: "Pengaturan ini diatur per cabang. Ubah lewat bagian Cabang lomba.",
+          fields: ["feeAmount"],
+        },
+        stored: before,
+        acknowledgements: 0,
         announced: [],
       });
     });
@@ -950,8 +1053,10 @@ describe.skipIf(skipWithoutDatabase)("the price of a draft that still holds a ca
           candidateVerifiedAt: new Date(),
         })
         .returning({ id: users.id });
+      const first = await firstCabangOf(tx, seed.competitionId);
       await tx.insert(competitionRegistrations).values({
         competitionId: seed.competitionId,
+        categoryId: first.id,
         studentId: candidate!.id,
         registrationType: "individual",
       });

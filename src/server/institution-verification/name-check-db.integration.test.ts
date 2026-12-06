@@ -153,8 +153,9 @@ import {
   createCompetitionReport,
 } from "@/server/competitions/competition-report-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
-import { setCompetitionFee } from "@/server/competitions/competition-fee-service";
 import { processInstitutionTickNoticeJob } from "@/server/async/jobs/institution-tick-notice";
 import type { InstitutionTickNoticeJob } from "@/server/async/jobs/institution-tick-notice";
 import { enqueueInstitutionTickNotice } from "@/server/async/enqueue";
@@ -390,6 +391,22 @@ const preparePaidSelling = async (tx: Database, owner: Owner): Promise<void> => 
   });
 };
 
+// The first cabang of a draft carries the draft's own dates, mode and topics. The publish checklist
+// reads the audience from the cabang, so it takes one here.
+const completeFirstCabang = async (
+  tx: Database,
+  ownerId: string,
+  competitionId: string,
+): Promise<void> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
+    ownerId,
+    competitionId,
+    { categories: [{ ...first!, audience: ["umum"] }] },
+    tx,
+  );
+};
+
 const createPublishableDraft = async (
   tx: Database,
   owner: Owner,
@@ -410,6 +427,7 @@ const createPublishableDraft = async (
   );
   await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
+  await completeFirstCabang(tx, owner.ownerId, draft.id);
   await setCompetitionOrganizerContactForEditor(
     owner.ownerId,
     draft.id,
@@ -419,16 +437,27 @@ const createPublishableDraft = async (
   return draft.id;
 };
 
+const writeFirstCabangWaves = async (
+  tx: Database,
+  ownerId: string,
+  competitionId: string,
+  feeWaves: Array<{ amount: number; endsOn: string | null }>,
+): Promise<void> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  await setHostedCategoriesForEditor(
+    ownerId,
+    competitionId,
+    { categories: [{ ...first!, feeState: "stated", feeWaves }] },
+    tx,
+  );
+};
+
 const createPaidDraft = async (tx: Database, owner: Owner, title: string): Promise<string> => {
   await preparePaidSelling(tx, owner);
   const competitionId = await createPublishableDraft(tx, owner, title);
-  await setCompetitionFee(
-    owner.ownerId,
-    competitionId,
-    { feeAmount: PAID_FEE_AMOUNT, feeCurrency: "IDR", feeDisclosureAcknowledged: true },
-    tx,
-    new Date(),
-  );
+  await writeFirstCabangWaves(tx, owner.ownerId, competitionId, [
+    { amount: PAID_FEE_AMOUNT, endsOn: null },
+  ]);
   return competitionId;
 };
 
@@ -476,7 +505,11 @@ const pressPublish = async (
   const response = await publishRoute(
     new Request(
       `http://localhost/api/v1/institutions/${owner.slug}/competitions/${competitionId}/publish`,
-      { method: "POST", headers: { [SESSION_USER_HEADER]: owner.ownerId } },
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", [SESSION_USER_HEADER]: owner.ownerId },
+        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+      },
     ),
     { params: Promise.resolve({ institutionSlug: owner.slug, competitionId }) },
   );
@@ -988,6 +1021,102 @@ describe.skipIf(skipWithoutDatabase)("the staff name decision (real database)", 
       for (const unlisted of [freeOnly, documentsTick, nameCheckDue, proofRunning]) {
         expect(requestIds).not.toContain(unlisted.institutionId);
       }
+    });
+  });
+
+  it("the name-check queue lists a draft paid only by its cabang waves", async () => {
+    await inRollback(async (tx) => {
+      const paidByWaves = await buildPathATick(tx);
+      await preparePaidSelling(tx, paidByWaves);
+      const draftId = await createPublishableDraft(tx, paidByWaves, "Lomba Tiga Cabang");
+      const [first] = await loadHostedCategories(tx, draftId);
+      const closeDate = new Date(`${first!.registrationEnd!.date}T00:00:00Z`);
+      closeDate.setUTCDate(closeDate.getUTCDate() - 3);
+      const waveEndsOn = closeDate.toISOString().slice(0, 10);
+      await setHostedCategoriesForEditor(
+        paidByWaves.ownerId,
+        draftId,
+        {
+          categories: [
+            first!,
+            {
+              ...first!,
+              id: null,
+              title: "Cabang Berbayar Bertahap",
+              feeState: "stated",
+              feeWaves: [
+                { amount: 50_000, endsOn: waveEndsOn },
+                { amount: 75_000, endsOn: null },
+              ],
+            },
+            {
+              ...first!,
+              id: null,
+              title: "Cabang Berbayar Tunggal",
+              feeState: "stated",
+              feeWaves: [{ amount: 30_000, endsOn: null }],
+            },
+          ],
+        },
+        tx,
+      );
+
+      const amountOnly = await buildPathATick(tx);
+      await preparePaidSelling(tx, amountOnly);
+      const amountOnlyDraftId = await createPublishableDraft(tx, amountOnly, "Lomba Nominal");
+      await tx
+        .update(schema.competitions)
+        .set({ feeAmount: PAID_FEE_AMOUNT, feeCurrency: "IDR" })
+        .where(eq(schema.competitions.id, amountOnlyDraftId));
+
+      // Planted directly: no hosted path writes a repost, and a repost keeps fee_amount NULL while
+      // its cabang holds a wave.
+      const withRepost = await buildPathATick(tx);
+      const repostSuffix = freshPart();
+      const [repost] = await tx
+        .insert(schema.competitions)
+        .values({
+          institutionId: withRepost.institutionId,
+          createdByUserId: withRepost.ownerId,
+          slug: `repost-${repostSuffix}`,
+          title: `Repost ${repostSuffix}`,
+          description: "Deskripsi repost.",
+          channel: "staff_repost",
+          status: "draft",
+        })
+        .returning({ id: schema.competitions.id });
+      const [repostCabang] = await tx
+        .insert(schema.competitionCategories)
+        .values({
+          competitionId: repost!.id,
+          position: 0,
+          title: "Cabang utama",
+          mode: "individual",
+          feeState: "stated",
+        })
+        .returning({ id: schema.competitionCategories.id });
+      await tx.insert(schema.competitionCategoryFeeWaves).values({
+        categoryId: repostCabang!.id,
+        position: 0,
+        amount: 50_000,
+        endsOn: null,
+      });
+
+      const queue = await listTickQueue(tx);
+
+      const entryOf = (owner: Owner) =>
+        queue.nameChecks.find((entry) => entry.institutionId === owner.institutionId);
+      expect(entryOf(paidByWaves)).toMatchObject({
+        trigger: "paid_draft",
+        paidDraft: {
+          competitionId: draftId,
+          title: "Lomba Tiga Cabang",
+          feeAmount: 50_000,
+          feeCurrency: "IDR",
+        },
+      });
+      expect(entryOf(amountOnly)).toBeUndefined();
+      expect(entryOf(withRepost)).toBeUndefined();
     });
   });
 

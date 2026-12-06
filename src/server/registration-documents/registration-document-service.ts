@@ -20,6 +20,7 @@ import { and, asc, desc, eq, exists, inArray, isNotNull, lt, ne, sql, type SQL }
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionCategories,
   competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionRegistrations,
@@ -63,6 +64,7 @@ import {
   buildRequestObjectPrefix,
   isDocumentAskingPausedUntilStart,
   isRequestClosedByEventStart,
+  type DocumentAskingPauseInput,
   type DocumentFileDeclaration,
   type DocumentFileFinalizeInput,
   type DocumentRequestInput,
@@ -367,11 +369,11 @@ const loadRequestForCandidate = async (
 };
 
 // Organizer-side read. Scoped to one competition the institution owns, and optionally narrowed to
-// a single participant for their detail page.
+// a single participant for their detail page or to one cabang.
 export const listDocumentRequestsForCompetition = async (
   institutionId: string,
   competitionId: string,
-  options: { registrationId?: string } = {},
+  options: { registrationId?: string; categoryId?: string } = {},
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<DocumentRequestView[]> => {
@@ -390,6 +392,9 @@ export const listDocumentRequestsForCompetition = async (
         ...(options.registrationId
           ? [eq(competitionDocumentRequests.registrationId, options.registrationId)]
           : []),
+        ...(options.categoryId
+          ? [eq(competitionRegistrations.categoryId, options.categoryId)]
+          : []),
       ),
     )
     .orderBy(desc(competitionDocumentRequests.createdAt));
@@ -403,7 +408,7 @@ export const listDocumentRequestsForCompetition = async (
 
 /**
  * Registration ids that could receive a new document request right now — the whole competition,
- * not one page of it.
+ * or the one cabang when a cabang id is given, not one page of it.
  *
  * Backs the organizer's select-all: the participant table paginates, but the realistic ask is
  * "everyone who advanced", so the selectable set has to be the filtered set rather than whatever
@@ -416,6 +421,7 @@ export const listRegistrationIdsEligibleForDocumentRequest = async (
   institutionId: string,
   competitionId: string,
   db: Database = getDb(),
+  categoryId?: string,
 ): Promise<string[]> => {
   const rows = await db
     .select({ id: competitionRegistrations.id })
@@ -426,6 +432,7 @@ export const listRegistrationIdsEligibleForDocumentRequest = async (
         eq(competitionRegistrations.competitionId, competitionId),
         eq(competitions.institutionId, institutionId),
         ne(competitionRegistrations.status, "cancelled"),
+        ...(categoryId ? [eq(competitionRegistrations.categoryId, categoryId)] : []),
       ),
     )
     .orderBy(competitionRegistrations.registeredAt);
@@ -586,9 +593,50 @@ const assertDueDateNotAfterEventStart = (
   }
 };
 
+/**
+ * True when any of the registrations is between its close and the event start, each judged on the
+ * close of its cabang.
+ */
+export const isAnyRegistrationInAskingPause = async (
+  db: DatabaseOrTransaction,
+  competitionId: string,
+  competition: DocumentAskingPauseInput,
+  registrationIds: string[],
+  now: Date,
+): Promise<boolean> => {
+  const askedRows = await db
+    .select({ registrationEndAt: competitionCategories.registrationEndAt })
+    .from(competitionRegistrations)
+    .innerJoin(
+      competitionCategories,
+      and(
+        eq(competitionCategories.id, competitionRegistrations.categoryId),
+        eq(competitionCategories.competitionId, competitionRegistrations.competitionId),
+      ),
+    )
+    .where(
+      and(
+        inArray(competitionRegistrations.id, registrationIds),
+        eq(competitionRegistrations.competitionId, competitionId),
+      ),
+    );
+
+  return askedRows.some((row) =>
+    isDocumentAskingPausedUntilStart(
+      {
+        status: competition.status,
+        registrationEndAt: row.registrationEndAt,
+        eventStartAt: competition.eventStartAt,
+      },
+      now,
+    ),
+  );
+};
+
 export const assertAskingNotPausedUntilStart = async (
   tx: TransactionClient,
   competitionId: string,
+  registrationIds: string[],
   now: Date,
 ): Promise<void> => {
   const [competition] = await tx
@@ -602,7 +650,12 @@ export const assertAskingNotPausedUntilStart = async (
     .limit(1);
 
   if (!competition) return notFound();
-  if (!isDocumentAskingPausedUntilStart(competition, now)) return;
+
+  if (
+    !(await isAnyRegistrationInAskingPause(tx, competitionId, competition, registrationIds, now))
+  ) {
+    return;
+  }
   throw new RegistrationDocumentError(
     "document_request_closed_until_start",
     409,
@@ -781,7 +834,7 @@ export const createDocumentRequestsForRegistrations = async (
   const scopeByRegistration = new Map<string, CompetitionDocumentScope>();
 
   await db.transaction(async (tx) => {
-    await assertAskingNotPausedUntilStart(tx, competitionId, now);
+    await assertAskingNotPausedUntilStart(tx, competitionId, targets, now);
 
     for (const registrationId of targets) {
       await acquireRequestLock(tx, registrationId);
@@ -2167,6 +2220,7 @@ export const listUnmetDocumentRegistrations = async (
   institutionId: string,
   competitionId: string,
   db: Database = getDb(),
+  categoryId?: string,
 ): Promise<UnmetDocumentEntry[]> => {
   const rows = await db
     .select({
@@ -2193,6 +2247,7 @@ export const listUnmetDocumentRegistrations = async (
         eq(competitions.institutionId, institutionId),
         ne(competitionRegistrations.status, "cancelled"),
         inArray(competitionDocumentRequests.status, UNMET_STATUSES),
+        ...(categoryId ? [eq(competitionRegistrations.categoryId, categoryId)] : []),
       ),
     )
     .orderBy(

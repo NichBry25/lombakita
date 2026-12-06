@@ -4,9 +4,12 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
   competitionRegistrations,
+  financeFeeDisclosureAcknowledgements,
   institutionMemberships,
   institutions,
+  type CompetitionMode,
   type CompetitionStatus,
+  type InstitutionMembershipRole,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
@@ -31,14 +34,11 @@ import {
   validateCancellationPolicy,
   validateMinimumParticipation,
   validateRegistrationEndInFuture,
-  validatePublishChecklist,
   type CompetitionCreateInput,
   type CompetitionPatchInput,
+  type PublishValidationFailure,
 } from "@/server/competitions/competition-core";
-import {
-  countCompetitionTopics,
-  insertCompetitionTopics,
-} from "@/server/competitions/competition-topics-service";
+import { insertCompetitionTopics } from "@/server/competitions/competition-topics-service";
 import {
   classifyCompetitionEdit,
   type ClassifiableCompetition,
@@ -57,7 +57,6 @@ import { markCompetitionRegistrationsPublicationClosed } from "@/server/registra
 import {
   assertPublishTrustSatisfied,
   assertCompetitionAccess,
-  assertCompetitionHasAudience,
   assertCompetitionHasOrganizerContact,
   assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
@@ -75,13 +74,30 @@ import {
   type CompetitionRow,
   type CompetitionRowForResponse,
 } from "@/server/competitions/competition-access";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
+import {
+  CATEGORY_OWNED_FIELD_MESSAGE,
+  findHostedCabangDateFailures,
+  findMissingHostedCabangFields,
+  validateHostedPublishChecklist,
+  type HostedCategoryInput,
+} from "@/server/competitions/hosted-cabang-fields";
+import {
+  insertHostedCategory,
+  listPaidHostedCategories,
+  loadHostedCategories,
+  type StoredHostedCategory,
+} from "@/server/competitions/hosted-cabang-store";
+import { closeInstantOf } from "@/server/reposts/repost-category-fields";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
+import { hasPaidCabang } from "@/lib/competitions/paid-competition";
+import { requireFeeRuleInForce } from "@/server/finance/fee-rule-service";
 import {
   CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
   COMPETITION_CHANGED_DURING_EDIT_REASON,
 } from "@/lib/competitions/publish-locks";
 import {
   hasActiveFreeRegistrations,
+  hasCategoryTransferAwaitingReview,
   hasCompetitionPaymentInFlight,
   hasCompetitionTransferAwaitingReview,
 } from "@/server/finance/paid-registration";
@@ -201,6 +217,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
   status: CompetitionRow["status"];
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
+  frozenAt: Date | null;
 }> => {
   const [row] = await db
     .select({
@@ -209,6 +226,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
       status: competitions.status,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
+      frozenAt: competitions.frozenAt,
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
@@ -265,6 +283,44 @@ const requireInstitutionMembershipBySlug = async (
   return { institutionId: row.id };
 };
 
+const wholeMinute = (instant: Date | null | undefined): Date | null => {
+  if (!instant) return null;
+  const cut = new Date(instant);
+  cut.setSeconds(0, 0);
+  return cut;
+};
+
+// The cabang a new hosted draft starts with: the competition's own title, close, end, mode, team
+// sizes, topics, minimum and result date, free of charge.
+const buildFirstCabang = (
+  input: CompetitionCreateInput,
+  mode: CompetitionMode,
+  teamSizes: { minTeamSize: number; maxTeamSize: number },
+  registrationEndAt: Date | null,
+  resultAnnouncementAt: Date | null,
+): HostedCategoryInput => {
+  const takesTeams = mode === "team" || mode === "both";
+  return {
+    id: null,
+    title: input.title,
+    registrationEnd: dateAndTimeOf(registrationEndAt, true),
+    submissionDeadline: dateAndTimeOf(input.eventEndAt ?? null, true),
+    audience: [],
+    mode,
+    minTeamSize: takesTeams ? teamSizes.minTeamSize : null,
+    maxTeamSize: takesTeams ? teamSizes.maxTeamSize : null,
+    feeState: "free",
+    feeBasis: null,
+    feeWaves: [],
+    prizeTotalAmount: null,
+    prizeFirstAmount: null,
+    topics: input.topics,
+    description: null,
+    minimumParticipantEntries: input.minimumParticipantEntries ?? null,
+    resultAnnouncement: dateAndTimeOf(resultAnnouncementAt, true),
+  };
+};
+
 export const createCompetitionDraft = async (
   actorUserId: string,
   input: CompetitionCreateInput,
@@ -310,6 +366,10 @@ export const createCompetitionDraft = async (
     resultAnnouncementAt: input.resultAnnouncementAt,
   });
 
+  // The first cabang holds these to the minute, so the competition holds the same instants.
+  const registrationEndAt = wholeMinute(input.registrationEndAt);
+  const resultAnnouncementAt = wholeMinute(input.resultAnnouncementAt);
+
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
     const candidate = buildSlugCandidate(baseSlug, attempt);
     if (await isCompetitionAddressTaken(db, institutionId, candidate)) {
@@ -331,10 +391,10 @@ export const createCompetitionDraft = async (
             minTeamSize,
             maxTeamSize,
             registrationStartAt: input.registrationStartAt ?? null,
-            registrationEndAt: input.registrationEndAt ?? null,
+            registrationEndAt,
             eventStartAt: input.eventStartAt ?? null,
             eventEndAt: input.eventEndAt ?? null,
-            resultAnnouncementAt: input.resultAnnouncementAt ?? null,
+            resultAnnouncementAt,
             minimumParticipantEntries: input.minimumParticipantEntries ?? null,
             allowCancellation,
             cancellationCutoffDays,
@@ -344,6 +404,14 @@ export const createCompetitionDraft = async (
           throw new Error("Failed to create competition draft");
         }
         await insertCompetitionTopics(tx, row.id, input.topics);
+        const firstCabang = buildFirstCabang(
+          input,
+          effectiveMode,
+          { minTeamSize, maxTeamSize },
+          registrationEndAt,
+          resultAnnouncementAt,
+        );
+        await insertHostedCategory(tx, row.id, firstCabang, 0);
         return row;
       });
     } catch (error) {
@@ -549,19 +617,22 @@ export const loadEditClassificationSnapshot = async (
   competitionId: string,
   dateCheckRequiredAt: Date | null,
   db: Database,
+  categoryId?: string,
 ): Promise<EditClassificationSnapshot> => {
+  const registrationScope =
+    categoryId === undefined
+      ? eq(competitionRegistrations.competitionId, competitionId)
+      : and(
+          eq(competitionRegistrations.competitionId, competitionId),
+          eq(competitionRegistrations.categoryId, categoryId),
+        );
   const rows = await db
     .select({
       registrationType: competitionRegistrations.registrationType,
       teamId: competitionRegistrations.teamId,
     })
     .from(competitionRegistrations)
-    .where(
-      and(
-        eq(competitionRegistrations.competitionId, competitionId),
-        ne(competitionRegistrations.status, "cancelled"),
-      ),
-    );
+    .where(and(registrationScope, ne(competitionRegistrations.status, "cancelled")));
 
   const teamCounts = new Map<string, number>();
   let hasActiveIndividual = false;
@@ -575,13 +646,18 @@ export const loadEditClassificationSnapshot = async (
     }
   }
 
+  const hasTransferAwaitingReview =
+    categoryId === undefined
+      ? await hasCompetitionTransferAwaitingReview(competitionId, db)
+      : await hasCategoryTransferAwaitingReview(competitionId, categoryId, db);
+
   return {
     nonCancelledCount: rows.length,
     hasActiveIndividual,
     hasActiveTeam,
     activeTeamSizes: [...teamCounts.values()],
     hasActiveFree: await hasActiveFreeRegistrations(competitionId, db),
-    hasTransferAwaitingReview: await hasCompetitionTransferAwaitingReview(competitionId, db),
+    hasTransferAwaitingReview,
     dateCheckRequiredAt,
   };
 };
@@ -716,9 +792,47 @@ const resolvePatchedTeamSizes = (
   return resolveTeamSizesForMode(effectiveMode, effectiveMin, effectiveMax);
 };
 
-// Post-publish edit path. Two layers:
+// A published competition keeps every cabang inside its event. The cabang are read after the
+// competition row this edit is judged against, and the write's compare-and-set on updatedAt
+// refuses the edit when a cabang save committed in between.
+const assertPublishedCabangDatesFitEvent = async (
+  competition: CompetitionRow,
+  patch: CompetitionPatchInput,
+  db: Database,
+): Promise<void> => {
+  const movedDateFields = fieldsChangedByPatch(
+    ["registrationStartAt", "eventStartAt", "eventEndAt"],
+    competition,
+    patch,
+  );
+  if (movedDateFields.length === 0) return;
+
+  const categories = await loadHostedCategories(db, competition.id);
+  const failures = findHostedCabangDateFailures(
+    {
+      registrationStartAt:
+        patch.registrationStartAt !== undefined
+          ? patch.registrationStartAt
+          : competition.registrationStartAt,
+      eventStartAt:
+        patch.eventStartAt !== undefined ? patch.eventStartAt : competition.eventStartAt,
+      eventEndAt: patch.eventEndAt !== undefined ? patch.eventEndAt : competition.eventEndAt,
+    },
+    categories,
+  );
+  const [firstFailure] = failures;
+  if (!firstFailure) return;
+
+  throw new CompetitionError("competition_invalid_value", 400, firstFailure.message, {
+    fields: failures.map((failure) => failure.field),
+    failures,
+  });
+};
+
+// Post-publish edit path. Three layers:
 //   outer (locked): IMMUTABLE_AFTER_PUBLISH fields can never change → 422.
 //   inner (classifier): each remaining change is refused or announced, by its field and direction.
+//   cabang: a moved registration start or event date keeps every cabang's dates in order → 400.
 // blocked → refuse; waitsForTransferReview → refuse until the transfer is decided;
 // notify → persist + fan out competition.edited.
 const updatePublishedCompetition = async (
@@ -823,6 +937,8 @@ const updatePublishedCompetition = async (
     throw closeWaitsForTransferReviewError(classification.waitsForTransferReview);
   }
 
+  await assertPublishedCabangDatesFitEvent(competition, patch, db);
+
   const updates: Record<string, unknown> = { updatedAt: sql`now()` };
   applySimplePatchColumns(updates, patch);
   if (teamSizes !== null) {
@@ -923,6 +1039,32 @@ const updatePublishedCompetition = async (
   return updated;
 };
 
+// The competition's registration close and result date follow its latest cabang, and the rest below
+// are set per cabang, so a patch that changes one of them would leave the competition and its cabang
+// apart. A field resent with its stored value changes nothing and passes.
+const CABANG_OWNED_COMPETITION_FIELDS: readonly string[] = [
+  "registrationEndAt",
+  "resultAnnouncementAt",
+  "mode",
+  "minTeamSize",
+  "maxTeamSize",
+  "minimumParticipantEntries",
+];
+
+const assertPatchLeavesCabangOwnedFieldsAlone = (
+  competition: CompetitionRow,
+  patch: CompetitionPatchInput,
+): void => {
+  const changed = fieldsChangedByPatch(CABANG_OWNED_COMPETITION_FIELDS, competition, patch);
+  if (changed.length === 0) return;
+  throw new CompetitionError(
+    "competition_field_owned_by_category",
+    409,
+    CATEGORY_OWNED_FIELD_MESSAGE,
+    { fields: changed },
+  );
+};
+
 export const updateCompetitionDraft = async (
   actorUserId: string,
   competitionId: string,
@@ -931,6 +1073,7 @@ export const updateCompetitionDraft = async (
 ): Promise<CompetitionRow> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   assertCompetitionIsHosted(competition, competitionNotHostedError);
+  assertPatchLeavesCabangOwnedFieldsAlone(competition, patch);
 
   // Published competitions are edited in place through the classifier, which judges each change by
   // its field and direction.
@@ -1084,14 +1227,92 @@ export const softDeleteCompetitionDraft = async (
 
 export type StatusTransitionResult = { competition: CompetitionRowForResponse };
 
+const publishValidationFailedError = (failures: PublishValidationFailure[]): CompetitionError =>
+  new CompetitionError(
+    "competition_publish_validation_failed",
+    422,
+    `Cannot publish: ${failures.length} validation issue(s) — see details.failures`,
+    {
+      fields: failures.map((f) => f.field),
+      failures,
+    },
+  );
+
+// A paid publish binds the institution to the platform fee, so it takes the owner's consent
+// (DEC-0179). Only the owner may press it, and only with the disclosure acknowledged.
+const assertOwnerMayPublishPaid = (
+  membershipRole: InstitutionMembershipRole | null,
+  options: { feeDisclosureAcknowledged?: boolean },
+): void => {
+  if (membershipRole !== "institution_owner") {
+    throw new AccessError("forbidden", 403, "institution_owner access required");
+  }
+  if (options.feeDisclosureAcknowledged !== true) {
+    throw new CompetitionError(
+      "competition_fee_disclosure_required",
+      422,
+      "Setujui rincian biaya layanan Lombakita sebelum mengaktifkan pendaftaran berbayar",
+      { fields: ["feeDisclosureAcknowledged"] },
+    );
+  }
+};
+
+// Runs inside the publish transaction, after the status write took the competitions row.
+const assertCabangStillPublishable = (
+  reloaded: StoredHostedCategory[],
+  loadedBeforeWrite: StoredHostedCategory[],
+): void => {
+  const stillMissing = findMissingHostedCabangFields(reloaded);
+  if (stillMissing.length > 0) throw publishValidationFailedError(stillMissing);
+
+  if (hasPaidCabang(reloaded) && !hasPaidCabang(loadedBeforeWrite)) {
+    throw new CompetitionError(
+      "competition_changed_during_edit",
+      409,
+      COMPETITION_CHANGED_DURING_EDIT_REASON,
+    );
+  }
+};
+
+const recordFeeAcknowledgementsOfPaidCabang = async (
+  tx: Database,
+  competition: CompetitionRow,
+  actorUserId: string,
+  now: Date,
+): Promise<void> => {
+  const rule = await requireFeeRuleInForce(competition.institutionId, now, tx);
+  const paidCabang = await listPaidHostedCategories(tx, competition.id);
+  for (const cabang of paidCabang) {
+    await tx.insert(financeFeeDisclosureAcknowledgements).values({
+      competitionId: competition.id,
+      categoryId: cabang.id,
+      institutionId: competition.institutionId,
+      acknowledgedByUserId: actorUserId,
+      feeRuleId: rule.id,
+      feeBasisPoints: rule.basisPoints,
+      feeFlatAmount: rule.flatAmount,
+      feeAmount: cabang.firstWaveAmount,
+      feeCurrency: "IDR",
+    });
+  }
+};
+
 export const transitionCompetitionStatus = async (
   actorUserId: string,
   competitionId: string,
   targetStatus: CompetitionStatus,
   db: Database = getDb(),
+  options: { feeDisclosureAcknowledged?: boolean } = {},
+  now: Date = new Date(),
 ): Promise<StatusTransitionResult> => {
-  // Owners and institution_staff publish, a paid draft included.
-  const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  // Owners and institution_staff publish a free draft. A paid draft needs the owner, whose consent
+  // the fee disclosure acknowledgement records (DEC-0179).
+  const { competition, membershipRole } = await assertCompetitionAccess(
+    actorUserId,
+    competitionId,
+    "member",
+    db,
+  );
 
   // Same-status transitions are rejected as invalid: ALLOWED_TRANSITIONS does not contain any
   // from===to edge (e.g. published → published).
@@ -1120,51 +1341,36 @@ export const transitionCompetitionStatus = async (
   // pass, and the actor must be trusted, checked last. Validation runs against the merged DB row
   // (not caller payload) so partial PATCHes that left the row internally inconsistent are caught
   // here. This is the second gate referenced in DEC-0028.
+  let categoriesBeforeWrite: StoredHostedCategory[] = [];
   if (competition.status === "draft" && targetStatus === "published") {
     await assertInstitutionNotSuspended(competition.institutionId, db);
-    const topicCount = await countCompetitionTopics(competition.id, db);
-    const result = validatePublishChecklist({
-      title: competition.title,
-      description: competition.description,
-      topicCount,
-      mode: competition.mode,
-      location: competition.location,
-      minTeamSize: competition.minTeamSize,
-      maxTeamSize: competition.maxTeamSize,
-      registrationStartAt: competition.registrationStartAt,
-      registrationEndAt: competition.registrationEndAt,
-      eventStartAt: competition.eventStartAt,
-      eventEndAt: competition.eventEndAt,
-      resultAnnouncementAt: competition.resultAnnouncementAt,
-      minimumParticipantEntries: competition.minimumParticipantEntries,
-    });
-    if (!result.passed) {
-      throw new CompetitionError(
-        "competition_publish_validation_failed",
-        422,
-        `Cannot publish: ${result.failures.length} validation issue(s) — see details.failures`,
-        {
-          fields: result.failures.map((f) => f.field),
-          failures: result.failures,
-        },
-      );
-    }
+    categoriesBeforeWrite = await loadHostedCategories(db, competitionId);
+    const result = validateHostedPublishChecklist(
+      {
+        title: competition.title,
+        description: competition.description,
+        location: competition.location,
+        registrationStartAt: competition.registrationStartAt,
+        registrationEndAt: competition.registrationEndAt,
+        eventStartAt: competition.eventStartAt,
+        eventEndAt: competition.eventEndAt,
+        resultAnnouncementAt: competition.resultAnnouncementAt,
+        minimumParticipantEntries: competition.minimumParticipantEntries,
+      },
+      categoriesBeforeWrite,
+    );
+    if (!result.passed) throw publishValidationFailedError(result.failures);
 
     await assertCompetitionHasOrganizerContact(competitionId, db);
-    await assertCompetitionHasAudience(competitionId, db);
 
     // THE CHARGING GATE AT PUBLISH (DEC-0158). A PAID competition cannot go live for an
     // institution that is not verified; a FREE one publishes normally, which is the whole point of
     // the distinction: verification gates the right to charge, never the right to publish.
-    //
-    // Read here rather than taken from `competition`, because PUBLIC_COMPETITION_COLUMNS
-    // deliberately omits the fee fields (DEC-0022) and a projection that excludes the value cannot
-    // be the thing a money gate reads.
-    const pricing = await loadCompetitionPricing(competitionId, db);
-
-    if (isPaidCompetition(pricing.feeAmount)) {
+    // A hosted competition is paid when any cabang holds a wave.
+    if (hasPaidCabang(categoriesBeforeWrite)) {
       await assertInstitutionVerified(competition.institutionId, db);
       await assertInstitutionNameChecked(competition.institutionId, db);
+      assertOwnerMayPublishPaid(membershipRole, options);
     }
 
     // Last, so an untrusted host's press opens a host check only for a draft that passes every
@@ -1187,26 +1393,37 @@ export const transitionCompetitionStatus = async (
   // itself refuses a row without one (Rule 25).
   const contactStillSet =
     targetStatus === "published" ? isNotNull(competitions.organizerContactValue) : undefined;
-  // A staff member can clear the location or the audience between the checks above and this write.
+  // A staff member can clear the location between the checks above and this write.
   const listingFieldsStillSet =
-    targetStatus === "published"
-      ? and(isNotNull(competitions.location), sql`cardinality(${competitions.audience}) > 0`)
-      : undefined;
+    targetStatus === "published" ? isNotNull(competitions.location) : undefined;
 
-  // CAS guard: WHERE also checks current status equals the snapshot status to prevent
-  // concurrent transitions from landing on top of each other.
-  const [row] = await db
-    .update(competitions)
-    .set(updates)
-    .where(
-      and(
-        eq(competitions.id, competitionId),
-        eq(competitions.status, competition.status),
-        contactStillSet,
-        listingFieldsStillSet,
-      ),
-    )
-    .returning(PUBLIC_COMPETITION_COLUMNS);
+  // The status write holds the competitions row for the rest of the transaction, so the cabang read
+  // after it cannot change under the publish. A cabang saved between the checks above and the write
+  // is judged here, and the fee acknowledgements land with the status or not at all.
+  const row = await db.transaction(async (tx) => {
+    // CAS guard: WHERE also checks current status equals the snapshot status to prevent
+    // concurrent transitions from landing on top of each other.
+    const [written] = await tx
+      .update(competitions)
+      .set(updates)
+      .where(
+        and(
+          eq(competitions.id, competitionId),
+          eq(competitions.status, competition.status),
+          contactStillSet,
+          listingFieldsStillSet,
+        ),
+      )
+      .returning(PUBLIC_COMPETITION_COLUMNS);
+    if (!written || targetStatus !== "published") return written;
+
+    const reloaded = await loadHostedCategories(tx, competitionId);
+    assertCabangStillPublishable(reloaded, categoriesBeforeWrite);
+    if (hasPaidCabang(reloaded)) {
+      await recordFeeAcknowledgementsOfPaidCabang(tx, competition, actorUserId, now);
+    }
+    return written;
+  });
 
   if (!row) {
     throw new CompetitionError(
@@ -1241,6 +1458,18 @@ export const transitionCompetitionStatus = async (
 export type UnpublishCompetitionResult = {
   competition: CompetitionRowForResponse;
   cancelledCount: number;
+};
+
+export const earliestHostedCabangClose = (
+  categories: readonly StoredHostedCategory[],
+): Date | null => {
+  let earliest: Date | null = null;
+  for (const category of categories) {
+    if (category.registrationEnd === null) continue;
+    const close = closeInstantOf(category.registrationEnd);
+    if (earliest === null || close.getTime() < earliest.getTime()) earliest = close;
+  }
+  return earliest;
 };
 
 // Unpublish-as-cancellation. Transitions a published competition back to draft, cancels every
@@ -1292,9 +1521,12 @@ export const unpublishCompetition = async (
       );
     }
     assertCompetitionNotFrozenForOrganizer(competition);
-    if (
-      isParticipantCancellationClosedByRegistrationClose(competition.registrationEndAt, mutationAt)
-    ) {
+    // Withdrawal ends at the first cabang close: from then that cabang's entries are counted, and an
+    // unpublish would cancel them.
+    const categories = await loadHostedCategories(tx, competitionId);
+    const unpublishClosesAt =
+      earliestHostedCabangClose(categories) ?? competition.registrationEndAt;
+    if (isParticipantCancellationClosedByRegistrationClose(unpublishClosesAt, mutationAt)) {
       throw new CompetitionError(
         "competition_unpublish_blocked_after_registration_close",
         422,

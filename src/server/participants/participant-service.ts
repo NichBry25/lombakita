@@ -7,7 +7,7 @@
 // Cross-institution competitionId (IDOR) collapses to an empty result — same no-leak pattern as
 // assertCompetitionInInstitution in competition-service.ts.
 
-import { and, desc, eq, gt, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, ilike, inArray, not, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -21,12 +21,16 @@ import {
   users,
   type CompetitionRegistrationReviewStatus,
 } from "@/server/db/schema";
-import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import {
   isPublishedAndNotCancelledOrDeleted,
   registeredTeamCondition,
 } from "@/server/teams/registered-team";
+import { teamCabangIsPaidSql } from "@/server/teams/team-cabang";
+import {
+  entryHasRequestedDocumentSql,
+  entryHasSucceededPaymentSql,
+} from "@/server/participants/entry-status-sql";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/participants/participant-service");
@@ -55,6 +59,8 @@ export type ParticipantRecord = {
   status: "confirmed" | "cancelled" | "pending_payment";
   // A cancelled row the host removed, shown apart from one that was cancelled.
   removedByHost: boolean;
+  // not_required unless the list names a paid cabang through cabangIsPaid.
+  paymentState: "not_required" | "paid" | "unpaid";
   registeredAt: string;
   candidate: { userId: string; displayName: string | null; username: string } | null;
   team: {
@@ -81,6 +87,11 @@ export type ParticipantRecord = {
 export type ParticipantListFilters = {
   status?: "all" | "confirmed" | "cancelled";
   type?: "all" | "individual" | "team";
+  categoryId?: string;
+  q?: string;
+  payment?: "all" | "paid" | "unpaid";
+  documents?: "all" | "missing";
+  cabangIsPaid?: boolean;
   page?: number;
   limit?: number;
 };
@@ -138,6 +149,7 @@ const loadPendingTeammatesByTeam = async (
     })
     .from(teamInvitations)
     .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
+    .innerJoin(competitions, eq(competitions.id, teams.competitionId))
     .leftJoin(users, eq(users.id, teamInvitations.targetUserId))
     .where(
       and(
@@ -145,6 +157,7 @@ const loadPendingTeammatesByTeam = async (
         inArray(teamInvitations.status, ["pending", "pending_claim"]),
         gt(teamInvitations.expiresAt, now),
         registeredTeamCondition(),
+        not(teamCabangIsPaidSql()),
       ),
     )
     .orderBy(teamInvitations.createdAt);
@@ -171,7 +184,6 @@ export const listCompetitionParticipants = async (
       status: competitions.status,
       cancelledAt: competitions.cancelledAt,
       deletedAt: competitions.deletedAt,
-      feeAmount: competitions.feeAmount,
     })
     .from(competitions)
     .where(and(eq(competitions.id, competitionId), eq(competitions.institutionId, institutionId)))
@@ -179,15 +191,26 @@ export const listCompetitionParticipants = async (
 
   if (!comp) return EMPTY_RESULT;
 
-  const showsPendingTeammates =
-    isPublishedAndNotCancelledOrDeleted(comp) && !isPaidCompetition(comp.feeAmount);
+  const showsPendingTeammates = isPublishedAndNotCancelledOrDeleted(comp);
 
   const page = resolvePage(filters.page);
   const limit = resolveLimit(filters.limit);
   const offset = (page - 1) * limit;
 
+  // Aliases for the two user + profile joins (candidate and captain).
+  const candidateUser = alias(users, "candidate_user");
+  const candidateProfile = alias(userProfiles, "candidate_profile");
+  const captainUser = alias(users, "captain_user");
+  const captainProfile = alias(userProfiles, "captain_profile");
+
+  // The competition and cabang scope shared by the page, its count and the aggregate counts.
+  const scopeConditions: SQL[] = [eq(competitionRegistrations.competitionId, competitionId)];
+  if (filters.categoryId) {
+    scopeConditions.push(eq(competitionRegistrations.categoryId, filters.categoryId));
+  }
+
   // Build filtered WHERE for the paginated query.
-  const conditions: SQL[] = [eq(competitionRegistrations.competitionId, competitionId)];
+  const conditions: SQL[] = [...scopeConditions];
   if (filters.status && filters.status !== "all") {
     conditions.push(eq(competitionRegistrations.status, filters.status));
   }
@@ -201,13 +224,20 @@ export const listCompetitionParticipants = async (
     eq(competitionRegistrations.studentId, teams.captainId),
   );
   if (captainOnlyForTeams) conditions.push(captainOnlyForTeams);
+  const searchTerm = filters.q?.trim();
+  if (searchTerm) {
+    const term = `%${searchTerm}%`;
+    const matchesSearch = or(
+      ilike(candidateProfile.displayName, term),
+      ilike(candidateUser.username, term),
+      ilike(teams.name, term),
+    );
+    if (matchesSearch) conditions.push(matchesSearch);
+  }
+  if (filters.payment === "paid") conditions.push(entryHasSucceededPaymentSql());
+  if (filters.payment === "unpaid") conditions.push(not(entryHasSucceededPaymentSql()));
+  if (filters.documents === "missing") conditions.push(entryHasRequestedDocumentSql());
   const whereClause = and(...conditions)!;
-
-  // Aliases for the two user + profile joins (candidate and captain).
-  const candidateUser = alias(users, "candidate_user");
-  const candidateProfile = alias(userProfiles, "candidate_profile");
-  const captainUser = alias(users, "captain_user");
-  const captainProfile = alias(userProfiles, "captain_profile");
 
   // Run paginated data + aggregate counts in parallel.
   // Inner async IIFE creates chain for page data (call #1) then page count (call #2) synchronously
@@ -230,6 +260,7 @@ export const listCompetitionParticipants = async (
             candidateDisplayName: candidateProfile.displayName,
             candidateUsername: candidateUser.username,
             teamName: teams.name,
+            entryPaid: entryHasSucceededPaymentSql(),
             captainDisplayName: captainProfile.displayName,
             submissionRegistrationId: competitionSubmissions.registrationId,
             submissionSubmittedAt: competitionSubmissions.submittedAt,
@@ -252,6 +283,8 @@ export const listCompetitionParticipants = async (
         db
           .select({ count: sql<number>`COUNT(*)::int` })
           .from(competitionRegistrations)
+          .leftJoin(candidateUser, eq(candidateUser.id, competitionRegistrations.studentId))
+          .leftJoin(candidateProfile, eq(candidateProfile.userId, candidateUser.id))
           .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
           .where(whereClause),
       ]);
@@ -272,7 +305,7 @@ export const listCompetitionParticipants = async (
         competitionSubmissions,
         eq(competitionSubmissions.registrationId, competitionRegistrations.id),
       )
-      .where(eq(competitionRegistrations.competitionId, competitionId)),
+      .where(and(...scopeConditions)),
   ]);
 
   const { dataRows, totalCount } = pageResult;
@@ -323,8 +356,14 @@ export const listCompetitionParticipants = async (
       ? await loadPendingTeammatesByTeam(db, teamIds, new Date())
       : new Map<string, Array<{ invitationId: string; username: string | null }>>();
 
+  const paymentStateOf = (entryPaid: boolean): ParticipantRecord["paymentState"] => {
+    if (!filters.cabangIsPaid) return "not_required";
+    return entryPaid ? "paid" : "unpaid";
+  };
+
   // Map raw DB rows to the ParticipantRecord shape.
   const participants: ParticipantRecord[] = dataRows.map((row) => {
+    const paymentState = paymentStateOf(row.entryPaid);
     const submission: SubmissionView | null =
       row.submissionRegistrationId != null
         ? {
@@ -340,6 +379,7 @@ export const listCompetitionParticipants = async (
         registrationType: "team",
         status: row.status,
         removedByHost: wasRemovedByHost(row),
+        paymentState,
         registeredAt: toISO(row.registeredAt),
         candidate: null,
         team: {
@@ -361,6 +401,7 @@ export const listCompetitionParticipants = async (
       registrationType: "individual",
       status: row.status,
       removedByHost: wasRemovedByHost(row),
+      paymentState,
       registeredAt: toISO(row.registeredAt),
       candidate: {
         userId: row.candidateUserId ?? "",

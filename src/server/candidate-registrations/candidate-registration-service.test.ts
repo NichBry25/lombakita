@@ -28,8 +28,15 @@ const buildChain = (result: unknown[]) => {
     then: (cb: (v: unknown) => unknown) => Promise.resolve(result).then(cb),
   };
   const where = vi.fn().mockReturnValue(whereChain);
-  const chain: Record<string, unknown> = { where, innerJoin: vi.fn(), limit, orderBy };
+  const chain: Record<string, unknown> = {
+    where,
+    innerJoin: vi.fn(),
+    leftJoin: vi.fn(),
+    limit,
+    orderBy,
+  };
   (chain.innerJoin as ReturnType<typeof vi.fn>).mockReturnValue(chain);
+  (chain.leftJoin as ReturnType<typeof vi.fn>).mockReturnValue(chain);
   const from = vi.fn().mockReturnValue(chain);
   return { from };
 };
@@ -53,6 +60,7 @@ const individualRow = (overrides: Record<string, unknown> = {}) => ({
   registrationEndAt: FUTURE,
   eventStartAt: FUTURE,
   eventEndAt: FUTURE,
+  submissionClosesAt: FUTURE,
   institutionSlug: "ui",
   ...overrides,
 });

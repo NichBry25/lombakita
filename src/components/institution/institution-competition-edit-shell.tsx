@@ -40,12 +40,18 @@ import { useModal, useToast } from "@/components/ui/primitives";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import {
   COMPETITION_EDITOR_PART_LABELS,
-  COMPETITION_EDITOR_PART_ORDER,
   CompetitionEditorPartsContext,
+  describePartLoadFailure,
+  orderedPartKeys,
   type CompetitionEditorPart,
+  type CompetitionEditorPartBaseKey,
   type CompetitionEditorPartKey,
   type ReportCompetitionEditorPart,
 } from "@/components/institution/competition-editor-parts";
+import {
+  FEE_CONSENT_REQUIRED_REASON,
+  PaidPublishConsent,
+} from "@/components/institution/paid-publish-consent";
 import {
   COMPETITION_STEP_COUNT,
   COMPETITION_STEP_TITLES,
@@ -53,17 +59,13 @@ import {
   getCompetitionStepHref,
   type CompetitionStep,
 } from "@/components/institution/competition-steps";
-import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
-import { COMPETITION_MODE_OPTIONS, getCompetitionModeLabel } from "@/lib/competitions/modes";
 import {
   COMPETITION_LOCATION_OPTIONS,
   getCompetitionLocationLabel,
 } from "@/lib/competitions/locations";
 import { getMissingCompetitionPublishFields } from "@/lib/competitions/competition-publish-required-fields";
 import {
-  isRegistrationEndPast,
-  REGISTRATION_END_PAST_MESSAGE,
   validateCompetitionTimeline,
   type CompetitionTimelineError,
   type CompetitionTimelineField,
@@ -89,7 +91,6 @@ import {
   type EditClassificationSnapshot,
 } from "@/server/competitions/edit-classification";
 import {
-  BOTH_MODE_MIN_TEAM_SIZE_REASON,
   CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
   COMPETITION_CHANGED_DURING_EDIT_REASON,
   isPublishLockedField,
@@ -102,6 +103,7 @@ import {
   HOST_CHECK_PENDING_LOCK_MESSAGE,
   HOST_CHECK_PENDING_LOCK_NOTE,
 } from "@/lib/competitions/host-check-copy";
+import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import type { CompetitionLocation } from "@/server/db/schema";
 
 type CompetitionStatus = "draft" | "published";
@@ -141,18 +143,20 @@ type FormSnapshot = {
   title: string;
   slug: string;
   description: string;
-  mode: string;
   location: string;
-  minTeamSize: string;
-  maxTeamSize: string;
   regStart: string;
-  regEnd: string;
   evtStart: string;
   evtEnd: string;
-  resultAnnounce: string;
-  minimumEntries: string;
   allowCancellation: boolean;
   cutoffDays: string;
+};
+
+// The cabang of a draft as stored, read for the step 5 summary and the fee consent.
+type StoredCabang = {
+  id: string;
+  title: string;
+  position: number;
+  firstWaveAmount: number | null;
 };
 
 type MainFieldsSaveOutcome =
@@ -246,17 +250,6 @@ const fromDateTimeInput = (value: string): string | null => {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 };
 
-const intOrNull = (value: string): number | null => {
-  if (!value) return null;
-  const n = Number.parseInt(value, 10);
-  return Number.isInteger(n) && n >= 1 ? n : null;
-};
-
-const minimumEntriesOrDefault = (value: string): number => {
-  if (value.trim() === "") return 0;
-  return Number.parseInt(value, 10);
-};
-
 const getTimelineFieldError = (
   errors: CompetitionTimelineError[],
   field: CompetitionTimelineField,
@@ -280,16 +273,10 @@ const snapshotEquals = (a: FormSnapshot, b: FormSnapshot): boolean =>
   a.title === b.title &&
   a.slug === b.slug &&
   a.description === b.description &&
-  a.mode === b.mode &&
   a.location === b.location &&
-  a.minTeamSize === b.minTeamSize &&
-  a.maxTeamSize === b.maxTeamSize &&
   a.regStart === b.regStart &&
-  a.regEnd === b.regEnd &&
   a.evtStart === b.evtStart &&
   a.evtEnd === b.evtEnd &&
-  a.resultAnnounce === b.resultAnnounce &&
-  a.minimumEntries === b.minimumEntries &&
   a.allowCancellation === b.allowCancellation &&
   a.cutoffDays === b.cutoffDays;
 
@@ -313,21 +300,22 @@ const buildSnapshotSeenByTheEditor = (
   dateCheckRequiredAt,
 });
 
-// The form's values in the shape saveMainFields sends them. The price belongs to the fee part, so
-// both sides of a comparison carry none and it never reads as changed here.
+// The form's values in the shape saveMainFields sends them. The price belongs to the fee part and
+// the close, result date, mode, team sizes and minimum to the cabang, so both sides of a comparison
+// carry none of them and they never read as changed here.
 const toClassifiableForm = (values: FormSnapshot): ClassifiableCompetition => ({
   title: values.title,
   slug: values.slug,
   description: values.description,
-  mode: values.mode === "" ? null : (values.mode as CompetitionMode),
+  mode: null,
   location: values.location === "" ? null : (values.location as CompetitionLocation),
-  minTeamSize: intOrNull(values.minTeamSize),
-  maxTeamSize: intOrNull(values.maxTeamSize),
+  minTeamSize: null,
+  maxTeamSize: null,
   registrationStartAt: dateFromInput(values.regStart),
-  registrationEndAt: dateFromInput(values.regEnd),
+  registrationEndAt: null,
   eventStartAt: dateFromInput(values.evtStart),
   eventEndAt: dateFromInput(values.evtEnd),
-  resultAnnouncementAt: dateFromInput(values.resultAnnounce),
+  resultAnnouncementAt: null,
   allowCancellation: values.allowCancellation,
   cancellationCutoffDays: values.allowCancellation ? cutoffOrNull(values.cutoffDays) : null,
   feeAmount: null,
@@ -380,8 +368,33 @@ const PublishLockLine = ({
     </span>
   );
 
-const describePartSaveFailure = (key: CompetitionEditorPartKey, reason: string): string =>
-  `${COMPETITION_EDITOR_PART_LABELS[key]} belum tersimpan. ${reason}`;
+const describePartSaveFailure = (label: string, reason: string): string =>
+  `${label} belum tersimpan. ${reason}`;
+
+// A prizes:<id> part always carries its own label, so only the base keys are looked up here.
+const labelOfBasePart = (key: CompetitionEditorPartKey): string =>
+  COMPETITION_EDITOR_PART_LABELS[key as CompetitionEditorPartBaseKey];
+
+// A cabang the shell could not read leaves the last answer in place, so a failed read never hides
+// a paid cabang the owner already saw.
+const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] | null> => {
+  try {
+    const response = await fetch(
+      `/api/v1/competitions/${encodeURIComponent(competitionId)}/categories`,
+      { cache: "no-store", credentials: "include" },
+    );
+    if (!response.ok) return null;
+    const answer = (await response.json()) as { categories: HostedCategoryResponse[] };
+    return answer.categories.map((cabang) => ({
+      id: cabang.id,
+      title: cabang.title,
+      position: cabang.position,
+      firstWaveAmount: cabang.feeWaves[0]?.amount ?? null,
+    }));
+  } catch {
+    return null;
+  }
+};
 
 // The steps whose fields can be edited: the sections of a published competition.
 const SECTION_STEPS = [1, 2, 3, 4] as const;
@@ -395,38 +408,24 @@ const orEmptyMark = (value: string): string => (value === "" ? "—" : value);
 // form's own value in the browser's time zone instead.
 const formatDateTimeInputValue = (value: string): string => orEmptyMark(value.replace("T", " "));
 
-const formatMinimumEntries = (value: string): string =>
-  value.trim() === "" ? "—" : Number(value).toLocaleString("id-ID");
-
-const getBasicInfoRows = (values: FormSnapshot, topics: readonly string[]): SummaryRow[] => [
+const getBasicInfoRows = (values: FormSnapshot): SummaryRow[] => [
   { term: "Judul", value: orEmptyMark(values.title) },
-  { term: "Topik", value: orEmptyMark(topics.map(getCompetitionTopicLabel).join(", ")) },
   { term: "Deskripsi", value: orEmptyMark(values.description.trim()), isLongText: true },
   { term: "Slug", value: orEmptyMark(values.slug) },
 ];
 
-const getParticipantRows = (values: FormSnapshot): SummaryRow[] => {
-  const hasTeams = values.mode === "team" || values.mode === "both";
-  const teamSizeRows = hasTeams
-    ? [
-        { term: "Min. anggota tim", value: orEmptyMark(values.minTeamSize) },
-        { term: "Maks. anggota tim", value: orEmptyMark(values.maxTeamSize) },
-      ]
-    : [];
-  return [
-    { term: "Mode", value: orEmptyMark(getCompetitionModeLabel(values.mode)) },
-    { term: "Lokasi", value: orEmptyMark(getCompetitionLocationLabel(values.location)) },
-    ...teamSizeRows,
-    { term: "Minimum pendaftaran", value: formatMinimumEntries(values.minimumEntries) },
-  ];
-};
+const getParticipantRows = (
+  values: FormSnapshot,
+  cabangTitles: readonly string[],
+): SummaryRow[] => [
+  { term: "Cabang lomba", value: orEmptyMark(cabangTitles.join(", ")) },
+  { term: "Lokasi", value: orEmptyMark(getCompetitionLocationLabel(values.location)) },
+];
 
 const getScheduleRows = (values: FormSnapshot): SummaryRow[] => [
   { term: "Pendaftaran mulai", value: formatDateTimeInputValue(values.regStart) },
-  { term: "Pendaftaran berakhir", value: formatDateTimeInputValue(values.regEnd) },
   { term: "Acara mulai", value: formatDateTimeInputValue(values.evtStart) },
   { term: "Acara berakhir", value: formatDateTimeInputValue(values.evtEnd) },
-  { term: "Pengumuman hasil", value: formatDateTimeInputValue(values.resultAnnounce) },
 ];
 
 const getCancellationRows = (values: FormSnapshot): SummaryRow[] => {
@@ -443,7 +442,7 @@ const getCancellationRows = (values: FormSnapshot): SummaryRow[] => {
 
 const SUMMARY_ROWS_BY_STEP: Record<
   SectionStep,
-  (values: FormSnapshot, topics: readonly string[]) => SummaryRow[]
+  (values: FormSnapshot, cabangTitles: readonly string[]) => SummaryRow[]
 > = {
   1: getBasicInfoRows,
   2: getParticipantRows,
@@ -535,6 +534,7 @@ export const InstitutionCompetitionEditShell = ({
   competitionId,
   expectedUserId,
   initialPublishReadiness,
+  viewerIsOwner,
   step,
   stepChildren,
   contactEditor,
@@ -545,7 +545,9 @@ export const InstitutionCompetitionEditShell = ({
   // Rule 16: the rendered-for user id, sent as `X-Expected-User-Id` on every mutation from here.
   expectedUserId: string;
   initialPublishReadiness: CompetitionPublishReadiness;
-  // Additional authoring surfaces (e.g. the prizes editor) rendered inside the page shell so the
+  // Only the owner gives the fee consent a paid publish needs (DEC-0179).
+  viewerIsOwner: boolean;
+  // Additional authoring surfaces (e.g. the cabang editor) rendered inside the page shell so the
   // page keeps a single <main>. Each reports its unsaved state and its save to the shell, which
   // saves them with the step.
   children?: ReactNode;
@@ -584,21 +586,19 @@ export const InstitutionCompetitionEditShell = ({
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
-  // The stored topics, read with the competition. They are written by the topics part, so they are
-  // not a field of the form snapshot.
-  const [topics, setTopics] = useState<string[]>([]);
-  const [mode, setMode] = useState<string>("");
   const [competitionLocation, setCompetitionLocation] = useState<string>("");
-  const [minTeamSize, setMinTeamSize] = useState("");
-  const [maxTeamSize, setMaxTeamSize] = useState("");
   const [regStart, setRegStart] = useState("");
-  const [regEnd, setRegEnd] = useState("");
   const [evtStart, setEvtStart] = useState("");
   const [evtEnd, setEvtEnd] = useState("");
-  const [resultAnnounce, setResultAnnounce] = useState("");
-  const [minimumEntries, setMinimumEntries] = useState("0");
   const [allowCancellation, setAllowCancellation] = useState(false);
   const [cutoffDays, setCutoffDays] = useState("");
+
+  // The cabang of a draft as stored, for the step 5 summary and the fee consent. They are written
+  // by the cabang part, so they are not a field of the form snapshot.
+  const [storedCabang, setStoredCabang] = useState<StoredCabang[]>([]);
+  // Counts the competition reads that landed, so each one is followed by a read of the cabang.
+  const [competitionReadCount, setCompetitionReadCount] = useState(0);
+  const [feeConsentGiven, setFeeConsentGiven] = useState(false);
 
   // Track the last-saved snapshot as state (not a ref) so comparisons are safe during render.
   const [savedSnapshot, setSavedSnapshot] = useState<FormSnapshot | null>(null);
@@ -607,16 +607,10 @@ export const InstitutionCompetitionEditShell = ({
     title,
     slug,
     description,
-    mode,
     location: competitionLocation,
-    minTeamSize,
-    maxTeamSize,
     regStart,
-    regEnd,
     evtStart,
     evtEnd,
-    resultAnnounce,
-    minimumEntries,
     allowCancellation,
     cutoffDays,
   });
@@ -625,16 +619,10 @@ export const InstitutionCompetitionEditShell = ({
     setTitle(snapshot.title);
     setSlug(snapshot.slug);
     setDescription(snapshot.description);
-    setMode(snapshot.mode);
     setCompetitionLocation(snapshot.location);
-    setMinTeamSize(snapshot.minTeamSize);
-    setMaxTeamSize(snapshot.maxTeamSize);
     setRegStart(snapshot.regStart);
-    setRegEnd(snapshot.regEnd);
     setEvtStart(snapshot.evtStart);
     setEvtEnd(snapshot.evtEnd);
-    setResultAnnounce(snapshot.resultAnnounce);
-    setMinimumEntries(snapshot.minimumEntries);
     setAllowCancellation(snapshot.allowCancellation);
     setCutoffDays(snapshot.cutoffDays);
   };
@@ -680,7 +668,7 @@ export const InstitutionCompetitionEditShell = ({
     });
   }, []);
 
-  const partsHaveUnsavedChanges = COMPETITION_EDITOR_PART_ORDER.some(
+  const partsHaveUnsavedChanges = orderedPartKeys(editorParts).some(
     (key) => editorParts[key]?.isDirty === true,
   );
   // Step 5 holds only the contact part, and Terbitkan is what saves it, so a contact waiting
@@ -691,32 +679,20 @@ export const InstitutionCompetitionEditShell = ({
   const missingPublishFields = getMissingCompetitionPublishFields({
     title,
     description,
-    topics: topics.join(","),
-    mode,
     location: competitionLocation,
     registrationStartAt: regStart,
-    registrationEndAt: regEnd,
     eventStartAt: evtStart,
     eventEndAt: evtEnd,
-    resultAnnouncementAt: resultAnnounce,
   });
   const timelineErrors = validateCompetitionTimeline({
     registrationStartAt: regStart,
-    registrationEndAt: regEnd,
+    registrationEndAt: null,
     eventStartAt: evtStart,
     eventEndAt: evtEnd,
-    resultAnnouncementAt: resultAnnounce,
+    resultAnnouncementAt: null,
   });
-  // Blocks Terbitkan only. It is not a timeline error, because those also block Simpan, and a
-  // draft whose window has closed is still a draft the organiser may save. A published competition
-  // has no Terbitkan, and its window closing is the normal course, so it is never flagged.
-  const registrationEndIsPast = competition?.status === "draft" && isRegistrationEndPast(regEnd);
-  const registrationEndError =
-    getTimelineFieldError(timelineErrors, "registrationEndAt") ??
-    (registrationEndIsPast ? REGISTRATION_END_PAST_MESSAGE : null);
   const eventStartError = getTimelineFieldError(timelineErrors, "eventStartAt");
   const eventEndError = getTimelineFieldError(timelineErrors, "eventEndAt");
-  const resultAnnouncementError = getTimelineFieldError(timelineErrors, "resultAnnouncementAt");
   const timelineIsInvalid = timelineErrors.length > 0;
   const dateCheckRequiredAt = competition?.dateCheckRequiredAt
     ? new Date(competition.dateCheckRequiredAt)
@@ -726,17 +702,30 @@ export const InstitutionCompetitionEditShell = ({
     competition?.status === "published" && savedSnapshot !== null
       ? findBrokenPublishLocks(savedSnapshot, currentSnapshot(), dateCheckRequiredAt)
       : [];
+  // A cabang with waves makes the draft paid, and only the owner gives the consent it needs.
+  const paidCabang = storedCabang
+    .filter((cabang) => cabang.firstWaveAmount !== null)
+    .sort((first, second) => first.position - second.position)
+    .map(({ id, title: cabangTitle, firstWaveAmount }) => ({
+      id,
+      title: cabangTitle,
+      firstWaveAmount: firstWaveAmount as number,
+    }));
+  const showsPublishControl =
+    competition?.status === "draft" &&
+    (activeStep === null || activeStep === COMPETITION_STEP_COUNT);
+  const feeConsentIsRequired = showsPublishControl && paidCabang.length > 0 && viewerIsOwner;
+  const feeConsentIsMissing = feeConsentIsRequired && !feeConsentGiven;
   const clientPublishIsBlocked =
     hasUnsavedChanges ||
     missingPublishFields.length > 0 ||
     timelineIsInvalid ||
-    registrationEndIsPast;
+    feeConsentIsMissing;
 
   // Whether `editorStatusMessage` below is about to say, in this form's own terms, what the
-  // checklist reason would say. The two overlap on missing fields, out-of-order dates and a closed
-  // registration window and nowhere else, which is why they cannot simply be deduplicated by code.
-  const clientChecklistReasonIsRendered =
-    timelineIsInvalid || missingPublishFields.length > 0 || registrationEndIsPast;
+  // checklist reason would say. The two overlap on missing fields and out-of-order dates and
+  // nowhere else, which is why they cannot simply be deduplicated by code.
+  const clientChecklistReasonIsRendered = timelineIsInvalid || missingPublishFields.length > 0;
 
   // The server's reasons for refusing a publish, in the publish path's order. No reasons are shown
   // against an unknown answer: a reason is a claim about what the server will do, and the shell has
@@ -789,8 +778,8 @@ export const InstitutionCompetitionEditShell = ({
           },
         ]
       : []),
-    ...(registrationEndIsPast
-      ? [{ key: "registration-end-past", text: REGISTRATION_END_PAST_MESSAGE, link: null }]
+    ...(feeConsentIsMissing
+      ? [{ key: "fee-consent", text: FEE_CONSENT_REQUIRED_REASON, link: null }]
       : []),
   ];
   const publishReasons: PublishReason[] = [
@@ -818,8 +807,8 @@ export const InstitutionCompetitionEditShell = ({
     editorStatusMessage = "Simpan perubahan sebelum menerbitkan";
   } else if (competition?.status === "draft" && missingPublishFields.length > 0) {
     editorStatusMessage = `Lengkapi untuk menerbitkan: ${missingPublishFields.join(", ")}`;
-  } else if (registrationEndIsPast) {
-    editorStatusMessage = REGISTRATION_END_PAST_MESSAGE;
+  } else if (feeConsentIsMissing) {
+    editorStatusMessage = FEE_CONSENT_REQUIRED_REASON;
   }
 
   const load = useCallback(async () => {
@@ -841,11 +830,9 @@ export const InstitutionCompetitionEditShell = ({
     }
     const data = (await response.json()) as {
       competition: Competition;
-      topics?: string[];
       publishReadiness?: CompetitionPublishReadiness;
     };
     setCompetition(data.competition);
-    setTopics(data.topics ?? []);
     if (data.publishReadiness) {
       setPublishReadiness(data.publishReadiness);
     }
@@ -857,32 +844,20 @@ export const InstitutionCompetitionEditShell = ({
     const loadedTitle = data.competition.title;
     const loadedSlug = data.competition.slug;
     const loadedDescription = data.competition.description ?? "";
-    const loadedMode = data.competition.mode ?? "";
     const loadedLocation = data.competition.location ?? "";
-    const loadedMinTeamSize = data.competition.minTeamSize?.toString() ?? "";
-    const loadedMaxTeamSize = data.competition.maxTeamSize?.toString() ?? "";
     const loadedRegStart = toDateTimeInput(data.competition.registrationStartAt);
-    const loadedRegEnd = toDateTimeInput(data.competition.registrationEndAt);
     const loadedEvtStart = toDateTimeInput(data.competition.eventStartAt);
     const loadedEvtEnd = toDateTimeInput(data.competition.eventEndAt);
-    const loadedResultAnnounce = toDateTimeInput(data.competition.resultAnnouncementAt);
-    const loadedMinimumEntries = data.competition.minimumParticipantEntries?.toString() ?? "0";
     const loadedAllowCancellation = data.competition.allowCancellation ?? false;
     const loadedCutoffDays = data.competition.cancellationCutoffDays?.toString() ?? "";
 
     setTitle(loadedTitle);
     setSlug(loadedSlug);
     setDescription(loadedDescription);
-    setMode(loadedMode);
     setCompetitionLocation(loadedLocation);
-    setMinTeamSize(loadedMinTeamSize);
-    setMaxTeamSize(loadedMaxTeamSize);
     setRegStart(loadedRegStart);
-    setRegEnd(loadedRegEnd);
     setEvtStart(loadedEvtStart);
     setEvtEnd(loadedEvtEnd);
-    setResultAnnounce(loadedResultAnnounce);
-    setMinimumEntries(loadedMinimumEntries);
     setAllowCancellation(loadedAllowCancellation);
     setCutoffDays(loadedCutoffDays);
 
@@ -890,21 +865,34 @@ export const InstitutionCompetitionEditShell = ({
       title: loadedTitle,
       slug: loadedSlug,
       description: loadedDescription,
-      mode: loadedMode,
       location: loadedLocation,
-      minTeamSize: loadedMinTeamSize,
-      maxTeamSize: loadedMaxTeamSize,
       regStart: loadedRegStart,
-      regEnd: loadedRegEnd,
       evtStart: loadedEvtStart,
       evtEnd: loadedEvtEnd,
-      resultAnnounce: loadedResultAnnounce,
-      minimumEntries: loadedMinimumEntries,
       allowCancellation: loadedAllowCancellation,
       cutoffDays: loadedCutoffDays,
     });
+    setCompetitionReadCount((count) => count + 1);
     setIsLoading(false);
   }, [competitionId, addToast]);
+
+  // Reads the cabang of a draft wherever the publish control shows, after each competition read and
+  // again when a step change brings that control on screen.
+  useEffect(() => {
+    if (!showsPublishControl) return;
+    let isCurrent = true;
+    void readStoredCabang(competitionId).then((read) => {
+      if (!isCurrent) return;
+      if (read === null) {
+        addToast({ type: "error", message: describePartLoadFailure("cabang") });
+        return;
+      }
+      setStoredCabang(read);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [showsPublishControl, competitionId, competitionReadCount, addToast]);
 
   const endThrownReload = () => {
     addToast({ type: "error", message: REFUSAL_FALLBACK.load });
@@ -962,19 +950,13 @@ export const InstitutionCompetitionEditShell = ({
     const resumeStep = getCompetitionResumeStep({
       title: savedSnapshot.title,
       description: savedSnapshot.description,
-      topics: topics.join(","),
-      mode: savedSnapshot.mode,
       location: savedSnapshot.location,
-      minTeamSize: savedSnapshot.minTeamSize,
-      maxTeamSize: savedSnapshot.maxTeamSize,
       registrationStartAt: savedSnapshot.regStart,
-      registrationEndAt: savedSnapshot.regEnd,
       eventStartAt: savedSnapshot.evtStart,
       eventEndAt: savedSnapshot.evtEnd,
-      resultAnnouncementAt: savedSnapshot.resultAnnounce,
     });
     router.replace(getCompetitionStepHref(institutionSlug, savedSnapshot.slug, resumeStep));
-  }, [step, competition?.status, savedSnapshot, topics, institutionSlug, router]);
+  }, [step, competition?.status, savedSnapshot, institutionSlug, router]);
 
   // A published competition has no step 5, so a missing or review step opens its first section.
   useEffect(() => {
@@ -1027,17 +1009,9 @@ export const InstitutionCompetitionEditShell = ({
       slug,
       description,
       location: competitionLocation === "" ? null : competitionLocation,
-      ...(!isPublished && {
-        mode: mode === "" ? null : mode,
-        minimumParticipantEntries: minimumEntriesOrDefault(minimumEntries),
-      }),
-      minTeamSize: intOrNull(minTeamSize),
-      maxTeamSize: intOrNull(maxTeamSize),
       registrationStartAt: fromDateTimeInput(regStart),
-      registrationEndAt: fromDateTimeInput(regEnd),
       eventStartAt: fromDateTimeInput(evtStart),
       eventEndAt: fromDateTimeInput(evtEnd),
-      resultAnnouncementAt: fromDateTimeInput(resultAnnounce),
       allowCancellation,
       cancellationCutoffDays: allowCancellation ? cutoffOrNull(cutoffDays) : null,
     };
@@ -1048,13 +1022,9 @@ export const InstitutionCompetitionEditShell = ({
         slug: slug === savedSnapshot.slug,
         description: description === savedSnapshot.description,
         location: competitionLocation === savedSnapshot.location,
-        minTeamSize: minTeamSize === savedSnapshot.minTeamSize,
-        maxTeamSize: maxTeamSize === savedSnapshot.maxTeamSize,
         registrationStartAt: regStart === savedSnapshot.regStart,
-        registrationEndAt: regEnd === savedSnapshot.regEnd,
         eventStartAt: evtStart === savedSnapshot.evtStart,
         eventEndAt: evtEnd === savedSnapshot.evtEnd,
-        resultAnnouncementAt: resultAnnounce === savedSnapshot.resultAnnounce,
         allowCancellation: allowCancellation === savedSnapshot.allowCancellation,
         cancellationCutoffDays:
           cutoffDays === savedSnapshot.cutoffDays &&
@@ -1133,10 +1103,10 @@ export const InstitutionCompetitionEditShell = ({
     return { status: "saved", sentSnapshot };
   };
 
-  // Saves each part of this step that has unsaved changes, in COMPETITION_EDITOR_PART_ORDER, and
+  // Saves each part of this step that has unsaved changes, in the order of orderedPartKeys, and
   // stops at the first that fails, naming it.
   const saveChangedParts = async (): Promise<boolean> => {
-    for (const key of COMPETITION_EDITOR_PART_ORDER) {
+    for (const key of orderedPartKeys(editorParts)) {
       const part = editorParts[key];
       if (!part?.isDirty) continue;
       const result = await part.save();
@@ -1146,7 +1116,11 @@ export const InstitutionCompetitionEditShell = ({
           showHostCheckLockRefusal();
           return false;
         }
-        addToast({ type: "error", message: describePartSaveFailure(key, result.errorMessage) });
+        const partLabel = part.label ?? labelOfBasePart(key);
+        addToast({
+          type: "error",
+          message: describePartSaveFailure(partLabel, result.errorMessage),
+        });
         return false;
       }
     }
@@ -1250,7 +1224,7 @@ export const InstitutionCompetitionEditShell = ({
               ? UNSAVED_PUBLISH_REASON
               : missingPublishFields.length > 0
                 ? missingFieldsPublishReason(missingPublishFields)
-                : REGISTRATION_END_PAST_MESSAGE
+                : FEE_CONSENT_REQUIRED_REASON
           : (serverPublishReasons[0]?.text ?? "Kompetisi belum dapat diterbitkan saat ini."),
       });
       return false;
@@ -1264,7 +1238,13 @@ export const InstitutionCompetitionEditShell = ({
         const partsSaved = await saveChangedParts();
         if (!partsSaved) return false;
       }
-      const response = await sessionFetch(expectedUserId, url, { method: "POST" });
+      const response = await sessionFetch(expectedUserId, url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          feeDisclosureAcknowledged: feeConsentIsRequired && feeConsentGiven,
+        }),
+      });
       if (!response.ok) {
         const { code, failures, pendingCompetitionTitle } = await extractError(response);
         addToast({
@@ -1399,23 +1379,7 @@ export const InstitutionCompetitionEditShell = ({
   const isFrozen = Boolean(competition.frozenAt);
   // Staff read the draft as it stands, so it stays as it is until the host withdraws the check.
   const isHostCheckPending = isDraft && publishControl.withdrawable;
-  const modeLockReason = PUBLISH_LOCK_REASONS.mode;
-  const registrationEndFloor = isPublished ? savedSnapshot?.regEnd : regStart;
-  const eventStartFloor = isPublished ? savedSnapshot?.evtStart : regEnd;
-  const registrationEndIsLocked = isPublished && dateCheckRequiredAt === null;
-  const savedMinTeamSize =
-    isPublished && savedSnapshot ? intOrNull(savedSnapshot.minTeamSize) : null;
-  const savedMaxTeamSize =
-    isPublished && savedSnapshot ? intOrNull(savedSnapshot.maxTeamSize) : null;
-  // The mode fixes the sizes it can: individual is 1 to 1, both starts at 1. A fixed size is a
-  // value that exists and stays, so it reads as read-only.
-  const minTeamSizeIsFixed = mode === "individual" || mode === "both";
-  const maxTeamSizeIsFixed = mode === "individual";
-  // Both fields of the pair carry their line or neither does, so the two inputs stay level. In both
-  // mode the min is fixed and read-only yet still gets its line.
-  const showsTeamSizeLocks = isPublished && mode !== "individual";
-  const minTeamSizeLockReason =
-    mode === "both" ? BOTH_MODE_MIN_TEAM_SIZE_REASON : PUBLISH_LOCK_REASONS.minTeamSize;
+  const eventStartFloor = isPublished ? savedSnapshot?.evtStart : regStart;
   const cancellationRightIsLocked = isPublished && savedSnapshot?.allowCancellation === true;
   const savedCutoffDays =
     cancellationRightIsLocked && savedSnapshot ? cutoffOrNull(savedSnapshot.cutoffDays) : null;
@@ -1464,43 +1428,6 @@ export const InstitutionCompetitionEditShell = ({
         required
         rows={4}
         maxLength={10000}
-      />
-    </label>
-  );
-
-  const minimumParticipationHeading = (
-    <>
-      <legend className="sr-only">Minimum peserta</legend>
-      <div className="section-heading">
-        <div>
-          <h2>Minimum peserta</h2>
-        </div>
-      </div>
-    </>
-  );
-  const minimumParticipationHelp = isPublished ? (
-    <p className="form-help" id="minimum-participation-help">
-      Minimum peserta tidak dapat diubah setelah kompetisi terbit.
-    </p>
-  ) : (
-    <p className="form-help" id="minimum-participation-help">
-      Nilai 0 berarti tidak ada minimum. Satu peserta individu atau satu tim dihitung sebagai satu
-      pendaftaran.
-    </p>
-  );
-  const minimumEntriesField = (
-    <label className="form-field">
-      <FormLabelText optional={!isPublished}>Minimum pendaftaran</FormLabelText>
-      <FormInput
-        type="number"
-        value={minimumEntries}
-        onChange={(event) => setMinimumEntries(event.target.value)}
-        onBlur={() => {
-          if (minimumEntries.trim() === "") setMinimumEntries("0");
-        }}
-        min={0}
-        readOnly={isPublished}
-        aria-describedby="minimum-participation-help"
       />
     </label>
   );
@@ -1562,11 +1489,14 @@ export const InstitutionCompetitionEditShell = ({
   // Every step change resets the form to savedSnapshot and every load sets both, so the form state
   // read here is what was saved.
   const formValues = currentSnapshot();
+  const cabangTitles = [...storedCabang]
+    .sort((first, second) => first.position - second.position)
+    .map((cabang) => cabang.title);
   const stepSummarySections = SECTION_STEPS.map((summaryStep) => (
     <StepSummarySection
       key={summaryStep}
       step={summaryStep}
-      rows={SUMMARY_ROWS_BY_STEP[summaryStep](formValues, topics)}
+      rows={SUMMARY_ROWS_BY_STEP[summaryStep](formValues, cabangTitles)}
       editHref={getCompetitionStepHref(institutionSlug, savedCompetitionSlug, summaryStep)}
     />
   ));
@@ -1852,49 +1782,8 @@ export const InstitutionCompetitionEditShell = ({
               <section className="content-section">
                 <div className="section-heading">
                   <div>
-                    <h2>Mode dan ukuran tim</h2>
+                    <h2>Lokasi</h2>
                   </div>
-                </div>
-                {isPublished ? <p className="form-help">{modeLockReason}</p> : null}
-                <div className="form-field">
-                  <FormLabelText id="competition-mode-label" required={!isPublished}>
-                    Mode
-                  </FormLabelText>
-                  {isPublished ? (
-                    <FormInput
-                      readOnly
-                      value={getCompetitionModeLabel(mode)}
-                      aria-labelledby="competition-mode-label"
-                    />
-                  ) : (
-                    <SelectField
-                      label="Mode"
-                      id="competition-mode-label"
-                      value={mode}
-                      required
-                      placeholder="Pilih"
-                      options={[...COMPETITION_MODE_OPTIONS]}
-                      onChange={(newMode) => {
-                        setMode(newMode);
-                        // Mode-driven team-size behaviour:
-                        //   individual → fixed 1/1, both fields read-only
-                        //   team       → default 2/2, both fields editable
-                        //   both       → min fixed at 1 (read-only), max editable (default 2)
-                        if (newMode === "individual") {
-                          setMinTeamSize("1");
-                          setMaxTeamSize("1");
-                        } else if (newMode === "team") {
-                          setMinTeamSize("2");
-                          setMaxTeamSize("2");
-                        } else if (newMode === "both") {
-                          setMinTeamSize("1");
-                          if (!maxTeamSize || Number.parseInt(maxTeamSize, 10) < 1) {
-                            setMaxTeamSize("2");
-                          }
-                        }
-                      }}
-                    />
-                  )}
                 </div>
                 <div className="form-field">
                   <FormLabelText id="competition-location-label" required={isDraft}>
@@ -1917,48 +1806,6 @@ export const InstitutionCompetitionEditShell = ({
                     />
                   ) : null}
                 </div>
-                <div className="form-grid">
-                  <label className="form-field">
-                    <FormLabelText optional={!minTeamSizeIsFixed}>Min. anggota tim</FormLabelText>
-                    <FormInput
-                      type="number"
-                      value={minTeamSize}
-                      onChange={(e) => setMinTeamSize(e.target.value)}
-                      min={mode === "team" ? 2 : 1}
-                      max={savedMinTeamSize ?? undefined}
-                      readOnly={minTeamSizeIsFixed}
-                      aria-invalid={brokenPublishLocks.includes("minTeamSize") ? true : undefined}
-                      aria-describedby={showsTeamSizeLocks ? "min-team-size-lock" : undefined}
-                    />
-                    {showsTeamSizeLocks ? (
-                      <PublishLockLine
-                        id="min-team-size-lock"
-                        field="minTeamSize"
-                        brokenLocks={brokenPublishLocks}
-                        reason={minTeamSizeLockReason}
-                      />
-                    ) : null}
-                  </label>
-                  <label className="form-field">
-                    <FormLabelText optional={!maxTeamSizeIsFixed}>Maks. anggota tim</FormLabelText>
-                    <FormInput
-                      type="number"
-                      value={maxTeamSize}
-                      onChange={(e) => setMaxTeamSize(e.target.value)}
-                      min={savedMaxTeamSize ?? 1}
-                      readOnly={maxTeamSizeIsFixed}
-                      aria-invalid={brokenPublishLocks.includes("maxTeamSize") ? true : undefined}
-                      aria-describedby={showsTeamSizeLocks ? "max-team-size-lock" : undefined}
-                    />
-                    {showsTeamSizeLocks ? (
-                      <PublishLockLine
-                        id="max-team-size-lock"
-                        field="maxTeamSize"
-                        brokenLocks={brokenPublishLocks}
-                      />
-                    ) : null}
-                  </label>
-                </div>
               </section>
             ) : null}
 
@@ -1976,42 +1823,8 @@ export const InstitutionCompetitionEditShell = ({
                       type="datetime-local"
                       value={regStart}
                       onChange={(e) => setRegStart(e.target.value)}
-                      max={regEnd || undefined}
                       required
                     />
-                  </label>
-                  <label className="form-field">
-                    <FormLabelText required>Pendaftaran berakhir</FormLabelText>
-                    <FormInput
-                      type="datetime-local"
-                      value={regEnd}
-                      onChange={(e) => setRegEnd(e.target.value)}
-                      min={registrationEndFloor || undefined}
-                      max={evtStart || undefined}
-                      required
-                      readOnly={registrationEndIsLocked}
-                      aria-invalid={
-                        registrationEndError || brokenPublishLocks.includes("registrationEndAt")
-                          ? true
-                          : undefined
-                      }
-                      aria-describedby={describedByIds(
-                        isPublished ? "registration-end-lock" : null,
-                        registrationEndError ? "registration-end-timeline-error" : null,
-                      )}
-                    />
-                    {registrationEndError ? (
-                      <FormError id="registration-end-timeline-error">
-                        {registrationEndError}
-                      </FormError>
-                    ) : null}
-                    {isPublished ? (
-                      <PublishLockLine
-                        id="registration-end-lock"
-                        field="registrationEndAt"
-                        brokenLocks={brokenPublishLocks}
-                      />
-                    ) : null}
                   </label>
                   <label className="form-field">
                     <FormLabelText required>Acara mulai</FormLabelText>
@@ -2050,7 +1863,6 @@ export const InstitutionCompetitionEditShell = ({
                       value={evtEnd}
                       onChange={(e) => setEvtEnd(e.target.value)}
                       min={evtStart || undefined}
-                      max={resultAnnounce || undefined}
                       required
                       aria-invalid={
                         eventEndError || brokenPublishLocks.includes("eventEndAt")
@@ -2073,49 +1885,8 @@ export const InstitutionCompetitionEditShell = ({
                       />
                     ) : null}
                   </label>
-                  <label className="form-field">
-                    <FormLabelText required>Pengumuman hasil</FormLabelText>
-                    <FormInput
-                      type="datetime-local"
-                      value={resultAnnounce}
-                      onChange={(e) => setResultAnnounce(e.target.value)}
-                      min={evtEnd || undefined}
-                      required
-                      aria-invalid={resultAnnouncementError ? true : undefined}
-                      aria-describedby={
-                        resultAnnouncementError
-                          ? "result-announcement-timeline-error"
-                          : "result-announcement-hint"
-                      }
-                    />
-                    {resultAnnouncementError ? (
-                      <FormError id="result-announcement-timeline-error">
-                        {resultAnnouncementError}
-                      </FormError>
-                    ) : (
-                      <span className="form-help" id="result-announcement-hint">
-                        Wajib diisi sebelum kompetisi diterbitkan agar peserta tahu kapan hasil
-                        keluar.
-                      </span>
-                    )}
-                  </label>
                 </div>
               </section>
-            ) : null}
-
-            {activeStep === null ? (
-              <fieldset className="content-section competition-policy-fieldset">
-                {minimumParticipationHeading}
-                {minimumParticipationHelp}
-                <div className="form-grid">{minimumEntriesField}</div>
-              </fieldset>
-            ) : null}
-            {activeStep === 2 ? (
-              <fieldset className="content-section competition-policy-fieldset">
-                {minimumParticipationHeading}
-                {minimumParticipationHelp}
-                <div className="form-grid">{minimumEntriesField}</div>
-              </fieldset>
             ) : null}
 
             {showsStep(4) ? (
@@ -2188,7 +1959,16 @@ export const InstitutionCompetitionEditShell = ({
       </CompetitionEditorPartsContext.Provider>
 
       {isDraft && (activeStep === null || activeStep === COMPETITION_STEP_COUNT) ? (
-        <CompetitionGuidelinesPanel />
+        <>
+          {feeConsentIsRequired ? (
+            <PaidPublishConsent
+              competitionId={competitionId}
+              paidCabang={paidCabang}
+              onConsentChange={setFeeConsentGiven}
+            />
+          ) : null}
+          <CompetitionGuidelinesPanel />
+        </>
       ) : null}
 
       {isDraftStep ? draftStepBar : isDraft ? wholePageDraftBar : savedEditorBar}

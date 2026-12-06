@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/saved-competitions/saved-listing-reminder-service");
 
-import { and, eq, exists, gt, inArray, isNull, lte, ne, not, or, type SQL } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, isNull, lte, ne, not, or, sql, type SQL } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { logger } from "@/lib/logger";
 import type { SavedListingDeadlineKind, SavedListingReminderKind } from "@/server/async/contracts";
@@ -18,6 +18,7 @@ import {
   savedListingReminders,
   teamMemberships,
 } from "@/server/db/schema";
+import { competitionHasCabangSql } from "@/server/reposts/repost-public-sql";
 import { wibInstant } from "@/server/reposts/repost-wib";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -63,7 +64,7 @@ export type SavedListingReminderSweepResult = {
   enqueueFailed: number;
 };
 
-const REPOST_CLOSE_COLUMNS = {
+const CABANG_CLOSE_COLUMNS = {
   registration_close: {
     closeAt: competitionCategories.registrationEndAt,
     hasTime: competitionCategories.registrationEndHasTime,
@@ -106,16 +107,16 @@ const savedListingIsLiveCondition = (): SQL =>
     isNull(competitions.cancelledAt),
   )!;
 
-// The saver holds a place in the hosted competition, as their own registration or as an active
-// member of a team that has one. A teammate who joined after the team registered has no registration
-// row of their own, which is why the second part reads the membership.
-const saverHoldsPlaceInListing = (db: Database): SQL => {
+// The saver holds a place among the registrations the scope selects, as their own registration or
+// as an active member of a team that has one. A teammate who joined after the team registered has
+// no registration row of their own, which is why the second part reads the membership.
+const saverHoldsPlaceInRegistrations = (db: Database, registrationScope: SQL): SQL => {
   const ownRegistration = db
     .select({ id: competitionRegistrations.id })
     .from(competitionRegistrations)
     .where(
       and(
-        eq(competitionRegistrations.competitionId, competitions.id),
+        registrationScope,
         eq(competitionRegistrations.studentId, competitionSaves.userId),
         inArray(competitionRegistrations.status, PLACE_HOLDING_REGISTRATION_STATUSES),
       ),
@@ -132,7 +133,7 @@ const saverHoldsPlaceInListing = (db: Database): SQL => {
       and(
         eq(teamMemberships.userId, competitionSaves.userId),
         eq(teamMemberships.status, "active"),
-        eq(competitionRegistrations.competitionId, competitions.id),
+        registrationScope,
         inArray(competitionRegistrations.status, PLACE_HOLDING_REGISTRATION_STATUSES),
       ),
     );
@@ -140,15 +141,30 @@ const saverHoldsPlaceInListing = (db: Database): SQL => {
   return or(exists(ownRegistration), exists(registeredTeamMembership))!;
 };
 
-// A repost's closes come from its cabang, one per distinct time, because competitions.registration_end_at
-// holds only the latest of them.
-const selectSavedRepostCloses = async (
+// The saver holds a place anywhere in the hosted competition.
+const saverHoldsPlaceInListing = (db: Database): SQL =>
+  saverHoldsPlaceInRegistrations(db, eq(competitionRegistrations.competitionId, competitions.id));
+
+// The saver holds a place in the cabang the reminder is for, in the same two ways as above. A
+// place in another cabang of the competition does not count, because each cabang is entered alone.
+const saverHoldsPlaceInCabang = (db: Database): SQL =>
+  saverHoldsPlaceInRegistrations(
+    db,
+    and(
+      eq(competitionRegistrations.competitionId, competitions.id),
+      sql`${competitionRegistrations.categoryId} = ${competitionCategories.id}`,
+    )!,
+  );
+
+// The closes of a competition that holds cabang come from its cabang, one per distinct time,
+// because competitions.registration_end_at holds only the latest of them. A cancelled cabang has none.
+const selectSavedCabangCloses = async (
   deadlineKind: SavedListingDeadlineKind,
   now: Date,
   windowEnd: Date,
   db: Database,
 ): Promise<SavedListingClose[]> => {
-  const { closeAt, hasTime } = REPOST_CLOSE_COLUMNS[deadlineKind];
+  const { closeAt, hasTime } = CABANG_CLOSE_COLUMNS[deadlineKind];
 
   const rows = await db
     .selectDistinct({
@@ -164,9 +180,10 @@ const selectSavedRepostCloses = async (
     .where(
       and(
         savedListingIsLiveCondition(),
-        ne(competitions.channel, "hosted"),
         gt(closeAt, now),
         lte(closeAt, windowEnd),
+        isNull(competitionCategories.cancelledAt),
+        or(ne(competitions.channel, "hosted"), not(saverHoldsPlaceInCabang(db)))!,
       ),
     );
 
@@ -179,7 +196,7 @@ const selectSavedRepostCloses = async (
   return closes;
 };
 
-// A hosted competition has one close, at its own clock time, and no submission deadline reminder.
+// A hosted competition with no cabang has one close, at its own clock time, and no submission deadline reminder.
 const selectSavedHostedCloses = async (
   now: Date,
   windowEnd: Date,
@@ -198,6 +215,7 @@ const selectSavedHostedCloses = async (
       and(
         savedListingIsLiveCondition(),
         eq(competitions.channel, "hosted"),
+        not(competitionHasCabangSql),
         gt(competitions.registrationEndAt, now),
         lte(competitions.registrationEndAt, windowEnd),
         not(saverHoldsPlaceInListing(db)),
@@ -229,13 +247,13 @@ export const selectDueSavedListingReminders = async (
 ): Promise<DueSavedListingReminder[]> => {
   const windowEnd = new Date(now.getTime() + CLOSE_LOOKAHEAD_MS);
 
-  const registrationCloses = await selectSavedRepostCloses(
+  const registrationCloses = await selectSavedCabangCloses(
     "registration_close",
     now,
     windowEnd,
     db,
   );
-  const submissionDeadlines = await selectSavedRepostCloses(
+  const submissionDeadlines = await selectSavedCabangCloses(
     "submission_deadline",
     now,
     windowEnd,

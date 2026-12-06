@@ -10,6 +10,7 @@ import {
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
 import {
+  earliestHostedCabangClose,
   getCompetitionForReader,
   softDeleteCompetitionDraft,
   updateCompetitionDraft,
@@ -18,6 +19,8 @@ import { hasActiveRegistrationsForCompetition } from "@/server/competitions/comp
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { getCompetitionParticipationSummary } from "@/server/competitions/competition-participation-service";
 import { selectTopicsByCompetition } from "@/server/competitions/competition-topics-service";
+import { listCabangDashboardCards } from "@/server/competitions/cabang-dashboard-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { getDb } from "@/server/db/client";
 
 export async function GET(
@@ -41,18 +44,25 @@ export async function GET(
     // after a save changes the answer, such as setting a fee or fixing a date, and the shells
     // already re-run this request after every successful mutation. A second endpoint for one
     // boolean would be a second thing to keep in step with the first.
-    const [hasActiveRegistrations, participation, publishReadiness, topics] = await Promise.all([
-      hasActiveRegistrationsForCompetition(competitionId),
-      getCompetitionParticipationSummary(competition),
-      resolveCompetitionPublishReadiness(session.user.id, competitionId),
-      selectTopicsByCompetition(competitionId, getDb()),
-    ]);
+    const [hasActiveRegistrations, participation, publishReadiness, topics, cabang, categories] =
+      await Promise.all([
+        hasActiveRegistrationsForCompetition(competitionId),
+        getCompetitionParticipationSummary(competition),
+        resolveCompetitionPublishReadiness(session.user.id, competitionId),
+        selectTopicsByCompetition(competitionId, getDb()),
+        listCabangDashboardCards(competitionId),
+        loadHostedCategories(getDb(), competitionId),
+      ]);
+    const withdrawalClosesAt =
+      earliestHostedCabangClose(categories) ?? competition.registrationEndAt;
     return NextResponse.json({
       competition,
       topics,
       hasActiveRegistrations,
       participation,
       publishReadiness,
+      cabang,
+      withdrawalClosesAt: withdrawalClosesAt ? new Date(withdrawalClosesAt).toISOString() : null,
     });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);

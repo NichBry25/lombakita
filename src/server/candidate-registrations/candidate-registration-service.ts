@@ -9,12 +9,21 @@ assertServerOnly("server/candidate-registrations/candidate-registration-service"
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionCategories,
   competitionRegistrations,
   competitions,
   institutions,
   teams,
   type CompetitionMode,
 } from "@/server/db/schema";
+import {
+  registrationCabangJoinOn,
+  registrationSubmissionClosesAtSql,
+} from "@/server/submissions/submission-window-sql";
+import {
+  registrationCabangTitleSql,
+  registrationCloseOfCabangSql,
+} from "@/server/candidate-registrations/registration-cabang-facts-sql";
 
 export type IndividualRegistrationSummary = {
   id: string;
@@ -26,9 +35,12 @@ export type IndividualRegistrationSummary = {
   competitionTitle: string;
   competitionSlug: string;
   competitionMode: CompetitionMode | null;
+  categoryId: string | null;
+  cabangTitle: string | null;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
   eventEndAt: Date | null;
+  submissionClosesAt: Date | null;
   institutionSlug: string;
 };
 
@@ -49,9 +61,12 @@ const INDIVIDUAL_COLUMNS = {
   competitionTitle: competitions.title,
   competitionSlug: competitions.slug,
   competitionMode: competitions.mode,
-  registrationEndAt: competitions.registrationEndAt,
+  categoryId: competitionRegistrations.categoryId,
+  cabangTitle: registrationCabangTitleSql(),
+  registrationEndAt: registrationCloseOfCabangSql(),
   eventStartAt: competitions.eventStartAt,
   eventEndAt: competitions.eventEndAt,
+  submissionClosesAt: registrationSubmissionClosesAtSql(),
   institutionSlug: institutions.slug,
 } as const;
 
@@ -65,9 +80,12 @@ const TEAM_COLUMNS = {
   competitionTitle: competitions.title,
   competitionSlug: competitions.slug,
   competitionMode: competitions.mode,
-  registrationEndAt: competitions.registrationEndAt,
+  categoryId: competitionRegistrations.categoryId,
+  cabangTitle: registrationCabangTitleSql(),
+  registrationEndAt: registrationCloseOfCabangSql(),
   eventStartAt: competitions.eventStartAt,
   eventEndAt: competitions.eventEndAt,
+  submissionClosesAt: registrationSubmissionClosesAtSql(),
   institutionSlug: institutions.slug,
   teamId: competitionRegistrations.teamId,
   teamName: teams.name,
@@ -85,6 +103,7 @@ export const listCandidateIndividualRegistrations = async (
     .select(INDIVIDUAL_COLUMNS)
     .from(competitionRegistrations)
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
+    .leftJoin(competitionCategories, registrationCabangJoinOn())
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(
       and(
@@ -110,6 +129,7 @@ export const listCandidateTeamRegistrations = async (
     .select(TEAM_COLUMNS)
     .from(competitionRegistrations)
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
+    .leftJoin(competitionCategories, registrationCabangJoinOn())
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .innerJoin(teams, eq(teams.id, competitionRegistrations.teamId!))
     .where(
@@ -132,9 +152,12 @@ export const listCandidateTeamRegistrations = async (
     competitionTitle: row.competitionTitle,
     competitionSlug: row.competitionSlug,
     competitionMode: row.competitionMode,
+    categoryId: row.categoryId,
+    cabangTitle: row.cabangTitle,
     registrationEndAt: row.registrationEndAt,
     eventStartAt: row.eventStartAt,
     eventEndAt: row.eventEndAt,
+    submissionClosesAt: row.submissionClosesAt,
     institutionSlug: row.institutionSlug,
     teamId: row.teamId as string,
     teamName: row.teamName,

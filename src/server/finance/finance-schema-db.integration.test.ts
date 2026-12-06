@@ -21,9 +21,14 @@
 // reporting green is the defect this guard exists to prevent.
 
 import { afterAll, describe, expect, it } from "vitest";
-import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  TEST_DATABASE_URL,
+  TEST_DDL_DATABASE_URL,
+  skipWithoutDatabase,
+} from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { TransactionRollbackError, eq } from "drizzle-orm";
+import { TransactionRollbackError, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import {
   competitionRegistrations,
@@ -43,17 +48,23 @@ const LAST_MONTH = new Date("2026-07-01T00:00:00.000Z");
 
 const client = DATABASE_URL ? postgres(DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client) : null;
+const ddlClient = TEST_DDL_DATABASE_URL ? postgres(TEST_DDL_DATABASE_URL, { max: 1 }) : null;
+const ddlDb = ddlClient ? drizzle(ddlClient) : null;
 
 afterAll(async () => {
   await client?.end();
+  await ddlClient?.end();
 });
 
 type Tx = Parameters<Parameters<PostgresJsDatabase["transaction"]>[0]>[0];
 
-const inRollback = async (body: (tx: Tx) => Promise<void>): Promise<void> => {
-  if (!db) throw new Error("no database");
+const inRollbackOn = async (
+  database: PostgresJsDatabase | null,
+  body: (tx: Tx) => Promise<void>,
+): Promise<void> => {
+  if (!database) throw new Error("no database");
   try {
-    await db.transaction(async (tx) => {
+    await database.transaction(async (tx) => {
       await body(tx);
       tx.rollback();
     });
@@ -61,6 +72,11 @@ const inRollback = async (body: (tx: Tx) => Promise<void>): Promise<void> => {
     if (!(error instanceof TransactionRollbackError)) throw error;
   }
 };
+
+const inRollback = (body: (tx: Tx) => Promise<void>): Promise<void> => inRollbackOn(db, body);
+
+// A control that drops a constraint needs the table owner.
+const inDdlRollback = (body: (tx: Tx) => Promise<void>): Promise<void> => inRollbackOn(ddlDb, body);
 
 /**
  * Runs `body` in a SAVEPOINT so a deliberately-rejected insert does not abort the outer
@@ -153,11 +169,13 @@ const seedFixture = async (tx: Tx): Promise<Fixture> => {
       title: `Finance fixture ${id}`,
     })
     .returning({ id: competitions.id });
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
   const [registration] = await tx
     .insert(competitionRegistrations)
     .values({
       competitionId: competition!.id,
+      categoryId: cabangId,
       studentId: user!.id,
       registrationType: "individual",
     })
@@ -380,6 +398,78 @@ describe.skipIf(skipWithoutDatabase)("finance_payment_events constraints (real d
           .values(eventValues(paymentId, { eventType: "refunded", reason: "   " })),
       );
       expect(blankReason.constraint).toBe("finance_payment_events_reason_required_chk");
+    });
+  });
+
+  it("N4 a repriced event needs a reason and an amount", async () => {
+    const repricedValues = (paymentId: string, overrides: Record<string, unknown> = {}) =>
+      eventValues(paymentId, {
+        eventType: "repriced",
+        actorType: "system",
+        amount: 75_000,
+        currency: "IDR",
+        reason: "Harga gelombang berubah.",
+        ...overrides,
+      });
+
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const paymentId = await seedPayment(tx, fixture);
+
+      const noReason = await expectRejection(tx, (nested) =>
+        nested.insert(financePaymentEvents).values(repricedValues(paymentId, { reason: null })),
+      );
+      const blankReason = await expectRejection(tx, (nested) =>
+        nested.insert(financePaymentEvents).values(repricedValues(paymentId, { reason: "   " })),
+      );
+      const noAmount = await expectRejection(tx, (nested) =>
+        nested
+          .insert(financePaymentEvents)
+          .values(repricedValues(paymentId, { amount: null, currency: null })),
+      );
+      await tx.insert(financePaymentEvents).values(repricedValues(paymentId));
+
+      expect(noReason).toEqual({
+        code: "23514",
+        constraint: "finance_payment_events_reason_required_chk",
+      });
+      expect(blankReason).toEqual({
+        code: "23514",
+        constraint: "finance_payment_events_reason_required_chk",
+      });
+      expect(noAmount).toEqual({
+        code: "23514",
+        constraint: "finance_payment_events_amount_currency_chk",
+      });
+      expect(await countEvents(tx, paymentId)).toBe(1);
+    });
+
+    // Control: with the reason check dropped, the event with no reason is stored.
+    await inDdlRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const paymentId = await seedPayment(tx, fixture);
+
+      await tx.execute(
+        sql`alter table finance_payment_events drop constraint finance_payment_events_reason_required_chk`,
+      );
+      await tx.insert(financePaymentEvents).values(repricedValues(paymentId, { reason: null }));
+
+      expect(await countEvents(tx, paymentId)).toBe(1);
+    });
+
+    // Control: with the amount check dropped, the event with no amount is stored.
+    await inDdlRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const paymentId = await seedPayment(tx, fixture);
+
+      await tx.execute(
+        sql`alter table finance_payment_events drop constraint finance_payment_events_amount_currency_chk`,
+      );
+      await tx
+        .insert(financePaymentEvents)
+        .values(repricedValues(paymentId, { amount: null, currency: null }));
+
+      expect(await countEvents(tx, paymentId)).toBe(1);
     });
   });
 

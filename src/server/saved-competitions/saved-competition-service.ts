@@ -13,6 +13,7 @@ import {
   type CompetitionTopic,
 } from "@/server/db/schema";
 import {
+  cabangOrOwnValueSql,
   channelValueSql,
   repostOrganizerLineSql,
   repostSharedModeSql,
@@ -82,9 +83,12 @@ const SAVED_COLUMNS = {
   competitionId: competitions.id,
   slug: competitions.slug,
   title: competitions.title,
-  // A repost takes these three from its cabang and from the organiser it names.
-  topics: channelValueSql<CompetitionTopic[]>(competitionTopicsInOrderSql, repostTopicTokensSql),
-  mode: channelValueSql<CompetitionMode | null>(competitions.mode, repostSharedModeSql),
+  // A competition that holds cabang takes its topics and mode from them, and a repost names its organiser.
+  topics: cabangOrOwnValueSql<CompetitionTopic[]>(
+    competitionTopicsInOrderSql,
+    repostTopicTokensSql,
+  ),
+  mode: cabangOrOwnValueSql<CompetitionMode | null>(competitions.mode, repostSharedModeSql),
   registrationEndAt: competitions.registrationEndAt,
   status: competitions.status,
   institutionSlug: institutions.slug,

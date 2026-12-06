@@ -2,6 +2,7 @@ import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
 import type { CompetitionPublishBlockerCode } from "@/server/competitions/competition-publish-readiness";
 import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
 import { asSentence } from "@/lib/finance/payment-display";
+import { REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import type { HostCheckReadout } from "@/server/host-trust/host-check-service";
 
 // Every Indonesian word the publish control says, in one place, because two shells say it.
@@ -30,6 +31,11 @@ const REASONS: Record<CompetitionPublishBlockerCode, PublishBlockerReason> = {
   forbidden: {
     code: "forbidden",
     text: "Hanya pemilik dan staf institusi yang dapat menerbitkan kompetisi.",
+    link: null,
+  },
+  paid_publish_owner_only: {
+    code: "paid_publish_owner_only",
+    text: "Lomba berbayar hanya dapat diterbitkan oleh pemilik institusi, karena pemilik yang menyetujui biaya layanan Lombakita.",
     link: null,
   },
   // No link: no surface this app renders can turn a published competition back into a draft, so the
@@ -67,6 +73,11 @@ const REASONS: Record<CompetitionPublishBlockerCode, PublishBlockerReason> = {
   competition_institution_name_check_pending: {
     code: "competition_institution_name_check_pending",
     text: "Nama ruang kerja sedang diperiksa staf sebelum kompetisi berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
+    link: null,
+  },
+  fee_rule_not_in_force: {
+    code: "fee_rule_not_in_force",
+    text: "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
     link: null,
   },
 };
@@ -182,6 +193,22 @@ export const describePublishControl = (hostCheck: HostCheckReadout | undefined):
 // refuses for a reason that does not change between the control and the attempt.
 const VALIDATION_FAILED_TOAST_PREFIX = "Data kompetisi belum lengkap";
 
+const CABANG_FIELD_PATTERN = /^categories\.(\d+)\.(.+)$/;
+
+const isCabangFieldKey = (key: string): key is keyof typeof REPOST_CATEGORY_FIELD_LABELS =>
+  Object.prototype.hasOwnProperty.call(REPOST_CATEGORY_FIELD_LABELS, key);
+
+// A cabang field is named by its cabang and its label, so a refusal on Cabang 2 is not read as one
+// on the first.
+const labelOfFailedField = (field: string): string => {
+  const match = CABANG_FIELD_PATTERN.exec(field);
+  const key = match?.[2];
+  if (match === null || key === undefined || !isCabangFieldKey(key)) {
+    return getCompetitionFieldLabel(field);
+  }
+  return `Cabang ${Number(match[1]) + 1}: ${REPOST_CATEGORY_FIELD_LABELS[key]}`;
+};
+
 export const resolvePublishRefusalToastText = (
   code: string | null | undefined,
   failures?: ReadonlyArray<{ field: string }>,
@@ -189,7 +216,7 @@ export const resolvePublishRefusalToastText = (
 ): string => {
   if (code === "competition_publish_validation_failed") {
     const labels = [
-      ...new Set((failures ?? []).map((failure) => getCompetitionFieldLabel(failure.field))),
+      ...new Set((failures ?? []).map((failure) => labelOfFailedField(failure.field))),
     ];
     // No field list to name — the envelope carried no `details.failures`. The sentence drops the
     // clause rather than trailing a colon with nothing after it.

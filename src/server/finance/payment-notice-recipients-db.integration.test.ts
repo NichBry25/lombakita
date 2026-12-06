@@ -26,6 +26,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import type { PaymentOutcomePayload } from "@/server/async/contracts";
 import { removeTeamMember } from "@/server/teams/team-service";
@@ -230,11 +231,13 @@ const seedTeamOfThree = async (tx: Tx, mode: "team" | "both"): Promise<Seed> => 
       paymentWindowDays: 3,
     })
     .returning({ id: competitions.id });
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
   const [team] = await tx
     .insert(teams)
     .values({
       competitionId: competition!.id,
+      categoryId: cabangId,
       captainId: captainUserId,
       name: `Tim ${suffix}`,
       status: "forming",

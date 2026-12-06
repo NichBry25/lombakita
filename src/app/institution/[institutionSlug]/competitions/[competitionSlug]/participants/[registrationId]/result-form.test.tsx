@@ -103,6 +103,27 @@ describe("ResultForm refusal of an actor who holds an entry in the competition",
   });
 });
 
+describe("ResultForm refusal of a cancelled registration", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it("shows the cancelled registration sentence when publishing is refused with result_registration_cancelled", async () => {
+    vi.stubGlobal("fetch", refuseWith("result_registration_cancelled"));
+    renderForm("draft");
+
+    fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
+
+    await waitFor(() => expect(mockAddToast).toHaveBeenCalledTimes(1));
+    expect(mockAddToast).toHaveBeenCalledWith({
+      type: "error",
+      message: "Pendaftaran ini dibatalkan, jadi hasilnya tidak dapat diterbitkan.",
+    });
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+});
+
 describe("ResultForm team line", () => {
   it("the team line shows the team name in the accent class", () => {
     render(

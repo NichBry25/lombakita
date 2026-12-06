@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   Button,
   CheckboxField,
@@ -57,13 +58,21 @@ export type RepostCategoryCardProps = {
   today: string;
   onChange: (patch: Partial<RepostCategoryValues>) => void;
   onRemove: () => void;
-  onMove: (direction: -1 | 1) => void;
+  onMove?: (direction: -1 | 1) => void;
+  kind?: "repost" | "hosted";
+  // A published hosted competition: the cabang list, the fee and the mode no longer change.
+  locked?: boolean;
+  extraFields?: ReactNode;
 };
 
 type CardFieldsProps = Pick<
   RepostCategoryCardProps,
   "position" | "category" | "errors" | "onChange"
 >;
+
+type LockableFieldsProps = CardFieldsProps & { locked: boolean };
+
+type FeeFieldsProps = LockableFieldsProps & { hosted: boolean };
 
 const keyOf = (position: number, field: CategoryField): string => categoryFieldKey(position, field);
 
@@ -180,8 +189,8 @@ function AudiencePicker({ position, category, errors, onChange }: CardFieldsProp
   );
 }
 
-function ModeFields(props: CardFieldsProps) {
-  const { position, category, errors, onChange } = props;
+function ModeFields(props: LockableFieldsProps) {
+  const { position, category, errors, onChange, locked } = props;
   return (
     <div className="form-grid">
       <RepostChoiceField
@@ -191,6 +200,7 @@ function ModeFields(props: CardFieldsProps) {
         value={category.mode}
         onChange={(mode) => onChange({ mode })}
         options={COMPETITION_MODE_OPTIONS}
+        disabled={locked}
       />
       {modeHasTeamSize(category.mode) ? (
         <>
@@ -224,6 +234,7 @@ type FeeWaveRowProps = {
   errors: RepostFieldErrors;
   onChange: (patch: Partial<RepostFeeWaveValues>) => void;
   onRemove: () => void;
+  locked: boolean;
 };
 
 function FeeWaveRow({
@@ -234,6 +245,7 @@ function FeeWaveRow({
   errors,
   onChange,
   onRemove,
+  locked,
 }: FeeWaveRowProps) {
   const endsOnKey = feeWaveFieldKey(position, wave, "endsOn");
   const showsUntilClose = isLast;
@@ -248,6 +260,7 @@ function FeeWaveRow({
         type="number"
         inputMode="numeric"
         required
+        disabled={locked}
       />
       {showsUntilClose && value.untilClose ? null : (
         <RepostTextField
@@ -258,12 +271,14 @@ function FeeWaveRow({
           onChange={(endsOn) => onChange({ endsOn })}
           type="date"
           required
+          disabled={locked}
         />
       )}
       {showsUntilClose ? (
         <CheckboxField
           id={`${fieldIdOf(endsOnKey)}-until-close`}
           checked={value.untilClose}
+          disabled={locked}
           onChange={(event) => onChange({ untilClose: event.target.checked })}
         >
           sampai pendaftaran ditutup
@@ -273,13 +288,14 @@ function FeeWaveRow({
         variant="outline"
         icon="trash"
         label={`Hapus gelombang ${wave + 1}`}
+        disabled={locked}
         onClick={onRemove}
       />
     </div>
   );
 }
 
-function FeeWaveList({ position, category, errors, onChange }: CardFieldsProps) {
+function FeeWaveList({ position, category, errors, onChange, locked }: LockableFieldsProps) {
   const wavesKey = keyOf(position, "feeWaves");
   const setWave = (index: number, patch: Partial<RepostFeeWaveValues>) => {
     onChange({
@@ -315,12 +331,18 @@ function FeeWaveList({ position, category, errors, onChange }: CardFieldsProps) 
           errors={errors}
           onChange={(patch) => setWave(index, patch)}
           onRemove={() => removeWave(index)}
+          locked={locked}
         />
       ))}
       <FieldError errorKey={wavesKey} errors={errors} />
       {category.feeWaves.length < MAX_REPOST_FEE_WAVES ? (
         <div>
-          <Button variant="outline" leadingIcon={<Icon name="plus" />} onClick={addWave}>
+          <Button
+            variant="outline"
+            leadingIcon={<Icon name="plus" />}
+            disabled={locked}
+            onClick={addWave}
+          >
             Tambah gelombang
           </Button>
         </div>
@@ -329,10 +351,13 @@ function FeeWaveList({ position, category, errors, onChange }: CardFieldsProps) 
   );
 }
 
-function FeeFields(props: CardFieldsProps) {
-  const { position, category, errors, onChange } = props;
+function FeeFields(props: FeeFieldsProps) {
+  const { position, category, errors, onChange, locked, hosted } = props;
   const errorKey = keyOf(position, "feeState");
   const isStated = category.feeState === "stated";
+  const feeOptions = hosted
+    ? REPOST_FEE_STATE_OPTIONS.filter((option) => option.value !== "not_stated")
+    : REPOST_FEE_STATE_OPTIONS;
   const chooseFee = (feeState: string) => {
     const needsFirstWave = feeState === "stated" && category.feeWaves.length === 0;
     onChange({
@@ -352,11 +377,12 @@ function FeeFields(props: CardFieldsProps) {
           aria-labelledby={`${fieldIdOf(errorKey)}-label`}
           className="stack-sm"
         >
-          {REPOST_FEE_STATE_OPTIONS.map((option) => (
+          {feeOptions.map((option) => (
             <ChoiceCard
               key={option.value}
               title={option.label}
               selected={category.feeState === option.value}
+              disabled={locked}
               onSelect={() => chooseFee(option.value)}
             />
           ))}
@@ -365,14 +391,16 @@ function FeeFields(props: CardFieldsProps) {
       </FormField>
       {isStated ? (
         <>
-          <RepostChoiceField
-            errorKey={keyOf(position, "feeBasis")}
-            errors={errors}
-            label={REPOST_CATEGORY_FIELD_LABELS.feeBasis}
-            value={category.feeBasis}
-            onChange={(feeBasis) => onChange({ feeBasis })}
-            options={REPOST_FEE_BASIS_OPTIONS}
-          />
+          {hosted ? null : (
+            <RepostChoiceField
+              errorKey={keyOf(position, "feeBasis")}
+              errors={errors}
+              label={REPOST_CATEGORY_FIELD_LABELS.feeBasis}
+              value={category.feeBasis}
+              onChange={(feeBasis) => onChange({ feeBasis })}
+              options={REPOST_FEE_BASIS_OPTIONS}
+            />
+          )}
           <FeeWaveList {...props} />
         </>
       ) : null}
@@ -444,7 +472,10 @@ const isCloseInThePast = (category: RepostCategoryValues, today: string): boolea
   category.registrationEndDate !== "" && category.registrationEndDate < today;
 
 export function RepostCategoryCard(props: RepostCategoryCardProps) {
-  const { position, total, category, errors, today, onChange, onRemove, onMove } = props;
+  const { position, total, category, errors, today, onChange, onRemove, onMove, extraFields } =
+    props;
+  const { kind = "repost", locked = false } = props;
+  const hosted = kind === "hosted";
   const fieldProps = { position, category, errors, onChange };
   const number = position + 1;
 
@@ -453,25 +484,29 @@ export function RepostCategoryCard(props: RepostCategoryCardProps) {
       <div className="repost-category-card-header">
         <h3 className="section-title">{`Cabang ${number}`}</h3>
         <div className="cluster">
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`Naikkan cabang ${number}`}
-            disabled={position === 0}
-            onClick={() => onMove(-1)}
-          >
-            Naik
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`Turunkan cabang ${number}`}
-            disabled={position === total - 1}
-            onClick={() => onMove(1)}
-          >
-            Turun
-          </Button>
-          {total > 1 ? (
+          {hosted || !onMove ? null : (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Naikkan cabang ${number}`}
+                disabled={position === 0}
+                onClick={() => onMove(-1)}
+              >
+                Naik
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Turunkan cabang ${number}`}
+                disabled={position === total - 1}
+                onClick={() => onMove(1)}
+              >
+                Turun
+              </Button>
+            </>
+          )}
+          {total > 1 && !locked ? (
             <IconButton
               variant="outline"
               icon="trash"
@@ -488,16 +523,17 @@ export function RepostCategoryCard(props: RepostCategoryCardProps) {
         patchOf={(title) => ({ title, titleEdited: true })}
         required
       />
-      {isCloseInThePast(category, today) ? (
+      {!hosted && isCloseInThePast(category, today) ? (
         <Feedback tone="warning">{STALE_CATEGORY_CLOSE_MESSAGE}</Feedback>
       ) : null}
       <CloseFields {...fieldProps} />
       <AudiencePicker {...fieldProps} />
-      <ModeFields {...fieldProps} />
-      <FeeFields {...fieldProps} />
-      <PrizeFields {...fieldProps} />
+      <ModeFields {...fieldProps} locked={locked} />
+      <FeeFields {...fieldProps} locked={locked} hosted={hosted} />
+      {hosted ? null : <PrizeFields {...fieldProps} />}
       <TopicsField {...fieldProps} />
       <DescriptionField {...fieldProps} />
+      {extraFields}
     </Panel>
   );
 }

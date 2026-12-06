@@ -25,6 +25,7 @@ vi.mock("resend", () => ({
 
 import {
   sendCompetitionCancelledEmail,
+  sendCompetitionCategoryCancelledEmail,
   sendRegistrationConfirmedEmail,
   sendRegistrationCancelledEmail,
   sendSubmissionReceivedEmail,
@@ -343,6 +344,50 @@ describe("sendCompetitionCancelledEmail: the refund sentence", () => {
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
     expect(call.text).not.toContain("rekening penyelenggara");
+  });
+});
+
+describe("sendCompetitionCategoryCancelledEmail: the refund line", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sendEmailMock.mockResolvedValue({ data: { id: "email_1" }, error: null });
+  });
+
+  const OPENING =
+    'Cabang "Biologi" di "Seed Coding League" dibatalkan oleh penyelenggara. Alasan: Minimum peserta tidak tercapai.';
+  const STATUS_LINE =
+    "Lihat status kompetisi di https://lombakita.local/competitions/lk-univ/seed-coding-league.";
+
+  it("tells a member of the cabang's payment group to ask the organizer for the refund", async () => {
+    await sendCompetitionCategoryCancelledEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_1",
+      competitionTitle: "Seed Coding League",
+      categoryTitle: "Biologi",
+      transferRefundNotice: true,
+      publicCompetition: { institutionSlug: "lk-univ", competitionSlug: "seed-coding-league" },
+    });
+
+    const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(call.to).toBe("delivered@resend.dev");
+    expect(call.subject).toBe("Cabang lomba dibatalkan: Seed Coding League");
+    expect(call.text).toBe(
+      [OPENING, "", "Hubungi penyelenggara untuk pengembalian dana.", "", STATUS_LINE].join("\n"),
+    );
+  });
+
+  it("says nothing about refunds to an entrant outside the payment group", async () => {
+    await sendCompetitionCategoryCancelledEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_2",
+      competitionTitle: "Seed Coding League",
+      categoryTitle: "Biologi",
+      transferRefundNotice: false,
+      publicCompetition: { institutionSlug: "lk-univ", competitionSlug: "seed-coding-league" },
+    });
+
+    const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(call.text).toBe([OPENING, "", STATUS_LINE].join("\n"));
   });
 });
 

@@ -2,14 +2,21 @@ import type { ReactNode } from "react";
 import { DetailList } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
+import {
+  getCompetitionCancellationReasonLabel,
+  getCompetitionParticipationStateLabel,
+} from "@/lib/competitions/competition-participation";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatWib } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import type { RepostCategoryView, RepostFeeWaveView } from "@/server/reposts/repost-public-read";
+import { PrizeList } from "./prize-list";
 import { formatTeamSizeText } from "./team-size-utils";
 
 export const NOT_STATED_TEXT = "Tidak disebut";
+
+type CategoryKind = "repost" | "hosted";
 
 const PAYMENT_OUTSIDE_NOTE = "Pembayaran dilakukan di luar Lombakita.";
 
@@ -39,7 +46,7 @@ function FeeWaveLine({ wave, basisText }: { wave: RepostFeeWaveView; basisText: 
   );
 }
 
-function FeeValue({ category }: { category: RepostCategoryView }) {
+function FeeValue({ category, kind }: { category: RepostCategoryView; kind: CategoryKind }) {
   if (category.feeState === "free") return <>Gratis</>;
   if (category.feeState !== "stated") return <>{NOT_STATED_TEXT}</>;
   const basisText = category.feeBasis ? FEE_BASIS_TEXT[category.feeBasis] : null;
@@ -50,7 +57,7 @@ function FeeValue({ category }: { category: RepostCategoryView }) {
           <FeeWaveLine key={index} wave={wave} basisText={basisText} />
         ))}
       </ul>
-      <p className="detail-rail-note">{PAYMENT_OUTSIDE_NOTE}</p>
+      {kind === "repost" ? <p className="detail-rail-note">{PAYMENT_OUTSIDE_NOTE}</p> : null}
     </div>
   );
 }
@@ -61,7 +68,9 @@ const hasPassed = (at: Date | null, now: Date): boolean =>
 function buildCategoryRows(
   category: RepostCategoryView,
   closeBadge: ReactNode,
+  kind: CategoryKind,
 ): { label: string; value: ReactNode }[] {
+  const isHosted = kind === "hosted";
   const showsTeamSize = category.mode === "team" || category.mode === "both";
   const teamSizeText = formatTeamSizeText(category.minTeamSize, category.maxTeamSize);
   const topicText = category.topics.map((topic) => getCompetitionTopicLabel(topic)).join(", ");
@@ -87,48 +96,149 @@ function buildCategoryRows(
         />
       ),
     },
+  ];
+  if (isHosted) {
+    rows.push({
+      label: "Pengumuman hasil",
+      value: <DateOrNotStated at={category.resultAnnouncementAt} hasTime={false} />,
+    });
+  }
+  rows.push(
     { label: "Peserta", value: formatAudienceLabels(category.audience) || NOT_STATED_TEXT },
     {
       label: "Jenis",
       value: category.mode ? getCompetitionModeLabel(category.mode) : NOT_STATED_TEXT,
     },
-  ];
+  );
   if (showsTeamSize) {
     rows.push({ label: "Ukuran tim", value: teamSizeText || NOT_STATED_TEXT });
   }
+  if (isHosted && (category.minimumParticipantEntries ?? 0) >= 1) {
+    rows.push({
+      label: "Minimum peserta",
+      value: `${category.minimumParticipantEntries} pendaftaran`,
+    });
+  }
   rows.push(
-    { label: "Biaya", value: <FeeValue category={category} /> },
+    { label: "Biaya", value: <FeeValue category={category} kind={kind} /> },
     { label: "Total hadiah", value: moneyOrNotStated(category.prizeTotalAmount) },
     { label: "Hadiah juara 1", value: moneyOrNotStated(category.prizeFirstAmount) },
     { label: "Topik", value: topicText || NOT_STATED_TEXT },
     { label: "Deskripsi", value: category.description || NOT_STATED_TEXT },
   );
+  if (isHosted && category.cancelledAt !== null) {
+    rows.unshift({
+      label: "Pembatalan",
+      value: getCompetitionCancellationReasonLabel(category.cancellationReason) ?? NOT_STATED_TEXT,
+    });
+  }
   return rows;
 }
 
+function CancelledBadge() {
+  return (
+    <span className="status-badge" data-status="closed">
+      {getCompetitionParticipationStateLabel("cancelled")}
+    </span>
+  );
+}
+
+function CategoryHeading({
+  heading,
+  isCancelled,
+}: {
+  heading: string | null;
+  isCancelled: boolean;
+}) {
+  if (!isCancelled) return heading ? <h3 className="section-title">{heading}</h3> : null;
+  return (
+    <div className="cluster">
+      {heading ? <h3 className="section-title">{heading}</h3> : null}
+      <CancelledBadge />
+    </div>
+  );
+}
+
 /**
- * One cabang lomba of a repost. With a heading it is one block of several. Without one, its fields
- * stand alone because the repost has a single cabang.
+ * One cabang lomba of a repost or of a hosted competition. With a heading it is one block of
+ * several. Without one, its fields stand alone because the competition has a single cabang.
  */
 export function RepostCategorySection({
   category,
   heading,
   isLombaClosed,
   now,
+  kind = "repost",
 }: {
   category: RepostCategoryView;
   heading: string | null;
   isLombaClosed: boolean;
   now: Date;
+  kind?: CategoryKind;
 }) {
   const closedWhileLombaOpen = hasPassed(category.registrationEndAt, now) && !isLombaClosed;
   const closeBadge = closedWhileLombaOpen ? (
     <span className="status-badge">Pendaftaran ditutup</span>
   ) : null;
+  const isHosted = kind === "hosted";
+  const isCancelledHosted = isHosted && category.cancelledAt !== null;
   return (
     <div className="stack-md">
-      {heading ? <h3 className="section-title">{heading}</h3> : null}
-      <DetailList rows={buildCategoryRows(category, closeBadge)} />
+      {isHosted ? (
+        <CategoryHeading heading={heading} isCancelled={isCancelledHosted} />
+      ) : heading ? (
+        <h3 className="section-title">{heading}</h3>
+      ) : null}
+      <DetailList rows={buildCategoryRows(category, closeBadge, kind)} />
+      {isHosted && category.prizes.length > 0 ? (
+        <div className="stack-sm">
+          <h4 className="section-title">Hadiah</h4>
+          <PrizeList prizes={category.prizes} />
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+export function CategoriesPart({
+  categories,
+  isLombaClosed,
+  now,
+  kind = "repost",
+}: {
+  categories: RepostCategoryView[];
+  isLombaClosed: boolean;
+  now: Date;
+  kind?: CategoryKind;
+}) {
+  const [only] = categories;
+  if (categories.length === 1 && only) {
+    return (
+      <section className="stack-md">
+        <h2 className="section-title">Detail lomba</h2>
+        <RepostCategorySection
+          category={only}
+          heading={null}
+          isLombaClosed={isLombaClosed}
+          now={now}
+          kind={kind}
+        />
+      </section>
+    );
+  }
+  return (
+    <section className="stack-md">
+      <h2 className="section-title">Cabang lomba</h2>
+      {categories.map((category, index) => (
+        <RepostCategorySection
+          key={index}
+          category={category}
+          heading={category.title}
+          isLombaClosed={isLombaClosed}
+          now={now}
+          kind={kind}
+        />
+      ))}
+    </section>
   );
 }

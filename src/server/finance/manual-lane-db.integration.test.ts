@@ -30,7 +30,15 @@ import type { Database } from "@/server/db/client";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { PaymentInstructionsError } from "@/server/institutions/payment-instructions-service";
 import {
+  copyCompetitionSettingsToCabang,
+  plantCabangFromCompetition,
+} from "@/server/testing/hosted-cabang-seed";
+import { closeInstantOf } from "@/server/reposts/repost-category-fields";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
+import {
   candidateProfiles,
+  competitionCategories,
+  competitionCategoryFeeWaves,
   competitionRegistrations,
   competitions,
   competitionTopics,
@@ -200,6 +208,7 @@ type Tenant = {
   reviewerUserId: string;
   institutionId: string;
   competitionId: string;
+  cabangId: string;
   registrationId: string;
 };
 
@@ -274,11 +283,13 @@ const seedTenant = async (tx: Tx, label: string, verified: boolean): Promise<Ten
       title: `Fixture ${label} ${id}`,
     })
     .returning({ id: competitions.id });
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
   const [registration] = await tx
     .insert(competitionRegistrations)
     .values({
       competitionId: competition!.id,
+      categoryId: cabangId,
       studentId: user!.id,
       registrationType: "individual",
     })
@@ -289,6 +300,7 @@ const seedTenant = async (tx: Tx, label: string, verified: boolean): Promise<Ten
     reviewerUserId: reviewer!.id,
     institutionId: institution!.id,
     competitionId: competition!.id,
+    cabangId,
     registrationId: registration!.id,
   };
 };
@@ -1029,6 +1041,7 @@ describe.skipIf(skipWithoutDatabase)("the payment group across a team (real data
         .insert(teams)
         .values({
           competitionId: fixture.competitionId,
+          categoryId: fixture.cabangId,
           captainId: fixture.userId,
           name: `Tim ${id}`,
           status: "submitted",
@@ -1056,6 +1069,7 @@ describe.skipIf(skipWithoutDatabase)("the payment group across a team (real data
           .insert(competitionRegistrations)
           .values({
             competitionId: fixture.competitionId,
+            categoryId: fixture.cabangId,
             studentId: member!.id,
             registrationType: "team",
             teamId: team!.id,
@@ -1668,6 +1682,7 @@ describe.skipIf(skipWithoutDatabase)("the lane's write precondition", () => {
         .update(competitions)
         .set({ status: "published", feeAmount: 75_000, feeCurrency: "IDR" })
         .where(eq(competitions.id, fixture.competitionId));
+      await copyCompetitionSettingsToCabang(tx, fixture.competitionId);
 
       const paymentId = await seedManualPayment(tx, fixture);
       const proofId = await seedProof(tx, fixture, paymentId);
@@ -2637,6 +2652,7 @@ describe.skipIf(skipWithoutDatabase)("hasActiveFreeRegistrations (real database)
         .insert(teams)
         .values({
           competitionId: fixture.competitionId,
+          categoryId: fixture.cabangId,
           name: `Tim ${uniqueSuffix()}`,
           captainId: fixture.userId,
         })
@@ -2663,6 +2679,7 @@ describe.skipIf(skipWithoutDatabase)("hasActiveFreeRegistrations (real database)
           .insert(competitionRegistrations)
           .values({
             competitionId: fixture.competitionId,
+            categoryId: fixture.cabangId,
             studentId: member!.id,
             registrationType: "team",
             teamId: team!.id,
@@ -2760,6 +2777,7 @@ describe.skipIf(skipWithoutDatabase)(
     it("refuses a staff member setting a price, and admits the owner", async () => {
       await inRollback(async (tx) => {
         const tenant = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, tenant);
 
         await tx.insert(institutionMemberships).values({
           institutionId: tenant.institutionId,
@@ -2772,10 +2790,6 @@ describe.skipIf(skipWithoutDatabase)(
         expect((await readFee(tx, tenant.competitionId)).feeAmount).toBeNull();
 
         // The paired positive, so the refusal above cannot be passing for an unrelated reason.
-        await tx
-          .update(competitionRegistrations)
-          .set({ status: "cancelled", cancellationReason: "withdrew" })
-          .where(eq(competitionRegistrations.id, tenant.registrationId));
         await tx
           .update(institutionMemberships)
           .set({ membershipRole: "institution_owner" })
@@ -2818,12 +2832,12 @@ describe.skipIf(skipWithoutDatabase)(
       );
     };
 
-    /** Withdraws the free registration the fixture seeds. */
-    const clearFreeRegistrant = async (tx: Tx, tenant: Tenant): Promise<void> => {
+    /** Removes the free registration the fixture seeds and then the cabang it was made in. */
+    const removeRegistrationAndCabang = async (tx: Tx, tenant: Tenant): Promise<void> => {
       await tx
-        .update(competitionRegistrations)
-        .set({ status: "cancelled", cancellationReason: "withdrew" })
+        .delete(competitionRegistrations)
         .where(eq(competitionRegistrations.id, tenant.registrationId));
+      await tx.delete(competitionCategories).where(eq(competitionCategories.id, tenant.cabangId));
     };
 
     const acknowledgementsFor = async (tx: Tx, competitionId: string) =>
@@ -2836,11 +2850,8 @@ describe.skipIf(skipWithoutDatabase)(
       // The negative control for every refusal below.
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await tx
-          .update(competitionRegistrations)
-          .set({ status: "cancelled", cancellationReason: "withdrew" })
-          .where(eq(competitionRegistrations.id, fixture.registrationId));
 
         await priceIt(tx, fixture);
 
@@ -2857,8 +2868,8 @@ describe.skipIf(skipWithoutDatabase)(
     it("REFUSES to price an institution that has published no payment instructions, and writes nothing", async () => {
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         // seedFixture publishes instructions for the primary tenant, because almost every other test
         // needs a chargeable institution. Removing them is what puts this fixture in the state the
@@ -2883,8 +2894,8 @@ describe.skipIf(skipWithoutDatabase)(
       // Without this the refusal above could be caused by anything the fixture happens to lack.
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         await tx
           .delete(institutionPaymentInstructions)
@@ -2909,8 +2920,8 @@ describe.skipIf(skipWithoutDatabase)(
       // of them has anything to say about stopping.
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
         await tx
           .delete(institutionPaymentInstructions)
           .where(eq(institutionPaymentInstructions.institutionId, fixture.institutionId));
@@ -2929,8 +2940,8 @@ describe.skipIf(skipWithoutDatabase)(
     it("REFUSES to price without an acknowledgement, and writes nothing", async () => {
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         await expect(
           priceIt(tx, fixture, 75_000, { feeDisclosureAcknowledged: false }),
@@ -2949,8 +2960,8 @@ describe.skipIf(skipWithoutDatabase)(
       // input type, so absence is the shape a client produces by simply not implementing it.
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         await expect(
           priceIt(tx, fixture, 75_000, { feeDisclosureAcknowledged: undefined }),
@@ -2965,8 +2976,8 @@ describe.skipIf(skipWithoutDatabase)(
       // dispute is always about WHICH RATE, so the terms are copied in rather than referenced.
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         await priceIt(tx, fixture, 75_000);
 
@@ -2995,8 +3006,8 @@ describe.skipIf(skipWithoutDatabase)(
       // asserting it from the source.
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
 
         // A negative payment window violates the competitions CHECK, so the UPDATE inside the
         // transaction fails after the acknowledgement insert has already run.
@@ -3007,33 +3018,12 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("REFUSES to price a published competition that already took a free registration, and writes nothing", async () => {
-      // A candidate who registered for free would owe a price they never agreed to.
-      await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx);
-        await grantOwnership(tx, fixture);
-        await tx
-          .update(competitions)
-          .set({ status: "published" })
-          .where(eq(competitions.id, fixture.competitionId));
-
-        await expect(priceIt(tx, fixture)).rejects.toMatchObject({
-          code: "competition_fee_locked_after_publish",
-        });
-
-        expect(await readFee(tx, fixture.competitionId)).toEqual({
-          feeAmount: null,
-          feeCurrency: null,
-        });
-      });
-    });
-
     it("still allows a price CHANGE on an already-priced competition", async () => {
       // A draft with no registrant takes any price, a new one over an old one included.
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
         await tx
           .update(competitions)
           .set({ feeAmount: 50_000, feeCurrency: "IDR" })
@@ -3051,15 +3041,12 @@ describe.skipIf(skipWithoutDatabase)(
       // second. Presence alone is not enforcement.
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
         await tx
           .update(institutions)
           .set({ verificationStatus: "pending_verification" })
           .where(eq(institutions.id, fixture.institutionId));
-        await tx
-          .update(competitionRegistrations)
-          .set({ status: "cancelled", cancellationReason: "withdrew" })
-          .where(eq(competitionRegistrations.id, fixture.registrationId));
 
         await expect(priceIt(tx, fixture)).rejects.toMatchObject({
           code: "competition_institution_not_verified",
@@ -3077,8 +3064,8 @@ describe.skipIf(skipWithoutDatabase)(
       // it can no longer honour would make it one.
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await clearFreeRegistrant(tx, fixture);
         await tx
           .update(competitions)
           .set({ feeAmount: 50_000, feeCurrency: "IDR" })
@@ -3097,56 +3084,13 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("REFUSES a price change on a published competition while a bukti transfer is outstanding, and writes nothing", async () => {
-      await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx);
-        await grantOwnership(tx, fixture);
-        await tx
-          .update(competitions)
-          .set({ feeAmount: 50_000, feeCurrency: "IDR", status: "published" })
-          .where(eq(competitions.id, fixture.competitionId));
-
-        const paymentId = await seedManualPayment(tx, fixture);
-        await seedProof(tx, fixture, paymentId);
-
-        await expect(priceIt(tx, fixture, 90_000)).rejects.toMatchObject({
-          code: "competition_fee_locked_after_publish",
-        });
-
-        expect((await readFee(tx, fixture.competitionId)).feeAmount).toBe(50_000);
-      });
-    });
-
-    it("REFUSES to CLEAR the fee of a published competition while a bukti transfer is outstanding, and writes nothing", async () => {
-      // A candidate has transferred real rupiah against this price, so it must stay on record.
-      await inRollback(async (tx) => {
-        const fixture = await seedFixture(tx);
-        await grantOwnership(tx, fixture);
-        await tx
-          .update(competitions)
-          .set({ feeAmount: 50_000, feeCurrency: "IDR", status: "published" })
-          .where(eq(competitions.id, fixture.competitionId));
-
-        const paymentId = await seedManualPayment(tx, fixture);
-        await seedProof(tx, fixture, paymentId);
-
-        await expect(priceIt(tx, fixture, 0)).rejects.toMatchObject({
-          code: "competition_fee_locked_after_publish",
-        });
-
-        expect(await readFee(tx, fixture.competitionId)).toEqual({
-          feeAmount: 50_000,
-          feeCurrency: "IDR",
-        });
-      });
-    });
-
     it("tells a PUBLISH-LOCKED organiser nothing about the platform's pricing configuration", async () => {
       // The publish lock is read before the charging gates, so an organiser it refuses never learns
       // whether a fee rule is configured. The fixture is locked AND unpriceable at once, so the two
       // orders give different answers.
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
         await tx
           .update(competitions)
@@ -3171,11 +3115,8 @@ describe.skipIf(skipWithoutDatabase)(
     it("REFUSES to price when no fee rule is in force, and writes nothing", async () => {
       await inRollback(async (tx) => {
         const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
         await grantOwnership(tx, fixture);
-        await tx
-          .update(competitionRegistrations)
-          .set({ status: "cancelled", cancellationReason: "withdrew" })
-          .where(eq(competitionRegistrations.id, fixture.registrationId));
         await tx.delete(financeFeeRules).where(eq(financeFeeRules.id, fixture.feeRuleId));
 
         await expect(priceIt(tx, fixture)).rejects.toMatchObject({
@@ -3245,6 +3186,46 @@ describe.skipIf(skipWithoutDatabase)("the charging gate at PUBLISH (real databas
     await tx
       .insert(competitionTopics)
       .values({ competitionId: tenant.competitionId, topic: "hackathon", position: 0 });
+    await insertFirstCabang(tx, tenant.competitionId);
+  };
+
+  const toMinuteInstant = (at: Date | null): Date | null => {
+    const stamp = dateAndTimeOf(at, true);
+    return stamp === null ? null : closeInstantOf(stamp);
+  };
+
+  // The planted cabang carries the row's own dates, mode and audience. A cabang save keeps its
+  // close, submission deadline and result date to the minute, so those three are cut the same way.
+  const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => {
+    await copyCompetitionSettingsToCabang(tx, competitionId);
+    const [competition] = await tx
+      .select()
+      .from(competitions)
+      .where(eq(competitions.id, competitionId));
+    await tx
+      .update(competitionCategories)
+      .set({
+        registrationEndAt: toMinuteInstant(competition!.registrationEndAt),
+        submissionDeadlineAt: toMinuteInstant(competition!.eventEndAt),
+        resultAnnouncementAt: toMinuteInstant(competition!.resultAnnouncementAt),
+      })
+      .where(eq(competitionCategories.competitionId, competitionId));
+  };
+
+  // The paid publish gate reads the waves of a cabang. A wave is planted directly because the
+  // charging gates of the cabang save refuse the unverified institution this test publishes for.
+  const plantFirstWave = async (tx: Tx, competitionId: string, amount: number): Promise<void> => {
+    const [cabang] = await tx
+      .select({ id: competitionCategories.id })
+      .from(competitionCategories)
+      .where(eq(competitionCategories.competitionId, competitionId));
+    await tx
+      .update(competitionCategories)
+      .set({ feeState: "stated" })
+      .where(eq(competitionCategories.id, cabang!.id));
+    await tx
+      .insert(competitionCategoryFeeWaves)
+      .values({ categoryId: cabang!.id, position: 0, amount, endsOn: null });
   };
 
   const readStatus = async (tx: Tx, competitionId: string): Promise<string> => {
@@ -3266,6 +3247,7 @@ describe.skipIf(skipWithoutDatabase)("the charging gate at PUBLISH (real databas
         .update(competitions)
         .set({ feeAmount: 75_000, feeCurrency: "IDR" })
         .where(eq(competitions.id, fixture.competitionId));
+      await plantFirstWave(tx, fixture.competitionId, 75_000);
       await tx
         .update(institutions)
         .set({ verificationStatus: "pending_verification" })
@@ -3339,6 +3321,7 @@ describe.skipIf(skipWithoutDatabase)("cancelCompetitionAsOps: the DEC-0132 escap
       .update(competitions)
       .set({ status: "published", feeAmount: 75_000, feeCurrency: "IDR" })
       .where(eq(competitions.id, fixture.competitionId));
+    await copyCompetitionSettingsToCabang(tx, fixture.competitionId);
   };
 
   /** The same, with one registrant whose transfer is outstanding. Returns the proof's id. */
@@ -3725,6 +3708,7 @@ describe.skipIf(skipWithoutDatabase)("registering for a priced competition", () 
         paymentWindowDays: 3,
       })
       .where(eq(competitions.id, tenant.competitionId));
+    await copyCompetitionSettingsToCabang(tx, tenant.competitionId);
 
     // A candidate with no registration of their own, since the fixture's own user already holds one.
     const [candidate] = await tx
@@ -4013,6 +3997,7 @@ describe.skipIf(skipWithoutDatabase)("the payment expiry sweep", () => {
         .insert(teams)
         .values({
           competitionId: fixture.competitionId,
+          categoryId: fixture.cabangId,
           captainId: fixture.userId,
           name: `Tim ${uniqueSuffix()}`,
           status: "submitted",
@@ -4035,6 +4020,7 @@ describe.skipIf(skipWithoutDatabase)("the payment expiry sweep", () => {
           .insert(competitionRegistrations)
           .values({
             competitionId: fixture.competitionId,
+            categoryId: fixture.cabangId,
             studentId: member!.id,
             teamId: team!.id,
             registrationType: "team",
@@ -4074,6 +4060,7 @@ describe.skipIf(skipWithoutDatabase)("what a candidate is told about money they 
       .insert(teams)
       .values({
         competitionId: fixture.competitionId,
+        categoryId: fixture.cabangId,
         captainId: fixture.userId,
         name: `Tim ${id}`,
         status: "submitted",
@@ -4098,6 +4085,7 @@ describe.skipIf(skipWithoutDatabase)("what a candidate is told about money they 
       .insert(competitionRegistrations)
       .values({
         competitionId: fixture.competitionId,
+        categoryId: fixture.cabangId,
         studentId: member!.id,
         registrationType: "team",
         teamId: team!.id,
@@ -4121,7 +4109,7 @@ describe.skipIf(skipWithoutDatabase)("what a candidate is told about money they 
       const result = await view(tx, fixture.registrationId, fixture.userId);
 
       expect(result).not.toBeNull();
-      expect(result!.grossAmount).toBe(1_000_000);
+      expect(result!.owedAmount).toBe(1_000_000);
       expect(result!.currency).toBe("IDR");
       expect(result!.dueAt?.toISOString()).toBe(DUE.toISOString());
       expect(result!.instructions?.accountNumber).toBe("1234567890");
@@ -4167,7 +4155,7 @@ describe.skipIf(skipWithoutDatabase)("what a candidate is told about money they 
       const result = await view(tx, memberRegistrationId, memberUserId);
 
       expect(result).not.toBeNull();
-      expect(result!.grossAmount).toBe(1_000_000);
+      expect(result!.owedAmount).toBe(1_000_000);
     });
   });
 
@@ -4963,6 +4951,7 @@ describe.skipIf(skipWithoutDatabase)(
         .insert(teams)
         .values({
           competitionId: fixture.competitionId,
+          categoryId: fixture.cabangId,
           captainId: fixture.userId,
           name: `Tim ${id}`,
           status: "submitted",
@@ -4986,6 +4975,7 @@ describe.skipIf(skipWithoutDatabase)(
 
       await tx.insert(competitionRegistrations).values({
         competitionId: fixture.competitionId,
+        categoryId: fixture.cabangId,
         studentId: mate!.id,
         registrationType: "team",
         teamId: team!.id,
@@ -5139,6 +5129,7 @@ describe.skipIf(skipWithoutDatabase)(
           .insert(teams)
           .values({
             competitionId: fixture.competitionId,
+            categoryId: fixture.cabangId,
             captainId: mate!.id,
             name: `Tim ${id}`,
             status: "submitted",
@@ -5146,6 +5137,7 @@ describe.skipIf(skipWithoutDatabase)(
           .returning({ id: teams.id });
         await tx.insert(competitionRegistrations).values({
           competitionId: fixture.competitionId,
+          categoryId: fixture.cabangId,
           studentId: mate!.id,
           registrationType: "team",
           teamId: team!.id,
@@ -5250,6 +5242,7 @@ describe.skipIf(skipWithoutDatabase)(
           eventStartAt: new Date(Date.now() + 30 * 86_400_000),
         })
         .where(eq(competitions.id, fixture.competitionId));
+      await copyCompetitionSettingsToCabang(tx, fixture.competitionId);
     };
 
     const submitProofFor = async (tx: Tx, fixture: Fixture, paymentId: string) => {
@@ -5349,6 +5342,7 @@ describe.skipIf(skipWithoutDatabase)(
           .update(competitions)
           .set({ feeAmount: 0 })
           .where(eq(competitions.id, fixture.competitionId));
+        await copyCompetitionSettingsToCabang(tx, fixture.competitionId);
 
         // Step 3: the cancel that used to succeed.
         const { cancelRegistration } = await import("@/server/registrations/registration-service");
@@ -5381,6 +5375,7 @@ describe.skipIf(skipWithoutDatabase)(
           .insert(teams)
           .values({
             competitionId: fixture.competitionId,
+            categoryId: fixture.cabangId,
             captainId: fixture.userId,
             name: `Tim ${id}`,
             status: "submitted",
@@ -5404,6 +5399,7 @@ describe.skipIf(skipWithoutDatabase)(
           .insert(competitionRegistrations)
           .values({
             competitionId: fixture.competitionId,
+            categoryId: fixture.cabangId,
             studentId: mate!.id,
             registrationType: "team",
             teamId: team!.id,
@@ -5584,6 +5580,7 @@ describe.skipIf(skipWithoutDatabase)("what the deadline means to the payer (real
           feeCurrency: null,
         })
         .where(eq(competitions.id, fixture.competitionId));
+      await copyCompetitionSettingsToCabang(tx, fixture.competitionId);
 
       const [keptBefore] = await tx
         .select({
@@ -5654,6 +5651,7 @@ describe.skipIf(skipWithoutDatabase)("what the deadline means to the payer (real
           feeCurrency: null,
         })
         .where(eq(competitions.id, fixture.competitionId));
+      await copyCompetitionSettingsToCabang(tx, fixture.competitionId);
 
       const { createIndividualRegistration } =
         await import("@/server/registrations/registration-service");
@@ -5725,6 +5723,7 @@ describe.skipIf(skipWithoutDatabase)("what the deadline means to the payer (real
           feeCurrency: null,
         })
         .where(eq(competitions.id, fixture.competitionId));
+      await copyCompetitionSettingsToCabang(tx, fixture.competitionId);
 
       const { createIndividualRegistration, hasPaymentProofOnCancelledIndividualRegistrations } =
         await import("@/server/registrations/registration-service");
@@ -5777,6 +5776,7 @@ describe.skipIf(skipWithoutDatabase)("what the deadline means to the payer (real
           feeCurrency: "IDR",
         })
         .where(eq(competitions.id, fixture.competitionId));
+      await copyCompetitionSettingsToCabang(tx, fixture.competitionId);
 
       const reRegistered = await createIndividualRegistration(
         fixture.userId,
@@ -5964,6 +5964,7 @@ describe.skipIf(skipWithoutDatabase)(
             registrationEndAt: new Date(Date.now() + 30 * 86_400_000),
           })
           .where(eq(competitions.id, fixture.competitionId));
+        await copyCompetitionSettingsToCabang(tx, fixture.competitionId);
 
         // Withdraw the published account, which is the revocable half an organiser controls.
         await tx
@@ -6014,6 +6015,7 @@ describe.skipIf(skipWithoutDatabase)(
           .update(competitions)
           .set({ feeAmount: 100_000, feeCurrency: "IDR", status: "published" })
           .where(eq(competitions.id, fixture.competitionId));
+        await copyCompetitionSettingsToCabang(tx, fixture.competitionId);
         await tx
           .update(institutions)
           .set({ verificationStatus: "rejected" })
@@ -6214,7 +6216,7 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
           proofId: proof.id,
           attempt: 0,
           institutionId: fixture.institutionId,
-          grossAmount: 1_000_000,
+          owedAmount: 1_000_000,
           currency: "IDR",
         }),
       );
@@ -6542,6 +6544,7 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
         .insert(teams)
         .values({
           competitionId: fixture.competitionId,
+          categoryId: fixture.cabangId,
           captainId: fixture.userId,
           name: `Tim ${id}`,
           status: "submitted",
@@ -6567,6 +6570,7 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
 
         await tx.insert(competitionRegistrations).values({
           competitionId: fixture.competitionId,
+          categoryId: fixture.cabangId,
           studentId: member!.id,
           registrationType: "team",
           teamId: team!.id,
@@ -7274,6 +7278,7 @@ describe.skipIf(skipWithoutDatabase)("who is told where the money went (real dat
         .insert(teams)
         .values({
           competitionId: fixture.competitionId,
+          categoryId: fixture.cabangId,
           captainId: fixture.userId,
           name: `Tim ${id}`,
           status: "submitted",
@@ -7297,6 +7302,7 @@ describe.skipIf(skipWithoutDatabase)("who is told where the money went (real dat
           .returning({ id: users.id });
         await tx.insert(competitionRegistrations).values({
           competitionId: fixture.competitionId,
+          categoryId: fixture.cabangId,
           studentId: member!.id,
           registrationType: "team",
           teamId: team!.id,
@@ -7391,7 +7397,7 @@ describe.skipIf(skipWithoutDatabase)("the finance_ops dispute view (real databas
       // The context finance needs to work the dispute is present even with no receipt to look at.
       expect(detail!.competitionTitle).toBeTruthy();
       expect(detail!.institutionSlug).toBeTruthy();
-      expect(detail!.grossAmount).toBeGreaterThan(0);
+      expect(detail!.owedAmount).toBeGreaterThan(0);
     });
   });
 
@@ -8049,6 +8055,7 @@ describe.skipIf(skipWithoutDatabase)(
         .update(competitions)
         .set({ status: "published", feeAmount: 75_000, feeCurrency: "IDR" })
         .where(eq(competitions.id, competitionId));
+      await copyCompetitionSettingsToCabang(tx, competitionId);
     };
 
     it("refuses an operator holding a membership in the institution cancelling its competition", async () => {

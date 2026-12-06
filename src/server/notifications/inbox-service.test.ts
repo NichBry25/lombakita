@@ -110,7 +110,7 @@ describe("a captain offer in the inbox", () => {
     expect(offerCondition.sql).toContain('"to_user_id"');
     expect(offerCondition.params).toContain("user_1");
     expect(offerCondition.params).toContain("open");
-    expect(offerCondition.sql).toMatch(/"registration_end_at"\s*>/);
+    expect(offerCondition.sql).toMatch(/"team_cabang"\."registration_end_at"\s*>/);
     expect(offerCondition.sql).toContain('"captain_id"');
   });
 

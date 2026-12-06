@@ -65,7 +65,7 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
           ) : null}
           <div>
             <dt>Jumlah</dt>
-            <dd className="data-text">{formatRupiah(detail.grossAmount, detail.currency)}</dd>
+            <dd className="data-text">{formatRupiah(detail.owedAmount, detail.currency)}</dd>
           </div>
           <div>
             <dt>Status buku besar</dt>

@@ -12,8 +12,8 @@
 //   - the classifier's block of a location move that drops a way of taking part, and of a value
 //     to empty (competition-service.ts, edit-classification.ts)
 //   - the eligibility save's draft-only emptying of a set audience
-//   - the publish refusal of an empty location (checklist) and of an empty audience (its own gate)
-//   - the publish write's own re-check of both, with the pre-checks stood down
+//   - the publish refusal of an empty location and of a cabang with an empty audience (checklist)
+//   - the publish write's own re-check of the location, with the checklist stood down
 //   - the access check on both write paths
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -64,7 +64,6 @@ const routeState = vi.hoisted(() => ({
   testRunStarted: false,
 }));
 
-const audienceGateState = vi.hoisted(() => ({ skipGate: false }));
 const checklistState = vi.hoisted(() => ({ ignoreLocation: false }));
 
 const enqueueSpies = vi.hoisted(() => ({
@@ -100,21 +99,6 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
   },
 }));
 
-// One test stands in for a save that clears the audience after the publish gate read it, so the
-// publish write's own re-check is the only guard left standing. Otherwise the real gate runs.
-vi.mock("@/server/competitions/competition-access", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/competitions/competition-access")>();
-  return {
-    ...actual,
-    assertCompetitionHasAudience: async (
-      ...args: Parameters<typeof actual.assertCompetitionHasAudience>
-    ): Promise<void> => {
-      if (audienceGateState.skipGate) return;
-      await actual.assertCompetitionHasAudience(...args);
-    },
-  };
-});
-
 // The other half of the same stand-in: the checklist stops naming an empty location, as if the
 // location had been cleared after the checklist read the row.
 vi.mock("@/server/competitions/competition-core", async (importOriginal) => {
@@ -136,6 +120,8 @@ import { PATCH as patchCompetition } from "@/app/api/v1/competitions/[competitio
 import { PUT as putEligibility } from "@/app/api/v1/competitions/[competitionId]/eligibility/route";
 import { POST as publishCompetition } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
+import { insertHostedCategory } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 
 beforeAll(() => {
   routeState.testRunStarted = true;
@@ -144,7 +130,6 @@ beforeAll(() => {
 beforeEach(() => {
   routeState.transaction = null;
   routeState.actorUserId = null;
-  audienceGateState.skipGate = false;
   checklistState.ignoreLocation = false;
   for (const spy of Object.values(enqueueSpies)) {
     spy.mockReset();
@@ -204,6 +189,39 @@ const seedOwner = async (
   return { id: owner!.id, institutionId: institution!.id, slug: institution!.slug };
 };
 
+// The one complete free cabang a hosted competition publishes with, carrying the row's own dates,
+// mode and audience.
+const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => {
+  const [competition] = await tx
+    .select()
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  await insertHostedCategory(
+    tx,
+    competitionId,
+    {
+      id: null,
+      title: competition!.title,
+      registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
+      submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
+      audience: competition!.audience ?? [],
+      mode: competition!.mode,
+      minTeamSize: competition!.mode === "individual" ? null : competition!.minTeamSize,
+      maxTeamSize: competition!.mode === "individual" ? null : competition!.maxTeamSize,
+      feeState: "free",
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: ["hackathon"],
+      description: null,
+      minimumParticipantEntries: competition!.minimumParticipantEntries,
+      resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
+    },
+    0,
+  );
+};
+
 const seedCompetition = async (tx: Tx, input: SeedInput): Promise<Seed> => {
   const owner = await seedOwner(tx, "listing_owner");
   const now = Date.now();
@@ -233,6 +251,7 @@ const seedCompetition = async (tx: Tx, input: SeedInput): Promise<Seed> => {
   await tx
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
+  await insertFirstCabang(tx, competition!.id);
   return { ownerId: owner.id, institutionSlug: owner.slug, competitionId: competition!.id };
 };
 
@@ -724,15 +743,12 @@ describe.skipIf(skipWithoutDatabase)("publishing a draft", () => {
     });
   });
 
-  it.each([
-    ["no audience", null],
-    ["an empty audience array", []],
-  ] as const)("is refused for %s, which has its own refusal", async (_name, audience) => {
+  it("is refused for a cabang with no audience, which the checklist names", async () => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, {
         status: "draft",
         location: "online",
-        audience: audience === null ? null : [...audience],
+        audience: null,
       });
 
       const answer = await publishVia(tx, seed);
@@ -740,20 +756,35 @@ describe.skipIf(skipWithoutDatabase)("publishing a draft", () => {
       expect({
         status: answer.status,
         code: errorCodeOf(answer),
+        failedFields: (
+          (answer.body.error as { details?: { fields?: string[] } }).details?.fields ?? []
+        ).sort(),
         stored: (await readStored(tx, seed.competitionId)).status,
-      }).toEqual({ status: 422, code: "competition_audience_missing", stored: "draft" });
+      }).toEqual({
+        status: 422,
+        code: "competition_publish_validation_failed",
+        failedFields: ["categories.0.audience"],
+        stored: "draft",
+      });
     });
   });
 
-  it("is refused for both empty, by the checklist before the audience gate", async () => {
+  it("is refused for both empty, both named by the checklist", async () => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, { status: "draft", location: null, audience: null });
 
       const answer = await publishVia(tx, seed);
 
-      expect({ status: answer.status, code: errorCodeOf(answer) }).toEqual({
+      expect({
+        status: answer.status,
+        code: errorCodeOf(answer),
+        failedFields: (
+          (answer.body.error as { details?: { fields?: string[] } }).details?.fields ?? []
+        ).sort(),
+      }).toEqual({
         status: 422,
         code: "competition_publish_validation_failed",
+        failedFields: ["categories.0.audience", "location"],
       });
     });
   });
@@ -772,25 +803,6 @@ describe.skipIf(skipWithoutDatabase)("publishing a draft", () => {
         status: answer.status,
         stored: (await readStored(tx, seed.competitionId)).status,
       }).toEqual({ status: 200, stored: "published" });
-    });
-  });
-
-  it("stays a draft when the audience is cleared after the gate read it", async () => {
-    await inRollback(async (tx) => {
-      const seed = await seedCompetition(tx, {
-        status: "draft",
-        location: "online",
-        audience: null,
-      });
-      audienceGateState.skipGate = true;
-
-      const answer = await publishVia(tx, seed);
-
-      expect({
-        status: answer.status,
-        code: errorCodeOf(answer),
-        stored: (await readStored(tx, seed.competitionId)).status,
-      }).toEqual({ status: 422, code: "competition_invalid_transition", stored: "draft" });
     });
   });
 
