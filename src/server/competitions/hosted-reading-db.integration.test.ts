@@ -272,6 +272,15 @@ const plantPendingHostCheck = async (
   });
 };
 
+// Planted directly: a stored poster on a repost, so that a reading the guard did not stop would have
+// material to send to the model. The hosted routes never attach a poster to a repost.
+const plantPosterRow = async (tx: Database, competitionId: string): Promise<void> => {
+  const r2Key = `repost-posters/${competitionId}/${randomUUID()}.png`;
+  await tx.insert(schema.competitionImages).values({ competitionId, r2Key, position: 0 });
+  state.storedObjects.set(r2Key, { sizeBytes: PNG_BYTES.length, contentType: "image/png" });
+  state.objectBytes.set(r2Key, PNG_BYTES);
+};
+
 const countOf = async (tx: Database, competitionId: string) => {
   const [competition] = await tx
     .select({ title: schema.competitions.title, city: schema.competitions.locationCity })
@@ -521,6 +530,7 @@ describeDb("the hosted reading routes (real database)", () => {
     await inRollback(async (tx) => {
       const { institutionId, owner } = await seedHostWorkspace(tx);
       const repostId = await plantCompetition(tx, { institutionId, channel: "manual_repost" });
+      await plantPosterRow(tx, repostId);
       stageAs(owner);
       state.create.mockResolvedValue(modelReply());
 
