@@ -30,6 +30,10 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  copyCompetitionSettingsToCabang,
+  plantCabangFromCompetition,
+} from "@/server/testing/hosted-cabang-seed";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
@@ -325,6 +329,7 @@ const seedCommittedFixture = async (): Promise<RaceFixture> => {
     insert into competitions (institution_id, slug, title)
     values (${institution!.id}, ${`${MARKER}-comp-${id}`}, ${`Race ${id}`})
     returning id`;
+  const cabangId = await plantCabangFromCompetition(control.db, competition!.id);
 
   // The institution's owner. Pricing is owner-only, so without this the fee racer would be refused
   // by the access gate before it ever reached the lock, and the contention test would measure the
@@ -334,8 +339,8 @@ const seedCommittedFixture = async (): Promise<RaceFixture> => {
     values (${institution!.id}, ${user!.id}, 'institution_owner', 'active')`;
 
   const [registration] = await control.sql<{ id: string }[]>`
-    insert into competition_registrations (competition_id, student_id, registration_type)
-    values (${competition!.id}, ${user!.id}, 'individual')
+    insert into competition_registrations (competition_id, category_id, student_id, registration_type)
+    values (${competition!.id}, ${cabangId}, ${user!.id}, 'individual')
     returning id`;
 
   const [feeRule] = await control.sql<{ id: string }[]>`
@@ -443,11 +448,13 @@ const seedCommittedPricedTeam = async (
       paymentWindowDays: 3,
     })
     .returning({ id: schema.competitions.id });
+  const cabangId = await plantCabangFromCompetition(control.db, competition!.id);
 
   const [team] = await control.db
     .insert(schema.teams)
     .values({
       competitionId: competition!.id,
+      categoryId: cabangId,
       captainId: captain!.id,
       name: `Tim ${id}`,
       status: "forming",
@@ -600,6 +607,9 @@ const countMarkedSurvivors = async (): Promise<Record<string, number>> => {
     union all
     select 'teams', count(*) from teams t
       join competitions c on c.id = t.competition_id where c.slug like ${slug}
+    union all
+    select 'competition_categories', count(*) from competition_categories k
+      join competitions c on c.id = k.competition_id where c.slug like ${slug}
     union all
     select 'team_memberships', count(*) from team_memberships m
       join teams t on t.id = m.team_id
@@ -1670,6 +1680,7 @@ describe.skipIf(skipWithoutDatabase)(
       const { memberUserId, competitionId } = await seedCommittedPricedTeam("both");
       await control.sql`
       update competitions set fee_amount = null, fee_currency = null where id = ${competitionId}`;
+      await copyCompetitionSettingsToCabang(control.db, competitionId);
 
       const registration = await createIndividualRegistration(
         memberUserId,

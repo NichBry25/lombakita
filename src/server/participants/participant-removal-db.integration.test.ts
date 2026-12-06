@@ -26,6 +26,10 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  copyCompetitionSettingsToCabang,
+  plantCabangFromCompetition,
+} from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { RegistrationError } from "@/server/registrations/registration-core";
 import { TeamError, hashToken } from "@/server/teams/team-core";
@@ -170,10 +174,13 @@ type World = {
   hostId: string;
   institutionId: string;
   competitionId: string;
+  // Null only for a world seeded with plantCabang false.
+  cabangId: string | null;
 };
 
 type WorldOptions = {
   marker?: string;
+  plantCabang?: boolean;
   mode?: "individual" | "team" | "both";
   priced?: boolean;
   minTeamSize?: number;
@@ -251,12 +258,15 @@ const seedWorld = async (tx: Tx, options: WorldOptions = {}): Promise<World> => 
         : {}),
     })
     .returning({ id: competitions.id });
+  const cabangId =
+    options.plantCabang === false ? null : await plantCabangFromCompetition(tx, competition!.id);
 
   return {
     marker,
     hostId: host.id,
     institutionId: institution!.id,
     competitionId: competition!.id,
+    cabangId,
   };
 };
 
@@ -292,6 +302,7 @@ const registerTeam = async (tx: Tx, world: World, memberCount: number): Promise<
     .insert(teams)
     .values({
       competitionId: world.competitionId,
+      categoryId: world.cabangId,
       captainId: captain.id,
       name: `Tim ${uniqueSuffix()}`,
       status: "forming",
@@ -474,6 +485,7 @@ describe.skipIf(skipWithoutDatabase)("a host removes a participant", () => {
         .insert(teams)
         .values({
           competitionId: world.competitionId,
+          categoryId: world.cabangId,
           captainId: captain.id,
           name: "Tim terbentuk",
           status: "forming",
@@ -505,6 +517,7 @@ describe.skipIf(skipWithoutDatabase)("a host removes a participant", () => {
         .insert(teams)
         .values({
           competitionId: world.competitionId,
+          categoryId: world.cabangId,
           captainId: otherCaptain.id,
           name: "Tim lain",
           status: "forming",
@@ -796,8 +809,15 @@ type UndoCase = {
   prepare?: (tx: Tx, world: World, personId: string, registrationId: string) => Promise<void>;
 };
 
-const setCompetition = (tx: Tx, world: World, values: Partial<typeof competitions.$inferInsert>) =>
-  tx.update(competitions).set(values).where(eq(competitions.id, world.competitionId));
+const setCompetition = async (
+  tx: Tx,
+  world: World,
+  values: Partial<typeof competitions.$inferInsert>,
+): Promise<void> => {
+  await tx.update(competitions).set(values).where(eq(competitions.id, world.competitionId));
+  if (world.cabangId === null) return;
+  await copyCompetitionSettingsToCabang(tx, world.competitionId);
+};
 
 const UNDO_CASES: UndoCase[] = [
   { title: "25 hours after the removal", undoAt: new Date(REMOVED_AT.getTime() + 25 * HOUR_MS) },
@@ -956,7 +976,7 @@ const competitionRefusalOf = async (work: Promise<unknown>): Promise<Refusal | n
 };
 
 const seedClosedCompetitionWithTwoEntries = async (tx: Tx, minimumParticipantEntries: number) => {
-  const world = await seedWorld(tx, { mode: "individual" });
+  const world = await seedWorld(tx, { mode: "individual", plantCabang: false });
   const first = await registerIndividual(tx, world, "first");
   await registerIndividual(tx, world, "second");
   await setCompetition(tx, world, {

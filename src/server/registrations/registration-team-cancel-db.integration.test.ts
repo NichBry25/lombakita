@@ -16,6 +16,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { RegistrationError } from "@/server/registrations/registration-core";
 import {
@@ -183,11 +184,13 @@ const seedRegisteredTeam = async (tx: Tx): Promise<RegisteredTeam> => {
       paymentWindowDays: 3,
     })
     .returning({ id: competitions.id });
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
   const [team] = await tx
     .insert(teams)
     .values({
       competitionId: competition!.id,
+      categoryId: cabangId,
       captainId: captainUserId,
       name: `Tim ${id}`,
       status: "forming",
@@ -520,6 +523,7 @@ describe.skipIf(skipWithoutDatabase)(
           cancellationCutoffDays: 1,
         })
         .returning({ id: competitions.id });
+      await plantCabangFromCompetition(tx, competition!.id);
       return { competitionId: competition!.id, closeAt };
     };
 
@@ -531,10 +535,12 @@ describe.skipIf(skipWithoutDatabase)(
     ): Promise<{ captainUserId: string; teamId: string }> => {
       const captainUserId = await seedCandidate(tx, `${label}_captain`);
       const memberUserId = await seedCandidate(tx, `${label}_member`);
+      const categoryId = await plantCabangFromCompetition(tx, competitionId);
       const [team] = await tx
         .insert(teams)
         .values({
           competitionId,
+          categoryId,
           captainId: captainUserId,
           name: `Tim ${label} ${uniqueSuffix()}`,
           status: "forming",

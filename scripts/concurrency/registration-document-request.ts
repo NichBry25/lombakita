@@ -40,6 +40,7 @@ const main = async (): Promise<void> => {
   const { client, db } = await openPool();
   const { createDocumentRequest, createDocumentRequestsForRegistrations } =
     await import("@/server/registration-documents/registration-document-service");
+  const { plantCabangFromCompetition } = await import("@/server/testing/hosted-cabang-seed");
 
   const { check, failureCount } = createChecker();
   const createdUserIds: string[] = [];
@@ -98,14 +99,15 @@ const main = async (): Promise<void> => {
     `,
       "competition",
     );
+    const cabangId = await plantCabangFromCompetition(db, competition.id);
 
     const registrationIds: string[] = [];
     for (let index = 0; index < registrantCount; index += 1) {
       const candidateId = await seedUser("docreq_cand");
       const registration = oneRow(
         await client<{ id: string }[]>`
-        INSERT INTO competition_registrations (competition_id, student_id)
-        VALUES (${competition.id}, ${candidateId})
+        INSERT INTO competition_registrations (competition_id, category_id, student_id)
+        VALUES (${competition.id}, ${cabangId}, ${candidateId})
         RETURNING id
       `,
         "registration",

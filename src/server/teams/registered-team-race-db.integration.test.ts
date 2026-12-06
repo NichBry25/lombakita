@@ -18,6 +18,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { copyCompetitionSettingsToCabang } from "@/server/testing/hosted-cabang-seed";
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -355,7 +356,7 @@ const FREE_TEAM_OF_THREE: CompetitionSeed = { maxTeamSize: 3, paid: false };
 
 const seedCompetition = async (
   seed: CompetitionSeed,
-): Promise<{ competitionId: string; institutionId: string }> => {
+): Promise<{ competitionId: string; institutionId: string; cabangId: string }> => {
   const id = nextSeedId();
 
   const [institution] = await control.db
@@ -395,7 +396,7 @@ const seedCompetition = async (
       eventEndAt: competitions.eventEndAt,
       resultAnnouncementAt: competitions.resultAnnouncementAt,
     });
-  await insertHostedCategory(
+  const cabangId = await insertHostedCategory(
     control.db as never,
     competition!.id,
     {
@@ -419,8 +420,9 @@ const seedCompetition = async (
     },
     0,
   );
+  await copyCompetitionSettingsToCabang(control.db, competition!.id);
 
-  return { competitionId: competition!.id, institutionId: institution!.id };
+  return { competitionId: competition!.id, institutionId: institution!.id, cabangId };
 };
 
 /**
@@ -437,7 +439,7 @@ const seedTeam = async (
   captain: SeededUser;
   budi: SeededUser;
 }> => {
-  const { competitionId, institutionId } = await seedCompetition(seed);
+  const { competitionId, institutionId, cabangId } = await seedCompetition(seed);
   const captain = await seedUser("captain");
   const budi = await seedUser("budi");
 
@@ -445,6 +447,7 @@ const seedTeam = async (
     .insert(teams)
     .values({
       competitionId,
+      categoryId: cabangId,
       captainId: captain.id,
       name: `Tim ${nextSeedId()}`,
       status,
@@ -460,6 +463,7 @@ const seedTeam = async (
     await control.db.insert(competitionRegistrations).values(
       [captain, budi].map((user) => ({
         competitionId,
+        categoryId: cabangId,
         studentId: user.id,
         teamId: team!.id,
         registrationType: "team" as const,
@@ -634,6 +638,9 @@ const countMarkedSurvivors = async (): Promise<Record<string, number>> => {
     union all
     select 'teams', count(*) from teams t
       join competitions c on c.id = t.competition_id where c.slug like ${slug}
+    union all
+    select 'competition_categories', count(*) from competition_categories k
+      join competitions c on c.id = k.competition_id where c.slug like ${slug}
     union all
     select 'competitions', count(*) from competitions where slug like ${slug}
     union all
@@ -1240,6 +1247,7 @@ describe.skipIf(skipWithoutDatabase)("an accept queued on the lock while the clo
       .update(competitions)
       .set({ registrationEndAt: closesAt })
       .where(eq(competitions.id, competitionId));
+    await copyCompetitionSettingsToCabang(control.db, competitionId);
     await control.db
       .update(teamInvitations)
       .set({ expiresAt: closesAt })
@@ -1289,6 +1297,7 @@ describe.skipIf(skipWithoutDatabase)("an accept queued on the lock while the clo
       .update(competitions)
       .set({ registrationEndAt: closesAt })
       .where(eq(competitions.id, competitionId));
+    await copyCompetitionSettingsToCabang(control.db, competitionId);
     await control.db
       .update(teamInvitations)
       .set({ expiresAt: closesAt })

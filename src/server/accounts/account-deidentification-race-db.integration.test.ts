@@ -32,6 +32,7 @@ import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import * as schema from "@/server/db/schema";
 
 /**
@@ -1371,9 +1372,11 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
         status: "draft",
         createdByUserId: operator,
       });
+      const cabangId = await plantCabangFromCompetition(control.db, competition);
       await control.db.insert(schema.teams).values({
         id: team,
         competitionId: competition,
+        categoryId: cabangId,
         name: `Regu ${suffix}`,
         captainId: captain,
         status: "submitted",
@@ -1386,6 +1389,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
         {
           id: captainRegistration,
           competitionId: competition,
+          categoryId: cabangId,
           studentId: captain,
           teamId: team,
           registrationType: "team",
@@ -1394,6 +1398,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
         {
           id: memberRegistration,
           competitionId: competition,
+          categoryId: cabangId,
           studentId: member,
           teamId: team,
           registrationType: "team",

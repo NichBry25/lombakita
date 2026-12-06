@@ -69,6 +69,7 @@ const main = async (): Promise<void> => {
   const { createCompetitionReport } =
     await import("@/server/competitions/competition-report-service");
   const { freezeCompetition } = await import("@/server/competitions/competition-freeze-service");
+  const { plantCabangFromCompetition } = await import("@/server/testing/hosted-cabang-seed");
 
   const { check, failureCount } = createChecker();
   const createdUserIds: string[] = [];
@@ -141,14 +142,15 @@ const main = async (): Promise<void> => {
     `,
       "competition",
     );
+    const cabangId = await plantCabangFromCompetition(db, competition.id);
 
     const registrationIds: string[] = [];
     for (let index = 0; index < options.existingRegistrations; index += 1) {
       const candidateId = await seedUser("cand");
       const registration = oneRow(
         await client<{ id: string }[]>`
-        INSERT INTO competition_registrations (competition_id, student_id, registration_type, status)
-        VALUES (${competition.id}, ${candidateId}, 'individual', 'confirmed')
+        INSERT INTO competition_registrations (competition_id, category_id, student_id, registration_type, status)
+        VALUES (${competition.id}, ${cabangId}, ${candidateId}, 'individual', 'confirmed')
         RETURNING id
       `,
         "registration",
@@ -168,10 +170,11 @@ const main = async (): Promise<void> => {
 
   const seedFormingTeam = async (competitionId: string): Promise<string> => {
     const captainId = await seedUser("capt");
+    const cabangId = await plantCabangFromCompetition(db, competitionId);
     const team = oneRow(
       await client<{ id: string }[]>`
-      INSERT INTO teams (competition_id, name, captain_id, status)
-      VALUES (${competitionId}, ${`Tim ${captainId.slice(0, 6)}`}, ${captainId}, 'forming')
+      INSERT INTO teams (competition_id, category_id, name, captain_id, status)
+      VALUES (${competitionId}, ${cabangId}, ${`Tim ${captainId.slice(0, 6)}`}, ${captainId}, 'forming')
       RETURNING id
     `,
       "team",

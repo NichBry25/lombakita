@@ -89,6 +89,7 @@ const main = async (): Promise<void> => {
   const { appendPaymentEvent } = await import("@/server/finance/payment-service");
   const { mintGatewayPaymentEventKey, mintPlatformPaymentEventKey } =
     await import("@/server/finance/idempotency-key");
+  const { plantCabangFromCompetition } = await import("@/server/testing/hosted-cabang-seed");
 
   const { check, failureCount } = createChecker();
   const createdUserIds: string[] = [];
@@ -299,11 +300,12 @@ const main = async (): Promise<void> => {
       `,
       "competitions",
     );
+    const cabangId = await plantCabangFromCompetition(db, competition.id);
 
     const registration = oneRow(
       await client<{ id: string }[]>`
-        INSERT INTO competition_registrations (id, competition_id, student_id, registration_type)
-        VALUES (${randomUUID()}, ${competition.id}, ${user.id}, 'individual')
+        INSERT INTO competition_registrations (id, competition_id, category_id, student_id, registration_type)
+        VALUES (${randomUUID()}, ${competition.id}, ${cabangId}, ${user.id}, 'individual')
         RETURNING id
       `,
       "competition_registrations",

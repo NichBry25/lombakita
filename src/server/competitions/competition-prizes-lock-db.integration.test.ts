@@ -269,6 +269,7 @@ const seedDraftCompetition = async (tx: Tx): Promise<Seed> => {
 const seedRegistration = async (
   tx: Tx,
   competitionId: string,
+  categoryId: string,
   status: CompetitionRegistrationStatus,
 ): Promise<void> => {
   const id = uniqueSuffix();
@@ -282,6 +283,7 @@ const seedRegistration = async (
     .returning({ id: users.id });
   await tx.insert(competitionRegistrations).values({
     competitionId,
+    categoryId,
     studentId: candidate!.id,
     registrationType: "individual",
     status,
@@ -441,7 +443,7 @@ describe.skipIf(skipWithoutDatabase)("the prizes of a draft competition", () => 
   it("saves a draft whose every registration is cancelled", async () => {
     await inRollback(async (tx) => {
       const seed = await seedDraftWithSavedPrizes(tx);
-      await seedRegistration(tx, seed.competitionId, "cancelled");
+      await seedRegistration(tx, seed.competitionId, seed.categoryId, "cancelled");
 
       const answer = await putPrizesVia(tx, seed, [SECOND_PRIZE]);
 
@@ -457,7 +459,7 @@ describe.skipIf(skipWithoutDatabase)("the prizes of a draft competition", () => 
     async (registrationStatus) => {
       await inRollback(async (tx) => {
         const seed = await seedDraftWithSavedPrizes(tx);
-        await seedRegistration(tx, seed.competitionId, registrationStatus);
+        await seedRegistration(tx, seed.competitionId, seed.categoryId, registrationStatus);
         const before = await readPrizeRows(tx, seed.competitionId);
 
         const answer = await putPrizesVia(tx, seed, [SECOND_PRIZE]);

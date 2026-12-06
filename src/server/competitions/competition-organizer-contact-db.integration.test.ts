@@ -23,6 +23,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { NEW_INSTITUTION_DEFAULT_STATUS } from "@/server/institution-workspace/institution-service";
 
@@ -754,8 +755,10 @@ describe.skipIf(skipWithoutDatabase)("the contact route against a real database"
         contact: { kind: "whatsapp", value: "6281234567890" },
       });
       const candidate = await seedUser(tx, { role: "candidate" });
+      const cabangId = await plantCabangFromCompetition(tx, competition.id);
       await tx.insert(competitionRegistrations).values({
         competitionId: competition.id,
+        categoryId: cabangId,
         studentId: candidate.id,
         registrationType: "individual",
         status: "confirmed",

@@ -21,6 +21,10 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  copyCompetitionSettingsToCabang,
+  plantCabangFromCompetition,
+} from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { TeamError, hashToken } from "@/server/teams/team-core";
 import { acceptTeamInvitationForUser, removeTeamMember } from "@/server/teams/team-service";
@@ -215,11 +219,13 @@ const seedPricedTeam = async (
       paymentWindowDays: 3,
     })
     .returning({ id: competitions.id });
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
   const [team] = await tx
     .insert(teams)
     .values({
       competitionId: competition!.id,
+      categoryId: cabangId,
       captainId: captainUserId,
       name: `Tim ${suffix}`,
       status: "forming",
@@ -384,6 +390,7 @@ describe.skipIf(skipWithoutDatabase)("registering a team again after a payment p
         .update(competitions)
         .set({ feeAmount: null, feeCurrency: null })
         .where(eq(competitions.id, seed.competitionId));
+      await copyCompetitionSettingsToCabang(tx, seed.competitionId);
       const refusal = await refusalOf(
         submitTeamRegistration(
           seed.captainUserId,
@@ -607,6 +614,7 @@ describe.skipIf(skipWithoutDatabase)("registering a team again after a payment p
         .update(competitions)
         .set({ feeAmount: null, feeCurrency: null })
         .where(eq(competitions.id, seed.competitionId));
+      await copyCompetitionSettingsToCabang(tx, seed.competitionId);
 
       const refusal = await refusalOf(
         submitTeamRegistration(
@@ -796,6 +804,7 @@ describe.skipIf(skipWithoutDatabase)("who is told when a team payment lapses", (
         .update(competitions)
         .set({ feeAmount: null, feeCurrency: null })
         .where(eq(competitions.id, seed.competitionId));
+      await copyCompetitionSettingsToCabang(tx, seed.competitionId);
       const joinerSuffix = uniqueSuffix();
       const joinerUserId = await seedUser(tx, "joiner", joinerSuffix);
       const invitationId = await seedInvitation(
@@ -1060,6 +1069,7 @@ describe.skipIf(skipWithoutDatabase)("the payment panel after a team registered 
         .update(competitions)
         .set({ feeAmount: null, feeCurrency: null })
         .where(eq(competitions.id, seed.competitionId));
+      await copyCompetitionSettingsToCabang(tx, seed.competitionId);
       const second = await submitTeamRegistration(
         seed.captainUserId,
         seed.competitionId,

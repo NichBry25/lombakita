@@ -44,11 +44,15 @@ const loadApplicationServices = async () => {
   const institutionService = await import("@/server/institution-workspace/institution-service");
   const profileFilesService = await import("@/server/user-profile/profile-files-service");
   const dbClient = await import("@/server/db/client");
+  const hostedCabangSeed = await import("@/server/testing/hosted-cabang-seed");
 
   return {
     NEW_INSTITUTION_DEFAULT_STATUS: institutionService.NEW_INSTITUTION_DEFAULT_STATUS,
     recordAvatar: profileFilesService.recordAvatar,
     closeDbConnection: dbClient.closeDbConnection,
+    getDb: dbClient.getDb,
+    plantCabangFromCompetition: hostedCabangSeed.plantCabangFromCompetition,
+    copyCompetitionSettingsToCabang: hostedCabangSeed.copyCompetitionSettingsToCabang,
   };
 };
 
@@ -110,8 +114,14 @@ const OBJECT_KEY_HOLDING_ACCOUNT = {
 
 const main = async (): Promise<void> => {
   const { default: postgres } = await import("postgres");
-  const { NEW_INSTITUTION_DEFAULT_STATUS, recordAvatar, closeDbConnection } =
-    await loadApplicationServices();
+  const {
+    NEW_INSTITUTION_DEFAULT_STATUS,
+    recordAvatar,
+    closeDbConnection,
+    getDb,
+    plantCabangFromCompetition,
+    copyCompetitionSettingsToCabang,
+  } = await loadApplicationServices();
   const sql = postgres(databaseUrl, { max: 1, prepare: false });
   const passwordHash = await hashSeedPassword();
 
@@ -1501,6 +1511,18 @@ const main = async (): Promise<void> => {
       }
     }
 
+    // A second run finds the cabang already planted and copies the competition's current values.
+    const cabangByCompetition = new Map<string, string>();
+    for (const c of comps) {
+      cabangByCompetition.set(c.id, await plantCabangFromCompetition(getDb(), c.id));
+      await copyCompetitionSettingsToCabang(getDb(), c.id);
+    }
+    const cabangOf = (competitionId: string): string => {
+      const cabangId = cabangByCompetition.get(competitionId);
+      if (!cabangId) throw new Error(`no cabang planted for competition ${competitionId}`);
+      return cabangId;
+    };
+
     // Flagship extras: prizes and rounds.
     const prizes = [
       {
@@ -1587,13 +1609,13 @@ const main = async (): Promise<void> => {
 
     // ---------------------------------------------------------------- teams
     await sql`
-      INSERT INTO teams (id, competition_id, name, captain_id, status)
-      VALUES ('seed-team-b', 'seed-comp-closing', 'Tim Garuda Seed', 'seed-user-cand-b', 'submitted')
+      INSERT INTO teams (id, competition_id, category_id, name, captain_id, status)
+      VALUES ('seed-team-b', 'seed-comp-closing', ${cabangOf("seed-comp-closing")}, 'Tim Garuda Seed', 'seed-user-cand-b', 'submitted')
       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = EXCLUDED.status, updated_at = now()
     `;
     await sql`
-      INSERT INTO teams (id, competition_id, name, captain_id, status)
-      VALUES ('seed-team-f', 'seed-comp-upcoming', 'Tim Rajawali Seed', 'seed-user-cand-c', 'forming')
+      INSERT INTO teams (id, competition_id, category_id, name, captain_id, status)
+      VALUES ('seed-team-f', 'seed-comp-upcoming', ${cabangOf("seed-comp-upcoming")}, 'Tim Rajawali Seed', 'seed-user-cand-c', 'forming')
       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = EXCLUDED.status, updated_at = now()
     `;
     const teamMembers = [
@@ -1818,10 +1840,10 @@ const main = async (): Promise<void> => {
     ];
     for (const r of regs) {
       await sql`
-        INSERT INTO competition_registrations (id, competition_id, student_id, team_id,
+        INSERT INTO competition_registrations (id, competition_id, category_id, student_id, team_id,
           registration_type, status, registered_at, cancelled_at, cancellation_reason,
           internal_review_status, internal_notes)
-        VALUES (${r.id}, ${r.comp}, ${r.student}, ${r.team}, ${r.type}, ${r.status},
+        VALUES (${r.id}, ${r.comp}, ${cabangOf(r.comp)}, ${r.student}, ${r.team}, ${r.type}, ${r.status},
           ${r.registeredAt}, ${r.cancelledAt}, ${r.cancellationReason},
           ${r.reviewStatus}, ${r.internalNotes})
         ON CONFLICT (id) DO UPDATE SET

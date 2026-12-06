@@ -15,6 +15,10 @@ import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import { logger } from "@/lib/logger";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  copyCompetitionSettingsToCabang,
+  plantCabangFromCompetition,
+} from "@/server/testing/hosted-cabang-seed";
 
 const dbState = vi.hoisted(() => ({ transaction: null as Database | null }));
 
@@ -199,6 +203,7 @@ const seedHostedCompetition = async (tx: Database, registrationEndAt: Date) => {
     })
     .returning({ id: schema.competitions.id });
   if (!competition) throw new Error("No competition row");
+  await plantCabangFromCompetition(tx, competition.id);
   return competition.id;
 };
 
@@ -210,8 +215,10 @@ const seedOwnRegistration = async (
   userId: string,
   status: "confirmed" | "pending_payment" | "cancelled",
 ) => {
+  const categoryId = await plantCabangFromCompetition(tx, competitionId);
   await tx.insert(schema.competitionRegistrations).values({
     competitionId,
+    categoryId,
     studentId: userId,
     registrationType: "individual",
     status,
@@ -226,10 +233,12 @@ const seedRegisteredTeamWithLateMember = async (
   captainId: string,
   lateMemberId: string,
 ) => {
+  const categoryId = await plantCabangFromCompetition(tx, competitionId);
   const [team] = await tx
     .insert(schema.teams)
     .values({
       competitionId,
+      categoryId,
       captainId,
       name: `Tim ${freshPart()}`,
       status: "submitted",
@@ -243,6 +252,7 @@ const seedRegisteredTeamWithLateMember = async (
   ]);
   await tx.insert(schema.competitionRegistrations).values({
     competitionId,
+    categoryId,
     studentId: captainId,
     teamId: team.id,
     registrationType: "team",
@@ -565,6 +575,7 @@ describe.skipIf(skipWithoutDatabase)("saved listing reminders", () => {
           .update(schema.competitions)
           .set({ cancelledAt: new Date(), cancellationReason: "fraud" })
           .where(eq(schema.competitions.id, affectedId));
+        await copyCompetitionSettingsToCabang(tx, affectedId);
         const result = await runSavedListingReminderSweep(at("2090-12-07T08:00:00Z"), tx);
         expect(result).toEqual({ due: 1, claimed: 1, enqueueFailed: 0 });
         expect(enqueuedPayloads().map((payload) => payload.competitionId)).toEqual([controlId]);

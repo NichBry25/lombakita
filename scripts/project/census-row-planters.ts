@@ -35,6 +35,7 @@ export type Fixture = {
   /** A second institution, so a probe can add a membership without colliding with the fixture's. */
   spareInstitution: string;
   competition: string;
+  cabang: string;
   feeRule: string;
   subjectRegistration: string;
   bystanderRegistration: string;
@@ -55,6 +56,7 @@ export const buildFixture = async (sql: Sql): Promise<Fixture> => {
   const institution = randomUUID();
   const spareInstitution = randomUUID();
   const competition = randomUUID();
+  const cabang = randomUUID();
   const feeRule = randomUUID();
   const subjectRegistration = randomUUID();
   const bystanderRegistration = randomUUID();
@@ -80,13 +82,16 @@ export const buildFixture = async (sql: Sql): Promise<Fixture> => {
   await sql`insert into competitions (id, institution_id, slug, title, status)
     values (${competition}, ${institution}, ${`oracle-comp-${competition.slice(0, 8)}`}, 'Oracle Fixture Competition', 'draft')`;
 
-  await sql`insert into competition_registrations (id, competition_id, student_id, registration_type, status)
-    values (${subjectRegistration}, ${competition}, ${subject}, 'individual', 'confirmed'),
-           (${bystanderRegistration}, ${competition}, ${bystander}, 'individual', 'confirmed')`;
+  await sql`insert into competition_categories (id, competition_id, position, title)
+    values (${cabang}, ${competition}, 0, 'Oracle Fixture Competition')`;
 
-  await sql`insert into teams (id, competition_id, name, captain_id, status)
-    values (${subjectTeam}, ${competition}, 'Oracle Subject Team', ${subject}, 'forming'),
-           (${bystanderTeam}, ${competition}, 'Oracle Bystander Team', ${bystander}, 'forming')`;
+  await sql`insert into competition_registrations (id, competition_id, category_id, student_id, registration_type, status)
+    values (${subjectRegistration}, ${competition}, ${cabang}, ${subject}, 'individual', 'confirmed'),
+           (${bystanderRegistration}, ${competition}, ${cabang}, ${bystander}, 'individual', 'confirmed')`;
+
+  await sql`insert into teams (id, competition_id, category_id, name, captain_id, status)
+    values (${subjectTeam}, ${competition}, ${cabang}, 'Oracle Subject Team', ${subject}, 'forming'),
+           (${bystanderTeam}, ${competition}, ${cabang}, 'Oracle Bystander Team', ${bystander}, 'forming')`;
 
   return {
     subject,
@@ -94,6 +99,7 @@ export const buildFixture = async (sql: Sql): Promise<Fixture> => {
     institution,
     spareInstitution,
     competition,
+    cabang,
     feeRule,
     subjectRegistration,
     bystanderRegistration,
@@ -358,8 +364,8 @@ const userOwnedProbes: Probe[] = [
 const graphProbes: Probe[] = [
   probe(["teams.captain_id"], async (sql, fx) => {
     const id = randomUUID();
-    await sql`insert into teams (id, competition_id, name, captain_id, status)
-      values (${id}, ${fx.competition}, 'Oracle Probe Team', ${fx.subject}, 'forming')`;
+    await sql`insert into teams (id, competition_id, category_id, name, captain_id, status)
+      values (${id}, ${fx.competition}, ${fx.cabang}, 'Oracle Probe Team', ${fx.subject}, 'forming')`;
     return { table: "teams", identity: { id } };
   }),
   probe(["team_memberships.team_id"], async (sql, fx) => {
@@ -412,8 +418,8 @@ const graphProbes: Probe[] = [
   }),
   probe(["competition_registrations.student_id"], async (sql, fx) => {
     const id = randomUUID();
-    await sql`insert into competition_registrations (id, competition_id, student_id, registration_type, status)
-      values (${id}, ${fx.competition}, ${fx.subject}, 'individual', 'cancelled')`;
+    await sql`insert into competition_registrations (id, competition_id, category_id, student_id, registration_type, status)
+      values (${id}, ${fx.competition}, ${fx.cabang}, ${fx.subject}, 'individual', 'cancelled')`;
     return { table: "competition_registrations", identity: { id } };
   }),
   // ONE ROW, TWO CONSTRAINTS, AND THEY CANNOT BE SEPARATED. `team_id` and the composite
@@ -425,8 +431,8 @@ const graphProbes: Probe[] = [
     ["competition_registrations.team_id", "competition_registrations.competition_id+team_id"],
     async (sql, fx) => {
       const id = randomUUID();
-      await sql`insert into competition_registrations (id, competition_id, student_id, registration_type, team_id, status)
-        values (${id}, ${fx.competition}, ${fx.bystander}, 'team', ${fx.subjectTeam}, 'cancelled')`;
+      await sql`insert into competition_registrations (id, competition_id, category_id, student_id, registration_type, team_id, status)
+        values (${id}, ${fx.competition}, ${fx.cabang}, ${fx.bystander}, 'team', ${fx.subjectTeam}, 'cancelled')`;
       return { table: "competition_registrations", identity: { id } };
     },
   ),

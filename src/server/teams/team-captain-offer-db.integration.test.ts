@@ -32,6 +32,10 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  copyCompetitionSettingsToCabang,
+  plantCabangFromCompetition,
+} from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { TeamError } from "@/server/teams/team-core";
 import { disbandTeam, inviteTeamMember, removeTeamMember } from "@/server/teams/team-service";
@@ -240,6 +244,7 @@ const seedWorld = async (tx: Writer, options: SeedOptions): Promise<World> => {
         : {}),
     })
     .returning({ id: competitions.id });
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
   if (options.withDocument) {
     await tx.insert(competitionRequiredDocuments).values({
@@ -253,7 +258,13 @@ const seedWorld = async (tx: Writer, options: SeedOptions): Promise<World> => {
   const teamName = `Tim ${suffix}`;
   const [team] = await tx
     .insert(teams)
-    .values({ competitionId: competition!.id, captainId: a.id, name: teamName, status: "forming" })
+    .values({
+      competitionId: competition!.id,
+      categoryId: cabangId,
+      captainId: a.id,
+      name: teamName,
+      status: "forming",
+    })
     .returning({ id: teams.id });
 
   await tx.insert(teamMemberships).values([
@@ -584,6 +595,7 @@ describe.skipIf(skipWithoutDatabase)("a captain passes the role (real database)"
         .update(competitions)
         .set({ registrationEndAt: new Date(Date.now() - 60_000) })
         .where(eq(competitions.id, world.competitionId));
+      await copyCompetitionSettingsToCabang(tx, world.competitionId);
 
       const result = await acceptCaptainOffer(offerId, world.memberBId, tx as never);
 
@@ -919,6 +931,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
         .update(competitions)
         .set({ cancelledAt, status: "archived" })
         .where(eq(competitions.id, world.competitionId));
+      await copyCompetitionSettingsToCabang(tx, world.competitionId);
       await withDelivery(tx, () =>
         processCompetitionCancelledJob({
           id: "job-cancelled",
@@ -939,6 +952,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
         .update(competitions)
         .set({ cancelledAt: null, status: "published" })
         .where(eq(competitions.id, world.competitionId));
+      await copyCompetitionSettingsToCabang(tx, world.competitionId);
       await tx.delete(notifications);
       await withDelivery(tx, () =>
         processCompetitionFreezeNoticeJob({

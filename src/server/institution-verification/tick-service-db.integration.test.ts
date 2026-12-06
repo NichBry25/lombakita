@@ -19,6 +19,7 @@ import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 
 const mocks = vi.hoisted(() => ({
   sentCodes: [] as Array<{ email: string; code: string }>,
@@ -1566,9 +1567,10 @@ const createPaymentForNewRegistration = async (
   competitionId: string,
 ) => {
   const candidateId = await signUpParticipant(tx, `peserta.${freshPart()}@pemilik.local`);
+  const categoryId = await plantCabangFromCompetition(tx, competitionId);
   const [registration] = await tx
     .insert(schema.competitionRegistrations)
-    .values({ competitionId, studentId: candidateId, registrationType: "individual" })
+    .values({ competitionId, categoryId, studentId: candidateId, registrationType: "individual" })
     .returning({ id: schema.competitionRegistrations.id });
   return createPayment(
     {

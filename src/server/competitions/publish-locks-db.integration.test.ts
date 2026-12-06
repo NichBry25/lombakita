@@ -1053,8 +1053,10 @@ describe.skipIf(skipWithoutDatabase)("the price of a draft that still holds a ca
           candidateVerifiedAt: new Date(),
         })
         .returning({ id: users.id });
+      const first = await firstCabangOf(tx, seed.competitionId);
       await tx.insert(competitionRegistrations).values({
         competitionId: seed.competitionId,
+        categoryId: first.id,
         studentId: candidate!.id,
         registrationType: "individual",
       });

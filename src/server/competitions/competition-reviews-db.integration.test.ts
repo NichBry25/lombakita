@@ -22,6 +22,10 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  copyCompetitionSettingsToCabang,
+  plantCabangFromCompetition,
+} from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
 import { PUT as putMyReview } from "@/app/api/v1/competitions/[competitionId]/reviews/me/route";
@@ -182,6 +186,7 @@ const seedWorld = async (tx: Tx, resultAnnouncementAt: Date | null): Promise<Wor
       cancellationCutoffDays: 1,
     })
     .returning({ id: competitions.id });
+  await plantCabangFromCompetition(tx, competition!.id);
 
   return {
     institutionId,
@@ -258,6 +263,7 @@ const cancelCompetitionForFraud = async (tx: Tx, world: World): Promise<void> =>
     .update(competitions)
     .set({ cancelledAt, cancellationReason: "fraud" })
     .where(eq(competitions.id, world.competitionId));
+  await copyCompetitionSettingsToCabang(tx, world.competitionId);
   await cancelActiveRegistrationsOfCancelledCompetition(tx, world.competitionId, cancelledAt);
 };
 

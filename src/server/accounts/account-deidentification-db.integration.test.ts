@@ -30,6 +30,7 @@ import {
   TEST_DDL_DATABASE_URL,
   skipWithoutDatabase,
 } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import {
   accounts,
   candidateProfiles,
@@ -418,11 +419,13 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
     status: "draft",
     createdByUserId: f.target,
   });
+  const cabangId = await plantCabangFromCompetition(tx, f.competition);
 
   await tx.insert(competitionRegistrations).values([
     {
       id: f.registration,
       competitionId: f.competition,
+      categoryId: cabangId,
       studentId: f.target,
       registrationType: "individual",
       status: "confirmed",
@@ -431,6 +434,7 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
     {
       id: f.otherRegistration,
       competitionId: f.competition,
+      categoryId: cabangId,
       studentId: f.bystander,
       registrationType: "individual",
       status: "confirmed",
@@ -444,6 +448,7 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
   await tx.insert(teams).values({
     id: f.team,
     competitionId: f.competition,
+    categoryId: cabangId,
     name: `Tim ${f.suffix}`,
     captainId: f.target,
     status: "cancelled",
@@ -802,12 +807,14 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
     status: "draft",
     createdByUserId: f.target,
   });
+  const cabangId = await plantCabangFromCompetition(tx, competition);
 
   // `submitted`, not `forming`: the two registrations below are this team's, so it has gone past
   // the stage where the target's de-identification is refused for captaining it.
   await tx.insert(teams).values({
     id: team,
     competitionId: competition,
+    categoryId: cabangId,
     name: `Regu ${suffix}`,
     captainId: f.target,
     status: "submitted",
@@ -822,6 +829,7 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
     {
       id: captainRegistration,
       competitionId: competition,
+      categoryId: cabangId,
       studentId: f.target,
       teamId: team,
       registrationType: "team",
@@ -830,6 +838,7 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
     {
       id: teammateRegistration,
       competitionId: competition,
+      categoryId: cabangId,
       studentId: teammate,
       teamId: team,
       registrationType: "team",
@@ -1114,6 +1123,7 @@ const plantPublishedCompetition = async (
       ...(paid ? { feeAmount: 150_000, feeCurrency: "IDR", paymentWindowDays: 3 } : {}),
     })
     .returning({ id: competitions.id });
+  await plantCabangFromCompetition(tx, row!.id);
 
   return { id: row!.id, slug };
 };
@@ -1417,11 +1427,13 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
       // count in the message, so a check that found the cancelled team as well would say three.
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
+        const cabangId = await plantCabangFromCompetition(tx, f.competition);
 
         await tx.insert(teams).values([
           {
             id: randomUUID(),
             competitionId: f.competition,
+            categoryId: cabangId,
             name: `Forming A ${f.suffix}`,
             captainId: f.target,
             status: "forming",
@@ -1429,6 +1441,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           {
             id: randomUUID(),
             competitionId: f.competition,
+            categoryId: cabangId,
             name: `Forming B ${f.suffix}`,
             captainId: f.target,
             status: "forming",
@@ -3558,10 +3571,12 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
                   status: "draft",
                   createdByUserId: f.target,
                 });
+                const lateCabangId = await plantCabangFromCompetition(tx, lateCompetition);
 
                 await tx.insert(competitionRegistrations).values({
                   id: lateRegistration,
                   competitionId: lateCompetition,
+                  categoryId: lateCabangId,
                   studentId: f.target,
                   registrationType: "individual",
                   status: "confirmed",

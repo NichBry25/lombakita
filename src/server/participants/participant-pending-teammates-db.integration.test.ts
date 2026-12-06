@@ -16,6 +16,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { listCompetitionParticipants } from "@/server/participants/participant-service";
 import { hashToken } from "@/server/teams/team-core";
@@ -97,6 +98,7 @@ const seedCompetition = async (
       feeCurrency: input.paid ? "IDR" : null,
     })
     .returning({ id: competitions.id });
+  await plantCabangFromCompetition(tx, competition!.id);
 
   return { institutionId: institution!.id, competitionId: competition!.id };
 };
@@ -112,10 +114,12 @@ const seedTeamOfTwo = async (
   const captain = await seedCandidate(tx, "rina");
   const budi = await seedCandidate(tx, "budi");
 
+  const categoryId = await plantCabangFromCompetition(tx, input.competitionId);
   const [team] = await tx
     .insert(teams)
     .values({
       competitionId: input.competitionId,
+      categoryId,
       captainId: captain.id,
       name: `Tim ${uniqueSuffix()}`,
       status: input.teamStatus,
@@ -130,6 +134,7 @@ const seedTeamOfTwo = async (
   await tx.insert(competitionRegistrations).values(
     [captain, budi].map((user) => ({
       competitionId: input.competitionId,
+      categoryId,
       studentId: user.id,
       teamId: team!.id,
       registrationType: "team" as const,

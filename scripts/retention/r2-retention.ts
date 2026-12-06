@@ -69,6 +69,7 @@ const main = async (): Promise<void> => {
     await import("@/server/registration-documents/registration-document-service");
   const { sweepOrphanedSubmissionObjects } =
     await import("@/server/recruiter-verification/recruiter-verification-service");
+  const { plantCabangFromCompetition } = await import("@/server/testing/hosted-cabang-seed");
 
   const { check, failureCount } = createChecker();
   const createdUserIds: string[] = [];
@@ -118,6 +119,7 @@ const main = async (): Promise<void> => {
       `,
       "competition",
     );
+    await plantCabangFromCompetition(db, competition.id);
 
     return { competitionId: competition.id, organizerId };
   };
@@ -126,10 +128,11 @@ const main = async (): Promise<void> => {
 
   const seedRegistration = async (competitionId: string): Promise<SeededRegistration> => {
     const candidateId = await seedUser("retention_cand");
+    const cabangId = await plantCabangFromCompetition(db, competitionId);
     const registration = oneRow(
       await client<{ id: string }[]>`
-        INSERT INTO competition_registrations (competition_id, student_id)
-        VALUES (${competitionId}, ${candidateId})
+        INSERT INTO competition_registrations (competition_id, category_id, student_id)
+        VALUES (${competitionId}, ${cabangId}, ${candidateId})
         RETURNING id
       `,
       "registration",

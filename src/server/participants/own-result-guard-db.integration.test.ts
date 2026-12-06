@@ -26,6 +26,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import {
@@ -186,6 +187,7 @@ const seedWorld = async (tx: Tx): Promise<World> => {
       cancellationCutoffDays: 1,
     })
     .returning({ id: competitions.id });
+  await plantCabangFromCompetition(tx, competition!.id);
 
   return { institutionId, ownerId: owner.id, ownerMembershipId, competitionId: competition!.id };
 };

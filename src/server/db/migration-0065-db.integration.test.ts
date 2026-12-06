@@ -10,6 +10,7 @@ import postgres from "postgres";
 import * as schema from "@/server/db/schema";
 import { competitions, institutions, teamInvitations, teams, users } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { hashToken } from "@/server/teams/team-core";
 
@@ -89,6 +90,7 @@ const seedCompetition = async (
       deletedAt: shape.deletedAt,
     })
     .returning({ id: competitions.id });
+  await plantCabangFromCompetition(tx, competition!.id);
   return competition!.id;
 };
 
@@ -108,10 +110,12 @@ const seedTeam = async (
     })
     .returning({ id: users.id });
 
+  const categoryId = await plantCabangFromCompetition(tx, competitionId);
   const [team] = await tx
     .insert(teams)
     .values({
       competitionId,
+      categoryId,
       captainId: captain!.id,
       name: `Tim ${uniqueSuffix()}`,
       status,
