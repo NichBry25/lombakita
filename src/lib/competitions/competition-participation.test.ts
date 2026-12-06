@@ -158,6 +158,12 @@ it("maps the stored cancellation reason to public copy", () => {
   expect(getCompetitionCancellationReasonLabel("anything_else")).toBeNull();
 });
 
+it("labels a competition cancelled with its last cabang", () => {
+  expect(getCompetitionCancellationReasonLabel("all_cabang_cancelled")).toBe(
+    "Semua cabang lomba dibatalkan.",
+  );
+});
+
 it("names Lombakita on a fraud cancellation", () => {
   expect(getCompetitionCancellationReasonLabel("fraud")).toBe(
     "Dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.",

@@ -8,7 +8,7 @@
 // Manual CSV construction: no library dependency. Cells containing comma, double-quote,
 // or newline are wrapped in double-quotes; internal double-quotes are doubled (RFC 4180).
 
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -23,9 +23,16 @@ import {
 import { logger } from "@/lib/logger";
 import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import { assertInstitutionNotSuspended } from "@/server/competitions/competition-access";
+import {
+  entryHasRequestedDocumentSql,
+  entryHasSucceededPaymentSql,
+  entryHoldsDocumentRequestSql,
+} from "@/server/participants/entry-status-sql";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/participants/export-service");
+
+export type ExportCabang = { id: string; title: string; position: number; isPaid: boolean };
 
 // UTF-8 BOM for Excel compatibility.
 export const CSV_BOM = "﻿";
@@ -79,15 +86,31 @@ const registrationStatusColumn = (row: {
 //
 // Columns: registration_id, registration_type, team_name, is_captain,
 //          participant_name, participant_email, registration_status,
-//          internal_review_status, has_submission, registered_at
+//          internal_review_status, has_submission, registered_at,
+//          category_title, payment_status, document_status
 //
-// Includes all statuses (confirmed + cancelled). Each team member gets their own row.
-// internal_notes is intentionally excluded.
+// One row per person: a person who registered again shows once, with the registration that is not
+// cancelled, else the latest. Each team member gets their own row. The three last columns are
+// labels of states the file already reads, so they add no personal data. internal_notes is
+// intentionally excluded.
+
+const PAYMENT_STATUS_NOT_REQUIRED = "not_required";
+
+const paymentStatusColumn = (cabang: ExportCabang | null, entryPaid: boolean): string => {
+  if (!cabang?.isPaid) return PAYMENT_STATUS_NOT_REQUIRED;
+  return entryPaid ? "paid" : "unpaid";
+};
+
+const documentStatusColumn = (entryHasRequested: boolean, entryHoldsRequest: boolean): string => {
+  if (entryHasRequested) return "missing";
+  return entryHoldsRequest ? "complete" : "none";
+};
 
 export const exportRegistrantsAsCsv = async (
   institutionId: string,
   competitionId: string,
   db: Database = getDb(),
+  cabang: ExportCabang | null = null,
 ): Promise<string> => {
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ExportOwnershipError();
@@ -97,8 +120,8 @@ export const exportRegistrantsAsCsv = async (
   const participantUser = alias(users, "participant_user");
   const participantProfile = alias(userProfiles, "participant_profile");
 
-  const rows = await db
-    .select({
+  const distinctRows = await db
+    .selectDistinctOn([competitionRegistrations.studentId], {
       registrationId: competitionRegistrations.id,
       registrationType: competitionRegistrations.registrationType,
       teamId: competitionRegistrations.teamId,
@@ -113,6 +136,9 @@ export const exportRegistrantsAsCsv = async (
       participantUsername: participantUser.username,
       participantEmail: participantUser.email,
       submissionRegistrationId: competitionSubmissions.registrationId,
+      entryPaid: entryHasSucceededPaymentSql(),
+      entryHasRequestedDocument: entryHasRequestedDocumentSql(),
+      entryHoldsDocumentRequest: entryHoldsDocumentRequestSql(),
     })
     .from(competitionRegistrations)
     .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
@@ -122,8 +148,22 @@ export const exportRegistrantsAsCsv = async (
       competitionSubmissions,
       eq(competitionSubmissions.registrationId, competitionRegistrations.id),
     )
-    .where(eq(competitionRegistrations.competitionId, competitionId))
-    .orderBy(competitionRegistrations.registeredAt);
+    .where(
+      and(
+        eq(competitionRegistrations.competitionId, competitionId),
+        ...(cabang ? [eq(competitionRegistrations.categoryId, cabang.id)] : []),
+      ),
+    )
+    .orderBy(
+      competitionRegistrations.studentId,
+      sql`(${competitionRegistrations.status} = 'cancelled')`,
+      desc(competitionRegistrations.registeredAt),
+      desc(competitionRegistrations.id),
+    );
+
+  const rows = [...distinctRows].sort(
+    (a, b) => new Date(a.registeredAt).getTime() - new Date(b.registeredAt).getTime(),
+  );
 
   const header = buildRow([
     "registration_id",
@@ -136,6 +176,9 @@ export const exportRegistrantsAsCsv = async (
     "internal_review_status",
     "has_submission",
     "registered_at",
+    "category_title",
+    "payment_status",
+    "document_status",
   ]);
 
   const dataRows = rows.map((r) => {
@@ -155,6 +198,9 @@ export const exportRegistrantsAsCsv = async (
       r.internalReviewStatus,
       hasSubmission ? "true" : "false",
       r.registeredAt,
+      cabang?.title ?? "",
+      paymentStatusColumn(cabang, r.entryPaid),
+      documentStatusColumn(r.entryHasRequestedDocument, r.entryHoldsDocumentRequest),
     ]);
   });
 
@@ -165,13 +211,14 @@ export const exportRegistrantsAsCsv = async (
 
 // ─── Submissions export ───────────────────────────────────────────────────────
 //
-// Columns: registration_id, participant_name, file_name, file_size_bytes,
+// Columns: registration_id, category_title, participant_name, file_name, file_size_bytes,
 //          version, submitted_at
 
 export const exportSubmissionsAsCsv = async (
   institutionId: string,
   competitionId: string,
   db: Database = getDb(),
+  cabang: ExportCabang | null = null,
 ): Promise<string> => {
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ExportOwnershipError();
@@ -198,11 +245,17 @@ export const exportSubmissionsAsCsv = async (
     )
     .innerJoin(participantUser, eq(participantUser.id, competitionRegistrations.studentId))
     .leftJoin(participantProfile, eq(participantProfile.userId, participantUser.id))
-    .where(eq(competitionRegistrations.competitionId, competitionId))
+    .where(
+      and(
+        eq(competitionRegistrations.competitionId, competitionId),
+        ...(cabang ? [eq(competitionRegistrations.categoryId, cabang.id)] : []),
+      ),
+    )
     .orderBy(competitionSubmissions.submittedAt);
 
   const header = buildRow([
     "registration_id",
+    "category_title",
     "participant_name",
     "file_name",
     "file_size_bytes",
@@ -213,6 +266,7 @@ export const exportSubmissionsAsCsv = async (
   const dataRows = rows.map((r) =>
     buildRow([
       r.registrationId,
+      cabang?.title ?? "",
       r.participantName ?? r.participantUsername ?? "",
       r.fileName,
       r.fileSizeBytes ?? "",
@@ -228,7 +282,7 @@ export const exportSubmissionsAsCsv = async (
 
 // ─── Results export ───────────────────────────────────────────────────────────
 //
-// Columns: registration_id, participant_name, team_name, result_label,
+// Columns: registration_id, category_title, participant_name, team_name, result_label,
 //          result_notes, result_status, published_at
 //
 // Includes both draft and published results (status column distinguishes them).
@@ -237,6 +291,7 @@ export const exportResultsAsCsv = async (
   institutionId: string,
   competitionId: string,
   db: Database = getDb(),
+  cabang: ExportCabang | null = null,
 ): Promise<string> => {
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ExportOwnershipError();
@@ -265,11 +320,17 @@ export const exportResultsAsCsv = async (
     .innerJoin(participantUser, eq(participantUser.id, competitionRegistrations.studentId))
     .leftJoin(participantProfile, eq(participantProfile.userId, participantUser.id))
     .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
-    .where(eq(competitionResults.competitionId, competitionId))
+    .where(
+      and(
+        eq(competitionResults.competitionId, competitionId),
+        ...(cabang ? [eq(competitionRegistrations.categoryId, cabang.id)] : []),
+      ),
+    )
     .orderBy(competitionResults.publishedAt);
 
   const header = buildRow([
     "registration_id",
+    "category_title",
     "participant_name",
     "team_name",
     "result_label",
@@ -281,6 +342,7 @@ export const exportResultsAsCsv = async (
   const dataRows = rows.map((r) =>
     buildRow([
       r.registrationId,
+      cabang?.title ?? "",
       r.participantName ?? r.participantUsername ?? "",
       r.teamName ?? "",
       r.resultLabel ?? "",

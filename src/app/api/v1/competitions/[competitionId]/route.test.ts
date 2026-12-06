@@ -14,6 +14,9 @@ const {
   getCompetitionParticipationSummary,
   resolveCompetitionPublishReadiness,
   selectTopicsByCompetition,
+  earliestHostedCabangClose,
+  listCabangDashboardCards,
+  loadHostedCategories,
 } = vi.hoisted(() => ({
   requireAuthenticatedSession: vi.fn(),
   getCompetitionForReader: vi.fn(),
@@ -23,6 +26,9 @@ const {
   getCompetitionParticipationSummary: vi.fn(),
   resolveCompetitionPublishReadiness: vi.fn(),
   selectTopicsByCompetition: vi.fn(async () => []),
+  earliestHostedCabangClose: vi.fn((): Date | null => null),
+  listCabangDashboardCards: vi.fn(async () => []),
+  loadHostedCategories: vi.fn(async () => []),
 }));
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
@@ -30,7 +36,11 @@ vi.mock("@/server/competitions/competition-service", () => ({
   getCompetitionForReader,
   updateCompetitionDraft,
   softDeleteCompetitionDraft,
+  earliestHostedCabangClose,
 }));
+// The GET carries the cabang cards and the earliest cabang close, both read from the database.
+vi.mock("@/server/competitions/cabang-dashboard-service", () => ({ listCabangDashboardCards }));
+vi.mock("@/server/competitions/hosted-cabang-store", () => ({ loadHostedCategories }));
 vi.mock("@/server/competitions/competition-access", () => ({
   hasActiveRegistrationsForCompetition,
 }));
@@ -138,6 +148,56 @@ describe("GET /api/v1/competitions/[competitionId]", () => {
     );
     const response = await GET(makeRequest("GET"), makeParams("comp_1"));
     expect(response.status).toBe(403);
+  });
+
+  it("reads no cabang before the reader check passes", async () => {
+    requireAuthenticatedSession.mockResolvedValue(studentSession);
+    getCompetitionForReader.mockRejectedValue(
+      new AccessError("forbidden", 403, "Institution owner/staff access required"),
+    );
+
+    const response = await GET(makeRequest("GET"), makeParams("comp_1"));
+
+    expect(response.status).toBe(403);
+    expect(listCabangDashboardCards).not.toHaveBeenCalled();
+    expect(loadHostedCategories).not.toHaveBeenCalled();
+  });
+
+  it("answers the cabang cards and the earliest cabang close", async () => {
+    const card = { id: "cat_1", title: "Biologi", entrantCount: 2 };
+    const storedCabang = { id: "cat_1", title: "Biologi", position: 0 };
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    getCompetitionForReader.mockResolvedValue({
+      id: "comp_1",
+      status: "published",
+      registrationEndAt: "2027-03-12T16:59:00.000Z",
+    });
+    hasActiveRegistrationsForCompetition.mockResolvedValue(true);
+    getCompetitionParticipationSummary.mockResolvedValue({ state: "collecting_entries" });
+    resolveCompetitionPublishReadiness.mockResolvedValue({ canPublish: true, blockers: [] });
+    listCabangDashboardCards.mockResolvedValueOnce([card] as never[]);
+    loadHostedCategories.mockResolvedValueOnce([storedCabang] as never[]);
+    earliestHostedCabangClose.mockReturnValueOnce(new Date("2027-03-10T16:59:00.000Z"));
+
+    const response = await GET(makeRequest("GET"), makeParams("comp_1"));
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { cabang: unknown; withdrawalClosesAt: unknown };
+    expect(body.cabang).toEqual([card]);
+    expect(body.withdrawalClosesAt).toBe("2027-03-10T16:59:00.000Z");
+    expect(listCabangDashboardCards).toHaveBeenCalledWith("comp_1");
+    expect(loadHostedCategories).toHaveBeenCalledWith(expect.anything(), "comp_1");
+    expect(earliestHostedCabangClose).toHaveBeenCalledWith([storedCabang]);
+
+    getCompetitionForReader.mockResolvedValue({
+      id: "comp_1",
+      status: "published",
+      registrationEndAt: "2027-03-12T16:59:00.000Z",
+    });
+    earliestHostedCabangClose.mockReturnValueOnce(null);
+    const withoutCabangClose = await GET(makeRequest("GET"), makeParams("comp_1"));
+    const fallbackBody = (await withoutCabangClose.json()) as { withdrawalClosesAt: unknown };
+    expect(fallbackBody.withdrawalClosesAt).toBe("2027-03-12T16:59:00.000Z");
   });
 });
 

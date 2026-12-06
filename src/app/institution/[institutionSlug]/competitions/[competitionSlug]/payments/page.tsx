@@ -5,6 +5,10 @@ import { requireRolePage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { getCompetitionIdentityByInstitutionAndSlug } from "@/server/competitions/competition-service";
+import {
+  loadHostedCategories,
+  resolveRequestedCabang,
+} from "@/server/competitions/hosted-cabang-store";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { loadOrganiserPaymentQueue } from "@/server/finance/organiser-payment-review";
 import { OrganiserPaymentQueue } from "@/components/finance/organiser-payment-queue";
@@ -12,6 +16,7 @@ import { Feedback, PageHeader } from "@/components/ui";
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export const metadata = {
@@ -32,8 +37,9 @@ export const metadata = {
  * The read is scoped in the query rather than filtered afterwards, so a foreign competition yields
  * an EMPTY queue rather than a refusal. A refusal would confirm the competition exists.
  */
-export default async function CompetitionPaymentsPage({ params }: Props) {
+export default async function CompetitionPaymentsPage({ params, searchParams }: Props) {
   const { institutionSlug, competitionSlug } = await params;
+  const sp = await searchParams;
 
   const path = `/institution/${institutionSlug}/competitions/${competitionSlug}/payments`;
   const session = await requireRolePage("recruiter", { callbackPath: path });
@@ -63,19 +69,34 @@ export default async function CompetitionPaymentsPage({ params }: Props) {
     throw error;
   }
 
-  const proofs = await loadOrganiserPaymentQueue(institutionId, competitionId, db);
+  const competitionPath = `/institution/${institutionSlug}/competitions/${competitionSlug}`;
+  const requestedCabang = Array.isArray(sp.cabang) ? sp.cabang[0] : sp.cabang;
+  const categories = await loadHostedCategories(db, competitionId);
+  const choice = await resolveRequestedCabang(db, competitionId, requestedCabang);
+  if (choice.kind === "choice_required") redirect(competitionPath);
+  if (choice.kind === "not_found") notFound();
+
+  const categoryId = choice.kind === "cabang" ? choice.categoryId : undefined;
+  const cabang = categories.find((category) => category.id === categoryId);
+  const namesCabang = cabang !== undefined && categories.length > 1;
+
+  const proofs = await loadOrganiserPaymentQueue(institutionId, competitionId, db, categoryId);
   const awaitingCount = proofs.filter((proof) => proof.status === "pending_review").length;
 
   return (
     <main className="page-shell app-page">
       <PageHeader
-        description={competitionTitle}
+        description={
+          namesCabang ? `Cabang ${cabang.title} di ${competitionTitle}` : competitionTitle
+        }
         title="Verifikasi pembayaran"
-        backHref={`/institution/${institutionSlug}/competitions/${competitionSlug}`}
+        backHref={competitionPath}
         backName={competitionTitle}
         action={{
           kind: "text",
-          href: `/institution/${institutionSlug}/competitions/${competitionSlug}/participants`,
+          href: namesCabang
+            ? `${competitionPath}/participants?cabang=${encodeURIComponent(cabang.id)}`
+            : `${competitionPath}/participants`,
           label: "Peserta",
           icon: "users",
         }}

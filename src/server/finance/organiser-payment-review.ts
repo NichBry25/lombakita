@@ -2,12 +2,13 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/finance/organiser-payment-review");
 
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import { paymentOwedAmountSql } from "@/server/finance/payment-owed-amount";
 import {
   candidateProfiles,
+  competitionRegistrations,
   competitions,
   financeManualPaymentProofAttempts,
   financeManualPaymentProofs,
@@ -63,7 +64,8 @@ export type OrganiserProofRow = {
 };
 
 /**
- * Every bukti transfer on one competition, newest first, for the institution that owns it.
+ * Every bukti transfer on one competition, or on one cabang of it when a cabang id is given,
+ * newest first, for the institution that owns it.
  *
  * Returns an empty list, never throws, when the competition is not this institution's. A refusal
  * would confirm the competition exists; an empty queue is indistinguishable from a competition with
@@ -73,9 +75,24 @@ export const loadOrganiserPaymentQueue = async (
   institutionId: string,
   competitionId: string,
   db: Database = getDb(),
+  categoryId?: string,
 ): Promise<OrganiserProofRow[]> => {
   const senderUser = alias(users, "proof_sender_user");
   const senderProfile = alias(candidateProfiles, "proof_sender_profile");
+
+  const conditions: SQL[] = [eq(financeManualPaymentProofs.competitionId, competitionId)];
+  if (categoryId) {
+    const registrationsOfCabang = db
+      .select({ id: competitionRegistrations.id })
+      .from(competitionRegistrations)
+      .where(
+        and(
+          eq(competitionRegistrations.competitionId, competitionId),
+          eq(competitionRegistrations.categoryId, categoryId),
+        ),
+      );
+    conditions.push(inArray(financePayments.competitionRegistrationId, registrationsOfCabang));
+  }
 
   const rows = await db
     .select({
@@ -117,7 +134,7 @@ export const loadOrganiserPaymentQueue = async (
     .leftJoin(candidateProfiles, eq(candidateProfiles.userId, financePayments.payerUserId))
     .innerJoin(senderUser, eq(senderUser.id, financeManualPaymentProofs.submittedByUserId))
     .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
-    .where(eq(financeManualPaymentProofs.competitionId, competitionId))
+    .where(and(...conditions))
     .orderBy(desc(financeManualPaymentProofs.submittedAt));
 
   if (rows.length === 0) return [];

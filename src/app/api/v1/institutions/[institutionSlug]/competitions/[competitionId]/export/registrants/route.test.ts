@@ -14,6 +14,10 @@ const { requireAuthenticatedSession, requireAdminInstitutionBySlug, exportRegist
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
 vi.mock("@/server/institution-members/member-service", () => ({ requireAdminInstitutionBySlug }));
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
+vi.mock("@/server/competitions/hosted-cabang-store", () => ({
+  resolveRequestedCabang: vi.fn(async () => ({ kind: "no_cabang" })),
+  loadHostedCategories: vi.fn(async () => []),
+}));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/server/participants/export-service", async (importActual) => {
   const actual = await importActual<typeof import("@/server/participants/export-service")>();

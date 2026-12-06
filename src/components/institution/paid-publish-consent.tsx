@@ -23,6 +23,9 @@ const CURRENCY = "IDR";
 const NO_FEE_RULE_MESSAGE =
   "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.";
 
+export const FEE_CONSENT_REQUIRED_REASON =
+  "Setujui rincian biaya layanan Lombakita sebelum menerbitkan lomba berbayar.";
+
 const toFeeRuleTerms = (feeRule: FeeRule): FeeRuleTerms => ({
   basisPoints: feeRule.basisPoints,
   flatAmount: feeRule.flatAmount,

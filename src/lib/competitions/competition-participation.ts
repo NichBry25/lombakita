@@ -90,6 +90,7 @@ export const getCompetitionCancellationReasonLabel = (reason: string | null): st
   if (reason === FRAUD_CANCELLATION_REASON) {
     return "Dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.";
   }
+  if (reason === ALL_CABANG_CANCELLED_REASON) return "Semua cabang lomba dibatalkan.";
   return null;
 };
 

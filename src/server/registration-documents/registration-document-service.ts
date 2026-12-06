@@ -369,11 +369,11 @@ const loadRequestForCandidate = async (
 };
 
 // Organizer-side read. Scoped to one competition the institution owns, and optionally narrowed to
-// a single participant for their detail page.
+// a single participant for their detail page or to one cabang.
 export const listDocumentRequestsForCompetition = async (
   institutionId: string,
   competitionId: string,
-  options: { registrationId?: string } = {},
+  options: { registrationId?: string; categoryId?: string } = {},
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<DocumentRequestView[]> => {
@@ -392,6 +392,9 @@ export const listDocumentRequestsForCompetition = async (
         ...(options.registrationId
           ? [eq(competitionDocumentRequests.registrationId, options.registrationId)]
           : []),
+        ...(options.categoryId
+          ? [eq(competitionRegistrations.categoryId, options.categoryId)]
+          : []),
       ),
     )
     .orderBy(desc(competitionDocumentRequests.createdAt));
@@ -405,7 +408,7 @@ export const listDocumentRequestsForCompetition = async (
 
 /**
  * Registration ids that could receive a new document request right now — the whole competition,
- * not one page of it.
+ * or the one cabang when a cabang id is given, not one page of it.
  *
  * Backs the organizer's select-all: the participant table paginates, but the realistic ask is
  * "everyone who advanced", so the selectable set has to be the filtered set rather than whatever
@@ -418,6 +421,7 @@ export const listRegistrationIdsEligibleForDocumentRequest = async (
   institutionId: string,
   competitionId: string,
   db: Database = getDb(),
+  categoryId?: string,
 ): Promise<string[]> => {
   const rows = await db
     .select({ id: competitionRegistrations.id })
@@ -428,6 +432,7 @@ export const listRegistrationIdsEligibleForDocumentRequest = async (
         eq(competitionRegistrations.competitionId, competitionId),
         eq(competitions.institutionId, institutionId),
         ne(competitionRegistrations.status, "cancelled"),
+        ...(categoryId ? [eq(competitionRegistrations.categoryId, categoryId)] : []),
       ),
     )
     .orderBy(competitionRegistrations.registeredAt);
@@ -2219,6 +2224,7 @@ export const listUnmetDocumentRegistrations = async (
   institutionId: string,
   competitionId: string,
   db: Database = getDb(),
+  categoryId?: string,
 ): Promise<UnmetDocumentEntry[]> => {
   const rows = await db
     .select({
@@ -2245,6 +2251,7 @@ export const listUnmetDocumentRegistrations = async (
         eq(competitions.institutionId, institutionId),
         ne(competitionRegistrations.status, "cancelled"),
         inArray(competitionDocumentRequests.status, UNMET_STATUSES),
+        ...(categoryId ? [eq(competitionRegistrations.categoryId, categoryId)] : []),
       ),
     )
     .orderBy(

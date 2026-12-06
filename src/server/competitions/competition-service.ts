@@ -217,6 +217,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
   status: CompetitionRow["status"];
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
+  frozenAt: Date | null;
 }> => {
   const [row] = await db
     .select({
@@ -225,6 +226,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
       status: competitions.status,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
+      frozenAt: competitions.frozenAt,
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
@@ -1458,7 +1460,9 @@ export type UnpublishCompetitionResult = {
   cancelledCount: number;
 };
 
-const earliestHostedCabangClose = (categories: readonly StoredHostedCategory[]): Date | null => {
+export const earliestHostedCabangClose = (
+  categories: readonly StoredHostedCategory[],
+): Date | null => {
   let earliest: Date | null = null;
   for (const category of categories) {
     if (category.registrationEnd === null) continue;

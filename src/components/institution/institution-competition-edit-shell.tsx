@@ -48,7 +48,10 @@ import {
   type CompetitionEditorPartKey,
   type ReportCompetitionEditorPart,
 } from "@/components/institution/competition-editor-parts";
-import { PaidPublishConsent } from "@/components/institution/paid-publish-consent";
+import {
+  FEE_CONSENT_REQUIRED_REASON,
+  PaidPublishConsent,
+} from "@/components/institution/paid-publish-consent";
 import {
   COMPETITION_STEP_COUNT,
   COMPETITION_STEP_TITLES,
@@ -255,8 +258,6 @@ const getTimelineFieldError = (
 // The sentences for the problems this form can see by itself. The toast of a refused save or
 // Terbitkan and the notice on step 5 say them in the same words.
 const UNSAVED_PUBLISH_REASON = "Simpan perubahan sebelum menerbitkan kompetisi.";
-const FEE_CONSENT_REQUIRED_REASON =
-  "Setujui rincian biaya layanan Lombakita sebelum menerbitkan lomba berbayar.";
 const missingFieldsPublishReason = (fieldLabels: string[]): string =>
   `Lengkapi bidang wajib sebelum menerbitkan: ${fieldLabels.join(", ")}.`;
 const outOfOrderScheduleSentence = (message: string): string =>
