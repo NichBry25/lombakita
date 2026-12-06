@@ -16,7 +16,6 @@ const {
   enqueueCompetitionEdited,
   enqueueCompetitionCancelled,
   enqueueCompetitionSearchSync,
-  moveOpenTeamInvitationsToClose,
 } = vi.hoisted(() => ({
   assertCompetitionAccess: vi.fn(),
   hasActiveRegistrationsForCompetition: vi.fn(),
@@ -25,7 +24,6 @@ const {
   enqueueCompetitionEdited: vi.fn(),
   enqueueCompetitionCancelled: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(),
-  moveOpenTeamInvitationsToClose: vi.fn(),
 }));
 
 const {
@@ -67,7 +65,6 @@ vi.mock("@/server/competitions/competition-participation-lock", () => ({
 // The guard reads the host check rows, which these stand-in transactions do not hold. Its own tests
 // drive it against a real database.
 vi.mock("@/server/host-trust/host-check-drafts", () => ({ assertNoPendingHostCheck: vi.fn() }));
-vi.mock("@/server/teams/team-invitation-expiry", () => ({ moveOpenTeamInvitationsToClose }));
 const { disbandEveryTeamOfCompetition, markCompetitionRegistrationsPublicationClosed } = vi.hoisted(
   () => ({
     disbandEveryTeamOfCompetition: vi.fn().mockResolvedValue(undefined),
@@ -461,23 +458,6 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
     expect(enqueueCompetitionEdited).toHaveBeenCalledWith(
       expect.objectContaining({ competitionId: "comp_1", changedFields: ["description"] }),
     );
-  });
-});
-
-describe("updateCompetitionDraft — every open team invite follows a moved close", () => {
-  it("does not touch team invites when an edit keeps the close", async () => {
-    const competition = baseCompetition();
-    const patch = parseCompetitionPatchInput({ description: "Deskripsi baru" });
-    const updated = { ...competition, description: "Deskripsi baru" };
-    const db = withTransaction({
-      select: publishedEditSelect([]),
-      update: () => updateChain([updated]),
-    });
-    assertCompetitionAccess.mockResolvedValue({ competition, membershipRole: "institution_owner" });
-
-    await expect(updateCompetitionDraft("u_1", "comp_1", patch, db)).resolves.toEqual(updated);
-
-    expect(moveOpenTeamInvitationsToClose).not.toHaveBeenCalled();
   });
 });
 

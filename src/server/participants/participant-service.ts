@@ -23,6 +23,10 @@ import {
 } from "@/server/db/schema";
 import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import {
+  participantConfirmedEntryCountSql,
+  participantEntryCountSql,
+} from "@/server/competitions/competition-participation-service";
+import {
   isPublishedAndNotCancelledOrDeleted,
   registeredTeamCondition,
 } from "@/server/teams/registered-team";
@@ -294,8 +298,8 @@ export const listCompetitionParticipants = async (
     // Aggregate counts — always full competition, no filter params applied.
     db
       .select({
-        total: sql<number>`COUNT(*)::int`,
-        confirmed: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'confirmed')::int`,
+        total: participantEntryCountSql,
+        confirmed: participantConfirmedEntryCountSql,
         cancelled: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'cancelled' AND ${competitionRegistrations.cancellationReason} IS DISTINCT FROM ${REMOVED_BY_HOST_CANCELLATION_REASON})::int`,
         removed: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'cancelled' AND ${competitionRegistrations.cancellationReason} = ${REMOVED_BY_HOST_CANCELLATION_REASON})::int`,
         withSubmissions: sql<number>`COUNT(DISTINCT ${competitionSubmissions.registrationId})::int`,

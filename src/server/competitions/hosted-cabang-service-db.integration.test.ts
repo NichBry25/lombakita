@@ -145,6 +145,7 @@ import {
 import { submitManualPaymentProof } from "@/server/finance/manual-payment-proof-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
+import { loadEntryCabang } from "@/server/competitions/hosted-cabang-store";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { hashToken } from "@/server/teams/team-core";
 
@@ -993,6 +994,70 @@ describe.skipIf(skipWithoutDatabase)("saving the cabang list of a draft", () => 
       });
       const [row] = await categoryRowsOf(tx, competitionId);
       expect(row!.title).toBe(x!.title);
+    });
+  });
+
+  it("refuses the same cabang id twice in one save and changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId, biologi, fisika } = await draftWithTwoCabang(tx, host);
+
+      const answer = await putCategories(tx, host.ownerId, competitionId, [
+        { ...biologi, title: "Biologi pertama" },
+        { ...biologi, title: "Biologi kedua" },
+      ]);
+
+      expectRefusal(answer, {
+        status: 400,
+        code: "competition_invalid_value",
+        message: "Cabang yang sama dikirim dua kali.",
+        fields: ["categories.1.id"],
+      });
+      const rows = await categoryRowsOf(tx, competitionId);
+      expect(rows.map((row) => [row.id, row.title])).toEqual([
+        [biologi.id, "Biologi"],
+        [fisika.id, "Fisika"],
+      ]);
+    });
+  });
+
+  it("refuses a close in the past with the Indonesian message and changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const [x] = await cabangOf(tx, host, competitionId);
+
+      const answer = await putCategories(tx, host.ownerId, competitionId, [
+        { ...x!, registrationEnd: { date: dateAfter(-100), time: "10:00" } },
+      ]);
+
+      expectRefusal(answer, {
+        status: 400,
+        code: "competition_invalid_value",
+        message: "Tanggal tutup pendaftaran harus setelah hari ini.",
+        fields: ["categories.0.registrationEnd"],
+      });
+      const [row] = await categoryRowsOf(tx, competitionId);
+      expect(row!.registrationEndAt).toEqual(R);
+    });
+  });
+
+  it("reads a cabang as paid only when that cabang holds a wave, though another cabang of the competition does", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId, biologi, fisika } = await draftWithTwoCabang(tx, host);
+      await saveOk(tx, host, competitionId, [
+        { ...biologi, feeState: "stated", feeWaves: [{ amount: 50_000, endsOn: null }] },
+        fisika,
+      ]);
+
+      const paidCabang = await loadEntryCabang(tx, competitionId, biologi.id);
+      const freeCabang = await loadEntryCabang(tx, competitionId, fisika.id);
+
+      expect({ paid: paidCabang!.isPaid, free: freeCabang!.isPaid }).toEqual({
+        paid: true,
+        free: false,
+      });
     });
   });
 });

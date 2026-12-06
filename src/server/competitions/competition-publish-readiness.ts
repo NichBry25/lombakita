@@ -149,6 +149,7 @@ export const resolveCompetitionPublishReadiness = async (
       minimumParticipantEntries: competition.minimumParticipantEntries,
     },
     categories,
+    new Date(),
   );
   if (!checklist.passed) {
     blockers.push("competition_publish_validation_failed");

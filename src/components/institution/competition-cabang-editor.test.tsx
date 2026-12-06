@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import {
   CompetitionEditorPartsContext,
@@ -227,6 +227,33 @@ describe("the hosted cabang editor", () => {
     expect(document.querySelector("[data-toast-type]")).toBeNull();
   });
 
+  it("shows the Indonesian message of a close that is not after today and no English text", async () => {
+    const message = "Tanggal tutup pendaftaran harus setelah hari ini.";
+    stubRoutes(TWO_CABANG, {
+      putAnswer: () =>
+        jsonAnswer(
+          {
+            error: {
+              code: "competition_invalid_value",
+              message,
+              details: { fields: ["categories.0.registrationEnd"] },
+            },
+          },
+          400,
+        ),
+    });
+    await mountEditor();
+
+    fireEvent.change(cabangCard(1).getByLabelText(/^Nama cabang/), {
+      target: { value: "Biologi Dasar" },
+    });
+    const result = await saveCabangPart();
+
+    expect(result).toEqual({ ok: false, errorMessage: message });
+    expect(cabangCard(1).getByText(message)).toBeTruthy();
+    expect(screen.queryByText(/must be in the future/)).toBeNull();
+  });
+
   it("locks the list and the waves of a published competition", async () => {
     stubRoutes(TWO_CABANG, { locked: true });
     await mountEditor();
@@ -295,7 +322,7 @@ describe("the hosted cabang editor with one cabang", () => {
     expect(screen.queryByLabelText(/^Deskripsi cabang/)).toBeNull();
     expect(card.getByLabelText(/^Deskripsi singkat/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tambah cabang" })).toBeTruthy();
-    expect(cabangPart().label).toBe("Detail lomba");
+    await waitFor(() => expect(cabangPart().label).toBe("Detail lomba"));
   });
 
   it("labels the prizes as Hadiah and asks to save the details first for an unsaved cabang", async () => {

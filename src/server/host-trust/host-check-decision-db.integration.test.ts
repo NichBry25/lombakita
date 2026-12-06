@@ -1900,6 +1900,46 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
     });
   });
 
+  it("lists the cabang of two drafts in the staff queue, each under its own draft", async () => {
+    await inRollback(async (tx) => {
+      const firstHost = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const firstWorkspace = await ownWorkspace(tx, firstHost);
+      const firstDraft = await createPublishableDraft(
+        tx,
+        firstHost,
+        firstWorkspace.slug,
+        FIRST_TITLE,
+      );
+      const [first] = await loadHostedCategories(tx, firstDraft);
+      await setHostedCategoriesForEditor(
+        firstHost,
+        firstDraft,
+        { categories: [first!, { ...first!, id: null, title: "Fisika" }] },
+        tx,
+      );
+      const secondHost = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+      const secondWorkspace = await ownWorkspace(tx, secondHost);
+      const secondDraft = await createPublishableDraft(
+        tx,
+        secondHost,
+        secondWorkspace.slug,
+        "Lomba Kedua",
+      );
+      const firstPressed = await pressOn(tx, firstHost, firstWorkspace, firstDraft);
+      const secondPressed = await pressOn(tx, secondHost, secondWorkspace, secondDraft);
+      expect([firstPressed.status, secondPressed.status]).toEqual([202, 202]);
+
+      const queue = await listHostChecks(tx);
+
+      const titlesOf = (checkId: string | undefined) =>
+        queue.find((queued) => queued.id === checkId)?.draft.cabang.map((cabang) => cabang.title);
+      expect({
+        first: titlesOf(firstPressed.body.hostCheck?.id),
+        second: titlesOf(secondPressed.body.hostCheck?.id),
+      }).toEqual({ first: [FIRST_TITLE, "Fisika"], second: ["Lomba Kedua"] });
+    });
+  });
+
   it("reads an untrusted staff member of a workspace with a trusted owner as not trusted in a trusted workspace, an institution_member of it as not trusted alone, and the staff member alone once the membership ends", async () => {
     await inRollback(async (tx) => {
       const owner = await signUpHost(tx, OWNER_ADDRESS);

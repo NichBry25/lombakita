@@ -1328,6 +1328,51 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
     });
   }, 360_000);
 
+  it("lifting needs the date check when an earlier cabang close fell inside the freeze, though the later close is still ahead", async () => {
+    await inRollback(async (tx) => {
+      const owner = await buildUntickedOwner(tx);
+      const competitionId = await createPublishableDraft(tx, owner, "Lomba Dua Cabang");
+      const dates = await storedDatesOf(tx, competitionId);
+      const [firstCabang] = await loadHostedCategories(tx, competitionId);
+      const laterClose = new Date(dates.closeAt.getTime() + 3 * DAY_MS);
+      await setHostedCategoriesForEditor(
+        owner.ownerId,
+        competitionId,
+        {
+          categories: [
+            firstCabang!,
+            {
+              ...firstCabang!,
+              id: null,
+              title: "Cabang Dua",
+              registrationEnd: dateAndTimeOf(laterClose, true),
+            },
+          ],
+        },
+        tx,
+      );
+      await pressPublish(tx, owner, competitionId);
+      expect(await storedStatusOf(tx, competitionId)).toBe("published");
+      const staffId = await seedStaff(tx);
+      const reportId = await fileReport(tx, competitionId);
+      const liftAt = new Date(dates.closeAt.getTime() + DAY_MS);
+      await freeze(
+        tx,
+        staffId,
+        competitionId,
+        [reportId],
+        new Date(dates.closeAt.getTime() - DAY_MS),
+      );
+
+      const result = await lift(tx, staffId, competitionId, liftAt);
+
+      const row = await competitionRowOf(tx, competitionId);
+      expect(row.registrationEndAt!.getTime()).toBeGreaterThan(liftAt.getTime());
+      expect(result).toEqual({ competitionId, dateCheckRequired: true });
+      expect(row.dateCheckRequiredAt).toEqual(liftAt);
+    });
+  }, 240_000);
+
   it("a lift needs a frozen competition, a workspace that is not suspended, and a note", async () => {
     await inRollback(async (tx) => {
       const { owner, competitionId } = await buildPublishedCompetition(tx, "Lomba Esai");

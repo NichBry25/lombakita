@@ -16,7 +16,8 @@
  *
  * presentButtons and absentButtons do the same for a button's accessible name, which page text
  * cannot see on an icon button.
- * disabledFieldValues does the same for the value of a disabled input, which page text also cannot see.
+ * disabledFieldValues does the same for the value of a disabled fee wave amount input, which page text
+ * also cannot see.
  *
  * An `absent` assertion is only meaningful next to a `present` one on another case: "candB has no
  * upload button" passes trivially on a blank page. Every absent case here is paired.
@@ -53,7 +54,7 @@ import { BASE, COMP, INST, USERS } from "./seeds.mjs";
  * @property {string[]} absent   text that must NOT appear in <main>
  * @property {string[]} [presentButtons] accessible names of buttons that MUST be inside <main>
  * @property {string[]} [absentButtons]  accessible names of buttons that must NOT be inside <main>
- * @property {string[]} [disabledFieldValues] values that MUST each be the value of a disabled input inside <main>
+ * @property {string[]} [disabledFieldValues] values that MUST each be the value of a disabled fee wave amount input inside <main>
  * @property {string} why     one line: what breaking this would mean
  * @property {string[]} [fixtures] seeded row ids that must exist for an absent-only case to mean
  *                                 anything. Required whenever `present` is empty.
@@ -341,7 +342,7 @@ export const CASES = [
     why: "a rejection means the organiser was unconvinced, not that no money moved",
   },
 
-  // ── Surface 4: enabling paid registration, with the disclosure ────────────────────────────────
+  // ── Surface 4: the fee disclosure of a draft, and the price a published competition holds ─────
   {
     id: "fee-disclosure-on-paid-competition",
     as: "recElev",
@@ -369,16 +370,25 @@ export const CASES = [
     present: ["Daftar cabang terkunci setelah lomba tayang."],
     // A published price sits in the disabled amount field of its fee wave, which page text cannot see.
     disabledFieldValues: ["150000"],
-    absent: ["Rincian per pendaftaran", "Saya menyetujui rincian biaya layanan di atas."],
+    absent: [],
     why: "a published price is fixed, so the organiser must see it fixed and must not be asked to agree to a new one",
+  },
+  {
+    id: "fee-price-fixed-after-publish-review",
+    as: "recElev",
+    path: `/institution/${INST.a.slug}/competitions/${COMP.paid.slug}/edit?langkah=5`,
+    present: [],
+    fixtures: [COMP.paid.id],
+    absent: ["Rincian per pendaftaran", "Saya menyetujui rincian biaya layanan di atas."],
+    why: "a published price is fixed, so the organiser is never asked to agree to it again",
   },
   {
     id: "fee-disclosure-withheld-on-free-competition",
     as: "recElev",
     path: `/institution/${INST.a.slug}/competitions/${COMP.draft.slug}/edit?langkah=5`,
     present: ["Pedoman kompetisi"],
-    // Paired with the case above. A free competition has no amount, so there is nothing to
-    // disclose and nothing to consent to, so the acknowledgement must not be reachable.
+    // Paired with fee-disclosure-on-paid-competition. A free competition has no amount, so there is
+    // nothing to disclose and nothing to consent to, so the acknowledgement must not be reachable.
     absent: ["Rincian per pendaftaran", "Saya menyetujui rincian biaya layanan di atas."],
     why: "an acknowledgement offered against a blank disclosure records consent to nothing",
   },
@@ -634,12 +644,19 @@ for (const testCase of targets) {
         misses.push(`${testCase.id}: OFFERED "${needle}" but it must be WITHHELD. ${testCase.why}`);
       }
     }
-    for (const value of testCase.disabledFieldValues ?? []) {
+    const expectedDisabledValues = testCase.disabledFieldValues ?? [];
+    if (expectedDisabledValues.length > 0) {
       const disabledValues = await page
-        .locator("main input:disabled")
+        .locator("main input[data-fee-wave-amount]:disabled")
         .evaluateAll((inputs) => inputs.map((input) => input.value));
-      if (!disabledValues.includes(value)) {
-        misses.push(`${testCase.id}: MISSING disabled field value "${value}". ${testCase.why}`);
+      for (const value of expectedDisabledValues) {
+        if (!disabledValues.includes(value)) {
+          misses.push(
+            `${testCase.id}: MISSING disabled field value "${value}", found [${disabledValues
+              .map((found) => `"${found}"`)
+              .join(", ")}]. ${testCase.why}`,
+          );
+        }
       }
     }
     for (const name of testCase.presentButtons ?? []) {

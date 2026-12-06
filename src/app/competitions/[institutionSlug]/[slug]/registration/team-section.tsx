@@ -100,6 +100,7 @@ const TEAM_ERROR_COPY: SurfaceCopy = {
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
   team_category_required: "Pilih cabang lomba yang ingin diikuti.",
   team_category_not_found: "Cabang tidak ditemukan di lomba ini.",
+  cabang_cancelled: "Cabang ini dibatalkan penyelenggara, jadi tidak menerima pendaftaran.",
   team_invalid_name: "Nama tim harus 2 sampai 80 karakter.",
   team_invalid_identifier: "Masukkan username atau alamat email yang valid.",
   team_invite_recipient_not_found: "Tidak ada akun dengan username tersebut.",
@@ -232,7 +233,7 @@ function CreateTeamForm(props: Props) {
   const { addToast } = useToast();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const categoryId = props.categoryId ?? null;
+  const { categoryId } = props;
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -244,7 +245,7 @@ function CreateTeamForm(props: Props) {
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(categoryId === null ? { name } : { name, categoryId }),
+          body: JSON.stringify({ name, categoryId }),
         },
       );
       if (!res.ok) {

@@ -7,13 +7,11 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
   competitionSaves,
-  competitionTopics,
   institutions,
   type CompetitionMode,
   type CompetitionTopic,
 } from "@/server/db/schema";
 import {
-  cabangOrOwnValueSql,
   channelValueSql,
   repostOrganizerLineSql,
   repostSharedModeSql,
@@ -71,24 +69,13 @@ const resolveLimit = (raw: number | undefined): number => {
   return raw;
 };
 
-// The topics of the competition in position order, empty when it has none. The outer reference must
-// be the literal `competitions.id`, as in competition-public-service.ts.
-const competitionTopicsInOrderSql = sql<CompetitionTopic[]>`coalesce((
-  select array_agg(${competitionTopics.topic}::text order by ${competitionTopics.position})
-  from ${competitionTopics}
-  where ${competitionTopics.competitionId} = competitions.id
-), '{}'::text[])`;
-
 const SAVED_COLUMNS = {
   competitionId: competitions.id,
   slug: competitions.slug,
   title: competitions.title,
-  // A competition that holds cabang takes its topics and mode from them, and a repost names its organiser.
-  topics: cabangOrOwnValueSql<CompetitionTopic[]>(
-    competitionTopicsInOrderSql,
-    repostTopicTokensSql,
-  ),
-  mode: cabangOrOwnValueSql<CompetitionMode | null>(competitions.mode, repostSharedModeSql),
+  // A competition takes its topics and mode from its cabang, and a repost names its organiser.
+  topics: sql<CompetitionTopic[]>`${repostTopicTokensSql}`,
+  mode: repostSharedModeSql,
   registrationEndAt: competitions.registrationEndAt,
   status: competitions.status,
   institutionSlug: institutions.slug,

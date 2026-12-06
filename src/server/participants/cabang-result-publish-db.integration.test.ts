@@ -961,6 +961,47 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
+    it("RB2b publishes a team's active row only and leaves a cancelled member row's draft unpublished", async () => {
+      await inRollback(async (tx) => {
+        const fixture = await publishedFourCabang(tx, await seedHost(tx));
+        const { host, competitionId } = fixture;
+        const team = await formTeamIn(tx, competitionId, fixture.kimia, "kimia", 1);
+        await registerTeamAtT5(tx, competitionId, team);
+        const rowOfK = await liveRegistrationIdOfCandidate(tx, team.teamId, team.captain.id);
+        const rowOfL = await liveRegistrationIdOfCandidate(tx, team.teamId, team.members[0]!.id);
+        await draftResultViaRoute(tx, host, competitionId, rowOfK, "Juara 3");
+        await draftResultViaRoute(tx, host, competitionId, rowOfL, "Juara 3");
+        await tx
+          .update(competitionRegistrations)
+          .set({ status: "cancelled", cancelledAt: new Date(), cancellationReason: "Dikeluarkan" })
+          .where(eq(competitionRegistrations.id, rowOfL));
+
+        const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.kimia);
+
+        expect({
+          answer: { status: answer.status, body: answer.body },
+          statusOfK: await resultStatusOf(tx, rowOfK),
+          statusOfL: await resultStatusOf(tx, rowOfL),
+          publishedRows: (
+            await tx
+              .select({ id: competitionResults.registrationId })
+              .from(competitionResults)
+              .where(
+                and(
+                  eq(competitionResults.competitionId, competitionId),
+                  eq(competitionResults.resultStatus, "published"),
+                ),
+              )
+          ).map((row) => row.id),
+        }).toEqual({
+          answer: { status: 200, body: { publishedCount: 1, skippedWithoutLabelCount: 0 } },
+          statusOfK: "published",
+          statusOfL: "draft",
+          publishedRows: [rowOfK],
+        });
+      });
+    });
+
     it("RB3 leaves a cancelled registration's draft, a blank draft and an entry with no draft as they are", async () => {
       await inRollback(async (tx) => {
         const fixture = await publishedFourCabang(tx, await seedHost(tx));

@@ -55,7 +55,6 @@ import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/compet
 import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
-import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
 import { moveOpenDocumentDueDatesToNewEventStart } from "@/server/registration-documents/registration-document-service";
 import { markCompetitionRegistrationsPublicationClosed } from "@/server/registrations/registration-service";
@@ -992,14 +991,10 @@ const updatePublishedCompetition = async (
 
   await assertSlugChangeNotHeldByRedirect(competition, patch, db);
 
-  // The app clock, which every reader of an invite's expiry compares with.
-  const now = new Date();
   let updated: CompetitionRow;
   try {
-    // The lock orders the move with an invite, an accept and a team registering, which read the
-    // close under the same lock, so no open invite keeps the old close. A write that matched no row
-    // moved no close, so it moves no invite. The lock also orders a moved event start with the
-    // registrations that ask for the list documents due at that start.
+    // The lock orders a moved event start with the registrations that ask for the list documents
+    // due at that start.
     const [persisted] =
       movedClose === null && movedEventStart === null
         ? await db.transaction(async (tx) => {
@@ -1023,9 +1018,6 @@ const updatePublishedCompetition = async (
               updates,
             );
             if (rows.length === 0) return rows;
-            if (movedClose !== null) {
-              await moveOpenTeamInvitationsToClose(tx, competition.id, movedClose, now);
-            }
             if (movedEventStart !== null && competition.eventStartAt !== null) {
               await moveOpenDocumentDueDatesToNewEventStart(
                 tx,
@@ -1215,18 +1207,11 @@ export const updateCompetitionDraft = async (
 
   const movedClose = closeMovedByPatch(patch, competition);
   const lockStrength = patchChangesSlug(patch, competition) ? "key_update" : "no_key_update";
-  // The app clock, which every reader of an invite's expiry compares with.
-  const now = new Date();
   try {
-    // Open team invites expire at the close, so a moved close moves them in the same transaction,
-    // under the lock an invite and an accept take. A write that matched no row moves no invite.
     const [row] = await db.transaction(async (tx) => {
       if (movedClose !== null) await acquireCompetitionParticipationLock(tx, competitionId);
       await assertNoPendingHostCheck(tx, competitionId, lockStrength);
-      const rows = await writeDraftCompetitionUpdates(tx, competitionId, updates);
-      if (rows.length === 0 || movedClose === null) return rows;
-      await moveOpenTeamInvitationsToClose(tx, competitionId, movedClose, now);
-      return rows;
+      return writeDraftCompetitionUpdates(tx, competitionId, updates);
     });
     if (!row) {
       throw new CompetitionError(
@@ -1494,6 +1479,7 @@ export const transitionCompetitionStatus = async (
         minimumParticipantEntries: competition.minimumParticipantEntries,
       },
       categoriesBeforeWrite,
+      now,
     );
     if (!result.passed) throw publishValidationFailedError(result.failures);
 

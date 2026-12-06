@@ -111,11 +111,6 @@ type RemovalCompetition = {
   frozenAt: Date | null;
   dateCheckRequiredAt: Date | null;
   eventStartAt: Date | null;
-  registrationEndAt: Date | null;
-  minimumParticipantEntries: number | null;
-  participationConfirmedAt: Date | null;
-  minTeamSize: number | null;
-  maxTeamSize: number | null;
 };
 
 const loadCompetitionForRemoval = async (
@@ -129,11 +124,6 @@ const loadCompetitionForRemoval = async (
       frozenAt: competitions.frozenAt,
       dateCheckRequiredAt: competitions.dateCheckRequiredAt,
       eventStartAt: competitions.eventStartAt,
-      registrationEndAt: competitions.registrationEndAt,
-      minimumParticipantEntries: competitions.minimumParticipantEntries,
-      participationConfirmedAt: competitions.participationConfirmedAt,
-      minTeamSize: competitions.minTeamSize,
-      maxTeamSize: competitions.maxTeamSize,
     })
     .from(competitions)
     .where(and(eq(competitions.id, competitionId), isNull(competitions.deletedAt)))

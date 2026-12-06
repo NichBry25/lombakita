@@ -20,6 +20,8 @@ import {
   type CompetitionAudience,
   type CompetitionLocation,
 } from "@/server/db/schema";
+import { insertHostedCategory } from "@/server/competitions/hosted-cabang-store";
+import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import type { Database } from "@/server/db/client";
 import type { PublicListingFilters } from "@/server/competitions/competition-public-service";
@@ -132,23 +134,56 @@ const seedInstitution = async (
 const seedRows = async (tx: Tx, institutionId: string): Promise<void> => {
   const now = Date.now();
   for (const row of ROWS) {
-    await tx.insert(competitions).values({
-      institutionId,
-      slug: `listing-filter-comp-${uniqueSuffix()}`,
-      title: row.title,
-      description: "Deskripsi kompetisi untuk pengujian.",
-      mode: "individual",
-      location: row.location,
-      audience: row.audience,
-      status: row.status ?? "published",
-      publishedAt: new Date(now),
-      deletedAt: row.deleted ? new Date(now) : null,
-      registrationStartAt: new Date(now - 7 * DAY_MS),
-      registrationEndAt: new Date(now + 14 * DAY_MS),
-      eventStartAt: new Date(now + 30 * DAY_MS),
-      eventEndAt: new Date(now + 31 * DAY_MS),
-    });
+    const [competition] = await tx
+      .insert(competitions)
+      .values({
+        institutionId,
+        slug: `listing-filter-comp-${uniqueSuffix()}`,
+        title: row.title,
+        description: "Deskripsi kompetisi untuk pengujian.",
+        mode: "individual",
+        location: row.location,
+        status: row.status ?? "published",
+        publishedAt: new Date(now),
+        deletedAt: row.deleted ? new Date(now) : null,
+        registrationStartAt: new Date(now - 7 * DAY_MS),
+        registrationEndAt: new Date(now + 14 * DAY_MS),
+        eventStartAt: new Date(now + 30 * DAY_MS),
+        eventEndAt: new Date(now + 31 * DAY_MS),
+      })
+      .returning({ id: competitions.id });
+    await seedCabangOf(tx, competition!.id, row);
   }
+};
+
+// The audience filter reads the audience of the cabang, so each competition holds one cabang that
+// carries the audience of its row.
+const seedCabangOf = async (tx: Tx, competitionId: string, row: Row): Promise<void> => {
+  const close = new Date(Date.now() + 14 * DAY_MS);
+  await insertHostedCategory(
+    tx,
+    competitionId,
+    {
+      id: null,
+      title: row.title,
+      registrationEnd: dateAndTimeOf(close, true),
+      submissionDeadline: null,
+      audience: row.audience ?? [],
+      mode: "individual",
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: "free",
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: [],
+      description: null,
+      minimumParticipantEntries: null,
+      resultAnnouncement: null,
+    },
+    0,
+  );
 };
 
 const seedListing = async (tx: Tx): Promise<Seed> => {

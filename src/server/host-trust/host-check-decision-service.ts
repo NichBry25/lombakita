@@ -30,7 +30,7 @@ import {
 } from "@/server/competitions/competition-image-service";
 import { transitionCompetitionStatus } from "@/server/competitions/competition-service";
 import {
-  loadHostedCategories,
+  loadHostedCategoriesOfCompetitions,
   type StoredHostedCategory,
 } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
@@ -251,20 +251,26 @@ const readRemovedHostMatchesByHost = async (
   return matchesByHost;
 };
 
+const firstWaveAmountOf = (cabang: StoredHostedCategory): number | null =>
+  cabang.feeWaves[0]?.amount ?? null;
+
 const toHostCheckDraftCabang = (category: StoredHostedCategory): HostCheckDraftCabang => ({
   title: category.title,
   mode: category.mode,
   topics: category.topics,
-  firstWaveAmount: category.feeWaves[0]?.amount ?? null,
+  firstWaveAmount: firstWaveAmountOf(category),
 });
 
 const readDraftCabangByCompetition = async (
   db: Database,
   competitionIds: string[],
 ): Promise<Map<string, HostCheckDraftCabang[]>> => {
+  const categoriesByCompetition = await loadHostedCategoriesOfCompetitions(db, [
+    ...new Set(competitionIds),
+  ]);
   const cabangByCompetition = new Map<string, HostCheckDraftCabang[]>();
   for (const competitionId of new Set(competitionIds)) {
-    const categories = await loadHostedCategories(db, competitionId);
+    const categories = categoriesByCompetition.get(competitionId) ?? [];
     cabangByCompetition.set(competitionId, categories.map(toHostCheckDraftCabang));
   }
   return cabangByCompetition;

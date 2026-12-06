@@ -30,6 +30,7 @@ import { getDb, type Database } from "@/server/db/client";
 import { repostCategoryCountSql } from "@/server/reposts/repost-public-sql";
 import { competitionCategories, competitionRegistrations, competitions } from "@/server/db/schema";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
+import { disbandEveryTeamOfCabang } from "@/server/teams/team-service";
 
 assertServerOnly("server/competitions/competition-participation-service");
 
@@ -59,6 +60,17 @@ export const participantEntryCountSql = sql<number>`(
     filter (where ${competitionRegistrations.registrationType} = 'team')
 )::int`;
 
+export const participantConfirmedEntryCountSql = sql<number>`(
+  count(*) filter (
+    where ${competitionRegistrations.registrationType} = 'individual'
+      and ${competitionRegistrations.status} = 'confirmed'
+  )
+  + count(distinct ${competitionRegistrations.teamId}) filter (
+    where ${competitionRegistrations.registrationType} = 'team'
+      and ${competitionRegistrations.status} = 'confirmed'
+  )
+)::int`;
+
 // Counts threshold entries rather than physical people. Individual registration rows each count
 // once; all active rows carrying the same team_id collapse to one submitted-team entry.
 export const countCompetitionParticipantEntries = async (
@@ -78,36 +90,6 @@ export const countCompetitionParticipantEntries = async (
     );
 
   return row?.count ?? 0;
-};
-
-/**
- * Records the confirmation of a competition that met its minimum at the close, before a removal
- * takes an entry away. The derived state reads "confirmed" only while the count stays at the
- * minimum, so without the record a removal after the close would reopen the cancel decision.
- */
-export const confirmParticipationIfMinimumMet = async (
-  tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
-  competition: {
-    id: string;
-    minimumParticipantEntries: number | null;
-    registrationEndAt: Date | null;
-    participationConfirmedAt: Date | null;
-  },
-  now: Date,
-): Promise<void> => {
-  const { minimumParticipantEntries, registrationEndAt } = competition;
-  if (minimumParticipantEntries === null || minimumParticipantEntries < 1) return;
-  if (registrationEndAt === null) return;
-  if (now.getTime() < registrationEndAt.getTime()) return;
-  if (competition.participationConfirmedAt !== null) return;
-
-  const entryCount = await countCompetitionParticipantEntries(competition.id, tx);
-  if (entryCount < minimumParticipantEntries) return;
-
-  await tx
-    .update(competitions)
-    .set({ participationConfirmedAt: now })
-    .where(and(eq(competitions.id, competition.id), isNull(competitions.participationConfirmedAt)));
 };
 
 const buildParticipationSummary = (
@@ -609,6 +591,7 @@ export const cancelCabangForInsufficientParticipation = async (
       categoryId,
       decisionAt,
     );
+    await disbandEveryTeamOfCabang(competitionId, categoryId, decisionAt, tx);
     const competitionCancelled = await cancelCompetitionWhenEveryCabangIsCancelled(
       tx,
       competitionId,
@@ -715,8 +698,7 @@ export const confirmCabangWillProceed = async (
 
 /**
  * Records the confirmation of a cabang that met its minimum at its close, before a removal takes an
- * entry away, as confirmParticipationIfMinimumMet does for a competition with no cabang. It writes
- * only inside the window from the cabang's close to the event start.
+ * entry away. It writes only inside the window from the cabang's close to the event start.
  */
 export const confirmCabangParticipationIfMinimumMet = async (
   tx: Parameters<Parameters<Database["transaction"]>[0]>[0],

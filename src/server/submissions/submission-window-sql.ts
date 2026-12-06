@@ -11,8 +11,5 @@ import { competitionCategories, competitionRegistrations, competitions } from "@
 export const registrationCabangJoinOn = (): SQL =>
   sql`${competitionCategories.id} = ${competitionRegistrations.categoryId} and ${competitionCategories.competitionId} = ${competitionRegistrations.competitionId}`;
 
-// A registration with no cabang closes its submissions at its competition's event end.
 export const registrationSubmissionClosesAtSql = () =>
-  sql<Date | null>`case when ${competitionRegistrations.categoryId} is null then ${competitions.eventEndAt} else ${competitionCategories.submissionDeadlineAt} end`.mapWith(
-    competitions.eventEndAt,
-  );
+  sql<Date | null>`${competitionCategories.submissionDeadlineAt}`.mapWith(competitions.eventEndAt);

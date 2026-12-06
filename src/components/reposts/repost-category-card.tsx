@@ -263,6 +263,7 @@ function FeeWaveRow({
         inputMode="numeric"
         required
         disabled={locked}
+        inputData={{ "data-fee-wave-amount": "" }}
       />
       {showsUntilClose && value.untilClose ? null : (
         <RepostTextField

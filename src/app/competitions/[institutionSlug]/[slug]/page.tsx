@@ -141,6 +141,28 @@ function CabangFeeDisplay({
   );
 }
 
+type CabangCloses = Pick<PublicCompetitionDetail, "cabang">["cabang"];
+
+const isRegistrationOpenPhase = (phase: CompetitionPhase): boolean =>
+  phase === "registration_open" || phase === "registration_closing";
+
+// The closes of the cabang that still take registrations, which are the ones not cancelled.
+const closesOfOpenCabang = (cabang: CabangCloses): Date[] =>
+  cabang.flatMap((entry) =>
+    entry.cancelledAt === null && entry.registrationEndAt !== null ? [entry.registrationEndAt] : [],
+  );
+
+// The earliest close of a cabang that has not cancelled and has not passed, which is the one a
+// candidate still has to act on.
+const earliestCloseAhead = (cabang: CabangCloses, now: Date): Date | null => {
+  const closesAhead = closesOfOpenCabang(cabang).filter((close) => close.getTime() > now.getTime());
+  if (closesAhead.length === 0) return null;
+  return new Date(Math.min(...closesAhead.map((close) => close.getTime())));
+};
+
+const holdsCabangWithDifferentCloses = (cabang: CabangCloses): boolean =>
+  new Set(closesOfOpenCabang(cabang).map((close) => close.getTime())).size >= 2;
+
 function getCompetitionPhaseDate(
   phase: CompetitionPhase,
   competition: Pick<
@@ -151,17 +173,16 @@ function getCompetitionPhaseDate(
     | "eventEndAt"
     | "resultAnnouncementAt"
     | "cancelledAt"
+    | "cabang"
   >,
+  now: Date,
 ) {
   if (phase === "cancelled") return competition.cancelledAt;
   if (phase === "upcoming") return competition.registrationStartAt;
-  if (
-    phase === "registration_open" ||
-    phase === "registration_closing" ||
-    phase === "registration_closed"
-  ) {
-    return competition.registrationEndAt;
+  if (isRegistrationOpenPhase(phase)) {
+    return earliestCloseAhead(competition.cabang, now) ?? competition.registrationEndAt;
   }
+  if (phase === "registration_closed") return competition.registrationEndAt;
   if (phase === "in_progress") return competition.eventStartAt;
   if (phase === "awaiting_results" || phase === "results_overdue") {
     return resolveResultAnnouncement(competition).at;
@@ -169,12 +190,26 @@ function getCompetitionPhaseDate(
   return competition.resultAnnouncementAt ?? competition.eventEndAt;
 }
 
+function PhaseDateLead({
+  phase,
+  hasSeveralCloses,
+}: {
+  phase: CompetitionPhase;
+  hasSeveralCloses: boolean;
+}) {
+  if (!isRegistrationOpenPhase(phase)) return <>: </>;
+  if (hasSeveralCloses) return <>, cabang terdekat ditutup </>;
+  return <> sampai </>;
+}
+
 function CompetitionPhaseSummary({
   phase,
   phaseDate,
+  hasSeveralCloses,
 }: {
   phase: CompetitionPhase;
   phaseDate: Date | string | null;
+  hasSeveralCloses: boolean;
 }) {
   return (
     <div className="detail-phase-summary" data-status={getCompetitionPhaseBadgeStatus(phase)}>
@@ -182,7 +217,8 @@ function CompetitionPhaseSummary({
         {getCompetitionPhaseLabel(phase)}
         {phaseDate ? (
           <>
-            : <LocalDate value={phaseDate} format="longDate" />
+            <PhaseDateLead phase={phase} hasSeveralCloses={hasSeveralCloses} />
+            <LocalDate value={phaseDate} format="longDate" />
           </>
         ) : (
           ""
@@ -545,7 +581,8 @@ export default async function CompetitionDetailPage({
   const canReview = reviewEligibility === "eligible";
   const myReview = canReview ? await getMyReview(session!.user.id, competition.id) : null;
   const organizerIsVerified = institutionVerification?.verificationStatus === "verified";
-  const competitionPhaseDate = getCompetitionPhaseDate(competition.phase, competition);
+  const competitionPhaseDate = getCompetitionPhaseDate(competition.phase, competition, new Date());
+  const hasSeveralCloses = holdsCabangWithDifferentCloses(competition.cabang);
 
   const organizerRail = organizerRailResult.data.filter((c) => c.slug !== slug).slice(0, 3);
   const organizerRailIds = new Set(organizerRail.map((c) => c.id));
@@ -890,7 +927,11 @@ export default async function CompetitionDetailPage({
 
         <aside className="glass-focus detail-cta-rail" aria-label="Ringkasan pendaftaran">
           <div className="detail-rail-summary">
-            <CompetitionPhaseSummary phase={competition.phase} phaseDate={competitionPhaseDate} />
+            <CompetitionPhaseSummary
+              phase={competition.phase}
+              phaseDate={competitionPhaseDate}
+              hasSeveralCloses={hasSeveralCloses}
+            />
             <div className="stack-xs">
               <p>Batas pendaftaran</p>
               <p className="detail-deadline data-text">

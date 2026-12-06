@@ -3,10 +3,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/search/competition-index-documents");
 
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { competitions, competitionTopics, institutions } from "@/server/db/schema";
+import { competitions, institutions } from "@/server/db/schema";
 import type { CompetitionIndexDocument } from "@/server/search/competition-index";
 import {
-  cabangOrOwnValueSql,
   cabangTitlesInOrderSql,
   channelValueSql,
   repostOrganizerLineSql,
@@ -24,14 +23,6 @@ import {
  * on which path last touched a row — invisible in both, because each is individually correct.
  */
 
-// The topic tokens of the competition in position order, empty when it has none. The outer
-// reference must be the literal `competitions.id`, as in competition-public-service.ts.
-const competitionTopicTokensSql = sql<string[]>`coalesce((
-  select array_agg(${competitionTopics.topic}::text order by ${competitionTopics.position})
-  from ${competitionTopics}
-  where ${competitionTopics.competitionId} = competitions.id
-), '{}'::text[])`;
-
 /**
  * The columns every index document is built from.
  */
@@ -40,9 +31,9 @@ export const COMPETITION_INDEX_COLUMNS = {
   title: competitions.title,
   categoryTitles: cabangTitlesInOrderSql,
   slug: competitions.slug,
-  // A competition that holds cabang takes its topics and mode from them, and a repost names its organiser.
-  topics: cabangOrOwnValueSql<string[]>(competitionTopicTokensSql, repostTopicTokensSql),
-  mode: cabangOrOwnValueSql<string | null>(competitions.mode, repostSharedModeSql),
+  // A competition takes its topics and mode from its cabang, and a repost names its organiser.
+  topics: sql<string[]>`${repostTopicTokensSql}`,
+  mode: sql<string | null>`${repostSharedModeSql}`,
   registrationEndAt: competitions.registrationEndAt,
   createdAt: competitions.createdAt,
   isFeatured: competitions.isFeatured,

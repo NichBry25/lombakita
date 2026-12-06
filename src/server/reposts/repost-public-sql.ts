@@ -1,4 +1,4 @@
-import { and, not, or, sql, type AnyColumn, type SQL, type SQLWrapper } from "drizzle-orm";
+import { sql, type AnyColumn, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
   competitionCategories,
   competitionCategoryFeeWaves,
@@ -64,13 +64,6 @@ export const repostFirstTopicSql = sql<CompetitionTopic | null>`(
 
 export const repostCategoryCountSql = sql<number>`(
   select count(*)::int
-  from ${competitionCategories}
-  where ${competitionCategories.competitionId} = competitions.id
-)`;
-
-/** True when the outer competition holds at least one cabang. */
-export const competitionHasCabangSql = sql<boolean>`exists (
-  select 1
   from ${competitionCategories}
   where ${competitionCategories.competitionId} = competitions.id
 )`;
@@ -168,12 +161,3 @@ export const repostStatedPricesAllEqualSql = sql<boolean>`(
 /** One value for a hosted competition and another for a repost. */
 export const channelValueSql = <Value>(hosted: SQLWrapper, repost: SQLWrapper): SQL<Value> =>
   sql<Value>`case when ${competitions.channel} = 'hosted' then ${hosted} else ${repost} end`;
-
-/** The cabang value for a competition that holds cabang, else its own column. */
-export const cabangOrOwnValueSql = <Value>(own: SQLWrapper, cabang: SQLWrapper): SQL<Value> =>
-  sql<Value>`case when ${competitionHasCabangSql} then ${cabang} else ${own} end`;
-
-// A hosted competition that holds cabang is read through them, as a repost is, so the competition
-// columns it no longer uses match nothing. One that holds none keeps its own condition.
-export const hostedThroughCabang = (own: SQL, throughCabang: SQL): SQL =>
-  or(and(not(competitionHasCabangSql), own), throughCabang)!;

@@ -59,11 +59,11 @@ vi.mock("@/server/teams/team-invitation-expiry", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/teams/team-invitation-expiry")>();
   return {
     ...actual,
-    moveOpenTeamInvitationsToClose: (
-      ...args: Parameters<typeof actual.moveOpenTeamInvitationsToClose>
+    moveOpenTeamInvitationsOfCabangToClose: (
+      ...args: Parameters<typeof actual.moveOpenTeamInvitationsOfCabangToClose>
     ) => {
       if (closeMoveState.failNext) throw new Error("the invite move failed");
-      return actual.moveOpenTeamInvitationsToClose(...args);
+      return actual.moveOpenTeamInvitationsOfCabangToClose(...args);
     },
   };
 });

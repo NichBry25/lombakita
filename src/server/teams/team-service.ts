@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/teams/team-service");
 
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { getDb, type Database } from "@/server/db/client";
@@ -156,12 +156,7 @@ const assertCompetitionPublishedForTeams = (
 // cabang with its close for downstream guards (size enforcement, invite expiry).
 const assertCabangTakesTeams = (cabang: EntryCabang | null, now: Date): OpenEntryCabang => {
   if (!cabang) return throwTeamCategoryNotFound();
-  if (cabang.cancelledAt) {
-    throw new TeamError(
-      "team_competition_not_published",
-      "Competition is not open for team registration",
-    );
-  }
+  if (cabang.cancelledAt) throw new TeamError("cabang_cancelled", "Cabang has been cancelled");
   if (cabang.mode !== "team" && cabang.mode !== "both") {
     throw new TeamError(
       "team_competition_mode_not_allowed",
@@ -542,23 +537,43 @@ const disbandTeams = async (tx: TransactionClient, teamIds: string[], now: Date)
     .where(inArray(teams.id, teamIds));
 };
 
-// Disbands every team of the competition that is not already cancelled, and returns their ids.
-// Called inside the transaction of a cancellation of the competition, after its registrations are cancelled.
-export const disbandEveryTeamOfCompetition = async (
-  competitionId: string,
-  now: Date,
+const disbandEveryOpenTeamWhere = async (
   tx: TransactionClient,
+  scope: SQL | undefined,
+  now: Date,
 ): Promise<string[]> => {
   const openTeams = await tx
     .select({ id: teams.id })
     .from(teams)
-    .where(and(eq(teams.competitionId, competitionId), ne(teams.status, "cancelled")));
+    .where(and(scope, ne(teams.status, "cancelled")));
   if (openTeams.length === 0) return [];
 
   const teamIds = openTeams.map((team) => team.id);
   await disbandTeams(tx, teamIds, now);
   return teamIds;
 };
+
+// Disbands every team of the competition that is not already cancelled, and returns their ids.
+// Called inside the transaction of a cancellation of the competition, after its registrations are cancelled.
+export const disbandEveryTeamOfCompetition = (
+  competitionId: string,
+  now: Date,
+  tx: TransactionClient,
+): Promise<string[]> => disbandEveryOpenTeamWhere(tx, eq(teams.competitionId, competitionId), now);
+
+// Disbands every team of the cabang that is not already cancelled, and returns their ids. Called
+// inside the transaction of a cabang cancel, after its registrations are cancelled.
+export const disbandEveryTeamOfCabang = (
+  competitionId: string,
+  categoryId: string,
+  now: Date,
+  tx: TransactionClient,
+): Promise<string[]> =>
+  disbandEveryOpenTeamWhere(
+    tx,
+    and(eq(teams.competitionId, competitionId), eq(teams.categoryId, categoryId)),
+    now,
+  );
 
 // Captain disbands the team. Atomically: cancels every pending invitation, marks every active
 // membership row as removed, and flips the team status to cancelled. The team row remains as a
@@ -1192,6 +1207,8 @@ const joinFormingTeam = async (
       "Registration window for this competition has closed",
     );
   }
+  if (lockedCabang?.cancelledAt)
+    throw new TeamError("cabang_cancelled", "Cabang has been cancelled");
   await assertAccountCanJoinTeam(tx, userId, team.competitionId, team.categoryId);
   await insertActiveMembership(tx, team.id, userId, now);
   await markInvitationAcceptedIfPending(tx, invitationId, now);

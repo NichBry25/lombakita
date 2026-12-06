@@ -1065,8 +1065,8 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       expect(fisika.participants.map((participant) => participant.registrationId).sort()).toEqual(
         [organizer.teamT.captainRowId, organizer.teamU.captainRowId].sort(),
       );
-      expect(fisika.counts.total).toBe(6);
-      expect(fisika.counts.confirmed).toBe(6);
+      expect(fisika.counts.total).toBe(2);
+      expect(fisika.counts.confirmed).toBe(2);
 
       const biologi = await listCompetitionParticipants(
         host.institutionId,
@@ -1080,6 +1080,33 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       expect(biologi.counts.total).toBe(2);
       expect(biologi.counts.confirmed).toBe(1);
       expect(biologi.counts.cancelled).toBe(1);
+    });
+  });
+
+  it("L1b counts a team once and an individual once in Total and in Dikonfirmasi", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const cabang = await publishedPaidFourCabang(tx, host);
+      const { competitionId } = cabang;
+      await registerIndividual(tx, competitionId, cabang.biologi, "tunggal");
+      const captain = await seedCandidate(tx, "duoc");
+      const teamId = await createTeamOk(tx, captain, competitionId, cabang.kimia, "Tim Berdua");
+      await joinOk(tx, captain, teamId, await seedCandidate(tx, "duom"));
+      const submitted = await submitViaRoute(tx, captain.id, competitionId, teamId);
+      expect(submitted.status).toBe(201);
+      expect(await registrationRowsOfTeam(tx, teamId)).toHaveLength(2);
+
+      const everyEntry = await listCompetitionParticipants(
+        host.institutionId,
+        competitionId,
+        {},
+        tx,
+      );
+
+      expect({ total: everyEntry.counts.total, confirmed: everyEntry.counts.confirmed }).toEqual({
+        total: 2,
+        confirmed: 2,
+      });
     });
   });
 

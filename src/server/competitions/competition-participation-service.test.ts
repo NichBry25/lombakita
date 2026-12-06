@@ -32,7 +32,6 @@ vi.mock("@/server/competitions/competition-participation-lock", () => ({
 import {
   cancelCompetitionForInsufficientParticipation,
   confirmCompetitionWillProceed,
-  confirmParticipationIfMinimumMet,
   countCompetitionParticipantEntries,
   participantEntryCountSql,
 } from "@/server/competitions/competition-participation-service";
@@ -212,42 +211,6 @@ describe("cancelCompetitionForInsufficientParticipation", () => {
       competitionId: "comp_1",
       epoch: registrationEndAt.getTime(),
     });
-  });
-});
-
-describe("confirmParticipationIfMinimumMet", () => {
-  const closedCompetition = (minimumParticipantEntries: number | null) => ({
-    id: "comp_1",
-    minimumParticipantEntries,
-    registrationEndAt,
-    participationConfirmedAt: null,
-  });
-  const afterClose = new Date("2026-08-10T01:00:00.000Z");
-
-  const txWithCount = (count: number) => {
-    const update = vi.fn();
-    const tx = { select: queuedSelect([[{ count }]]), update };
-    return { tx: tx as unknown as Parameters<typeof confirmParticipationIfMinimumMet>[0], update };
-  };
-
-  it("confirms nothing and does not throw for a minimum of 0 after the close", async () => {
-    const { tx, update } = txWithCount(2);
-
-    await expect(
-      confirmParticipationIfMinimumMet(tx, closedCompetition(0), afterClose),
-    ).resolves.toBeUndefined();
-    expect(update).not.toHaveBeenCalled();
-  });
-
-  it("records the confirmation when the minimum of 1 or more is met after the close", async () => {
-    const where = vi.fn().mockResolvedValue(undefined);
-    const set = vi.fn(() => ({ where }));
-    const { tx, update } = txWithCount(2);
-    update.mockReturnValue({ set });
-
-    await confirmParticipationIfMinimumMet(tx, closedCompetition(2), afterClose);
-
-    expect(set).toHaveBeenCalledWith({ participationConfirmedAt: afterClose });
   });
 });
 

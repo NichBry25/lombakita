@@ -40,6 +40,7 @@ type RepostTextFieldProps = {
   inputMode?: "numeric" | "url";
   disabled?: boolean;
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
+  inputData?: Record<`data-${string}`, string>;
 };
 
 export function RepostTextField({
@@ -54,6 +55,7 @@ export function RepostTextField({
   inputMode,
   disabled,
   onKeyDown,
+  inputData,
 }: RepostTextFieldProps) {
   return (
     <FormField>
@@ -70,6 +72,7 @@ export function RepostTextField({
         disabled={disabled}
         aria-invalid={errors[errorKey] ? true : undefined}
         aria-describedby={describedByOf(errorKey, errors)}
+        {...inputData}
       />
       {help ? <FormHelp>{help}</FormHelp> : null}
       <FieldError errorKey={errorKey} errors={errors} />

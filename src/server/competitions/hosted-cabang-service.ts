@@ -66,10 +66,7 @@ import { competitions, type InstitutionMembershipRole } from "@/server/db/schema
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import type { DateAndTime } from "@/server/reposts/repost-body-readers";
 import { closeInstantOf, latestCategoryClose } from "@/server/reposts/repost-category-fields";
-import {
-  moveOpenTeamInvitationsOfCabangToClose,
-  moveOpenTeamInvitationsToClose,
-} from "@/server/teams/team-invitation-expiry";
+import { moveOpenTeamInvitationsOfCabangToClose } from "@/server/teams/team-invitation-expiry";
 
 export type HostedCategoryResponse = {
   id: string;
@@ -181,6 +178,11 @@ export const getHostedCategoriesForEditor = async (
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const duplicateCabangIdError = (index: number): CompetitionError =>
+  new CompetitionError("competition_invalid_value", 400, "Cabang yang sama dikirim dua kali.", {
+    fields: [categoryFieldKey(index, "id")],
+  });
+
 const buildSavePlan = (
   stored: readonly StoredHostedCategory[],
   requested: readonly HostedCategoryInput[],
@@ -188,11 +190,14 @@ const buildSavePlan = (
   const storedById = new Map(stored.map((category) => [category.id, category]));
   const kept: KeptCabang[] = [];
   const added: AddedCabang[] = [];
+  const seenIds = new Set<string>();
   requested.forEach((category, index) => {
     if (category.id === null) {
       added.push({ index, requested: category });
       return;
     }
+    if (seenIds.has(category.id)) throw duplicateCabangIdError(index);
+    seenIds.add(category.id);
     const storedCategory = storedById.get(category.id);
     if (storedCategory === undefined) throw categoryNotFoundError(index);
     kept.push({ index, stored: storedCategory, requested: category });
@@ -311,6 +316,24 @@ const withCabangFields = (error: unknown, index: number): unknown => {
   });
 };
 
+// The editor shows this server message as it is, so the competition rule's English message must
+// not leave a cabang save.
+const CLOSE_NOT_AFTER_TODAY_MESSAGE = "Tanggal tutup pendaftaran harus setelah hari ini.";
+
+const assertCloseIsAfterToday = (close: Date | null): void => {
+  try {
+    validateRegistrationEndInFuture(close);
+  } catch (error) {
+    if (!(error instanceof CompetitionError)) throw error;
+    throw new CompetitionError(
+      error.code,
+      error.httpStatus,
+      CLOSE_NOT_AFTER_TODAY_MESSAGE,
+      error.details,
+    );
+  }
+};
+
 const assertSubmissionDeadlineInsideEvent = (
   category: HostedCategoryInput,
   competition: CompetitionRow,
@@ -342,7 +365,7 @@ const assertCabangDatesAndMinimum = (
   const closeChanged =
     stored === null || !sameInstant(stored.registrationEnd, category.registrationEnd);
   try {
-    if (closeChanged) validateRegistrationEndInFuture(close);
+    if (closeChanged) assertCloseIsAfterToday(close);
     assertCompetitionTimelineChronological({
       registrationStartAt: competition.registrationStartAt,
       registrationEndAt: close,
@@ -573,7 +596,7 @@ const writeCabangChanges = async (
 
 // The competition's close and result date are the latest of its cabang, read back from what was
 // written. competitions.registration_end_has_time stays NULL on a hosted competition.
-const syncCompetitionWithLatestCabang = async (context: SaveContext): Promise<Date | null> => {
+const syncCompetitionWithLatestCabang = async (context: SaveContext): Promise<void> => {
   const { tx, competition } = context;
   const saved = await loadHostedCategories(tx, competition.id);
   const latestClose = latestCategoryClose(saved)?.at ?? null;
@@ -587,7 +610,6 @@ const syncCompetitionWithLatestCabang = async (context: SaveContext): Promise<Da
     .where(and(eq(competitions.id, competition.id), eq(competitions.status, competition.status)))
     .returning({ id: competitions.id });
   if (!row) throw changedDuringEditError();
-  return latestClose;
 };
 
 const moveOpenTeamInvitationsOfMovedCabang = async (
@@ -641,10 +663,7 @@ const saveInTransaction = async (
   }
 
   await writeCabangChanges(tx, competition.id, plan, isDraft);
-  const newClose = await syncCompetitionWithLatestCabang(context);
-  const closeMoved =
-    newClose !== null && timeOf(newClose) !== timeOf(competition.registrationEndAt);
-  if (closeMoved) await moveOpenTeamInvitationsToClose(tx, competition.id, newClose, context.now);
+  await syncCompetitionWithLatestCabang(context);
   await moveOpenTeamInvitationsOfMovedCabang(tx, competition.id, plan, context.now);
   return notify;
 };

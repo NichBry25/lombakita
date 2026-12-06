@@ -116,6 +116,35 @@ describe("the inbox actions of a team invitation", () => {
     expect(requestedUrl).toBe("/api/v1/me/invitations/team/inv-1/accept");
   });
 
+  it("says the cabang was cancelled when a team invite is accepted after the cancel", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "cabang_cancelled" } }), {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+    render(
+      <UIPrimitivesProvider>
+        <InboxInviteActions kind="team" invitationId="inv-1" expectedUserId="user-1" />
+      </UIPrimitivesProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Terima" }));
+    await screen.findByText("Terima undangan?");
+    const confirmButtons = screen.getAllByRole("button", { name: "Terima" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
+
+    expect(
+      await screen.findByText(
+        "Cabang lomba ini sudah dibatalkan, jadi undangan tim ini tidak dapat diterima.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("says why an owner or staff member of the competition's institution cannot accept a team invite", async () => {
     vi.stubGlobal(
       "fetch",
