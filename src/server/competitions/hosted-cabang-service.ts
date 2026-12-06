@@ -55,6 +55,7 @@ import {
   deleteHostedCategory,
   insertHostedCategory,
   isHostedCategoryReferenced,
+  listCancelledOrConfirmedCabangIds,
   loadHostedCategories,
   updateHostedCategoryInPlace,
   type StoredHostedCategory,
@@ -369,6 +370,10 @@ const changedPublicFieldNames = (
   if (!sameInstant(stored.registrationEnd, requested.registrationEnd)) {
     changed.push("registrationEndAt");
   }
+  // The submission deadline is judged as the event end, as classifyPublishedCabangEdit judges it.
+  if (!sameInstant(stored.submissionDeadline, requested.submissionDeadline)) {
+    changed.push("eventEndAt");
+  }
   if (!sameInstant(stored.resultAnnouncement, requested.resultAnnouncement)) {
     changed.push("resultAnnouncementAt");
   }
@@ -490,8 +495,28 @@ const assertNoRequiredFieldCleared = (
   );
 };
 
+// A cancelled or confirmed cabang was judged against its close, and the database holds its cancel
+// and its confirmation at or after that close, so that close no longer moves.
+const assertCancelledOrConfirmedCabangKeepsClose = (
+  entry: KeptCabang,
+  cancelledOrConfirmedIds: ReadonlySet<string>,
+): void => {
+  if (!cancelledOrConfirmedIds.has(entry.stored.id)) return;
+  if (sameInstant(entry.stored.registrationEnd, entry.requested.registrationEnd)) return;
+  throw new CompetitionError(
+    "competition_category_close_locked",
+    409,
+    "Tutup pendaftaran cabang ini tidak bisa diubah karena cabang sudah dibatalkan atau terkonfirmasi.",
+    { fields: [categoryFieldKey(entry.index, "registrationEnd")] },
+  );
+};
+
 const judgePublishedEdits = async (context: SaveContext, plan: SavePlan): Promise<string[]> => {
   const pricing = await loadCompetitionPricing(context.competition.id, context.tx);
+  const cancelledOrConfirmedIds = await listCancelledOrConfirmedCabangIds(
+    context.tx,
+    context.competition.id,
+  );
   const newlyMissing = failuresOfNewlyMissingFields(plan);
   const notify = new Set<string>();
   for (const [keptPosition, entry] of plan.kept.entries()) {
@@ -499,6 +524,7 @@ const judgePublishedEdits = async (context: SaveContext, plan: SavePlan): Promis
     const changedNames = changedPublicFieldNames(stored, requested);
     await assertPublicFieldsUnchangedByRemovedHost(context.actorUserId, changedNames, context.tx);
     assertImmutableFieldsUnchanged(stored, requested, index);
+    assertCancelledOrConfirmedCabangKeepsClose(entry, cancelledOrConfirmedIds);
     const classification = await classifyPublishedCabangEdit(context, pricing, entry);
     assertEditNotBlocked(classification, index);
     assertNoRequiredFieldCleared(newlyMissing, keptPosition, index);

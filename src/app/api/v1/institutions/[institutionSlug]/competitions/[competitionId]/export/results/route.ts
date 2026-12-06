@@ -15,6 +15,7 @@ import {
 import {
   ExportOwnershipError,
   exportResultsAsCsv,
+  ownsCompetition,
   type ExportCabang,
 } from "@/server/participants/export-service";
 
@@ -33,6 +34,11 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
       db,
     );
 
+    // Ownership is checked before the cabang is read, so a refusal tells another workspace
+    // nothing about the competition's cabang.
+    if (!(await ownsCompetition(institutionId, competitionId, db))) {
+      return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    }
     const requestedCabang = new URL(request.url).searchParams.get("categoryId") ?? undefined;
     const choice = await resolveRequestedCabang(db, competitionId, requestedCabang);
     if (choice.kind === "choice_required") {

@@ -57,7 +57,7 @@ export const escapeCell = (val: string | number | boolean | null | undefined | D
 const buildRow = (cells: (string | number | boolean | null | undefined | Date)[]): string =>
   cells.map(escapeCell).join(",");
 
-const ownsCompetition = async (
+export const ownsCompetition = async (
   institutionId: string,
   competitionId: string,
   db: Database,

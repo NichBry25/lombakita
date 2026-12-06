@@ -31,16 +31,15 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
     competitionId: "comp_1",
     title: "Lomba Esai Nasional",
     description: "Deskripsi kompetisi untuk pengujian.",
-    topics: ["essay", "law"],
-    mode: "individual",
+    cabang: [
+      { title: "Esai Umum", mode: "individual", topics: ["essay", "law"], firstWaveAmount: null },
+    ],
     location: "online",
     registrationStartAt: "2026-12-01T03:00:00.000Z",
     registrationEndAt: "2026-12-10T03:00:00.000Z",
     eventStartAt: "2026-12-12T03:00:00.000Z",
     eventEndAt: "2026-12-13T03:00:00.000Z",
     resultAnnouncementAt: "2026-12-20T03:00:00.000Z",
-    feeAmount: null,
-    feeCurrency: null,
     organizerContactKind: "whatsapp",
     organizerContactValue: "6281234567890",
     institutionName: "Universitas Contoh",
@@ -112,6 +111,12 @@ const showQueue = async (items: HostCheckQueueItem[]) => {
 const factOf = (label: string): string | null | undefined =>
   screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 
+const cabangLinesOf = (): string[] => {
+  const value = screen.getByText("Cabang lomba", { selector: "dt" }).nextElementSibling;
+  const lines = value ? within(value as HTMLElement).queryAllByRole("listitem") : [];
+  return lines.map((line) => line.textContent ?? "");
+};
+
 const toastOf = (text: string): Element | null =>
   screen.getByText(text).closest("[data-toast-type]");
 
@@ -151,10 +156,8 @@ describe("what the queue shows", () => {
     expect(factOf("Nama")).toBe("Rina Pratama");
     expect(factOf("Nomor ponsel")).toBe("0812345678");
     expect(factOf("Email akun")).toBe("rina@acme.example");
-    expect(factOf("Topik")).toBe("Esai, Hukum");
-    expect(factOf("Mode")).toBe("Individu");
+    expect(cabangLinesOf()).toEqual(["Esai Umum · Individu · Esai, Hukum · Gratis"]);
     expect(factOf("Lokasi")).toBe("Online");
-    expect(factOf("Biaya")).toBe("Gratis");
     expect(factOf("Kontak penyelenggara")).toBe("WhatsApp 6281234567890");
     expect(screen.getByText("Deskripsi kompetisi untuk pengujian.")).toBeTruthy();
     expect(screen.queryByText("Penolakan sebelumnya")).toBeNull();
@@ -172,20 +175,29 @@ describe("what the queue shows", () => {
       itemFixture({
         draft: {
           ...itemFixture().draft,
-          topics: [],
+          cabang: [
+            { title: "", mode: null, topics: [], firstWaveAmount: null },
+            { title: "Fisika", mode: "team", topics: ["essay"], firstWaveAmount: 50000 },
+          ],
           resultAnnouncementAt: null,
           organizerContactKind: null,
           organizerContactValue: null,
-          feeAmount: 50000,
-          feeCurrency: "IDR",
         },
       }),
     ]);
 
-    expect(factOf("Topik")).toBe("Belum diisi");
     expect(factOf("Pengumuman hasil")).toBe("Belum diisi");
     expect(factOf("Kontak penyelenggara")).toBe("Belum diisi");
-    expect(factOf("Biaya")).toBe(formatRupiah(50000, "IDR"));
+    expect(cabangLinesOf()).toEqual([
+      "Belum diisi · Belum diisi · Belum diisi · Gratis",
+      `Fisika · Tim · Esai · ${formatRupiah(50000, "IDR")}`,
+    ]);
+  });
+
+  it("says Belum diisi for the cabang row of a draft with no cabang", async () => {
+    await showQueue([itemFixture({ draft: { ...itemFixture().draft, cabang: [] } })]);
+
+    expect(factOf("Cabang lomba")).toBe("Belum diisi");
   });
 
   it("lists the earlier turn-downs with the date, the guideline text and the note", async () => {

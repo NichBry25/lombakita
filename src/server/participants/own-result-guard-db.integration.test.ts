@@ -17,6 +17,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
 import {
+  competitionRegistrations,
   competitionResults,
   competitions,
   institutionAuditLogs,
@@ -416,6 +417,17 @@ const unpublishWriter: Writer = {
   name: "unpublishResult",
   prepareRows: async (tx, world, registrationId) => {
     await writeDraftAsOwner(tx, world, registrationId);
+    const [registration] = await tx
+      .select({ status: competitionRegistrations.status })
+      .from(competitionRegistrations)
+      .where(eq(competitionRegistrations.id, registrationId));
+    if (registration?.status === "cancelled") {
+      await tx
+        .update(competitionResults)
+        .set({ resultStatus: "published", publishedAt: new Date() })
+        .where(eq(competitionResults.registrationId, registrationId));
+      return;
+    }
     await publishAsOwner(tx, world, registrationId);
   },
   attempt: (tx, world, registrationId, actor) =>

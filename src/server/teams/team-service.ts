@@ -156,6 +156,12 @@ const assertCompetitionPublishedForTeams = (
 // cabang with its close for downstream guards (size enforcement, invite expiry).
 const assertCabangTakesTeams = (cabang: EntryCabang | null, now: Date): OpenEntryCabang => {
   if (!cabang) return throwTeamCategoryNotFound();
+  if (cabang.cancelledAt) {
+    throw new TeamError(
+      "team_competition_not_published",
+      "Competition is not open for team registration",
+    );
+  }
   if (cabang.mode !== "team" && cabang.mode !== "both") {
     throw new TeamError(
       "team_competition_mode_not_allowed",

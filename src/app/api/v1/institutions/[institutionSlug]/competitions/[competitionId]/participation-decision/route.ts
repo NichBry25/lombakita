@@ -4,6 +4,7 @@ import {
   toAccessDeniedResponse,
 } from "@/server/auth/access-core";
 import { requireAuthenticatedSession } from "@/server/auth/session";
+import { assertCompetitionAccess } from "@/server/competitions/competition-access";
 import {
   CompetitionError,
   toCompetitionErrorResponse,
@@ -65,6 +66,9 @@ export async function POST(
     const { institutionSlug, competitionId } = await context.params;
     await assertCompetitionInInstitution(institutionSlug.trim().toLowerCase(), competitionId);
     const { decision, requestedCategoryId } = await parseDecisionBody(request);
+    // The owner is checked before the cabang is read, so a refusal tells a caller who is not the
+    // owner nothing about the competition's cabang.
+    await assertCompetitionAccess(session.user.id, competitionId, "admin");
     const target = await resolveParticipationTarget(competitionId, requestedCategoryId);
     if (target.kind === "cabang") {
       const cabangResult =

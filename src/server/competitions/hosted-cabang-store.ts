@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/hosted-cabang-store");
 
-import { and, asc, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   CATEGORY_NOT_FOUND_MESSAGE,
@@ -195,6 +195,7 @@ export type EntryCabang = {
   minTeamSize: number | null;
   maxTeamSize: number | null;
   isPaid: boolean;
+  cancelledAt: Date | null;
 };
 
 /** The cabang a registration or team is checked against, read with the competition id of the route. A cabang charges when it holds a fee wave. */
@@ -210,6 +211,7 @@ export const loadEntryCabang = async (
       minTeamSize: competitionCategories.minTeamSize,
       maxTeamSize: competitionCategories.maxTeamSize,
       isPaid: sql<boolean>`exists (select 1 from ${competitionCategoryFeeWaves} where ${competitionCategoryFeeWaves.categoryId} = ${competitionCategories.id})`,
+      cancelledAt: competitionCategories.cancelledAt,
     })
     .from(competitionCategories)
     .where(
@@ -221,6 +223,26 @@ export const loadEntryCabang = async (
     .limit(1);
   if (!cabang) return null;
   return { categoryId, ...cabang };
+};
+
+/** The ids of the cabang of the competition that were cancelled or confirmed. */
+export const listCancelledOrConfirmedCabangIds = async (
+  db: HostedDb,
+  competitionId: string,
+): Promise<Set<string>> => {
+  const rows = await db
+    .select({ id: competitionCategories.id })
+    .from(competitionCategories)
+    .where(
+      and(
+        eq(competitionCategories.competitionId, competitionId),
+        or(
+          isNotNull(competitionCategories.cancelledAt),
+          isNotNull(competitionCategories.participationConfirmedAt),
+        ),
+      ),
+    );
+  return new Set(rows.map((row) => row.id));
 };
 
 /** True when the competition holds at least one cabang. */

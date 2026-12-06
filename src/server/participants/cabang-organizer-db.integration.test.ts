@@ -1335,6 +1335,30 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
     });
   });
 
+  it("X7 refuses an export of another workspace's competition before it reads the cabang", async () => {
+    await inRollback(async (tx) => {
+      const first = await seedHost(tx);
+      const secondHost = await seedHost(tx);
+      const other = await publishedPaidFourCabang(tx, secondHost);
+      const kinds: ExportKind[] = ["registrants", "submissions", "results"];
+
+      for (const kind of kinds) {
+        const withoutCabang = await callExport(tx, first.ownerId, kind, first, other.competitionId);
+        expectRefusal(withoutCabang, 404, { error: { code: "not_found" } });
+
+        const withCabang = await callExport(
+          tx,
+          first.ownerId,
+          kind,
+          first,
+          other.competitionId,
+          other.biologi,
+        );
+        expectRefusal(withCabang, 404, { error: { code: "not_found" } });
+      }
+    });
+  });
+
   it("X4 exports the results of one cabang", async () => {
     await inRollback(async (tx) => {
       const organizer = await buildOrganizer(tx);

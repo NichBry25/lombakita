@@ -11,6 +11,8 @@ import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competi
 
 const RESULT_ERROR_MESSAGES: Partial<Record<ResultErrorCode, string>> = {
   result_registration_not_found: "Pendaftaran tidak ditemukan.",
+  result_registration_cancelled:
+    "Pendaftaran ini dibatalkan, jadi hasilnya tidak dapat diterbitkan.",
   result_competition_cancelled:
     "Kompetisi ini dibatalkan, jadi hasilnya tidak dapat disimpan atau diterbitkan.",
   result_already_published: "Hasil sudah diterbitkan. Batalkan publikasi sebelum mengubahnya.",

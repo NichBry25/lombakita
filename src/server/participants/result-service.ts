@@ -23,6 +23,7 @@ import {
   teamMemberships,
   teams,
   type CompetitionResultStatus,
+  type CompetitionRegistrationStatus,
   type CompetitionRegistrationType,
 } from "@/server/db/schema";
 import { isNotNull } from "drizzle-orm";
@@ -41,6 +42,7 @@ export type ResultErrorCode =
   | "result_invalid_status"
   | "result_label_required"
   | "result_registration_not_found"
+  | "result_registration_cancelled"
   | "result_already_published"
   | "result_competition_cancelled"
   | "result_own_place"
@@ -297,6 +299,7 @@ const assertActorHoldsNoEntryInCompetition = async (
 
 type RegistrationMeta = {
   registrationType: CompetitionRegistrationType;
+  status: CompetitionRegistrationStatus;
   teamId: string | null;
   teamName: string | null;
 };
@@ -309,6 +312,7 @@ const loadRegistrationMeta = async (
   const [row] = await db
     .select({
       registrationType: competitionRegistrations.registrationType,
+      status: competitionRegistrations.status,
       teamId: competitionRegistrations.teamId,
       teamName: teams.name,
     })
@@ -325,6 +329,7 @@ const loadRegistrationMeta = async (
   if (!row) return null;
   return {
     registrationType: row.registrationType,
+    status: row.status,
     teamId: row.teamId,
     teamName: row.teamName ?? null,
   };
@@ -582,6 +587,13 @@ export const publishResult = async (
 
     await assertResultIsNotOnOwnEntry(tx, competitionId, registrationId, actorUserId);
     await assertActorHoldsNoEntryInCompetition(tx, competitionId, actorUserId);
+    if (meta.status === "cancelled") {
+      throw new ResultError(
+        "result_registration_cancelled",
+        409,
+        "Results cannot be published for a cancelled registration",
+      );
+    }
 
     // Label check inside the transaction: prevents a concurrent null-label upsert
     // from producing a published row between the check and the UPDATE commit.

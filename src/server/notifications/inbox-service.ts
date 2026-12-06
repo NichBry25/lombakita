@@ -17,6 +17,7 @@ import {
   users,
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
+import { teamCabang, teamCabangJoinOn, teamRegistrationCloseSql } from "@/server/teams/team-cabang";
 
 // Unified inbox read model.
 //
@@ -71,7 +72,7 @@ export type InboxItem =
   | InboxCaptainOfferItem;
 
 // An offer is shown only while it can still be accepted: open, the team alive, the offered member
-// still on it, the maker still its captain and the registration close not passed. A read writes
+// still on it, the maker still its captain and its team's cabang not closed. A read writes
 // nothing, so an offer past the close reads as gone and the write paths record it as expired.
 const openCaptainOfferCondition = (userId: string, now: Date) =>
   and(
@@ -79,15 +80,17 @@ const openCaptainOfferCondition = (userId: string, now: Date) =>
     eq(teamCaptainOffers.status, "open"),
     ne(teams.status, "cancelled"),
     eq(teams.captainId, teamCaptainOffers.fromUserId),
-    or(isNull(competitions.registrationEndAt), gt(competitions.registrationEndAt, now)),
+    or(
+      isNull(teamRegistrationCloseSql()),
+      gt(teamRegistrationCloseSql(), sql`${now.toISOString()}::timestamptz`),
+    ),
   );
 
 export const listUserInbox = async (
   userId: string,
   db: Database = getDb(),
+  now: Date = new Date(),
 ): Promise<InboxItem[]> => {
-  const now = new Date();
-
   const [notificationRows, institutionInviteRows, teamInviteRows, captainOfferRows] =
     await Promise.all([
       db
@@ -147,6 +150,7 @@ export const listUserInbox = async (
         })
         .from(teamCaptainOffers)
         .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
+        .leftJoin(teamCabang, teamCabangJoinOn())
         .innerJoin(competitions, eq(competitions.id, teams.competitionId))
         .innerJoin(
           teamMemberships,
@@ -216,9 +220,8 @@ export const listUserInbox = async (
 export const countUnreadInboxItems = async (
   userId: string,
   db: Database = getDb(),
+  now: Date = new Date(),
 ): Promise<number> => {
-  const now = new Date();
-
   const [unreadNotificationRows, institutionInviteRows, teamInviteRows, captainOfferRows] =
     await Promise.all([
       db
@@ -249,6 +252,7 @@ export const countUnreadInboxItems = async (
         .select({ value: count() })
         .from(teamCaptainOffers)
         .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
+        .leftJoin(teamCabang, teamCabangJoinOn())
         .innerJoin(competitions, eq(competitions.id, teams.competitionId))
         .innerJoin(
           teamMemberships,

@@ -1,15 +1,21 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { resolveRequestedCabang } from "@/server/competitions/hosted-cabang-store";
 
-const { requireAuthenticatedSession, requireAdminInstitutionBySlug, exportRegistrantsAsCsv } =
-  vi.hoisted(() => ({
-    requireAuthenticatedSession: vi.fn(),
-    requireAdminInstitutionBySlug: vi.fn(),
-    exportRegistrantsAsCsv: vi.fn(),
-  }));
+const {
+  requireAuthenticatedSession,
+  requireAdminInstitutionBySlug,
+  exportRegistrantsAsCsv,
+  ownsCompetition,
+} = vi.hoisted(() => ({
+  requireAuthenticatedSession: vi.fn(),
+  requireAdminInstitutionBySlug: vi.fn(),
+  exportRegistrantsAsCsv: vi.fn(),
+  ownsCompetition: vi.fn(),
+}));
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
 vi.mock("@/server/institution-members/member-service", () => ({ requireAdminInstitutionBySlug }));
@@ -21,7 +27,7 @@ vi.mock("@/server/competitions/hosted-cabang-store", () => ({
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/server/participants/export-service", async (importActual) => {
   const actual = await importActual<typeof import("@/server/participants/export-service")>();
-  return { ...actual, exportRegistrantsAsCsv };
+  return { ...actual, exportRegistrantsAsCsv, ownsCompetition };
 });
 
 import { GET } from "./route";
@@ -42,6 +48,9 @@ const makeParams = () => ({
 });
 
 describe("GET /api/v1/institutions/[institutionSlug]/competitions/[competitionId]/export/registrants", () => {
+  beforeEach(() => {
+    ownsCompetition.mockResolvedValue(true);
+  });
   afterEach(() => vi.clearAllMocks());
 
   it("(a) returns 200 with text/csv header for valid institution_owner", async () => {
@@ -128,5 +137,23 @@ describe("GET /api/v1/institutions/[institutionSlug]/competitions/[competitionId
     expect(res.status).toBe(403);
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe("institution_suspended");
+  });
+
+  it("(g) answers 404 not_found before it reads the cabang when the competition is not the workspace's", async () => {
+    requireAuthenticatedSession.mockResolvedValue(ownerSession);
+    requireAdminInstitutionBySlug.mockResolvedValue({
+      institutionId: "inst_1",
+      actorMembershipId: "mem_1",
+    });
+    ownsCompetition.mockResolvedValueOnce(false);
+
+    const res = await GET(makeGet(), makeParams());
+    const body = (await res.json()) as unknown;
+
+    expect(res.status).toBe(404);
+    expect(body).toEqual({ error: { code: "not_found" } });
+    expect(ownsCompetition).toHaveBeenCalledWith("inst_1", "comp-1", expect.anything());
+    expect(vi.mocked(resolveRequestedCabang)).not.toHaveBeenCalled();
+    expect(exportRegistrantsAsCsv).not.toHaveBeenCalled();
   });
 });

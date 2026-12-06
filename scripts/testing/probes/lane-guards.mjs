@@ -1,8 +1,8 @@
 /*
  * Rule 36 probes for two guards of the manual payment lane.
  *
- * The published-to-draft refusal, CLASS B. transitionCompetitionStatus refuses published to draft
- * before it writes anything.
+ * The published-to-draft refusal: its removal is CLASS B and its move CLASS A1-PRE.
+ * transitionCompetitionStatus refuses published to draft before it writes anything.
  * Unpublishing cancels the registrations and refuses while a transfer proof is in flight, and only
  * unpublishCompetition does both. The harmful move is a published competition written to draft with
  * a proof in flight. The refusal runs before the transaction of the status write, so a refusal
@@ -135,7 +135,7 @@ export const probes = [
   },
   {
     name: "published to draft: refusal MOVED below the status write",
-    klass: "B",
+    klass: "A1-pre",
     harmfulMove:
       "refusing only after the status write has committed draft: the caller reads the same " +
       "competition_invalid_transition while the competition is already a draft. The refusal sits " +

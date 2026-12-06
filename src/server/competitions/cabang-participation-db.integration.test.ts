@@ -165,8 +165,10 @@ import {
 import { loadCompetitionPaymentGroupUserIds } from "@/server/finance/paid-registration";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { removeParticipant } from "@/server/participants/participant-removal-service";
+import { RegistrationError } from "@/server/registrations/registration-core";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import { runTeamCloseCheck } from "@/server/teams/team-close-check-service";
+import { TeamError } from "@/server/teams/team-core";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
 beforeAll(() => {
@@ -352,14 +354,15 @@ const decideViaRoute = async (
   host: Host,
   competitionId: string,
   body: Record<string, unknown>,
+  actorUserId: string = host.ownerId,
 ): Promise<Answer> => {
-  stageActor(tx, host.ownerId);
+  stageActor(tx, actorUserId);
   const response = await participationDecisionRoute(
     new Request(
       `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/participation-decision`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
+        headers: { "content-type": "application/json", "X-Expected-User-Id": actorUserId },
         body: JSON.stringify(body),
       },
     ),
@@ -697,6 +700,14 @@ const cabangRowOf = async (tx: Database, cabangId: string) => {
     .from(competitionCategories)
     .where(eq(competitionCategories.id, cabangId));
   return row!;
+};
+
+const cabangCloseOf = async (tx: Database, cabangId: string): Promise<Date | null> => {
+  const [row] = await tx
+    .select({ registrationEndAt: competitionCategories.registrationEndAt })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.id, cabangId));
+  return row!.registrationEndAt;
 };
 
 const competitionRowOf = async (tx: Database, competitionId: string) => {
@@ -1486,6 +1497,222 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
 
       expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toBeNull();
       expect((await registrationRowOf(tx, a.registrationId)).status).toBe("confirmed");
+    });
+  });
+
+  it("P15 the decision route checks the owner before it reads the cabang", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const other = await publishedSecondHostCompetition(tx);
+      const staff = await seedCandidate(tx, "staff");
+      await tx.insert(institutionMemberships).values({
+        institutionId: fixture.host.institutionId,
+        userId: staff.id,
+        membershipRole: "institution_staff",
+        status: "active",
+      });
+      const stranger = await seedCandidate(tx, "stranger");
+      const errorOfAnswer = (answer: Answer) =>
+        answer.body.error as { code?: string; message?: string } | undefined;
+
+      const staffWithForeignCabang = await decideViaRoute(
+        tx,
+        fixture.host,
+        fixture.competitionId,
+        { decision: "cancel", categoryId: other.biologi },
+        staff.id,
+      );
+      const staffWithNoCabang = await decideViaRoute(
+        tx,
+        fixture.host,
+        fixture.competitionId,
+        { decision: "cancel" },
+        staff.id,
+      );
+      const strangerWithForeignCabang = await decideViaRoute(
+        tx,
+        fixture.host,
+        fixture.competitionId,
+        { decision: "cancel", categoryId: other.biologi },
+        stranger.id,
+      );
+
+      expect([staffWithForeignCabang, staffWithNoCabang, strangerWithForeignCabang]).toEqual([
+        expect.objectContaining({ status: 403 }),
+        expect.objectContaining({ status: 403 }),
+        expect.objectContaining({ status: 403 }),
+      ]);
+      expect(
+        [staffWithForeignCabang, staffWithNoCabang, strangerWithForeignCabang].map((answer) => ({
+          code: errorOfAnswer(answer)?.code,
+          message: errorOfAnswer(answer)?.message,
+        })),
+      ).toEqual([
+        { code: "forbidden", message: "institution_owner access required" },
+        { code: "forbidden", message: "institution_owner access required" },
+        { code: "forbidden", message: "Institution owner/staff access required" },
+      ]);
+      expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toBeNull();
+      expect((await cabangRowOf(tx, other.biologi)).cancelledAt).toBeNull();
+    });
+  });
+
+  it("P16 a cancelled or a confirmed cabang keeps its close", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedTwoCabang(tx, await seedHost(tx));
+      const { host, competitionId } = fixture;
+      await cancelCabangAt(tx, host.ownerId, competitionId, fixture.biologi, T11);
+      await confirmCabangAt(tx, host.ownerId, competitionId, fixture.kimia, T13);
+      const biologiCloseBefore = await cabangCloseOf(tx, fixture.biologi);
+      const kimiaCloseBefore = await cabangCloseOf(tx, fixture.kimia);
+      const lockedMessage =
+        "Tutup pendaftaran cabang ini tidak bisa diubah karena cabang sudah dibatalkan atau terkonfirmasi.";
+      const lockedRefusalOf = (answer: Answer) => {
+        const error = answer.body.error as
+          | { code?: string; message?: string; details?: { fields?: string[] } }
+          | undefined;
+        return {
+          status: answer.status,
+          code: error?.code,
+          message: error?.message,
+          fields: error?.details?.fields,
+        };
+      };
+
+      const movedCancelledClose = await putCategories(tx, host.ownerId, competitionId, [
+        {
+          ...BIOLOGI_REQUEST(fixture.biologi),
+          registrationEnd: { date: dateAfter(12), time: null },
+        },
+        { id: fixture.kimia, ...KIMIA_REQUEST() },
+      ]);
+      const movedConfirmedClose = await putCategories(tx, host.ownerId, competitionId, [
+        BIOLOGI_REQUEST(fixture.biologi),
+        {
+          id: fixture.kimia,
+          ...KIMIA_REQUEST(),
+          registrationEnd: { date: dateAfter(14), time: null },
+        },
+      ]);
+
+      expect(lockedRefusalOf(movedCancelledClose)).toEqual({
+        status: 409,
+        code: "competition_category_close_locked",
+        message: lockedMessage,
+        fields: ["categories.0.registrationEnd"],
+      });
+      expect(lockedRefusalOf(movedConfirmedClose)).toEqual({
+        status: 409,
+        code: "competition_category_close_locked",
+        message: lockedMessage,
+        fields: ["categories.1.registrationEnd"],
+      });
+      expect(await cabangCloseOf(tx, fixture.biologi)).toEqual(biologiCloseBefore);
+      expect(await cabangCloseOf(tx, fixture.kimia)).toEqual(kimiaCloseBefore);
+      expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toEqual(T11);
+      expect((await cabangRowOf(tx, fixture.kimia)).participationConfirmedAt).toEqual(T13);
+    });
+  });
+
+  it("P17 a cancelled cabang takes no individual registration", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { host, competitionId } = fixture;
+      await cancelCabangAt(tx, host.ownerId, competitionId, fixture.biologi, T11);
+      await cancelCabangAt(tx, host.ownerId, competitionId, fixture.kimia, T13);
+      const candidate = await seedCandidate(tx, "a");
+
+      const error = await createIndividualRegistration(
+        candidate.id,
+        competitionId,
+        tx,
+        T5,
+        fixture.biologi,
+      ).then(
+        () => null,
+        (thrown: unknown) => thrown,
+      );
+
+      expect(error).toBeInstanceOf(RegistrationError);
+      expect({
+        status: (error as RegistrationError).status,
+        code: (error as RegistrationError).code,
+        message: (error as RegistrationError).message,
+      }).toEqual({
+        status: 409,
+        code: "competition_not_published",
+        message: "Competition is not open for registration",
+      });
+      const held = await tx
+        .select({ id: competitionRegistrations.id })
+        .from(competitionRegistrations)
+        .where(
+          and(
+            eq(competitionRegistrations.competitionId, competitionId),
+            eq(competitionRegistrations.studentId, candidate.id),
+          ),
+        );
+      expect(held).toEqual([]);
+    });
+  });
+
+  it("P18 a cancelled cabang takes no new team", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { host, competitionId } = fixture;
+      await cancelCabangAt(tx, host.ownerId, competitionId, fixture.biologi, T11);
+      await cancelCabangAt(tx, host.ownerId, competitionId, fixture.kimia, T13);
+      const captain = await seedCandidate(tx, "c");
+
+      const answer = await createTeamViaRoute(tx, captain.id, competitionId, {
+        name: "Tim Garuda",
+        categoryId: fixture.kimia,
+      });
+
+      const error = answer.body.error as { code?: string; message?: string } | undefined;
+      expect({ status: answer.status, code: error?.code, message: error?.message }).toEqual({
+        status: 422,
+        code: "team_competition_not_published",
+        message: "Competition is not open for team registration",
+      });
+      const captained = await tx
+        .select({ id: teams.id })
+        .from(teams)
+        .where(eq(teams.captainId, captain.id));
+      expect(captained).toEqual([]);
+    });
+  });
+
+  it("P19 a cancelled cabang's forming team does not register", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { host, competitionId } = fixture;
+      const team = await formTeamIn(tx, competitionId, fixture.kimia, "kimia", 1);
+      await cancelCabangAt(tx, host.ownerId, competitionId, fixture.biologi, T11);
+      await cancelCabangAt(tx, host.ownerId, competitionId, fixture.kimia, T13);
+
+      const error = await submitTeamRegistration(
+        team.captain.id,
+        competitionId,
+        team.teamId,
+        tx,
+        T5,
+      ).then(
+        () => null,
+        (thrown: unknown) => thrown,
+      );
+
+      expect(error).toBeInstanceOf(TeamError);
+      expect({
+        status: (error as TeamError).status,
+        code: (error as TeamError).code,
+        message: (error as TeamError).message,
+      }).toEqual({
+        status: 422,
+        code: "team_competition_not_published",
+        message: "Competition is not open for registration",
+      });
+      expect(await teamStatusOf(tx, team.teamId)).toBe("forming");
     });
   });
 

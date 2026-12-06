@@ -1506,7 +1506,12 @@ describe.skipIf(skipWithoutDatabase)(
     type HeldCabangRow = {
       field: string;
       change: (before: Awaited<ReturnType<typeof publicFieldsOf>>) => Record<string, unknown>;
-      cabangKey: "title" | "description" | "registrationEnd" | "resultAnnouncement";
+      cabangKey:
+        | "title"
+        | "description"
+        | "registrationEnd"
+        | "resultAnnouncement"
+        | "submissionDeadline";
     };
 
     const HELD_CABANG_ROWS: HeldCabangRow[] = [
@@ -1532,6 +1537,13 @@ describe.skipIf(skipWithoutDatabase)(
           ),
         }),
         cabangKey: "resultAnnouncement",
+      },
+      {
+        field: "eventEndAt",
+        change: (before) => ({
+          submissionDeadline: dateAndTimeOf(new Date(before.eventEndAt!.getTime() - DAY / 2), true),
+        }),
+        cabangKey: "submissionDeadline",
       },
     ];
 

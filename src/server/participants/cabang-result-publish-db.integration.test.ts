@@ -417,12 +417,12 @@ const draftResultViaRoute = async (
   expect(answer.status).toBe(200);
 };
 
-const publishSingleResultViaRoute = async (
+const singlePublishAnswerOf = async (
   tx: Database,
   host: Host,
   competitionId: string,
   registrationId: string,
-): Promise<void> => {
+): Promise<Answer> => {
   stageActor(tx, host.ownerId);
   const response = await publishSingleResultRoute(
     new Request(`${resultUrlOf(host, competitionId, registrationId)}/publish`, {
@@ -437,7 +437,16 @@ const publishSingleResultViaRoute = async (
       }),
     },
   );
-  const answer = await answerOf(response);
+  return answerOf(response);
+};
+
+const publishSingleResultViaRoute = async (
+  tx: Database,
+  host: Host,
+  competitionId: string,
+  registrationId: string,
+): Promise<void> => {
+  const answer = await singlePublishAnswerOf(tx, host, competitionId, registrationId);
   expect(answer.status).toBe(200);
 };
 
@@ -821,7 +830,11 @@ const waitUntilClockPasses = async (instant: Date): Promise<void> => {
 
 type Refusal = { status: number; code: string; message: string };
 
-const refusalOfAnswer = (answer: Answer): Refusal => {
+const refusalOfAnswer = (answer: Answer, status: number, code: string): Refusal => {
+  expect({
+    status: answer.status,
+    code: (answer.body.error as { code?: unknown } | undefined)?.code,
+  }).toEqual({ status, code });
   const error = answer.body.error as { code: string; message: string };
   return { status: answer.status, code: error.code, message: error.message };
 };
@@ -1044,7 +1057,7 @@ describe.skipIf(skipWithoutDatabase)(
         );
 
         expect({
-          refusal: refusalOfAnswer(answer),
+          refusal: refusalOfAnswer(answer, 404, "result_category_not_found"),
           statusOfG: await resultStatusOf(tx, entrantG.registrationId),
           statusOfA: await resultStatusOf(tx, entrantA.registrationId),
         }).toEqual({
@@ -1077,7 +1090,7 @@ describe.skipIf(skipWithoutDatabase)(
         );
 
         expect({
-          refusal: refusalOfAnswer(answer),
+          refusal: refusalOfAnswer(answer, 403, "result_actor_is_entrant"),
           statusOfA: await resultStatusOf(tx, entrantA.registrationId),
         }).toEqual({
           refusal: {
@@ -1126,7 +1139,7 @@ describe.skipIf(skipWithoutDatabase)(
         );
 
         expect({
-          refusal: refusalOfAnswer(answer),
+          refusal: refusalOfAnswer(answer, 403, "result_own_place"),
           statusOfK: await resultStatusOf(tx, liveRowOfK),
         }).toEqual({
           refusal: {
@@ -1211,7 +1224,7 @@ describe.skipIf(skipWithoutDatabase)(
         );
 
         expect({
-          refusal: refusalOfAnswer(cancelledAnswer),
+          refusal: refusalOfAnswer(cancelledAnswer, 409, "result_competition_cancelled"),
           statusOfA: await resultStatusOf(tx, entrantA.registrationId),
         }).toEqual({
           refusal: {
@@ -1246,7 +1259,7 @@ describe.skipIf(skipWithoutDatabase)(
         );
 
         expect({
-          refusal: refusalOfAnswer(frozenAnswer),
+          refusal: refusalOfAnswer(frozenAnswer, 409, "competition_frozen"),
           statusOfB: await resultStatusOf(tx, entrantB.registrationId),
         }).toEqual({
           refusal: {
@@ -1290,7 +1303,10 @@ describe.skipIf(skipWithoutDatabase)(
         );
 
         expect({
-          refusals: [refusalOfAnswer(answerOfX), refusalOfAnswer(answerOfN)],
+          refusals: [
+            refusalOfAnswer(answerOfX, 403, "forbidden"),
+            refusalOfAnswer(answerOfN, 403, "forbidden"),
+          ],
           statusOfA: await resultStatusOf(tx, entrantA.registrationId),
         }).toEqual({ refusals: [expected, expected], statusOfA: "draft" });
       });
@@ -1317,7 +1333,7 @@ describe.skipIf(skipWithoutDatabase)(
         );
 
         expect({
-          refusal: refusalOfAnswer(answer),
+          refusal: refusalOfAnswer(answer, 404, "result_registration_not_found"),
           statusOfG: await resultStatusOf(tx, entrantG.registrationId),
         }).toEqual({
           refusal: {
@@ -1327,6 +1343,44 @@ describe.skipIf(skipWithoutDatabase)(
           },
           statusOfG: "draft",
         });
+      });
+    });
+
+    it("RB12 the single publish refuses the draft of a cancelled registration", async () => {
+      await inRollback(async (tx) => {
+        const fixture = await publishedFourCabang(tx, await seedHost(tx));
+        const { host, competitionId } = fixture;
+        const entrantD = await registerIndividualAtT5(tx, competitionId, fixture.biologi, "d");
+        await draftResultViaRoute(tx, host, competitionId, entrantD.registrationId, "Juara 1");
+        await cancelRegistration(
+          entrantD.candidate.id,
+          competitionId,
+          entrantD.registrationId,
+          "Berhalangan hadir",
+          tx,
+        );
+
+        const answer = await singlePublishAnswerOf(
+          tx,
+          host,
+          competitionId,
+          entrantD.registrationId,
+        );
+
+        expect({
+          refusal: refusalOfAnswer(answer, 409, "result_registration_cancelled"),
+          statusOfD: await resultStatusOf(tx, entrantD.registrationId),
+          audited: await publishedAuditMetadataOf(tx, host.institutionId),
+        }).toEqual({
+          refusal: {
+            status: 409,
+            code: "result_registration_cancelled",
+            message: "Results cannot be published for a cancelled registration",
+          },
+          statusOfD: "draft",
+          audited: [],
+        });
+        expect(enqueueSpies.enqueueResultPublished).not.toHaveBeenCalled();
       });
     });
   },

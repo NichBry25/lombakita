@@ -24,8 +24,9 @@ const entryRowIsRegistrationOfEntry = sql`(
   )
 )`;
 
-// An entry is one individual registration or one team (C1 of the minimum count): a team's payment,
-// documents and result may sit on any of its rows, so each predicate reads every row of the team.
+// An entry is one individual registration or one team, as the minimum of participants counts it:
+// a team's payment, documents and result may sit on any of its rows, so each predicate reads every
+// row of the team.
 export const entryHasSucceededPaymentSql = () =>
   sql<boolean>`exists (
     select 1

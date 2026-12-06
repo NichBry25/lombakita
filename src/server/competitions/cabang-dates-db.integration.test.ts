@@ -677,8 +677,17 @@ const WINDOW_CLOSED_REFUSAL: SubmissionRefusal = {
   message: WINDOW_CLOSED_MESSAGE,
 };
 
-const errorOf = (answer: Answer): { code: string; message: string; details: unknown } =>
-  answer.body.error as { code: string; message: string; details: unknown };
+const errorOf = (
+  answer: Answer,
+  status: number,
+  code: string,
+): { code: string; message: string; details: unknown } => {
+  expect({
+    status: answer.status,
+    code: (answer.body.error as { code?: unknown } | undefined)?.code,
+  }).toEqual({ status, code });
+  return answer.body.error as { code: string; message: string; details: unknown };
+};
 
 const addRequiredDocumentAt = (tx: Database, host: Host, competitionId: string, at: Date) =>
   setCompetitionRequiredDocumentsForEditor(
@@ -809,7 +818,7 @@ describe.skipIf(skipWithoutDatabase)(
           eventEndAt: wibInstantOf(23, "10:00").toISOString(),
         });
 
-        const refusal = errorOf(refused);
+        const refusal = errorOf(refused, 400, "competition_invalid_value");
         expect({
           status: refused.status,
           code: refusal.code,
@@ -847,7 +856,7 @@ describe.skipIf(skipWithoutDatabase)(
           eventStartAt: wibInstantOf(23, "09:00").toISOString(),
         });
 
-        const refusal = errorOf(refused);
+        const refusal = errorOf(refused, 400, "competition_invalid_value");
         expect({
           status: refused.status,
           code: refusal.code,

@@ -13,7 +13,9 @@ const {
   resolveParticipationTarget,
   cancelCabangForInsufficientParticipation,
   confirmCabangWillProceed,
+  assertCompetitionAccess,
 } = vi.hoisted(() => ({
+  assertCompetitionAccess: vi.fn(),
   requireAuthenticatedSession: vi.fn(),
   assertCompetitionInInstitution: vi.fn(),
   cancelCompetitionForInsufficientParticipation: vi.fn(),
@@ -24,6 +26,7 @@ const {
 }));
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
+vi.mock("@/server/competitions/competition-access", () => ({ assertCompetitionAccess }));
 vi.mock("@/server/competitions/competition-service", () => ({
   assertCompetitionInInstitution,
 }));
@@ -66,6 +69,10 @@ const jsonRequest = (body: unknown) =>
 describe("POST .../participation-decision", () => {
   beforeEach(() => {
     resolveParticipationTarget.mockResolvedValue({ kind: "competition" });
+    assertCompetitionAccess.mockResolvedValue({
+      competition: {},
+      membershipRole: "institution_owner",
+    });
   });
   afterEach(() => vi.clearAllMocks());
 
@@ -173,6 +180,27 @@ describe("POST .../participation-decision", () => {
     expect(response.status).toBe(409);
     expect(body.error.code).toBe("session_user_mismatch");
     // A guard below this line would still answer 409, with the competition already cancelled.
+    expect(cancelCompetitionForInsufficientParticipation).not.toHaveBeenCalled();
+  });
+
+  it("checks the owner before it reads the cabang", async () => {
+    requireAuthenticatedSession.mockResolvedValue(session);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    assertCompetitionAccess.mockRejectedValueOnce(
+      new AccessError("forbidden", 403, "institution_owner access required"),
+    );
+
+    const response = await POST(
+      jsonRequest({ decision: "cancel", categoryId: "cat_other" }),
+      context(),
+    );
+    const body = (await response.json()) as { error?: { code?: string } };
+
+    expect(response.status).toBe(403);
+    expect(body.error?.code).toBe("forbidden");
+    expect(assertCompetitionAccess).toHaveBeenCalledWith("owner_1", "comp_1", "admin");
+    expect(resolveParticipationTarget).not.toHaveBeenCalled();
+    expect(cancelCabangForInsufficientParticipation).not.toHaveBeenCalled();
     expect(cancelCompetitionForInsufficientParticipation).not.toHaveBeenCalled();
   });
 

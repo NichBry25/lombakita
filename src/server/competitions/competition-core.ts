@@ -122,6 +122,8 @@ type CompetitionErrorCode =
   | "competition_category_referenced"
   // The cabang list of a published competition is fixed.
   | "competition_categories_locked_after_publish"
+  // The close of a cabang that was cancelled or confirmed.
+  | "competition_category_close_locked"
   | "competition_category_not_found"
   // A hosted competition keeps this setting on each cabang.
   | "competition_field_owned_by_category"

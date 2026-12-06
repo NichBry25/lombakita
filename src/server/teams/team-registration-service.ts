@@ -155,6 +155,12 @@ const assertCompetitionAcceptsTeamRegistration = (
       "Competition is not open for registration",
     );
   }
+  if (cabang.cancelledAt) {
+    throw new TeamError(
+      "team_competition_not_published",
+      "Competition is not open for registration",
+    );
+  }
   if (cabang.mode === "individual") {
     throw new TeamError(
       "team_registration_not_allowed",

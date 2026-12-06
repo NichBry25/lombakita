@@ -41,8 +41,8 @@ export const PAYMENT_EVENT_TYPES = [
 export type PaymentEventType = (typeof PAYMENT_EVENT_TYPES)[number];
 
 // Event types whose reason is mandatory. Each restates money that was already recorded or owed, so
-// "why" is the only thing that makes the restatement auditable. A DB CHECK enforces it for refunded
-// and corrected. For repriced the CHECK is not widened yet (DEC-0330), so this list is its guard.
+// "why" is the only thing that makes the restatement auditable. A DB CHECK enforces it for all
+// three (DEC-0330), and this list is the same rule in the service.
 export const REASON_REQUIRED_EVENT_TYPES: readonly PaymentEventType[] = [
   "refunded",
   "corrected",

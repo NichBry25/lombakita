@@ -148,6 +148,7 @@ import {
 import { ParticipantRemovalError } from "@/server/participants/participant-removal-core";
 import { createDocumentRequestsForRegistrations } from "@/server/registration-documents/registration-document-service";
 import { RegistrationDocumentError } from "@/server/registration-documents/registration-document-core";
+import { countUnreadInboxItems, listUserInbox } from "@/server/notifications/inbox-service";
 import {
   expireCaptainOffersPastRegistrationClose,
   offerCaptainRole,
@@ -1018,6 +1019,58 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       const [fisikaCRow] = await offerRowsOf(tx, fisikaC.teamId);
       expect(kimiaCRow).toMatchObject({ status: "expired", decidedAt: T13 });
       expect(fisikaCRow).toMatchObject({ status: "open", decidedAt: null });
+    });
+  });
+
+  it("W11 the inbox shows a captain offer until its team's cabang closes", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const kimia = await formTeamIn(tx, fixture, fixture.kimia, "kimiainbox", 1);
+      const fisika = await formTeamIn(tx, fixture, fixture.fisika, "fisikainbox", 1);
+      const kimiaMember = kimia.members[0]!;
+      const fisikaMember = fisika.members[0]!;
+
+      const kimiaOffer = await offerCaptainRole(
+        kimia.captain.id,
+        kimia.teamId,
+        kimiaMember.id,
+        tx,
+        T5,
+      );
+      const fisikaOffer = await offerCaptainRole(
+        fisika.captain.id,
+        fisika.teamId,
+        fisikaMember.id,
+        tx,
+        T5,
+      );
+      expect([kimiaOffer.ok, fisikaOffer.ok]).toEqual([true, true]);
+      const kimiaOfferId = kimiaOffer.ok ? kimiaOffer.offerId : "";
+      const fisikaOfferId = fisikaOffer.ok ? fisikaOffer.offerId : "";
+      const captainOfferIdsOf = async (userId: string, now: Date): Promise<string[]> => {
+        const items = await listUserInbox(userId, tx, now);
+        return items.filter((item) => item.kind === "captain_offer").map((item) => item.id);
+      };
+
+      expect({
+        kimiaAtT5: await captainOfferIdsOf(kimiaMember.id, T5),
+        fisikaAtT5: await captainOfferIdsOf(fisikaMember.id, T5),
+        kimiaAtT13: await captainOfferIdsOf(kimiaMember.id, T13),
+        fisikaAtT13: await captainOfferIdsOf(fisikaMember.id, T13),
+      }).toEqual({
+        kimiaAtT5: [kimiaOfferId],
+        fisikaAtT5: [fisikaOfferId],
+        kimiaAtT13: [],
+        fisikaAtT13: [fisikaOfferId],
+      });
+      expect({
+        kimia:
+          (await countUnreadInboxItems(kimiaMember.id, tx, T5)) -
+          (await countUnreadInboxItems(kimiaMember.id, tx, T13)),
+        fisika:
+          (await countUnreadInboxItems(fisikaMember.id, tx, T5)) -
+          (await countUnreadInboxItems(fisikaMember.id, tx, T13)),
+      }).toEqual({ kimia: 1, fisika: 0 });
     });
   });
 
