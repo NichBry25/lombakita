@@ -47,6 +47,7 @@ import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-co
 import {
   COMPETITION_EDITOR_PART_LABELS,
   CompetitionEditorPartsContext,
+  CompetitionTitleContext,
   describePartLoadFailure,
   orderedPartKeys,
   type CompetitionEditorPart,
@@ -470,10 +471,11 @@ const getParticipantRows = (
   values: FormSnapshot,
   cabangTitles: readonly string[],
 ): SummaryRow[] => {
-  const rows: SummaryRow[] = [
-    { term: "Cabang lomba", value: orEmptyMark(cabangTitles.join(", ")) },
-    { term: "Lokasi", value: orEmptyMark(getCompetitionLocationLabel(values.location)) },
-  ];
+  const rows: SummaryRow[] = [];
+  if (cabangTitles.length !== 1) {
+    rows.push({ term: "Cabang lomba", value: orEmptyMark(cabangTitles.join(", ")) });
+  }
+  rows.push({ term: "Lokasi", value: orEmptyMark(getCompetitionLocationLabel(values.location)) });
   if (isPhysicalLocation(toLocationOrNull(values.location))) {
     rows.push({ term: "Kota", value: orEmptyMark(values.locationCity.trim()) });
   }
@@ -1339,7 +1341,12 @@ export const InstitutionCompetitionEditShell = ({
           type: "error",
           message: resolveSessionMismatchMessage(
             code,
-            resolvePublishRefusalToastText(code, failures, pendingCompetitionTitle),
+            resolvePublishRefusalToastText(
+              code,
+              failures,
+              pendingCompetitionTitle,
+              storedCabang.length,
+            ),
           ),
         });
         // The readiness on screen was read before this attempt saved the contact.
@@ -2103,15 +2110,17 @@ export const InstitutionCompetitionEditShell = ({
       {activeStep === 5 ? stepSummarySections : null}
 
       <CompetitionEditorPartsContext.Provider value={reportEditorPart}>
-        {editorPartsNode === null || editorPartsNode === undefined ? null : (
-          <fieldset
-            className="competition-editor-parts"
-            role="none"
-            disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
-          >
-            <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
-          </fieldset>
-        )}
+        <CompetitionTitleContext.Provider value={title}>
+          {editorPartsNode === null || editorPartsNode === undefined ? null : (
+            <fieldset
+              className="competition-editor-parts"
+              role="none"
+              disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
+            >
+              <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
+            </fieldset>
+          )}
+        </CompetitionTitleContext.Provider>
       </CompetitionEditorPartsContext.Provider>
 
       {isDraft && (activeStep === null || activeStep === COMPETITION_STEP_COUNT) ? (
@@ -2120,6 +2129,7 @@ export const InstitutionCompetitionEditShell = ({
             <PaidPublishConsent
               competitionId={competitionId}
               paidCabang={paidCabang}
+              cabangCount={storedCabang.length}
               onConsentChange={setFeeConsent}
             />
           ) : null}

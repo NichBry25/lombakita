@@ -33,7 +33,7 @@ const stubFetchWith = (answer: () => Promise<Response>): FetchCall[] => {
   return calls;
 };
 
-const renderButton = () =>
+const renderButton = (isOnlyCabang = false) =>
   render(
     <UIPrimitivesProvider>
       <CabangResultsPublishButton
@@ -41,6 +41,7 @@ const renderButton = () =>
         competitionId="comp_1"
         categoryId="cat_4"
         categoryTitle="Fisika"
+        isOnlyCabang={isOnlyCabang}
       />
     </UIPrimitivesProvider>,
   );
@@ -85,6 +86,21 @@ describe("CabangResultsPublishButton", () => {
     expect(calls[0]?.init?.method).toBe("POST");
     expect(calls[0]?.init?.body).toBe('{"categoryId":"cat_4"}');
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks to publish all results without naming a cabang when the competition holds one", async () => {
+    stubFetchWith(async () => responseOf(200, { publishedCount: 1, skippedWithoutLabelCount: 0 }));
+
+    renderButton(true);
+    fireEvent.click(screen.getByRole("button", { name: "Terbitkan semua hasil" }));
+    const dialog = await screen.findByRole("dialog", { name: "Terbitkan semua hasil?" });
+
+    expect(
+      within(dialog).getByText(
+        "Semua hasil berstatus draf diterbitkan dan setiap peserta diberi tahu. Draf tanpa hasil dilewati.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/cabang/i)).toBeNull();
   });
 
   it("says when there was nothing to publish", async () => {

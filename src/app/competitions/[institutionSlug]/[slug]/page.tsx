@@ -617,8 +617,10 @@ export default async function CompetitionDetailPage({
             >
               <h2 id="cancelled-title">Kompetisi dibatalkan</h2>
               <p>
-                {getCompetitionCancellationReasonLabel(competition.cancellationReason) ??
-                  "Kompetisi ini tidak akan dilaksanakan."}
+                {getCompetitionCancellationReasonLabel(
+                  competition.cancellationReason,
+                  competition.cabang.length,
+                ) ?? "Kompetisi ini tidak akan dilaksanakan."}
               </p>
               <p className="data-text">
                 Dibatalkan pada{" "}

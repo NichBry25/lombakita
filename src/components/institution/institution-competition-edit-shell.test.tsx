@@ -912,7 +912,7 @@ describe("InstitutionCompetitionEditShell publish readiness", () => {
 describe("InstitutionCompetitionEditShell steps", () => {
   const STEP_TITLES = {
     1: "Informasi dasar",
-    2: "Cabang dan peserta",
+    2: "Detail dan peserta",
     3: "Jadwal",
     4: "Pembayaran dan pembatalan",
     5: "Tinjau dan terbitkan",
@@ -1457,7 +1457,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await screen.findByRole("link", { name: "Keluar dari editor" });
     const editLabels = [
       "Edit informasi dasar",
-      "Edit cabang dan peserta",
+      "Edit detail dan peserta",
       "Edit jadwal",
       "Edit pembayaran dan pembatalan",
     ];
@@ -1470,7 +1470,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(summaryValue("Judul")).toBe(COMPETITION.title);
     expect(summaryValue("Deskripsi")).toBe("a".repeat(250));
     expect(summaryValue("Slug")).toBe(COMPETITION.slug);
-    await waitFor(() => expect(summaryValue("Cabang lomba")).toBe("Cabang 1"));
+    await waitFor(() => expect(summaryTerms()).not.toContain("Cabang lomba"));
     expect(summaryValue("Pendaftaran mulai")).toBe("2026-12-01 09:00");
     expect(summaryValue("Pembatalan oleh peserta")).toBe("Diizinkan");
     expect(summaryValue("Batas pembatalan")).toBe("3 hari sebelum acara mulai");
@@ -1479,7 +1479,6 @@ describe("InstitutionCompetitionEditShell steps", () => {
       "Deskripsi",
       "Slug",
       "Buku panduan",
-      "Cabang lomba",
       "Lokasi",
       "Pendaftaran mulai",
       "Acara mulai",
@@ -1501,7 +1500,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(5));
 
     await screen.findByRole("link", { name: "Keluar dari editor" });
-    await waitFor(() => expect(summaryValue("Cabang lomba")).toBe("Cabang 1"));
+    await waitFor(() => expect(summaryTerms()).not.toContain("Cabang lomba"));
     expect(summaryValue("Kota")).toBe("Bandung");
     expect(summaryValue("Buku panduan")).toBe("https://example.com/panduan.pdf");
     expect(summaryTerms().indexOf("Kota")).toBe(summaryTerms().indexOf("Lokasi") + 1);
@@ -2156,7 +2155,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       await screen.findByRole("button", { name: "Lanjut" });
       expect(
         await screen.findByText(
-          "Semua cabang gratis. Biaya pendaftaran diatur per cabang di bagian Cabang lomba.",
+          "Lomba ini gratis. Biaya pendaftaran diatur di bagian Detail dan peserta.",
         ),
       ).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
@@ -3350,9 +3349,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
         expect(
-          await screen.findByText(
-            "Hadiah cabang Biologi belum tersimpan. Periksa data hadiah lalu coba lagi.",
-          ),
+          await screen.findByText("Hadiah belum tersimpan. Periksa data hadiah lalu coba lagi."),
         ).toBeTruthy();
         expect(writeKeys(calls)).toEqual([
           `PATCH ${COMPETITION_URL}`,

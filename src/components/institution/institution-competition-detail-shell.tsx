@@ -327,7 +327,7 @@ export const InstitutionCompetitionDetailShell = ({
           ok: false,
           message: resolveSessionMismatchMessage(
             code,
-            resolvePublishRefusalToastText(code, failures, pendingCompetitionTitle),
+            resolvePublishRefusalToastText(code, failures, pendingCompetitionTitle, cabang.length),
           ),
         };
       }
@@ -719,8 +719,10 @@ export const InstitutionCompetitionDetailShell = ({
           </div>
           {isCancelled ? (
             <p className="feedback" data-tone="error">
-              {getCompetitionCancellationReasonLabel(competition.cancellationReason) ??
-                "Kompetisi dibatalkan."}
+              {getCompetitionCancellationReasonLabel(
+                competition.cancellationReason,
+                cabang.length,
+              ) ?? "Kompetisi dibatalkan."}
             </p>
           ) : null}
           <div className="summary-grid">
@@ -755,8 +757,10 @@ export const InstitutionCompetitionDetailShell = ({
           </p>
           {isCancelled ? (
             <p className="feedback" data-tone="error">
-              {getCompetitionCancellationReasonLabel(competition.cancellationReason) ??
-                "Kompetisi dibatalkan."}
+              {getCompetitionCancellationReasonLabel(
+                competition.cancellationReason,
+                cabang.length,
+              ) ?? "Kompetisi dibatalkan."}
             </p>
           ) : null}
           {canDecideParticipation &&
@@ -812,6 +816,7 @@ export const InstitutionCompetitionDetailShell = ({
               <PaidPublishConsent
                 competitionId={competitionId}
                 paidCabang={paidCabang}
+                cabangCount={cabang.length}
                 onConsentChange={setFeeConsent}
               />
             ) : null}

@@ -48,6 +48,10 @@ export const CompetitionEditorPartsContext = createContext<ReportCompetitionEdit
   null,
 );
 
+// The competition's title as the shell's form holds it. A competition with one cabang saves that
+// cabang under this title, because the cabang's own name is not shown.
+export const CompetitionTitleContext = createContext("");
+
 const useReportCompetitionEditorPart = (): ReportCompetitionEditorPart => {
   const reportPart = useContext(CompetitionEditorPartsContext);
   if (reportPart === null) {

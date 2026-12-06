@@ -214,13 +214,14 @@ const isCabangFieldKey = (key: string): key is keyof typeof REPOST_CATEGORY_FIEL
   Object.prototype.hasOwnProperty.call(REPOST_CATEGORY_FIELD_LABELS, key);
 
 // A cabang field is named by its cabang and its label, so a refusal on Cabang 2 is not read as one
-// on the first.
-const labelOfFailedField = (field: string): string => {
+// on the first. A competition with one cabang has nothing to tell apart, so the label stands alone.
+const labelOfFailedField = (field: string, cabangCount: number | undefined): string => {
   const match = CABANG_FIELD_PATTERN.exec(field);
   const key = match?.[2];
   if (match === null || key === undefined || !isCabangFieldKey(key)) {
     return getCompetitionFieldLabel(field);
   }
+  if (cabangCount === 1) return REPOST_CATEGORY_FIELD_LABELS[key];
   return `Cabang ${Number(match[1]) + 1}: ${REPOST_CATEGORY_FIELD_LABELS[key]}`;
 };
 
@@ -228,10 +229,11 @@ export const resolvePublishRefusalToastText = (
   code: string | null | undefined,
   failures?: ReadonlyArray<{ field: string }>,
   pendingCompetitionTitle?: string,
+  cabangCount?: number,
 ): string => {
   if (code === "competition_publish_validation_failed") {
     const labels = [
-      ...new Set((failures ?? []).map((failure) => labelOfFailedField(failure.field))),
+      ...new Set((failures ?? []).map((failure) => labelOfFailedField(failure.field, cabangCount))),
     ];
     // No field list to name — the envelope carried no `details.failures`. The sentence drops the
     // clause rather than trailing a colon with nothing after it.

@@ -189,6 +189,29 @@ describe("publish refusal toasts", () => {
     );
   });
 
+  it("drops the Cabang 1 prefix for one cabang and keeps it for two", () => {
+    const failures = [{ field: "categories.0.registrationEnd" }];
+
+    const ofOne = resolvePublishRefusalToastText(
+      "competition_publish_validation_failed",
+      failures,
+      undefined,
+      1,
+    );
+    const ofTwo = resolvePublishRefusalToastText(
+      "competition_publish_validation_failed",
+      failures,
+      undefined,
+      2,
+    );
+
+    expect({ ofOne, ofTwo }).toEqual({
+      ofOne: "Data kompetisi belum lengkap: Pendaftaran ditutup.",
+      ofTwo: "Data kompetisi belum lengkap: Cabang 1: Pendaftaran ditutup.",
+    });
+    expect(ofOne).not.toContain("Cabang 1: ");
+  });
+
   it("drops the clause when the envelope carried no field list", () => {
     expect(resolvePublishRefusalToastText("competition_publish_validation_failed", [])).toBe(
       "Data kompetisi belum lengkap.",

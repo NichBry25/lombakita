@@ -27,6 +27,7 @@ import { acquireCompetitionParticipationLock } from "@/server/competitions/compe
 import { CATEGORY_NOT_FOUND_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
 import { resolveRequestedCabang } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
+import { repostCategoryCountSql } from "@/server/reposts/repost-public-sql";
 import { competitionCategories, competitionRegistrations, competitions } from "@/server/db/schema";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -500,6 +501,15 @@ const loadDecidableCabang = async (
   return cabang;
 };
 
+const cabangCountOf = async (tx: DbOrTx, competitionId: string): Promise<number> => {
+  const [row] = await tx
+    .select({ count: repostCategoryCountSql })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+
+  return row?.count ?? 0;
+};
+
 // A cabang cancel cancels every registration of that cabang not already cancelled, at the decision
 // time and with its reason, which is how the cabang notice finds its recipients.
 const cancelActiveRegistrationsOfCancelledCabang = async (
@@ -604,11 +614,13 @@ export const cancelCabangForInsufficientParticipation = async (
       competitionId,
       decisionAt,
     );
+    const isOnlyCabang = (await cabangCountOf(tx, competitionId)) === 1;
 
     return {
       category: cancelledCabang,
       cancelledRegistrationCount,
       competitionCancelled,
+      isOnlyCabang,
       decisionAt,
     };
   });
@@ -628,17 +640,31 @@ export const cancelCabangForInsufficientParticipation = async (
       error: error instanceof Error ? error.message : String(error),
     });
   });
-  enqueueCompetitionCategoryCancelled({
-    competitionId,
-    categoryId,
-    epoch: result.decisionAt.getTime(),
-  }).catch((error) => {
-    logger.warn("competition.category_cancelled.enqueue-failed", {
+  // A competition with one cabang is one competition to its participants, so its only cabang being
+  // cancelled sends the competition notice and never the cabang one.
+  if (result.isOnlyCabang) {
+    enqueueCompetitionCancelled({
+      competitionId,
+      epoch: result.decisionAt.getTime(),
+    }).catch((error) => {
+      logger.warn("competition.cancelled.enqueue-failed", {
+        competitionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  } else {
+    enqueueCompetitionCategoryCancelled({
       competitionId,
       categoryId,
-      error: error instanceof Error ? error.message : String(error),
+      epoch: result.decisionAt.getTime(),
+    }).catch((error) => {
+      logger.warn("competition.category_cancelled.enqueue-failed", {
+        competitionId,
+        categoryId,
+        error: error instanceof Error ? error.message : String(error),
+      });
     });
-  });
+  }
 
   return {
     category: result.category,

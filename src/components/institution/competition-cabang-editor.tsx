@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { Feedback, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
+  CompetitionTitleContext,
   describePartLoadFailure,
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
@@ -29,12 +30,42 @@ import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang
 
 type CategoriesAnswer = { categories: HostedCategoryResponse[]; locked: boolean };
 
-const SAVE_FALLBACK = "Cabang lomba gagal disimpan. Coba lagi.";
-const PART_LABEL = "Cabang lomba";
-const SAVE_PRIZES_FIRST_LINE = "Simpan cabang ini dulu untuk mengisi hadiahnya.";
+type CabangWording = {
+  saveFallback: string;
+  partLabel: string;
+  savePrizesFirstLine: string;
+  loadingLabel: string;
+};
+
+const SEVERAL_CABANG_WORDING: CabangWording = {
+  saveFallback: "Cabang lomba gagal disimpan. Coba lagi.",
+  partLabel: "Cabang lomba",
+  savePrizesFirstLine: "Simpan cabang ini dulu untuk mengisi hadiahnya.",
+  loadingLabel: "Memuat cabang lomba",
+};
+
+const ONLY_CABANG_WORDING: CabangWording = {
+  saveFallback: "Detail lomba gagal disimpan. Coba lagi.",
+  partLabel: "Detail lomba",
+  savePrizesFirstLine: "Simpan detail lomba dulu untuk mengisi hadiahnya.",
+  loadingLabel: "Memuat detail lomba",
+};
+
+const wordingFor = (cabangCount: number): CabangWording =>
+  cabangCount === 1 ? ONLY_CABANG_WORDING : SEVERAL_CABANG_WORDING;
 
 const requestKeyOf = (values: readonly HostedCabangValues[]): string =>
   JSON.stringify(toHostedCategoriesRequestBody(values));
+
+// With one cabang the competition and the cabang are one thing to the organizer, so the cabang is
+// saved under the competition's title and its own name is never typed.
+const withCompetitionTitleWhenOnlyCabang = (
+  values: readonly HostedCabangValues[],
+  competitionTitle: string,
+): HostedCabangValues[] =>
+  values.length === 1
+    ? values.map((cabang) => ({ ...cabang, title: competitionTitle }))
+    : [...values];
 
 // A card keeps its React key through a save, so none of them remounts and loses focus. A stored
 // cabang keeps the key of the card with its id, and a cabang the answer adds takes the key of a
@@ -63,6 +94,8 @@ type CabangExtraFieldsProps = {
   position: number;
   errors: RepostFieldErrors;
   locked: boolean;
+  isOnlyCabang: boolean;
+  savePrizesFirstLine: string;
   onChange: (patch: Partial<HostedCabangValues>) => void;
 };
 
@@ -73,6 +106,8 @@ function CabangExtraFields({
   position,
   errors,
   locked,
+  isOnlyCabang,
+  savePrizesFirstLine,
   onChange,
 }: CabangExtraFieldsProps) {
   const resultKey = categoryFieldKey(position, "resultAnnouncement");
@@ -110,13 +145,14 @@ function CabangExtraFields({
         />
       </div>
       {cabang.id === null ? (
-        <p className="form-help">{SAVE_PRIZES_FIRST_LINE}</p>
+        <p className="form-help">{savePrizesFirstLine}</p>
       ) : (
         <CompetitionPrizesEditor
           competitionId={competitionId}
           expectedUserId={expectedUserId}
           categoryId={cabang.id}
           categoryTitle={cabang.title}
+          isOnlyCabang={isOnlyCabang}
         />
       )}
     </>
@@ -131,6 +167,7 @@ export const CompetitionCabangEditor = ({
   expectedUserId: string;
 }) => {
   const { addToast } = useToast();
+  const competitionTitle = useContext(CompetitionTitleContext);
   const [today] = useState(() => formatWibDateStamp(new Date()));
   const [values, setValues] = useState<HostedCabangValues[]>([]);
   const [savedKey, setSavedKey] = useState("");
@@ -173,21 +210,31 @@ export const CompetitionCabangEditor = ({
     );
   };
 
+  // A second cabang makes the first one's name visible, so it starts as the competition's title.
   const changeStructure = (next: HostedCabangValues[]) => {
-    setValues(next);
+    const isSecondCabangAdded = values.length === 1 && next.length === 2;
+    const [first, ...others] = next;
+    const firstWithTitle =
+      isSecondCabangAdded && first !== undefined && competitionTitle !== ""
+        ? { ...first, title: competitionTitle }
+        : first;
+    setValues(firstWithTitle === undefined ? next : [firstWithTitle, ...others]);
     setErrors({});
   };
 
+  const wording = wordingFor(values.length);
+
   const saveCabang = async (): Promise<CompetitionPartSaveResult> => {
     const shown = values;
+    const sent = withCompetitionTitleWhenOnlyCabang(shown, competitionTitle);
     try {
       const response = await sessionFetch(
         expectedUserId,
         categoriesUrl,
-        jsonRequest("PUT", toHostedCategoriesRequestBody(shown)),
+        jsonRequest("PUT", toHostedCategoriesRequestBody(sent)),
       );
       if (!response.ok) {
-        const refusal = await toRefusal(response, SAVE_FALLBACK);
+        const refusal = await toRefusal(response, wordingFor(shown.length).saveFallback);
         setErrors(refusal.fieldErrors);
         return { ok: false, errorMessage: refusal.message };
       }
@@ -203,12 +250,12 @@ export const CompetitionCabangEditor = ({
     }
   };
 
-  useCompetitionEditorPart("cabang", isDirty, saveCabang, PART_LABEL);
+  useCompetitionEditorPart("cabang", isDirty, saveCabang, wording.partLabel);
 
   if (isLoading) {
     return (
       <section className="content-section">
-        <div className="stack-md" aria-label="Memuat cabang lomba">
+        <div className="stack-md" aria-label={wording.loadingLabel}>
           <Skeleton variant="title" />
           <Skeleton variant="media" />
         </div>
@@ -242,6 +289,8 @@ export const CompetitionCabangEditor = ({
           position={position}
           errors={errors}
           locked={locked}
+          isOnlyCabang={values.length === 1}
+          savePrizesFirstLine={wording.savePrizesFirstLine}
           onChange={(patch) => changeCabang(position, patch)}
         />
       )}

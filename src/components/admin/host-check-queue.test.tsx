@@ -114,8 +114,8 @@ const showQueue = async (items: HostCheckQueueItem[]) => {
 const factOf = (label: string): string | null | undefined =>
   screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 
-const cabangLinesOf = (): string[] => {
-  const value = screen.getByText("Cabang lomba", { selector: "dt" }).nextElementSibling;
+const cabangLinesOf = (label = "Cabang lomba"): string[] => {
+  const value = screen.getByText(label, { selector: "dt" }).nextElementSibling;
   const lines = value ? within(value as HTMLElement).queryAllByRole("listitem") : [];
   return lines.map((line) => line.textContent ?? "");
 };
@@ -159,7 +159,8 @@ describe("what the queue shows", () => {
     expect(factOf("Nama")).toBe("Rina Pratama");
     expect(factOf("Nomor ponsel")).toBe("0812345678");
     expect(factOf("Email akun")).toBe("rina@acme.example");
-    expect(cabangLinesOf()).toEqual(["Esai Umum · Individu · Esai, Hukum · Gratis"]);
+    expect(cabangLinesOf("Detail lomba")).toEqual(["Individu · Esai, Hukum · Gratis"]);
+    expect(screen.queryByText("Cabang lomba", { selector: "dt" })).toBeNull();
     expect(factOf("Lokasi")).toBe("Online");
     expect(factOf("Kontak panitia")).toBe(
       "Budi Santoso · Ketua panitia · +6281234567890Sari Dewi · Sekretaris · +6281298765432",

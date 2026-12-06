@@ -904,12 +904,32 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
       cancellationReason: "all_cabang_cancelled",
     };
     stubFetchSequence([
-      () => loadWithCabang(cancelled, [cardOf({ participationState: "cancelled" })]),
+      () =>
+        loadWithCabang(cancelled, [
+          cardOf({ participationState: "cancelled" }),
+          cardOf({ id: "cat_2", position: 1, title: "Kimia", participationState: "cancelled" }),
+        ]),
     ]);
 
     mount();
 
     expect(await screen.findByText("Semua cabang lomba dibatalkan.")).toBeTruthy();
+  });
+
+  it("gives a competition whose only cabang was cancelled the reason of insufficient participants", async () => {
+    const cancelled = {
+      ...PUBLISHED_COMPETITION,
+      cancelledAt: new Date(now() - DAY).toISOString(),
+      cancellationReason: "all_cabang_cancelled",
+    };
+    stubFetchSequence([
+      () => loadWithCabang(cancelled, [cardOf({ participationState: "cancelled" })]),
+    ]);
+
+    mount();
+
+    expect(await screen.findAllByText("Minimum peserta tidak tercapai.")).not.toHaveLength(0);
+    expect(screen.queryByText("Semua cabang lomba dibatalkan.")).toBeNull();
   });
 
   it("closes withdrawal at the earliest cabang close", async () => {

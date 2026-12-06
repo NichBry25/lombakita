@@ -113,11 +113,13 @@ export const CompetitionPrizesEditor = ({
   expectedUserId,
   categoryId,
   categoryTitle,
+  isOnlyCabang = false,
 }: {
   competitionId: string;
   expectedUserId: string;
   categoryId: string;
   categoryTitle: string;
+  isOnlyCabang?: boolean;
 }) => {
   const { addToast } = useToast();
   const [rows, setRows] = useState<PrizeRow[]>([]);
@@ -220,7 +222,7 @@ export const CompetitionPrizesEditor = ({
     `prizes:${categoryId}`,
     isDirty,
     savePrizes,
-    `Hadiah cabang ${categoryTitle}`,
+    isOnlyCabang ? "Hadiah" : `Hadiah cabang ${categoryTitle}`,
   );
 
   return (

@@ -114,10 +114,13 @@ export const feeConsentBodyOf = (
 export function PaidPublishConsent({
   competitionId,
   paidCabang,
+  cabangCount,
   onConsentChange,
 }: {
   competitionId: string;
   paidCabang: ReadonlyArray<PaidCabang>;
+  // Every cabang the competition holds, paid or not: with one, the cabang is not named.
+  cabangCount: number;
   onConsentChange: (consent: GivenFeeConsent | null) => void;
 }) {
   const [feeLoad, setFeeLoad] = useState<{
@@ -179,7 +182,9 @@ export function PaidPublishConsent({
     <div className="stack-md">
       {paidCabang.map((cabang) => (
         <div key={cabang.id} className="stack-sm">
-          <FormLabelText as="p">{`Cabang ${cabang.title}`}</FormLabelText>
+          {cabangCount === 1 ? null : (
+            <FormLabelText as="p">{`Cabang ${cabang.title}`}</FormLabelText>
+          )}
           {cabang.waves.map((wave) => (
             <div key={wave.position} className="stack-sm">
               <FormLabelText as="p">{`Gelombang ${wave.position + 1}`}</FormLabelText>

@@ -13,7 +13,7 @@
 // database and that instant as its clock.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, and, asc, eq } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
@@ -94,6 +94,7 @@ const storageSpies = vi.hoisted(() => ({
 
 const emailSpies = vi.hoisted(() => ({
   sendCompetitionCategoryCancelledEmail: vi.fn(),
+  sendCompetitionCancelledEmail: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -143,6 +144,7 @@ import { POST as acceptRoute } from "@/app/api/v1/me/invitations/team/[invitatio
 import { POST as inviteRoute } from "@/app/api/v1/teams/[teamId]/invitations/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { POST as participationDecisionRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/participation-decision/route";
+import { processCompetitionCancelledJob } from "@/server/async/jobs/competition-cancelled";
 import { processCompetitionCategoryCancelledJob } from "@/server/async/jobs/competition-category-cancelled";
 import { AccessError } from "@/server/auth/access-core";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
@@ -189,6 +191,8 @@ beforeEach(() => {
   storageSpies.deleteObject.mockResolvedValue(undefined);
   emailSpies.sendCompetitionCategoryCancelledEmail.mockReset();
   emailSpies.sendCompetitionCategoryCancelledEmail.mockResolvedValue(undefined);
+  emailSpies.sendCompetitionCancelledEmail.mockReset();
+  emailSpies.sendCompetitionCancelledEmail.mockResolvedValue(undefined);
 });
 
 let seq = 0;
@@ -797,6 +801,21 @@ const noticesOf = (tx: Database, userId: string) =>
       ),
     );
 
+// Both cancel notices of a registrant, so a test sees which of the two was written.
+const cancelNoticesOf = (tx: Database, userId: string) =>
+  tx
+    .select({ title: notifications.title, body: notifications.body })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.userId, userId),
+        inArray(notifications.type, [
+          NOTIFICATION_TYPES.competitionCancelled,
+          NOTIFICATION_TYPES.competitionCategoryCancelled,
+        ]),
+      ),
+    );
+
 const invitationStatusOf = async (tx: Database, invitationId: string): Promise<string> => {
   const [row] = await tx
     .select({ status: teamInvitations.status })
@@ -1178,6 +1197,93 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
         .sort();
       expect(enqueuedCabang).toEqual([fixture.biologi, fixture.kimia].sort());
       expect(enqueueSpies.enqueueCompetitionCancelled).not.toHaveBeenCalled();
+    });
+  });
+
+  it("P8b cancelling the only cabang sends the competition notice and no cabang notice", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedSecondHostCompetition(tx);
+      const entrant = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      clearEnqueueSpies();
+
+      const result = await cancelCabangAt(
+        tx,
+        fixture.host.ownerId,
+        fixture.competitionId,
+        fixture.biologi,
+        T13,
+      );
+
+      expect(result.competitionCancelled).toBe(true);
+      expect(enqueueSpies.enqueueCompetitionCategoryCancelled).not.toHaveBeenCalled();
+      expect(enqueueSpies.enqueueCompetitionCancelled).toHaveBeenCalledTimes(1);
+      const payload = enqueueSpies.enqueueCompetitionCancelled.mock.calls[0]![0] as {
+        competitionId: string;
+        epoch: number;
+      };
+      expect(payload).toEqual({ competitionId: fixture.competitionId, epoch: T13.getTime() });
+      expect(await competitionRowOf(tx, fixture.competitionId)).toMatchObject({
+        cancellationReason: "all_cabang_cancelled",
+      });
+
+      routeState.transaction = tx;
+      await processCompetitionCancelledJob({
+        id: "job_competition_only_cabang",
+        data: payload,
+      } as unknown as Parameters<typeof processCompetitionCancelledJob>[0]);
+
+      expect(await cancelNoticesOf(tx, entrant.candidate.id)).toEqual([
+        {
+          title: "Kompetisi dibatalkan",
+          body: '"Olimpiade Sains Nasional" dibatalkan oleh penyelenggara. Alasan: Minimum peserta tidak tercapai.',
+        },
+      ]);
+      expect(emailSpies.sendCompetitionCancelledEmail).toHaveBeenCalledTimes(1);
+      expect(emailSpies.sendCompetitionCancelledEmail.mock.calls[0]![0]).toMatchObject({
+        recipientId: entrant.candidate.id,
+        competitionTitle: "Olimpiade Sains Nasional",
+        cancellationReason: "Minimum peserta tidak tercapai.",
+      });
+      expect(emailSpies.sendCompetitionCategoryCancelledEmail).not.toHaveBeenCalled();
+    });
+  });
+
+  it("P8c cancelling one of two cabang sends the cabang notice", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedTwoCabang(tx, await seedHost(tx));
+      const entrant = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      clearEnqueueSpies();
+
+      const result = await cancelCabangAt(
+        tx,
+        fixture.host.ownerId,
+        fixture.competitionId,
+        fixture.biologi,
+        T13,
+      );
+
+      expect(result.competitionCancelled).toBe(false);
+      expect(enqueueSpies.enqueueCompetitionCancelled).not.toHaveBeenCalled();
+      expect(enqueueSpies.enqueueCompetitionCategoryCancelled).toHaveBeenCalledTimes(1);
+      const payload = enqueueSpies.enqueueCompetitionCategoryCancelled.mock.calls[0]![0] as {
+        competitionId: string;
+        categoryId: string;
+        epoch: number;
+      };
+
+      routeState.transaction = tx;
+      await processCompetitionCategoryCancelledJob({
+        id: "job_cabang_of_two",
+        data: payload,
+      } as unknown as Parameters<typeof processCompetitionCategoryCancelledJob>[0]);
+
+      expect(await cancelNoticesOf(tx, entrant.candidate.id)).toEqual([
+        {
+          title: "Cabang lomba dibatalkan",
+          body: 'Cabang "Biologi" di "Olimpiade Sains Nasional" dibatalkan oleh penyelenggara. Alasan: Minimum peserta tidak tercapai.',
+        },
+      ]);
+      expect(emailSpies.sendCompetitionCancelledEmail).not.toHaveBeenCalled();
     });
   });
 

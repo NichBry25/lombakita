@@ -49,11 +49,13 @@ type ConsentCallback = (consent: GivenFeeConsent | null) => void;
 const renderConsent = (
   paidCabang: ReadonlyArray<PaidCabang>,
   onConsentChange = vi.fn<ConsentCallback>(),
+  cabangCount = 2,
 ) => {
   const view = render(
     <PaidPublishConsent
       competitionId="comp_1"
       paidCabang={paidCabang}
+      cabangCount={cabangCount}
       onConsentChange={onConsentChange}
     />,
   );
@@ -111,6 +113,17 @@ describe("the fee consent at publish", () => {
     expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1" });
     fireEvent.click(checkbox);
     expect(lastCall(onConsentChange)).toBeNull();
+  });
+
+  it("does not name the cabang when the competition holds one cabang", async () => {
+    stubFeeRoute(PC2_RULE);
+    renderConsent([FISIKA], vi.fn<ConsentCallback>(), 1);
+
+    await screen.findByRole("checkbox", { name: CONSENT_LABEL });
+
+    expect(screen.queryByText("Cabang Fisika")).toBeNull();
+    expect(screen.getByText("Gelombang 1")).toBeTruthy();
+    expect(rowValue("Dibayar peserta")).toBe(asText(50000));
   });
 
   it("shows one breakdown per wave with the end of each wave", async () => {
@@ -174,6 +187,7 @@ describe("the fee consent at publish", () => {
         paidCabang={[
           { id: "cat_2", title: "Fisika", waves: [{ position: 0, amount: 60000, endDate: null }] },
         ]}
+        cabangCount={2}
         onConsentChange={onConsentChange}
       />,
     );
@@ -204,6 +218,7 @@ describe("the fee consent at publish", () => {
             ],
           },
         ]}
+        cabangCount={2}
         onConsentChange={onConsentChange}
       />,
     );

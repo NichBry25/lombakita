@@ -170,19 +170,20 @@ const cabangFeeLabelOf = (cabang: HostCheckDraftCabang): string => {
   return formatRupiah(cabang.firstWaveAmount, "IDR");
 };
 
-const cabangLineOf = (cabang: HostCheckDraftCabang): string => {
-  const title = cabang.title || NOT_FILLED;
+const cabangLineOf = (cabang: HostCheckDraftCabang, namesCabang: boolean): string => {
   const mode = getCompetitionModeLabel(cabang.mode) || NOT_FILLED;
   const topics = cabang.topics.map(getCompetitionTopicLabel).join(", ") || NOT_FILLED;
-  return [title, mode, topics, cabangFeeLabelOf(cabang)].join(" · ");
+  const details = [mode, topics, cabangFeeLabelOf(cabang)];
+  return (namesCabang ? [cabang.title || NOT_FILLED, ...details] : details).join(" · ");
 };
 
 function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   if (cabang.length === 0) return <>{NOT_FILLED}</>;
+  const namesCabang = cabang.length > 1;
   return (
     <ul className="stack-xs">
       {cabang.map((entry, index) => (
-        <li key={index}>{cabangLineOf(entry)}</li>
+        <li key={index}>{cabangLineOf(entry, namesCabang)}</li>
       ))}
     </ul>
   );
@@ -235,7 +236,10 @@ const factRowsOf = (item: HostCheckQueueItem) => {
     { label: "Email akun", value: host.email },
     { label: "Dikirim", value: <LocalDate value={item.submittedAt} format="longDateTime" /> },
     { label: "Poster", value: <DraftPosters draft={draft} /> },
-    { label: "Cabang lomba", value: <DraftCabangList cabang={draft.cabang} /> },
+    {
+      label: draft.cabang.length === 1 ? "Detail lomba" : "Cabang lomba",
+      value: <DraftCabangList cabang={draft.cabang} />,
+    },
     { label: "Lokasi", value: getCompetitionLocationLabel(draft.location) || NOT_FILLED },
     { label: "Pendaftaran dibuka", value: <DraftDate value={draft.registrationStartAt} /> },
     { label: "Pendaftaran ditutup", value: <DraftDate value={draft.registrationEndAt} /> },

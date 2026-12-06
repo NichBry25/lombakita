@@ -66,12 +66,13 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
         title: picked.title,
         position: picked.position,
         isPaid: hasPaidCabang([picked]),
+        isOnlyCabang: categories.length === 1,
       };
     }
 
     const csv = await exportRegistrantsAsCsv(institutionId, competitionId, db, cabang);
     const date = formatWibDateStamp(new Date());
-    const cabangPart = cabang ? `-cabang-${cabang.position + 1}` : "";
+    const cabangPart = cabang && !cabang.isOnlyCabang ? `-cabang-${cabang.position + 1}` : "";
 
     return new Response(csv, {
       headers: {

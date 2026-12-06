@@ -32,7 +32,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/participants/export-service");
 
-export type ExportCabang = { id: string; title: string; position: number; isPaid: boolean };
+// isOnlyCabang: the competition holds this one cabang, so its files carry no cabang column.
+export type ExportCabang = {
+  id: string;
+  title: string;
+  position: number;
+  isPaid: boolean;
+  isOnlyCabang: boolean;
+};
 
 // UTF-8 BOM for Excel compatibility.
 export const CSV_BOM = "﻿";
@@ -54,8 +61,21 @@ export const escapeCell = (val: string | number | boolean | null | undefined | D
   return str;
 };
 
-const buildRow = (cells: (string | number | boolean | null | undefined | Date)[]): string =>
-  cells.map(escapeCell).join(",");
+type CsvCell = string | number | boolean | null | undefined | Date;
+
+const buildRow = (cells: CsvCell[]): string => cells.map(escapeCell).join(",");
+
+// The file of a competition with one cabang is the competition's own, so it names no cabang.
+const buildRowWithoutOnlyCabangTitle = (
+  cabang: ExportCabang | null,
+  titleColumnIndex: number,
+  cells: CsvCell[],
+): string =>
+  buildRow(cabang?.isOnlyCabang ? cells.filter((_, at) => at !== titleColumnIndex) : cells);
+
+const REGISTRANTS_TITLE_COLUMN = 10;
+const SUBMISSIONS_TITLE_COLUMN = 1;
+const RESULTS_TITLE_COLUMN = 1;
 
 export const ownsCompetition = async (
   institutionId: string,
@@ -165,7 +185,7 @@ export const exportRegistrantsAsCsv = async (
     (a, b) => new Date(a.registeredAt).getTime() - new Date(b.registeredAt).getTime(),
   );
 
-  const header = buildRow([
+  const header = buildRowWithoutOnlyCabangTitle(cabang, REGISTRANTS_TITLE_COLUMN, [
     "registration_id",
     "registration_type",
     "team_name",
@@ -187,7 +207,7 @@ export const exportRegistrantsAsCsv = async (
       r.registrationType === "team" && r.teamId != null ? r.studentId === r.captainId : null;
     const hasSubmission = r.submissionRegistrationId != null;
 
-    return buildRow([
+    return buildRowWithoutOnlyCabangTitle(cabang, REGISTRANTS_TITLE_COLUMN, [
       r.registrationId,
       r.registrationType,
       r.teamName ?? "",
@@ -253,7 +273,7 @@ export const exportSubmissionsAsCsv = async (
     )
     .orderBy(competitionSubmissions.submittedAt);
 
-  const header = buildRow([
+  const header = buildRowWithoutOnlyCabangTitle(cabang, SUBMISSIONS_TITLE_COLUMN, [
     "registration_id",
     "category_title",
     "participant_name",
@@ -264,7 +284,7 @@ export const exportSubmissionsAsCsv = async (
   ]);
 
   const dataRows = rows.map((r) =>
-    buildRow([
+    buildRowWithoutOnlyCabangTitle(cabang, SUBMISSIONS_TITLE_COLUMN, [
       r.registrationId,
       cabang?.title ?? "",
       r.participantName ?? r.participantUsername ?? "",
@@ -328,7 +348,7 @@ export const exportResultsAsCsv = async (
     )
     .orderBy(competitionResults.publishedAt);
 
-  const header = buildRow([
+  const header = buildRowWithoutOnlyCabangTitle(cabang, RESULTS_TITLE_COLUMN, [
     "registration_id",
     "category_title",
     "participant_name",
@@ -340,7 +360,7 @@ export const exportResultsAsCsv = async (
   ]);
 
   const dataRows = rows.map((r) =>
-    buildRow([
+    buildRowWithoutOnlyCabangTitle(cabang, RESULTS_TITLE_COLUMN, [
       r.registrationId,
       cabang?.title ?? "",
       r.participantName ?? r.participantUsername ?? "",

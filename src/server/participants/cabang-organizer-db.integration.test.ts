@@ -1380,7 +1380,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
     });
   });
 
-  it("X5 takes the only cabang when an export names none", async () => {
+  it("X5 the export of a one-cabang competition has no cabang column", async () => {
     await inRollback(async (tx) => {
       await buildOrganizer(tx);
       const second = await publishedSecondHostCompetition(tx);
@@ -1395,16 +1395,18 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       );
 
       expect(answer.status).toBe(200);
+      expect(answer.contentDisposition?.includes("-cabang-1")).toBe(false);
       expect(
-        answer.contentDisposition?.includes(
-          `filename="registrants-${second.competitionId}-cabang-1-`,
-        ),
+        answer.contentDisposition?.includes(`filename="registrants-${second.competitionId}-`),
       ).toBe(true);
-      const [, ...dataLines] = linesOf(answer);
+      const [header, ...dataLines] = linesOf(answer);
+      expect(header!.includes("category_title")).toBe(false);
+      expect(header!.endsWith("registered_at,payment_status,document_status")).toBe(true);
       expect(dataLines).toHaveLength(1);
       const cells = cellsOf(dataLines[0]!);
+      expect(cells).toHaveLength(cellsOf(header!).length);
       expect(cells[0]).toBe(w.registrationId);
-      expect(cells[10]).toBe("Biologi");
+      expect(cells.includes("Biologi")).toBe(false);
     });
   });
 
