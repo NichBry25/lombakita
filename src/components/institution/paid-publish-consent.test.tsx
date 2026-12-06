@@ -3,11 +3,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { formatRupiah } from "@/lib/finance/payment-display";
-import { PaidPublishConsent } from "./paid-publish-consent";
+import {
+  feeConsentBodyOf,
+  PaidPublishConsent,
+  type GivenFeeConsent,
+  type PaidCabang,
+} from "./paid-publish-consent";
 
 const CONSENT_LABEL = "Saya menyetujui rincian biaya layanan di atas.";
 
 const PC2_RULE = {
+  id: "rule_1",
   basisPoints: 250,
   flatAmount: 0,
   minimumFeeAmount: null,
@@ -15,7 +21,20 @@ const PC2_RULE = {
   currency: "IDR",
 };
 
-const FISIKA = { id: "cat_2", title: "Fisika", firstWaveAmount: 50000 };
+const FISIKA: PaidCabang = {
+  id: "cat_2",
+  title: "Fisika",
+  waves: [{ position: 0, amount: 50000, endDate: null }],
+};
+
+const FISIKA_TWO_WAVES: PaidCabang = {
+  id: "cat_2",
+  title: "Fisika",
+  waves: [
+    { position: 0, amount: 50000, endDate: "2027-02-02" },
+    { position: 1, amount: 75000, endDate: null },
+  ],
+};
 
 const stubFeeRoute = (feeRule: unknown) => {
   const fetchMock = vi.fn(
@@ -25,9 +44,12 @@ const stubFeeRoute = (feeRule: unknown) => {
   return fetchMock;
 };
 
-type Paid = ReadonlyArray<{ id: string; title: string; firstWaveAmount: number }>;
+type ConsentCallback = (consent: GivenFeeConsent | null) => void;
 
-const renderConsent = (paidCabang: Paid, onConsentChange = vi.fn<(given: boolean) => void>()) => {
+const renderConsent = (
+  paidCabang: ReadonlyArray<PaidCabang>,
+  onConsentChange = vi.fn<ConsentCallback>(),
+) => {
   const view = render(
     <PaidPublishConsent
       competitionId="comp_1"
@@ -45,7 +67,7 @@ const rowValue = (term: string): string => {
 
 const asText = (amount: number): string => formatRupiah(amount, "IDR").replace(/ /g, " ");
 
-const lastCall = (mock: ReturnType<typeof vi.fn<(given: boolean) => void>>) =>
+const lastCall = (mock: ReturnType<typeof vi.fn<ConsentCallback>>) =>
   mock.mock.calls[mock.mock.calls.length - 1]?.[0];
 
 afterEach(() => {
@@ -61,7 +83,7 @@ describe("the fee consent at publish", () => {
 
     expect(container.innerHTML).toBe("");
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(onConsentChange.mock.calls.some(([given]) => given === true)).toBe(false);
+    expect(onConsentChange.mock.calls.some(([consent]) => consent !== null)).toBe(false);
   });
 
   it("shows the breakdown of each paid cabang and reports the tick", async () => {
@@ -86,9 +108,45 @@ describe("the fee consent at publish", () => {
     });
 
     fireEvent.click(checkbox);
-    expect(lastCall(onConsentChange)).toBe(true);
+    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1" });
     fireEvent.click(checkbox);
-    expect(lastCall(onConsentChange)).toBe(false);
+    expect(lastCall(onConsentChange)).toBeNull();
+  });
+
+  it("shows one breakdown per wave with the end of each wave", async () => {
+    stubFeeRoute(PC2_RULE);
+    renderConsent([FISIKA_TWO_WAVES]);
+
+    await screen.findByRole("checkbox", { name: CONSENT_LABEL });
+
+    expect(screen.getByText("Gelombang 1")).toBeTruthy();
+    expect(screen.getByText("Gelombang 2")).toBeTruthy();
+    expect(screen.getByText("sampai 2 Februari 2027")).toBeTruthy();
+    expect(screen.getByText("sampai pendaftaran ditutup")).toBeTruthy();
+    expect(screen.getAllByText("Rincian per pendaftaran")).toHaveLength(2);
+    expect(screen.getAllByText("Dibayar peserta")).toHaveLength(2);
+    expect(screen.getAllByText("Biaya layanan Lombakita")).toHaveLength(2);
+    expect(screen.getAllByText("Diterima lembaga Anda")).toHaveLength(2);
+    const paidAmounts = screen
+      .getAllByText("Dibayar peserta")
+      .map((term) =>
+        (term.closest("div")?.querySelector("dd")?.textContent ?? "").replace(/ /g, " "),
+      );
+    expect(paidAmounts).toEqual([asText(50000), asText(75000)]);
+  });
+
+  it("builds the publish body from the rule and the waves it showed", () => {
+    expect(feeConsentBodyOf({ feeRuleId: "rule_1" }, [FISIKA_TWO_WAVES])).toEqual({
+      feeDisclosureAcknowledged: true,
+      feeRuleId: "rule_1",
+      shownWaves: [
+        { categoryId: "cat_2", wavePosition: 0, amount: 50000 },
+        { categoryId: "cat_2", wavePosition: 1, amount: 75000 },
+      ],
+    });
+    expect(feeConsentBodyOf(null, [FISIKA_TWO_WAVES])).toEqual({
+      feeDisclosureAcknowledged: false,
+    });
   });
 
   it("shows the fee rule sentence and no tick without a rule in force", async () => {
@@ -105,22 +163,53 @@ describe("the fee consent at publish", () => {
 
   it("asks again when the paid cabang change", async () => {
     stubFeeRoute(PC2_RULE);
-    const onConsentChange = vi.fn<(given: boolean) => void>();
+    const onConsentChange = vi.fn<ConsentCallback>();
     const { rerender } = renderConsent([FISIKA], onConsentChange);
     fireEvent.click(await screen.findByRole("checkbox", { name: CONSENT_LABEL }));
-    expect(lastCall(onConsentChange)).toBe(true);
+    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1" });
 
     rerender(
       <PaidPublishConsent
         competitionId="comp_1"
-        paidCabang={[{ id: "cat_2", title: "Fisika", firstWaveAmount: 60000 }]}
+        paidCabang={[
+          { id: "cat_2", title: "Fisika", waves: [{ position: 0, amount: 60000, endDate: null }] },
+        ]}
         onConsentChange={onConsentChange}
       />,
     );
 
-    await waitFor(() => expect(lastCall(onConsentChange)).toBe(false));
+    await waitFor(() => expect(lastCall(onConsentChange)).toBeNull());
     const checkbox = screen.getByRole("checkbox", { name: CONSENT_LABEL }) as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
     expect(within(document.body).getByText("Cabang Fisika")).toBeTruthy();
+  });
+
+  it("asks again when a later wave amount changes", async () => {
+    stubFeeRoute(PC2_RULE);
+    const onConsentChange = vi.fn<ConsentCallback>();
+    const { rerender } = renderConsent([FISIKA_TWO_WAVES], onConsentChange);
+    fireEvent.click(await screen.findByRole("checkbox", { name: CONSENT_LABEL }));
+    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1" });
+
+    rerender(
+      <PaidPublishConsent
+        competitionId="comp_1"
+        paidCabang={[
+          {
+            id: "cat_2",
+            title: "Fisika",
+            waves: [
+              { position: 0, amount: 50000, endDate: "2027-02-02" },
+              { position: 1, amount: 80000, endDate: null },
+            ],
+          },
+        ]}
+        onConsentChange={onConsentChange}
+      />,
+    );
+
+    await waitFor(() => expect(lastCall(onConsentChange)).toBeNull());
+    const checkbox = screen.getByRole("checkbox", { name: CONSENT_LABEL }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
   });
 });

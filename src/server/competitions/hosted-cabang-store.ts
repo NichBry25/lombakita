@@ -8,6 +8,7 @@ import {
   CATEGORY_NOT_FOUND_MESSAGE,
   type HostedCategoryInput,
 } from "@/server/competitions/hosted-cabang-fields";
+import type { StoredFeeWave } from "@/server/competitions/paid-consent-terms";
 import type { Database } from "@/server/db/client";
 import {
   competitionCategories,
@@ -105,6 +106,25 @@ export const listPaidHostedCategories = async (
     .orderBy(asc(competitionCategories.position));
   return rows;
 };
+
+/** Every wave of every paid cabang of the competition, in cabang position then wave position order. */
+export const listPaidHostedWaves = async (
+  db: HostedDb,
+  competitionId: string,
+): Promise<StoredFeeWave[]> =>
+  db
+    .select({
+      categoryId: competitionCategories.id,
+      wavePosition: competitionCategoryFeeWaves.position,
+      amount: competitionCategoryFeeWaves.amount,
+    })
+    .from(competitionCategoryFeeWaves)
+    .innerJoin(
+      competitionCategories,
+      eq(competitionCategoryFeeWaves.categoryId, competitionCategories.id),
+    )
+    .where(eq(competitionCategories.competitionId, competitionId))
+    .orderBy(asc(competitionCategories.position), asc(competitionCategoryFeeWaves.position));
 
 /** True when any cabang of the competition holds a wave: the SQL counterpart of hasPaidCabang. */
 export const hostedCompetitionHasPaidCabangSql = (competitionIdColumn: AnyColumn): SQL =>

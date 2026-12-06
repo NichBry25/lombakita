@@ -665,6 +665,7 @@ const invitedRolesOf = async (tx: Database, institutionId: string): Promise<stri
 type PressBody = {
   competition?: { id: string; status: string };
   hostCheck?: { id: string; status: string; submittedAt: string };
+  consentCarried?: boolean;
   error?: { code: string; message?: string; details?: { pendingCompetitionTitle?: string } };
 };
 
@@ -673,12 +674,17 @@ const pressPublishThroughRoute = async (
   actorUserId: string,
   institutionSlug: string,
   competitionId: string,
+  requestBody?: Record<string, unknown>,
 ): Promise<{ status: number; body: PressBody }> => {
   routeState.transaction = tx;
   routeState.actorUserId = actorUserId;
   const request = new Request(
     `http://localhost/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/publish`,
-    { method: "POST", headers: { [SESSION_USER_HEADER]: actorUserId } },
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", [SESSION_USER_HEADER]: actorUserId },
+      ...(requestBody === undefined ? {} : { body: JSON.stringify(requestBody) }),
+    },
   );
   const response = await publishRoute(request, {
     params: Promise.resolve({ institutionSlug, competitionId }),
@@ -692,6 +698,94 @@ const readinessOf = (tx: Database, actorUserId: string, competitionId: string) =
 
 const pressOn = (tx: Database, actorUserId: string, workspace: Workspace, competitionId: string) =>
   pressPublishThroughRoute(tx, actorUserId, workspace.slug, competitionId);
+
+type ShownWave = { categoryId: string; wavePosition: number; amount: number };
+
+// The body of an owner who ticked the consent for the rule and the waves given.
+const paidPressBody = (feeRuleId: string, shownWaves: ShownWave[]) => ({
+  feeDisclosureAcknowledged: true,
+  feeRuleId,
+  shownWaves,
+});
+
+// Planted directly: what the gates of a paid publish and of a wave save read, which this file does
+// not drive. Returns the fee rule in force.
+const plantPaidPublishGates = async (tx: Database, institutionId: string): Promise<string> => {
+  await tx
+    .update(schema.institutions)
+    .set({ verificationStatus: "verified", tickPath: "domain", nameCheckedAt: new Date() })
+    .where(eq(schema.institutions.id, institutionId));
+  await tx.insert(schema.institutionPaymentInstructions).values({
+    institutionId,
+    bankName: "Bank Contoh",
+    accountNumber: "1234567890",
+    accountHolderName: "Panitia Lomba",
+  });
+  const [rule] = await tx
+    .insert(schema.financeFeeRules)
+    .values({
+      institutionId,
+      currency: "IDR",
+      basisPoints: 250,
+      flatAmount: 0,
+      effectiveFrom: new Date(Date.now() - 30 * DAY),
+    })
+    .returning({ id: schema.financeFeeRules.id });
+  return rule!.id;
+};
+
+// Two paid cabang through the cabang save path: waves of 50000 and 75000, then one wave of 100000.
+const savePaidCabangWaves = async (
+  tx: Database,
+  authorId: string,
+  competitionId: string,
+): Promise<ShownWave[]> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  const firstWaveEnd = new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10);
+  const saved = await setHostedCategoriesForEditor(
+    authorId,
+    competitionId,
+    {
+      categories: [
+        {
+          ...first!,
+          feeState: "stated",
+          feeWaves: [
+            { amount: 50_000, endsOn: firstWaveEnd },
+            { amount: 75_000, endsOn: null },
+          ],
+        },
+        {
+          ...first!,
+          id: null,
+          title: "Kimia",
+          feeState: "stated",
+          feeWaves: [{ amount: 100_000, endsOn: null }],
+        },
+      ],
+    },
+    tx,
+  );
+  const [fisika, kimia] = saved.categories;
+  return [
+    { categoryId: fisika!.id, wavePosition: 0, amount: 50_000 },
+    { categoryId: fisika!.id, wavePosition: 1, amount: 75_000 },
+    { categoryId: kimia!.id, wavePosition: 0, amount: 100_000 },
+  ];
+};
+
+const feeConsentRowsOf = (tx: Database, checkId: string) =>
+  tx
+    .select()
+    .from(schema.hostCheckFeeConsents)
+    .where(eq(schema.hostCheckFeeConsents.checkId, checkId))
+    .orderBy(asc(schema.hostCheckFeeConsents.feeAmount));
+
+const acknowledgementRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.financeFeeDisclosureAcknowledgements)
+    .where(eq(schema.financeFeeDisclosureAcknowledgements.competitionId, competitionId));
 
 const expectedOpenCheck = (competitionId: string) => ({
   competitionId,
@@ -1540,6 +1634,89 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
         "institution_member",
       );
       expect(await invitedRolesOf(tx, workspace.institutionId)).toEqual(["institution_member"]);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the fee consent of a first paid press (rolled back)", () => {
+  it("a new host's first paid press stores the consent with the check", async () => {
+    await inRollback(async (tx) => {
+      const owner = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, owner);
+      const draft = await createPublishableDraft(tx, owner, workspace.slug, FIRST_TITLE);
+      const feeRuleId = await plantPaidPublishGates(tx, workspace.institutionId);
+      const waves = await savePaidCabangWaves(tx, owner, draft);
+
+      const pressed = await pressPublishThroughRoute(
+        tx,
+        owner,
+        workspace.slug,
+        draft,
+        paidPressBody(feeRuleId, waves),
+      );
+
+      expect({ status: pressed.status, consentCarried: pressed.body.consentCarried }).toEqual({
+        status: 202,
+        consentCarried: true,
+      });
+      const checkId = pressed.body.hostCheck!.id;
+      const consentRows = await feeConsentRowsOf(tx, checkId);
+      expect(
+        consentRows.map((row) => ({
+          checkId: row.checkId,
+          competitionId: row.competitionId,
+          categoryId: row.categoryId,
+          wavePosition: row.wavePosition,
+          feeRuleId: row.feeRuleId,
+          feeBasisPoints: row.feeBasisPoints,
+          feeFlatAmount: row.feeFlatAmount,
+          feeAmount: row.feeAmount,
+          consentedByUserId: row.consentedByUserId,
+        })),
+      ).toEqual(
+        waves.map((wave) => ({
+          checkId,
+          competitionId: draft,
+          categoryId: wave.categoryId,
+          wavePosition: wave.wavePosition,
+          feeRuleId,
+          feeBasisPoints: 250,
+          feeFlatAmount: 0,
+          feeAmount: wave.amount,
+          consentedByUserId: owner,
+        })),
+      );
+      expect(await acknowledgementRowsOf(tx, draft)).toEqual([]);
+      expect(await competitionStatusOf(tx, draft)).toBe("draft");
+    });
+  });
+
+  it("a press that meets an existing check stores no consent", async () => {
+    await inRollback(async (tx) => {
+      const owner = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, owner);
+      const draft = await createPublishableDraft(tx, owner, workspace.slug, FIRST_TITLE);
+      const feeRuleId = await plantPaidPublishGates(tx, workspace.institutionId);
+      const waves = await savePaidCabangWaves(tx, owner, draft);
+      const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+      await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+      const staffCheckId = await plantOpenCheck(tx, staff, draft);
+
+      const pressed = await pressPublishThroughRoute(
+        tx,
+        owner,
+        workspace.slug,
+        draft,
+        paidPressBody(feeRuleId, waves),
+      );
+
+      expect({
+        status: pressed.status,
+        consentCarried: pressed.body.consentCarried,
+        checkId: pressed.body.hostCheck?.id,
+      }).toEqual({ status: 202, consentCarried: false, checkId: staffCheckId });
+      expect(await feeConsentRowsOf(tx, staffCheckId)).toEqual([]);
+      expect(await openHostChecksOf(tx, owner)).toEqual([]);
     });
   });
 });

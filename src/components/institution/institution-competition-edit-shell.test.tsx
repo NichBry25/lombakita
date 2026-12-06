@@ -1824,6 +1824,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     const ARCHIVED = { ...COMPETITION, status: "archived" };
     const FIRST_TOPIC = "Hackathon";
     const FEE_RULE = {
+      id: "rule_1",
       basisPoints: 250,
       flatAmount: 0,
       currency: "IDR",
@@ -3282,9 +3283,11 @@ describe("InstitutionCompetitionEditShell steps", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
 
         await waitFor(() => expect(publishCalls(calls)).toHaveLength(1));
-        expect(JSON.stringify(publishCalls(calls)[0]?.body)).toBe(
-          '{"feeDisclosureAcknowledged":true}',
-        );
+        expect(publishCalls(calls)[0]?.body).toEqual({
+          feeDisclosureAcknowledged: true,
+          feeRuleId: "rule_1",
+          shownWaves: [{ categoryId: "cat_2", wavePosition: 0, amount: 50_000 }],
+        });
       });
 
       it("tells staff on a paid draft that only the owner publishes it", async () => {

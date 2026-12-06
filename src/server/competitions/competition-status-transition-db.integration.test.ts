@@ -22,6 +22,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 
 const serviceState = vi.hoisted(() => ({ testRunStarted: false }));
@@ -86,7 +87,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 let seq = 0;
 const uniqueSuffix = (): string => `${Date.now().toString(36)}${seq++}`;
 
-type Seed = { ownerId: string; competitionId: string };
+type Seed = { ownerId: string; institutionId: string; competitionId: string };
 
 const seedUser = async (
   tx: Tx,
@@ -215,7 +216,7 @@ const seedPricedCompetition = async (tx: Tx, status: "draft" | "published"): Pro
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
   await insertFirstCabang(tx, competition!.id);
 
-  return { ownerId, competitionId: competition!.id };
+  return { ownerId, institutionId: institution!.id, competitionId: competition!.id };
 };
 
 const registerWithProofPendingReview = async (tx: Tx, seed: Seed): Promise<string> => {
@@ -317,13 +318,17 @@ describe.skipIf(skipWithoutDatabase)("transitionCompetitionStatus, published to 
   it("still publishes a draft, so the refusal above is the draft target and not a blanket bar", async () => {
     await inRollback(async (tx) => {
       const seed = await seedPricedCompetition(tx, "draft");
+      const shown = await shownFeeTermsOf(tx as never, seed.institutionId, seed.competitionId);
 
       const result = await transitionCompetitionStatus(
         seed.ownerId,
         seed.competitionId,
         "published",
         tx as never,
-        { feeDisclosureAcknowledged: true },
+        {
+          feeDisclosureAcknowledged: true,
+          shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves },
+        },
       );
 
       expect(result.competition.status).toBe("published");

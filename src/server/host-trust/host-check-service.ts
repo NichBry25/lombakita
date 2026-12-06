@@ -21,10 +21,17 @@ import {
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { transitionCompetitionStatus } from "@/server/competitions/competition-service";
+import { listPaidHostedWaves } from "@/server/competitions/hosted-cabang-store";
+import {
+  assertShownFeeTermsEqualStored,
+  type PaidPublishOptions,
+} from "@/server/competitions/paid-consent-terms";
 import { getDb, type Database } from "@/server/db/client";
+import { requireFeeRuleInForce } from "@/server/finance/fee-rule-service";
 import {
   candidateProfiles,
   competitions,
+  hostCheckFeeConsents,
   hostOrganizationEmails,
   institutionAuditLogs,
   institutionMemberships,
@@ -70,7 +77,7 @@ export type OpenedHostCheck = { id: string; status: "pending_review"; submittedA
 
 export type PublishPressResult =
   | { outcome: "published"; competition: CompetitionRowForResponse }
-  | { outcome: "host_check_opened"; hostCheck: OpenedHostCheck };
+  | { outcome: "host_check_opened"; hostCheck: OpenedHostCheck; consentCarried: boolean };
 
 export type HostStatusName = "trusted" | "pending" | "trust_removed" | "not_trusted";
 
@@ -291,26 +298,64 @@ const keepOnlyOneCheckOnDraft = async (
   return winner;
 };
 
+// The owner's fee consent of this press, stored with the check it opened. Called only for this
+// press's own new check, so a press that meets an existing check stores nothing. The terms shown
+// are compared with the waves and the rule read here, so a row holds only what the owner saw.
+const storeFeeConsentWithCheck = async (
+  tx: Database,
+  press: { actorUserId: string; institutionId: string; competitionId: string },
+  checkId: string,
+  options: PaidPublishOptions,
+): Promise<boolean> => {
+  if (options.feeDisclosureAcknowledged !== true || options.shownFeeTerms === undefined) {
+    return false;
+  }
+  const waves = await listPaidHostedWaves(tx, press.competitionId);
+  if (waves.length === 0) return false;
+
+  const rule = await requireFeeRuleInForce(press.institutionId, new Date(), tx);
+  assertShownFeeTermsEqualStored(options.shownFeeTerms, rule, waves);
+  await tx.insert(hostCheckFeeConsents).values(
+    waves.map((wave) => ({
+      checkId,
+      competitionId: press.competitionId,
+      categoryId: wave.categoryId,
+      wavePosition: wave.wavePosition,
+      feeRuleId: rule.id,
+      feeBasisPoints: rule.basisPoints,
+      feeFlatAmount: rule.flatAmount,
+      feeAmount: wave.amount,
+      consentedByUserId: press.actorUserId,
+    })),
+  );
+  return true;
+};
+
 // One transaction, so a refusal anywhere in it also rolls back the closes before it.
 const openHostCheck = async (
-  actorUserId: string,
-  competitionId: string,
+  press: { actorUserId: string; institutionId: string; competitionId: string },
   db: Database,
-): Promise<OpenedHostCheck> =>
+  options: PaidPublishOptions,
+): Promise<{ hostCheck: OpenedHostCheck; consentCarried: boolean }> =>
   db.transaction(async (tx) => {
+    const { actorUserId, competitionId } = press;
     const contact = await readHostCheckContactOrRefuse(tx, actorUserId);
     await closeOpenRequestsWithoutDraft(tx, actorUserId);
     await closeOpenChecksWithoutLiveDraft(tx, actorUserId);
 
     const alreadyPending = await readPendingCheckOnLiveDraft(tx, competitionId, null);
-    if (alreadyPending) return alreadyPending;
+    if (alreadyPending) return { hostCheck: alreadyPending, consentCarried: false };
 
     const opened = await insertOpenHostCheck(tx, actorUserId, competitionId, contact);
     if (opened) {
       // After the insert: a staff decision and an account erasure take the check row before the
       // competition row, so a lock taken before the insert would close a cycle with them.
       await lockCompetitionRow(tx, competitionId);
-      return keepOnlyOneCheckOnDraft(tx, competitionId, opened);
+      const kept = await keepOnlyOneCheckOnDraft(tx, competitionId, opened);
+      if (kept.id !== opened.id) return { hostCheck: kept, consentCarried: false };
+
+      const consentCarried = await storeFeeConsentWithCheck(tx, press, opened.id, options);
+      return { hostCheck: kept, consentCarried };
     }
 
     // The insert met the one open row this account may hold, read after the conflict.
@@ -325,7 +370,10 @@ const openHostCheck = async (
     if (existing.competitionId !== competitionId) {
       return refuseOpenCheckOnOtherDraft(tx, actorUserId, existing.competitionId);
     }
-    return { id: existing.id, status: "pending_review", submittedAt: existing.submittedAt };
+    return {
+      hostCheck: { id: existing.id, status: "pending_review", submittedAt: existing.submittedAt },
+      consentCarried: false,
+    };
   });
 
 const isTrustRefusal = (error: unknown): boolean =>
@@ -339,7 +387,7 @@ export const publishOrOpenHostCheck = async (
   actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
-  options: { feeDisclosureAcknowledged?: boolean } = {},
+  options: PaidPublishOptions = {},
 ): Promise<PublishPressResult> => {
   const { competition: accessedCompetition } = await assertCompetitionAccess(
     actorUserId,
@@ -363,8 +411,9 @@ export const publishOrOpenHostCheck = async (
     if (!isTrustRefusal(error)) throw error;
   }
 
-  const hostCheck = await openHostCheck(actorUserId, competitionId, db);
-  return { outcome: "host_check_opened", hostCheck };
+  const press = { actorUserId, institutionId: accessedCompetition.institutionId, competitionId };
+  const { hostCheck, consentCarried } = await openHostCheck(press, db, options);
+  return { outcome: "host_check_opened", hostCheck, consentCarried };
 };
 
 // The audit row of a withdraw takes FOR KEY SHARE on the actor's users row through its foreign key,

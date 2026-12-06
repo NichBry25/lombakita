@@ -30,6 +30,7 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import {
   copyCompetitionSettingsToCabang,
   plantCabangFromCompetition,
@@ -1824,7 +1825,12 @@ const seedCommittedPublishablePricedCompetition = async (status: "draft" | "publ
     0,
   );
 
-  return { ownerUserId: owner!.id, competitionId: competition!.id, registrationEndAt };
+  return {
+    ownerUserId: owner!.id,
+    institutionId: institution!.id,
+    competitionId: competition!.id,
+    registrationEndAt,
+  };
 };
 
 const registerCommittedCandidate = async (competitionId: string) => {
@@ -2017,12 +2023,20 @@ describe.skipIf(skipWithoutDatabase)(
         );
         await awaitBlockedBy(racerPid, barrierPid, "the fee edit");
         // A publish takes no participation lock, so it lands while the fee edit is parked on it.
+        const shown = await shownFeeTermsOf(
+          control.db as never,
+          fixture.institutionId,
+          fixture.competitionId,
+        );
         await transitionCompetitionStatus(
           fixture.ownerUserId,
           fixture.competitionId,
           "published",
           control.db as never,
-          { feeDisclosureAcknowledged: true },
+          {
+            feeDisclosureAcknowledged: true,
+            shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves },
+          },
         );
         return [run] as const;
       });

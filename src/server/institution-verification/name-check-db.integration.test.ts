@@ -20,6 +20,7 @@ import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 
 const mocks = vi.hoisted(() => ({
   sentCodes: [] as Array<{ email: string; code: string }>,
@@ -502,13 +503,14 @@ const pressPublish = async (
 ): Promise<{ status: number }> => {
   routeState.transaction = tx;
   routeState.actorUserId = owner.ownerId;
+  const shownTerms = await shownFeeTermsOf(tx, owner.institutionId, competitionId);
   const response = await publishRoute(
     new Request(
       `http://localhost/api/v1/institutions/${owner.slug}/competitions/${competitionId}/publish`,
       {
         method: "POST",
         headers: { "content-type": "application/json", [SESSION_USER_HEADER]: owner.ownerId },
-        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+        body: JSON.stringify({ feeDisclosureAcknowledged: true, ...shownTerms }),
       },
     ),
     { params: Promise.resolve({ institutionSlug: owner.slug, competitionId }) },

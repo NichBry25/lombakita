@@ -32,6 +32,7 @@ import type { AuthenticatedSession } from "@/server/auth/access-core";
 import * as schema from "@/server/db/schema";
 import { competitions, institutionMemberships, institutions, users } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 import { NEW_INSTITUTION_DEFAULT_STATUS } from "@/server/institution-workspace/institution-service";
 import {
@@ -498,20 +499,25 @@ type PublishResponseBody = {
 // The real publish endpoint, reached the way the shells reach it: a POST carrying the acting user's
 // id, with the slug and competition id in the path.
 const publishViaRoute = async (
-  fixture: Pick<Fixture, "institutionSlug" | "competitionId">,
+  fixture: Pick<Fixture, "institutionId" | "institutionSlug" | "competitionId">,
   actorUserId: string,
   tx: Tx,
   feeDisclosureAcknowledged = false,
 ): Promise<{ status: number; code: string | null; body: PublishResponseBody }> => {
   routeState.transaction = tx as unknown as Database;
   routeState.actorUserId = actorUserId;
+  const shownTerms = await shownFeeTermsOf(
+    tx as unknown as Database,
+    fixture.institutionId,
+    fixture.competitionId,
+  );
 
   const request = new Request(
     `https://lombakita.test/api/v1/institutions/${fixture.institutionSlug}/competitions/${fixture.competitionId}/publish`,
     {
       method: "POST",
       headers: { "content-type": "application/json", "X-Expected-User-Id": actorUserId },
-      body: JSON.stringify({ feeDisclosureAcknowledged }),
+      body: JSON.stringify({ feeDisclosureAcknowledged, ...shownTerms }),
     },
   );
   const response = await publishCompetition(request, {
@@ -1150,7 +1156,11 @@ describe.skipIf(skipWithoutDatabase)("the name check of a paid publish", () => {
 
       const press = async (presserId: string) => {
         const answer = await publishViaRoute(
-          { institutionSlug: owner.slug, competitionId: paidDraftId },
+          {
+            institutionId: owner.institutionId,
+            institutionSlug: owner.slug,
+            competitionId: paidDraftId,
+          },
           presserId,
           tx,
         );
@@ -1186,7 +1196,11 @@ describe.skipIf(skipWithoutDatabase)("the name check of a paid publish", () => {
       const freeDraftId = await createPublishableDraft(tx, owner, "Lomba Gratis");
 
       const answer = await publishViaRoute(
-        { institutionSlug: owner.slug, competitionId: freeDraftId },
+        {
+          institutionId: owner.institutionId,
+          institutionSlug: owner.slug,
+          competitionId: freeDraftId,
+        },
         owner.ownerId,
         tx,
       );
@@ -1206,7 +1220,11 @@ describe.skipIf(skipWithoutDatabase)("the name check of a paid publish", () => {
         await preparePaidSelling(tx, owner);
         const paidDraftId = await createPaidDraft(tx, owner, "Lomba Berbayar");
         const answer = await publishViaRoute(
-          { institutionSlug: owner.slug, competitionId: paidDraftId },
+          {
+            institutionId: owner.institutionId,
+            institutionSlug: owner.slug,
+            competitionId: paidDraftId,
+          },
           owner.ownerId,
           tx,
           true,

@@ -12,6 +12,7 @@ import {
   institutions,
   type CompetitionMode,
   type CompetitionStatus,
+  type FinanceFeeRuleRecord,
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
@@ -89,10 +90,17 @@ import {
 } from "@/server/competitions/hosted-cabang-fields";
 import {
   insertHostedCategory,
-  listPaidHostedCategories,
+  listPaidHostedWaves,
   loadHostedCategories,
   type StoredHostedCategory,
 } from "@/server/competitions/hosted-cabang-store";
+import {
+  assertCarriedConsentEqualsStored,
+  assertShownFeeTermsEqualStored,
+  type CarriedFeeConsent,
+  type PaidPublishOptions,
+  type StoredFeeWave,
+} from "@/server/competitions/paid-consent-terms";
 import { closeInstantOf } from "@/server/reposts/repost-category-fields";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
@@ -1293,16 +1301,25 @@ const publishValidationFailedError = (failures: PublishValidationFailure[]): Com
     },
   );
 
+// The tick half of the paid publish consent. A carried consent counts only when every row was
+// given by the account that publishes now.
+const feeConsentIsGiven = (actorUserId: string, options: PaidPublishOptions): boolean => {
+  if (options.carriedConsent === undefined) return options.feeDisclosureAcknowledged === true;
+  if (options.carriedConsent.length === 0) return false;
+  return options.carriedConsent.every((row) => row.consentedByUserId === actorUserId);
+};
+
 // A paid publish binds the institution to the platform fee, so it takes the owner's consent
 // (DEC-0179). Only the owner may press it, and only with the disclosure acknowledged.
 const assertOwnerMayPublishPaid = (
   membershipRole: InstitutionMembershipRole | null,
-  options: { feeDisclosureAcknowledged?: boolean },
+  actorUserId: string,
+  options: PaidPublishOptions,
 ): void => {
   if (membershipRole !== "institution_owner") {
     throw new AccessError("forbidden", 403, "institution_owner access required");
   }
-  if (options.feeDisclosureAcknowledged !== true) {
+  if (!feeConsentIsGiven(actorUserId, options)) {
     throw new CompetitionError(
       "competition_fee_disclosure_required",
       422,
@@ -1333,23 +1350,66 @@ const recordFeeAcknowledgementsOfPaidCabang = async (
   tx: Database,
   competition: CompetitionRow,
   actorUserId: string,
-  now: Date,
+  rule: FinanceFeeRuleRecord,
+  waves: readonly StoredFeeWave[],
 ): Promise<void> => {
-  const rule = await requireFeeRuleInForce(competition.institutionId, now, tx);
-  const paidCabang = await listPaidHostedCategories(tx, competition.id);
-  for (const cabang of paidCabang) {
+  for (const wave of waves) {
     await tx.insert(financeFeeDisclosureAcknowledgements).values({
       competitionId: competition.id,
-      categoryId: cabang.id,
+      categoryId: wave.categoryId,
+      wavePosition: wave.wavePosition,
       institutionId: competition.institutionId,
       acknowledgedByUserId: actorUserId,
       feeRuleId: rule.id,
       feeBasisPoints: rule.basisPoints,
       feeFlatAmount: rule.flatAmount,
-      feeAmount: cabang.firstWaveAmount,
+      feeAmount: wave.amount,
       feeCurrency: "IDR",
     });
   }
+};
+
+const recordFeeAcknowledgementsFromCarriedConsent = async (
+  tx: Database,
+  competition: CompetitionRow,
+  carriedConsent: readonly CarriedFeeConsent[],
+): Promise<void> => {
+  for (const row of carriedConsent) {
+    await tx.insert(financeFeeDisclosureAcknowledgements).values({
+      competitionId: competition.id,
+      categoryId: row.categoryId,
+      wavePosition: row.wavePosition,
+      institutionId: competition.institutionId,
+      acknowledgedByUserId: row.consentedByUserId,
+      acknowledgedAt: row.consentedAt,
+      feeRuleId: row.feeRuleId,
+      feeBasisPoints: row.feeBasisPoints,
+      feeFlatAmount: row.feeFlatAmount,
+      feeAmount: row.feeAmount,
+      feeCurrency: "IDR",
+    });
+  }
+};
+
+// Runs inside the publish transaction after the status write, so the waves and the rule read here
+// are the ones the payers are priced at. A difference from what the owner saw or agreed to throws
+// and the status write rolls back.
+const settleFeeConsentOfPublish = async (
+  tx: Database,
+  competition: CompetitionRow,
+  actorUserId: string,
+  options: PaidPublishOptions,
+  now: Date,
+): Promise<void> => {
+  const rule = await requireFeeRuleInForce(competition.institutionId, now, tx);
+  const waves = await listPaidHostedWaves(tx, competition.id);
+  if (options.carriedConsent !== undefined) {
+    assertCarriedConsentEqualsStored(options.carriedConsent, rule, waves);
+    await recordFeeAcknowledgementsFromCarriedConsent(tx, competition, options.carriedConsent);
+    return;
+  }
+  assertShownFeeTermsEqualStored(options.shownFeeTerms, rule, waves);
+  await recordFeeAcknowledgementsOfPaidCabang(tx, competition, actorUserId, rule, waves);
 };
 
 // An account deletion can remove the contact persons after the gate above read them. FOR KEY SHARE
@@ -1377,7 +1437,7 @@ export const transitionCompetitionStatus = async (
   competitionId: string,
   targetStatus: CompetitionStatus,
   db: Database = getDb(),
-  options: { feeDisclosureAcknowledged?: boolean } = {},
+  options: PaidPublishOptions = {},
   now: Date = new Date(),
 ): Promise<StatusTransitionResult> => {
   // Owners and institution_staff publish a free draft. A paid draft needs the owner, whose consent
@@ -1446,7 +1506,7 @@ export const transitionCompetitionStatus = async (
     if (hasPaidCabang(categoriesBeforeWrite)) {
       await assertInstitutionVerified(competition.institutionId, db);
       await assertInstitutionNameChecked(competition.institutionId, db);
-      assertOwnerMayPublishPaid(membershipRole, options);
+      assertOwnerMayPublishPaid(membershipRole, actorUserId, options);
     }
 
     // Last, so an untrusted host's press opens a host check only for a draft that passes every
@@ -1492,7 +1552,7 @@ export const transitionCompetitionStatus = async (
     const reloaded = await loadHostedCategories(tx, competitionId);
     assertCabangStillPublishable(reloaded, categoriesBeforeWrite);
     if (hasPaidCabang(reloaded)) {
-      await recordFeeAcknowledgementsOfPaidCabang(tx, competition, actorUserId, now);
+      await settleFeeConsentOfPublish(tx, competition, actorUserId, options, now);
     }
     return written;
   });

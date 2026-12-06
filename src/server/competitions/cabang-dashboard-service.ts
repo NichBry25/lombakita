@@ -19,13 +19,15 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/cabang-dashboard-service");
 
+export type CabangDashboardFeeWave = { position: number; amount: number; endDate: string | null };
+
 export type CabangDashboardCard = {
   id: string;
   position: number;
   title: string;
   registrationEndAt: Date | null;
   isPaid: boolean;
-  firstWaveAmount: number | null;
+  feeWaves: CabangDashboardFeeWave[];
   participationState: CompetitionParticipationState;
   entrantCount: number;
   unpaidCount: number | null;
@@ -94,7 +96,11 @@ export const listCabangDashboardCards = async (
       title: cabang.title,
       registrationEndAt: cabang.registrationEnd ? closeInstantOf(cabang.registrationEnd) : null,
       isPaid,
-      firstWaveAmount: cabang.feeWaves[0]?.amount ?? null,
+      feeWaves: cabang.feeWaves.map((wave, position) => ({
+        position,
+        amount: wave.amount,
+        endDate: wave.endsOn,
+      })),
       participationState: summary?.state ?? "not_configured",
       entrantCount: counts.entrantCount,
       unpaidCount: isPaid ? counts.unpaidCount : null,

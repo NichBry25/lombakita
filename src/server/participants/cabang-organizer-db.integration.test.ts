@@ -29,6 +29,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 
 const DATABASE_URL = TEST_DATABASE_URL;
@@ -301,16 +302,18 @@ const putCategories = async (
   return answerOf(response);
 };
 
-// The owner publishes and acknowledges the fee disclosure of every paid cabang in the same request.
+// The owner publishes and acknowledges the fee disclosure of every wave of every paid cabang in the
+// same request.
 const publishAs = async (tx: Database, host: Host, competitionId: string): Promise<Answer> => {
   stageActor(tx, host.ownerId);
+  const shownTerms = await shownFeeTermsOf(tx, host.institutionId, competitionId);
   const response = await publishRoute(
     new Request(
       `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/publish`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
-        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+        body: JSON.stringify({ feeDisclosureAcknowledged: true, ...shownTerms }),
       },
     ),
     { params: Promise.resolve({ institutionSlug: host.institutionSlug, competitionId }) },
@@ -1004,7 +1007,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       ]);
       const countsOf = (card: (typeof cards)[number]) => ({
         isPaid: card.isPaid,
-        firstWaveAmount: card.firstWaveAmount,
+        feeWaves: card.feeWaves,
         entrantCount: card.entrantCount,
         unpaidCount: card.unpaidCount,
         missingDocumentCount: card.missingDocumentCount,
@@ -1012,7 +1015,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       });
       expect(countsOf(cards[0]!)).toEqual({
         isPaid: false,
-        firstWaveAmount: null,
+        feeWaves: [],
         entrantCount: 1,
         unpaidCount: null,
         missingDocumentCount: 0,
@@ -1020,7 +1023,10 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       });
       expect(countsOf(cards[1]!)).toEqual({
         isPaid: true,
-        firstWaveAmount: 50_000,
+        feeWaves: [
+          { position: 0, amount: 50_000, endDate: dateAfter(8) },
+          { position: 1, amount: 75_000, endDate: null },
+        ],
         entrantCount: 1,
         unpaidCount: 1,
         missingDocumentCount: 0,
@@ -1028,7 +1034,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       });
       expect(countsOf(cards[2]!)).toEqual({
         isPaid: false,
-        firstWaveAmount: null,
+        feeWaves: [],
         entrantCount: 0,
         unpaidCount: null,
         missingDocumentCount: 0,
@@ -1036,7 +1042,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       });
       expect(countsOf(cards[3]!)).toEqual({
         isPaid: true,
-        firstWaveAmount: 60_000,
+        feeWaves: [{ position: 0, amount: 60_000, endDate: null }],
         entrantCount: 2,
         unpaidCount: 1,
         missingDocumentCount: 1,

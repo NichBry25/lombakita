@@ -38,6 +38,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 import {
   CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
@@ -427,13 +428,14 @@ const publish = async (
   feeDisclosureAcknowledged = false,
 ): Promise<Answer> => {
   stageActor(tx, host.ownerId);
+  const shownTerms = await shownFeeTermsOf(tx, host.institutionId, competitionId);
   const response = await publishRoute(
     new Request(
       `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/publish`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
-        body: JSON.stringify({ feeDisclosureAcknowledged }),
+        body: JSON.stringify({ feeDisclosureAcknowledged, ...shownTerms }),
       },
     ),
     {

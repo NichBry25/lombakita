@@ -34,8 +34,10 @@ import {
   type StoredHostedCategory,
 } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
+import type { CarriedFeeConsent } from "@/server/competitions/paid-consent-terms";
 import {
   competitions,
+  hostCheckFeeConsents,
   institutions,
   platformOpsAuditLogs,
   recruiterVerificationSubmissions,
@@ -652,15 +654,38 @@ const refusalCodeOf = (error: unknown): string => {
   return "unexpected_error";
 };
 
+const readCarriedConsentOfCheck = async (
+  checkId: string,
+  db: Database,
+): Promise<CarriedFeeConsent[]> =>
+  db
+    .select({
+      feeRuleId: hostCheckFeeConsents.feeRuleId,
+      feeBasisPoints: hostCheckFeeConsents.feeBasisPoints,
+      feeFlatAmount: hostCheckFeeConsents.feeFlatAmount,
+      categoryId: hostCheckFeeConsents.categoryId,
+      wavePosition: hostCheckFeeConsents.wavePosition,
+      feeAmount: hostCheckFeeConsents.feeAmount,
+      consentedByUserId: hostCheckFeeConsents.consentedByUserId,
+      consentedAt: hostCheckFeeConsents.consentedAt,
+    })
+    .from(hostCheckFeeConsents)
+    .where(eq(hostCheckFeeConsents.checkId, checkId))
+    .orderBy(asc(hostCheckFeeConsents.categoryId), asc(hostCheckFeeConsents.wavePosition));
+
 // The decision has committed, so a refusal here leaves the account trusted and the draft a draft.
-// The notice then tells the host to publish it.
-const publishApprovedDraftAsHost = async (
+// The notice then tells the host to publish it. A paid draft publishes only on the consent stored
+// with its check, which the publish compares with the waves and the rule it reads itself.
+export const publishApprovedDraftAsHost = async (
   hostUserId: string,
   competitionId: string,
+  checkId: string,
   db: Database,
 ): Promise<boolean> => {
   try {
-    await transitionCompetitionStatus(hostUserId, competitionId, "published", db);
+    const carriedConsent = await readCarriedConsentOfCheck(checkId, db);
+    const options = carriedConsent.length > 0 ? { carriedConsent } : {};
+    await transitionCompetitionStatus(hostUserId, competitionId, "published", db, options);
     return true;
   } catch (error) {
     logger.warn("host_check.approval_publish_refused", {
@@ -774,7 +799,12 @@ export const decideHostCheck = async (
     return { id: checkId, userId: check.userId, status: "rejected", published: false };
   }
 
-  const published = await publishApprovedDraftAsHost(check.userId, check.competitionId, db);
+  const published = await publishApprovedDraftAsHost(
+    check.userId,
+    check.competitionId,
+    checkId,
+    db,
+  );
   await recordApprovalPublishAudit(staffUserId, checkId, check, published, db);
   await enqueueApprovalNotice(check.userId, check.competitionId);
   return { id: checkId, userId: check.userId, status: "approved", published };

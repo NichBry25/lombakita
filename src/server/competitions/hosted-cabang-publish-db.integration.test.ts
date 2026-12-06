@@ -347,7 +347,31 @@ const publishAs = async (
   return answerOf(response);
 };
 
-const OWNER_ACKNOWLEDGES = { feeDisclosureAcknowledged: true };
+type ShownWave = { categoryId: string; wavePosition: number; amount: number };
+
+// The body of a press whose owner ticked the consent for the rule and the waves given.
+const acknowledgedBody = (feeRuleId: string, shownWaves: ShownWave[]) => ({
+  feeDisclosureAcknowledged: true,
+  feeRuleId,
+  shownWaves,
+});
+
+// The body of an owner whose screen showed the rule in force and every wave stored for the draft.
+const ownerAcknowledges = async (tx: Database, host: Host, competitionId: string) => {
+  const waves = await tx
+    .select({
+      categoryId: competitionCategories.id,
+      wavePosition: competitionCategoryFeeWaves.position,
+      amount: competitionCategoryFeeWaves.amount,
+    })
+    .from(competitionCategoryFeeWaves)
+    .innerJoin(
+      competitionCategories,
+      eq(competitionCategoryFeeWaves.categoryId, competitionCategories.id),
+    )
+    .where(eq(competitionCategories.competitionId, competitionId));
+  return acknowledgedBody(host.feeRuleId, waves);
+};
 
 // ── Cabang requests ──────────────────────────────────────────────────────────────────────────
 
@@ -753,7 +777,8 @@ describe.skipIf(skipWithoutDatabase)("the paid publish gate reads the waves", ()
       await plantVerificationStatus(tx, host.institutionId, {
         verificationStatus: "pending_verification",
       });
-      const unverified = await publishAs(tx, host, host.ownerId, paidId, OWNER_ACKNOWLEDGES);
+      const body = await ownerAcknowledges(tx, host, paidId);
+      const unverified = await publishAs(tx, host, host.ownerId, paidId, body);
       const unverifiedRefusal = await refusalOf(tx, unverified, paidId);
 
       await plantVerificationStatus(tx, host.institutionId, {
@@ -761,7 +786,7 @@ describe.skipIf(skipWithoutDatabase)("the paid publish gate reads the waves", ()
         tickPath: "domain",
         nameCheckedAt: null,
       });
-      const unchecked = await publishAs(tx, host, host.ownerId, paidId, OWNER_ACKNOWLEDGES);
+      const unchecked = await publishAs(tx, host, host.ownerId, paidId, body);
       const uncheckedRefusal = await refusalOf(tx, unchecked, paidId);
 
       const otherHost = await seedHost(tx);
@@ -800,7 +825,7 @@ describe.skipIf(skipWithoutDatabase)("the paid publish gate reads the waves", ()
 });
 
 describe.skipIf(skipWithoutDatabase)("the acknowledgements of a paid publish", () => {
-  it("publishing records one acknowledgement per paid cabang", async () => {
+  it("an owner publishing a paid draft with two waves records one acknowledgement per wave", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
       const competitionId = await createDraft(tx, host);
@@ -818,12 +843,17 @@ describe.skipIf(skipWithoutDatabase)("the acknowledgements of a paid publish", (
           ],
           { registrationEnd: { date: dateAfter(4), time: null } },
         ),
-        paidCabang("Kimia", [{ amount: 30_000, endsOn: null }]),
+        paidCabang("Kimia", [{ amount: 100_000, endsOn: null }]),
       ]);
       const [, fisika, kimia] = saved;
       expect(await acknowledgementRowsOf(tx, competitionId)).toEqual([]);
+      const body = acknowledgedBody(host.feeRuleId, [
+        { categoryId: fisika!.id, wavePosition: 0, amount: 50_000 },
+        { categoryId: fisika!.id, wavePosition: 1, amount: 75_000 },
+        { categoryId: kimia!.id, wavePosition: 0, amount: 100_000 },
+      ]);
 
-      const answer = await publishAs(tx, host, host.ownerId, competitionId, OWNER_ACKNOWLEDGES);
+      const answer = await publishAs(tx, host, host.ownerId, competitionId, body);
 
       expect(answer.status).toBe(200);
       const rows = await acknowledgementRowsOf(tx, competitionId);
@@ -839,6 +869,7 @@ describe.skipIf(skipWithoutDatabase)("the acknowledgements of a paid publish", (
         rows
           .map((row) => ({
             categoryId: row.categoryId,
+            wavePosition: row.wavePosition,
             feeAmount: row.feeAmount,
             institutionId: row.institutionId,
             acknowledgedByUserId: row.acknowledgedByUserId,
@@ -847,11 +878,68 @@ describe.skipIf(skipWithoutDatabase)("the acknowledgements of a paid publish", (
             feeFlatAmount: row.feeFlatAmount,
             feeCurrency: row.feeCurrency,
           }))
-          .sort((left, right) => right.feeAmount - left.feeAmount),
+          .sort((left, right) => left.feeAmount - right.feeAmount),
       ).toEqual([
-        { categoryId: fisika!.id, feeAmount: 50_000, ...shared },
-        { categoryId: kimia!.id, feeAmount: 30_000, ...shared },
+        { categoryId: fisika!.id, wavePosition: 0, feeAmount: 50_000, ...shared },
+        { categoryId: fisika!.id, wavePosition: 1, feeAmount: 75_000, ...shared },
+        { categoryId: kimia!.id, wavePosition: 0, feeAmount: 100_000, ...shared },
       ]);
+    });
+  });
+
+  it("a publish whose shown waves miss a wave is refused", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const [first] = await tx
+        .select({ id: competitionCategories.id })
+        .from(competitionCategories)
+        .where(eq(competitionCategories.competitionId, competitionId));
+      const saved = await saveOk(tx, host, competitionId, [
+        {
+          id: first!.id,
+          ...newCabang("Fisika", {
+            feeState: "stated",
+            feeWaves: [
+              { amount: 50_000, endsOn: dateAfter(1) },
+              { amount: 75_000, endsOn: null },
+            ],
+          }),
+        },
+        paidCabang("Kimia", [{ amount: 100_000, endsOn: null }]),
+      ]);
+      const [fisika] = saved;
+      const body = acknowledgedBody(host.feeRuleId, [
+        { categoryId: fisika!.id, wavePosition: 0, amount: 50_000 },
+      ]);
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId, body);
+
+      expect(await refusalOf(tx, answer, competitionId, true)).toEqual({
+        status: 409,
+        code: "competition_changed_during_edit",
+        message: COMPETITION_CHANGED_DURING_EDIT_REASON,
+        state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+      });
+    });
+  });
+
+  it("a publish whose shown rule is not the rule in force is refused", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createPaidDraft(tx, host);
+      const otherHost = await seedHost(tx);
+      const stored = await ownerAcknowledges(tx, host, competitionId);
+      const body = { ...stored, feeRuleId: otherHost.feeRuleId };
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId, body);
+
+      expect(await refusalOf(tx, answer, competitionId, true)).toEqual({
+        status: 409,
+        code: "competition_changed_during_edit",
+        message: COMPETITION_CHANGED_DURING_EDIT_REASON,
+        state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+      });
     });
   });
 
@@ -864,7 +952,13 @@ describe.skipIf(skipWithoutDatabase)("the acknowledgements of a paid publish", (
         .set({ effectiveTo: new Date(Date.now() - 60_000) })
         .where(eq(financeFeeRules.id, host.feeRuleId));
 
-      const answer = await publishAs(tx, host, host.ownerId, competitionId, OWNER_ACKNOWLEDGES);
+      const answer = await publishAs(
+        tx,
+        host,
+        host.ownerId,
+        competitionId,
+        await ownerAcknowledges(tx, host, competitionId),
+      );
 
       expect(await refusalOf(tx, answer, competitionId, true)).toEqual({
         status: 422,
@@ -950,7 +1044,13 @@ describe.skipIf(skipWithoutDatabase)("readiness names the fee rule a paid publis
 
       const paid = await resolveCompetitionPublishReadiness(host.ownerId, paidId, tx);
       const free = await resolveCompetitionPublishReadiness(host.ownerId, freeId, tx);
-      const refused = await publishAs(tx, host, host.ownerId, paidId, OWNER_ACKNOWLEDGES);
+      const refused = await publishAs(
+        tx,
+        host,
+        host.ownerId,
+        paidId,
+        await ownerAcknowledges(tx, host, paidId),
+      );
 
       expect({
         paid: { canPublish: paid.canPublish, blockers: paid.blockers },
@@ -976,14 +1076,15 @@ describe.skipIf(skipWithoutDatabase)(
         const paidId = await createPaidDraft(tx, host);
         const freeId = await createFreeDraft(tx, host);
 
-        const staff = await publishAs(tx, host, host.staffId, paidId, OWNER_ACKNOWLEDGES);
+        const body = await ownerAcknowledges(tx, host, paidId);
+        const staff = await publishAs(tx, host, host.staffId, paidId, body);
         const withoutFlag = await publishAs(tx, host, host.ownerId, paidId, {});
         const refusals = [
           await refusalOf(tx, staff, paidId, true),
           await refusalOf(tx, withoutFlag, paidId, true),
         ];
 
-        const owner = await publishAs(tx, host, host.ownerId, paidId, OWNER_ACKNOWLEDGES);
+        const owner = await publishAs(tx, host, host.ownerId, paidId, body);
         const acknowledgements = await acknowledgementRowsOf(tx, paidId);
         const staffFree = await publishAs(tx, host, host.staffId, freeId);
 

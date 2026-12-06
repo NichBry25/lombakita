@@ -56,7 +56,11 @@ import {
 } from "@/components/institution/competition-editor-parts";
 import {
   FEE_CONSENT_REQUIRED_REASON,
+  feeConsentBodyOf,
   PaidPublishConsent,
+  type GivenFeeConsent,
+  type PaidCabang,
+  type PaidCabangWave,
 } from "@/components/institution/paid-publish-consent";
 import {
   COMPETITION_STEP_COUNT,
@@ -83,6 +87,8 @@ import {
   describePublishControl,
   getPublishBlockerReason,
   HOST_CHECK_SENT_TOAST_TEXT,
+  HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT,
+  readConsentCarried,
   resolvePublishReasonHref,
   resolvePublishRefusalToastText,
   type PublishBlockerReason,
@@ -168,7 +174,7 @@ type StoredCabang = {
   id: string;
   title: string;
   position: number;
-  firstWaveAmount: number | null;
+  feeWaves: PaidCabangWave[];
 };
 
 type MainFieldsSaveOutcome =
@@ -428,7 +434,11 @@ const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] |
       id: cabang.id,
       title: cabang.title,
       position: cabang.position,
-      firstWaveAmount: cabang.feeWaves[0]?.amount ?? null,
+      feeWaves: cabang.feeWaves.map((wave, position) => ({
+        position,
+        amount: wave.amount,
+        endDate: wave.endsOn,
+      })),
     }));
   } catch {
     return null;
@@ -654,7 +664,8 @@ export const InstitutionCompetitionEditShell = ({
   const [storedCabang, setStoredCabang] = useState<StoredCabang[]>([]);
   // Counts the competition reads that landed, so each one is followed by a read of the cabang.
   const [competitionReadCount, setCompetitionReadCount] = useState(0);
-  const [feeConsentGiven, setFeeConsentGiven] = useState(false);
+  const [feeConsent, setFeeConsent] = useState<GivenFeeConsent | null>(null);
+  const feeConsentGiven = feeConsent !== null;
   // Counts the reader saves, so the cabang and contact parts mount again and read what it wrote.
   const [readerSaveCount, setReaderSaveCount] = useState(0);
 
@@ -765,13 +776,13 @@ export const InstitutionCompetitionEditShell = ({
       ? findBrokenPublishLocks(savedSnapshot, currentSnapshot(), dateCheckRequiredAt)
       : [];
   // A cabang with waves makes the draft paid, and only the owner gives the consent it needs.
-  const paidCabang = storedCabang
-    .filter((cabang) => cabang.firstWaveAmount !== null)
+  const paidCabang: PaidCabang[] = storedCabang
+    .filter((cabang) => cabang.feeWaves.length > 0)
     .sort((first, second) => first.position - second.position)
-    .map(({ id, title: cabangTitle, firstWaveAmount }) => ({
+    .map(({ id, title: cabangTitle, feeWaves }) => ({
       id,
       title: cabangTitle,
-      firstWaveAmount: firstWaveAmount as number,
+      waves: feeWaves,
     }));
   const showsPublishControl =
     competition?.status === "draft" &&
@@ -1318,9 +1329,9 @@ export const InstitutionCompetitionEditShell = ({
       const response = await sessionFetch(expectedUserId, url, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          feeDisclosureAcknowledged: feeConsentIsRequired && feeConsentGiven,
-        }),
+        body: JSON.stringify(
+          feeConsentBodyOf(feeConsentIsRequired ? feeConsent : null, paidCabang),
+        ),
       });
       if (!response.ok) {
         const { code, failures, pendingCompetitionTitle } = await extractError(response);
@@ -1337,7 +1348,11 @@ export const InstitutionCompetitionEditShell = ({
       }
       // A 202 is the host check the press opened instead of publishing.
       if (response.status === 202) {
+        const consentCarried = await readConsentCarried(response);
         addToast({ type: "success", message: HOST_CHECK_SENT_TOAST_TEXT });
+        if (paidCabang.length > 0 && !consentCarried) {
+          addToast({ type: "info", message: HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT });
+        }
         return true;
       }
       addToast({ type: "success", message: "Kompetisi diterbitkan." });
@@ -2105,7 +2120,7 @@ export const InstitutionCompetitionEditShell = ({
             <PaidPublishConsent
               competitionId={competitionId}
               paidCabang={paidCabang}
-              onConsentChange={setFeeConsentGiven}
+              onConsentChange={setFeeConsent}
             />
           ) : null}
           <CompetitionGuidelinesPanel />

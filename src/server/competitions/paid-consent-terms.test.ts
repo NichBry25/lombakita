@@ -1,0 +1,156 @@
+// @vitest-environment node
+
+import { describe, expect, it } from "vitest";
+import {
+  assertCarriedConsentEqualsStored,
+  assertShownFeeTermsEqualStored,
+  compareCarriedConsent,
+  compareShownFeeTerms,
+  parseShownFeeWaves,
+  type CarriedFeeConsent,
+  type StoredFeeWave,
+} from "./paid-consent-terms";
+
+const RULE = { id: "rule_1", basisPoints: 250, flatAmount: 0 };
+
+const STORED: StoredFeeWave[] = [
+  { categoryId: "cat_a", wavePosition: 0, amount: 50000 },
+  { categoryId: "cat_a", wavePosition: 1, amount: 75000 },
+  { categoryId: "cat_b", wavePosition: 0, amount: 100000 },
+];
+
+const carriedRowOf = (wave: StoredFeeWave): CarriedFeeConsent => ({
+  feeRuleId: RULE.id,
+  feeBasisPoints: RULE.basisPoints,
+  feeFlatAmount: RULE.flatAmount,
+  categoryId: wave.categoryId,
+  wavePosition: wave.wavePosition,
+  feeAmount: wave.amount,
+  consentedByUserId: "owner_1",
+  consentedAt: new Date("2026-12-07T01:00:00.000Z"),
+});
+
+describe("compareShownFeeTerms", () => {
+  it("is equal when the rule and every wave match", () => {
+    const shown = { feeRuleId: "rule_1", waves: [...STORED].reverse() };
+
+    expect(compareShownFeeTerms(shown, RULE, STORED)).toBe("equal");
+  });
+
+  it("differs when the rule is another rule", () => {
+    const shown = { feeRuleId: "rule_2", waves: STORED };
+
+    expect(compareShownFeeTerms(shown, RULE, STORED)).toBe("different");
+  });
+
+  it("differs when a stored wave is missing from what was shown", () => {
+    const shown = { feeRuleId: "rule_1", waves: STORED.slice(0, 2) };
+
+    expect(compareShownFeeTerms(shown, RULE, STORED)).toBe("different");
+  });
+
+  it("differs when what was shown holds a wave that is not stored", () => {
+    const extra = { categoryId: "cat_b", wavePosition: 1, amount: 120000 };
+    const shown = { feeRuleId: "rule_1", waves: [...STORED, extra] };
+
+    expect(compareShownFeeTerms(shown, RULE, STORED)).toBe("different");
+  });
+
+  it("differs when one amount is different", () => {
+    const changed = STORED.map((wave, index) => (index === 1 ? { ...wave, amount: 80000 } : wave));
+    const shown = { feeRuleId: "rule_1", waves: changed };
+
+    expect(compareShownFeeTerms(shown, RULE, STORED)).toBe("different");
+  });
+
+  it("differs when the same wave is listed twice in place of another", () => {
+    const [first, second] = STORED;
+    const shown = { feeRuleId: "rule_1", waves: [first!, first!, second!] };
+
+    expect(compareShownFeeTerms(shown, RULE, STORED)).toBe("different");
+  });
+});
+
+describe("assertShownFeeTermsEqualStored", () => {
+  it("refuses a press that shows no terms with competition_changed_during_edit", () => {
+    expect(() => assertShownFeeTermsEqualStored(undefined, RULE, STORED)).toThrowError(
+      expect.objectContaining({ code: "competition_changed_during_edit", httpStatus: 409 }),
+    );
+  });
+});
+
+describe("compareCarriedConsent", () => {
+  it("is equal when the rule terms and every wave match", () => {
+    const carried = STORED.map(carriedRowOf);
+
+    expect(compareCarriedConsent(carried, RULE, STORED)).toBe("equal");
+  });
+
+  it("differs when the basis points changed", () => {
+    const carried = STORED.map(carriedRowOf);
+
+    expect(compareCarriedConsent(carried, { ...RULE, basisPoints: 300 }, STORED)).toBe("different");
+  });
+
+  it("differs when the flat amount changed", () => {
+    const carried = STORED.map(carriedRowOf);
+
+    expect(compareCarriedConsent(carried, { ...RULE, flatAmount: 500 }, STORED)).toBe("different");
+  });
+
+  it("differs when the rule is another rule", () => {
+    const carried = STORED.map(carriedRowOf);
+
+    expect(compareCarriedConsent(carried, { ...RULE, id: "rule_2" }, STORED)).toBe("different");
+  });
+
+  it("differs when a wave was saved with another amount", () => {
+    const carried = STORED.map(carriedRowOf);
+    const stored = STORED.map((wave, index) => (index === 0 ? { ...wave, amount: 55000 } : wave));
+
+    expect(compareCarriedConsent(carried, RULE, stored)).toBe("different");
+  });
+
+  it("differs when a wave was added after the consent", () => {
+    const carried = STORED.map(carriedRowOf);
+    const stored = [...STORED, { categoryId: "cat_b", wavePosition: 1, amount: 120000 }];
+
+    expect(compareCarriedConsent(carried, RULE, stored)).toBe("different");
+  });
+});
+
+describe("assertCarriedConsentEqualsStored", () => {
+  it("throws competition_changed_during_edit on a difference", () => {
+    const carried = STORED.map(carriedRowOf);
+
+    expect(() =>
+      assertCarriedConsentEqualsStored(carried, { ...RULE, basisPoints: 300 }, STORED),
+    ).toThrowError(
+      expect.objectContaining({ code: "competition_changed_during_edit", httpStatus: 409 }),
+    );
+  });
+});
+
+describe("parseShownFeeWaves", () => {
+  it("reads a list of well-formed waves", () => {
+    const parsed = parseShownFeeWaves([{ categoryId: "cat_a", wavePosition: 0, amount: 50000 }]);
+
+    expect(parsed).toEqual([{ categoryId: "cat_a", wavePosition: 0, amount: 50000 }]);
+  });
+
+  it("returns null for anything that is not a list of well-formed waves", () => {
+    expect({
+      notAList: parseShownFeeWaves("x"),
+      textPosition: parseShownFeeWaves([{ categoryId: "cat_a", wavePosition: "0", amount: 1 }]),
+      fractionAmount: parseShownFeeWaves([{ categoryId: "cat_a", wavePosition: 0, amount: 1.5 }]),
+      emptyCategory: parseShownFeeWaves([{ categoryId: "", wavePosition: 0, amount: 1 }]),
+      notAnObject: parseShownFeeWaves([null]),
+    }).toEqual({
+      notAList: null,
+      textPosition: null,
+      fractionAmount: null,
+      emptyCategory: null,
+      notAnObject: null,
+    });
+  });
+});

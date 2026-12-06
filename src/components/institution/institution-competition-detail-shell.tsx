@@ -30,6 +30,8 @@ import {
   describePublishControl,
   getPublishBlockerReason,
   HOST_CHECK_SENT_TOAST_TEXT,
+  HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT,
+  readConsentCarried,
   resolvePublishReasonHref,
   resolvePublishRefusalToastText,
 } from "@/components/institution/competition-publish-messages";
@@ -44,7 +46,10 @@ import {
 } from "@/components/institution/cabang-participation-panel";
 import {
   FEE_CONSENT_REQUIRED_REASON,
+  feeConsentBodyOf,
   PaidPublishConsent,
+  type GivenFeeConsent,
+  type PaidCabang,
 } from "@/components/institution/paid-publish-consent";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
@@ -213,7 +218,8 @@ export const InstitutionCompetitionDetailShell = ({
   const [competition, setCompetition] = useState<Competition | null>(null);
   const [cabang, setCabang] = useState<CabangDashboardCardView[]>([]);
   const [withdrawalClosesAt, setWithdrawalClosesAt] = useState<string | null>(null);
-  const [feeConsentGiven, setFeeConsentGiven] = useState(false);
+  const [feeConsent, setFeeConsent] = useState<GivenFeeConsent | null>(null);
+  const feeConsentGiven = feeConsent !== null;
   const [hasActiveRegistrations, setHasActiveRegistrations] = useState(false);
   const [participation, setParticipation] = useState<ParticipationSummary | null>(null);
   // Seeded from the page's server answer, then refreshed by every `load()` — the same request that
@@ -288,9 +294,9 @@ export const InstitutionCompetitionDetailShell = ({
 
   // DEC-0179: only the owner agrees to the platform fee, so a staff member's publish carries no
   // acknowledgement and the server decides whether that is enough.
-  const paidCabang = cabang.flatMap((card) =>
-    card.isPaid && card.firstWaveAmount !== null
-      ? [{ id: card.id, title: card.title, firstWaveAmount: card.firstWaveAmount }]
+  const paidCabang: PaidCabang[] = cabang.flatMap((card) =>
+    card.isPaid && card.feeWaves.length > 0
+      ? [{ id: card.id, title: card.title, waves: card.feeWaves }]
       : [],
   );
   const feeConsentIsRequired =
@@ -306,9 +312,9 @@ export const InstitutionCompetitionDetailShell = ({
         ? {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              feeDisclosureAcknowledged: feeConsentIsRequired && feeConsentGiven,
-            }),
+            body: JSON.stringify(
+              feeConsentBodyOf(feeConsentIsRequired ? feeConsent : null, paidCabang),
+            ),
           }
         : { method: "POST" };
     const response = await sessionFetch(expectedUserId, url, init);
@@ -330,11 +336,12 @@ export const InstitutionCompetitionDetailShell = ({
       return { ok: false, message: failureText ? `${message} (${failureText})` : message };
     }
     // A 202 is the host check the press opened instead of publishing.
-    const successMessage =
-      action === "publish" && response.status === 202
-        ? HOST_CHECK_SENT_TOAST_TEXT
-        : actionLabel[action];
+    const opensHostCheck = action === "publish" && response.status === 202;
+    const successMessage = opensHostCheck ? HOST_CHECK_SENT_TOAST_TEXT : actionLabel[action];
     addToast({ type: "success", message: successMessage });
+    if (opensHostCheck && paidCabang.length > 0 && !(await readConsentCarried(response))) {
+      addToast({ type: "info", message: HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT });
+    }
     void load();
     return { ok: true };
   };
@@ -805,7 +812,7 @@ export const InstitutionCompetitionDetailShell = ({
               <PaidPublishConsent
                 competitionId={competitionId}
                 paidCabang={paidCabang}
-                onConsentChange={setFeeConsentGiven}
+                onConsentChange={setFeeConsent}
               />
             ) : null}
             <div className="record-actions">
