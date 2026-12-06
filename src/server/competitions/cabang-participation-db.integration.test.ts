@@ -1851,8 +1851,8 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
 });
 
 describe.skipIf(skipWithoutDatabase)("a cancelled cabang and its teams", () => {
-  const errorOfAnswer = (answer: Answer): { code: string; message: string } =>
-    answer.body.error as { code: string; message: string };
+  const errorOfAnswer = (answer: Answer): { code?: string; message?: string } =>
+    (answer.body.error as { code?: string; message?: string } | undefined) ?? {};
 
   const registerViaRoute = async (
     tx: Database,
