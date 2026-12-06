@@ -13,7 +13,7 @@ import {
   competitionPrizes,
   competitions,
   institutions,
-  repostContacts,
+  competitionContacts,
   type CompetitionAudience,
   type CompetitionLocation,
   type CompetitionMode,
@@ -121,14 +121,14 @@ const selectRepostColumns = (db: Database, competitionId: string) =>
 const selectContacts = (db: Database, competitionId: string): Promise<RepostContactView[]> =>
   db
     .select({
-      id: repostContacts.id,
-      name: repostContacts.name,
-      phone: repostContacts.phone,
-      roleLabel: repostContacts.roleLabel,
+      id: competitionContacts.id,
+      name: competitionContacts.name,
+      phone: competitionContacts.phone,
+      roleLabel: competitionContacts.roleLabel,
     })
-    .from(repostContacts)
-    .where(eq(repostContacts.competitionId, competitionId))
-    .orderBy(asc(repostContacts.sortOrder));
+    .from(competitionContacts)
+    .where(eq(competitionContacts.competitionId, competitionId))
+    .orderBy(asc(competitionContacts.sortOrder));
 
 // The price columns are nested in another template: a select that names one table strips the table
 // name from the columns of a top-level fragment (repost-public-sql.ts).

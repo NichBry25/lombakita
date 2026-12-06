@@ -219,7 +219,7 @@ const HOSTED_ONLY_CHILD_TABLES = [
 
 const REPOST_ONLY_CHILD_TABLES = [
   "repost_claims",
-  "repost_contacts",
+  "competition_contacts",
   "repost_takedown_requests",
   "competition_address_redirects",
 ];
@@ -1270,7 +1270,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         await expectInsertAndMoveTriggers(
           tx,
           "competition_child_requires_repost",
-          [...REPOST_ONLY_CHILD_TABLES, "competition_repost_images"],
+          [...REPOST_ONLY_CHILD_TABLES, "competition_images"],
           "competition_id",
         );
       });
@@ -1303,7 +1303,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
             method: "staff_check",
             claim_action: "move",
           },
-          repost_contacts: { competition_id: competitionId, name: "Budi" },
+          competition_contacts: { competition_id: competitionId, name: "Budi" },
           repost_takedown_requests: {
             competition_id: competitionId,
             requester_email: "requester@example.test",
@@ -1354,12 +1354,14 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       const institutionId = await plantInstitution(tx);
       const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
       const insertContact = (db: Tx) =>
-        insertRow(db, "repost_contacts", { competition_id: hosted.id, name: "Budi" });
+        insertRow(db, "competition_contacts", { competition_id: hosted.id, name: "Budi" });
 
       const withTrigger = await refusalOf(tx, insertContact);
       expect(withTrigger.message).toBe("hosted_not_repost");
 
-      await tx.execute(sql`drop trigger repost_contacts_requires_repost on repost_contacts`);
+      await tx.execute(
+        sql`drop trigger competition_contacts_requires_repost on competition_contacts`,
+      );
       const withoutTrigger = await insertContact(tx);
 
       expect(withoutTrigger.competition_id).toBe(hosted.id);

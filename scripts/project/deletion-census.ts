@@ -188,6 +188,10 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // competition_categories
   "competition_categories.title",
   "competition_categories.description",
+  // competition_contacts
+  "competition_contacts.name",
+  "competition_contacts.phone",
+  "competition_contacts.role_label",
   // competition_document_request_files
   "competition_document_request_files.original_file_name",
   "competition_document_request_files.r2_key",
@@ -195,6 +199,8 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competition_document_requests.title",
   "competition_document_requests.instructions",
   "competition_document_requests.review_note",
+  // competition_images
+  "competition_images.r2_key",
   // competition_required_documents
   "competition_required_documents.title",
   "competition_required_documents.note",
@@ -210,8 +216,6 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competition_reports.note",
   "competition_reports.handling_note",
   "competition_reports.guideline_item",
-  // competition_repost_images
-  "competition_repost_images.r2_key",
   // competition_results
   "competition_results.result_label",
   "competition_results.result_notes",
@@ -350,10 +354,6 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // repost_claims
   "repost_claims.proof_value",
   "repost_claims.document_r2_keys",
-  // repost_contacts
-  "repost_contacts.name",
-  "repost_contacts.phone",
-  "repost_contacts.role_label",
   // repost_takedown_requests
   "repost_takedown_requests.requester_email",
   "repost_takedown_requests.reason",
@@ -426,6 +426,15 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competition_category_topics.category_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  // competition_contacts
+  {
+    column: "competition_contacts.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_contacts.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // competition_document_request_files
   {
     column: "competition_document_request_files.id",
@@ -462,6 +471,15 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "competition_document_requests.required_document_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_images
+  {
+    column: "competition_images.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_images.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // competition_required_documents
@@ -571,15 +589,6 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "competition_reports.handled_by_user_id",
-    reason: "an app-minted id; nothing a person typed reaches it",
-  },
-  // competition_repost_images
-  {
-    column: "competition_repost_images.id",
-    reason: "an app-minted id; nothing a person typed reaches it",
-  },
-  {
-    column: "competition_repost_images.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // competition_results
@@ -1143,15 +1152,6 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "repost_claims.decided_by_user_id",
-    reason: "an app-minted id; nothing a person typed reaches it",
-  },
-  // repost_contacts
-  {
-    column: "repost_contacts.id",
-    reason: "an app-minted id; nothing a person typed reaches it",
-  },
-  {
-    column: "repost_contacts.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // repost_takedown_requests
@@ -1884,7 +1884,7 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     reachedByDeletion: false,
     scope: "competition",
     module: "src/server/reposts/repost-image-service.ts",
-    keyColumns: ["competition_repost_images.r2_key"],
+    keyColumns: ["competition_images.r2_key"],
     reachedBy: "nothing — competition-scoped, and no user's deletion reaches it",
     reason: "repost images; keyed by the competition, not by the uploader",
   },
@@ -2061,6 +2061,15 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "list and its place in the order",
   },
   {
+    store: "competition_contacts",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; nothing reaches it. These are people named on a " +
+      "listing who are not users: a takedown of the listing removes them, and the " +
+      "de-identification deletes the contacts of every repost it takes down in a workspace the " +
+      "account owned alone. Every other `name`, `phone` and `role_label` stays with the listing",
+  },
+  {
     store: "competition_document_request_files",
     survival: "detached",
     reason:
@@ -2080,6 +2089,14 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "`review_note`",
   },
   {
+    store: "competition_images",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; nothing reaches it. `r2_key` is a " +
+      "competition-scoped object key under the repost's own poster folder, reached by no account " +
+      "deletion, like `competitions.poster_r2_key`",
+  },
+  {
     store: "competition_participant_removals",
     survival: "detached",
     reason:
@@ -2094,14 +2111,6 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     reason:
       "child of `competitions`, which survives the deletion; nothing reaches it. Its `title`, " +
       "`description` and `rank_label` are the organiser's own words and stay on the row",
-  },
-  {
-    store: "competition_repost_images",
-    survival: "detached",
-    reason:
-      "child of `competitions`, which survives; nothing reaches it. `r2_key` is a " +
-      "competition-scoped object key under the repost's own poster folder, reached by no account " +
-      "deletion, like `competitions.poster_r2_key`",
   },
   {
     store: "competition_reports",
@@ -2286,15 +2295,6 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "and `document_r2_keys`. The de-identification action clears `document_r2_keys` on the " +
       "account's own claims, deletes the objects under the account's prefix and refuses its open " +
       "claims",
-  },
-  {
-    store: "repost_contacts",
-    survival: "detached",
-    reason:
-      "child of `competitions`, which survives; nothing reaches it. These are people named on a " +
-      "listing who are not users: a takedown of the listing removes them, and the " +
-      "de-identification deletes the contacts of every repost it takes down in a workspace the " +
-      "account owned alone. Every other `name`, `phone` and `role_label` stays with the listing",
   },
   {
     store: "repost_takedown_requests",

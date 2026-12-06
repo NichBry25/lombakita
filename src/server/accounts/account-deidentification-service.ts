@@ -54,7 +54,7 @@ import {
   recruiterVerificationSubmissions,
   type RecruiterVerificationTier,
   repostClaims,
-  repostContacts,
+  competitionContacts,
   repostTakedownRequests,
   sessions,
   teamCaptainOffers,
@@ -1092,9 +1092,9 @@ const deleteContactsOfReposts = async (
   if (competitionIds.length === 0) return [];
 
   return tx
-    .delete(repostContacts)
-    .where(inArray(repostContacts.competitionId, [...competitionIds]))
-    .returning({ id: repostContacts.id });
+    .delete(competitionContacts)
+    .where(inArray(competitionContacts.competitionId, [...competitionIds]))
+    .returning({ id: competitionContacts.id });
 };
 
 /**
@@ -1703,7 +1703,7 @@ const runDeidentificationWrites = async (
       return takenDown;
     });
 
-    await deleteFrom("repost_contacts", () => deleteContactsOfReposts(tx, takenDownRepostIds));
+    await deleteFrom("competition_contacts", () => deleteContactsOfReposts(tx, takenDownRepostIds));
 
     await scrubIn("repost_takedown_requests", () =>
       closeOpenTakedownRequestsOfReposts(tx, takenDownRepostIds, actor.userId),
@@ -1773,7 +1773,7 @@ const runDeidentificationWrites = async (
     rowsDeleted.competition_address_redirects = 0;
     rowsScrubbed.institutions = 0;
     rowsScrubbed.competitions_reposts_taken_down = 0;
-    rowsDeleted.repost_contacts = 0;
+    rowsDeleted.competition_contacts = 0;
     rowsScrubbed.repost_takedown_requests = 0;
     rowsScrubbed.repost_claims_refused_on_taken_down_reposts = 0;
     rowsDeleted.institution_social_links = 0;

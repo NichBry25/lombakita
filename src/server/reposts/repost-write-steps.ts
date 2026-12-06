@@ -13,7 +13,7 @@ import {
   MAX_SLUG_ATTEMPTS,
 } from "@/server/competitions/competition-service";
 import type { Database } from "@/server/db/client";
-import { competitions, repostContacts } from "@/server/db/schema";
+import { competitions, competitionContacts } from "@/server/db/schema";
 import {
   findMissingCategoryFields,
   latestCategoryClose,
@@ -103,13 +103,13 @@ export const loadRepostContacts = async (
 ): Promise<RepostContactInput[]> =>
   db
     .select({
-      name: repostContacts.name,
-      phone: repostContacts.phone,
-      roleLabel: repostContacts.roleLabel,
+      name: competitionContacts.name,
+      phone: competitionContacts.phone,
+      roleLabel: competitionContacts.roleLabel,
     })
-    .from(repostContacts)
-    .where(eq(repostContacts.competitionId, competitionId))
-    .orderBy(asc(repostContacts.sortOrder));
+    .from(competitionContacts)
+    .where(eq(competitionContacts.competitionId, competitionId))
+    .orderBy(asc(competitionContacts.sortOrder));
 
 const contactIdentityOf = (contact: RepostContactInput): string =>
   JSON.stringify([contact.name, contact.phone, contact.roleLabel]);
@@ -123,14 +123,14 @@ const replaceContacts = async (
 ): Promise<void> => {
   const stored = await tx
     .select({
-      id: repostContacts.id,
-      name: repostContacts.name,
-      phone: repostContacts.phone,
-      roleLabel: repostContacts.roleLabel,
+      id: competitionContacts.id,
+      name: competitionContacts.name,
+      phone: competitionContacts.phone,
+      roleLabel: competitionContacts.roleLabel,
     })
-    .from(repostContacts)
-    .where(eq(repostContacts.competitionId, competitionId))
-    .orderBy(asc(repostContacts.sortOrder));
+    .from(competitionContacts)
+    .where(eq(competitionContacts.competitionId, competitionId))
+    .orderBy(asc(competitionContacts.sortOrder));
   const unmatchedIdsByIdentity = new Map<string, string[]>();
   for (const row of stored) {
     const identity = contactIdentityOf(row);
@@ -146,15 +146,18 @@ const replaceContacts = async (
       continue;
     }
     keptIds.add(matchedId);
-    await tx.update(repostContacts).set({ sortOrder }).where(eq(repostContacts.id, matchedId));
+    await tx
+      .update(competitionContacts)
+      .set({ sortOrder })
+      .where(eq(competitionContacts.id, matchedId));
   }
 
   const removedIds = stored.map((row) => row.id).filter((id) => !keptIds.has(id));
   if (removedIds.length > 0) {
-    await tx.delete(repostContacts).where(inArray(repostContacts.id, removedIds));
+    await tx.delete(competitionContacts).where(inArray(competitionContacts.id, removedIds));
   }
   if (newContacts.length === 0) return;
-  await tx.insert(repostContacts).values(
+  await tx.insert(competitionContacts).values(
     newContacts.map(({ contact, sortOrder }) => ({
       competitionId,
       name: contact.name,

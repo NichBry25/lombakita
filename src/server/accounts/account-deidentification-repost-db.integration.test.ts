@@ -220,8 +220,8 @@ const claimRowOf = async (tx: Database, claimId: string) => {
 const contactCountOf = async (tx: Database, competitionId: string): Promise<number> => {
   const rows = await tx
     .select()
-    .from(schema.repostContacts)
-    .where(eq(schema.repostContacts.competitionId, competitionId));
+    .from(schema.competitionContacts)
+    .where(eq(schema.competitionContacts.competitionId, competitionId));
   return rows.length;
 };
 
@@ -551,7 +551,7 @@ describeDb("the de-identification of a sole owner (real database)", () => {
         rowsScrubbed: Record<string, number>;
       };
       expect(counters.rowsScrubbed.competitions_reposts_taken_down).toBe(1);
-      expect(counters.rowsDeleted.repost_contacts).toBe(1);
+      expect(counters.rowsDeleted.competition_contacts).toBe(1);
     });
   });
 

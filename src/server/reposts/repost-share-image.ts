@@ -6,7 +6,7 @@ import { and, asc, eq, ne } from "drizzle-orm";
 import sharp from "sharp";
 import { buildPublicVisibilityCondition } from "@/server/competitions/competition-public-service";
 import { getDb, type Database } from "@/server/db/client";
-import { competitionRepostImages, competitions, institutions } from "@/server/db/schema";
+import { competitionImages, competitions, institutions } from "@/server/db/schema";
 import {
   MAX_STORED_IMAGE_INPUT_PIXELS,
   readStoredPosterBytes,
@@ -20,10 +20,10 @@ const SHARE_IMAGE_JPEG_QUALITY = 85;
 // deleted, unpublished or suspended repost has none to share.
 const findFirstPosterKey = async (db: Database, competitionId: string): Promise<string | null> => {
   const [row] = await db
-    .select({ r2Key: competitionRepostImages.r2Key })
+    .select({ r2Key: competitionImages.r2Key })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
-    .innerJoin(competitionRepostImages, eq(competitionRepostImages.competitionId, competitions.id))
+    .innerJoin(competitionImages, eq(competitionImages.competitionId, competitions.id))
     .where(
       and(
         eq(competitions.id, competitionId),
@@ -31,7 +31,7 @@ const findFirstPosterKey = async (db: Database, competitionId: string): Promise<
         buildPublicVisibilityCondition(),
       ),
     )
-    .orderBy(asc(competitionRepostImages.position))
+    .orderBy(asc(competitionImages.position))
     .limit(1);
   return row?.r2Key ?? null;
 };

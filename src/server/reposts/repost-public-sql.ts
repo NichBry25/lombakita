@@ -3,7 +3,7 @@ import {
   competitionCategories,
   competitionCategoryFeeWaves,
   competitionCategoryTopics,
-  competitionRepostImages,
+  competitionImages,
   competitions,
   type CompetitionMode,
   type CompetitionTopic,
@@ -84,10 +84,10 @@ export const cabangTitlesInOrderSql = sql<string[]>`coalesce((
 
 /** The storage key of the card image, the image at position 0. */
 export const repostCoverImageKeySql = sql<string | null>`(
-  select ${competitionRepostImages.r2Key}
-  from ${competitionRepostImages}
-  where ${competitionRepostImages.competitionId} = competitions.id
-    and ${competitionRepostImages.position} = 0
+  select ${competitionImages.r2Key}
+  from ${competitionImages}
+  where ${competitionImages.competitionId} = competitions.id
+    and ${competitionImages.position} = 0
 )`;
 
 /** The calendar date in WIB, which is UTC plus 7 hours all year. */

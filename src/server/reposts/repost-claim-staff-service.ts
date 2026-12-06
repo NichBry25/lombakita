@@ -11,7 +11,7 @@ import {
   institutionAuditLogs,
   institutions,
   repostClaims,
-  repostContacts,
+  competitionContacts,
   users,
 } from "@/server/db/schema";
 import {
@@ -580,8 +580,8 @@ export const overturnFirstClaim = (
         ? await approveDisputeAfterMove(context, now)
         : await approveDisputeAfterTakeDown(context, now);
     await context.tx
-      .delete(repostContacts)
-      .where(eq(repostContacts.competitionId, context.repost.id));
+      .delete(competitionContacts)
+      .where(eq(competitionContacts.competitionId, context.repost.id));
     const removedImageKeys = await applyOverturnCorrections(context, corrections, now);
 
     await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.overturned, {

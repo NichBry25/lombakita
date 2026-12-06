@@ -198,7 +198,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       const imageOnHosted = await refusalOf(tx, (nested) =>
         insertRow(
           nested,
-          "competition_repost_images",
+          "competition_images",
           imageRow(hosted.id, `repost-posters/${hosted.id}/a.jpg`, 0),
         ),
       );
@@ -209,14 +209,14 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       );
       const imageOnRepost = await insertRow(
         tx,
-        "competition_repost_images",
+        "competition_images",
         imageRow(repost.id, `repost-posters/${repost.id}/a.jpg`, 0),
       );
 
       expect(cabangOnHosted.competition_id).toBe(hosted.id);
       expect(imageOnHosted.code).toBe(CHECK_VIOLATION);
       expect(imageOnHosted.message).toBe("hosted_not_repost");
-      expect(imageOnHosted.constraint).toBe("competition_repost_images_requires_repost");
+      expect(imageOnHosted.constraint).toBe("competition_images_requires_repost");
       expect(cabangOnRepost.competition_id).toBe(repost.id);
       expect(imageOnRepost.competition_id).toBe(repost.id);
     });
@@ -229,16 +229,14 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       const insertImage = (db: Tx) =>
         insertRow(
           db,
-          "competition_repost_images",
+          "competition_images",
           imageRow(hosted.id, `repost-posters/${hosted.id}/a.jpg`, 0),
         );
 
       const withTrigger = await refusalOf(tx, insertImage);
       expect(withTrigger.message).toBe("hosted_not_repost");
 
-      await tx.execute(
-        sql`drop trigger competition_repost_images_requires_repost on competition_repost_images`,
-      );
+      await tx.execute(sql`drop trigger competition_images_requires_repost on competition_images`);
       const withoutTrigger = await insertImage(tx);
 
       expect(withoutTrigger.competition_id).toBe(hosted.id);
@@ -330,13 +328,13 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
 
       const tenthImage = await insertRow(
         tx,
-        "competition_repost_images",
+        "competition_images",
         imageRow(repost.id, `repost-posters/${repost.id}/9.jpg`, 9),
       );
       const eleventhImage = await refusalOf(tx, (nested) =>
         insertRow(
           nested,
-          "competition_repost_images",
+          "competition_images",
           imageRow(repost.id, `repost-posters/${repost.id}/10.jpg`, 10),
         ),
       );
@@ -366,7 +364,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       const repeatedImagePosition = await refusalOf(tx, (nested) =>
         insertRow(
           nested,
-          "competition_repost_images",
+          "competition_images",
           imageRow(repost.id, `repost-posters/${repost.id}/other-9.jpg`, 9),
         ),
       );
@@ -390,7 +388,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       );
       expect(Number(tenthImage.position)).toBe(9);
       expect(eleventhImage.code).toBe(CHECK_VIOLATION);
-      expect(eleventhImage.constraint).toBe("competition_repost_images_position_chk");
+      expect(eleventhImage.constraint).toBe("competition_images_position_chk");
       expect(repeatedTopicPosition.code).toBe(UNIQUE_VIOLATION);
       expect(repeatedTopicPosition.constraint).toBe(
         "competition_category_topics_category_id_position_idx",
@@ -403,7 +401,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       );
       expect(repeatedImagePosition.code).toBe(UNIQUE_VIOLATION);
       expect(repeatedImagePosition.constraint).toBe(
-        "competition_repost_images_competition_id_position_idx",
+        "competition_images_competition_id_position_idx",
       );
     });
   });
@@ -561,7 +559,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
 
       const ownKey = await insertRow(
         tx,
-        "competition_repost_images",
+        "competition_images",
         imageRow(repost.id, `repost-posters/${repost.id}/a.jpg`, 0),
       );
       const refusedKeys = [
@@ -575,15 +573,15 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       ];
       for (const key of refusedKeys) {
         const refusal = await refusalOf(tx, (nested) =>
-          insertRow(nested, "competition_repost_images", imageRow(repost.id, key, 1)),
+          insertRow(nested, "competition_images", imageRow(repost.id, key, 1)),
         );
         expect(refusal.code, key).toBe(CHECK_VIOLATION);
-        expect(refusal.constraint, key).toBe("competition_repost_images_r2_key_prefix_chk");
+        expect(refusal.constraint, key).toBe("competition_images_r2_key_prefix_chk");
       }
       const duplicateKey = await refusalOf(tx, (nested) =>
         insertRow(
           nested,
-          "competition_repost_images",
+          "competition_images",
           imageRow(repost.id, `repost-posters/${repost.id}/a.jpg`, 1),
         ),
       );
@@ -591,14 +589,14 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       const keyWithNoFileEnding = `repost-posters/${repost.id}/${randomUUID()}`;
       const storedWithNoFileEnding = await insertRow(
         tx,
-        "competition_repost_images",
+        "competition_images",
         imageRow(repost.id, keyWithNoFileEnding, 2),
       );
 
       expect(ownKey.r2_key).toBe(`repost-posters/${repost.id}/a.jpg`);
       expect(storedWithNoFileEnding.r2_key).toBe(keyWithNoFileEnding);
       expect(duplicateKey.code).toBe(UNIQUE_VIOLATION);
-      expect(duplicateKey.constraint).toBe("competition_repost_images_r2_key_unique_idx");
+      expect(duplicateKey.constraint).toBe("competition_images_r2_key_unique_idx");
     });
   });
 
@@ -739,7 +737,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       );
       const images = await rowsOf(
         tx,
-        sql`select count(*)::int as count from competition_repost_images where competition_id = ${relaxed.id}`,
+        sql`select count(*)::int as count from competition_images where competition_id = ${relaxed.id}`,
       );
 
       expect(relaxed.status).toBe("published");

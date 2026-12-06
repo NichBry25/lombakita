@@ -743,6 +743,13 @@
       "when": 1796532343526,
       "tag": "0105_hosted_cabang_contract",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796576291166,
+      "tag": "0106_shared_listing_tables",
+      "breakpoints": true
     }
   ]
 }

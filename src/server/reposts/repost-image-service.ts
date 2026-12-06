@@ -8,7 +8,7 @@ import { logger } from "@/lib/logger";
 import { MAX_REPOST_IMAGES } from "@/lib/reposts/repost-limits";
 import { REPOST_IMAGE_EXTENSIONS, REPOST_IMAGE_RULES } from "@/lib/reposts/repost-image-rules";
 import { getDb, type Database } from "@/server/db/client";
-import { competitionRepostImages } from "@/server/db/schema";
+import { competitionImages } from "@/server/db/schema";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
@@ -48,7 +48,7 @@ export type RepostImageView = {
   previewUrl: string | null;
 };
 
-type ImageRow = typeof competitionRepostImages.$inferSelect;
+type ImageRow = typeof competitionImages.$inferSelect;
 
 export const repostImageKeyPrefix = (competitionId: string): string =>
   R2_PREFIX_REPOST_POSTERS.replace("{competitionId}", competitionId);
@@ -90,8 +90,8 @@ const countImages = async (
 ): Promise<number> => {
   const [row] = await db
     .select({ total: count() })
-    .from(competitionRepostImages)
-    .where(eq(competitionRepostImages.competitionId, competitionId));
+    .from(competitionImages)
+    .where(eq(competitionImages.competitionId, competitionId));
   return row?.total ?? 0;
 };
 
@@ -101,9 +101,9 @@ export const selectImages = (
 ): Promise<ImageRow[]> =>
   db
     .select()
-    .from(competitionRepostImages)
-    .where(eq(competitionRepostImages.competitionId, competitionId))
-    .orderBy(asc(competitionRepostImages.position));
+    .from(competitionImages)
+    .where(eq(competitionImages.competitionId, competitionId))
+    .orderBy(asc(competitionImages.position));
 
 const previewUrlOf = async (r2Key: string): Promise<string | null> => {
   if (!isR2Available()) return null;
@@ -190,7 +190,7 @@ const insertImageAtEnd = async (
     throw invalidRepostValue("fileKey", "Gambar ini sudah dilampirkan.");
   }
   const [row] = await tx
-    .insert(competitionRepostImages)
+    .insert(competitionImages)
     .values({ competitionId, r2Key: fileKey, position: existing.length })
     .returning();
   if (!row) throw new Error("Failed to attach the image");
@@ -262,12 +262,10 @@ export const rewriteImagesInOrder = async (
   competitionId: string,
   ordered: readonly ImageRow[],
 ): Promise<ImageRow[]> => {
-  await tx
-    .delete(competitionRepostImages)
-    .where(eq(competitionRepostImages.competitionId, competitionId));
+  await tx.delete(competitionImages).where(eq(competitionImages.competitionId, competitionId));
   if (ordered.length === 0) return [];
   return tx
-    .insert(competitionRepostImages)
+    .insert(competitionImages)
     .values(
       ordered.map((image, position) => ({
         id: image.id,

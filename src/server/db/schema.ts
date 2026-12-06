@@ -1063,7 +1063,7 @@ export const competitions = pgTable(
     registrationUrl: text("registration_url"),
     registrationUrlKey: text("registration_url_key"),
     guidebookUrl: text("guidebook_url"),
-    // Retired on reposts: the images live in competition_repost_images.
+    // Retired on reposts: the images live in competition_images.
     posterR2Key: text("poster_r2_key"),
     locationCity: text("location_city"),
     // False when the post gave a date only (stored as 23:59 WIB), true when it gave a clock time.
@@ -1176,7 +1176,7 @@ export const competitions = pgTable(
       "competitions_repost_no_hosted_fee_chk",
       sql`${table.channel} = 'hosted' OR (${table.feeAmount} IS NULL AND ${table.feeCurrency} IS NULL)`,
     ),
-    // A repost's contacts live in repost_contacts.
+    // A repost's contacts live in competition_contacts.
     check(
       "competitions_repost_no_hosted_contact_chk",
       sql`${table.channel} = 'hosted' OR (${table.organizerContactKind} IS NULL AND ${table.organizerContactValue} IS NULL)`,
@@ -1280,8 +1280,8 @@ export const competitions = pgTable(
 
 // A person named on a repost as someone to ask. They are not users, so a takedown removes them,
 // and the de-identification removes those of the reposts it takes down.
-export const repostContacts = pgTable(
-  "repost_contacts",
+export const competitionContacts = pgTable(
+  "competition_contacts",
   {
     id: text("id")
       .primaryKey()
@@ -1295,7 +1295,7 @@ export const repostContacts = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index("repost_contacts_competition_id_idx").on(table.competitionId)],
+  (table) => [index("competition_contacts_competition_id_idx").on(table.competitionId)],
 );
 
 // An old public address that now points at a moved competition.
@@ -1331,7 +1331,9 @@ export const repostTakedownRequests = pgTable(
     requesterEmail: text("requester_email"),
     reason: text("reason").notNull(),
     scope: repostTakedownScopeEnum("scope").notNull(),
-    contactId: text("contact_id").references(() => repostContacts.id, { onDelete: "set null" }),
+    contactId: text("contact_id").references(() => competitionContacts.id, {
+      onDelete: "set null",
+    }),
     status: repostRequestStatusEnum("status").notNull().default("open"),
     decidedByUserId: text("decided_by_user_id").references(() => users.id, {
       onDelete: "set null",
@@ -1756,8 +1758,8 @@ export const competitionCategoryFeeWaves = pgTable(
 
 // The 0 to 10 images of a repost, position 0 the card image. The key stays inside the repost's own
 // poster folder, as a prefix compare and never LIKE (a key holds no wildcard meaning).
-export const competitionRepostImages = pgTable(
-  "competition_repost_images",
+export const competitionImages = pgTable(
+  "competition_images",
   {
     id: text("id")
       .primaryKey()
@@ -1770,14 +1772,14 @@ export const competitionRepostImages = pgTable(
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex("competition_repost_images_r2_key_unique_idx").on(table.r2Key),
-    uniqueIndex("competition_repost_images_competition_id_position_idx").on(
+    uniqueIndex("competition_images_r2_key_unique_idx").on(table.r2Key),
+    uniqueIndex("competition_images_competition_id_position_idx").on(
       table.competitionId,
       table.position,
     ),
-    check("competition_repost_images_position_chk", sql`${table.position} BETWEEN 0 AND 9`),
+    check("competition_images_position_chk", sql`${table.position} BETWEEN 0 AND 9`),
     check(
-      "competition_repost_images_r2_key_prefix_chk",
+      "competition_images_r2_key_prefix_chk",
       sql`left(${table.r2Key}, char_length('repost-posters/' || ${table.competitionId} || '/')) = 'repost-posters/' || ${table.competitionId} || '/' AND substr(${table.r2Key}, char_length('repost-posters/' || ${table.competitionId} || '/') + 1) ~ '^[A-Za-z0-9][A-Za-z0-9._-]*$'`,
     ),
   ],
