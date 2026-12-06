@@ -16,6 +16,7 @@
  *
  * presentButtons and absentButtons do the same for a button's accessible name, which page text
  * cannot see on an icon button.
+ * disabledFieldValues does the same for the value of a disabled input, which page text also cannot see.
  *
  * An `absent` assertion is only meaningful next to a `present` one on another case: "candB has no
  * upload button" passes trivially on a blank page. Every absent case here is paired.
@@ -52,6 +53,7 @@ import { BASE, COMP, INST, USERS } from "./seeds.mjs";
  * @property {string[]} absent   text that must NOT appear in <main>
  * @property {string[]} [presentButtons] accessible names of buttons that MUST be inside <main>
  * @property {string[]} [absentButtons]  accessible names of buttons that must NOT be inside <main>
+ * @property {string[]} [disabledFieldValues] values that MUST each be the value of a disabled input inside <main>
  * @property {string} why     one line: what breaking this would mean
  * @property {string[]} [fixtures] seeded row ids that must exist for an absent-only case to mean
  *                                 anything. Required whenever `present` is empty.
@@ -343,9 +345,8 @@ export const CASES = [
   {
     id: "fee-disclosure-on-paid-competition",
     as: "recElev",
-    path: `/institution/${INST.a.slug}/competitions/${COMP.paidDraft.slug}/edit?langkah=4`,
+    path: `/institution/${INST.a.slug}/competitions/${COMP.paidDraft.slug}/edit?langkah=5`,
     present: [
-      "Biaya pendaftaran",
       "Rincian per pendaftaran",
       "Dibayar peserta",
       "Biaya layanan Lombakita",
@@ -364,21 +365,18 @@ export const CASES = [
   {
     id: "fee-price-fixed-after-publish",
     as: "recElev",
-    path: `/institution/${INST.a.slug}/competitions/${COMP.paid.slug}/edit?langkah=4`,
-    present: [
-      "Biaya pendaftaran",
-      "Biaya per pendaftaran",
-      "Rp\u00a0150.000",
-      "Biaya pendaftaran tidak dapat diubah setelah kompetisi terbit.",
-    ],
+    path: `/institution/${INST.a.slug}/competitions/${COMP.paid.slug}/edit?langkah=2`,
+    present: ["Daftar cabang terkunci setelah lomba tayang."],
+    // A published price sits in the disabled amount field of its fee wave, which page text cannot see.
+    disabledFieldValues: ["150000"],
     absent: ["Rincian per pendaftaran", "Saya menyetujui rincian biaya layanan di atas."],
     why: "a published price is fixed, so the organiser must see it fixed and must not be asked to agree to a new one",
   },
   {
     id: "fee-disclosure-withheld-on-free-competition",
     as: "recElev",
-    path: `/institution/${INST.a.slug}/competitions/${COMP.open.slug}/edit?langkah=4`,
-    present: ["Biaya pendaftaran", "Pendaftaran gratis"],
+    path: `/institution/${INST.a.slug}/competitions/${COMP.draft.slug}/edit?langkah=5`,
+    present: ["Pedoman kompetisi"],
     // Paired with the case above. A free competition has no amount, so there is nothing to
     // disclose and nothing to consent to, so the acknowledgement must not be reachable.
     absent: ["Rincian per pendaftaran", "Saya menyetujui rincian biaya layanan di atas."],
@@ -634,6 +632,14 @@ for (const testCase of targets) {
     for (const needle of testCase.absent) {
       if (text.includes(needle)) {
         misses.push(`${testCase.id}: OFFERED "${needle}" but it must be WITHHELD. ${testCase.why}`);
+      }
+    }
+    for (const value of testCase.disabledFieldValues ?? []) {
+      const disabledValues = await page
+        .locator("main input:disabled")
+        .evaluateAll((inputs) => inputs.map((input) => input.value));
+      if (!disabledValues.includes(value)) {
+        misses.push(`${testCase.id}: MISSING disabled field value "${value}". ${testCase.why}`);
       }
     }
     for (const name of testCase.presentButtons ?? []) {
