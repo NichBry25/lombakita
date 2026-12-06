@@ -9,12 +9,14 @@ import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy"
 import { REPOST_IMAGE_RULES } from "@/lib/reposts/repost-image-rules";
 import { MAX_REPOST_IMAGES } from "@/lib/reposts/repost-limits";
 
-export type RepostImageItem = { id: string; previewUrl: string | null };
+export type CompetitionImageItem = { id: string; previewUrl: string | null };
 
-type RepostImageSectionProps = {
+type CompetitionImageSectionProps = {
   competitionId: string | null;
   apiBasePath: string;
-  initialImages: RepostImageItem[];
+  heading: string;
+  helpText: string;
+  initialImages: CompetitionImageItem[];
   expectedUserId: string | null;
 };
 
@@ -30,19 +32,25 @@ const fileRefusalOf = (file: File): string | null => {
   return null;
 };
 
-const movedImages = (images: RepostImageItem[], from: number, to: number): RepostImageItem[] => {
+const movedImages = (
+  images: CompetitionImageItem[],
+  from: number,
+  to: number,
+): CompetitionImageItem[] => {
   const reordered = [...images];
   const [moved] = reordered.splice(from, 1);
   reordered.splice(to, 0, moved!);
   return reordered;
 };
 
-export function RepostImageSection({
+export function CompetitionImageSection({
   competitionId,
   apiBasePath,
+  heading,
+  helpText,
   initialImages,
   expectedUserId,
-}: RepostImageSectionProps) {
+}: CompetitionImageSectionProps) {
   const { openModal } = useModal();
   const { addToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -52,7 +60,7 @@ export function RepostImageSection({
   const isBusy = pendingAction !== null;
   const isFull = images.length >= MAX_REPOST_IMAGES;
 
-  const uploadOne = async (file: File): Promise<RepostImageItem | null> => {
+  const uploadOne = async (file: File): Promise<CompetitionImageItem | null> => {
     const grantResponse = await repostApiFetch(
       expectedUserId,
       `${apiBasePath}/${competitionId}/image-upload-url`,
@@ -81,7 +89,7 @@ export function RepostImageSection({
       setError((await toRefusal(attachResponse, UPLOAD_FALLBACK)).message);
       return null;
     }
-    const attached = (await attachResponse.json()) as { image: RepostImageItem };
+    const attached = (await attachResponse.json()) as { image: CompetitionImageItem };
     return attached.image;
   };
 
@@ -174,15 +182,13 @@ export function RepostImageSection({
     <section className="content-section stack-md" aria-labelledby="repost-images-heading">
       <div className="section-heading">
         <div>
-          <h2 id="repost-images-heading">Gambar</h2>
+          <h2 id="repost-images-heading">{heading}</h2>
         </div>
         <span className="muted-copy" id="repost-image-count">
           {`${images.length} dari ${MAX_REPOST_IMAGES} gambar`}
         </span>
       </div>
-      <p className="form-help">
-        Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu.
-      </p>
+      <p className="form-help">{helpText}</p>
       {competitionId === null ? (
         <p className="form-help">Gambar bisa diunggah setelah draf pertama tersimpan.</p>
       ) : (

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   isOwner: vi.fn(),
   lookup: vi.fn(),
   readiness: vi.fn(),
+  images: vi.fn(),
 }));
 
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: mocks.session }));
@@ -31,6 +32,9 @@ vi.mock("@/server/competitions/competition-service", () => ({
 }));
 vi.mock("@/server/competitions/competition-publish-readiness", () => ({
   resolveCompetitionPublishReadiness: mocks.readiness,
+}));
+vi.mock("@/server/competitions/competition-image-service", () => ({
+  listCompetitionImages: mocks.images,
 }));
 vi.mock("@/components/institution/institution-competition-edit-shell", () => ({
   InstitutionCompetitionEditShell: () => null,
@@ -80,6 +84,7 @@ beforeEach(() => {
   mocks.isOwner.mockResolvedValue(true);
   mocks.lookup.mockResolvedValue("competition-id");
   mocks.readiness.mockResolvedValue({ ready: false });
+  mocks.images.mockResolvedValue([]);
 });
 
 describe("competition edit page institution-admin guard", () => {
@@ -135,6 +140,17 @@ describe("competition edit page institution-admin guard", () => {
     expect(page.props.children[4].props).not.toHaveProperty("viewerIsOwner");
     expect(page.props.stepChildren[4].props).not.toHaveProperty("viewerIsOwner");
     expect(mocks.isOwner).toHaveBeenCalledWith("recruiter-user", "institution");
+  });
+
+  it("hands the shell the posters the competition already holds", async () => {
+    mocks.isAdmin.mockResolvedValue(true);
+    const poster = { id: "image-1", position: 0, previewUrl: "https://r2.test/one.png" };
+    mocks.images.mockResolvedValue([poster]);
+
+    const page = await renderEditPage();
+
+    expect(mocks.images).toHaveBeenCalledWith("competition-id");
+    expect(page.props.initialImages).toEqual([poster]);
   });
 
   it("hands the contact part the competition and the signed-in viewer", async () => {

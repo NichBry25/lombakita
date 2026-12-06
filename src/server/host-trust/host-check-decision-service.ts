@@ -22,6 +22,10 @@ import {
 } from "@/server/async/enqueue";
 import { AccessError } from "@/server/auth/access-core";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  listCompetitionImages,
+  type CompetitionImageView,
+} from "@/server/competitions/competition-image-service";
 import { transitionCompetitionStatus } from "@/server/competitions/competition-service";
 import {
   loadHostedCategories,
@@ -92,7 +96,7 @@ type HostCheckDraftFields = Pick<
   | "resultAnnouncementAt"
   | "organizerContactKind"
   | "organizerContactValue"
-> & { cabang: HostCheckDraftCabang[] };
+> & { cabang: HostCheckDraftCabang[]; images: CompetitionImageView[] };
 
 // One open host check as the staff queue shows it: the person, the draft and the earlier turn-downs.
 export type HostCheckQueueEntry = {
@@ -262,9 +266,21 @@ const readDraftCabangByCompetition = async (
   return cabangByCompetition;
 };
 
+const readDraftImagesByCompetition = async (
+  db: Database,
+  competitionIds: string[],
+): Promise<Map<string, CompetitionImageView[]>> => {
+  const imagesByCompetition = new Map<string, CompetitionImageView[]>();
+  for (const competitionId of new Set(competitionIds)) {
+    imagesByCompetition.set(competitionId, await listCompetitionImages(competitionId, db));
+  }
+  return imagesByCompetition;
+};
+
 const toHostCheckQueueEntry = (
   row: OpenHostCheckQueueRow,
   cabang: HostCheckDraftCabang[],
+  images: CompetitionImageView[],
   earlierTurnDowns: HostCheckTurnDown[],
   trustRemovalReason: string | null,
   removedHostMatch: RemovedHostMatch | null,
@@ -287,6 +303,7 @@ const toHostCheckQueueEntry = (
     title: row.title,
     description: row.description,
     cabang,
+    images,
     location: row.location,
     registrationStartAt: row.registrationStartAt,
     registrationEndAt: row.registrationEndAt,
@@ -312,10 +329,15 @@ export const listHostChecks = async (db: Database = getDb()): Promise<HostCheckQ
     db,
     rows.map((row) => row.competitionId),
   );
+  const imagesByCompetition = await readDraftImagesByCompetition(
+    db,
+    rows.map((row) => row.competitionId),
+  );
   return rows.map((row) =>
     toHostCheckQueueEntry(
       row,
       cabangByCompetition.get(row.competitionId) ?? [],
+      imagesByCompetition.get(row.competitionId) ?? [],
       turnDownsByHost.get(row.userId) ?? [],
       removalReasonsByHost.get(row.userId) ?? null,
       removedHostMatchesByHost.get(row.userId) ?? null,

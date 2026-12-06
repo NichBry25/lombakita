@@ -1,7 +1,10 @@
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { AccessError } from "@/server/auth/access-core";
 import { getDb, type Database } from "@/server/db/client";
+import { deleteObjectAfterCommit } from "@/server/competitions/competition-image-service";
 import {
+  competitionContacts,
+  competitionImages,
   competitions,
   competitionRegistrations,
   financeFeeDisclosureAcknowledgements,
@@ -1219,10 +1222,24 @@ export const softDeleteCompetitionDraft = async (
     );
   }
 
-  await db
-    .update(competitions)
-    .set({ deletedAt: new Date(), updatedAt: sql`now()` })
-    .where(eq(competitions.id, competitionId));
+  // The row write comes first because it takes the row lock a host poster write also takes, so a
+  // poster attached at the same moment is either removed here or refused as for a deleted draft.
+  const removedImages = await db.transaction(async (tx) => {
+    await tx
+      .update(competitions)
+      .set({ deletedAt: new Date(), updatedAt: sql`now()` })
+      .where(eq(competitions.id, competitionId));
+    await tx
+      .delete(competitionContacts)
+      .where(eq(competitionContacts.competitionId, competitionId));
+    return tx
+      .delete(competitionImages)
+      .where(eq(competitionImages.competitionId, competitionId))
+      .returning({ r2Key: competitionImages.r2Key });
+  });
+  await Promise.all(
+    removedImages.map((image) => deleteObjectAfterCommit(competitionId, image.r2Key)),
+  );
 };
 
 export type StatusTransitionResult = { competition: CompetitionRowForResponse };

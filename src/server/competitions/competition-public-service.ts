@@ -22,6 +22,10 @@ import {
   type AnyColumn,
   type SQL,
 } from "drizzle-orm";
+import {
+  listCompetitionImages,
+  type CompetitionImageView,
+} from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionCategories,
@@ -86,7 +90,7 @@ import {
   channelValueSql,
   hostedThroughCabang,
   repostCategoryCountSql,
-  repostCoverImageKeySql,
+  coverImageKeySql,
   repostEveryCabangStatesPriceSql,
   repostFirstTopicSql,
   repostLowestPriceTodaySql,
@@ -174,8 +178,8 @@ const PUBLIC_LISTING_COLUMNS = {
     sql`false`,
     repostStatedPricesAllEqualSql,
   ),
-  // The key of the card image of a repost, signed after the read and never put on the item.
-  coverImageR2Key: channelValueSql<string | null>(sql`null`, repostCoverImageKeySql),
+  // The key of the card image of a competition, signed after the read and never put on the item.
+  coverImageR2Key: coverImageKeySql,
   // The key of the logo a card shows, read in the listing query itself so a page of results costs
   // no further read.
   institutionLogoR2Key: institutions.logoR2Key,
@@ -562,8 +566,9 @@ const buildListingTeamRangeCondition = (filters: PublicListingFilters): SQL | un
 // Fee filter (DB-only; the Meilisearch index carries no fee). Paid and free are the two halves of
 // isPaidCompetition (@/lib/competitions/paid-competition), restated in SQL: paid is a fee above 0
 // that is a safe integer, and free is everything else, null included, so every row falls under
-// exactly one. The fee is read here and never selected: no list item carries it (DEC-0166 makes it
-// public on the detail page only).
+// exactly one. The list item carries the fee since DEC-0323. This half reads the competition's own
+// fee column, and a competition that holds cabang is filtered on the prices of its cabang waves
+// instead (buildListingFeeCondition).
 const buildPaidFeeCondition = (): SQL =>
   and(gt(competitions.feeAmount, 0), lte(competitions.feeAmount, MAX_MINOR_UNIT_AMOUNT))!;
 
@@ -1126,6 +1131,8 @@ export type PublicCompetitionDetail = {
     everyCabangStatesPrice: boolean;
     statedPricesAllEqual: boolean;
   } | null;
+  // The posters of a hosted competition in order, empty for a repost, whose page reads its own.
+  images: CompetitionImageView[];
 };
 
 // Count of confirmed registration rows for the public "terdaftar" figure. Team submission writes
@@ -1236,6 +1243,7 @@ export const getPublicCompetitionDetail = async (
   const topics = holdsCabang ? row.cabangTopics : topicRows.map((r) => r.topic);
   const cabang =
     row.channel === "hosted" && holdsCabang ? await loadPublicCategoryViews(db, row.id) : [];
+  const images = row.channel === "hosted" ? await listCompetitionImages(row.id, db) : [];
   const cabangFeeFacts = holdsCabang
     ? {
         lowestPriceToday: row.cabangLowestPriceToday,
@@ -1315,6 +1323,7 @@ export const getPublicCompetitionDetail = async (
     }),
     cabang,
     cabangFeeFacts,
+    images,
   };
 };
 

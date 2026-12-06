@@ -35,7 +35,7 @@ import {
 } from "@/server/reposts/repost-claim-proof";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
-import { storageUnavailableError } from "@/server/reposts/repost-image-service";
+import { storageUnavailableError } from "@/server/competitions/competition-image-service";
 import { assertAccountMayActOnReposts } from "@/server/reposts/repost-manual-mutation";
 import {
   enqueueClaimApprovalNotices,

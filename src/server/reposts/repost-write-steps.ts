@@ -33,7 +33,7 @@ import {
   type RepostPatch,
   type RepostRow,
 } from "@/server/reposts/repost-fields";
-import type { RepostImageView } from "@/server/reposts/repost-image-service";
+import type { CompetitionImageView } from "@/server/competitions/competition-image-service";
 import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
 
@@ -321,5 +321,5 @@ export type RepostEditDetail = {
   repost: RepostRow;
   categories: RepostCategoryInput[];
   contacts: RepostContactInput[];
-  images: RepostImageView[];
+  images: CompetitionImageView[];
 };

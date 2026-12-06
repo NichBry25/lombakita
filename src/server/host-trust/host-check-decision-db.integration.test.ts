@@ -1306,6 +1306,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
               firstWaveAmount: null,
             },
           ],
+          images: [],
           location: "online",
           registrationStartAt: expect.any(Date),
           registrationEndAt: expect.any(Date),

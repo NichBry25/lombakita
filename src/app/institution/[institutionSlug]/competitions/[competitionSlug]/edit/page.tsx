@@ -11,6 +11,7 @@ import type { CompetitionStep } from "@/components/institution/competition-steps
 import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import { getCompetitionIdByInstitutionAndSlug } from "@/server/competitions/competition-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
@@ -55,6 +56,7 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
   // which is what makes the control reflect the state that was just written rather than the state
   // the form was opened on.
   const publishReadiness = await resolveCompetitionPublishReadiness(session.user.id, competitionId);
+  const images = await listCompetitionImages(competitionId);
 
   return (
     <InstitutionCompetitionEditShell
@@ -63,6 +65,7 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
       expectedUserId={session.user.id}
       initialPublishReadiness={publishReadiness}
       viewerIsOwner={viewerIsOwner}
+      initialImages={images}
       step={step}
       stepChildren={{
         2: (

@@ -21,7 +21,7 @@ import type { RepostEditor } from "@/server/reposts/repost-access";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { RepostError } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
-import { listRepostImages } from "@/server/reposts/repost-image-service";
+import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   areSourceFieldsLockedByClaim,
   assertAccountMayActOnReposts,
@@ -469,7 +469,7 @@ export const getManualRepostDetail = async (
     repost,
     categories: await loadRepostCategories(db, competitionId),
     contacts: await loadRepostContacts(db, competitionId),
-    images: await listRepostImages(competitionId, db),
+    images: await listCompetitionImages(competitionId, db),
     workspaceDisplayName: workspace.displayName,
     isHouseWorkspace: workspace.isHouseWorkspace,
     sourceFieldsLocked: await areSourceFieldsLockedByClaim(db, repost),

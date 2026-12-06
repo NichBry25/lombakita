@@ -2,12 +2,13 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-reading-service");
 
+import { selectImages } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
-import { selectImages, type RepostImageActor } from "@/server/reposts/repost-image-service";
 import {
   assertActorFamilyMayReadRepost,
   editorOfReadingActor,
+  type RepostReadingActor,
 } from "@/server/reposts/repost-reading-access";
 import { assertReadingWithinBounds } from "@/server/reposts/repost-reading-bounds";
 import {
@@ -73,7 +74,7 @@ const writeStaffReadingAudit = (
   );
 
 type ReadingRun = {
-  actor: RepostImageActor;
+  actor: RepostReadingActor;
   repost: RepostRow;
   caption: string;
   documentKey: string | null;
@@ -160,7 +161,7 @@ const runReadingAndLogIt = async (run: ReadingRun): Promise<RepostReadingResult>
  * caption nor the document: the document is deleted once the reading ends, whatever its outcome.
  */
 export const readRepostForProposal = async (
-  actor: RepostImageActor,
+  actor: RepostReadingActor,
   competitionId: string,
   body: ReadingBody,
   db: Database = getDb(),

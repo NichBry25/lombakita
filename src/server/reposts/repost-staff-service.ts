@@ -10,7 +10,7 @@ import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
-import { listRepostImages } from "@/server/reposts/repost-image-service";
+import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   assertRepostNotTakenDown,
   REPOST_AUDIT_EVENTS,
@@ -231,6 +231,6 @@ export const getStaffRepostDetail = async (
     repost,
     categories: await loadRepostCategories(db, competitionId),
     contacts: await loadRepostContacts(db, competitionId),
-    images: await listRepostImages(competitionId, db),
+    images: await listCompetitionImages(competitionId, db),
   };
 };

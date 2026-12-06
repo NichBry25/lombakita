@@ -50,6 +50,7 @@ import {
 import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
 import { PrizeList } from "./prize-list";
 import { CategoriesPart } from "./repost-category-section";
+import { ImagesSection } from "./competition-images-section";
 import { RepostDetail } from "./repost-detail";
 import { RepostRemoved } from "./repost-removed";
 import { RegisterStickyBar } from "./register-sticky-bar";
@@ -257,7 +258,11 @@ const isRepostChannel = (channel: PublicCompetitionDetail["channel"] | undefined
   channel === "staff_repost" || channel === "manual_repost";
 
 // The preview image is the share-image route, not the poster's own address: that address is signed
-// for one hour, and a link preview fetches it later than that.
+// for one hour, and a link preview fetches it later than that. The address names the first poster's
+// id, so it changes when the first poster does.
+const shareImagePathOf = (competitionId: string, firstImageId: string): string =>
+  `/api/v1/competitions/${competitionId}/share-image/${firstImageId}`;
+
 async function buildRepostMetadata(
   competition: PublicCompetitionDetail,
   institutionSlug: string,
@@ -270,8 +275,8 @@ async function buildRepostMetadata(
     summarizeDescription(competition.description) || `Info lomba dari ${organizerLine}.`;
   const path = `/competitions/${institutionSlug}/${slug}`;
   const withheldFromIndex = competition.underReview || competition.registrationPaused;
-  const hasPoster = (repost?.images.length ?? 0) > 0;
-  const shareImagePath = `/api/v1/reposts/${competition.id}/share-image`;
+  const firstImage = repost?.images[0];
+  const hasPoster = firstImage !== undefined;
 
   return {
     title,
@@ -284,7 +289,7 @@ async function buildRepostMetadata(
       url: path,
       type: "article",
       siteName: "Lombakita",
-      images: hasPoster ? [{ url: shareImagePath }] : undefined,
+      images: hasPoster ? [{ url: shareImagePathOf(competition.id, firstImage.id) }] : undefined,
     },
     twitter: {
       card: hasPoster ? "summary_large_image" : "summary",
@@ -330,6 +335,13 @@ export async function generateMetadata({
   const path = `/competitions/${institutionSlug}/${slug}`;
   // A page off the list and the sitemap while frozen or waiting is not offered to an index either.
   const withheldFromIndex = competition.underReview || competition.registrationPaused;
+  // The first poster is the preview. Without one the organizer's logo is the only image this page
+  // owns, and an organizer who never uploaded one gets a text-only card rather than someone else's
+  // picture.
+  const firstImage = competition.images[0];
+  const previewImageUrl = firstImage
+    ? shareImagePathOf(competition.id, firstImage.id)
+    : competition.organizer.logoUrl;
 
   return {
     title,
@@ -342,13 +354,10 @@ export async function generateMetadata({
       url: path,
       type: "article",
       siteName: "Lombakita",
-      // The organizer's logo is the only image this page owns. Absent for an organizer who never
-      // uploaded one, in which case the preview falls back to a text-only card rather than to
-      // someone else's picture.
-      images: competition.organizer.logoUrl ? [{ url: competition.organizer.logoUrl }] : undefined,
+      images: previewImageUrl ? [{ url: previewImageUrl }] : undefined,
     },
     twitter: {
-      card: competition.organizer.logoUrl ? "summary_large_image" : "summary",
+      card: previewImageUrl ? "summary_large_image" : "summary",
       title,
       description,
     },
@@ -605,6 +614,10 @@ export default async function CompetitionDetailPage({
                 <Link href="/panduan#pemeriksaan">Apa yang terjadi selama pemeriksaan</Link>
               </p>
             </Feedback>
+          ) : null}
+
+          {competition.images.length > 0 ? (
+            <ImagesSection images={competition.images} title={competition.title} />
           ) : null}
 
           {competition.description ? (

@@ -34,6 +34,7 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
     cabang: [
       { title: "Esai Umum", mode: "individual", topics: ["essay", "law"], firstWaveAmount: null },
     ],
+    images: [],
     location: "online",
     registrationStartAt: "2026-12-01T03:00:00.000Z",
     registrationEndAt: "2026-12-10T03:00:00.000Z",
@@ -198,6 +199,33 @@ describe("what the queue shows", () => {
     await showQueue([itemFixture({ draft: { ...itemFixture().draft, cabang: [] } })]);
 
     expect(factOf("Cabang lomba")).toBe("Belum diisi");
+  });
+
+  it("shows the posters of the draft as thumbnails named by the title and the number", async () => {
+    await showQueue([
+      itemFixture({
+        draft: {
+          ...itemFixture().draft,
+          images: [
+            { id: "image_1", position: 0, previewUrl: "https://r2.test/one.png" },
+            { id: "image_2", position: 1, previewUrl: "https://r2.test/two.png" },
+          ],
+        },
+      }),
+    ]);
+
+    expect(screen.getByAltText("Poster Lomba Esai Nasional 1").getAttribute("src")).toBe(
+      "https://r2.test/one.png",
+    );
+    expect(screen.getByAltText("Poster Lomba Esai Nasional 2").getAttribute("src")).toBe(
+      "https://r2.test/two.png",
+    );
+  });
+
+  it("says Belum ada poster for a draft with no poster", async () => {
+    await showQueue([itemFixture()]);
+
+    expect(factOf("Poster")).toBe("Belum ada poster");
   });
 
   it("lists the earlier turn-downs with the date, the guideline text and the note", async () => {

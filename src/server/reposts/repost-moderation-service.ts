@@ -29,10 +29,10 @@ import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
   deleteObjectAfterCommit,
-  listRepostImages,
+  listCompetitionImages,
   rewriteImagesInOrder,
-  type RepostImageView,
-} from "@/server/reposts/repost-image-service";
+  type CompetitionImageView,
+} from "@/server/competitions/competition-image-service";
 import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
 import {
   assertRepostNotTakenDown,
@@ -81,7 +81,7 @@ export type TakedownDecision =
 export type TakedownQueueContact = { id: string; name: string; roleLabel: string | null };
 
 export type TakedownQueueRepostContent = {
-  images: RepostImageView[];
+  images: CompetitionImageView[];
   description: string;
   categories: { id: string; title: string; description: string | null }[];
 };
@@ -781,7 +781,7 @@ export const loadRepostContent = async (
     .from(competitionCategories)
     .where(eq(competitionCategories.competitionId, row.competitionId))
     .orderBy(asc(competitionCategories.position));
-  const images = await listRepostImages(row.competitionId, tx);
+  const images = await listCompetitionImages(row.competitionId, tx);
   return { images, description: row.lombaDescription, categories };
 };
 

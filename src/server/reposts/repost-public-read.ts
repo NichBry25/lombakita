@@ -19,7 +19,10 @@ import {
   type CompetitionMode,
   type CompetitionTopic,
 } from "@/server/db/schema";
-import { listRepostImages, type RepostImageView } from "@/server/reposts/repost-image-service";
+import {
+  listCompetitionImages,
+  type CompetitionImageView,
+} from "@/server/competitions/competition-image-service";
 import {
   repostOrganizerLineSql,
   repostTodayPriceSql,
@@ -94,7 +97,7 @@ export type PublicRepostDetail = {
   locationCity: string | null;
   // Set once an organiser claimed the repost and it moved into their workspace.
   claimedAt: Date | null;
-  images: RepostImageView[];
+  images: CompetitionImageView[];
   contacts: RepostContactView[];
   categories: RepostCategoryView[];
 };
@@ -256,7 +259,7 @@ export const getPublicRepostDetail = async (
   if (!row) return null;
 
   const [images, contacts, categories] = await Promise.all([
-    listRepostImages(competitionId, db),
+    listCompetitionImages(competitionId, db),
     selectContacts(db, competitionId),
     loadPublicCategoryViews(db, competitionId),
   ]);

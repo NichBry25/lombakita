@@ -83,7 +83,7 @@ export const cabangTitlesInOrderSql = sql<string[]>`coalesce((
 ), '{}'::text[])`;
 
 /** The storage key of the card image, the image at position 0. */
-export const repostCoverImageKeySql = sql<string | null>`(
+export const coverImageKeySql = sql<string | null>`(
   select ${competitionImages.r2Key}
   from ${competitionImages}
   where ${competitionImages.competitionId} = competitions.id

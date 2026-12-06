@@ -1,14 +1,21 @@
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
-assertServerOnly("server/reposts/repost-image-service");
+assertServerOnly("server/competitions/competition-image-service");
 
 import { randomUUID } from "node:crypto";
 import { asc, count, eq } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { MAX_REPOST_IMAGES } from "@/lib/reposts/repost-limits";
 import { REPOST_IMAGE_EXTENSIONS, REPOST_IMAGE_RULES } from "@/lib/reposts/repost-image-rules";
+import {
+  assertCompetitionAccess,
+  assertCompetitionIsHosted,
+  assertCompetitionNotFrozenForOrganizer,
+  competitionNotHostedError,
+} from "@/server/competitions/competition-access";
 import { getDb, type Database } from "@/server/db/client";
-import { competitionImages } from "@/server/db/schema";
+import { competitionImages, competitions } from "@/server/db/schema";
+import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
@@ -39,9 +46,9 @@ import { R2_PREFIX_REPOST_POSTERS } from "@/server/storage/r2-key-prefixes";
 
 const PREVIEW_URL_EXPIRY_SECONDS = 3600;
 
-export type RepostImageUploadGrant = { uploadUrl: string; fileKey: string; expiresAt: Date };
+export type CompetitionImageUploadGrant = { uploadUrl: string; fileKey: string; expiresAt: Date };
 
-export type RepostImageView = {
+export type CompetitionImageView = {
   id: string;
   position: number;
   // Null when storage is not configured, so a screen still lists the images it cannot show.
@@ -50,7 +57,7 @@ export type RepostImageView = {
 
 type ImageRow = typeof competitionImages.$inferSelect;
 
-export const repostImageKeyPrefix = (competitionId: string): string =>
+export const competitionImageKeyPrefix = (competitionId: string): string =>
   R2_PREFIX_REPOST_POSTERS.replace("{competitionId}", competitionId);
 
 export const storageUnavailableError = (): RepostError =>
@@ -110,43 +117,75 @@ const previewUrlOf = async (r2Key: string): Promise<string | null> => {
   return generatePresignedGetUrl(r2Key, PREVIEW_URL_EXPIRY_SECONDS);
 };
 
-const toImageView = async (row: ImageRow): Promise<RepostImageView> => ({
+const toImageView = async (row: ImageRow): Promise<CompetitionImageView> => ({
   id: row.id,
   position: row.position,
   previewUrl: await previewUrlOf(row.r2Key),
 });
 
-/** The images of one repost in order, each with a short-lived address to show it from. */
-export const listRepostImages = async (
+/** The images of one competition in order, each with a short-lived address to show it from. */
+export const listCompetitionImages = async (
   competitionId: string,
   db: Pick<Database, "select"> = getDb(),
-): Promise<RepostImageView[]> => {
+): Promise<CompetitionImageView[]> => {
   const rows = await selectImages(db, competitionId);
   return Promise.all(rows.map(toImageView));
 };
 
+export type CompetitionImageActor =
+  | { kind: "staff"; userId: string }
+  | { kind: "poster"; editor: RepostEditor }
+  | { kind: "host"; userId: string };
+
+type HostImageActor = Extract<CompetitionImageActor, { kind: "host" }>;
+
+// The four checks that let an institution member change the images of a hosted competition. The
+// caller runs them inside its transaction, after the row lock, when it writes.
+const assertHostMayChangeImages = async (
+  db: Database,
+  userId: string,
+  competitionId: string,
+): Promise<void> => {
+  const { competition } = await assertCompetitionAccess(userId, competitionId, "member", db);
+  assertCompetitionIsHosted(competition, competitionNotHostedError);
+  assertCompetitionNotFrozenForOrganizer(competition);
+  await assertNoPendingHostCheck(db, competitionId);
+};
+
+const assertMayUploadTo = async (
+  actor: RepostEditor | HostImageActor,
+  competitionId: string,
+  db: Database,
+): Promise<void> => {
+  if ("kind" in actor) {
+    await assertHostMayChangeImages(db, actor.userId, competitionId);
+    return;
+  }
+  const repost = await loadRepost(db, competitionId);
+  await assertEditorMayEditRepost(db, actor, repost);
+  assertRepostNotTakenDown(repost);
+};
+
 /**
- * Presigns a direct-to-storage PUT for one image. It writes nothing: the key reaches the repost only
- * when the editor attaches it, so an abandoned upload points at nothing. The size is declared by the
- * client and bounds what a well-behaved client sends, not what the bucket receives, which is why the
- * attach reads the stored object again.
+ * Presigns a direct-to-storage PUT for one image. It writes nothing: the key reaches the competition
+ * only when the editor attaches it, so an abandoned upload points at nothing. The size is declared by
+ * the client and bounds what a well-behaved client sends, not what the bucket receives, which is why
+ * the attach reads the stored object again.
  */
-export const createRepostImageUploadGrant = async (
-  editor: RepostEditor,
+export const createCompetitionImageUploadGrant = async (
+  actor: RepostEditor | HostImageActor,
   competitionId: string,
   file: { contentType: unknown; sizeBytes: unknown },
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<RepostImageUploadGrant> => {
-  const repost = await loadRepost(db, competitionId);
-  await assertEditorMayEditRepost(db, editor, repost);
-  assertRepostNotTakenDown(repost);
+): Promise<CompetitionImageUploadGrant> => {
+  await assertMayUploadTo(actor, competitionId, db);
   const contentType = assertImageFileAllowed(file);
   if ((await countImages(db, competitionId)) >= MAX_REPOST_IMAGES) throw imageLimitError();
   if (!isR2Available()) throw storageUnavailableError();
 
   const extension = imageExtensionOf(contentType);
-  const fileKey = `${repostImageKeyPrefix(competitionId)}${randomUUID()}.${extension}`;
+  const fileKey = `${competitionImageKeyPrefix(competitionId)}${randomUUID()}.${extension}`;
   const uploadUrl = await generatePresignedPutUrl(fileKey, contentType, UPLOAD_URL_EXPIRY_SECONDS);
   return {
     uploadUrl,
@@ -155,13 +194,13 @@ export const createRepostImageUploadGrant = async (
   };
 };
 
-const assertKeyBelongsToRepost = (competitionId: string, fileKey: unknown): string => {
-  const prefix = repostImageKeyPrefix(competitionId);
+const assertKeyBelongsToCompetition = (competitionId: string, fileKey: unknown): string => {
+  const prefix = competitionImageKeyPrefix(competitionId);
   if (typeof fileKey !== "string" || !fileKey.startsWith(prefix)) {
-    throw invalidRepostValue("fileKey", "Gambar tidak cocok dengan repost ini.");
+    throw invalidRepostValue("fileKey", "Gambar tidak cocok dengan lomba ini.");
   }
   if (!KEY_TAIL_PATTERN.test(fileKey.slice(prefix.length))) {
-    throw invalidRepostValue("fileKey", "Gambar tidak cocok dengan repost ini.");
+    throw invalidRepostValue("fileKey", "Gambar tidak cocok dengan lomba ini.");
   }
   return fileKey;
 };
@@ -197,25 +236,47 @@ const insertImageAtEnd = async (
   return row;
 };
 
-export type RepostImageActor =
-  | { kind: "staff"; userId: string }
-  | { kind: "poster"; editor: RepostEditor };
-
-type ImageMutation = { tx: TransactionClient; repost: RepostRow };
+// The repost is null for a hosted competition, which has no repost row to hold a takedown.
+type ImageMutation = { tx: TransactionClient; repost: RepostRow | null };
 
 type ImageAuditEvent = keyof typeof REPOST_AUDIT_EVENTS & keyof typeof MANUAL_REPOST_AUDIT_ACTIONS;
 
-// Staff writes run under the platform_ops runner and audit to the operator log. A poster's writes run
-// under the manual runner and audit to the workspace log. The image rules are the same for both.
-const runImageMutation = <T>(
-  actor: RepostImageActor,
+type WriteImageAudit = (event: ImageAuditEvent, metadata: Record<string, unknown>) => Promise<void>;
+
+// A hosted editor save writes no audit row, so a host mutation audits nothing.
+const writeNoImageAudit: WriteImageAudit = async () => undefined;
+
+// The competitions row is locked whatever its status, so two image writes on one competition queue
+// instead of reading the same list and writing the same position. The four checks then run on the
+// locked row.
+const runHostImageMutation = <T>(
+  userId: string,
   competitionId: string,
   db: Database,
-  mutate: (
-    mutation: ImageMutation,
-    writeAudit: (event: ImageAuditEvent, metadata: Record<string, unknown>) => Promise<void>,
-  ) => Promise<T>,
+  mutate: (mutation: ImageMutation, writeAudit: WriteImageAudit) => Promise<T>,
+): Promise<T> =>
+  db.transaction(async (tx) => {
+    await tx
+      .select({ id: competitions.id })
+      .from(competitions)
+      .where(eq(competitions.id, competitionId))
+      .for("no key update");
+    await assertHostMayChangeImages(tx, userId, competitionId);
+    return mutate({ tx, repost: null }, writeNoImageAudit);
+  });
+
+// Staff writes run under the platform_ops runner and audit to the operator log. A poster's writes run
+// under the manual runner and audit to the workspace log. A host's writes run under the hosted runner
+// and audit nothing. The image rules are the same for all three.
+const runImageMutation = <T>(
+  actor: CompetitionImageActor,
+  competitionId: string,
+  db: Database,
+  mutate: (mutation: ImageMutation, writeAudit: WriteImageAudit) => Promise<T>,
 ): Promise<T> => {
+  if (actor.kind === "host") {
+    return runHostImageMutation(actor.userId, competitionId, db, mutate);
+  }
   if (actor.kind === "staff") {
     return runStaffRepostMutation(actor.userId, competitionId, db, (context) =>
       mutate(context, (event, metadata) =>
@@ -233,17 +294,18 @@ const runImageMutation = <T>(
   });
 };
 
-const assertMayChange = (mutation: ImageMutation): void =>
-  assertRepostNotTakenDown(mutation.repost);
+const assertMayChange = (mutation: ImageMutation): void => {
+  if (mutation.repost !== null) assertRepostNotTakenDown(mutation.repost);
+};
 
 /** Attaches an uploaded object as the last image, after its key, size and type have been checked. */
-export const attachRepostImage = async (
-  actor: RepostImageActor,
+export const attachCompetitionImage = async (
+  actor: CompetitionImageActor,
   competitionId: string,
   fileKeyInput: unknown,
   db: Database = getDb(),
-): Promise<RepostImageView> => {
-  const fileKey = assertKeyBelongsToRepost(competitionId, fileKeyInput);
+): Promise<CompetitionImageView> => {
+  const fileKey = assertKeyBelongsToCompetition(competitionId, fileKeyInput);
   await assertObjectIsAnAllowedImage(fileKey);
 
   const image = await runImageMutation(actor, competitionId, db, async (mutation, writeAudit) => {
@@ -297,8 +359,8 @@ export const deleteObjectAfterCommit = async (
 };
 
 /** Removes one image, closes the gap in the order, and deletes the stored object once committed. */
-export const removeRepostImage = async (
-  actor: RepostImageActor,
+export const removeCompetitionImage = async (
+  actor: CompetitionImageActor,
   competitionId: string,
   imageId: string,
   db: Database = getDb(),
@@ -338,12 +400,12 @@ const parseImageOrder = (imageIds: unknown, images: readonly ImageRow[]): ImageR
 };
 
 /** Stores the full order of the images as given. The list must name every image once. */
-export const reorderRepostImages = async (
-  actor: RepostImageActor,
+export const reorderCompetitionImages = async (
+  actor: CompetitionImageActor,
   competitionId: string,
   imageIds: unknown,
   db: Database = getDb(),
-): Promise<RepostImageView[]> => {
+): Promise<CompetitionImageView[]> => {
   const reordered = await runImageMutation(
     actor,
     competitionId,

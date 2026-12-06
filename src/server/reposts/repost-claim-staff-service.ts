@@ -39,7 +39,7 @@ import { parseRepostInput, type RepostInput, type RepostRow } from "@/server/rep
 import {
   deleteObjectAfterCommit,
   storageUnavailableError,
-} from "@/server/reposts/repost-image-service";
+} from "@/server/competitions/competition-image-service";
 import {
   assertOperatorDidNotPostRepost,
   isRestorable,

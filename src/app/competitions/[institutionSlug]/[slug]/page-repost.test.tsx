@@ -120,6 +120,7 @@ const COMPETITION: PublicCompetitionDetail = {
   rounds: [],
   cabang: [],
   cabangFeeFacts: null,
+  images: [],
   organizer: {
     slug: "lombakita",
     name: "Nama Ruang Rumah",

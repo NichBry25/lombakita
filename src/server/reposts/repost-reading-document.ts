@@ -7,10 +7,10 @@ import { logger } from "@/lib/logger";
 import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
 import { getDb, type Database } from "@/server/db/client";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
-import type { RepostImageActor } from "@/server/reposts/repost-image-service";
 import {
   assertActorFamilyMayReadRepost,
   editorOfReadingActor,
+  type RepostReadingActor,
 } from "@/server/reposts/repost-reading-access";
 import { assertRepostNotTakenDown } from "@/server/reposts/repost-staff-mutation";
 import { assertEditorMayEditRepost, loadRepost } from "@/server/reposts/repost-store";
@@ -60,7 +60,7 @@ const assertDocumentFileAllowed = (file: {
  * to the database: the object is read once by the reading and deleted right after.
  */
 export const createReadingDocumentUploadGrant = async (
-  actor: RepostImageActor,
+  actor: RepostReadingActor,
   competitionId: string,
   file: { contentType: unknown; sizeBytes: unknown },
   db: Database = getDb(),

@@ -5,14 +5,16 @@ assertServerOnly("server/reposts/repost-reading-access");
 import type { Database } from "@/server/db/client";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import type { RepostRow } from "@/server/reposts/repost-fields";
-import type { RepostImageActor } from "@/server/reposts/repost-image-service";
+import type { CompetitionImageActor } from "@/server/competitions/competition-image-service";
 import {
   assertAccountMayActOnReposts,
   assertRepostIsManual,
 } from "@/server/reposts/repost-manual-mutation";
 import { STAFF_EDITOR_ROLE } from "@/server/reposts/repost-staff-mutation";
 
-export const editorOfReadingActor = (actor: RepostImageActor): RepostEditor =>
+export type RepostReadingActor = Exclude<CompetitionImageActor, { kind: "host" }>;
+
+export const editorOfReadingActor = (actor: RepostReadingActor): RepostEditor =>
   actor.kind === "staff" ? { userId: actor.userId, role: STAFF_EDITOR_ROLE } : actor.editor;
 
 /**
@@ -21,7 +23,7 @@ export const editorOfReadingActor = (actor: RepostImageActor): RepostEditor =>
  * and their audit entry carry their access.
  */
 export const assertActorFamilyMayReadRepost = async (
-  actor: RepostImageActor,
+  actor: RepostReadingActor,
   repost: RepostRow,
   db: Database,
 ): Promise<void> => {

@@ -871,7 +871,10 @@ describe("InstitutionCompetitionEditShell steps", () => {
   const EDIT_URL = "/institution/institusi-contoh/competitions/lomba-contoh-2026/edit";
   const LIST_URL = "/institution/institusi-contoh/competitions";
 
-  const shellAt = (step: 1 | 2 | 3 | 4 | 5 | null) => (
+  const shellAt = (
+    step: 1 | 2 | 3 | 4 | 5 | null,
+    initialImages?: { id: string; previewUrl: string | null }[],
+  ) => (
     <UIPrimitivesProvider>
       <PageTransitionProvider>
         <InstitutionCompetitionEditShell
@@ -880,6 +883,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           expectedUserId="org_1"
           initialPublishReadiness={{ canPublish: true, blockers: [] }}
           viewerIsOwner
+          initialImages={initialImages}
           step={step}
           stepChildren={{
             1: <p>{STEP_CHILD_TEXT[1]}</p>,
@@ -967,6 +971,20 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(shown, `child of step ${childStep}`).toBe(childStep === step);
     }
     expect(screen.queryByText(ALL_CHILDREN_TEXT)).toBeNull();
+  });
+
+  it("the hosted editor shows the poster section on step 1", async () => {
+    stubFetchSequence([() => loadOk(READY)]);
+
+    render(shellAt(1, []));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    expect(screen.getByRole("heading", { level: 2, name: "Poster lomba" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan.",
+      ),
+    ).toBeTruthy();
   });
 
   it.each([1, 2, 3, 4] as const)("shows the step bar on step %i", async (step) => {

@@ -34,6 +34,10 @@ import {
   focusFirstInvalidField,
   usePageTransition,
 } from "@/components/ui";
+import {
+  CompetitionImageSection,
+  type CompetitionImageItem,
+} from "@/components/competitions/competition-image-section";
 import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
 import { useModal, useToast } from "@/components/ui/primitives";
@@ -397,6 +401,8 @@ const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] |
 };
 
 // The steps whose fields can be edited: the sections of a published competition.
+const COMPETITION_IMAGE_API_BASE_PATH = "/api/v1/competitions";
+
 const SECTION_STEPS = [1, 2, 3, 4] as const;
 type SectionStep = (typeof SECTION_STEPS)[number];
 
@@ -535,6 +541,7 @@ export const InstitutionCompetitionEditShell = ({
   expectedUserId,
   initialPublishReadiness,
   viewerIsOwner,
+  initialImages,
   step,
   stepChildren,
   contactEditor,
@@ -547,6 +554,8 @@ export const InstitutionCompetitionEditShell = ({
   initialPublishReadiness: CompetitionPublishReadiness;
   // Only the owner gives the fee consent a paid publish needs (DEC-0179).
   viewerIsOwner: boolean;
+  // The posters the competition already holds. Absent: the editor shows no poster section.
+  initialImages?: CompetitionImageItem[];
   // Additional authoring surfaces (e.g. the cabang editor) rendered inside the page shell so the
   // page keeps a single <main>. Each reports its unsaved state and its save to the shell, which
   // saves them with the step.
@@ -1776,6 +1785,17 @@ export const InstitutionCompetitionEditShell = ({
                   </>
                 )}
               </section>
+            ) : null}
+
+            {showsStep(1) && initialImages !== undefined ? (
+              <CompetitionImageSection
+                competitionId={competitionId}
+                apiBasePath={COMPETITION_IMAGE_API_BASE_PATH}
+                heading="Poster lomba"
+                helpText="Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan."
+                initialImages={initialImages}
+                expectedUserId={expectedUserId}
+              />
             ) : null}
 
             {showsStep(2) ? (

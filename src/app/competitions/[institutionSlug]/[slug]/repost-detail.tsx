@@ -17,6 +17,7 @@ import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicRepostDetail, RepostCategoryView } from "@/server/reposts/repost-public-read";
+import { ImagesSection } from "./competition-images-section";
 import { CategoriesPart, NOT_STATED_TEXT, formatCalendarDate } from "./repost-category-section";
 import { SaveButton } from "./save-button";
 
@@ -92,28 +93,6 @@ function ContactsValue({ contacts }: { contacts: PublicRepostDetail["contacts"] 
         </li>
       ))}
     </ul>
-  );
-}
-
-function ImagesSection({ images, title }: { images: PublicRepostDetail["images"]; title: string }) {
-  const shown = images.flatMap((image) =>
-    image.previewUrl ? [{ id: image.id, url: image.previewUrl, number: image.position + 1 }] : [],
-  );
-  if (shown.length === 0) return <p className="muted-copy">{`Gambar: ${NOT_STATED_TEXT}`}</p>;
-  const [first, ...rest] = shown;
-  return (
-    <section className="stack-md">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={first!.url} alt={`Poster ${title} ${first!.number}`} />
-      {rest.length > 0 ? (
-        <div className="competition-grid">
-          {rest.map((image) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={image.id} src={image.url} alt={`Poster ${title} ${image.number}`} />
-          ))}
-        </div>
-      ) : null}
-    </section>
   );
 }
 
@@ -292,7 +271,11 @@ export function RepostDetail({
 
       <div className="page-shell detail-layout">
         <article className="detail-main stack-lg">
-          <ImagesSection images={repost.images} title={competition.title} />
+          <ImagesSection
+            images={repost.images}
+            title={competition.title}
+            whenNoneShown={<p className="muted-copy">{`Gambar: ${NOT_STATED_TEXT}`}</p>}
+          />
           <div className="cluster">
             <span className="status-badge">{REPOST_LABEL}</span>
           </div>

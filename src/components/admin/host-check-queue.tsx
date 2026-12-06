@@ -55,6 +55,7 @@ export type HostCheckQueueItem = {
       topics: string[];
       firstWaveAmount: number | null;
     }[];
+    images: { id: string; position: number; previewUrl: string | null }[];
     location: string | null;
     registrationStartAt: string | null;
     registrationEndAt: string | null;
@@ -198,6 +199,27 @@ function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   );
 }
 
+function DraftPosters({ draft }: { draft: HostCheckDraft }) {
+  if (draft.images.length === 0) return <>Belum ada poster</>;
+  return (
+    <ul className="repost-image-grid">
+      {draft.images.map((image) => (
+        <li key={image.id} className="repost-image-tile">
+          {image.previewUrl ? (
+            // The address is a short-lived presigned link, so the optimiser cannot cache it.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={image.previewUrl}
+              alt={`Poster ${draft.title} ${image.position + 1}`}
+              loading="lazy"
+            />
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function DraftDate({ value }: { value: string | null }) {
   if (value === null) return <>{NOT_FILLED}</>;
   return <LocalDate value={value} format="longDateTime" />;
@@ -210,6 +232,7 @@ const factRowsOf = (item: HostCheckQueueItem) => {
     { label: "Nomor ponsel", value: host.mobileNumber },
     { label: "Email akun", value: host.email },
     { label: "Dikirim", value: <LocalDate value={item.submittedAt} format="longDateTime" /> },
+    { label: "Poster", value: <DraftPosters draft={draft} /> },
     { label: "Cabang lomba", value: <DraftCabangList cabang={draft.cabang} /> },
     { label: "Lokasi", value: getCompetitionLocationLabel(draft.location) || NOT_FILLED },
     { label: "Pendaftaran dibuka", value: <DraftDate value={draft.registrationStartAt} /> },
