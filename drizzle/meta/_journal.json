@@ -764,6 +764,13 @@
       "when": 1796578027448,
       "tag": "0108_hosted_contact_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796585843474,
+      "tag": "0109_retire_organizer_contact_columns",
+      "breakpoints": true
     }
   ]
 }

@@ -268,7 +268,7 @@ describe("the rulings cover the derived population", () => {
       "competition_reports: guideline_item, handling_note, note",
       "competition_required_documents: note, title",
       "competition_rounds: description, platform_label, title",
-      "competitions: description, eligibility_note, frozen_reason, guidebook_url, location_city, organizer_contact_value, organizer_display_name, organizer_website_url, original_post_url, original_post_url_key, poster_r2_key, registration_url, registration_url_key, slug, source_account, source_platform_other, taken_down_reason, title",
+      "competitions: description, eligibility_note, frozen_reason, guidebook_url, location_city, organizer_display_name, organizer_website_url, original_post_url, original_post_url_key, poster_r2_key, registration_url, registration_url_key, slug, source_account, source_platform_other, taken_down_reason, title",
       "finance_fee_accruals: reason",
       "finance_manual_payment_proof_attempts: original_file_name, r2_key, verdict_reason",
       "finance_manual_payment_proofs: original_file_name, r2_key, rejection_reason",

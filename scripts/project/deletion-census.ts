@@ -233,7 +233,6 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competitions.title",
   "competitions.description",
   "competitions.eligibility_note",
-  "competitions.organizer_contact_value",
   "competitions.frozen_reason",
   "competitions.organizer_display_name",
   "competitions.organizer_website_url",
@@ -2178,13 +2177,10 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "staff member who drafted it. What survives with it is everything they WROTE on it — and " +
       "the title is enough on its own. A recruiter's personal competition survives a deletion " +
       "still titled `Kuis Mingguan Rina`, published and publicly reachable, carrying a given " +
-      "name that appears nowhere in the account's own rows. The de-identification action clears " +
-      "`organizer_contact_kind` and `organizer_contact_value` on every competition whose value " +
-      "is the account's own email or a number from its own approved host sign-up submissions. A " +
-      "contact that matches neither stays. `claimed_by_user_id`, `taken_down_by_user_id` and " +
-      "`links_released_by_user_id` are SET NULL when the user row is deleted, and the " +
-      "de-identification action must clear them as well. A repost keeps its source fields, its " +
-      "links and its poster key",
+      "name that appears nowhere in the account's own rows. `claimed_by_user_id`, " +
+      "`taken_down_by_user_id` and `links_released_by_user_id` are SET NULL when the user row is " +
+      "deleted, and the de-identification action must clear them as well. A repost keeps its " +
+      "source fields, its links and its poster key",
   },
   {
     store: "finance_fee_accruals",

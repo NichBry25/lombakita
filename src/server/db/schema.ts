@@ -874,13 +874,6 @@ export const platformOpsAuditLogs = pgTable(
   ],
 );
 
-// How a competition's organiser is reached: a WhatsApp number, a phone number or an email.
-export const organizerContactKindEnum = pgEnum("organizer_contact_kind", [
-  "whatsapp",
-  "phone",
-  "email",
-]);
-
 // Where a competition's listing came from. A hosted competition is written by its own organiser.
 // A repost is written by staff or by a poster from a public announcement, and the channel never
 // changes after the row exists.
@@ -1004,8 +997,6 @@ export const competitions = pgTable(
     // reachable. cancellation_reason stores the machine-readable reason token.
     cancelledAt: timestamp("cancelled_at", { mode: "date", withTimezone: true }),
     cancellationReason: text("cancellation_reason"),
-    organizerContactKind: organizerContactKindEnum("organizer_contact_kind"),
-    organizerContactValue: text("organizer_contact_value"),
     // Candidate-cancellation policy. allow_cancellation is the institution
     // opt-in toggle; cancellation_cutoff_days is the number of days before event_start_at after
     // which self-cancellation is closed. cutoff is only meaningful when allow_cancellation is true
@@ -1154,10 +1145,6 @@ export const competitions = pgTable(
       sql`${table.cancelledAt} IS NULL OR ${table.participationConfirmedAt} IS NULL`,
     ),
     check(
-      "competitions_organizer_contact_pair_chk",
-      sql`(${table.organizerContactKind} IS NULL) = (${table.organizerContactValue} IS NULL)`,
-    ),
-    check(
       "competitions_frozen_pair_chk",
       sql`(${table.frozenAt} IS NULL) = (${table.frozenReason} IS NULL)`,
     ),
@@ -1176,11 +1163,6 @@ export const competitions = pgTable(
     check(
       "competitions_repost_no_hosted_fee_chk",
       sql`${table.channel} = 'hosted' OR (${table.feeAmount} IS NULL AND ${table.feeCurrency} IS NULL)`,
-    ),
-    // A repost's contacts live in competition_contacts.
-    check(
-      "competitions_repost_no_hosted_contact_chk",
-      sql`${table.channel} = 'hosted' OR (${table.organizerContactKind} IS NULL AND ${table.organizerContactValue} IS NULL)`,
     ),
     check(
       "competitions_repost_no_hosted_states_chk",
