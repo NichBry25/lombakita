@@ -84,12 +84,14 @@ const cabangRow = (
   title: string,
   registrationEnd: { at: string; hasTime: boolean } | null,
   submissionDeadline: { at: string; hasTime: boolean } | null = null,
+  cancelledAt: Date | null = null,
 ) => ({
   title,
   registrationEndAt: registrationEnd === null ? null : new Date(registrationEnd.at),
   registrationEndHasTime: registrationEnd?.hasTime ?? null,
   submissionDeadlineAt: submissionDeadline === null ? null : new Date(submissionDeadline.at),
   submissionDeadlineHasTime: submissionDeadline?.hasTime ?? null,
+  cancelledAt,
 });
 
 const reminderJob = (data: Partial<SavedListingReminderPayload> = {}): SavedListingReminderJob =>
@@ -177,6 +179,52 @@ describe("processSavedListingReminderJob", () => {
         "",
         "Lihat lombanya di https://lombakita.local/competitions/penyelenggara-a/lomba-hosted.",
       ].join("\n"),
+    );
+  });
+
+  it("words a hosted listing of several cabang with the cabang line and no organiser line", async () => {
+    stageReads([
+      [USER_ROW],
+      [HOSTED_LISTING_ROW],
+      [
+        cabangRow("Cabang Biologi", { at: DATE_ONLY_CLOSE, hasTime: false }),
+        cabangRow("Cabang Fisika", { at: DATE_ONLY_CLOSE, hasTime: false }),
+        cabangRow("Cabang Kimia", { at: "2090-12-14T16:59:00.000Z", hasTime: false }),
+      ],
+    ]);
+
+    await processSavedListingReminderJob(reminderJob());
+
+    const title = "Pendaftaran Lomba Hosted ditutup dalam 3 hari";
+    const body = ["Ditutup 10 Desember 2090.", "Cabang: Cabang Biologi, Cabang Fisika."].join("\n");
+    expect(inboxCall()?.slice(1)).toEqual(["u_1", "saved_listing_reminder", title, body]);
+  });
+
+  it("sends nothing for a hosted close whose cabang were cancelled", async () => {
+    stageReads([
+      [USER_ROW],
+      [HOSTED_LISTING_ROW],
+      [
+        cabangRow(
+          "Cabang Biologi",
+          { at: DATE_ONLY_CLOSE, hasTime: false },
+          null,
+          new Date("2090-12-11T03:00:00.000Z"),
+        ),
+      ],
+    ]);
+
+    await processSavedListingReminderJob(reminderJob());
+
+    expect(mockWriteNotification).not.toHaveBeenCalled();
+    expect(sendEmailMock).not.toHaveBeenCalled();
+    expect(mockLoggerWarn).toHaveBeenCalledWith(
+      "notification.failed",
+      expect.objectContaining({
+        event: "saved.listing.reminder",
+        reason: "no_open_cabang_at_close",
+        competitionId: "c_1",
+      }),
     );
   });
 

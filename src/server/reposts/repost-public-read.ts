@@ -3,12 +3,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/reposts/repost-public-read");
 
 import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { prizeListTotals } from "@/lib/competitions/prize-list-totals";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionAddressRedirects,
   competitionCategories,
   competitionCategoryFeeWaves,
   competitionCategoryTopics,
+  competitionPrizes,
   competitions,
   institutions,
   repostContacts,
@@ -35,7 +37,16 @@ export type RepostFeeWaveView = {
   isCurrent: boolean;
 };
 
+export type PublicPrizeView = {
+  rankLabel: string | null;
+  title: string;
+  description: string | null;
+  cashAmount: string | null;
+  isCertificate: boolean;
+};
+
 export type RepostCategoryView = {
+  id: string;
   title: string;
   registrationEndAt: Date | null;
   registrationEndHasTime: boolean | null;
@@ -54,6 +65,11 @@ export type RepostCategoryView = {
   prizeFirstAmount: number | null;
   topics: CompetitionTopic[];
   description: string | null;
+  minimumParticipantEntries: number | null;
+  resultAnnouncementAt: Date | null;
+  cancelledAt: Date | null;
+  cancellationReason: string | null;
+  prizes: PublicPrizeView[];
 };
 
 export type RepostContactView = {
@@ -138,31 +154,50 @@ const toCategoryView = (
   row: CategoryRow,
   topics: CompetitionTopic[],
   waves: { position: number; amount: number; endsOn: string | null }[],
-): RepostCategoryView => ({
-  title: row.title,
-  registrationEndAt: row.registrationEndAt,
-  registrationEndHasTime: row.registrationEndHasTime,
-  submissionDeadlineAt: row.submissionDeadlineAt,
-  submissionDeadlineHasTime: row.submissionDeadlineHasTime,
-  audience: row.audience,
-  mode: row.mode,
-  minTeamSize: row.minTeamSize,
-  maxTeamSize: row.maxTeamSize,
-  feeState: row.feeState,
-  feeBasis: row.feeBasis,
-  feeWaves: waves.map((wave) => ({
-    amount: wave.amount,
-    endsOn: wave.endsOn,
-    isCurrent: wave.position === row.todayWavePosition,
-  })),
-  todayPrice: row.todayPrice,
-  prizeTotalAmount: row.prizeTotalAmount,
-  prizeFirstAmount: row.prizeFirstAmount,
-  topics,
-  description: row.description,
+  prizes: PublicPrizeView[],
+): RepostCategoryView => {
+  const prizeTotals = prizeListTotals(prizes);
+  const hasPrizeRows = prizes.length > 0;
+  return {
+    id: row.id,
+    title: row.title,
+    registrationEndAt: row.registrationEndAt,
+    registrationEndHasTime: row.registrationEndHasTime,
+    submissionDeadlineAt: row.submissionDeadlineAt,
+    submissionDeadlineHasTime: row.submissionDeadlineHasTime,
+    audience: row.audience,
+    mode: row.mode,
+    minTeamSize: row.minTeamSize,
+    maxTeamSize: row.maxTeamSize,
+    feeState: row.feeState,
+    feeBasis: row.feeBasis,
+    feeWaves: waves.map((wave) => ({
+      amount: wave.amount,
+      endsOn: wave.endsOn,
+      isCurrent: wave.position === row.todayWavePosition,
+    })),
+    todayPrice: row.todayPrice,
+    prizeTotalAmount: hasPrizeRows ? prizeTotals.totalAmount : row.prizeTotalAmount,
+    prizeFirstAmount: hasPrizeRows ? prizeTotals.firstAmount : row.prizeFirstAmount,
+    topics,
+    description: row.description,
+    minimumParticipantEntries: row.minimumParticipantEntries,
+    resultAnnouncementAt: row.resultAnnouncementAt,
+    cancelledAt: row.cancelledAt,
+    cancellationReason: row.cancellationReason,
+    prizes,
+  };
+};
+
+const toPublicPrizeView = (prize: PublicPrizeView): PublicPrizeView => ({
+  rankLabel: prize.rankLabel,
+  title: prize.title,
+  description: prize.description,
+  cashAmount: prize.cashAmount,
+  isCertificate: prize.isCertificate,
 });
 
-const loadCategoryViews = async (
+export const loadPublicCategoryViews = async (
   db: Database,
   competitionId: string,
 ): Promise<RepostCategoryView[]> => {
@@ -180,12 +215,30 @@ const loadCategoryViews = async (
     .from(competitionCategoryFeeWaves)
     .where(inArray(competitionCategoryFeeWaves.categoryId, categoryIds))
     .orderBy(asc(competitionCategoryFeeWaves.position));
+  const prizeRows = await db
+    .select({
+      categoryId: competitionPrizes.categoryId,
+      rankLabel: competitionPrizes.rankLabel,
+      title: competitionPrizes.title,
+      description: competitionPrizes.description,
+      cashAmount: competitionPrizes.cashAmount,
+      isCertificate: competitionPrizes.isCertificate,
+    })
+    .from(competitionPrizes)
+    .where(
+      and(
+        eq(competitionPrizes.competitionId, competitionId),
+        inArray(competitionPrizes.categoryId, categoryIds),
+      ),
+    )
+    .orderBy(asc(competitionPrizes.sortOrder));
 
   return rows.map((row) =>
     toCategoryView(
       row,
       topicRows.filter((topic) => topic.categoryId === row.id).map((topic) => topic.topic),
       waveRows.filter((wave) => wave.categoryId === row.id),
+      prizeRows.filter((prize) => prize.categoryId === row.id).map(toPublicPrizeView),
     ),
   );
 };
@@ -205,7 +258,7 @@ export const getPublicRepostDetail = async (
   const [images, contacts, categories] = await Promise.all([
     listRepostImages(competitionId, db),
     selectContacts(db, competitionId),
-    loadCategoryViews(db, competitionId),
+    loadPublicCategoryViews(db, competitionId),
   ]);
   return { ...row, images, contacts, categories };
 };

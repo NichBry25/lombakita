@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
-import type { SQL } from "drizzle-orm";
+import { not, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import type {
   PublicCompetitionItem,
@@ -37,6 +37,7 @@ import {
   resolveUseSearch,
   countPublicRegistrants,
 } from "@/server/competitions/competition-public-service";
+import { competitionHasCabangSql } from "@/server/reposts/repost-public-sql";
 import { generatePresignedGetUrl, isR2Available } from "@/server/storage/r2.client";
 import { logger } from "@/lib/logger";
 
@@ -1288,8 +1289,9 @@ describe("listPublicCompetitions — the filters reach the database query", () =
 
     const sql = withoutPlaceholderNumbers(compiled.sql);
     expect(sql.startsWith(`(${withoutPlaceholderNumbers(visibility.sql)} and `)).toBe(true);
+    const holdsNoCabang = new PgDialect().sqlToQuery(not(competitionHasCabangSql));
     expect(sql).toContain(
-      `"competitions"."channel" = $ and ${withoutPlaceholderNumbers(range.sql)}`,
+      `${withoutPlaceholderNumbers(holdsNoCabang.sql)} and ${withoutPlaceholderNumbers(range.sql)}`,
     );
   });
 });

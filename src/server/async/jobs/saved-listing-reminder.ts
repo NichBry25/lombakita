@@ -39,6 +39,7 @@ type CabangClose = {
   title: string;
   closeAt: Date | null;
   hasTime: boolean | null;
+  cancelled: boolean;
 };
 
 type ListingFacts = {
@@ -63,13 +64,14 @@ const reminderBodyOf = (input: {
 }): string => {
   const { listing, deadlineKind, closeAt, cabangCloses } = input;
   const cabangAtClose = cabangCloses.filter(
-    (cabang) => cabang.closeAt?.getTime() === closeAt.getTime(),
+    (cabang) => !cabang.cancelled && cabang.closeAt?.getTime() === closeAt.getTime(),
   );
-  const showsTime = listing.isHosted || cabangAtClose.some((cabang) => cabang.hasTime === true);
+  const isHostedWithNoCabang = listing.isHosted && cabangCloses.length === 0;
+  const showsTime = isHostedWithNoCabang || cabangAtClose.some((cabang) => cabang.hasTime === true);
 
   const lines = [`Ditutup ${formatWib(closeAt, showsTime ? "longDateTime" : "longDate")}.`];
 
-  if (!listing.isHosted && cabangCloses.length >= 2 && cabangAtClose.length > 0) {
+  if (cabangCloses.length >= 2 && cabangAtClose.length > 0) {
     const titles = cabangAtClose.map((cabang) => cabang.title).join(", ");
     lines.push(`Cabang: ${titles}.`);
   }
@@ -129,6 +131,7 @@ const readCabangCloses = async (
       registrationEndHasTime: competitionCategories.registrationEndHasTime,
       submissionDeadlineAt: competitionCategories.submissionDeadlineAt,
       submissionDeadlineHasTime: competitionCategories.submissionDeadlineHasTime,
+      cancelledAt: competitionCategories.cancelledAt,
     })
     .from(competitionCategories)
     .where(eq(competitionCategories.competitionId, competitionId))
@@ -136,18 +139,36 @@ const readCabangCloses = async (
 
   return rows.map((row) =>
     deadlineKind === "registration_close"
-      ? { title: row.title, closeAt: row.registrationEndAt, hasTime: row.registrationEndHasTime }
+      ? {
+          title: row.title,
+          closeAt: row.registrationEndAt,
+          hasTime: row.registrationEndHasTime,
+          cancelled: row.cancelledAt !== null,
+        }
       : {
           title: row.title,
           closeAt: row.submissionDeadlineAt,
           hasTime: row.submissionDeadlineHasTime,
+          cancelled: row.cancelledAt !== null,
         },
+  );
+};
+
+const hostedCloseHasNoOpenCabang = (
+  listing: ListingFacts,
+  closeAt: Date,
+  cabangCloses: CabangClose[],
+): boolean => {
+  if (!listing.isHosted || cabangCloses.length === 0) return false;
+  return !cabangCloses.some(
+    (cabang) => !cabang.cancelled && cabang.closeAt?.getTime() === closeAt.getTime(),
   );
 };
 
 // Tells an account that a close of a listing it saved is near. The title of the listing and the cabang
 // that close at the time are read when the job runs, so a title edited after the sweep is the one told.
 // A listing taken down, unpublished, deleted or in a suspended workspace since the sweep is not told.
+// A hosted listing whose cabang at the close were all cancelled since the sweep is not told.
 export const processSavedListingReminderJob = async (
   job: SavedListingReminderJob,
 ): Promise<void> => {
@@ -174,9 +195,13 @@ export const processSavedListingReminderJob = async (
     return;
   }
 
-  const cabangCloses = listing.isHosted
-    ? []
-    : await readCabangCloses(db, competitionId, deadlineKind);
+  const cabangCloses = await readCabangCloses(db, competitionId, deadlineKind);
+
+  if (hostedCloseHasNoOpenCabang(listing, closeAt, cabangCloses)) {
+    logReminderNotSent(job, "no_open_cabang_at_close");
+    return;
+  }
+
   const title = reminderTitleOf(deadlineKind, reminderKind, listing.title);
   const body = reminderBodyOf({ listing, deadlineKind, closeAt, cabangCloses });
 

@@ -75,8 +75,16 @@ import {
   type CompetitionParticipationState,
 } from "@/lib/competitions/competition-participation";
 import { countCompetitionParticipantEntries } from "@/server/competitions/competition-participation-service";
+import { prizeListTotals } from "@/lib/competitions/prize-list-totals";
 import {
+  loadPublicCategoryViews,
+  type PublicPrizeView,
+  type RepostCategoryView,
+} from "@/server/reposts/repost-public-read";
+import {
+  cabangOrOwnValueSql,
   channelValueSql,
+  hostedThroughCabang,
   repostCategoryCountSql,
   repostCoverImageKeySql,
   repostEveryCabangStatesPriceSql,
@@ -86,6 +94,7 @@ import {
   repostSharedModeSql,
   repostStatedPricesAllEqualSql,
   repostTodayPriceSql,
+  repostTopicTokensSql,
 } from "@/server/reposts/repost-public-sql";
 
 export type PublicCompetitionChannel = (typeof competitions.$inferSelect)["channel"];
@@ -107,9 +116,12 @@ const competitionPrimaryTopicSql = sql<CompetitionTopic | null>`(
     and ${competitionTopics.position} = 0
 )`;
 
+const numberOrNull = (value: unknown): number | null => (value === null ? null : Number(value));
+
 // Public listing columns — includes institution display name joined from the institutions table.
 // The LISTING shows the fee, so it exposes fee_amount and fee_currency together, as the DETAIL
-// projection below does (DEC-0166). A repost carries the fee facts of its cabang instead.
+// projection below does (DEC-0166). A competition that holds cabang carries the fee facts of its
+// cabang instead.
 // isFeatured is exposed for placement UI.
 const PUBLIC_LISTING_COLUMNS = {
   id: competitions.id,
@@ -117,16 +129,21 @@ const PUBLIC_LISTING_COLUMNS = {
   title: competitions.title,
   description: competitions.description,
   channel: competitions.channel,
-  // A repost reads the values of its cabang: the first topic of the first cabang, the mode they
-  // share, and the organiser it names in place of the house workspace.
-  primaryTopic: channelValueSql<CompetitionTopic | null>(
+  // A competition that holds cabang reads the values of its cabang: the first topic of the first
+  // cabang and the mode they share. A repost also names its organiser in place of the house
+  // workspace.
+  primaryTopic: cabangOrOwnValueSql<CompetitionTopic | null>(
     competitionPrimaryTopicSql,
     repostFirstTopicSql,
   ),
-  mode: channelValueSql<CompetitionMode | null>(competitions.mode, repostSharedModeSql),
+  mode: cabangOrOwnValueSql<CompetitionMode | null>(competitions.mode, repostSharedModeSql),
   location: competitions.location,
-  minTeamSize: competitions.minTeamSize,
-  maxTeamSize: competitions.maxTeamSize,
+  minTeamSize: cabangOrOwnValueSql<number | null>(competitions.minTeamSize, sql`null`).mapWith(
+    numberOrNull,
+  ),
+  maxTeamSize: cabangOrOwnValueSql<number | null>(competitions.maxTeamSize, sql`null`).mapWith(
+    numberOrNull,
+  ),
   registrationStartAt: competitions.registrationStartAt,
   registrationEndAt: competitions.registrationEndAt,
   eventStartAt: competitions.eventStartAt,
@@ -140,18 +157,23 @@ const PUBLIC_LISTING_COLUMNS = {
   isFeatured: competitions.isFeatured,
   institutionSlug: institutions.slug,
   institutionDisplayName: channelValueSql<string>(institutions.displayName, repostOrganizerLineSql),
-  categoryCount: channelValueSql<number>(sql`0`, repostCategoryCountSql),
-  feeAmount: competitions.feeAmount,
-  feeCurrency: competitions.feeCurrency,
-  repostLowestPriceToday: channelValueSql<number | null>(
+  categoryCount: repostCategoryCountSql,
+  feeAmount: cabangOrOwnValueSql<number | null>(competitions.feeAmount, sql`null`).mapWith(
+    numberOrNull,
+  ),
+  feeCurrency: cabangOrOwnValueSql<string | null>(competitions.feeCurrency, sql`null`),
+  repostLowestPriceToday: cabangOrOwnValueSql<number | null>(
     sql`null`,
     repostLowestPriceTodaySql,
-  ).mapWith((value) => (value === null ? null : Number(value))),
-  repostEveryCabangStatesPrice: channelValueSql<boolean>(
+  ).mapWith(numberOrNull),
+  repostEveryCabangStatesPrice: cabangOrOwnValueSql<boolean>(
     sql`false`,
     repostEveryCabangStatesPriceSql,
   ),
-  repostStatedPricesAllEqual: channelValueSql<boolean>(sql`false`, repostStatedPricesAllEqualSql),
+  repostStatedPricesAllEqual: cabangOrOwnValueSql<boolean>(
+    sql`false`,
+    repostStatedPricesAllEqualSql,
+  ),
   // The key of the card image of a repost, signed after the read and never put on the item.
   coverImageR2Key: channelValueSql<string | null>(sql`null`, repostCoverImageKeySql),
   // The key of the logo a card shows, read in the listing query itself so a page of results costs
@@ -279,14 +301,15 @@ export type PublicCompetitionItem = {
   institutionName: string;
   institutionLogoUrl: string | null;
   channel: PublicCompetitionChannel;
-  // The number of cabang lomba of a repost, 0 on a hosted competition.
+  // The number of cabang lomba, 0 on a competition that holds none.
   categoryCount: number;
-  // A hosted competition's fee as stored, NULL and 0 both meaning free. A repost has none.
+  // A hosted competition's fee as stored, NULL and 0 both meaning free. A competition that holds
+  // cabang has no fee and no team sizes of its own: its cabang carry them.
   feeAmount: number | null;
   feeCurrency: string | null;
-  // A repost's fee facts today across its cabang: the lowest price any states (0 when free, null
-  // when none states one), whether every cabang states one, and whether the stated prices are all
-  // one amount. False and null on a hosted competition.
+  // The fee facts today across the cabang of a competition that holds cabang: the lowest price any
+  // states (0 when free, null when none states one), whether every cabang states one, and whether
+  // the stated prices are all one amount. False and null on a competition that holds none.
   repostLowestPriceToday: number | null;
   repostEveryCabangStatesPrice: boolean;
   repostStatedPricesAllEqual: boolean;
@@ -405,9 +428,9 @@ const buildDbOrderBy = (sort: PublicListingSort) => {
   return [...FEATURED_SORT_EXPRS, desc(competitions.createdAt)]; // created_desc default
 };
 
-// One condition for both kinds of row. A hosted competition keeps the condition it always had. A
-// repost is read through its cabang, and a repost matches a narrowing filter when any one of its
-// cabang matches, so a cabang without the filtered field never matches.
+// One condition for both kinds of row. A repost is read through its cabang, and so is a hosted
+// competition that holds cabang (hostedThroughCabang). A competition matches a narrowing filter when
+// any one of its cabang matches, so a cabang without the filtered field never matches.
 const forEitherChannel = (hosted: SQL, repost: SQL): SQL =>
   or(
     and(eq(competitions.channel, "hosted"), hosted),
@@ -426,8 +449,8 @@ const anyCabangMeets = (condition: SQL): SQL => sql`exists (
 // Registration-phase filter. Absent/unknown status returns the default "hide expired" clause,
 // so the un-filtered listing is unchanged. Only status="closed" surfaces past-deadline
 // competitions. "closing" = under 7 days left, matching the competition card badge window. Open
-// and closing read the close of each cabang of a repost. The others read the close of the whole
-// competition, which a repost keeps equal to its latest cabang close.
+// and closing read the close of each cabang of a competition that holds cabang. The others read
+// the close of the whole competition, which is kept equal to its latest cabang close.
 const buildStatusCondition = (status: string | undefined): SQL => {
   const start = competitions.registrationStartAt;
   const end = competitions.registrationEndAt;
@@ -436,29 +459,31 @@ const buildStatusCondition = (status: string | undefined): SQL => {
     return and(isNotNull(start), gt(start, sql`now()`))!;
   }
   if (status === "open") {
+    const started = or(isNull(start), lte(start, sql`now()`))!;
+    const anyCabangOpen = anyCabangMeets(gte(cabangEnd, sql`now() + interval '7 days'`));
     const hosted = and(
-      or(isNull(start), lte(start, sql`now()`))!,
-      or(isNull(end), gte(end, sql`now() + interval '7 days'`))!,
+      started,
+      hostedThroughCabang(
+        or(isNull(end), gte(end, sql`now() + interval '7 days'`))!,
+        anyCabangOpen,
+      ),
     )!;
-    const repost = and(
-      or(isNull(start), lte(start, sql`now()`))!,
-      anyCabangMeets(gte(cabangEnd, sql`now() + interval '7 days'`)),
-    )!;
+    const repost = and(started, anyCabangOpen)!;
     return forEitherChannel(hosted, repost);
   }
   if (status === "closing") {
+    const started = or(isNull(start), lte(start, sql`now()`))!;
+    const anyCabangClosing = anyCabangMeets(
+      and(gte(cabangEnd, sql`now()`), lt(cabangEnd, sql`now() + interval '7 days'`))!,
+    );
     const hosted = and(
-      or(isNull(start), lte(start, sql`now()`))!,
-      isNotNull(end),
-      gte(end, sql`now()`),
-      lt(end, sql`now() + interval '7 days'`),
-    )!;
-    const repost = and(
-      or(isNull(start), lte(start, sql`now()`))!,
-      anyCabangMeets(
-        and(gte(cabangEnd, sql`now()`), lt(cabangEnd, sql`now() + interval '7 days'`))!,
+      started,
+      hostedThroughCabang(
+        and(isNotNull(end), gte(end, sql`now()`), lt(end, sql`now() + interval '7 days'`))!,
+        anyCabangClosing,
       ),
     )!;
+    const repost = and(started, anyCabangClosing)!;
     return forEitherChannel(hosted, repost);
   }
   if (status === "closed") {
@@ -527,9 +552,10 @@ const buildTeamRangeConditionOn = (
 const buildListingTeamRangeCondition = (filters: PublicListingFilters): SQL | undefined => {
   const range = readTeamRange(filters);
   if (!isTeamRangeNarrowed(range)) return undefined;
+  const anyCabangFitsRange = anyCabangMeets(buildTeamRangeConditionOn(range, CABANG_TEAM_COLUMNS));
   return forEitherChannel(
-    buildTeamRangeConditionOn(range, HOSTED_TEAM_COLUMNS),
-    anyCabangMeets(buildTeamRangeConditionOn(range, CABANG_TEAM_COLUMNS)),
+    hostedThroughCabang(buildTeamRangeConditionOn(range, HOSTED_TEAM_COLUMNS), anyCabangFitsRange),
+    anyCabangFitsRange,
   );
 };
 
@@ -608,7 +634,11 @@ const buildCabangFeeCondition = (fee: FeeRange): SQL => {
 const buildListingFeeCondition = (filters: PublicListingFilters): SQL | undefined => {
   const fee = readFeeRange(filters);
   if (!isFeeRangeNarrowed(fee)) return undefined;
-  return forEitherChannel(buildFeeCondition(filters)!, buildCabangFeeCondition(fee));
+  const anyCabangFitsFee = buildCabangFeeCondition(fee);
+  return forEitherChannel(
+    hostedThroughCabang(buildFeeCondition(filters)!, anyCabangFitsFee),
+    anyCabangFitsFee,
+  );
 };
 
 // Location filter (DB-only; the Meilisearch index carries no location). One chosen value shows only
@@ -637,9 +667,12 @@ export const buildAudienceCondition = (filters: PublicListingFilters): SQL | und
 const buildListingAudienceCondition = (filters: PublicListingFilters): SQL | undefined => {
   const levels = parseAudienceFilterParam(filters.audience);
   if (levels.length === 0) return undefined;
+  const anyCabangMatchesAudience = anyCabangMeets(
+    arrayOverlaps(competitionCategories.audience, [...levels, "umum"]),
+  );
   return forEitherChannel(
-    buildAudienceCondition(filters)!,
-    anyCabangMeets(arrayOverlaps(competitionCategories.audience, [...levels, "umum"])),
+    hostedThroughCabang(buildAudienceCondition(filters)!, anyCabangMatchesAudience),
+    anyCabangMatchesAudience,
   );
 };
 
@@ -681,21 +714,26 @@ const buildTopicCondition = (filters: PublicListingFilters): SQL | undefined => 
     where ${competitionCategoryTopics.categoryId} = ${competitionCategories.id}
       and ${inArray(competitionCategoryTopics.topic, pickedTopics)}
   )`;
-  return forEitherChannel(hostedHasTopic, anyCabangMeets(cabangHasTopic));
+  const anyCabangHasTopic = anyCabangMeets(cabangHasTopic);
+  return forEitherChannel(
+    hostedThroughCabang(hostedHasTopic, anyCabangHasTopic),
+    anyCabangHasTopic,
+  );
 };
 
-// A repost is also found by the organiser it names and by the title of any of its cabang.
+// A competition is also found by the title of any of its cabang, and a repost by the organiser it names.
 const buildTextCondition = (term: string): SQL => {
   const titleOrDescription = [
     ilike(competitions.title, term),
     ilike(competitions.description, term),
   ];
+  const anyCabangTitleMatches = anyCabangMeets(ilike(competitionCategories.title, term));
   return forEitherChannel(
-    or(...titleOrDescription)!,
+    or(...titleOrDescription, anyCabangTitleMatches)!,
     or(
       ...titleOrDescription,
       ilike(competitions.organizerDisplayName, term),
-      anyCabangMeets(ilike(competitionCategories.title, term)),
+      anyCabangTitleMatches,
     )!,
   );
 };
@@ -954,7 +992,12 @@ const PUBLIC_DETAIL_COLUMNS = {
   title: competitions.title,
   description: competitions.description,
   channel: competitions.channel,
-  mode: competitions.mode,
+  mode: cabangOrOwnValueSql<CompetitionMode | null>(competitions.mode, repostSharedModeSql),
+  categoryCount: repostCategoryCountSql,
+  cabangTopics: sql<CompetitionTopic[]>`${repostTopicTokensSql}`,
+  cabangLowestPriceToday: sql<number | null>`${repostLowestPriceTodaySql}`.mapWith(numberOrNull),
+  cabangEveryStatesPrice: repostEveryCabangStatesPriceSql,
+  cabangPricesAllEqual: repostStatedPricesAllEqualSql,
   location: competitions.location,
   audience: competitions.audience,
   minTeamSize: competitions.minTeamSize,
@@ -1035,14 +1078,9 @@ export type PublicCompetitionDetail = {
   organizerContact: OrganizerContact | null;
   publishedAt: Date | null;
   registrantCount: number;
-  prizes: Array<{
-    rankLabel: string | null;
-    title: string;
-    description: string | null;
-    cashAmount: string | null;
-    isCertificate: boolean;
-  }>;
-  // Sum of prize cash amounts (display only). Null when no prize carries a cash amount.
+  prizes: PublicPrizeView[];
+  // Sum of the cash of every prize of the competition, in every cabang (display only). Null when no
+  // prize carries a cash amount.
   prizePoolTotal: number | null;
   rounds: Array<{
     title: string;
@@ -1069,6 +1107,15 @@ export type PublicCompetitionDetail = {
   underReview: boolean;
   // A lift left the competition waiting for its organizer to move the registration close.
   registrationPaused: boolean;
+  // Every cabang of a hosted competition in position order, empty for a repost and for a competition
+  // that holds none.
+  cabang: RepostCategoryView[];
+  // Null when the competition holds no cabang.
+  cabangFeeFacts: {
+    lowestPriceToday: number | null;
+    everyCabangStatesPrice: boolean;
+    statedPricesAllEqual: boolean;
+  } | null;
 };
 
 // Count of confirmed registration rows for the public "terdaftar" figure. Team submission writes
@@ -1175,13 +1222,18 @@ export const getPublicCompetitionDetail = async (
       .where(eq(competitionTopics.competitionId, row.id))
       .orderBy(asc(competitionTopics.position)),
   ]);
-  const topics = topicRows.map((r) => r.topic);
-
-  const prizePoolSum = prizes.reduce(
-    (sum, prize) => sum + (prize.cashAmount ? parseFloat(prize.cashAmount) : 0),
-    0,
-  );
-  const prizePoolTotal = prizePoolSum > 0 ? prizePoolSum : null;
+  const holdsCabang = row.categoryCount > 0;
+  const topics = holdsCabang ? row.cabangTopics : topicRows.map((r) => r.topic);
+  const cabang =
+    row.channel === "hosted" && holdsCabang ? await loadPublicCategoryViews(db, row.id) : [];
+  const cabangFeeFacts = holdsCabang
+    ? {
+        lowestPriceToday: row.cabangLowestPriceToday,
+        everyCabangStatesPrice: row.cabangEveryStatesPrice,
+        statedPricesAllEqual: row.cabangPricesAllEqual,
+      }
+    : null;
+  const prizePoolTotal = prizeListTotals(prizes).totalAmount;
   const underReview = row.frozenAt !== null;
   const registrationPaused = row.dateCheckRequiredAt !== null && row.frozenAt === null;
 
@@ -1251,6 +1303,8 @@ export const getPublicCompetitionDetail = async (
       resultAnnouncementAt: row.resultAnnouncementAt,
       hasPublishedResult,
     }),
+    cabang,
+    cabangFeeFacts,
   };
 };
 

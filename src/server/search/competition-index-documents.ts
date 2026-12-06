@@ -6,6 +6,8 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { competitions, competitionTopics, institutions } from "@/server/db/schema";
 import type { CompetitionIndexDocument } from "@/server/search/competition-index";
 import {
+  cabangOrOwnValueSql,
+  cabangTitlesInOrderSql,
   channelValueSql,
   repostOrganizerLineSql,
   repostSharedModeSql,
@@ -36,10 +38,11 @@ const competitionTopicTokensSql = sql<string[]>`coalesce((
 export const COMPETITION_INDEX_COLUMNS = {
   id: competitions.id,
   title: competitions.title,
+  categoryTitles: cabangTitlesInOrderSql,
   slug: competitions.slug,
-  // A repost takes these three from its cabang and from the organiser it names.
-  topics: channelValueSql<string[]>(competitionTopicTokensSql, repostTopicTokensSql),
-  mode: channelValueSql<string | null>(competitions.mode, repostSharedModeSql),
+  // A competition that holds cabang takes its topics and mode from them, and a repost names its organiser.
+  topics: cabangOrOwnValueSql<string[]>(competitionTopicTokensSql, repostTopicTokensSql),
+  mode: cabangOrOwnValueSql<string | null>(competitions.mode, repostSharedModeSql),
   registrationEndAt: competitions.registrationEndAt,
   createdAt: competitions.createdAt,
   isFeatured: competitions.isFeatured,
@@ -51,6 +54,7 @@ export const COMPETITION_INDEX_COLUMNS = {
 export type CompetitionIndexRow = {
   id: string;
   title: string;
+  categoryTitles: string[];
   slug: string;
   topics: string[];
   mode: string | null;
@@ -87,6 +91,7 @@ export const publishedCompetitionsFilter = () =>
 export const toCompetitionIndexDocument = (row: CompetitionIndexRow): CompetitionIndexDocument => ({
   id: row.id,
   title: row.title,
+  categoryTitles: row.categoryTitles,
   slug: row.slug,
   topics: row.topics,
   mode: row.mode ?? null,

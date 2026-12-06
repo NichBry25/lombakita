@@ -1,4 +1,4 @@
-import { sql, type AnyColumn, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, not, or, sql, type AnyColumn, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
   competitionCategories,
   competitionCategoryFeeWaves,
@@ -10,11 +10,12 @@ import {
 } from "@/server/db/schema";
 
 /**
- * The SQL every public read of a repost shares, so each fact is written once. Every fragment is
- * correlated to the outer competitions row through the literal `competitions.id`, for the reason
- * given in mfa-factor-sql.ts. A select that names only one table strips the table name from the
- * columns of a top-level fragment, so a fragment is nested in another `sql` template, or the select
- * joins a second table, wherever it is used as a selected field of a single-table query.
+ * The SQL every public read of a competition that holds cabang shares, so each fact is written once:
+ * a repost always holds cabang, and a hosted competition reads its cabang through the same fragments.
+ * Every fragment is correlated to the outer competitions row through the literal `competitions.id`,
+ * for the reason given in mfa-factor-sql.ts. A select that names only one table strips the table
+ * name from the columns of a top-level fragment, so a fragment is nested in another `sql` template,
+ * or the select joins a second table, wherever it is used as a selected field of a single-table query.
  */
 
 /** The organiser a repost names: its display name, or the source account when the name is empty. */
@@ -66,6 +67,20 @@ export const repostCategoryCountSql = sql<number>`(
   from ${competitionCategories}
   where ${competitionCategories.competitionId} = competitions.id
 )`;
+
+/** True when the outer competition holds at least one cabang. */
+export const competitionHasCabangSql = sql<boolean>`exists (
+  select 1
+  from ${competitionCategories}
+  where ${competitionCategories.competitionId} = competitions.id
+)`;
+
+/** The titles of every cabang in position order, empty when the competition holds none. */
+export const cabangTitlesInOrderSql = sql<string[]>`coalesce((
+  select array_agg(${competitionCategories.title} order by ${competitionCategories.position})
+  from ${competitionCategories}
+  where ${competitionCategories.competitionId} = competitions.id
+), '{}'::text[])`;
 
 /** The storage key of the card image, the image at position 0. */
 export const repostCoverImageKeySql = sql<string | null>`(
@@ -153,3 +168,12 @@ export const repostStatedPricesAllEqualSql = sql<boolean>`(
 /** One value for a hosted competition and another for a repost. */
 export const channelValueSql = <Value>(hosted: SQLWrapper, repost: SQLWrapper): SQL<Value> =>
   sql<Value>`case when ${competitions.channel} = 'hosted' then ${hosted} else ${repost} end`;
+
+/** The cabang value for a competition that holds cabang, else its own column. */
+export const cabangOrOwnValueSql = <Value>(own: SQLWrapper, cabang: SQLWrapper): SQL<Value> =>
+  sql<Value>`case when ${competitionHasCabangSql} then ${cabang} else ${own} end`;
+
+// A hosted competition that holds cabang is read through them, as a repost is, so the competition
+// columns it no longer uses match nothing. One that holds none keeps its own condition.
+export const hostedThroughCabang = (own: SQL, throughCabang: SQL): SQL =>
+  or(and(not(competitionHasCabangSql), own), throughCabang)!;

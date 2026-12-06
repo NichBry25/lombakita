@@ -92,6 +92,8 @@ const COMPETITION: PublicCompetitionDetail = {
   prizes: [],
   prizePoolTotal: null,
   rounds: [],
+  cabang: [],
+  cabangFeeFacts: null,
   organizer: {
     slug: "acme",
     name: "Acme",
