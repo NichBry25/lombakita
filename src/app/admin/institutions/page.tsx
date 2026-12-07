@@ -116,13 +116,24 @@ const AVAILABLE_TRANSITIONS: Record<VerificationStatus, ValidTransition[]> = {
 
 const INSTITUTION_COLUMNS: readonly TableColumn[] = [
   { key: "name", header: "Nama", kind: "name", wide: true },
-  { key: "adminEmail", header: "Admin email", kind: "text" },
-  { key: "status", header: "Status", kind: "long" },
+  { key: "adminEmail", header: "Admin", kind: "text", nowrap: true },
+  { key: "status", header: "Status", kind: "text" },
   { key: "tickPath", header: "Jalur centang", kind: "text" },
   { key: "createdAt", header: "Terdaftar", kind: "date" },
-  { key: "actions", header: "Tindakan", kind: "control", hideHeader: true, pin: "end" },
-  { key: "audit", header: "Riwayat status", kind: "control", hideHeader: true, pin: "end" },
+  { key: "actions", header: "Aksi", kind: "control", pin: "end", align: "center" },
 ];
+
+// Short words for the badge and the filter of this table. The status history band keeps the shared
+// words.
+const SHORT_STATUS_LABELS: Partial<Record<VerificationStatus, string>> = {
+  pending_verification: "Menunggu",
+  under_review: "Ditinjau",
+  verified: "Terverifikasi",
+  rejected: "Ditolak",
+};
+
+const shortStatusLabel = (status: VerificationStatus): string =>
+  SHORT_STATUS_LABELS[status] ?? INSTITUTION_VERIFICATION_STATUS_LABELS[status];
 
 const STATUS_HISTORY_COLUMNS: readonly TableColumn[] = [
   { key: "from", header: "Dari", kind: "text" },
@@ -543,7 +554,7 @@ export default function AdminInstitutionsPage() {
               className="status-badge"
               data-status={verificationStatusTone(row.verificationStatus)}
             >
-              {INSTITUTION_VERIFICATION_STATUS_LABELS[row.verificationStatus]}
+              {shortStatusLabel(row.verificationStatus)}
             </span>
             {row.rejectionReason ? (
               <div className="admin-rejection-reason">
@@ -580,12 +591,10 @@ export default function AdminInstitutionsPage() {
               label={`Ubah nama ${row.displayName}`}
               onClick={() => openRenameModal(row)}
             />
+            <TableExpandToggle loading={pendingRowAction === `audit:${row.id}`}>
+              Lihat log
+            </TableExpandToggle>
           </div>
-        ),
-        audit: (
-          <TableExpandToggle loading={pendingRowAction === `audit:${row.id}`}>
-            Lihat log
-          </TableExpandToggle>
         ),
       },
       band: <StatusHistory institutionName={row.displayName} entries={row.auditLog ?? []} />,
@@ -601,9 +610,6 @@ export default function AdminInstitutionsPage() {
       <PageHeader
         title="Verifikasi institusi"
         description="Kelola transisi status dan jejak audit institusi terdaftar."
-        titleMark={
-          total > 0 ? <span className="status-badge data-text">{total} institusi</span> : null
-        }
       />
 
       {/* Filter */}
@@ -619,10 +625,10 @@ export default function AdminInstitutionsPage() {
           }}
           options={[
             { value: "", label: "Semua Institusi" },
-            { value: "pending_verification", label: "Menunggu Verifikasi" },
-            { value: "under_review", label: "Sedang Ditinjau" },
-            { value: "verified", label: "Terverifikasi Admin" },
-            { value: "rejected", label: "Ditolak Admin" },
+            { value: "pending_verification", label: shortStatusLabel("pending_verification") },
+            { value: "under_review", label: shortStatusLabel("under_review") },
+            { value: "verified", label: shortStatusLabel("verified") },
+            { value: "rejected", label: shortStatusLabel("rejected") },
           ]}
         />
       </div>

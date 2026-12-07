@@ -42,6 +42,10 @@ export type TableColumn = {
   // end pins the column at the end edge while the other columns scroll under it. Consecutive
   // pinned columns form one group.
   pin?: "end";
+  // center centers the header and the content of the column.
+  align?: "center";
+  // The text of the column never wraps, so the table scrolls sideways instead of breaking it.
+  nowrap?: boolean;
 };
 
 export type TableRowData = {
@@ -80,9 +84,11 @@ const isEmptyContent = (content: ReactNode): boolean =>
 
 const pinnedOffsetVariable = (columnIndex: number): string => `--pin-offset-${columnIndex}`;
 
-const pinAttributes = (column: TableColumn) => ({
+const columnAttributes = (column: TableColumn) => ({
   "data-pin": column.pin,
   "data-wide": column.wide ? "true" : undefined,
+  "data-align": column.align,
+  "data-nowrap": column.nowrap ? "true" : undefined,
 });
 
 // A pinned cell sits at the end edge, beside the pinned cells after it. The table carries one
@@ -179,7 +185,7 @@ function TableCell({
         data-label={column.header}
         data-empty={isEmpty ? "true" : undefined}
         style={cellStyle}
-        {...pinAttributes(column)}
+        {...columnAttributes(column)}
       >
         {isEmpty ? null : content}
       </td>
@@ -194,7 +200,7 @@ function TableCell({
       data-label={column.header}
       data-empty={isEmpty ? "true" : undefined}
       style={cellStyle}
-      {...pinAttributes(column)}
+      {...columnAttributes(column)}
     >
       <div className={joinClassNames("ui-table-value", clampsText && "ui-table-clamp")}>
         {isEmpty ? <TableEmptyMark /> : content}
@@ -261,7 +267,7 @@ export function Table({ label, columns, rows, stacked = false, flat = false }: T
               scope="col"
               data-kind={column.kind ?? "text"}
               style={pinnedCellStyle(column, columnIndex)}
-              {...pinAttributes(column)}
+              {...columnAttributes(column)}
             >
               {column.hideHeader ? <span className="sr-only">{column.header}</span> : column.header}
             </th>

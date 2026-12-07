@@ -366,6 +366,23 @@ const clickControl = (selector) => async (page) => {
   await page.locator(selector).click();
 };
 
+const openInstitutionStatusFilter = clickControl("#institution-status-filter");
+
+// The table is redrawn for the filter once every badge reads the picked word and the skeleton is gone.
+const filterInstitutionsByVerified = async (page) => {
+  await openInstitutionStatusFilter(page);
+  await page.getByRole("option", { name: "Terverifikasi", exact: true }).click();
+  await page.waitForFunction(() => {
+    const badges = Array.from(document.querySelectorAll(".ui-table .status-badge"));
+    return badges.length > 0 && badges.every((badge) => badge.textContent === "Terverifikasi");
+  });
+};
+
+const institutionFilterEntries = [
+  entryFor("/admin/institutions", "ops", "filter-open", openInstitutionStatusFilter),
+  entryFor("/admin/institutions", "ops", "filtered-verified", filterInstitutionsByVerified),
+];
+
 const validationErrorEntry = (path, as, interact) =>
   entryFor(path, as, "validation-error", interact);
 
@@ -464,4 +481,5 @@ export const STATE_PAGES = [
   ...verificationAndInvitationEntries,
   ...emptyEntries,
   ...validationErrorEntries,
+  ...institutionFilterEntries,
 ];

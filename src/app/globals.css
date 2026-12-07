@@ -1653,8 +1653,8 @@ svg {
   padding-inline-start: var(--space-5);
 }
 
-.ui-table th:last-child,
-.ui-table td:last-child {
+.ui-table th:last-child:not([data-pin]),
+.ui-table td:last-child:not([data-pin]) {
   padding-inline-end: var(--space-5);
 }
 
@@ -1711,6 +1711,13 @@ svg {
   background: var(--color-surface);
 }
 
+/* The same space on both sides, so the gap from the divider line to the first control equals the
+   gap from the last control to the frame border. */
+.ui-table > thead > tr > th[data-pin="end"],
+.ui-table > tbody > tr:not([data-band-row]) > td[data-pin="end"] {
+  padding-inline: var(--space-5);
+}
+
 /* The first pinned cell shows a line on its start side while content waits under the group. */
 .ui-table-frame[data-more="true"] .ui-table > thead > tr > th[data-pin="end"],
 .ui-table-frame[data-more="true"] .ui-table > tbody > tr:not([data-band-row]) > td[data-pin="end"] {
@@ -1764,6 +1771,19 @@ svg {
 .ui-table [data-kind="date"] {
   min-inline-size: var(--table-date-min);
   white-space: nowrap;
+}
+
+.ui-table [data-align="center"] {
+  text-align: center;
+}
+
+.ui-table [data-align="center"] .table-actions {
+  justify-content: center;
+}
+
+.ui-table [data-nowrap="true"] {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 .ui-table [data-kind="pill"] {
@@ -2022,6 +2042,14 @@ a.ui-table-link,
   .ui-table-frame[data-stacked="true"] td[data-kind="control"] {
     order: 1;
     flex: 0 0 auto;
+  }
+
+  .ui-table-frame[data-stacked="true"] td[data-align] .table-actions {
+    justify-content: flex-end;
+  }
+
+  .ui-table-frame[data-stacked="true"] td[data-nowrap="true"] {
+    overflow-wrap: anywhere;
   }
 
   .ui-table-frame[data-stacked="true"] td:not([data-kind="name"], [data-kind="control"]) {

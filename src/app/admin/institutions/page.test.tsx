@@ -106,6 +106,91 @@ const typeInto = (dialog: HTMLElement, label: RegExp, value: string) => {
 const failureOf = (dialog: HTMLElement): string | null | undefined =>
   dialog.querySelector(".modal-failure")?.textContent;
 
+describe("the table", () => {
+  it("shows the page title without a count badge", async () => {
+    await showPage([rowFixture()]);
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Verifikasi institusi");
+    expect(screen.getByRole("heading", { level: 1, name: "Verifikasi institusi" })).toBeTruthy();
+    expect(screen.queryByText("1 institusi")).toBeNull();
+  });
+
+  it("names the columns Admin and Aksi", async () => {
+    await showPage([rowFixture()]);
+
+    const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+    expect(headers).toEqual(["Nama", "Admin", "Status", "Jalur centang", "Terdaftar", "Aksi"]);
+    for (const oldName of ["Tindakan", "Riwayat status", "Admin email"]) {
+      expect(screen.queryByRole("columnheader", { name: oldName })).toBeNull();
+    }
+  });
+
+  it("shows the short status words", async () => {
+    await showPage([
+      rowFixture({ id: "inst_1" }),
+      { ...rowFixture({ id: "inst_2" }), verificationStatus: "pending_verification" },
+      { ...rowFixture({ id: "inst_3" }), verificationStatus: "under_review" },
+      { ...rowFixture({ id: "inst_4" }), verificationStatus: "rejected" },
+    ]);
+
+    const badges = Array.from(document.querySelectorAll(".status-badge")).map(
+      (badge) => badge.textContent,
+    );
+    expect(badges).toEqual(["Terverifikasi", "Menunggu", "Ditinjau", "Ditolak"]);
+    for (const oldWords of [
+      "Menunggu Verifikasi",
+      "Sedang Ditinjau",
+      "Terverifikasi Admin",
+      "Ditolak Admin",
+    ]) {
+      expect(badges).not.toContain(oldWords);
+    }
+  });
+
+  it("keeps Lihat log in the Aksi cell and opens the history of its row", async () => {
+    await showPage([rowFixture()]);
+    answerIdentity = () =>
+      jsonResponse({
+        entries: [
+          {
+            id: "audit_1",
+            actorUserId: "user_1",
+            fromStatus: "pending_verification",
+            toStatus: "under_review",
+            reason: null,
+            createdAt: "2026-11-02T03:00:00.000Z",
+          },
+        ],
+      });
+
+    const toggle = screen.getByRole("button", { name: /Lihat log/ });
+    const row = toggle.closest("tr");
+    expect(row).not.toBeNull();
+    const cells = within(row as HTMLElement).getAllByRole("cell");
+    expect(cells[cells.length - 1]?.contains(toggle)).toBe(true);
+
+    fireEvent.click(toggle);
+
+    const history = await screen.findByRole("table", { name: "Riwayat status Komunitas Lama" });
+    expect(within(history).getByText("Menunggu Verifikasi")).toBeTruthy();
+  });
+
+  it("lists the short words in the filter", async () => {
+    await showPage([rowFixture()]);
+
+    fireEvent.click(document.getElementById("institution-status-filter") as HTMLElement);
+
+    const optionNames = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(optionNames).toEqual([
+      "Semua Institusi",
+      "Menunggu",
+      "Ditinjau",
+      "Terverifikasi",
+      "Ditolak",
+    ]);
+  });
+});
+
 describe("the tick path column", () => {
   it("shows how each workspace won its tick", async () => {
     await showPage([

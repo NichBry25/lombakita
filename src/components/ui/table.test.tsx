@@ -85,6 +85,67 @@ describe("Table pinned and wide columns", () => {
     );
     expect(actionsCell?.hasAttribute("data-wide")).toBe(false);
   });
+
+  it("marks a centered column and its cells", () => {
+    const centeredColumns: readonly TableColumn[] = [
+      { key: "name", header: "Nama", kind: "name" },
+      { key: "actions", header: "Aksi", kind: "control", align: "center" },
+    ];
+    render(<Table label="Peserta" columns={centeredColumns} rows={pinnedRows} />);
+
+    const row = screen.getByRole("row", { name: /Andi/ });
+    const [nameCell, actionsCell] = within(row).getAllByRole("cell");
+    expect(screen.getByRole("columnheader", { name: "Aksi" }).getAttribute("data-align")).toBe(
+      "center",
+    );
+    expect(actionsCell?.getAttribute("data-align")).toBe("center");
+    expect(screen.getByRole("columnheader", { name: "Nama" }).hasAttribute("data-align")).toBe(
+      false,
+    );
+    expect(nameCell?.hasAttribute("data-align")).toBe(false);
+  });
+
+  it("marks a column that never wraps", () => {
+    const nowrapColumns: readonly TableColumn[] = [
+      { key: "name", header: "Nama", kind: "text", nowrap: true },
+      { key: "note", header: "Catatan", kind: "text" },
+    ];
+    render(
+      <Table
+        label="Peserta"
+        columns={nowrapColumns}
+        rows={[{ key: "a", cells: { name: "andi@contoh.example", note: "x" } }]}
+      />,
+    );
+
+    const row = screen.getByRole("row", { name: /andi@contoh.example/ });
+    const [nameCell, noteCell] = within(row).getAllByRole("cell");
+    expect(screen.getByRole("columnheader", { name: "Nama" }).getAttribute("data-nowrap")).toBe(
+      "true",
+    );
+    expect(nameCell?.getAttribute("data-nowrap")).toBe("true");
+    expect(screen.getByRole("columnheader", { name: "Catatan" }).hasAttribute("data-nowrap")).toBe(
+      false,
+    );
+    expect(noteCell?.hasAttribute("data-nowrap")).toBe(false);
+  });
+
+  it("draws neither attribute when no column asks", () => {
+    const plainColumns: readonly TableColumn[] = [
+      { key: "name", header: "Nama", kind: "name" },
+      { key: "note", header: "Catatan", kind: "text" },
+    ];
+    const { container } = render(
+      <Table
+        label="Peserta"
+        columns={plainColumns}
+        rows={[{ key: "a", cells: { name: "Andi", note: "x" } }]}
+      />,
+    );
+
+    expect(container.querySelector("[data-align]")).toBeNull();
+    expect(container.querySelector("[data-nowrap]")).toBeNull();
+  });
 });
 
 describe("Table", () => {
