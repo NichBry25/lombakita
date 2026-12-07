@@ -34,10 +34,10 @@ export default async function AdminHostChecksPage(props: {
       id: "pemeriksaan",
       label: "Pemeriksaan penyelenggara",
       panel: (
-        <>
+        <div className="stack-lg">
           <HostCheckQueue />
           <HostTrustWatchList />
-        </>
+        </div>
       ),
     },
     { id: "centang", label: "Centang", panel: <TickQueue /> },

@@ -7687,14 +7687,19 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 .queue-card-main,
-.queue-card-aside {
+.queue-card-aside-content {
   display: grid;
   min-width: 0;
   align-content: start;
   gap: var(--space-5);
 }
 
+/* Two rows: the status and the sentence on top, the buttons at the bottom of the column. */
 .queue-card-aside {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 1fr auto;
+  gap: var(--space-5);
   padding-block-start: var(--space-6);
   border-block-start: var(--border-thin) solid var(--color-line);
 }
@@ -7704,9 +7709,106 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-1);
 }
 
-.queue-card-group {
+.queue-card-title {
+  font-size: var(--text-section-title);
+}
+
+.queue-card-meta {
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.ui-detail-list.queue-card-facts[data-layout="stacked"] {
+  gap: var(--space-5) var(--space-4);
+}
+
+.queue-card-facts .ui-detail-row {
+  gap: var(--space-1);
+}
+
+.queue-card-facts .ui-detail-row dd {
+  font-size: var(--text-body);
+  line-height: normal;
+  overflow-wrap: break-word;
+}
+
+/* Dates of the schedule. Stacked with the line at the left of the dots, side by side from 640px. */
+.schedule-timeline {
   display: grid;
-  gap: var(--space-3);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  gap: var(--space-4);
+  list-style: none;
+}
+
+.schedule-timeline-step {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-6);
+}
+
+.schedule-timeline-label {
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.schedule-timeline-date {
+  color: var(--color-ink);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-timeline-dot {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-start: var(--space-0);
+  box-sizing: border-box;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: var(--border-strong) solid var(--color-brand-surface);
+  border-radius: var(--radius-circle);
+  background: var(--color-surface);
+}
+
+.schedule-timeline-step[data-passed="true"] .schedule-timeline-dot {
+  background: var(--color-brand-surface);
+}
+
+.schedule-timeline-step:not(:last-child)::after {
+  position: absolute;
+  inset-block-start: calc(var(--space-1) + var(--space-3));
+  inset-block-end: calc(-1 * var(--space-4));
+  inset-inline-start: calc((var(--space-3) - var(--border-thin)) / 2);
+  width: var(--border-thin);
+  background: var(--color-line);
+  content: "";
+}
+
+@media (min-width: 640px) {
+  .ui-detail-list.queue-card-facts[data-layout="stacked"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
+  }
+
+  .schedule-timeline {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .schedule-timeline-step {
+    padding-inline-start: var(--space-0);
+    padding-block-start: var(--space-6);
+  }
+
+  .schedule-timeline-step:not(:last-child)::after {
+    inset-block-start: calc(var(--space-1) + (var(--space-3) - var(--border-thin)) / 2);
+    inset-block-end: auto;
+    inset-inline-start: var(--space-3);
+    inset-inline-end: calc(-1 * var(--space-4));
+    width: auto;
+    height: var(--border-thin);
+  }
 }
 
 @media (min-width: 940px) {

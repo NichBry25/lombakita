@@ -112,12 +112,18 @@ const factOf = (label: string): string | null | undefined =>
   screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 
 const cabangGroupOf = (): HTMLElement =>
-  screen.getByRole("heading", { name: "Cabang lomba" }).closest("section") as HTMLElement;
+  screen.getByText("Cabang lomba", { selector: "dt" }).closest("div") as HTMLElement;
 
 const cabangLinesOf = (): string[] =>
   within(cabangGroupOf())
     .queryAllByRole("listitem")
     .map((line) => line.textContent ?? "");
+
+const metaLineOf = (title: string): string | null | undefined =>
+  screen.getByRole("heading", { level: 2, name: title }).nextElementSibling?.textContent;
+
+const scheduleItemOf = (label: string): HTMLElement =>
+  screen.getByText(label).closest("li") as HTMLElement;
 
 const toastOf = (text: string): Element | null =>
   screen.getByText(text).closest("[data-toast-type]");
@@ -153,12 +159,16 @@ describe("what the queue shows", () => {
   it("shows each open check with the person, the draft and a Menunggu badge", async () => {
     await showQueue([itemFixture()]);
 
-    expect(screen.getByText("Universitas Contoh")).toBeTruthy();
+    expect(metaLineOf("Lomba Esai Nasional")).toBe(
+      "Universitas Contoh · Esai Umum · Esai, Hukum · Individu · Gratis",
+    );
     expect(screen.getByText(/^Menunggu /).getAttribute("data-status")).toBe("awaiting");
     expect(factOf("Nama")).toBe("Rina Pratama");
     expect(factOf("Nomor ponsel")).toBe("0812345678");
     expect(factOf("Email akun")).toBe("rina@acme.example");
-    expect(cabangLinesOf()).toEqual(["Esai Umum · Individu · Esai, Hukum · Gratis"]);
+    expect(screen.queryByRole("heading", { name: "Penyelenggara" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Jadwal" })).toBeNull();
+    expect(screen.queryByText("Cabang lomba")).toBeNull();
     expect(factOf("Lokasi")).toBe("Online");
     expect(factOf("Kontak penyelenggara")).toBe("WhatsApp 6281234567890");
     expect(screen.getByText("Deskripsi kompetisi untuk pengujian.")).toBeTruthy();
@@ -188,7 +198,7 @@ describe("what the queue shows", () => {
       }),
     ]);
 
-    expect(factOf("Pengumuman hasil")).toBe("Belum diisi");
+    expect(scheduleItemOf("Pengumuman hasil").textContent).toContain("Belum diisi");
     expect(factOf("Kontak penyelenggara")).toBe("Belum diisi");
     expect(cabangLinesOf()).toEqual([
       "Belum diisi · Belum diisi · Belum diisi · Gratis",
@@ -196,10 +206,54 @@ describe("what the queue shows", () => {
     ]);
   });
 
-  it("says Belum diisi for the cabang row of a draft with no cabang", async () => {
+  it("says Belum diisi in the meta line for a draft with no cabang", async () => {
     await showQueue([itemFixture({ draft: { ...itemFixture().draft, cabang: [] } })]);
 
-    expect(cabangGroupOf().textContent).toBe("Cabang lombaBelum diisi");
+    expect(metaLineOf("Lomba Esai Nasional")).toBe("Universitas Contoh · Belum diisi");
+    expect(screen.queryByText("Cabang lomba")).toBeNull();
+  });
+
+  it("writes the meta line of a draft with one cabang", async () => {
+    await showQueue([
+      itemFixture({
+        draft: {
+          ...itemFixture().draft,
+          cabang: [
+            {
+              title: "Lomba Esai Nasional",
+              mode: "individual",
+              topics: ["essay", "law"],
+              firstWaveAmount: null,
+            },
+          ],
+        },
+      }),
+    ]);
+
+    expect(metaLineOf("Lomba Esai Nasional")).toBe(
+      "Universitas Contoh · Esai, Hukum · Individu · Gratis",
+    );
+    expect(screen.getAllByText("Lomba Esai Nasional")).toHaveLength(1);
+  });
+
+  it("writes N cabang in the meta line of a draft with several cabang and lists them", async () => {
+    await showQueue([
+      itemFixture({
+        draft: {
+          ...itemFixture().draft,
+          cabang: [
+            { title: "Esai Umum", mode: "individual", topics: ["essay"], firstWaveAmount: null },
+            { title: "Esai Tim", mode: "team", topics: ["law"], firstWaveAmount: null },
+          ],
+        },
+      }),
+    ]);
+
+    expect(metaLineOf("Lomba Esai Nasional")).toBe("Universitas Contoh · 2 cabang");
+    expect(cabangLinesOf()).toEqual([
+      "Esai Umum · Individu · Esai · Gratis",
+      "Esai Tim · Tim · Hukum · Gratis",
+    ]);
   });
 
   it("lists the earlier turn-downs with the date, the guideline text and the note", async () => {

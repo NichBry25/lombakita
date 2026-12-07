@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Button,
   DetailList,
@@ -32,6 +32,7 @@ import {
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { QueueCard } from "./queue-card";
+import { ScheduleTimeline } from "./schedule-timeline";
 import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 
 // One open host check as the queue route answers it. JSON carries the dates as ISO strings.
@@ -82,7 +83,7 @@ type EarlierTurnDown = HostCheckQueueItem["earlierTurnDowns"][number];
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: HostCheckQueueItem[] };
+  | { status: "ready"; items: HostCheckQueueItem[]; loadedAt: Date };
 
 type HostCheckDecisionBody =
   | { decision: "approve" }
@@ -149,9 +150,11 @@ const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
   label: text,
 }));
 
+// The moment is taken here, when the answer arrives, so the waiting days and the timeline of every
+// card agree and a render stays pure.
 const queueStateOf = (items: HostCheckQueueItem[] | null): QueueState => {
   if (items === null) return { status: "failed" };
-  return { status: "ready", items };
+  return { status: "ready", items, loadedAt: new Date() };
 };
 
 const decisionRefusalOf = async (response: Response, fallback: string): Promise<string> => {
@@ -183,12 +186,48 @@ const cabangFeeLabelOf = (cabang: HostCheckDraftCabang): string => {
   return formatRupiah(cabang.firstWaveAmount, "IDR");
 };
 
-const cabangLineOf = (cabang: HostCheckDraftCabang): string => {
-  const title = cabang.title || NOT_FILLED;
-  const mode = getCompetitionModeLabel(cabang.mode) || NOT_FILLED;
-  const topics = cabang.topics.map(getCompetitionTopicLabel).join(", ") || NOT_FILLED;
-  return [title, mode, topics, cabangFeeLabelOf(cabang)].join(" · ");
+const cabangTitleLabelOf = (cabang: HostCheckDraftCabang): string => cabang.title || NOT_FILLED;
+
+const cabangModeLabelOf = (cabang: HostCheckDraftCabang): string =>
+  getCompetitionModeLabel(cabang.mode) || NOT_FILLED;
+
+const cabangTopicsLabelOf = (cabang: HostCheckDraftCabang): string =>
+  cabang.topics.map(getCompetitionTopicLabel).join(", ") || NOT_FILLED;
+
+const cabangLineOf = (cabang: HostCheckDraftCabang): string =>
+  [
+    cabangTitleLabelOf(cabang),
+    cabangModeLabelOf(cabang),
+    cabangTopicsLabelOf(cabang),
+    cabangFeeLabelOf(cabang),
+  ].join(" · ");
+
+const sameTextIgnoringCase = (first: string, second: string): boolean =>
+  first.trim().toLowerCase() === second.trim().toLowerCase();
+
+// The single cabang of a draft, in the header line. Its title is left out when it only repeats the
+// draft title.
+const singleCabangPartsOf = (draft: HostCheckDraft): string[] => {
+  const [cabang] = draft.cabang;
+  if (!cabang) return [NOT_FILLED];
+  const titleParts = sameTextIgnoringCase(cabang.title, draft.title)
+    ? []
+    : [cabangTitleLabelOf(cabang)];
+  return [
+    ...titleParts,
+    cabangTopicsLabelOf(cabang),
+    cabangModeLabelOf(cabang),
+    cabangFeeLabelOf(cabang),
+  ];
 };
+
+const cabangPartsOf = (draft: HostCheckDraft): string[] => {
+  if (draft.cabang.length > 1) return [`${draft.cabang.length} cabang`];
+  return singleCabangPartsOf(draft);
+};
+
+const metaLineOf = (draft: HostCheckDraft): string =>
+  [draft.institutionName ?? NOT_FILLED, ...cabangPartsOf(draft)].join(" · ");
 
 function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   if (cabang.length === 0) return <NotFilledText />;
@@ -201,34 +240,40 @@ function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   );
 }
 
-function DraftDate({ value }: { value: string | null }) {
-  if (value === null) return <NotFilledText />;
-  return <LocalDate value={value} format="longDateTime" />;
-}
-
 function NotFilledText() {
   return <span className="muted-copy">{NOT_FILLED}</span>;
 }
 
 const textOrNotFilled = (text: string) => (text ? text : <NotFilledText />);
 
+// An address may wrap only after the at sign or a dot, never inside a word.
+const emailOrNotFilled = (email: string) => {
+  if (!email) return <NotFilledText />;
+  return email.split(/(?<=[@.])/).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 ? <wbr /> : null}
+      {part}
+    </Fragment>
+  ));
+};
+
 const hostRowsOf = (item: HostCheckQueueItem) => {
   const { host, draft } = item;
   return [
     { label: "Nama", value: textOrNotFilled(host.fullName) },
     { label: "Nomor ponsel", value: textOrNotFilled(host.mobileNumber) },
-    { label: "Email akun", value: textOrNotFilled(host.email) },
+    { label: "Email akun", value: emailOrNotFilled(host.email) },
     { label: "Kontak penyelenggara", value: textOrNotFilled(contactTextOf(draft)) },
     { label: "Lokasi", value: textOrNotFilled(getCompetitionLocationLabel(draft.location)) },
   ];
 };
 
-const scheduleRowsOf = (draft: HostCheckDraft) => [
-  { label: "Pendaftaran dibuka", value: <DraftDate value={draft.registrationStartAt} /> },
-  { label: "Pendaftaran ditutup", value: <DraftDate value={draft.registrationEndAt} /> },
-  { label: "Pelaksanaan mulai", value: <DraftDate value={draft.eventStartAt} /> },
-  { label: "Pelaksanaan selesai", value: <DraftDate value={draft.eventEndAt} /> },
-  { label: "Pengumuman hasil", value: <DraftDate value={draft.resultAnnouncementAt} /> },
+const scheduleStepsOf = (draft: HostCheckDraft) => [
+  { label: "Pendaftaran dibuka", value: draft.registrationStartAt },
+  { label: "Pendaftaran ditutup", value: draft.registrationEndAt },
+  { label: "Pelaksanaan mulai", value: draft.eventStartAt },
+  { label: "Pelaksanaan selesai", value: draft.eventEndAt },
+  { label: "Pengumuman hasil", value: draft.resultAnnouncementAt },
 ];
 
 function HostCheckBadge({ overdue, label }: { overdue: boolean; label: string }) {
@@ -305,16 +350,7 @@ function EarlierTurnDowns({ turnDowns }: { turnDowns: EarlierTurnDown[] }) {
   );
 }
 
-function DraftCabangGroup({ cabang }: { cabang: HostCheckDraftCabang[] }) {
-  return (
-    <section className="queue-card-group">
-      <h3>Cabang lomba</h3>
-      <DraftCabangList cabang={cabang} />
-    </section>
-  );
-}
-
-function HostCheckMain({ item }: { item: HostCheckQueueItem }) {
+function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
   return (
     <>
       {item.host.trustRemovedAt ? (
@@ -324,15 +360,14 @@ function HostCheckMain({ item }: { item: HostCheckQueueItem }) {
         />
       ) : null}
       {item.removedHostMatch ? <RemovedHostMatchNote match={item.removedHostMatch} /> : null}
-      <section className="queue-card-group">
-        <h3>Penyelenggara</h3>
-        <DetailList rows={hostRowsOf(item)} layout="stacked" />
-      </section>
-      <DraftCabangGroup cabang={item.draft.cabang} />
-      <section className="queue-card-group">
-        <h3>Jadwal</h3>
-        <DetailList rows={scheduleRowsOf(item.draft)} layout="stacked" />
-      </section>
+      <DetailList rows={hostRowsOf(item)} layout="stacked" className="queue-card-facts" />
+      {item.draft.cabang.length > 1 ? (
+        <DetailList
+          rows={[{ label: "Cabang lomba", value: <DraftCabangList cabang={item.draft.cabang} /> }]}
+          layout="stacked"
+        />
+      ) : null}
+      <ScheduleTimeline steps={scheduleStepsOf(item.draft)} now={now} />
       {item.draft.description ? (
         <p className="detail-description">{item.draft.description}</p>
       ) : null}
@@ -343,55 +378,61 @@ function HostCheckMain({ item }: { item: HostCheckQueueItem }) {
   );
 }
 
-function HostCheckAside({
-  item,
-  onApprove,
-  onTurnDown,
-}: {
-  item: HostCheckQueueItem;
-  onApprove: () => void;
-  onTurnDown: () => void;
-}) {
-  const waitingDays = waitingDaysOf(item.submittedAt, new Date());
+function HostCheckAside({ item, now }: { item: HostCheckQueueItem; now: Date }) {
+  const waitingDays = waitingDaysOf(item.submittedAt, now);
   return (
     <>
       <HostCheckBadge overdue={item.overdue} label={waitingLabelOf(item.overdue, waitingDays)} />
       <p>
         {"Dikirim "}
         <strong>
-          <LocalDate value={item.submittedAt} format="longDateTime" />
+          <LocalDate value={item.submittedAt} format="shortDateTime" />
         </strong>
       </p>
       <Feedback tone="info">
         <p>{APPROVAL_EFFECT_SENTENCE}</p>
       </Feedback>
-      <div className="stack-sm">
-        <Button type="button" fullWidth leadingIcon={<Icon name="check" />} onClick={onApprove}>
-          Setujui dan tayangkan
-        </Button>
-        <Button type="button" variant="outline" fullWidth onClick={onTurnDown}>
-          Tolak
-        </Button>
-      </div>
     </>
+  );
+}
+
+function HostCheckActions({
+  onApprove,
+  onTurnDown,
+}: {
+  onApprove: () => void;
+  onTurnDown: () => void;
+}) {
+  return (
+    <div className="stack-sm">
+      <Button type="button" fullWidth leadingIcon={<Icon name="check" />} onClick={onApprove}>
+        Setujui dan tayangkan
+      </Button>
+      <Button type="button" variant="outline" fullWidth onClick={onTurnDown}>
+        Tolak
+      </Button>
+    </div>
   );
 }
 
 function HostCheckCard({
   item,
+  now,
   onApprove,
   onTurnDown,
 }: {
   item: HostCheckQueueItem;
+  now: Date;
   onApprove: () => void;
   onTurnDown: () => void;
 }) {
   return (
     <QueueCard
       title={item.draft.title}
-      subtitle={item.draft.institutionName ?? NOT_FILLED}
-      main={<HostCheckMain item={item} />}
-      aside={<HostCheckAside item={item} onApprove={onApprove} onTurnDown={onTurnDown} />}
+      meta={metaLineOf(item.draft)}
+      main={<HostCheckMain item={item} now={now} />}
+      aside={<HostCheckAside item={item} now={now} />}
+      actions={<HostCheckActions onApprove={onApprove} onTurnDown={onTurnDown} />}
     />
   );
 }
@@ -611,6 +652,7 @@ export function HostCheckQueue() {
         <HostCheckCard
           key={item.id}
           item={item}
+          now={queue.loadedAt}
           onApprove={() => confirmApprove(item)}
           onTurnDown={() => openTurnDown(item)}
         />
