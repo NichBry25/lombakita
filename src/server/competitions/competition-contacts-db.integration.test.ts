@@ -24,6 +24,7 @@ import {
   recruiterVerificationSubmissions,
   users,
 } from "@/server/db/schema";
+import { serverEnv } from "@/config/env.server";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { hashHostIdentifier } from "@/server/host-trust/removed-host-identity";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
@@ -758,6 +759,56 @@ describe.skipIf(skipWithoutDatabase)("staff removal of one hosted contact", () =
         { name: "Budi Santoso", phone: "6281234567890", roleLabel: "Ketua panitia" },
       ]);
     });
+  });
+
+  it("a contact save needs no hash key when no number was removed", async () => {
+    const keyedValue = serverEnv.hostIdentityHashKey;
+    const setHostIdentityKey = (value: string | undefined) => {
+      (serverEnv as { hostIdentityHashKey?: string }).hostIdentityHashKey = value;
+    };
+    try {
+      await inRollback(async (tx) => {
+        const { institution, owner } = await ownerOfNewInstitution(tx);
+        const staff = await seedUser(tx, "platform_ops");
+        const untouched = await seedCompetition(tx, institution.id, { contacts: [PANITIA_TWO] });
+        const withRemoval = await seedCompetition(tx, institution.id, {
+          status: "published",
+          contacts: [PANITIA_ONE, PANITIA_TWO],
+        });
+        const [first] = await tx
+          .select({ id: competitionContacts.id })
+          .from(competitionContacts)
+          .where(
+            and(
+              eq(competitionContacts.competitionId, withRemoval.id),
+              eq(competitionContacts.sortOrder, 0),
+            ),
+          );
+        const removed = await removeContactAsStaff(
+          tx,
+          staff.id,
+          "platform_ops",
+          withRemoval.id,
+          first!.id,
+        );
+        expect(removed.status).toBe(200);
+        setHostIdentityKey(undefined);
+
+        const savedWithoutRemoval = await putContacts(tx, owner.id, untouched.id, {
+          contacts: [BUDI_INPUT],
+        });
+        const failedWithRemoval = await putContacts(tx, owner.id, withRemoval.id, {
+          contacts: [SARI_INPUT],
+        });
+
+        expect(savedWithoutRemoval.status).toBe(200);
+        expect(failedWithRemoval.status).toBe(500);
+        expect(errorOf(failedWithRemoval).code).toBe("access_guard_failed");
+        expect(await readContacts(tx, withRemoval.id)).toEqual([PANITIA_TWO]);
+      });
+    } finally {
+      setHostIdentityKey(keyedValue);
+    }
   });
 
   it("a staff member who belongs to the workspace cannot remove its contact", async () => {

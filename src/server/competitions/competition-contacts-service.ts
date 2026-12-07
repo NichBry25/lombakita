@@ -228,6 +228,7 @@ const assertNoRemovedNumberSubmitted = async (
   contacts: readonly CompetitionContactInput[],
 ): Promise<void> => {
   const removedHashes = await readRemovedPhoneHashes(tx, competitionId);
+  if (removedHashes.size === 0) return;
   const removedAt = contacts.findIndex((contact) =>
     removedHashes.has(hashDialDigits(contact.phone)),
   );
