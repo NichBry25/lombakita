@@ -5538,25 +5538,15 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   flex: none;
 }
 
-.suspension-hero {
-  padding-block: var(--space-14);
-}
-
-.suspension-hero-inner {
+.suspension-notice {
   display: grid;
-  grid-template-columns: max-content minmax(0, var(--content-prose));
-  align-items: center;
-  gap: var(--space-5);
+  justify-items: center;
+  gap: var(--space-4);
+  text-align: center;
 }
 
-.suspension-hero h1 {
+.suspension-notice h1 {
   font-size: var(--text-page-title);
-}
-
-.suspension-hero p:last-child {
-  margin: var(--space-0);
-  color: var(--brand-mist);
-  font-size: var(--text-lead);
 }
 
 .suspension-mark {
@@ -5565,7 +5555,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   height: calc(var(--touch-target) + var(--space-5));
   place-items: center;
   border-radius: var(--radius-circle);
-  background: var(--overlay-highlight);
+  background: var(--color-brand-surface);
   color: var(--brand-lime);
   font-family: var(--font-display);
   font-size: var(--text-page-title);
@@ -5592,8 +5582,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-ink-soft);
 }
 
-/* Public documents: contact, terms, privacy. The hero is the suspension notice's band without its
-   icon column, so the three new pages open the same way the one existing public notice does. */
+.appeal-title {
+  font-size: var(--text-lead);
+}
+
+/* Public documents: contact, terms, privacy. They share one hero band that holds a title and a
+   lead paragraph. */
 .document-hero {
   padding-block: var(--space-14);
 }
@@ -8556,10 +8550,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   .auth-form-actions .ui-button,
   .second-role-banner-actions .ui-button {
     width: 100%;
-  }
-
-  .suspension-hero-inner {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .token-swatch-grid,
