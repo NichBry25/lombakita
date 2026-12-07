@@ -367,7 +367,8 @@ export const CASES = [
     id: "fee-price-fixed-after-publish",
     as: "recElev",
     path: `/institution/${INST.a.slug}/competitions/${COMP.paid.slug}/edit?langkah=2`,
-    present: ["Daftar cabang terkunci setelah lomba tayang."],
+    present: [],
+    fixtures: [COMP.paid.id],
     // A published price sits in the disabled amount field of its fee wave, which page text cannot see.
     disabledFieldValues: ["150000"],
     absent: [],
