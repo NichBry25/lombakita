@@ -8024,6 +8024,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 .admin-filter-toolbar {
+  position: relative;
+  z-index: var(--z-dropdown);
   display: flex;
   width: fit-content;
   align-items: center;
