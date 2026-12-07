@@ -109,14 +109,16 @@ describe("InstitutionCompetitionCreateShell", () => {
     );
   });
 
-  it("shows Isi dari poster atau buku panduan beside Lanjut", () => {
+  it("keeps Isi dari poster atau buku panduan out of the action bar and Lanjut in it", () => {
     stubCreate();
 
     mountAndTypeTitle();
 
     const reader = screen.getByRole("button", { name: "Isi dari poster atau buku panduan" });
     const next = screen.getByRole("button", { name: "Lanjut" });
-    expect(reader.parentElement).toBe(next.parentElement);
+    const actionBar = next.closest(".form-action-bar");
+    expect(actionBar).not.toBeNull();
+    expect(actionBar?.contains(reader)).toBe(false);
   });
 
   it("creates the draft with the same request and opens step 1 with the reader open", async () => {

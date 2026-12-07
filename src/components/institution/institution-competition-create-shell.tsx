@@ -194,6 +194,18 @@ export const InstitutionCompetitionCreateShell = ({
 
       <CompetitionTopicsEditor value={topics} onChange={setTopics} />
 
+      <div className="create-reader-action">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onCreate("reader")}
+          loading={pendingDestination === "reader"}
+          disabled={pendingDestination === "next-step"}
+        >
+          Isi dari poster atau buku panduan
+        </Button>
+      </div>
+
       <FormActionBar>
         <IconButton
           variant="plain"
@@ -203,15 +215,6 @@ export const InstitutionCompetitionCreateShell = ({
           onClick={onBack}
         />
         <div className="form-action-bar-end">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onCreate("reader")}
-            loading={pendingDestination === "reader"}
-            disabled={pendingDestination === "next-step"}
-          >
-            Isi dari poster atau buku panduan
-          </Button>
           <Button
             type="button"
             onClick={() => onCreate("next-step")}
