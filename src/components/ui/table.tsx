@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -36,6 +37,11 @@ export type TableColumn = {
   // The header of a column that holds only controls is empty to the eye and read out to a screen
   // reader.
   hideHeader?: boolean;
+  // The column keeps at least the width of --table-name-min.
+  wide?: boolean;
+  // end pins the column at the end edge while the other columns scroll under it. Consecutive
+  // pinned columns form one group.
+  pin?: "end";
 };
 
 export type TableRowData = {
@@ -72,12 +78,40 @@ const RowContext = createContext<RowControl | null>(null);
 const isEmptyContent = (content: ReactNode): boolean =>
   content === null || content === undefined || content === false || content === "";
 
+const pinnedOffsetVariable = (columnIndex: number): string => `--pin-offset-${columnIndex}`;
+
+const pinAttributes = (column: TableColumn) => ({
+  "data-pin": column.pin,
+  "data-wide": column.wide ? "true" : undefined,
+});
+
+// A pinned cell sits at the end edge, beside the pinned cells after it. The table carries one
+// offset per pinned column and the frame carries the width of the whole group, which the edge fade
+// stops short of.
+function pinnedCellStyle(column: TableColumn, columnIndex: number): CSSProperties | undefined {
+  if (column.pin !== "end") return undefined;
+  return { insetInlineEnd: `var(${pinnedOffsetVariable(columnIndex)}, 0)` };
+}
+
+function writePinnedOffsets(frame: HTMLElement, table: HTMLElement) {
+  const pinnedHeaders = Array.from(
+    table.querySelectorAll<HTMLTableCellElement>("thead th[data-pin='end']"),
+  );
+  let widthAfter = 0;
+  for (const header of pinnedHeaders.reverse()) {
+    table.style.setProperty(pinnedOffsetVariable(header.cellIndex), `${widthAfter}px`);
+    widthAfter += header.getBoundingClientRect().width;
+  }
+  frame.style.setProperty("--pin-end-width", `${widthAfter}px`);
+}
+
 // The frame shows an edge fade while more columns wait on the right and a line on the sticky
-// column after the first scroll. Both are written straight to the frame, so scrolling re-renders
-// nothing.
+// column after the first scroll. The pinned offsets are measured with the same observer. Everything
+// is written straight to the DOM, so scrolling re-renders nothing.
 function useScrollEdgeCues(
   frameRef: RefObject<HTMLDivElement | null>,
   regionRef: RefObject<HTMLDivElement | null>,
+  columns: readonly TableColumn[],
 ) {
   const updateEdgeCues = useCallback(() => {
     const frame = frameRef.current;
@@ -89,14 +123,27 @@ function useScrollEdgeCues(
     frame.dataset.more = String(hasMoreToTheRight);
   }, [frameRef, regionRef]);
 
+  const measurePinnedColumns = useCallback(() => {
+    const frame = frameRef.current;
+    const table = regionRef.current?.firstElementChild;
+    if (!frame || !(table instanceof HTMLElement)) return;
+    writePinnedOffsets(frame, table);
+  }, [frameRef, regionRef]);
+
   useEffect(() => {
     const region = regionRef.current;
     if (!region || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(updateEdgeCues);
+    const observer = new ResizeObserver(() => {
+      measurePinnedColumns();
+      updateEdgeCues();
+    });
     observer.observe(region);
     if (region.firstElementChild) observer.observe(region.firstElementChild);
+    region
+      .querySelectorAll("thead th[data-pin='end']")
+      .forEach((header) => observer.observe(header));
     return () => observer.disconnect();
-  }, [regionRef, updateEdgeCues]);
+  }, [regionRef, updateEdgeCues, measurePinnedColumns, columns]);
 
   return updateEdgeCues;
 }
@@ -112,13 +159,28 @@ function TableEmptyMark() {
   );
 }
 
-function TableCell({ column, content }: { column: TableColumn; content: ReactNode }) {
+function TableCell({
+  column,
+  columnIndex,
+  content,
+}: {
+  column: TableColumn;
+  columnIndex: number;
+  content: ReactNode;
+}) {
   const kind = column.kind ?? "text";
   const isEmpty = isEmptyContent(content);
+  const cellStyle = pinnedCellStyle(column, columnIndex);
 
   if (kind === "control") {
     return (
-      <td data-kind={kind} data-label={column.header} data-empty={isEmpty ? "true" : undefined}>
+      <td
+        data-kind={kind}
+        data-label={column.header}
+        data-empty={isEmpty ? "true" : undefined}
+        style={cellStyle}
+        {...pinAttributes(column)}
+      >
         {isEmpty ? null : content}
       </td>
     );
@@ -127,7 +189,13 @@ function TableCell({ column, content }: { column: TableColumn; content: ReactNod
   const clampsText = kind === "long" && typeof content === "string";
 
   return (
-    <td data-kind={kind} data-label={column.header} data-empty={isEmpty ? "true" : undefined}>
+    <td
+      data-kind={kind}
+      data-label={column.header}
+      data-empty={isEmpty ? "true" : undefined}
+      style={cellStyle}
+      {...pinAttributes(column)}
+    >
       <div className={joinClassNames("ui-table-value", clampsText && "ui-table-clamp")}>
         {isEmpty ? <TableEmptyMark /> : content}
       </div>
@@ -149,8 +217,13 @@ function TableRowView({ columns, row }: { columns: readonly TableColumn[]; row: 
   return (
     <RowContext.Provider value={{ isOpen, toggle, bandId }}>
       <tr data-open={isOpen ? "true" : undefined}>
-        {columns.map((column) => (
-          <TableCell key={column.key} column={column} content={row.cells[column.key]} />
+        {columns.map((column, columnIndex) => (
+          <TableCell
+            key={column.key}
+            column={column}
+            columnIndex={columnIndex}
+            content={row.cells[column.key]}
+          />
         ))}
       </tr>
       {isOpen && row.band !== undefined ? (
@@ -172,7 +245,7 @@ function TableRowView({ columns, row }: { columns: readonly TableColumn[]; row: 
 export function Table({ label, columns, rows, stacked = false, flat = false }: TableProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const regionRef = useRef<HTMLDivElement>(null);
-  const updateEdgeCues = useScrollEdgeCues(frameRef, regionRef);
+  const updateEdgeCues = useScrollEdgeCues(frameRef, regionRef, columns);
 
   const table = (
     <table
@@ -182,8 +255,14 @@ export function Table({ label, columns, rows, stacked = false, flat = false }: T
     >
       <thead>
         <tr>
-          {columns.map((column) => (
-            <th key={column.key} scope="col" data-kind={column.kind ?? "text"}>
+          {columns.map((column, columnIndex) => (
+            <th
+              key={column.key}
+              scope="col"
+              data-kind={column.kind ?? "text"}
+              style={pinnedCellStyle(column, columnIndex)}
+              {...pinAttributes(column)}
+            >
               {column.hideHeader ? <span className="sr-only">{column.header}</span> : column.header}
             </th>
           ))}

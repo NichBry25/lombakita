@@ -30,6 +30,63 @@ const buildRows = (): TableRowData[] => [
   { key: "b", cells: { name: "Budi", count: null, note: null, actions: null } },
 ];
 
+describe("Table pinned and wide columns", () => {
+  const pinnedColumns: readonly TableColumn[] = [
+    { key: "name", header: "Nama", kind: "name" },
+    { key: "actions", header: "Tindakan", kind: "control", pin: "end" },
+  ];
+  const pinnedRows: TableRowData[] = [{ key: "a", cells: { name: "Andi", actions: "Ubah" } }];
+
+  it("pins nothing when no column asks for it", () => {
+    const plainColumns: readonly TableColumn[] = [
+      { key: "name", header: "Nama", kind: "name" },
+      { key: "note", header: "Catatan", kind: "text" },
+    ];
+    const { container } = render(
+      <Table
+        label="Peserta"
+        columns={plainColumns}
+        rows={[{ key: "a", cells: { name: "Andi", note: "x" } }]}
+      />,
+    );
+
+    expect(container.querySelector("[data-pin]")).toBeNull();
+    expect(container.querySelector("[data-wide]")).toBeNull();
+  });
+
+  it("marks a pinned column and its cells", () => {
+    render(<Table label="Peserta" columns={pinnedColumns} rows={pinnedRows} />);
+
+    const actionsHeader = screen.getByRole("columnheader", { name: "Tindakan" });
+    const nameHeader = screen.getByRole("columnheader", { name: "Nama" });
+    const row = screen.getByRole("row", { name: /Andi/ });
+    const [nameCell, actionsCell] = within(row).getAllByRole("cell");
+    expect(actionsHeader.getAttribute("data-pin")).toBe("end");
+    expect(actionsCell?.getAttribute("data-pin")).toBe("end");
+    expect(nameHeader.hasAttribute("data-pin")).toBe(false);
+    expect(nameCell?.hasAttribute("data-pin")).toBe(false);
+  });
+
+  it("marks a wide column and its cells", () => {
+    const wideColumns: readonly TableColumn[] = [
+      { key: "name", header: "Nama", kind: "name", wide: true },
+      { key: "actions", header: "Tindakan", kind: "control" },
+    ];
+    render(<Table label="Peserta" columns={wideColumns} rows={pinnedRows} />);
+
+    const row = screen.getByRole("row", { name: /Andi/ });
+    const [nameCell, actionsCell] = within(row).getAllByRole("cell");
+    expect(screen.getByRole("columnheader", { name: "Nama" }).getAttribute("data-wide")).toBe(
+      "true",
+    );
+    expect(nameCell?.getAttribute("data-wide")).toBe("true");
+    expect(screen.getByRole("columnheader", { name: "Tindakan" }).hasAttribute("data-wide")).toBe(
+      false,
+    );
+    expect(actionsCell?.hasAttribute("data-wide")).toBe(false);
+  });
+});
+
 describe("Table", () => {
   it("names the scroll region after the table and lets the keyboard reach it", () => {
     render(<Table label="Peserta" columns={columns} rows={buildRows()} />);

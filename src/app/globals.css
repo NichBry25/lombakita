@@ -1610,7 +1610,7 @@ svg {
   content: "";
   position: absolute;
   inset-block: var(--space-0);
-  inset-inline-end: var(--space-0);
+  inset-inline-end: var(--pin-end-width, var(--space-0));
   display: none;
   inline-size: var(--table-edge-fade);
   background: linear-gradient(to right, transparent, var(--color-surface));
@@ -1697,6 +1697,38 @@ svg {
 .ui-table-frame[data-scrolled="true"] .ui-table > thead > tr > th:first-child,
 .ui-table-frame[data-scrolled="true"] .ui-table > tbody > tr:not([data-band-row]) > td:first-child {
   box-shadow: inset calc(var(--border-thin) * -1) 0 0 var(--color-line);
+}
+
+/* Columns pinned at the end edge stay in view over an opaque fill while the rest scrolls under
+   them. The table component writes each cell's offset and the frame's pin-end-width. */
+.ui-table > thead > tr > th[data-pin="end"],
+.ui-table > tbody > tr:not([data-band-row]) > td[data-pin="end"] {
+  position: sticky;
+  z-index: var(--z-content);
+}
+
+.ui-table > tbody > tr:not([data-band-row]) > td[data-pin="end"] {
+  background: var(--color-surface);
+}
+
+/* The first pinned cell shows a line on its start side while content waits under the group. */
+.ui-table-frame[data-more="true"] .ui-table > thead > tr > th[data-pin="end"],
+.ui-table-frame[data-more="true"] .ui-table > tbody > tr:not([data-band-row]) > td[data-pin="end"] {
+  box-shadow: inset var(--border-thin) 0 0 var(--color-line);
+}
+
+.ui-table-frame[data-more="true"] .ui-table > thead > tr > th[data-pin="end"] + th[data-pin="end"],
+.ui-table-frame[data-more="true"]
+  .ui-table
+  > tbody
+  > tr:not([data-band-row])
+  > td[data-pin="end"]
+  + td[data-pin="end"] {
+  box-shadow: none;
+}
+
+.ui-table [data-wide="true"] {
+  min-inline-size: var(--table-name-min);
 }
 
 .ui-table [data-kind="name"] {
@@ -1962,6 +1994,23 @@ a.ui-table-link,
     > tr
     > td:first-child {
     position: static;
+  }
+
+  .ui-table-frame[data-stacked="true"] .ui-table > thead > tr > th[data-pin="end"],
+  .ui-table-frame[data-stacked="true"]
+    .ui-table
+    > tbody
+    > tr:not([data-band-row])
+    > td[data-pin="end"] {
+    position: static;
+  }
+
+  .ui-table-frame[data-stacked="true"][data-more="true"]
+    .ui-table
+    > tbody
+    > tr:not([data-band-row])
+    > td[data-pin="end"] {
+    box-shadow: none;
   }
 
   .ui-table-frame[data-stacked="true"] td[data-kind="name"] {

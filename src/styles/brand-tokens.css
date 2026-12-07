@@ -462,10 +462,12 @@
   --notice-close-reserve: 3.5rem;
   --content-auth-min: 22rem;
   --content-footer-column: 8rem;
-  /* Table kit sizes. A name sticks at no more than 150 px, the edge fade is 36 px, a date column
-     is at least 150 px, a long text column at least 230 px, and a reason is 300 to 380 px. */
+  /* Table kit sizes. A name sticks at no more than 150 px, the edge fade is 36 px, a wide name
+     column is at least 224 px, a date column is at least 150 px, a long text column at least
+     230 px, and a reason is 300 to 380 px. */
   --table-sticky-column-max: 9.375rem;
   --table-edge-fade: 2.25rem;
+  --table-name-min: 14rem;
   --table-date-min: 9.375rem;
   --table-long-min: 14.375rem;
   --table-reason-min: 18.75rem;

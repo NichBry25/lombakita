@@ -11,6 +11,7 @@ import {
   FormLabel,
   FormTextarea,
   FormTextareaWithLimit,
+  IconButton,
   PageHeader,
   Pagination,
   SelectField,
@@ -114,13 +115,13 @@ const AVAILABLE_TRANSITIONS: Record<VerificationStatus, ValidTransition[]> = {
 };
 
 const INSTITUTION_COLUMNS: readonly TableColumn[] = [
-  { key: "name", header: "Nama", kind: "name" },
+  { key: "name", header: "Nama", kind: "name", wide: true },
   { key: "adminEmail", header: "Admin email", kind: "text" },
   { key: "status", header: "Status", kind: "long" },
   { key: "tickPath", header: "Jalur centang", kind: "text" },
   { key: "createdAt", header: "Terdaftar", kind: "date" },
-  { key: "actions", header: "Tindakan", kind: "control", hideHeader: true },
-  { key: "audit", header: "Riwayat status", kind: "control", hideHeader: true },
+  { key: "actions", header: "Tindakan", kind: "control", hideHeader: true, pin: "end" },
+  { key: "audit", header: "Riwayat status", kind: "control", hideHeader: true, pin: "end" },
 ];
 
 const STATUS_HISTORY_COLUMNS: readonly TableColumn[] = [
@@ -573,9 +574,12 @@ export default function AdminInstitutionsPage() {
                 {t.label}
               </Button>
             ))}
-            <Button variant="outline" size="sm" onClick={() => openRenameModal(row)}>
-              Ubah nama
-            </Button>
+            <IconButton
+              icon="edit"
+              variant="outline"
+              label={`Ubah nama ${row.displayName}`}
+              onClick={() => openRenameModal(row)}
+            />
           </div>
         ),
         audit: (

@@ -91,8 +91,8 @@ const listReads = (): SentRequest[] => sent.filter((request) => request.url === 
 const identityRequests = (): SentRequest[] =>
   sent.filter((request) => request.url === IDENTITY_URL);
 
-const openRenameDialog = (): HTMLElement => {
-  fireEvent.click(screen.getByRole("button", { name: "Ubah nama" }));
+const openRenameDialog = (displayName: string): HTMLElement => {
+  fireEvent.click(screen.getByRole("button", { name: `Ubah nama ${displayName}` }));
   return screen.getByRole("dialog", { name: "Ubah nama" });
 };
 
@@ -128,6 +128,20 @@ describe("the tick path column", () => {
   });
 });
 
+describe("the rename pen", () => {
+  it("names each rename pen after its institution", async () => {
+    await showPage([
+      rowFixture({ id: "inst_1" }),
+      { ...rowFixture({ id: "inst_2", slug: "komunitas-baru" }), displayName: "Komunitas Baru" },
+    ]);
+
+    const firstPen = screen.getByRole("button", { name: "Ubah nama Komunitas Lama" });
+    const secondPen = screen.getByRole("button", { name: "Ubah nama Komunitas Baru" });
+    expect(firstPen.textContent).toBe("");
+    expect(secondPen.textContent).toBe("");
+  });
+});
+
 describe("the rename dialog", () => {
   it("renames a workspace through the identity route with the reason", async () => {
     await showPage([rowFixture()]);
@@ -140,7 +154,7 @@ describe("the rename dialog", () => {
         },
       });
 
-    const dialog = openRenameDialog();
+    const dialog = openRenameDialog("Komunitas Lama");
     expect(fieldOf(dialog, /^Nama\b/).value).toBe("Komunitas Lama");
     expect(fieldOf(dialog, /^Alamat/).value).toBe("komunitas-lama");
     typeInto(dialog, /^Nama\b/, "Komunitas Baru");
@@ -172,7 +186,7 @@ describe("the rename dialog", () => {
 
   it("asks for a reason before renaming and shows each refusal of the identity route", async () => {
     await showPage([rowFixture()]);
-    const dialog = openRenameDialog();
+    const dialog = openRenameDialog("Komunitas Lama");
 
     typeInto(dialog, /^Alasan/, "   ");
     fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
