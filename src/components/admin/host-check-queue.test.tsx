@@ -184,6 +184,14 @@ describe("what the queue shows", () => {
     expect(within(header as HTMLElement).getByText("Deskripsi kompetisi untuk pengujian.")).toBeTruthy();
   });
 
+  it("uses small buttons in the footer", async () => {
+    await showQueue([itemFixture()]);
+
+    const footer = screen.getByText(/^Menunggu /).closest("footer") as HTMLElement;
+    const buttons = within(footer).getAllByRole("button");
+    expect(buttons.map((button) => button.getAttribute("data-size"))).toEqual(["sm", "sm"]);
+  });
+
   it("lists the five facts in one group in the order Nama, Nomor ponsel, Email akun, Kontak penyelenggara, Lokasi", async () => {
     await showQueue([itemFixture()]);
 

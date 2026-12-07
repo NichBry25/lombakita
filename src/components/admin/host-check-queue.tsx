@@ -337,7 +337,11 @@ function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
         />
       ) : null}
       {item.removedHostMatch ? <RemovedHostMatchNote match={item.removedHostMatch} /> : null}
-      <DetailList rows={hostRowsOf(item)} layout="stacked" className="queue-card-facts" />
+      <DetailList
+        rows={hostRowsOf(item)}
+        layout="stacked"
+        className="queue-card-facts queue-card-facts-wide"
+      />
       {item.draft.cabang.length > 1 ? (
         <DetailList
           rows={[{ label: "Cabang lomba", value: <DraftCabangList cabang={item.draft.cabang} /> }]}
@@ -376,10 +380,10 @@ function HostCheckActions({
 }) {
   return (
     <>
-      <Button type="button" variant="outline" onClick={onTurnDown}>
+      <Button type="button" variant="outline" size="sm" onClick={onTurnDown}>
         Tolak
       </Button>
-      <Button type="button" leadingIcon={<Icon name="check" />} onClick={onApprove}>
+      <Button type="button" size="sm" leadingIcon={<Icon name="check" />} onClick={onApprove}>
         Setujui dan tayangkan
       </Button>
     </>
@@ -401,7 +405,11 @@ function HostCheckCard({
     <QueueCard
       title={item.draft.title}
       meta={metaLineOf(item.draft)}
-      headerAside={item.draft.description ? <p>{item.draft.description}</p> : null}
+      headerAside={
+        item.draft.description ? (
+          <p className="queue-card-description">{item.draft.description}</p>
+        ) : null
+      }
       main={<HostCheckMain item={item} now={now} />}
       status={<HostCheckStatus item={item} now={now} />}
       actions={<HostCheckActions onApprove={onApprove} onTurnDown={onTurnDown} />}

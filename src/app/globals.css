@@ -7754,6 +7754,16 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   margin: var(--space-0);
 }
 
+/* The organiser's description sits at the right edge, set against it, in at most 40 percent of
+   the width, level with the title. */
+.queue-card-header:has(.queue-card-description) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
+}
+
+.queue-card-description {
+  text-align: end;
+}
+
 .queue-card-title {
   font-size: var(--text-section-title);
 }
@@ -7844,25 +7854,65 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   overflow-wrap: break-word;
 }
 
-/* The two steps of a tick request: number, text, button. Rows are separated by space only. */
-.queue-card-steps {
+/* The five facts of a host check run across the full width in the proportions of the card, and
+   wrap to fewer columns when the card gets narrow. */
+.ui-detail-list.queue-card-facts-wide[data-layout="stacked"] {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 18fr) minmax(0, 20fr) minmax(0, 30fr) minmax(0, 18fr)
+    minmax(0, 14fr);
+  gap: var(--space-5) var(--space-4);
+}
+
+.queue-card-facts-wide .ui-detail-row {
+  min-width: 0;
+}
+
+@media (max-width: 940px) {
+  .ui-detail-list.queue-card-facts-wide[data-layout="stacked"] {
+    grid-template-columns: repeat(auto-fit, minmax(var(--detail-stacked-min), 1fr));
+  }
+}
+
+/* The parts of a tick request in one row: each takes an equal share and never wraps on the wide
+   layout. A value that does not fit is cut with dots and carries its full text in its title. */
+.queue-card-row {
   display: flex;
   min-width: 0;
-  max-width: 100%;
-  flex-wrap: wrap;
   margin: var(--space-0);
   padding: var(--space-0);
   gap: var(--space-5) var(--space-8);
   list-style: none;
 }
 
+.queue-card-row > li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.queue-card-row .queue-card-facts .ui-detail-row {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.queue-card-shortened,
+.queue-card-step-value {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .queue-card-step {
   display: grid;
   min-width: 0;
-  max-width: 100%;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
+}
+
+.queue-card-step > .ui-icon-button {
+  flex-shrink: 0;
 }
 
 .queue-card-step-number {
@@ -7881,7 +7931,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .queue-card-step-value {
   color: var(--color-ink);
   font-size: var(--text-body);
-  overflow-wrap: anywhere;
 }
 
 /* The two dates of a deadline, an arrow between them, and a thin bar of the time that has passed. */
@@ -8015,8 +8064,21 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 /* On a phone the header and the footer stack and each button may grow. */
 @media (max-width: 640px) {
-  .queue-card-header {
+  .queue-card-header,
+  .queue-card-header:has(.queue-card-description) {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .queue-card-description {
+    text-align: start;
+  }
+
+  .queue-card-row {
+    flex-wrap: wrap;
+  }
+
+  .queue-card-row > li {
+    flex-basis: 100%;
   }
 
   .queue-card-footer {

@@ -262,7 +262,7 @@ describe("what the queue shows", () => {
     expect(globalStyles).toMatch(
       /\.ui-detail-list\.queue-card-facts\[data-layout="stacked"\]\s*\{[^}]*display:\s*flex/,
     );
-    const email = screen.getByText("rina@acme.example", { selector: "dd" });
+    const email = screen.getByText("rina@acme.example", { selector: "dd span" });
     expect(email.textContent).toBe("rina@acme.example");
   });
 
@@ -561,6 +561,44 @@ describe("what the queue shows", () => {
       expect(screen.getAllByText(QUEUE_CLEAR_TITLE)).toHaveLength(3);
     });
     expect(queueReads()).toHaveLength(2);
+  });
+});
+
+describe("the wide card", () => {
+  it("keeps the full text of a shortened value in its title", async () => {
+    const request = requestFixture();
+    await showQueue(queueOf({ requests: [request] }));
+
+    const titles = Array.from(cardOf("Komunitas UI").querySelectorAll("[title]")).map((element) =>
+      element.getAttribute("title"),
+    );
+    expect(titles).toContain(request.instagramUrl);
+    expect(titles).toContain(request.pageUrl);
+    expect(titles).toContain(request.submitterEmail);
+  });
+
+  it("puts the three parts of a request in one group", async () => {
+    await showQueue(queueOf({ requests: [requestFixture()] }));
+
+    const stepOne = screen.getByText("Buka profil Instagram ini").closest("li");
+    const stepTwo = screen.getByText("Pastikan tautan ini ada di bio").closest("li");
+    const sender = screen.getByText("Pengirim", { selector: "dt" }).closest("li");
+    expect(stepOne?.parentElement).not.toBeNull();
+    expect(stepTwo?.parentElement).toBe(stepOne?.parentElement);
+    expect(sender?.parentElement).toBe(stepOne?.parentElement);
+  });
+
+  it("uses a small Tinjau button", async () => {
+    await showQueue(queueOf({ requests: [requestFixture()] }));
+
+    expect(screen.getByRole("button", { name: "Tinjau" }).getAttribute("data-size")).toBe("sm");
+  });
+
+  it("uses small buttons on a name check", async () => {
+    await showQueue(queueOf({ nameChecks: [nameCheckFixture()] }));
+
+    const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
+    expect(buttons.map((button) => button.getAttribute("data-size"))).toEqual(["sm", "sm", "sm"]);
   });
 });
 

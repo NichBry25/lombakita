@@ -471,12 +471,14 @@ function InstagramSteps({
   };
 
   return (
-    <ol className="queue-card-steps">
+    <>
       <li className="queue-card-step">
         <span className="queue-card-step-number">1</span>
         <div className="queue-card-step-text">
           <span className="muted-copy">Buka profil Instagram ini</span>
-          <span className="queue-card-step-value">{instagramUrl}</span>
+          <span className="queue-card-step-value" title={instagramUrl}>
+            {instagramUrl}
+          </span>
         </div>
         <IconButtonLink
           href={instagramUrl}
@@ -491,7 +493,9 @@ function InstagramSteps({
         <span className="queue-card-step-number">2</span>
         <div className="queue-card-step-text">
           <span className="muted-copy">Pastikan tautan ini ada di bio</span>
-          <span className="queue-card-step-value">{pageUrl}</span>
+          <span className="queue-card-step-value" title={pageUrl}>
+            {pageUrl}
+          </span>
         </div>
         <IconButton
           icon="copy"
@@ -500,12 +504,22 @@ function InstagramSteps({
           onClick={() => void copyPageUrl()}
         />
       </li>
-    </ol>
+    </>
+  );
+}
+
+function ShortenedValue({ text }: { text: string }) {
+  return (
+    <span className="queue-card-shortened" title={text}>
+      {text}
+    </span>
   );
 }
 
 const requestFactRowsOf = (item: TickRequestItem) => [
-  ...(item.submitterEmail === null ? [] : [{ label: "Pengirim", value: item.submitterEmail }]),
+  ...(item.submitterEmail === null
+    ? []
+    : [{ label: "Pengirim", value: <ShortenedValue text={item.submitterEmail} /> }]),
   ...(item.requestedPath === "documents" ? [{ label: "Dokumen", value: item.documentCount }] : []),
 ];
 
@@ -521,7 +535,7 @@ function TickRequestMain({ item }: { item: TickRequestItem }) {
   return (
     <>
       {showsRow ? (
-        <div className="queue-card-parts">
+        <ul className="queue-card-row">
           {showsInstagramSteps && item.instagramUrl !== null ? (
             <InstagramSteps
               institutionDisplayName={item.institutionDisplayName}
@@ -529,8 +543,12 @@ function TickRequestMain({ item }: { item: TickRequestItem }) {
               instagramUrl={item.instagramUrl}
             />
           ) : null}
-          <QueueCardFacts rows={factRows} />
-        </div>
+          {factRows.map((row) => (
+            <li key={row.label} className="queue-card-row-part">
+              <QueueCardFacts rows={[row]} />
+            </li>
+          ))}
+        </ul>
       ) : null}
       {item.closure !== null ? (
         <Feedback tone="warning">
@@ -583,7 +601,7 @@ function TickRequestCard({
               {TRUSTED_ON_APPROVAL_NOTE}
             </p>
           ) : null}
-          <Button type="button" loading={isOpeningReview} onClick={onReview}>
+          <Button type="button" size="sm" loading={isOpeningReview} onClick={onReview}>
             Tinjau
           </Button>
         </>
@@ -638,14 +656,14 @@ function TickNameCheckCard({
       actions={
         <>
           <div className="queue-card-destructive">
-            <Button type="button" variant="outline" onClick={onRevoke}>
+            <Button type="button" variant="outline" size="sm" onClick={onRevoke}>
               Cabut centang
             </Button>
           </div>
-          <Button type="button" variant="outline" onClick={onRequireProof}>
+          <Button type="button" variant="outline" size="sm" onClick={onRequireProof}>
             Minta bukti nama
           </Button>
-          <Button type="button" leadingIcon={<Icon name="check" />} onClick={onNameOk}>
+          <Button type="button" size="sm" leadingIcon={<Icon name="check" />} onClick={onNameOk}>
             Nama sesuai
           </Button>
         </>
@@ -676,11 +694,11 @@ function TickProofCard({
       actions={
         <>
           <div className="queue-card-destructive">
-            <Button type="button" variant="outline" onClick={onRevoke}>
+            <Button type="button" variant="outline" size="sm" onClick={onRevoke}>
               Cabut centang
             </Button>
           </div>
-          <Button type="button" onClick={onNameOk}>
+          <Button type="button" size="sm" onClick={onNameOk}>
             Nama sesuai
           </Button>
         </>

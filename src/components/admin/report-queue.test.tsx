@@ -673,6 +673,37 @@ describe("the cards", () => {
   });
 });
 
+describe("the wide card", () => {
+  it("puts the report list in the header of a new report card", async () => {
+    await showQueue({ groups: [GROUP], frozen: [] });
+
+    const card = cardOf("Lomba Esai Nasional 2027");
+    const header = card.querySelector("header") as HTMLElement;
+    expect(within(header).getByText("Penipuan")).toBeTruthy();
+    expect(within(header).getByText("2 laporan")).toBeTruthy();
+    expect(card.querySelector(".queue-card-main")).toBeNull();
+  });
+
+  it("uses small buttons on a new report card", async () => {
+    await showQueue({ groups: [GROUP], frozen: [] });
+
+    const footer = cardOf("Lomba Esai Nasional 2027").querySelector("footer") as HTMLElement;
+    const buttons = within(footer).getAllByRole("button");
+    expect(buttons.map((button) => button.getAttribute("data-size"))).toEqual(["sm", "sm"]);
+  });
+
+  it("puts the destructive button flush right when it is alone", async () => {
+    await showQueue({ groups: [], frozen: [{ ...FROZEN, workspaceSuspended: true }] });
+
+    const footer = cardOf("Lomba Puisi 2027").querySelector("footer") as HTMLElement;
+    const actions = footer.querySelector(".queue-card-actions") as HTMLElement;
+    const buttons = within(actions).getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]?.parentElement).toBe(actions);
+    expect(actions.querySelector(".queue-card-destructive")).toBeNull();
+  });
+});
+
 describe("what staff decide", () => {
   it("closes the reports staff saw with a note", async () => {
     await showQueue({ groups: [GROUP], frozen: [] });

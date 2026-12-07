@@ -342,18 +342,19 @@ function RepostGroupActions({
   const canEdit = group.channel === "staff_repost" && group.claimedAt === null;
   return (
     <>
-      <Button type="button" variant="outline" onClick={onClose}>
+      <Button type="button" variant="outline" size="sm" onClick={onClose}>
         Tutup laporan
       </Button>
       {canEdit ? (
         <ButtonLink
           href={`/admin/reposts/${encodeURIComponent(group.competitionId)}`}
           variant="outline"
+          size="sm"
         >
           Ubah
         </ButtonLink>
       ) : null}
-      <Button type="button" onClick={onTakeDown}>
+      <Button type="button" size="sm" onClick={onTakeDown}>
         Turunkan repost
       </Button>
     </>
@@ -371,11 +372,11 @@ function HostedGroupActions({
 }) {
   return (
     <>
-      <Button type="button" variant="outline" onClick={onClose}>
+      <Button type="button" variant="outline" size="sm" onClick={onClose}>
         Tutup laporan
       </Button>
       {group.competitionState === "live" ? (
-        <Button type="button" onClick={onFreeze}>
+        <Button type="button" size="sm" onClick={onFreeze}>
           Bekukan
         </Button>
       ) : null}
@@ -419,13 +420,17 @@ function ReportGroupCard({
     <QueueCard
       title={group.title}
       meta={group.institutionDisplayName}
+      headerAside={
+        group.reports.length === 0 ? null : (
+          <div className="stack-xs">
+            <ReportList reports={group.reports} />
+          </div>
+        )
+      }
       main={
-        <>
-          {group.competitionState === "live" ? null : (
-            <p>{COMPETITION_STATE_LINES[group.competitionState]}</p>
-          )}
-          <ReportList reports={group.reports} />
-        </>
+        group.competitionState === "live" ? null : (
+          <p>{COMPETITION_STATE_LINES[group.competitionState]}</p>
+        )
       }
       status={
         <>
@@ -463,23 +468,24 @@ function FrozenCompetitionActions({
   onFraudCancel: () => void;
 }) {
   if (item.viewerConflicted) return <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>;
+  const cancelButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      leadingIcon={<Icon name="close" />}
+      onClick={onFraudCancel}
+    >
+      Batalkan karena penipuan
+    </Button>
+  );
+  if (item.workspaceSuspended) return cancelButton;
   return (
     <>
-      <div className="queue-card-destructive">
-        <Button
-          type="button"
-          variant="outline"
-          leadingIcon={<Icon name="close" />}
-          onClick={onFraudCancel}
-        >
-          Batalkan karena penipuan
-        </Button>
-      </div>
-      {item.workspaceSuspended ? null : (
-        <Button type="button" variant="outline" onClick={onLift}>
-          Cabut pembekuan
-        </Button>
-      )}
+      <div className="queue-card-destructive">{cancelButton}</div>
+      <Button type="button" variant="outline" size="sm" onClick={onLift}>
+        Cabut pembekuan
+      </Button>
     </>
   );
 }
