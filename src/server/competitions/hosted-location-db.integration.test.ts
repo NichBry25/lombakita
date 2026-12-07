@@ -70,7 +70,6 @@ vi.mock("@/server/db/client", async (importOriginal) => {
 });
 
 vi.mock("@/server/auth/session", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/auth/session")>();
   const stagedSession = (): AuthenticatedSession => {
     if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
     return {
@@ -78,7 +77,7 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
     } as unknown as AuthenticatedSession;
   };
   return {
-    ...actual,
+    ...(await importOriginal<typeof import("@/server/auth/session")>()),
     requireAuthenticatedSession: async () => stagedSession(),
     requireSessionRole: async () => stagedSession(),
   };

@@ -518,7 +518,7 @@ describe.skipIf(skipWithoutDatabase)("hosted listing schema", () => {
         "competitions",
         hostedCompetition(institutionId, {
           organizer_contact_kind: "email",
-          organizer_contact_value: "a@b.co",
+          organizer_contact_value: "a@seed.lombakita.local",
         }),
       );
       const deleted = await insertRow(
@@ -559,7 +559,7 @@ describe.skipIf(skipWithoutDatabase)("hosted listing schema", () => {
       const created = await mirroredContactsOf(tx, hosted.id);
       await setOrganizerContact(tx, hosted.id, "phone", "6282222222222");
       const updated = await mirroredContactsOf(tx, hosted.id);
-      await setOrganizerContact(tx, hosted.id, "email", "a@b.co");
+      await setOrganizerContact(tx, hosted.id, "email", "a@seed.lombakita.local");
       const afterEmail = await mirroredContactsOf(tx, hosted.id);
       await setOrganizerContact(tx, hosted.id, "phone", "6281111111111");
       const recreated = await mirroredContactsOf(tx, hosted.id);

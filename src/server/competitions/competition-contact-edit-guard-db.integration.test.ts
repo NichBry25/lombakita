@@ -59,6 +59,16 @@ const routeState = vi.hoisted(() => ({
   testRunStarted: false,
 }));
 
+const hostKeys = vi.hoisted(() => ({ one: Buffer.alloc(32, 11).toString("base64") }));
+
+vi.mock("@/config/env.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config/env.server")>();
+  return {
+    ...actual,
+    serverEnv: { ...actual.serverEnv, hostIdentityHashKey: hostKeys.one },
+  };
+});
+
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
   return {
@@ -72,7 +82,6 @@ vi.mock("@/server/db/client", async (importOriginal) => {
 });
 
 vi.mock("@/server/auth/session", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/auth/session")>();
   const stagedSession = (): AuthenticatedSession => {
     if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
     return {
@@ -80,7 +89,7 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
     } as unknown as AuthenticatedSession;
   };
   return {
-    ...actual,
+    ...(await importOriginal<typeof import("@/server/auth/session")>()),
     requireAuthenticatedSession: async () => stagedSession(),
     requireSessionRole: async () => stagedSession(),
   };
@@ -141,7 +150,7 @@ const seedOwnerOfNewInstitution = async (tx: Tx) => {
   const [owner] = await tx
     .insert(users)
     .values({
-      email: `edit_guard_${suffix}@example.test`,
+      email: `edit_guard_${suffix}@seed.lombakita.local`,
       username: `edit_guard_${suffix}`,
       role: "recruiter",
       candidateVerifiedAt: new Date(),

@@ -2,7 +2,6 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/competition-contacts-service");
 
-import { createHash } from "node:crypto";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -19,6 +18,7 @@ import {
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { COMPETITION_HOSTED_CONTACT_REMOVED_EVENT } from "@/server/competitions/competition-report-core";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
+import { hashHostIdentifier } from "@/server/host-trust/removed-host-identity";
 import {
   assertOperatorHasNoInstitutionRelationship,
   OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
@@ -197,10 +197,10 @@ export const getCompetitionContactsForEditor = async (
   return { contacts, isDraft, suggestion };
 };
 
-// The audit row of a staff removal keeps this hash and never the number, so the number stays out of
-// the log and can still be recognised when it is submitted again.
-const hashDialDigits = (digits: string): string =>
-  createHash("sha256").update(digits).digest("hex");
+// The audit row of a staff removal keeps a keyed hash and never the number, so the number can still be
+// recognised when it is submitted again. The hash is pseudonymous: whoever holds the key can test a
+// guess against it, and the audit row never holds the number.
+const hashDialDigits = (digits: string): string => hashHostIdentifier("phone", digits);
 
 const readRemovedPhoneHashes = async (
   tx: Database,

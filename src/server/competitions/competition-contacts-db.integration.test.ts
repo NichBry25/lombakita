@@ -25,6 +25,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { hashHostIdentifier } from "@/server/host-trust/removed-host-identity";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
 import { NEW_INSTITUTION_DEFAULT_STATUS } from "@/server/institution-workspace/institution-service";
@@ -64,6 +65,16 @@ const queueMocks = vi.hoisted(() => ({
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),
 }));
 
+const hostKeys = vi.hoisted(() => ({ one: Buffer.alloc(32, 11).toString("base64") }));
+
+vi.mock("@/config/env.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config/env.server")>();
+  return {
+    ...actual,
+    serverEnv: { ...actual.serverEnv, hostIdentityHashKey: hostKeys.one },
+  };
+});
+
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
   return {
@@ -89,10 +100,9 @@ const stagedSession = (): AuthenticatedSession => {
 };
 
 vi.mock("@/server/auth/session", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/auth/session")>();
   const access = await import("@/server/auth/access-core");
   return {
-    ...actual,
+    ...(await importOriginal<typeof import("@/server/auth/session")>()),
     requireAuthenticatedSession: async () => stagedSession(),
     requireSessionRole: async (allowedRoles: readonly import("@/lib/access/roles").AppRole[]) =>
       access.assertSessionRole(stagedSession(), allowedRoles),
@@ -150,7 +160,7 @@ const seedUser = async (
   const [row] = await tx
     .insert(users)
     .values({
-      email: `contacts_${suffix}@example.test`,
+      email: `contacts_${suffix}@seed.lombakita.local`,
       username: `contacts_${suffix}`,
       role,
       candidateVerifiedAt: new Date(),
@@ -319,11 +329,12 @@ const removeContactAsStaff = async (
   );
 };
 
-const errorOf = (answer: RouteAnswer): { code?: string; details?: { fields?: string[] } } =>
-  (answer.body.error as { code?: string; details?: { fields?: string[] } } | undefined) ?? {};
+type RouteErrorBody = { code?: string; details?: { fields?: string[]; reason?: string } };
 
-// The lowercase hex SHA-256 of PANITIA_ONE's dial digits, 6281234567890.
-const PANITIA_ONE_PHONE_HASH = "dd752605096029a73495a91862983963e1947a834a4300808074185af10bb725";
+const errorOf = (answer: RouteAnswer): RouteErrorBody =>
+  (answer.body.error as RouteErrorBody | undefined) ?? {};
+
+const PANITIA_ONE_PHONE_HASH = hashHostIdentifier("phone", "6281234567890");
 
 const BUDI_INPUT = { name: "Budi Santoso", phone: "0812 3456 7890", roleLabel: "Ketua panitia" };
 const SARI_INPUT = { name: "Sari Dewi", phone: "+62 811 2222 3333", roleLabel: "Sekretaris" };
@@ -735,6 +746,7 @@ describe.skipIf(skipWithoutDatabase)("staff removal of one hosted contact", () =
       expect(refused.status).toBe(422);
       expect(errorOf(refused).code).toBe("competition_contacts_invalid");
       expect(errorOf(refused).details?.fields).toEqual(["contacts.0.phone"]);
+      expect(errorOf(refused).details?.reason).toBe("contact_number_removed");
       expect(await readContacts(tx, competition.id)).toEqual([PANITIA_TWO]);
 
       const otherSaved = await putContacts(tx, owner.id, otherCompetition.id, {

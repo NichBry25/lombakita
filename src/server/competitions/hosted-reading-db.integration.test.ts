@@ -98,7 +98,6 @@ vi.mock("@/server/db/client", async (importOriginal) => {
 // role gate returns that live role. The token's own claim is reachable only through
 // getCurrentSession.
 vi.mock("@/server/auth/session", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/auth/session")>();
   const liveRoleOf = async (userId: string): Promise<AppRole> => {
     const { users } = await import("@/server/db/schema");
     const [row] = await (state.transaction as Database)
@@ -113,7 +112,7 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
       user: { id: userId, role, verifiedRoles: [], mfaStatus: "satisfied" },
     }) as unknown as AuthenticatedSession;
   return {
-    ...actual,
+    ...(await importOriginal<typeof import("@/server/auth/session")>()),
     requireSessionRole: async (allowedRoles: readonly AppRole[]) => {
       if (!state.actorUserId) throw new Error("a route ran with no session staged");
       const liveRole = await liveRoleOf(state.actorUserId);
