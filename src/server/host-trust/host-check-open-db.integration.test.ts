@@ -699,7 +699,12 @@ const readinessOf = (tx: Database, actorUserId: string, competitionId: string) =
 const pressOn = (tx: Database, actorUserId: string, workspace: Workspace, competitionId: string) =>
   pressPublishThroughRoute(tx, actorUserId, workspace.slug, competitionId);
 
-type ShownWave = { categoryId: string; wavePosition: number; amount: number };
+type ShownWave = {
+  categoryId: string;
+  wavePosition: number;
+  amount: number;
+  endsOn: string | null;
+};
 
 // The body of an owner who ticked the consent for the rule and the waves given.
 const paidPressBody = (feeRuleId: string, shownWaves: ShownWave[]) => ({
@@ -768,9 +773,9 @@ const savePaidCabangWaves = async (
   );
   const [fisika, kimia] = saved.categories;
   return [
-    { categoryId: fisika!.id, wavePosition: 0, amount: 50_000 },
-    { categoryId: fisika!.id, wavePosition: 1, amount: 75_000 },
-    { categoryId: kimia!.id, wavePosition: 0, amount: 100_000 },
+    { categoryId: fisika!.id, wavePosition: 0, amount: 50_000, endsOn: firstWaveEnd },
+    { categoryId: fisika!.id, wavePosition: 1, amount: 75_000, endsOn: null },
+    { categoryId: kimia!.id, wavePosition: 0, amount: 100_000, endsOn: null },
   ];
 };
 
@@ -1131,23 +1136,38 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
     });
   });
 
-  it("refuses staff a paid draft of a trusted owner and opens no host check", async () => {
+  it("a staff press on a paid draft opens the host check with its consent", async () => {
     await inRollback(async (tx) => {
-      const owner = await signUpHost(tx, TRUSTED_BY_SIGN_IN_EMAIL);
+      const owner = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
       const workspace = await ownWorkspace(tx, owner);
       const draft = await createPublishableDraft(tx, owner, workspace.slug, FIRST_TITLE);
-      await plantPaidPrice(tx, draft);
-      await plantInstitutionVerified(tx, workspace.institutionId);
-      const staff = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const feeRuleId = await plantPaidPublishGates(tx, workspace.institutionId);
+      const waves = await savePaidCabangWaves(tx, owner, draft);
+      const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
       await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
 
-      const pressed = await pressOn(tx, staff, workspace, draft);
+      const pressed = await pressPublishThroughRoute(
+        tx,
+        staff,
+        workspace.slug,
+        draft,
+        paidPressBody(feeRuleId, waves),
+      );
 
-      expect(pressed.status).toBe(403);
-      expect(pressed.body.error?.code).toBe("forbidden");
-      expect(pressed.body.error?.message).toBe("institution_owner access required");
+      expect({ status: pressed.status, consentCarried: pressed.body.consentCarried }).toEqual({
+        status: 202,
+        consentCarried: true,
+      });
+      const consentRows = await feeConsentRowsOf(tx, pressed.body.hostCheck!.id);
+      expect(
+        consentRows.map((row) => ({
+          consentedByUserId: row.consentedByUserId,
+          consentedByRole: row.consentedByRole,
+        })),
+      ).toEqual(
+        waves.map(() => ({ consentedByUserId: staff, consentedByRole: "institution_staff" })),
+      );
       expect(await competitionStatusOf(tx, draft)).toBe("draft");
-      expect(await hostCheckRowsOf(tx, staff)).toEqual([]);
     });
   });
 
@@ -1451,7 +1471,7 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
     });
   });
 
-  it("refuses untrusted staff a paid draft of an untrusted owner and opens no host check", async () => {
+  it("refuses an untrusted staff press on a paid draft without the fee consent and opens no host check", async () => {
     await inRollback(async (tx) => {
       const owner = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
       const workspace = await ownWorkspace(tx, owner);
@@ -1463,9 +1483,8 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
 
       const pressed = await pressOn(tx, staff, workspace, draft);
 
-      expect(pressed.status).toBe(403);
-      expect(pressed.body.error?.code).toBe("forbidden");
-      expect(pressed.body.error?.message).toBe("institution_owner access required");
+      expect(pressed.status).toBe(422);
+      expect(pressed.body.error?.code).toBe("competition_fee_disclosure_required");
       expect(await competitionStatusOf(tx, draft)).toBe("draft");
       expect(await openHostChecksOf(tx, staff)).toEqual([]);
     });

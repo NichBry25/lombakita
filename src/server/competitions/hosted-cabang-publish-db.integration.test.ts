@@ -347,7 +347,12 @@ const publishAs = async (
   return answerOf(response);
 };
 
-type ShownWave = { categoryId: string; wavePosition: number; amount: number };
+type ShownWave = {
+  categoryId: string;
+  wavePosition: number;
+  amount: number;
+  endsOn: string | null;
+};
 
 // The body of a press whose owner ticked the consent for the rule and the waves given.
 const acknowledgedBody = (feeRuleId: string, shownWaves: ShownWave[]) => ({
@@ -363,6 +368,7 @@ const ownerAcknowledges = async (tx: Database, host: Host, competitionId: string
       categoryId: competitionCategories.id,
       wavePosition: competitionCategoryFeeWaves.position,
       amount: competitionCategoryFeeWaves.amount,
+      endsOn: competitionCategoryFeeWaves.endsOn,
     })
     .from(competitionCategoryFeeWaves)
     .innerJoin(
@@ -848,9 +854,9 @@ describe.skipIf(skipWithoutDatabase)("the acknowledgements of a paid publish", (
       const [, fisika, kimia] = saved;
       expect(await acknowledgementRowsOf(tx, competitionId)).toEqual([]);
       const body = acknowledgedBody(host.feeRuleId, [
-        { categoryId: fisika!.id, wavePosition: 0, amount: 50_000 },
-        { categoryId: fisika!.id, wavePosition: 1, amount: 75_000 },
-        { categoryId: kimia!.id, wavePosition: 0, amount: 100_000 },
+        { categoryId: fisika!.id, wavePosition: 0, amount: 50_000, endsOn: dateAfter(1) },
+        { categoryId: fisika!.id, wavePosition: 1, amount: 75_000, endsOn: null },
+        { categoryId: kimia!.id, wavePosition: 0, amount: 100_000, endsOn: null },
       ]);
 
       const answer = await publishAs(tx, host, host.ownerId, competitionId, body);
@@ -910,10 +916,34 @@ describe.skipIf(skipWithoutDatabase)("the acknowledgements of a paid publish", (
       ]);
       const [fisika] = saved;
       const body = acknowledgedBody(host.feeRuleId, [
-        { categoryId: fisika!.id, wavePosition: 0, amount: 50_000 },
+        { categoryId: fisika!.id, wavePosition: 0, amount: 50_000, endsOn: dateAfter(1) },
       ]);
 
       const answer = await publishAs(tx, host, host.ownerId, competitionId, body);
+
+      expect(await refusalOf(tx, answer, competitionId, true)).toEqual({
+        status: 409,
+        code: "competition_changed_during_edit",
+        message: COMPETITION_CHANGED_DURING_EDIT_REASON,
+        state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+      });
+    });
+  });
+
+  it("a publish whose shown wave end date differs from the stored one is refused", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createPaidDraft(tx, host, [
+        { amount: 50_000, endsOn: dateAfter(1) },
+        { amount: 75_000, endsOn: null },
+      ]);
+      const stored = await ownerAcknowledges(tx, host, competitionId);
+      const shownWaves = stored.shownWaves.map((wave) =>
+        wave.amount === 50_000 ? { ...wave, endsOn: dateAfter(2) } : wave,
+      );
+      const body = { ...stored, shownWaves };
+
+      const answer = await publishAs(tx, host, host.staffId, competitionId, body);
 
       expect(await refusalOf(tx, answer, competitionId, true)).toEqual({
         status: 409,
@@ -1002,7 +1032,7 @@ describe.skipIf(skipWithoutDatabase)("readiness answers what publish answers", (
       }).toEqual({
         noAudience: ["competition_publish_validation_failed"],
         unverified: ["competition_institution_not_verified"],
-        staffOnPaid: ["paid_publish_owner_only"],
+        staffOnPaid: [],
         free: { canPublish: true, blockers: [] },
       });
     });
@@ -1010,7 +1040,7 @@ describe.skipIf(skipWithoutDatabase)("readiness answers what publish answers", (
 });
 
 describe.skipIf(skipWithoutDatabase)("the readiness answer for staff on a paid draft", () => {
-  it("a staff member on a paid draft is told only the owner publishes it", async () => {
+  it("a staff member on a paid draft gets the same readiness as the owner", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
       const competitionId = await createPaidDraft(tx, host);
@@ -1023,7 +1053,8 @@ describe.skipIf(skipWithoutDatabase)("the readiness answer for staff on a paid d
       const owner = await readinessOf(host.ownerId);
       const outsider = await readinessOf(outsiderId);
 
-      expect(staff.blockers).toEqual(["paid_publish_owner_only"]);
+      expect(staff.blockers).toEqual([]);
+      expect(staff.canPublish).toBe(true);
       expect(owner.blockers).toEqual([]);
       expect(owner.canPublish).toBe(true);
       expect(outsider.blockers).toEqual(["forbidden"]);
@@ -1068,54 +1099,88 @@ describe.skipIf(skipWithoutDatabase)("readiness names the fee rule a paid publis
 });
 
 describe.skipIf(skipWithoutDatabase)(
-  "a paid publish needs the owner and the acknowledgement",
+  "a paid publish needs the acknowledgement of the account that presses",
   () => {
-    it("a paid publish needs the owner and the acknowledgement", async () => {
+    const FEE_CONSENT_REFUSAL = {
+      status: 422,
+      code: "competition_fee_disclosure_required",
+      state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+    };
+
+    it("a paid publish needs the acknowledgement of the account that presses", async () => {
       await inRollback(async (tx) => {
         const host = await seedHost(tx);
         const paidId = await createPaidDraft(tx, host);
         const freeId = await createFreeDraft(tx, host);
 
-        const body = await ownerAcknowledges(tx, host, paidId);
-        const staff = await publishAs(tx, host, host.staffId, paidId, body);
-        const withoutFlag = await publishAs(tx, host, host.ownerId, paidId, {});
+        const ownerWithoutFlag = await publishAs(tx, host, host.ownerId, paidId, {});
+        const staffWithoutFlag = await publishAs(tx, host, host.staffId, paidId, {});
         const refusals = [
-          await refusalOf(tx, staff, paidId, true),
-          await refusalOf(tx, withoutFlag, paidId, true),
+          await refusalOf(tx, ownerWithoutFlag, paidId),
+          await refusalOf(tx, staffWithoutFlag, paidId),
         ];
 
-        const owner = await publishAs(tx, host, host.ownerId, paidId, body);
+        const body = await ownerAcknowledges(tx, host, paidId);
+        const staff = await publishAs(tx, host, host.staffId, paidId, body);
         const acknowledgements = await acknowledgementRowsOf(tx, paidId);
         const staffFree = await publishAs(tx, host, host.staffId, freeId);
 
         expect({
           refusals,
-          owner: { status: owner.status, stored: await statusOf(tx, paidId) },
-          acknowledgedBy: acknowledgements.map((row) => row.acknowledgedByUserId),
+          staff: { status: staff.status, stored: await statusOf(tx, paidId) },
+          acknowledgedBy: acknowledgements.map((row) => ({
+            userId: row.acknowledgedByUserId,
+            role: row.acknowledgedByRole,
+          })),
           staffFree: {
             status: staffFree.status,
             stored: await statusOf(tx, freeId),
             acknowledgements: (await acknowledgementRowsOf(tx, freeId)).length,
           },
         }).toEqual({
-          refusals: [
-            {
-              status: 403,
-              code: "forbidden",
-              message: "institution_owner access required",
-              state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
-            },
-            {
-              status: 422,
-              code: "competition_fee_disclosure_required",
-              message:
-                "Setujui rincian biaya layanan Lombakita sebelum mengaktifkan pendaftaran berbayar",
-              state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
-            },
-          ],
-          owner: { status: 200, stored: "published" },
-          acknowledgedBy: [host.ownerId],
+          refusals: [FEE_CONSENT_REFUSAL, FEE_CONSENT_REFUSAL],
+          staff: { status: 200, stored: "published" },
+          acknowledgedBy: body.shownWaves.map(() => ({
+            userId: host.staffId,
+            role: "institution_staff",
+          })),
           staffFree: { status: 200, stored: "published", acknowledgements: 0 },
+        });
+      });
+    });
+
+    it("a staff press that shows the terms but does not tick the consent is refused", async () => {
+      await inRollback(async (tx) => {
+        const host = await seedHost(tx);
+        const paidId = await createPaidDraft(tx, host);
+        const shownTerms = await ownerAcknowledges(tx, host, paidId);
+        const untickedBody = { ...shownTerms, feeDisclosureAcknowledged: false };
+
+        const staffUnticked = await publishAs(tx, host, host.staffId, paidId, untickedBody);
+
+        expect(await refusalOf(tx, staffUnticked, paidId)).toEqual(FEE_CONSENT_REFUSAL);
+      });
+    });
+
+    it("an institution member cannot publish a paid draft", async () => {
+      await inRollback(async (tx) => {
+        const host = await seedHost(tx);
+        const paidId = await createPaidDraft(tx, host);
+        const memberId = await seedUser(tx, "member");
+        await tx.insert(institutionMemberships).values({
+          institutionId: host.institutionId,
+          userId: memberId,
+          membershipRole: "institution_member",
+          status: "active",
+        });
+
+        const body = await ownerAcknowledges(tx, host, paidId);
+        const answer = await publishAs(tx, host, memberId, paidId, body);
+
+        expect(await refusalOf(tx, answer, paidId)).toEqual({
+          status: 403,
+          code: "forbidden",
+          state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
         });
       });
     });

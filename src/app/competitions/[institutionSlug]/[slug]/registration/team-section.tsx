@@ -100,7 +100,7 @@ const TEAM_ERROR_COPY: SurfaceCopy = {
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
   team_category_required: "Pilih cabang lomba yang ingin diikuti.",
   team_category_not_found: "Cabang tidak ditemukan di lomba ini.",
-  cabang_cancelled: "Cabang ini dibatalkan penyelenggara, jadi tidak menerima pendaftaran.",
+  cabang_cancelled: "Cabang ini dibatalkan penyelenggara.",
   team_invalid_name: "Nama tim harus 2 sampai 80 karakter.",
   team_invalid_identifier: "Masukkan username atau alamat email yang valid.",
   team_invite_recipient_not_found: "Tidak ada akun dengan username tersebut.",

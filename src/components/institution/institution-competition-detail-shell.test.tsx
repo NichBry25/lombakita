@@ -1026,8 +1026,8 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
       feeDisclosureAcknowledged: true,
       feeRuleId: "rule_1",
       shownWaves: [
-        { categoryId: "cat_1", wavePosition: 0, amount: 50000 },
-        { categoryId: "cat_1", wavePosition: 1, amount: 75000 },
+        { categoryId: "cat_1", wavePosition: 0, amount: 50000, endsOn: "2027-02-02" },
+        { categoryId: "cat_1", wavePosition: 1, amount: 75000, endsOn: null },
       ],
     });
   });
@@ -1043,13 +1043,48 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     expect(screen.getByText("sampai pendaftaran ditutup")).toBeTruthy();
   });
 
-  it("shows staff no consent on a paid draft", async () => {
-    const calls = stubPaidDraft();
+  it("a staff member sees the fee consent on a paid draft", async () => {
+    stubPaidDraft();
 
     mount("institusi-contoh", null, false);
 
-    await screen.findByRole("button", { name: "Terbitkan" });
-    expect(screen.queryByRole("checkbox", { name: CONSENT_LABEL })).toBeNull();
-    expect(calls.filter((call) => call.url === FEE_URL)).toHaveLength(0);
+    const consent = await screen.findByRole("checkbox", { name: CONSENT_LABEL });
+    expect(consent).toBeTruthy();
+    const publish = screen.getByRole("button", { name: "Terbitkan" }) as HTMLButtonElement;
+    expect(publish.disabled).toBe(true);
+
+    fireEvent.click(consent);
+
+    await waitFor(() => expect(publish.disabled).toBe(false));
+  });
+
+  it("staff sees no participation decision buttons", async () => {
+    const STAFF_ONLY_NOTE =
+      "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan kompetisi.";
+    const loadDecisionDue = () =>
+      okJson({
+        competition: PUBLISHED_COMPETITION,
+        topics: [],
+        cabang: [],
+        withdrawalClosesAt: PUBLISHED_COMPETITION.registrationEndAt,
+        hasActiveRegistrations: true,
+        participation: { ...PARTICIPATION, canCancel: true, canConfirmProceed: true },
+        publishReadiness: BLOCKED,
+      });
+
+    stubFetchSequence([loadDecisionDue]);
+    mount("institusi-contoh", null, true);
+
+    expect(await screen.findByRole("button", { name: "Tetap jalankan" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
+    expect(screen.queryByText(STAFF_ONLY_NOTE)).toBeNull();
+    cleanup();
+
+    stubFetchSequence([loadDecisionDue]);
+    mount("institusi-contoh", null, false);
+
+    expect(await screen.findByText(STAFF_ONLY_NOTE)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tetap jalankan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
   });
 });

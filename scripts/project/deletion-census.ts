@@ -2389,7 +2389,7 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     store: "host_check_fee_consents",
     survival: "blocks-deletion",
     reason:
-      "the fee terms one wave was shown at for an owner's publish press; the consenting user is " +
+      "the fee terms one wave was shown at for the publish press of an owner or staff member; the consenting user is " +
       "named on a NOT NULL RESTRICT edge and the row is part of the fee record",
   },
   {

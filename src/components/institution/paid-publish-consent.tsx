@@ -22,8 +22,8 @@ export type PaidCabangWave = { position: number; amount: number; endDate: string
 
 export type PaidCabang = { id: string; title: string; waves: ReadonlyArray<PaidCabangWave> };
 
-// What the owner ticked: the fee rule the panel showed. The waves it showed are the paidCabang the
-// panel was given.
+// What the account that presses ticked: the fee rule the panel showed. The waves it showed are the
+// paidCabang the panel was given.
 export type GivenFeeConsent = { feeRuleId: string };
 
 const CURRENCY = "IDR";
@@ -92,8 +92,8 @@ const paidCabangKeyOf = (paidCabang: readonly PaidCabang[]): string =>
 const waveEndText = (wave: PaidCabangWave): string =>
   wave.endDate === null ? "sampai pendaftaran ditutup" : `sampai ${longDateOf(wave.endDate)}`;
 
-// The part of the publish body that says what the owner saw, for the server to compare with what is
-// stored. A press without the tick carries no terms.
+// The part of the publish body that says what the account that presses saw, for the server to
+// compare with what is stored. A press without the tick carries no terms.
 export const feeConsentBodyOf = (
   consent: GivenFeeConsent | null,
   paidCabang: ReadonlyArray<PaidCabang>,
@@ -104,13 +104,14 @@ export const feeConsentBodyOf = (
       categoryId: cabang.id,
       wavePosition: wave.position,
       amount: wave.amount,
+      endsOn: wave.endDate,
     })),
   );
   return { feeDisclosureAcknowledged: true, feeRuleId: consent.feeRuleId, shownWaves };
 };
 
-// DEC-0179: a paid publish binds the institution to the platform fee, so the owner agrees to the
-// breakdown of every wave of every paid cabang at the press that publishes it.
+// DEC-0337: a paid publish binds the institution to the platform fee, so the account that presses
+// agrees to the breakdown of every wave of every paid cabang at the press that publishes it.
 export function PaidPublishConsent({
   competitionId,
   paidCabang,

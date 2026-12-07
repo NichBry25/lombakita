@@ -46,8 +46,8 @@ const invalidShownWavesError = (): CompetitionError =>
     fields: ["shownWaves"],
   });
 
-// What the owner's screen showed: the fee rule and every wave. Absent terms are left absent, and a
-// shownWaves that is present but malformed is refused.
+// What the screen of the account that presses showed: the fee rule and every wave. Absent terms are
+// left absent, and a shownWaves that is present but malformed is refused.
 const readShownFeeTerms = (body: Record<string, unknown>): ShownFeeTerms | undefined => {
   const { feeRuleId, shownWaves } = body;
   if (shownWaves === undefined) return undefined;

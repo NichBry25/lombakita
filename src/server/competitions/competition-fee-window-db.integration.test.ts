@@ -409,7 +409,7 @@ describe.skipIf(skipWithoutDatabase)("the payment window change, against a real 
         error: {
           code: "competition_fee_not_enabled",
           message:
-            "Biaya pendaftaran belum aktif. Hanya pemilik institusi yang dapat mengaktifkannya.",
+            "Biaya pendaftaran belum aktif. Aktifkan dulu biayanya di bagian biaya pendaftaran.",
         },
       });
       expect((await readStoredPricing(tx, amountOnlyId)).paymentWindowDays).toBe(windowBefore);
@@ -514,13 +514,13 @@ describe.skipIf(skipWithoutDatabase)("the payment window change, against a real 
     });
   });
 
-  it("still refuses institution staff the price", async () => {
+  it("still refuses an institution member the price", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedCompetition(tx, PAID);
-      const staffUserId = await seedMember(tx, fixture.institutionId, "institution_staff");
+      const memberUserId = await seedMember(tx, fixture.institutionId, "institution_member");
       const consentRowsBefore = await countConsentRows(tx, fixture.competitionId);
 
-      const { status } = await putFeeViaRoute(tx, staffUserId, fixture.competitionId, {
+      const { status } = await putFeeViaRoute(tx, memberUserId, fixture.competitionId, {
         feeAmount: 200_000,
         feeCurrency: "IDR",
         feeDisclosureAcknowledged: true,

@@ -33,11 +33,6 @@ const REASONS: Record<CompetitionPublishBlockerCode, PublishBlockerReason> = {
     text: "Hanya pemilik dan staf institusi yang dapat menerbitkan kompetisi.",
     link: null,
   },
-  paid_publish_owner_only: {
-    code: "paid_publish_owner_only",
-    text: "Lomba berbayar hanya dapat diterbitkan oleh pemilik institusi, karena pemilik yang menyetujui biaya layanan Lombakita.",
-    link: null,
-  },
   // No link: no surface this app renders can turn a published competition back into a draft, so the
   // sentence names the state rather than pointing at a next step that does not exist.
   competition_invalid_transition: {
@@ -113,14 +108,14 @@ export const HOST_CHECK_SENT_TOAST_TEXT = `Kompetisi dikirim untuk diperiksa. ${
 export const HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT =
   "Persetujuan biaya belum ikut tersimpan karena pemeriksaan sudah dibuka sebelumnya. Setelah pemeriksaan disetujui, terbitkan lomba ini sekali lagi.";
 
-/** Whether the 202 answer of a publish press says the owner's fee consent was stored with the check. */
+/** Whether the 202 answer of a publish press says the fee consent was stored with the check. */
 export const readConsentCarried = async (response: Response): Promise<boolean> => {
   const body: unknown = await response.json().catch(() => null);
   if (typeof body !== "object" || body === null) return false;
   return (body as { consentCarried?: unknown }).consentCarried === true;
 };
 
-/** The toast when the fee terms the owner saw no longer match the stored ones. */
+/** The toast when the fee terms shown no longer match the stored ones. */
 export const FEE_TERMS_CHANGED_TEXT =
   "Biaya pendaftaran atau tarif layanan berubah. Muat ulang halaman, periksa rinciannya, lalu setujui lagi.";
 

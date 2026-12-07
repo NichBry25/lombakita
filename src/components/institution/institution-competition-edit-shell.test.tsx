@@ -204,7 +204,6 @@ const mount = () =>
           competitionId="comp_1"
           expectedUserId="org_1"
           initialPublishReadiness={BLOCKED}
-          viewerIsOwner
         />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
@@ -367,7 +366,6 @@ describe("InstitutionCompetitionEditShell city and guidebook link", () => {
             competitionId="comp_1"
             expectedUserId="org_1"
             initialPublishReadiness={{ canPublish: true, blockers: [] }}
-            viewerIsOwner
             step={step}
           />
         </PageTransitionProvider>
@@ -956,7 +954,6 @@ describe("InstitutionCompetitionEditShell steps", () => {
           competitionId="comp_1"
           expectedUserId="org_1"
           initialPublishReadiness={{ canPublish: true, blockers: [] }}
-          viewerIsOwner
           initialImages={initialImages}
           step={step}
           stepChildren={{
@@ -1928,7 +1925,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       ),
     });
 
-    const shellWithPartsAt = (step: 1 | 2 | 3 | 4 | 5, viewerIsOwner = true) => (
+    const shellWithPartsAt = (step: 1 | 2 | 3 | 4 | 5) => (
       <UIPrimitivesProvider>
         <PageTransitionProvider>
           <InstitutionCompetitionEditShell
@@ -1936,7 +1933,6 @@ describe("InstitutionCompetitionEditShell steps", () => {
             competitionId="comp_1"
             expectedUserId="org_1"
             initialPublishReadiness={{ canPublish: true, blockers: [] }}
-            viewerIsOwner={viewerIsOwner}
             step={step}
             stepChildren={realParts()}
           />
@@ -2115,7 +2111,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         [`PATCH ${COMPETITION_URL}/fee`]: [() => okJson({ ok: true })],
       });
 
-      render(shellWithPartsAt(4, false));
+      render(shellWithPartsAt(4));
 
       await screen.findByRole("button", { name: "Lanjut" });
       const windowInput = await screen.findByLabelText(
@@ -2150,7 +2146,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         [`GET ${COMPETITION_URL}/categories`]: [() => okJson(CATEGORIES_FREE)],
       });
 
-      render(shellWithPartsAt(4, false));
+      render(shellWithPartsAt(4));
 
       await screen.findByRole("button", { name: "Lanjut" });
       expect(
@@ -2365,7 +2361,6 @@ describe("InstitutionCompetitionEditShell steps", () => {
               competitionId="comp_1"
               expectedUserId="org_1"
               initialPublishReadiness={{ canPublish: true, blockers: [] }}
-              viewerIsOwner
               step={1}
               stepChildren={realParts()}
             >
@@ -3221,8 +3216,6 @@ describe("InstitutionCompetitionEditShell steps", () => {
       const CONSENT_LABEL = "Saya menyetujui rincian biaya layanan di atas.";
       const CONSENT_REQUIRED_REASON =
         "Setujui rincian biaya layanan Lombakita sebelum menerbitkan lomba berbayar.";
-      const OWNER_ONLY_REASON =
-        "Lomba berbayar hanya dapat diterbitkan oleh pemilik institusi, karena pemilik yang menyetujui biaya layanan Lombakita.";
       const FISIKA_CABANG = {
         categories: [
           {
@@ -3253,7 +3246,6 @@ describe("InstitutionCompetitionEditShell steps", () => {
               competitionId="comp_1"
               expectedUserId="org_1"
               initialPublishReadiness={{ canPublish: true, blockers: [] }}
-              viewerIsOwner
             />
           </PageTransitionProvider>
         </UIPrimitivesProvider>
@@ -3285,24 +3277,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
         expect(publishCalls(calls)[0]?.body).toEqual({
           feeDisclosureAcknowledged: true,
           feeRuleId: "rule_1",
-          shownWaves: [{ categoryId: "cat_2", wavePosition: 0, amount: 50_000 }],
+          shownWaves: [{ categoryId: "cat_2", wavePosition: 0, amount: 50_000, endsOn: null }],
         });
-      });
-
-      it("tells staff on a paid draft that only the owner publishes it", async () => {
-        const calls = stubFetchRoutes(
-          paidDraftRoutes({ canPublish: false, blockers: ["paid_publish_owner_only"] }),
-        );
-
-        render(shellWithPartsAt(5, false));
-
-        expect(await screen.findByText(OWNER_ONLY_REASON)).toBeTruthy();
-        await waitFor(() =>
-          expect(calls.some(({ key }) => key === `GET ${COMPETITION_URL}/categories`)).toBe(true),
-        );
-        expect(screen.queryByRole("checkbox", { name: CONSENT_LABEL })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
-        expect(calls.some(({ key }) => key === `GET ${COMPETITION_URL}/fee`)).toBe(false);
       });
 
       it("saves the cabang list before the prizes of a cabang and names a failing prize list", async () => {
@@ -3332,7 +3308,6 @@ describe("InstitutionCompetitionEditShell steps", () => {
                 competitionId="comp_1"
                 expectedUserId="org_1"
                 initialPublishReadiness={{ canPublish: true, blockers: [] }}
-                viewerIsOwner
                 step={2}
                 stepChildren={{
                   2: <CompetitionCabangEditor competitionId="comp_1" expectedUserId="org_1" />,

@@ -57,7 +57,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   registration_deadline_passed: "Batas waktu pendaftaran telah terlewat.",
   registration_category_required: "Pilih cabang lomba yang ingin diikuti.",
   registration_category_not_found: "Cabang tidak ditemukan di lomba ini.",
-  cabang_cancelled: "Cabang ini dibatalkan penyelenggara, jadi tidak menerima pendaftaran.",
+  cabang_cancelled: "Cabang ini dibatalkan penyelenggara.",
   registration_already_exists:
     "Anda sudah pernah mendaftar untuk kompetisi ini. Pendaftaran ulang tidak tersedia.",
   registration_host_of_competition: COMPETITION_HOST_CANNOT_JOIN_MESSAGE,

@@ -1,7 +1,11 @@
 import { COMPETITION_CHANGED_DURING_EDIT_REASON } from "@/lib/competitions/publish-locks";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import type { InstitutionMembershipRole } from "@/server/db/schema";
 
-type ShownFeeWave = { categoryId: string; wavePosition: number; amount: number };
+type WaveAmountTerms = { categoryId: string; wavePosition: number; amount: number };
+
+// endsOn is a WIB calendar date (YYYY-MM-DD), or null for the wave that holds until the close.
+type ShownFeeWave = WaveAmountTerms & { endsOn: string | null };
 
 export type ShownFeeTerms = { feeRuleId: string; waves: ShownFeeWave[] };
 
@@ -16,11 +20,13 @@ export type CarriedFeeConsent = {
   wavePosition: number;
   feeAmount: number;
   consentedByUserId: string;
+  consentedByRole: InstitutionMembershipRole;
   consentedAt: Date;
 };
 
-// What a publish press carries about the fee. shownFeeTerms is what the owner's screen showed, and
-// carriedConsent is what the owner agreed to at an earlier press that opened a host check.
+// What a publish press carries about the fee. shownFeeTerms is what the screen of the account that
+// pressed showed, and carriedConsent is what that account agreed to at an earlier press that opened
+// a host check.
 export type PaidPublishOptions = {
   feeDisclosureAcknowledged?: boolean;
   shownFeeTerms?: ShownFeeTerms;
@@ -29,15 +35,21 @@ export type PaidPublishOptions = {
 
 type RuleInForce = { id: string; basisPoints: number; flatAmount: number };
 
-const waveKeyOf = (wave: ShownFeeWave): string =>
+const waveAmountKeyOf = (wave: WaveAmountTerms): string =>
   `${wave.categoryId}:${wave.wavePosition}:${wave.amount}`;
 
-const sameWaveSets = (left: readonly ShownFeeWave[], right: readonly ShownFeeWave[]): boolean => {
+const waveKeyOf = (wave: ShownFeeWave): string => `${waveAmountKeyOf(wave)}:${wave.endsOn}`;
+
+const sameWaveSets = <Wave extends WaveAmountTerms>(
+  left: readonly Wave[],
+  right: readonly Wave[],
+  keyOf: (wave: Wave) => string,
+): boolean => {
   if (left.length !== right.length) return false;
-  const leftKeys = new Set(left.map(waveKeyOf));
-  const rightKeys = new Set(right.map(waveKeyOf));
+  const leftKeys = new Set(left.map(keyOf));
+  const rightKeys = new Set(right.map(keyOf));
   if (leftKeys.size !== left.length || rightKeys.size !== right.length) return false;
-  return left.every((wave) => rightKeys.has(waveKeyOf(wave)));
+  return left.every((wave) => rightKeys.has(keyOf(wave)));
 };
 
 export const shownFeeTermsEqualStored = (
@@ -46,7 +58,7 @@ export const shownFeeTermsEqualStored = (
   storedWaves: readonly StoredFeeWave[],
 ): boolean => {
   if (shown.feeRuleId !== rule.id) return false;
-  return sameWaveSets(shown.waves, storedWaves);
+  return sameWaveSets(shown.waves, storedWaves, waveKeyOf);
 };
 
 export const carriedConsentEqualsStored = (
@@ -61,12 +73,13 @@ export const carriedConsentEqualsStored = (
       row.feeFlatAmount === rule.flatAmount,
   );
   if (!sameTerms) return false;
+  // The carried consent binds the amounts only: host_check_fee_consents has no end date column.
   const carriedWaves = carried.map((row) => ({
     categoryId: row.categoryId,
     wavePosition: row.wavePosition,
     amount: row.feeAmount,
   }));
-  return sameWaveSets(carriedWaves, storedWaves);
+  return sameWaveSets<WaveAmountTerms>(carriedWaves, storedWaves, waveAmountKeyOf);
 };
 
 const feeTermsChangedError = (): CompetitionError =>
@@ -99,13 +112,19 @@ export const assertCarriedConsentEqualsStored = (
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+const isWaveEndDate = (value: unknown): value is string | null =>
+  value === null || (typeof value === "string" && CALENDAR_DATE_PATTERN.test(value));
+
 const toShownFeeWave = (raw: unknown): ShownFeeWave | null => {
   if (!isPlainObject(raw)) return null;
-  const { categoryId, wavePosition, amount } = raw;
+  const { categoryId, wavePosition, amount, endsOn } = raw;
   if (typeof categoryId !== "string" || categoryId === "") return null;
   if (!Number.isInteger(wavePosition)) return null;
   if (!Number.isInteger(amount)) return null;
-  return { categoryId, wavePosition: wavePosition as number, amount: amount as number };
+  if (!isWaveEndDate(endsOn)) return null;
+  return { categoryId, wavePosition: wavePosition as number, amount: amount as number, endsOn };
 };
 
 // Null means the value is not a list of well-formed waves.

@@ -17,6 +17,7 @@ import {
 } from "@/server/competitions/competition-fee-service";
 import { resolveFeeRule, toFeeRuleTerms } from "@/server/finance/fee-rule-service";
 import { computePlatformFee } from "@/lib/finance/fee";
+import { PAYMENT_INSTRUCTIONS_MISSING_TEXT } from "@/lib/errors/error-copy";
 import { FeeRuleError } from "@/server/finance/fee-rule-service";
 import { PaymentInstructionsError } from "@/server/institutions/payment-instructions-service";
 
@@ -52,11 +53,7 @@ const refuse = (error: unknown): Response => {
   if (error instanceof PaymentInstructionsError) {
     return NextResponse.json(
       {
-        error: {
-          code: error.code,
-          message:
-            "Lengkapi informasi pembayaran lembaga Anda sebelum mengaktifkan pendaftaran berbayar.",
-        },
+        error: { code: error.code, message: PAYMENT_INSTRUCTIONS_MISSING_TEXT },
       },
       { status: error.status },
     );
@@ -84,15 +81,11 @@ const refuse = (error: unknown): Response => {
 // error. Every price change in the system goes through `setCompetitionFee`, which is what lets its
 // six gates be complete rather than merely present. A second write path would defeat all of them.
 //
-// THE PRICE IS OWNER-ONLY, like the payment-instructions surface. `assertCompetitionAccess(..., "admin")` admits
-// `institution_owner` alone. Note that this is NOT the same set as `requireAdminInstitutionBySlug`,
-// which is owner-or-staff. The two spellings of "admin" mean different things one call apart.
-//
-// Owner-only is right here for what enabling a price DOES rather than for what it looks like:
-// it binds the institution to a receivable owed to the platform, and the acknowledgement this
-// endpoint records is a consent artifact. Consent belongs with the party that can be bound. The
-// destination account is already owner-controlled, so this keeps the owner in the loop before any
-// charging is possible at all, rather than leaving the two halves on different roles.
+// THE PRICE IS SET BY AN OWNER OR A STAFF MEMBER (DEC-0337), each with a recorded consent.
+// `assertCompetitionAccess(..., "member")` admits both. Enabling a price binds the institution to a
+// receivable owed to the platform, and the acknowledgement this endpoint records is a consent
+// artifact that keeps the consenter's role. The payment instructions, where the money goes, stay
+// owner-only.
 
 // GET returns the current price plus what the platform would charge against it.
 //

@@ -33,7 +33,7 @@ export function RepostCategoriesSection<T extends RepostCategoryValues = RepostC
   extraFieldsOf,
 }: RepostCategoriesSectionProps<T>) {
   const hosted = kind === "hosted";
-  const isOnlyCabang = hosted && categories.length === 1;
+  const isOnlyCabang = categories.length === 1;
   const headingId = hosted ? "hosted-categories-heading" : "repost-categories-heading";
   const addCategory = () =>
     onStructureChange([...categories, newCategory ? newCategory() : (emptyCategory() as T)]);

@@ -1,0 +1,4 @@
+ALTER TABLE "finance_fee_disclosure_acknowledgements" ADD COLUMN "acknowledged_by_role" "institution_membership_role" DEFAULT 'institution_owner' NOT NULL;--> statement-breakpoint
+ALTER TABLE "host_check_fee_consents" ADD COLUMN "consented_by_role" "institution_membership_role" DEFAULT 'institution_owner' NOT NULL;--> statement-breakpoint
+ALTER TABLE "finance_fee_disclosure_acknowledgements" ADD CONSTRAINT "finance_fee_disclosure_acknowledgements_role_chk" CHECK ("finance_fee_disclosure_acknowledgements"."acknowledged_by_role" IN ('institution_owner', 'institution_staff'));--> statement-breakpoint
+ALTER TABLE "host_check_fee_consents" ADD CONSTRAINT "host_check_fee_consents_consented_by_role_chk" CHECK ("host_check_fee_consents"."consented_by_role" IN ('institution_owner', 'institution_staff'));

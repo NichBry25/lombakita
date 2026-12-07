@@ -1161,6 +1161,40 @@ describeDb("the staff decision on a takedown request (real database)", () => {
     });
   });
 
+  it("the description texts of a remove contact name no cabang", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const { competitionId: otherId } = await createPublishedBase(staffLane);
+      const [firstContact] = await contactRowsOf(tx, competitionId);
+      const [ownCabang] = await categoryRowsOf(tx, competitionId);
+      const [otherCabang] = await categoryRowsOf(tx, otherId);
+      if (!firstContact || !ownCabang || !otherCabang) throw new Error("No base rows");
+      const request = await requestTakedown(competitionId, {
+        scope: "own_contact_only",
+        contactId: firstContact.id,
+      });
+      const refusalTextOf = async (categoryDescriptions: unknown): Promise<string> => {
+        const refused = await decide(request.body.id, {
+          action: "remove_contact",
+          categoryDescriptions,
+        });
+        expect(refused.status).toBe(400);
+        return refused.body.error.message;
+      };
+
+      expect({
+        notAnObject: await refusalTextOf("Deskripsi baru"),
+        notText: await refusalTextOf({ [ownCabang.id]: 5 }),
+        ofAnotherRepost: await refusalTextOf({ [otherCabang.id]: "Deskripsi baru" }),
+      }).toEqual({
+        notAnObject: "Deskripsi tidak valid.",
+        notText: "Deskripsi harus berupa teks.",
+        ofAnotherRepost: "Deskripsi tidak ditemukan di lomba ini.",
+      });
+    });
+  });
+
   it("remove contact after the contact changed is refused", async () => {
     await inRollback(async (tx) => {
       const poster = await seedPoster(tx);

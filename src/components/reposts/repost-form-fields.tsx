@@ -302,6 +302,7 @@ function AboutGroup({
 }
 
 function ScheduleGroup(sectionProps: RepostSectionProps) {
+  const hasSeveralCabang = sectionProps.values.categories.length >= 2;
   return (
     <div className="stack-md">
       <h3 className="section-title">Pendaftaran dan jadwal</h3>
@@ -319,10 +320,12 @@ function ScheduleGroup(sectionProps: RepostSectionProps) {
         <LombaTextField {...sectionProps} field="eventEndDate" type="date" />
         <LombaTextField {...sectionProps} field="resultAnnouncementDate" type="date" />
       </div>
-      <p className="form-help">
-        Tanggal penutupan pendaftaran diisi pada setiap cabang lomba. Lomba ditutup pada penutupan
-        cabang yang paling akhir.
-      </p>
+      {hasSeveralCabang ? (
+        <p className="form-help">
+          Tanggal penutupan pendaftaran diisi pada setiap cabang lomba. Lomba ditutup pada penutupan
+          cabang yang paling akhir.
+        </p>
+      ) : null}
     </div>
   );
 }

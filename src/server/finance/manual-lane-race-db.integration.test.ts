@@ -332,9 +332,9 @@ const seedCommittedFixture = async (): Promise<RaceFixture> => {
     returning id`;
   const cabangId = await plantCabangFromCompetition(control.db, competition!.id);
 
-  // The institution's owner. Pricing is owner-only, so without this the fee racer would be refused
-  // by the access gate before it ever reached the lock, and the contention test would measure the
-  // refusal instead of the block.
+  // The institution's owner. Pricing takes an active owner or staff membership, so without this
+  // the fee racer would be refused by the access gate before it ever reached the lock, and the
+  // contention test would measure the refusal instead of the block.
   await control.sql`
     insert into institution_memberships (institution_id, user_id, membership_role, status)
     values (${institution!.id}, ${user!.id}, 'institution_owner', 'active')`;

@@ -46,7 +46,7 @@ const isCategoriesCheckViolation = (error: unknown): boolean => {
 };
 
 const repostIncompleteError = (): RepostError =>
-  new RepostError("repost_incomplete", 400, "Data lomba belum lengkap. Periksa setiap cabang.");
+  new RepostError("repost_incomplete", 400, "Data lomba belum lengkap. Periksa setiap bagian.");
 
 // The database has the last word on a duplicate link and on a published repost's cabang, and it
 // answers at the write or at commit. Both reach staff as a refusal and never as a 500.

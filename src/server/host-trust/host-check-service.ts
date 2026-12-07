@@ -38,6 +38,7 @@ import {
   institutions,
   recruiterVerificationSubmissions,
   users,
+  type InstitutionMembershipRole,
 } from "@/server/db/schema";
 import {
   GONE_DRAFT_CLOSE_REASON,
@@ -298,12 +299,19 @@ const keepOnlyOneCheckOnDraft = async (
   return winner;
 };
 
-// The owner's fee consent of this press, stored with the check it opened. Called only for this
+type HostCheckPress = {
+  actorUserId: string;
+  actorRole: InstitutionMembershipRole;
+  institutionId: string;
+  competitionId: string;
+};
+
+// The fee consent of the account that pressed, stored with the check it opened. Called only for this
 // press's own new check, so a press that meets an existing check stores nothing. The terms shown
-// are compared with the waves and the rule read here, so a row holds only what the owner saw.
+// are compared with the waves and the rule read here, so a row holds only what that account saw.
 const storeFeeConsentWithCheck = async (
   tx: Database,
-  press: { actorUserId: string; institutionId: string; competitionId: string },
+  press: HostCheckPress,
   checkId: string,
   options: PaidPublishOptions,
 ): Promise<boolean> => {
@@ -326,6 +334,7 @@ const storeFeeConsentWithCheck = async (
       feeFlatAmount: rule.flatAmount,
       feeAmount: wave.amount,
       consentedByUserId: press.actorUserId,
+      consentedByRole: press.actorRole,
     })),
   );
   return true;
@@ -333,7 +342,7 @@ const storeFeeConsentWithCheck = async (
 
 // One transaction, so a refusal anywhere in it also rolls back the closes before it.
 const openHostCheck = async (
-  press: { actorUserId: string; institutionId: string; competitionId: string },
+  press: HostCheckPress,
   db: Database,
   options: PaidPublishOptions,
 ): Promise<{ hostCheck: OpenedHostCheck; consentCarried: boolean }> =>
@@ -389,7 +398,7 @@ export const publishOrOpenHostCheck = async (
   db: Database = getDb(),
   options: PaidPublishOptions = {},
 ): Promise<PublishPressResult> => {
-  const { competition: accessedCompetition } = await assertCompetitionAccess(
+  const { competition: accessedCompetition, membershipRole } = await assertCompetitionAccess(
     actorUserId,
     competitionId,
     "member",
@@ -411,7 +420,12 @@ export const publishOrOpenHostCheck = async (
     if (!isTrustRefusal(error)) throw error;
   }
 
-  const press = { actorUserId, institutionId: accessedCompetition.institutionId, competitionId };
+  const press: HostCheckPress = {
+    actorUserId,
+    actorRole: membershipRole,
+    institutionId: accessedCompetition.institutionId,
+    competitionId,
+  };
   const { hostCheck, consentCarried } = await openHostCheck(press, db, options);
   return { outcome: "host_check_opened", hostCheck, consentCarried };
 };

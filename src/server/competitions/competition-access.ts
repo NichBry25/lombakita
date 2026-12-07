@@ -123,6 +123,10 @@ export type CompetitionAccessResult = {
   membershipRole: InstitutionMembershipRole | null; // null when actor is platform_ops read
 };
 
+export type CompetitionMemberAccessResult = CompetitionAccessResult & {
+  membershipRole: InstitutionMembershipRole;
+};
+
 // institution_member is excluded: the member role has no operational competition access.
 export const MEMBER_ROLES: readonly InstitutionMembershipRole[] = [
   "institution_owner",
@@ -169,7 +173,7 @@ export const assertCompetitionAccess = async (
   competitionId: string,
   requiredRole: CompetitionAccessLevel,
   db: Database = getDb(),
-): Promise<CompetitionAccessResult> => {
+): Promise<CompetitionMemberAccessResult> => {
   const competition = await loadCompetitionById(competitionId, db);
   if (!competition) {
     throw new CompetitionError("competition_not_found", 404, "Competition not found");
@@ -560,7 +564,7 @@ export const assertHostMayEditHostedCompetition = async (
   db: Database,
   userId: string,
   competitionId: string,
-): Promise<CompetitionAccessResult> => {
+): Promise<CompetitionMemberAccessResult> => {
   const access = await assertCompetitionAccess(userId, competitionId, "member", db);
   assertCompetitionIsHosted(access.competition, competitionNotHostedError);
   assertCompetitionNotFrozenForOrganizer(access.competition);

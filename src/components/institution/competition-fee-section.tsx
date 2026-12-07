@@ -8,7 +8,7 @@ import {
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
 import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { errorMessageFor, PAYMENT_INSTRUCTIONS_MISSING_TEXT } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
@@ -26,21 +26,19 @@ const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
   competition_not_found: "Kompetisi tidak ditemukan.",
-  forbidden: "Hanya pemilik institusi yang dapat mengatur biaya pendaftaran.",
+  forbidden: "Anda tidak punya akses untuk mengatur biaya pendaftaran.",
   competition_invalid_value: "Periksa biaya, mata uang, dan batas waktu pembayaran lalu coba lagi.",
   competition_fee_locked_after_publish: PUBLISH_LOCK_REASONS.feeAmount,
   competition_fee_blocked_active_registrations: DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
   competition_changed_during_edit: COMPETITION_CHANGED_DURING_EDIT_REASON,
   competition_institution_not_verified:
     "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Kompetisi gratis tetap dapat dipublikasikan.",
-  payment_instructions_missing:
-    "Lengkapi informasi pembayaran institusi Anda sebelum mengaktifkan pendaftaran berbayar.",
+  payment_instructions_missing: PAYMENT_INSTRUCTIONS_MISSING_TEXT,
   fee_rule_not_in_force:
     "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
   competition_fee_disclosure_required:
     "Setujui rincian biaya layanan Lombakita sebelum mengaktifkan pendaftaran berbayar.",
-  competition_fee_not_enabled:
-    "Biaya pendaftaran belum aktif. Hanya pemilik institusi yang dapat mengaktifkannya.",
+  competition_fee_not_enabled: "Biaya pendaftaran belum aktif.",
 };
 
 const SAVE_FALLBACK = "Biaya pendaftaran gagal disimpan. Coba lagi.";

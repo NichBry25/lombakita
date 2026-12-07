@@ -146,8 +146,12 @@ const textLinesOf = (key: FieldKey, text: string): string[] => {
 };
 
 const rowLabelOf = (key: FieldKey, proposed: Partial<RepostFormValues>): string => {
-  if (key === "categories")
-    return `${REPOST_FIELD_LABELS.categories} (${proposed.categories?.length})`;
+  if (key === "categories") {
+    const cabangCount = proposed.categories?.length;
+    return cabangCount === 1
+      ? "Detail lomba"
+      : `${REPOST_FIELD_LABELS.categories} (${cabangCount})`;
+  }
   if (key === "contacts") return `${REPOST_FIELD_LABELS.contacts} (${proposed.contacts?.length})`;
   return REPOST_FIELD_LABELS[key];
 };

@@ -21,7 +21,7 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
   repost_claimed: "Repost ini sudah diklaim penyelenggara.",
   repost_registration_closed: "Pendaftaran lomba ini sudah ditutup.",
   repost_image_limit: "Maksimal 10 gambar per lomba.",
-  repost_incomplete: "Data lomba belum lengkap. Periksa setiap cabang.",
+  repost_incomplete: "Data lomba belum lengkap. Periksa setiap bagian.",
 };
 
 export const NETWORK_ERROR_MESSAGE = "Gagal mengirim permintaan karena gangguan koneksi.";
@@ -29,6 +29,11 @@ export const NETWORK_ERROR_MESSAGE = "Gagal mengirim permintaan karena gangguan 
 // Shown wherever a Google sign-up is refused because Google has not verified the address.
 export const GOOGLE_EMAIL_UNVERIFIED_MESSAGE =
   "Google belum memverifikasi email ini, sehingga akun tidak dapat dibuat dengan Google. Daftar dengan email dan password, lalu masukkan kode verifikasi yang kami kirim ke email Anda.";
+
+// Staff can save a price, but only the owner can fill in the payment instructions, so the refusal
+// names the owner. The price routes and the fee section say it in the same words.
+export const PAYMENT_INSTRUCTIONS_MISSING_TEXT =
+  "Informasi pembayaran institusi belum diisi. Pemilik institusi mengisinya di Pengaturan.";
 
 // Both the competition page's note to its institution's owner and staff, and the refusal they get
 // when they try to take a place in the competition.

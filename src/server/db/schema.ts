@@ -3494,6 +3494,10 @@ export const financeFeeDisclosureAcknowledgements = pgTable(
     // walking back through the competition, which may have moved or been deleted.
     institutionId: text("institution_id").notNull(),
     acknowledgedByUserId: text("acknowledged_by_user_id").notNull(),
+    // DEC-0337: the default is dropped by LAUNCH-D739.
+    acknowledgedByRole: institutionMembershipRoleEnum("acknowledged_by_role")
+      .notNull()
+      .default("institution_owner"),
     // --- the rule in force, and the terms it resolved to at this instant ---
     feeRuleId: text("fee_rule_id").notNull(),
     feeBasisPoints: integer("fee_basis_points").notNull(),
@@ -3553,11 +3557,16 @@ export const financeFeeDisclosureAcknowledgements = pgTable(
       "finance_fee_disclosure_acknowledgements_wave_position_chk",
       sql`${table.wavePosition} IS NULL OR ${table.wavePosition} BETWEEN 0 AND 4`,
     ),
+    check(
+      "finance_fee_disclosure_acknowledgements_role_chk",
+      sql`${table.acknowledgedByRole} IN ('institution_owner', 'institution_staff')`,
+    ),
   ],
 );
 
-// A row is the fee terms one wave was shown at for the owner's publish press that opened the host
-// check. It is compared exactly with the terms in force when staff approval publishes the draft.
+// A row is the fee terms one wave was shown at for the publish press of the owner or a staff
+// member that opened the host check. It is compared exactly with the terms in force when staff
+// approval publishes the draft.
 export const hostCheckFeeConsents = pgTable(
   "host_check_fee_consents",
   {
@@ -3579,6 +3588,10 @@ export const hostCheckFeeConsents = pgTable(
     consentedByUserId: text("consented_by_user_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
+    // DEC-0337: the default is dropped by LAUNCH-D739.
+    consentedByRole: institutionMembershipRoleEnum("consented_by_role")
+      .notNull()
+      .default("institution_owner"),
     consentedAt: timestamp("consented_at", { mode: "date", withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -3597,6 +3610,10 @@ export const hostCheckFeeConsents = pgTable(
     index("host_check_fee_consents_check_id_idx").on(table.checkId),
     check("host_check_fee_consents_wave_position_chk", sql`${table.wavePosition} BETWEEN 0 AND 4`),
     check("host_check_fee_consents_fee_amount_chk", sql`${table.feeAmount} > 0`),
+    check(
+      "host_check_fee_consents_consented_by_role_chk",
+      sql`${table.consentedByRole} IN ('institution_owner', 'institution_staff')`,
+    ),
   ],
 );
 

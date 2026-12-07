@@ -688,7 +688,6 @@ const withWriteBeforeParticipationLock = (
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
 
 const NOT_FOUND_MESSAGE = "Cabang tidak ditemukan di lomba ini.";
-const OWNER_ONLY_MESSAGE = "institution_owner access required";
 
 describe.skipIf(skipWithoutDatabase)("creating a hosted draft", () => {
   it("creates its first cabang", async () => {
@@ -1209,7 +1208,7 @@ describe.skipIf(skipWithoutDatabase)("a wave change on a draft", () => {
         status: 409,
         code: "payment_instructions_missing",
         message:
-          "Lengkapi informasi pembayaran lembaga Anda sebelum mengaktifkan pendaftaran berbayar.",
+          "Informasi pembayaran institusi belum diisi. Pemilik institusi mengisinya di Pengaturan.",
       });
       expect(await waveRowsOf(tx, x.id)).toEqual([]);
     });
@@ -1232,27 +1231,48 @@ describe.skipIf(skipWithoutDatabase)("a wave change on a draft", () => {
     });
   });
 
-  it("refuses a staff member and takes a staff save that changes only a title", async () => {
+  it("takes a staff member's save of fee waves and of a title", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
       const competitionId = await createDraft(tx, host);
 
-      const refused = await savePaidX(tx, host, competitionId, host.staffId);
-      expectRefusal(refused.answer, {
-        status: 403,
-        code: "forbidden",
-        message: OWNER_ONLY_MESSAGE,
-      });
-      expect(await waveRowsOf(tx, refused.x.id)).toEqual([]);
+      const saved = await savePaidX(tx, host, competitionId, host.staffId);
+      const waves = await waveRowsOf(tx, saved.x.id);
+      expect({
+        status: saved.answer.status,
+        waves: waves.map((wave) => ({ position: wave.position, amount: wave.amount })),
+      }).toEqual({ status: 200, waves: [{ position: 0, amount: 50_000 }] });
 
       const titled = await putCategories(tx, host.staffId, competitionId, [
-        { ...refused.x, title: "Judul dari staf" },
+        { ...saved.x, title: "Judul dari staf" },
       ]);
       const [row] = await categoryRowsOf(tx, competitionId);
       expect({ status: titled.status, title: row!.title }).toEqual({
         status: 200,
         title: "Judul dari staf",
       });
+    });
+  });
+
+  it("an institution member cannot write fee waves", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const memberId = await seedUser(tx, "member");
+      await tx.insert(institutionMemberships).values({
+        institutionId: host.institutionId,
+        userId: memberId,
+        membershipRole: "institution_member",
+        status: "active",
+      });
+
+      const refused = await savePaidX(tx, host, competitionId, memberId);
+
+      expect({ status: refused.answer.status, code: errorOf(refused.answer).code }).toEqual({
+        status: 403,
+        code: "forbidden",
+      });
+      expect(await waveRowsOf(tx, refused.x.id)).toEqual([]);
     });
   });
 

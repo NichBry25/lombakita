@@ -285,7 +285,7 @@ describe("PUT …/competitions/[competitionId]/fee", () => {
 
     expect(response.status).toBe(422);
     expect(body.error.code).toBe("payment_instructions_missing");
-    expect(body.error.message).toContain("Lengkapi informasi pembayaran");
+    expect(body.error.message).toContain("Pemilik institusi mengisinya di Pengaturan");
     expect(body.error.message).not.toContain("access-guard");
   });
 
@@ -395,7 +395,7 @@ describe("PATCH …/competitions/[competitionId]/fee", () => {
       new CompetitionError(
         "competition_fee_not_enabled",
         409,
-        "Biaya pendaftaran belum aktif. Hanya pemilik institusi yang dapat mengaktifkannya.",
+        "Biaya pendaftaran belum aktif. Aktifkan dulu biayanya di bagian biaya pendaftaran.",
       ),
     );
 

@@ -109,7 +109,7 @@ const mountRefused = async (code: string, status: number) => {
   return heading;
 };
 
-const OWNER_ONLY_MESSAGE = "Hanya pemilik institusi yang dapat mengatur biaya pendaftaran.";
+const NO_ACCESS_MESSAGE = "Anda tidak punya akses untuk mengatur biaya pendaftaran.";
 
 const LOAD_FAILURE_MESSAGE = "Biaya pendaftaran gagal dimuat. Muat ulang halaman lalu coba lagi.";
 
@@ -273,8 +273,7 @@ describe("CompetitionFeeSection", () => {
 
     expect(await saveReportedFee()).toEqual({
       ok: false,
-      errorMessage:
-        "Biaya pendaftaran belum aktif. Hanya pemilik institusi yang dapat mengaktifkannya.",
+      errorMessage: "Biaya pendaftaran belum aktif.",
     });
     expect(lastReportedFeePart().isDirty).toBe(true);
   });
@@ -285,10 +284,10 @@ describe("CompetitionFeeSection", () => {
     expect(lastReportedFeePart().isDirty).toBe(false);
   });
 
-  it("tells an owner whose load is refused that only the owner sets the fee", async () => {
+  it("tells an account whose load is refused that it has no access to the fee", async () => {
     await mountRefused("forbidden", 403);
 
-    expect(screen.getByRole("status").textContent).toBe(OWNER_ONLY_MESSAGE);
+    expect(screen.getByRole("status").textContent).toBe(NO_ACCESS_MESSAGE);
   });
 
   it("shows the load failure as an error for any other refused load", async () => {

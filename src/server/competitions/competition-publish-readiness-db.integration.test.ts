@@ -595,14 +595,11 @@ describe.skipIf(skipWithoutDatabase)(
 
     // Readiness never reports the transition code, the endpoint's answer for a published competition, tested below.
     // It never reports the audience code either, which no hosted publish answers: the checklist names a cabang with no audience.
-    // The owner-only code is readiness's own wording of the endpoint's forbidden for staff on a paid draft, so the table cannot hold it, and the test of staff on a paid draft below pins both answers.
-    it("covers every blocker code the module declares, except the transition code, the audience code and the owner-only code", () => {
+    it("covers every blocker code the module declares, except the transition code and the audience code", () => {
       const exercised = GATE_CASES.map((gate) => gate.code).sort();
       const reportedByReadiness = COMPETITION_PUBLISH_BLOCKER_CODES.filter(
         (code) =>
-          code !== "competition_invalid_transition" &&
-          code !== "competition_audience_missing" &&
-          code !== "paid_publish_owner_only",
+          code !== "competition_invalid_transition" && code !== "competition_audience_missing",
       );
       expect(exercised).toEqual([...reportedByReadiness].sort());
     });
@@ -755,7 +752,7 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
     });
   });
 
-  it("reports paid_publish_owner_only for staff on a paid draft of a verified institution, and the endpoint refuses it", async () => {
+  it("reports canPublish for staff on a paid draft of a verified institution, and the endpoint asks for the fee consent", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx, {
         actorRole: "institution_staff",
@@ -764,12 +761,12 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
       });
 
       const readiness = await readinessFor(fixture.actorUserId, fixture.competitionId, tx);
-      expect(readiness.blockers).toEqual(["paid_publish_owner_only"]);
-      expect(readiness.canPublish).toBe(false);
+      expect(readiness.blockers).toEqual([]);
+      expect(readiness.canPublish).toBe(true);
 
       const published = await publishViaRoute(fixture, fixture.actorUserId, tx);
-      expect(published.status).toBe(403);
-      expect(published.code).toBe("forbidden");
+      expect(published.status).toBe(422);
+      expect(published.code).toBe("competition_fee_disclosure_required");
 
       expect(await storedStatusOf(tx, fixture.competitionId)).toBe("draft");
     });

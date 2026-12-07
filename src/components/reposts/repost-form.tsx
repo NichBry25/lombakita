@@ -105,6 +105,14 @@ const withoutCategoryErrors = (errors: RepostFieldErrors): RepostFieldErrors => 
 const withAtLeastOneCategory = (values: RepostFormValues): RepostFormValues =>
   values.categories.length > 0 ? values : { ...values, categories: [emptyCategory(values.title)] };
 
+// With one cabang the repost and the cabang are one thing to the poster, so the cabang is saved
+// under the repost's title and its own name is never typed.
+const withCompetitionTitleWhenOnlyCabang = (values: RepostFormValues): RepostFormValues => {
+  if (values.categories.length !== 1) return values;
+  const categories = values.categories.map((category) => ({ ...category, title: values.title }));
+  return { ...values, categories };
+};
+
 const withLockedOrganizerName = (
   values: RepostFormValues,
   poster: RepostPoster | null,
@@ -262,7 +270,7 @@ export function RepostForm({
   const saveRepost = async (): Promise<string | null> => {
     const isNew = competitionId === null;
     const url = isNew ? apiBasePath : `${apiBasePath}/${competitionId}`;
-    const requestBody = toRepostRequestBody(values);
+    const requestBody = toRepostRequestBody(withCompetitionTitleWhenOnlyCabang(values));
     const choosesWorkspace = isNew && postAsInstitutionId !== "";
     const body = choosesWorkspace ? { ...requestBody, postAsInstitutionId } : requestBody;
     try {

@@ -412,7 +412,12 @@ const pressPublishThroughRoute = async (
 const pressOn = (tx: Database, actorUserId: string, workspace: Workspace, competitionId: string) =>
   pressPublishThroughRoute(tx, actorUserId, workspace.slug, competitionId);
 
-type ShownWave = { categoryId: string; wavePosition: number; amount: number };
+type ShownWave = {
+  categoryId: string;
+  wavePosition: number;
+  amount: number;
+  endsOn: string | null;
+};
 
 // The body of an owner who ticked the consent for the rule and the waves given.
 const paidPressBody = (feeRuleId: string, shownWaves: ShownWave[]) => ({
@@ -481,9 +486,9 @@ const savePaidCabangWaves = async (
   );
   const [fisika, kimia] = saved.categories;
   return [
-    { categoryId: fisika!.id, wavePosition: 0, amount: 50_000 },
-    { categoryId: fisika!.id, wavePosition: 1, amount: 75_000 },
-    { categoryId: kimia!.id, wavePosition: 0, amount: 100_000 },
+    { categoryId: fisika!.id, wavePosition: 0, amount: 50_000, endsOn: firstWaveEnd },
+    { categoryId: fisika!.id, wavePosition: 1, amount: 75_000, endsOn: null },
+    { categoryId: kimia!.id, wavePosition: 0, amount: 100_000, endsOn: null },
   ];
 };
 
@@ -2054,6 +2059,38 @@ describe.skipIf(skipWithoutDatabase)("staff approval of a paid draft (rolled bac
     });
   });
 
+  it("a carried consent keeps the role it was given in", async () => {
+    await inRollback(async (tx) => {
+      const { owner, workspace, draft, checkId } = await openPaidCheckWithConsent(tx);
+      const secondOwner = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+      await plantOwnerMembership(tx, workspace.institutionId, secondOwner);
+      const membershipId = await membershipIdOf(tx, workspace.institutionId, owner);
+      await changeMemberRole(secondOwner, workspace.slug, membershipId, "institution_staff", tx);
+      const consentRows = await feeConsentRowsOf(tx, checkId);
+      const operator = await plantOperator(tx, OPERATOR_ADDRESS);
+
+      const decided = await decideHostCheck(operator, checkId, { decision: "approve" }, tx);
+
+      expect(decided).toEqual({ id: checkId, userId: owner, status: "approved", published: true });
+      expect(await competitionStatusOf(tx, draft)).toBe("published");
+      const acknowledgements = await acknowledgementRowsOf(tx, draft);
+      expect(acknowledgements).toHaveLength(consentRows.length);
+      expect(
+        acknowledgements.map((row) => ({
+          acknowledgedByUserId: row.acknowledgedByUserId,
+          acknowledgedByRole: row.acknowledgedByRole,
+          acknowledgedAt: row.acknowledgedAt,
+        })),
+      ).toEqual(
+        consentRows.map((row) => ({
+          acknowledgedByUserId: owner,
+          acknowledgedByRole: "institution_owner",
+          acknowledgedAt: row.consentedAt,
+        })),
+      );
+    });
+  });
+
   it("staff approval leaves a paid draft a draft when the fee rule changed", async () => {
     await inRollback(async (tx) => {
       const { owner, workspace, draft, checkId, feeRuleId } = await openPaidCheckWithConsent(tx);
@@ -2121,14 +2158,14 @@ describe.skipIf(skipWithoutDatabase)("staff approval of a paid draft (rolled bac
     });
   });
 
-  it("approval does not publish a paid draft whose consenting owner is no longer the owner", async () => {
+  it("approval does not publish a paid draft whose consenting account is no longer an owner or staff member", async () => {
     await inRollback(async (tx) => {
       const { owner, workspace, draft, checkId } = await openPaidCheckWithConsent(tx);
       const secondOwner = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
       await plantOwnerMembership(tx, workspace.institutionId, secondOwner);
       await tx
         .update(schema.institutionMemberships)
-        .set({ membershipRole: "institution_staff" })
+        .set({ membershipRole: "institution_member" })
         .where(
           and(
             eq(schema.institutionMemberships.institutionId, workspace.institutionId),

@@ -275,11 +275,7 @@ describe("the register button of a competition with cabang", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
 
-    expect(
-      await screen.findByText(
-        "Cabang ini dibatalkan penyelenggara, jadi tidak menerima pendaftaran.",
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText("Cabang ini dibatalkan penyelenggara.")).toBeTruthy();
   });
 
   it("tells why a cabang was refused", async () => {

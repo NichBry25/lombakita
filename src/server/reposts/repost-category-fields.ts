@@ -179,7 +179,7 @@ const assertFeeWavesInOrder = (
     if (closeDate !== null && wave.endsOn > closeDate) {
       throw invalidRepostValue(
         endKey,
-        "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran cabang.",
+        "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
       );
     }
     previousEnd = wave.endsOn;
@@ -197,7 +197,7 @@ const readFeeWaves = (
   const raw = source.feeWaves ?? [];
   if (!Array.isArray(raw)) throw invalidRepostValue(ref.key, `${ref.label} harus berupa daftar.`);
   if (raw.length === 0) {
-    throw invalidRepostValue(ref.key, "Isi minimal satu biaya untuk cabang berbayar.");
+    throw invalidRepostValue(ref.key, "Isi minimal satu biaya.");
   }
   if (raw.length > MAX_REPOST_FEE_WAVES) {
     throw invalidRepostValue(ref.key, `${ref.label} maksimal ${MAX_REPOST_FEE_WAVES}.`);
@@ -228,7 +228,7 @@ const readPrizes = (
 
 export const readCategory = (raw: unknown, position: number): RepostCategoryInput => {
   if (!isBody(raw)) {
-    throw invalidRepostValue(categoryFieldKey(position, "title"), "Cabang lomba tidak valid.");
+    throw invalidRepostValue(categoryFieldKey(position, "title"), "Data lomba tidak valid.");
   }
   const mode = readChoice(raw, "mode", fieldRef(position, "mode"), COMPETITION_MODE_VALUES);
   const feeState = readChoice(
@@ -270,7 +270,7 @@ export const readCategory = (raw: unknown, position: number): RepostCategoryInpu
 /** The cabang list of a request, each one checked against itself. Whether it is complete is a later question. */
 export const readCategories = (raw: unknown): RepostCategoryInput[] => {
   if (!Array.isArray(raw)) {
-    throw invalidRepostValue("categories", "Cabang lomba harus berupa daftar.");
+    throw invalidRepostValue("categories", "Daftar lomba tidak valid.");
   }
   if (raw.length > MAX_REPOST_CATEGORIES) {
     throw invalidRepostValue("categories", `Maksimal ${MAX_REPOST_CATEGORIES} cabang lomba.`);

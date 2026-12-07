@@ -155,7 +155,9 @@ import { replaceCompetitionContactsForEditor } from "@/server/competitions/compe
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   cancelCabangForInsufficientParticipation,
+  cancelCompetitionForInsufficientParticipation,
   confirmCabangWillProceed,
+  confirmCompetitionWillProceed,
   getCabangParticipationSummary,
 } from "@/server/competitions/competition-participation-service";
 import {
@@ -1609,6 +1611,72 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
 
       expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toBeNull();
       expect((await registrationRowOf(tx, a.registrationId)).status).toBe("confirmed");
+    });
+  });
+
+  it("staff stays refused the participation decisions", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      // The competition's own minimum is planted: the cabang save does not write one.
+      await tx
+        .update(competitions)
+        .set({ minimumParticipantEntries: 3 })
+        .where(eq(competitions.id, fixture.competitionId));
+      const staff = await seedCandidate(tx, "staff");
+      await tx.insert(institutionMemberships).values({
+        institutionId: fixture.host.institutionId,
+        userId: staff.id,
+        membershipRole: "institution_staff",
+        status: "active",
+      });
+      const decisions = [
+        () =>
+          cancelCompetitionForInsufficientParticipation(staff.id, fixture.competitionId, tx, T16),
+        () => confirmCompetitionWillProceed(staff.id, fixture.competitionId, tx, T16),
+        () => cancelCabangAt(tx, staff.id, fixture.competitionId, fixture.biologi, T11),
+        () => confirmCabangAt(tx, staff.id, fixture.competitionId, fixture.biologi, T11),
+      ];
+
+      for (const decide of decisions) {
+        const error = await decide().then(
+          () => null,
+          (thrown: unknown) => thrown,
+        );
+        expect(error).toBeInstanceOf(AccessError);
+        expect((error as AccessError).status).toBe(403);
+        expect((error as AccessError).code).toBe("forbidden");
+      }
+
+      expect(await competitionRowOf(tx, fixture.competitionId)).toMatchObject({
+        status: "published",
+        cancelledAt: null,
+        participationConfirmedAt: null,
+      });
+      expect(await cabangRowOf(tx, fixture.biologi)).toMatchObject({
+        cancelledAt: null,
+        participationConfirmedAt: null,
+      });
+      expect((await registrationRowOf(tx, a.registrationId)).status).toBe("confirmed");
+
+      // The paired positive: the owner's call on the same rows is not refused, so the staff
+      // refusals above cannot be passing because the competition or the cabang did not qualify.
+      const confirmedCompetition = await confirmCompetitionWillProceed(
+        fixture.host.ownerId,
+        fixture.competitionId,
+        tx,
+        T16,
+      );
+      const confirmedCabang = await confirmCabangAt(
+        tx,
+        fixture.host.ownerId,
+        fixture.competitionId,
+        fixture.biologi,
+        T11,
+      );
+      expect(confirmedCompetition.competition.participationConfirmedAt).toEqual(T16);
+      expect(confirmedCabang.category.participationConfirmedAt).toEqual(T11);
     });
   });
 

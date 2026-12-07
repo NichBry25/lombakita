@@ -315,6 +315,38 @@ describe("what each action posts", () => {
     });
   });
 
+  it("labels the description of a repost with one cabang without the word cabang", async () => {
+    const onlyCategory = CONTACT_REQUEST.repostContent!.categories[0]!;
+    const ONE_CABANG_REQUEST: TakedownQueueRequest = {
+      ...CONTACT_REQUEST,
+      id: "req_one",
+      competitionId: "comp_one",
+      title: "Lomba Satu Uji",
+      repostContent: { ...CONTACT_REQUEST.repostContent!, categories: [onlyCategory] },
+    };
+    await showQueue({ ...FULL_QUEUE, requests: [ONE_CABANG_REQUEST] });
+
+    fireEvent.click(within(cardOf("Lomba Satu Uji")).getByRole("button", { name: "Hapus kontak" }));
+    const dialog = screen.getByRole("dialog");
+
+    expect(within(dialog).getByLabelText("Deskripsi lomba")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Deskripsi singkat")).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/cabang/i)).toBeNull();
+  });
+
+  it("labels the description of each cabang by its title when the repost has two", async () => {
+    await showQueue(FULL_QUEUE);
+
+    fireEvent.click(
+      within(cardOf("Lomba Kontak Uji")).getByRole("button", { name: "Hapus kontak" }),
+    );
+    const dialog = screen.getByRole("dialog");
+
+    expect(within(dialog).getByLabelText("Deskripsi cabang: Cabang Esai")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Deskripsi cabang: Cabang Poster")).toBeTruthy();
+    expect(within(dialog).queryByLabelText("Deskripsi singkat")).toBeNull();
+  });
+
   it("posts Hapus kontak with no description when staff changed none", async () => {
     await showQueue(FULL_QUEUE);
 
