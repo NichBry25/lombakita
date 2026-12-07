@@ -5016,16 +5016,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   line-height: var(--leading-heading);
 }
 
-.detail-info-icon {
-  display: grid;
-  width: var(--touch-target);
-  height: var(--touch-target);
-  place-items: center;
-  border-radius: var(--blob-radius-b);
-  background: var(--color-accent-bg);
-  color: var(--color-accent);
-}
-
 .detail-cta-rail {
   position: sticky;
   inset-block-start: calc(var(--header-height) + var(--space-5));
