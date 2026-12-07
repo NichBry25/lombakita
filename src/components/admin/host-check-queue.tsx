@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Button,
   DetailList,
@@ -242,23 +242,12 @@ function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
 
 const textOrEmptyValue = (text: string) => (text ? text : <EmptyValue />);
 
-// An address may wrap only after the at sign or a dot, never inside a word.
-const emailOrEmptyValue = (email: string) => {
-  if (!email) return <EmptyValue />;
-  return email.split(/(?<=[@.])/).map((part, index) => (
-    <Fragment key={index}>
-      {index > 0 ? <wbr /> : null}
-      {part}
-    </Fragment>
-  ));
-};
-
 const hostRowsOf = (item: HostCheckQueueItem) => {
   const { host, draft } = item;
   return [
     { label: "Nama", value: textOrEmptyValue(host.fullName) },
     { label: "Nomor ponsel", value: textOrEmptyValue(host.mobileNumber) },
-    { label: "Email akun", value: emailOrEmptyValue(host.email) },
+    { label: "Email akun", value: textOrEmptyValue(host.email) },
     { label: "Kontak penyelenggara", value: textOrEmptyValue(contactTextOf(draft)) },
     { label: "Lokasi", value: textOrEmptyValue(getCompetitionLocationLabel(draft.location)) },
   ];
@@ -356,9 +345,6 @@ function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
         />
       ) : null}
       <ScheduleTimeline steps={scheduleStepsOf(item.draft)} now={now} />
-      {item.draft.description ? (
-        <p className="detail-description">{item.draft.description}</p>
-      ) : null}
       {item.earlierTurnDowns.length > 0 ? (
         <EarlierTurnDowns turnDowns={item.earlierTurnDowns} />
       ) : null}
@@ -366,7 +352,7 @@ function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
   );
 }
 
-function HostCheckAside({ item, now }: { item: HostCheckQueueItem; now: Date }) {
+function HostCheckStatus({ item, now }: { item: HostCheckQueueItem; now: Date }) {
   const waitingDays = waitingDaysOf(item.submittedAt, now);
   return (
     <>
@@ -389,14 +375,14 @@ function HostCheckActions({
   onTurnDown: () => void;
 }) {
   return (
-    <div className="stack-sm">
-      <Button type="button" fullWidth leadingIcon={<Icon name="check" />} onClick={onApprove}>
-        Setujui dan tayangkan
-      </Button>
-      <Button type="button" variant="outline" fullWidth onClick={onTurnDown}>
+    <>
+      <Button type="button" variant="outline" onClick={onTurnDown}>
         Tolak
       </Button>
-    </div>
+      <Button type="button" leadingIcon={<Icon name="check" />} onClick={onApprove}>
+        Setujui dan tayangkan
+      </Button>
+    </>
   );
 }
 
@@ -415,8 +401,9 @@ function HostCheckCard({
     <QueueCard
       title={item.draft.title}
       meta={metaLineOf(item.draft)}
+      headerAside={item.draft.description ? <p>{item.draft.description}</p> : null}
       main={<HostCheckMain item={item} now={now} />}
-      aside={<HostCheckAside item={item} now={now} />}
+      status={<HostCheckStatus item={item} now={now} />}
       actions={<HostCheckActions onApprove={onApprove} onTurnDown={onTurnDown} />}
     />
   );

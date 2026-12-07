@@ -617,7 +617,7 @@ describe("the cards", () => {
     const card = cardOf("Lomba Puisi 2027");
     const lift = within(card).getByRole("button", { name: "Cabut pembekuan" });
     const cancel = within(card).getByRole("button", { name: "Batalkan karena penipuan" });
-    expect(lift.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cancel.compareDocumentPosition(lift) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(lift.getAttribute("data-variant")).toBe("outline");
     expect(cancel.getAttribute("data-variant")).toBe("outline");
   });
@@ -638,7 +638,38 @@ describe("the cards", () => {
     const card = cardOf("Lomba Esai Nasional 2027");
     const freeze = within(card).getByRole("button", { name: "Bekukan" });
     const close = within(card).getByRole("button", { name: "Tutup laporan" });
-    expect(freeze.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(close.compareDocumentPosition(freeze) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("orders the buttons of a new hosted report as Tutup laporan then Bekukan", async () => {
+    await showQueue({ groups: [GROUP], frozen: [] });
+
+    const footer = cardOf("Lomba Esai Nasional 2027").querySelector("footer") as HTMLElement;
+    const names = within(footer)
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+    expect(names).toEqual(["Tutup laporan", "Bekukan"]);
+  });
+
+  it("orders the buttons of a frozen card as Batalkan karena penipuan then Cabut pembekuan", async () => {
+    await showQueue({ groups: [], frozen: [FROZEN] });
+
+    const footer = cardOf("Lomba Puisi 2027").querySelector("footer") as HTMLElement;
+    const names = within(footer)
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+    expect(names).toEqual(["Batalkan karena penipuan", "Cabut pembekuan"]);
+  });
+
+  it("puts the dates in the header and the bar in the main content of a frozen card", async () => {
+    await showQueue({ groups: [], frozen: [FROZEN] });
+
+    const card = cardOf("Lomba Puisi 2027");
+    const header = card.querySelector("header") as HTMLElement;
+    expect(within(header).getByText("Dibekukan")).toBeTruthy();
+    expect(header.querySelector("[data-progress]")).toBeNull();
+    const bar = card.querySelector("[data-progress]") as HTMLElement;
+    expect(bar.closest(".queue-card-main")).not.toBeNull();
   });
 });
 

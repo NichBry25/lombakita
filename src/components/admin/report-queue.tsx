@@ -12,6 +12,7 @@ import {
   FormHelp,
   FormLabel,
   FormTextareaWithLimit,
+  Icon,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -23,7 +24,7 @@ import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guideline
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
 import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
-import { DeadlineBar } from "./deadline-bar";
+import { DeadlineDates, DeadlineProgressBar } from "./deadline-bar";
 import { QueueCard } from "./queue-card";
 import { deadlineLabelOf, waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { RepostTakedownNoteForm } from "./repost-takedown-queue";
@@ -340,23 +341,22 @@ function RepostGroupActions({
 }) {
   const canEdit = group.channel === "staff_repost" && group.claimedAt === null;
   return (
-    <div className="stack-sm">
-      <Button type="button" fullWidth onClick={onTakeDown}>
-        Turunkan repost
+    <>
+      <Button type="button" variant="outline" onClick={onClose}>
+        Tutup laporan
       </Button>
       {canEdit ? (
         <ButtonLink
           href={`/admin/reposts/${encodeURIComponent(group.competitionId)}`}
           variant="outline"
-          fullWidth
         >
           Ubah
         </ButtonLink>
       ) : null}
-      <Button type="button" variant="outline" fullWidth onClick={onClose}>
-        Tutup laporan
+      <Button type="button" onClick={onTakeDown}>
+        Turunkan repost
       </Button>
-    </div>
+    </>
   );
 }
 
@@ -370,16 +370,16 @@ function HostedGroupActions({
   onFreeze: () => void;
 }) {
   return (
-    <div className="stack-sm">
+    <>
+      <Button type="button" variant="outline" onClick={onClose}>
+        Tutup laporan
+      </Button>
       {group.competitionState === "live" ? (
-        <Button type="button" fullWidth onClick={onFreeze}>
+        <Button type="button" onClick={onFreeze}>
           Bekukan
         </Button>
       ) : null}
-      <Button type="button" variant="outline" fullWidth onClick={onClose}>
-        Tutup laporan
-      </Button>
-    </div>
+    </>
   );
 }
 
@@ -427,7 +427,7 @@ function ReportGroupCard({
           <ReportList reports={group.reports} />
         </>
       }
-      aside={
+      status={
         <>
           <WaitingBadge
             overdue={group.overdue}
@@ -464,18 +464,23 @@ function FrozenCompetitionActions({
 }) {
   if (item.viewerConflicted) return <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>;
   return (
-    <div className="stack-sm">
-      {item.workspaceSuspended ? null : (
-        <Button type="button" variant="outline" fullWidth onClick={onLift}>
-          Cabut pembekuan
-        </Button>
-      )}
+    <>
       <div className="queue-card-destructive">
-        <Button type="button" variant="outline" fullWidth onClick={onFraudCancel}>
+        <Button
+          type="button"
+          variant="outline"
+          leadingIcon={<Icon name="close" />}
+          onClick={onFraudCancel}
+        >
           Batalkan karena penipuan
         </Button>
       </div>
-    </div>
+      {item.workspaceSuspended ? null : (
+        <Button type="button" variant="outline" onClick={onLift}>
+          Cabut pembekuan
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -501,18 +506,26 @@ function FrozenCompetitionCard({
     <QueueCard
       title={item.title}
       meta={frozenMetaOf(item)}
+      titleNote={
+        item.frozenWithFraudOf === null
+          ? null
+          : `Ikut dibekukan karena penipuan pada “${item.frozenWithFraudOf.title}”.`
+      }
+      headerAside={<DeadlineDates startedAt={item.frozenAt} dueAt={item.decisionDueAt} />}
       main={
         <>
-          {item.frozenWithFraudOf === null ? null : (
-            <p>{`Ikut dibekukan karena penipuan pada “${item.frozenWithFraudOf.title}”.`}</p>
-          )}
-          <DeadlineBar startedAt={item.frozenAt} dueAt={item.decisionDueAt} now={now} />
-          {staffNoteRows.length === 0 ? null : (
-            <DetailList
-              rows={staffNoteRows}
-              layout="stacked"
-              className="queue-card-facts queue-card-facts-single"
-            />
+          <DeadlineProgressBar startedAt={item.frozenAt} dueAt={item.decisionDueAt} now={now} />
+          {staffNoteRows.length === 0 && item.reports.length === 0 ? null : (
+            <div className="queue-card-parts">
+              {staffNoteRows.length === 0 ? null : (
+                <DetailList rows={staffNoteRows} layout="stacked" className="queue-card-facts" />
+              )}
+              {item.reports.length === 0 ? null : (
+                <div className="stack-xs">
+                  <ReportList reports={item.reports} />
+                </div>
+              )}
+            </div>
           )}
           {item.workspaceSuspended ? (
             <Feedback tone="warning">{WORKSPACE_SUSPENDED_LINE}</Feedback>
@@ -520,10 +533,9 @@ function FrozenCompetitionCard({
           {item.transferInFlight ? (
             <Feedback tone="warning">{TRANSFER_IN_FLIGHT_LINE}</Feedback>
           ) : null}
-          <ReportList reports={item.reports} />
         </>
       }
-      aside={
+      status={
         <>
           <WaitingBadge overdue={item.overdue} label={deadlineLabelOf(item.decisionDueAt, now)} />
           {item.nameCheckPending ? (

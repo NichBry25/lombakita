@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
@@ -29,7 +29,9 @@ const SUBMISSION_URL = "/api/platform-ops/verification/submissions/sub_1";
 const NO_ONE_WAITING = "Tidak ada yang menunggu.";
 const QUEUE_CLEAR_TITLE = "Antrean sudah bersih";
 
-const TRUSTED_NOTE = "Jika disetujui, pengirim juga menjadi penyelenggara tepercaya.";
+const OPEN_PROFILE_NAME = "Buka profil Instagram Komunitas UI";
+const COPY_LINK_NAME = "Salin tautan halaman Komunitas UI";
+const TRUSTED_NOTE ="Jika disetujui, pengirim juga menjadi penyelenggara tepercaya.";
 const OLD_NOT_TRUSTED_NOTE = "Persetujuan ini tidak membuat pengirim menjadi tepercaya.";
 const SIBLING_STAFF = "Ruang kerja lain milik pemilik yang sama dicabut centangnya oleh staf.";
 const SIBLING_AUTOMATIC =
@@ -233,10 +235,11 @@ describe("what the queue shows", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Permintaan centang" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Komunitas UI" })).toBeTruthy();
     expect(screen.getByText(/^Menunggu /).getAttribute("data-status")).toBe("awaiting");
-    const link = screen.getByRole("link", { name: "Buka profil" });
+    const link = screen.getByRole("link", { name: OPEN_PROFILE_NAME });
     expect(link.getAttribute("href")).toBe(request.instagramUrl);
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.textContent).toBe("");
     expect(screen.getByText(request.pageUrl)).toBeTruthy();
     expect(screen.queryByText(/^Cari tautan /)).toBeNull();
     expect(factOf("Pengirim")).toBe("rina@acme.example");
@@ -254,10 +257,10 @@ describe("what the queue shows", () => {
     await showQueue(queueOf({ requests: [requestFixture()] }));
 
     const facts = screen.getByText("Pengirim", { selector: "dt" }).closest("dl");
-    expect(facts?.classList.contains("queue-card-facts-pair")).toBe(true);
+    expect(facts?.classList.contains("queue-card-facts")).toBe(true);
     const globalStyles = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
     expect(globalStyles).toMatch(
-      /\.queue-card-facts-pair\s*\{[^}]*--queue-card-facts-columns:\s*minmax\(0,\s*2fr\)\s+minmax\(0,\s*1fr\)/,
+      /\.ui-detail-list\.queue-card-facts\[data-layout="stacked"\]\s*\{[^}]*display:\s*flex/,
     );
     const email = screen.getByText("rina@acme.example", { selector: "dd" });
     expect(email.textContent).toBe("rina@acme.example");
@@ -289,7 +292,7 @@ describe("what the queue shows", () => {
     const request = requestFixture();
     await showQueue(queueOf({ requests: [request] }));
 
-    const link = screen.getByRole("link", { name: "Buka profil" });
+    const link = screen.getByRole("link", { name: OPEN_PROFILE_NAME });
     expect(link.getAttribute("href")).toBe(request.instagramUrl);
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toContain("noopener");
@@ -298,13 +301,15 @@ describe("what the queue shows", () => {
     expect(screen.getByText(request.pageUrl)).toBeTruthy();
   });
 
-  it("copies the page address on Salin", async () => {
+  it("copies the page address on the copy button, which has no visible text", async () => {
     const request = requestFixture();
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     await showQueue(queueOf({ requests: [request] }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Salin" }));
+    const copyButton = screen.getByRole("button", { name: COPY_LINK_NAME });
+    expect(copyButton.textContent).toBe("");
+    fireEvent.click(copyButton);
 
     await waitFor(() => {
       expect(toastOf("Tautan disalin.")?.getAttribute("data-toast-type")).toBe("success");
@@ -320,7 +325,7 @@ describe("what the queue shows", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     await showQueue(queueOf({ requests: [requestFixture()] }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Salin" }));
+    fireEvent.click(screen.getByRole("button", { name: COPY_LINK_NAME }));
 
     await waitFor(() => {
       expect(
@@ -359,6 +364,22 @@ describe("what the queue shows", () => {
     expect(screen.getByText(TRUSTED_NOTE)).toBeTruthy();
   });
 
+  it("puts the trust note in the footer beside Tinjau", async () => {
+    await showQueue(queueOf({ requests: [requestFixture({ submitterWouldBeTrusted: true })] }));
+    const footer = screen.getByRole("button", { name: "Tinjau" }).closest("footer") as HTMLElement;
+    const note = within(footer).getByText(TRUSTED_NOTE);
+    const review = within(footer).getByRole("button", { name: "Tinjau" });
+    expect(note.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(note.closest(".feedback")).toBeNull();
+    cleanup();
+
+    await showQueue(queueOf({ requests: [requestFixture({ submitterWouldBeTrusted: false })] }));
+    const bareFooter = screen
+      .getByRole("button", { name: "Tinjau" })
+      .closest("footer") as HTMLElement;
+    expect(within(bareFooter).queryByText(TRUSTED_NOTE)).toBeNull();
+  });
+
   it("says nothing about trust when approval would not make the sender trusted", async () => {
     await showQueue(queueOf({ requests: [requestFixture({ submitterWouldBeTrusted: false })] }));
     expect(screen.queryByText(TRUSTED_NOTE)).toBeNull();
@@ -370,9 +391,9 @@ describe("what the queue shows", () => {
 
     const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
-      "Nama sesuai",
-      "Minta bukti nama",
       "Cabut centang",
+      "Minta bukti nama",
+      "Nama sesuai",
     ]);
   });
 
@@ -451,20 +472,28 @@ describe("what the queue shows", () => {
     expect(sinceLine.querySelector("time")?.getAttribute("datetime")).toBe(
       "2026-11-18T03:00:00.000Z",
     );
-    const draftSentence = `Kompetisi berbayar: Lomba Esai Nasional, ${formatRupiah(50000, "IDR")}.`;
-    expect(
-      screen.getByText(
-        (_content, element) => element?.tagName === "P" && element.textContent === draftSentence,
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByText(/^Dilaporkan:/)).toBeNull();
+    expect(factOf("Kompetisi berbayar")).toBe(
+      `Lomba Esai Nasional · ${formatRupiah(50000, "IDR")}`,
+    );
+    expect(screen.queryByText("Kompetisi dilaporkan", { selector: "dt" })).toBeNull();
     expect(screen.getByText(SIBLING_STAFF)).toBeTruthy();
     const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
-      "Nama sesuai",
-      "Minta bukti nama",
       "Cabut centang",
+      "Minta bukti nama",
+      "Nama sesuai",
     ]);
+  });
+
+  it("shows the reason of a paid draft as a pair with the label Kompetisi berbayar", async () => {
+    await showQueue(queueOf({ nameChecks: [nameCheckFixture()] }));
+
+    const header = screen
+      .getByRole("heading", { level: 2, name: "Komunitas A" })
+      .closest("header") as HTMLElement;
+    const label = within(header).getByText("Kompetisi berbayar", { selector: "dt" });
+    expect(label.nextElementSibling?.textContent).toContain("Lomba Esai Nasional");
+    expect(label.nextElementSibling?.textContent).toContain(formatRupiah(50000, "IDR"));
   });
 
   it("a reported workspace shows the report line", async () => {
@@ -480,18 +509,13 @@ describe("what the queue shows", () => {
       }),
     );
 
-    expect(
-      screen.getByText(
-        (_content, element) =>
-          element?.tagName === "P" && element.textContent === "Dilaporkan: Lomba Puisi",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByText(/^Kompetisi berbayar:/)).toBeNull();
+    expect(factOf("Kompetisi dilaporkan")).toBe("Lomba Puisi");
+    expect(screen.queryByText("Kompetisi berbayar", { selector: "dt" })).toBeNull();
     const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
-      "Nama sesuai",
-      "Minta bukti nama",
       "Cabut centang",
+      "Minta bukti nama",
+      "Nama sesuai",
     ]);
   });
 

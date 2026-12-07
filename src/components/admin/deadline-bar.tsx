@@ -1,9 +1,12 @@
 import { Icon } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 
-type DeadlineBarProps = {
+type DeadlineDatesProps = {
   startedAt: string;
   dueAt: string;
+};
+
+type DeadlineBarProps = DeadlineDatesProps & {
   // The moment that decides how much of the time has passed. The caller captures it once.
   now: Date;
 };
@@ -17,34 +20,48 @@ const progressPercentOf = (startedAt: string, dueAt: string, now: Date): number 
   return Math.round(Math.min(1, Math.max(0, share)) * 100);
 };
 
-/** Batas waktu: the start date, an arrow, the due date, and a thin bar of how much time has passed. */
-export function DeadlineBar({ startedAt, dueAt, now }: DeadlineBarProps) {
+/** Tanggal batas waktu: the start date, an arrow and the due date. */
+export function DeadlineDates({ startedAt, dueAt }: DeadlineDatesProps) {
+  return (
+    <p className="deadline-bar-dates">
+      <span>
+        {"Dibekukan "}
+        <strong>
+          <LocalDate value={startedAt} format="shortDate" />
+        </strong>
+      </span>
+      <Icon name="arrow-right" />
+      <span>
+        {"batas keputusan "}
+        <strong>
+          <LocalDate value={dueAt} format="shortDate" />
+        </strong>
+      </span>
+    </p>
+  );
+}
+
+/** Bilah batas waktu: a thin bar of how much of the time has passed. */
+export function DeadlineProgressBar({ startedAt, dueAt, now }: DeadlineBarProps) {
   const progress = progressPercentOf(startedAt, dueAt, now);
   const isPastDue = now.getTime() > new Date(dueAt).getTime();
   return (
+    <div className="deadline-bar-track" aria-hidden="true" data-progress={progress}>
+      <div
+        className="deadline-bar-fill"
+        data-past-due={isPastDue}
+        style={{ width: `${progress}%` }}
+      />
+    </div>
+  );
+}
+
+/** Batas waktu: the dates and the bar together. */
+export function DeadlineBar({ startedAt, dueAt, now }: DeadlineBarProps) {
+  return (
     <div className="deadline-bar">
-      <p className="deadline-bar-dates">
-        <span>
-          {"Dibekukan "}
-          <strong>
-            <LocalDate value={startedAt} format="shortDate" />
-          </strong>
-        </span>
-        <Icon name="arrow-right" />
-        <span>
-          {"batas keputusan "}
-          <strong>
-            <LocalDate value={dueAt} format="shortDate" />
-          </strong>
-        </span>
-      </p>
-      <div className="deadline-bar-track" aria-hidden="true" data-progress={progress}>
-        <div
-          className="deadline-bar-fill"
-          data-past-due={isPastDue}
-          style={{ width: `${progress}%` }}
-        />
-      </div>
+      <DeadlineDates startedAt={startedAt} dueAt={dueAt} />
+      <DeadlineProgressBar startedAt={startedAt} dueAt={dueAt} now={now} />
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { DeadlineBar } from "./deadline-bar";
+import { DeadlineBar, DeadlineDates, DeadlineProgressBar } from "./deadline-bar";
 
 const STARTED_AT = "2026-11-29T00:00:00.000Z";
 const DUE_AT = "2026-12-09T00:00:00.000Z";
@@ -53,5 +53,19 @@ describe("DeadlineBar", () => {
     const { container } = renderBar("2026-12-04T00:00:00.000Z");
 
     expect(barOf(container).getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("renders the dates line without the bar, and the bar without the dates", () => {
+    const now = new Date("2026-12-04T00:00:00.000Z");
+    const dates = render(<DeadlineDates startedAt={STARTED_AT} dueAt={DUE_AT} />);
+    expect(dates.container.textContent).toContain("Dibekukan");
+    expect(dates.container.textContent).toContain("batas keputusan");
+    expect(dates.container.querySelector("[data-progress]")).toBeNull();
+    dates.unmount();
+
+    const bar = render(<DeadlineProgressBar startedAt={STARTED_AT} dueAt={DUE_AT} now={now} />);
+    expect(barOf(bar.container).getAttribute("data-progress")).toBe("50");
+    expect(bar.container.textContent).toBe("");
+    expect(bar.container.querySelector("time")).toBeNull();
   });
 });

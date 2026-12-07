@@ -175,6 +175,35 @@ describe("what the queue shows", () => {
     expect(screen.queryByText("Penolakan sebelumnya")).toBeNull();
   });
 
+  it("puts the description in the header of the card", async () => {
+    await showQueue([itemFixture()]);
+
+    const header = screen
+      .getByRole("heading", { level: 2, name: "Lomba Esai Nasional" })
+      .closest("header");
+    expect(within(header as HTMLElement).getByText("Deskripsi kompetisi untuk pengujian.")).toBeTruthy();
+  });
+
+  it("lists the five facts in one group in the order Nama, Nomor ponsel, Email akun, Kontak penyelenggara, Lokasi", async () => {
+    await showQueue([itemFixture()]);
+
+    const group = screen.getByText("Nama", { selector: "dt" }).closest("dl");
+    const labels = Array.from(group?.querySelectorAll("dt") ?? []).map((term) => term.textContent);
+    expect(labels).toEqual(["Nama", "Nomor ponsel", "Email akun", "Kontak penyelenggara", "Lokasi"]);
+  });
+
+  it("puts the pill and the sent date in the footer and the buttons in the order Tolak then Setujui dan tayangkan", async () => {
+    await showQueue([itemFixture()]);
+
+    const footer = screen.getByText(/^Menunggu /).closest("footer") as HTMLElement;
+    expect(within(footer).getByText("Dikirim").querySelector("time")).not.toBeNull();
+    const buttons = within(footer).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Tolak",
+      "Setujui dan tayangkan",
+    ]);
+  });
+
   it("marks a check sent more than 7 days ago Terlambat", async () => {
     await showQueue([itemFixture({ overdue: true })]);
 

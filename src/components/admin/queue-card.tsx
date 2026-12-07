@@ -5,29 +5,43 @@ type QueueCardProps = {
   title: string;
   // The line under the title.
   meta?: ReactNode;
-  // The left column: the facts the decision rests on.
-  main: ReactNode;
-  // The top of the right column: the status and what the decision does.
-  aside: ReactNode;
-  // The bottom of the right column: the decision buttons.
+  // A plain line under the meta line, for a fact about the title that is not part of the meta.
+  titleNote?: ReactNode;
+  // The top right of the header: the facts or dates that belong to the title.
+  headerAside?: ReactNode;
+  // The body between the header and the footer.
+  main?: ReactNode;
+  // The left of the footer: the status pill and its line.
+  status: ReactNode;
+  // The right of the footer: the decision buttons, the primary one last.
   actions: ReactNode;
 };
 
-/** Kartu antrean: one queue entry, facts on the left and the decision on the right. */
-export function QueueCard({ title, meta, main, aside, actions }: QueueCardProps) {
+/** Kartu antrean: one queue entry as a header, a body and a footer bar with the decision. */
+export function QueueCard({
+  title,
+  meta,
+  titleNote,
+  headerAside,
+  main,
+  status,
+  actions,
+}: QueueCardProps) {
   return (
     <Card as="li" className="queue-card">
-      <div className="queue-card-main">
-        <header className="queue-card-header">
+      <header className="queue-card-header">
+        <div className="queue-card-title-block">
           <h2 className="queue-card-title">{title}</h2>
           {meta ? <p className="queue-card-meta">{meta}</p> : null}
-        </header>
-        {main}
-      </div>
-      <div className="queue-card-aside">
-        <div className="queue-card-aside-content">{aside}</div>
+          {titleNote ? <p className="queue-card-note">{titleNote}</p> : null}
+        </div>
+        {headerAside ? <div className="queue-card-header-aside">{headerAside}</div> : null}
+      </header>
+      {main ? <div className="queue-card-main">{main}</div> : null}
+      <footer className="queue-card-footer">
+        <div className="queue-card-status">{status}</div>
         <div className="queue-card-actions">{actions}</div>
-      </div>
+      </footer>
     </Card>
   );
 }

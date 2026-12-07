@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
-  ButtonLink,
   DetailList,
   EmptyState,
   Feedback,
@@ -14,6 +13,8 @@ import {
   FormTextarea,
   FormTextareaWithLimit,
   Icon,
+  IconButton,
+  IconButtonLink,
   Skeleton,
   Table,
   focusFirstInvalidField,
@@ -217,15 +218,17 @@ const siblingSentenceOf = (cause: TickQueueClosureItem["cause"]): string =>
 const approvalMessageOf = (trustedSubmitter: boolean | undefined): string =>
   trustedSubmitter === true ? APPROVED_TRUSTED_MESSAGE : APPROVED_MESSAGE;
 
-const paidDraftSentenceOf = (draft: NonNullable<TickNameCheckItem["paidDraft"]>): string => {
+const paidDraftRowOf = (draft: NonNullable<TickNameCheckItem["paidDraft"]>) => {
   const fee = formatRupiah(draft.feeAmount, draft.feeCurrency ?? "IDR");
-  return `Kompetisi berbayar: ${draft.title}, ${fee}.`;
+  return { label: "Kompetisi berbayar", value: `${draft.title} · ${fee}` };
 };
 
-const nameCheckReasonLineOf = (item: TickNameCheckItem): string | null => {
-  if (item.paidDraft !== null) return paidDraftSentenceOf(item.paidDraft);
-  if (item.reportedCompetition !== null) return `Dilaporkan: ${item.reportedCompetition.title}`;
-  return null;
+const nameCheckReasonRowsOf = (item: TickNameCheckItem) => {
+  if (item.paidDraft !== null) return [paidDraftRowOf(item.paidDraft)];
+  if (item.reportedCompetition !== null) {
+    return [{ label: "Kompetisi dilaporkan", value: item.reportedCompetition.title }];
+  }
+  return [];
 };
 
 function ReviewPanelBody({
@@ -447,7 +450,15 @@ const REQUEST_PATH_LABELS: Record<TickRequestItem["requestedPath"], string> = {
 const requestMetaLineOf = (item: TickRequestItem): string =>
   [item.institutionSlug, REQUEST_PATH_LABELS[item.requestedPath]].join(" · ");
 
-function InstagramSteps({ pageUrl, instagramUrl }: { pageUrl: string; instagramUrl: string }) {
+function InstagramSteps({
+  institutionDisplayName,
+  pageUrl,
+  instagramUrl,
+}: {
+  institutionDisplayName: string;
+  pageUrl: string;
+  instagramUrl: string;
+}) {
   const { addToast } = useToast();
 
   const copyPageUrl = async () => {
@@ -467,15 +478,14 @@ function InstagramSteps({ pageUrl, instagramUrl }: { pageUrl: string; instagramU
           <span className="muted-copy">Buka profil Instagram ini</span>
           <span className="queue-card-step-value">{instagramUrl}</span>
         </div>
-        <ButtonLink
+        <IconButtonLink
           href={instagramUrl}
           target="_blank"
           rel="noopener noreferrer"
+          icon="link"
           variant="outline"
-          size="sm"
-        >
-          Buka profil
-        </ButtonLink>
+          label={`Buka profil Instagram ${institutionDisplayName}`}
+        />
       </li>
       <li className="queue-card-step">
         <span className="queue-card-step-number">2</span>
@@ -483,15 +493,12 @@ function InstagramSteps({ pageUrl, instagramUrl }: { pageUrl: string; instagramU
           <span className="muted-copy">Pastikan tautan ini ada di bio</span>
           <span className="queue-card-step-value">{pageUrl}</span>
         </div>
-        <Button
-          type="button"
+        <IconButton
+          icon="copy"
           variant="outline"
-          size="sm"
-          leadingIcon={<Icon name="copy" />}
+          label={`Salin tautan halaman ${institutionDisplayName}`}
           onClick={() => void copyPageUrl()}
-        >
-          Salin
-        </Button>
+        />
       </li>
     </ol>
   );
@@ -502,22 +509,28 @@ const requestFactRowsOf = (item: TickRequestItem) => [
   ...(item.requestedPath === "documents" ? [{ label: "Dokumen", value: item.documentCount }] : []),
 ];
 
-function QueueCardFacts({
-  rows,
-  className = "queue-card-facts",
-}: {
-  rows: { label: string; value: ReactNode }[];
-  className?: string;
-}) {
+function QueueCardFacts({ rows }: { rows: { label: string; value: ReactNode }[] }) {
   if (rows.length === 0) return null;
-  return <DetailList rows={rows} layout="stacked" className={className} />;
+  return <DetailList rows={rows} layout="stacked" className="queue-card-facts" />;
 }
 
 function TickRequestMain({ item }: { item: TickRequestItem }) {
+  const factRows = requestFactRowsOf(item);
+  const showsInstagramSteps = item.requestedPath === "instagram" && item.instagramUrl !== null;
+  const showsRow = showsInstagramSteps || factRows.length > 0;
   return (
     <>
-      {item.requestedPath === "instagram" && item.instagramUrl !== null ? (
-        <InstagramSteps pageUrl={item.pageUrl} instagramUrl={item.instagramUrl} />
+      {showsRow ? (
+        <div className="queue-card-parts">
+          {showsInstagramSteps && item.instagramUrl !== null ? (
+            <InstagramSteps
+              institutionDisplayName={item.institutionDisplayName}
+              pageUrl={item.pageUrl}
+              instagramUrl={item.instagramUrl}
+            />
+          ) : null}
+          <QueueCardFacts rows={factRows} />
+        </div>
       ) : null}
       {item.closure !== null ? (
         <Feedback tone="warning">
@@ -526,15 +539,11 @@ function TickRequestMain({ item }: { item: TickRequestItem }) {
       ) : null}
       {item.lastLeftVerified !== null ? <LastLeftVerified entry={item.lastLeftVerified} /> : null}
       <SiblingClosures closures={item.siblingClosures} />
-      <QueueCardFacts
-        rows={requestFactRowsOf(item)}
-        className="queue-card-facts queue-card-facts-pair"
-      />
     </>
   );
 }
 
-function TickRequestAside({ item, now }: { item: TickRequestItem; now: Date }) {
+function TickRequestStatus({ item, now }: { item: TickRequestItem; now: Date }) {
   const waitingDays = waitingDaysOf(item.submittedAt, now);
   return (
     <>
@@ -545,11 +554,6 @@ function TickRequestAside({ item, now }: { item: TickRequestItem; now: Date }) {
           <LocalDate value={item.submittedAt} format="shortDateTime" />
         </strong>
       </p>
-      {item.submitterWouldBeTrusted ? (
-        <Feedback tone="info">
-          <p>{TRUSTED_ON_APPROVAL_NOTE}</p>
-        </Feedback>
-      ) : null}
     </>
   );
 }
@@ -570,11 +574,19 @@ function TickRequestCard({
       title={item.institutionDisplayName}
       meta={requestMetaLineOf(item)}
       main={<TickRequestMain item={item} />}
-      aside={<TickRequestAside item={item} now={now} />}
+      status={<TickRequestStatus item={item} now={now} />}
       actions={
-        <Button type="button" fullWidth loading={isOpeningReview} onClick={onReview}>
-          Tinjau
-        </Button>
+        <>
+          {item.submitterWouldBeTrusted ? (
+            <p className="queue-card-note-line">
+              <Icon name="info" />
+              {TRUSTED_ON_APPROVAL_NOTE}
+            </p>
+          ) : null}
+          <Button type="button" loading={isOpeningReview} onClick={onReview}>
+            Tinjau
+          </Button>
+        </>
       }
     />
   );
@@ -585,6 +597,7 @@ const nameCheckFactRowsOf = (item: TickNameCheckItem) => [
   ...(item.ownerEmailDomains.length === 0
     ? []
     : [{ label: "Domain Email organisasi pemilik", value: item.ownerEmailDomains.join(", ") }]),
+  ...nameCheckReasonRowsOf(item),
 ];
 
 function TickNameCheckCard({
@@ -600,20 +613,18 @@ function TickNameCheckCard({
   onRequireProof: () => void;
   onNameOk: () => void;
 }) {
-  const reasonLine = nameCheckReasonLineOf(item);
   const waitingDays = waitingDaysOf(item.since, now);
   return (
     <QueueCard
       title={item.institutionDisplayName}
       meta={item.institutionSlug}
+      headerAside={<QueueCardFacts rows={nameCheckFactRowsOf(item)} />}
       main={
-        <>
-          <QueueCardFacts rows={nameCheckFactRowsOf(item)} />
-          {reasonLine === null ? null : <p>{reasonLine}</p>}
+        item.siblingClosures.length === 0 ? null : (
           <SiblingClosures closures={item.siblingClosures} />
-        </>
+        )
       }
-      aside={
+      status={
         <>
           <WaitingBadge overdue={false} label={waitingLabelOf(false, waitingDays)} />
           <p>
@@ -625,17 +636,19 @@ function TickNameCheckCard({
         </>
       }
       actions={
-        <div className="stack-sm">
-          <Button type="button" fullWidth onClick={onNameOk}>
-            Nama sesuai
-          </Button>
-          <Button type="button" variant="outline" fullWidth onClick={onRequireProof}>
+        <>
+          <div className="queue-card-destructive">
+            <Button type="button" variant="outline" onClick={onRevoke}>
+              Cabut centang
+            </Button>
+          </div>
+          <Button type="button" variant="outline" onClick={onRequireProof}>
             Minta bukti nama
           </Button>
-          <Button type="button" variant="outline" fullWidth onClick={onRevoke}>
-            Cabut centang
+          <Button type="button" leadingIcon={<Icon name="check" />} onClick={onNameOk}>
+            Nama sesuai
           </Button>
-        </div>
+        </>
       }
     />
   );
@@ -658,17 +671,19 @@ function TickProofCard({
     <QueueCard
       title={item.institutionDisplayName}
       meta={item.institutionSlug}
-      main={<QueueCardFacts rows={rows} />}
-      aside={null}
+      headerAside={<QueueCardFacts rows={rows} />}
+      status={null}
       actions={
-        <div className="stack-sm">
-          <Button type="button" fullWidth onClick={onNameOk}>
+        <>
+          <div className="queue-card-destructive">
+            <Button type="button" variant="outline" onClick={onRevoke}>
+              Cabut centang
+            </Button>
+          </div>
+          <Button type="button" onClick={onNameOk}>
             Nama sesuai
           </Button>
-          <Button type="button" variant="outline" fullWidth onClick={onRevoke}>
-            Cabut centang
-          </Button>
-        </div>
+        </>
       }
     />
   );

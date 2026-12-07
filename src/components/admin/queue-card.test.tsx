@@ -1,55 +1,85 @@
 // @vitest-environment jsdom
 
+import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { QueueCard } from "./queue-card";
 
-const renderCard = (meta?: string) =>
+type RenderOptions = { meta?: string; headerAside?: ReactNode; main?: ReactNode };
+
+const renderCard = ({ meta, headerAside, main }: RenderOptions = {}) =>
   render(
     <ul>
       <QueueCard
         title="Judul"
         meta={meta}
-        main={<p>Isi kiri</p>}
-        aside={<p>Isi kanan</p>}
+        headerAside={headerAside}
+        main={main}
+        status={<p>Status</p>}
         actions={<button type="button">Aksi</button>}
       />
     </ul>,
   );
 
+const headerOf = (): HTMLElement => {
+  const header = screen.getByRole("heading", { level: 2, name: "Judul" }).closest("header");
+  if (header === null) throw new Error("No header");
+  return header;
+};
+
+const footerOf = (): HTMLElement => {
+  const footer = screen.getByText("Status").closest("footer");
+  if (footer === null) throw new Error("No footer");
+  return footer;
+};
+
+const isBefore = (first: Element, second: Element): boolean =>
+  (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
 describe("QueueCard", () => {
-  it("puts the title in a level 2 heading and the meta under it", () => {
-    renderCard("Meta");
-    const heading = screen.getByRole("heading", { level: 2, name: "Judul" });
+  it("puts the title in a level 2 heading inside the header and the meta under it", () => {
+    renderCard({ meta: "Meta" });
+    const heading = within(headerOf()).getByRole("heading", { level: 2, name: "Judul" });
     expect(heading.nextElementSibling?.textContent).toBe("Meta");
   });
 
-  it("renders it as a list item inside a list", () => {
-    renderCard("Meta");
-    const list = screen.getByRole("list");
-    expect(within(list).getAllByRole("listitem")[0]?.querySelector("h2")).not.toBeNull();
+  it("puts the header aside in the header after the title", () => {
+    renderCard({ meta: "Meta", headerAside: <p>Sisi kanan</p> });
+    const aside = within(headerOf()).getByText("Sisi kanan");
+    const heading = screen.getByRole("heading", { level: 2, name: "Judul" });
+    expect(isBefore(heading, aside)).toBe(true);
   });
 
-  it("puts the main content before the aside content in document order", () => {
-    renderCard("Meta");
-    const main = screen.getByText("Isi kiri");
-    const aside = screen.getByText("Isi kanan");
-    const position = main.compareDocumentPosition(aside);
-    expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("draws the main content between the header and the footer", () => {
+    renderCard({ main: <p>Isi</p> });
+    const main = screen.getByText("Isi");
+    expect(isBefore(headerOf(), main)).toBe(true);
+    expect(isBefore(main, footerOf())).toBe(true);
+    expect(headerOf().contains(main)).toBe(false);
+    expect(footerOf().contains(main)).toBe(false);
   });
 
-  it("puts the actions after the main and aside content in document order", () => {
-    renderCard("Meta");
-    const main = screen.getByText("Isi kiri");
-    const aside = screen.getByText("Isi kanan");
-    const actions = screen.getByRole("button", { name: "Aksi" });
-    expect(main.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(aside.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("draws no main content when none is given", () => {
+    const { container } = renderCard();
+    expect(container.querySelector(".queue-card-main")).toBeNull();
+  });
+
+  it("puts the status group before the actions group in the footer in document order", () => {
+    renderCard();
+    const status = within(footerOf()).getByText("Status");
+    const action = within(footerOf()).getByRole("button", { name: "Aksi" });
+    expect(isBefore(status, action)).toBe(true);
   });
 
   it("omits the meta line when none is given", () => {
     renderCard();
     const heading = screen.getByRole("heading", { level: 2, name: "Judul" });
     expect(heading.nextElementSibling).toBeNull();
+  });
+
+  it("renders it as a list item inside a list", () => {
+    renderCard({ meta: "Meta" });
+    const list = screen.getByRole("list");
+    expect(within(list).getAllByRole("listitem")[0]?.querySelector("h2")).not.toBeNull();
   });
 });

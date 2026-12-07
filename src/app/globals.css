@@ -7717,64 +7717,127 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 }
 
-/* Kartu antrean. The facts sit left and the decision right, split by one line with no tint. */
+/* Kartu antrean. A header, a body and a footer bar. One divider line sets the footer off, with no
+   tint and no shadow. */
 .queue-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
 
-.queue-card-main,
-.queue-card-aside-content {
+.queue-card-main {
   display: grid;
   min-width: 0;
   align-content: start;
   gap: var(--space-5);
 }
 
-/* Two rows: the status and the sentence on top, the buttons at the bottom of the column. */
-.queue-card-aside {
-  display: grid;
-  min-width: 0;
-  grid-template-rows: 1fr auto;
-  gap: var(--space-5);
-  padding-block-start: var(--space-6);
-  border-block-start: var(--border-thin) solid var(--color-line);
-}
-
+/* The header aside never takes more than 45 percent of the width, and its text starts at the left. */
 .queue-card-header {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  align-items: start;
+  gap: var(--space-4) var(--space-8);
+}
+
+.queue-card-title-block {
+  display: grid;
+  min-width: 0;
   gap: var(--space-1);
+}
+
+.queue-card-header-aside {
+  min-width: 0;
+  text-align: start;
+}
+
+.queue-card-header-aside p {
+  margin: var(--space-0);
 }
 
 .queue-card-title {
   font-size: var(--text-section-title);
 }
 
-.queue-card-meta {
+.queue-card-meta,
+.queue-card-note {
   margin: var(--space-0);
   color: var(--color-ink-soft);
   font-size: var(--text-body-sm);
 }
 
+.queue-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block-start: var(--space-5);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.queue-card-status {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.queue-card-status p {
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-card-status strong {
+  color: var(--color-ink);
+}
+
+.queue-card-actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-inline-start: auto;
+}
+
+/* A plain sentence beside the primary button: an icon and words, no box. */
+.queue-card-note-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+/* Parts of the body side by side. They wrap under each other when the width runs out. */
+.queue-card-parts {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-5) var(--space-8);
+}
+
+/* Facts sit in one row sized by their content. They wrap onto the next row when the width runs out. */
 .ui-detail-list.queue-card-facts[data-layout="stacked"] {
-  gap: var(--space-5) var(--space-4);
-}
-
-/* A request holds an email and a count, so the first column takes twice the second. */
-.queue-card-facts-pair {
-  --queue-card-facts-columns: minmax(0, 2fr) minmax(0, 1fr);
-}
-
-/* One pair that needs the whole width, such as a staff note. */
-.queue-card-facts-single {
-  --queue-card-facts-columns: minmax(0, 1fr);
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--space-5) var(--space-8);
 }
 
 .queue-card-facts .ui-detail-row {
+  flex: 0 1 auto;
+  max-width: 100%;
   gap: var(--space-1);
 }
 
+/* An email address stays whole. It breaks inside only when it alone is wider than the card. */
 .queue-card-facts .ui-detail-row dd {
   font-size: var(--text-body);
   line-height: normal;
@@ -7783,15 +7846,20 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 /* The two steps of a tick request: number, text, button. Rows are separated by space only. */
 .queue-card-steps {
-  display: grid;
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
   margin: var(--space-0);
   padding: var(--space-0);
-  gap: var(--space-4);
+  gap: var(--space-5) var(--space-8);
   list-style: none;
 }
 
 .queue-card-step {
   display: grid;
+  min-width: 0;
+  max-width: 100%;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
@@ -7853,9 +7921,9 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--tone-waiting-dot);
 }
 
-/* The destructive decision sits apart from the other buttons of the column. */
+/* The destructive decision comes first in the actions and sits apart from the others by a larger gap. */
 .queue-card-destructive {
-  margin-block-start: var(--space-3);
+  margin-inline-end: var(--space-4);
 }
 
 /* Dates of the schedule. Stacked with the line at the left of the dots, side by side from 640px. */
@@ -7913,13 +7981,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 @media (min-width: 640px) {
-  .ui-detail-list.queue-card-facts[data-layout="stacked"] {
-    grid-template-columns: var(
-      --queue-card-facts-columns,
-      minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr)
-    );
-  }
-
   /* Each step spans three rows of the list through a subgrid, so the dots, the labels and the
      dates share rows and a label that wraps never pushes its date below the others. */
   .schedule-timeline {
@@ -7952,16 +8013,34 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 }
 
-@media (min-width: 940px) {
-  .queue-card {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+/* On a phone the header and the footer stack and each button may grow. */
+@media (max-width: 640px) {
+  .queue-card-header {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .queue-card-aside {
-    padding-block-start: var(--space-0);
-    padding-inline-start: var(--space-6);
-    border-block-start: 0;
-    border-inline-start: var(--border-thin) solid var(--color-line);
+  .queue-card-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .queue-card-actions {
+    justify-content: stretch;
+    margin-inline-start: var(--space-0);
+  }
+
+  .queue-card-actions > .ui-button,
+  .queue-card-destructive {
+    flex: 1 1 auto;
+  }
+
+  .queue-card-destructive {
+    display: flex;
+    margin-inline-end: var(--space-0);
+  }
+
+  .queue-card-destructive > .ui-button {
+    flex: 1 1 auto;
   }
 }
 
