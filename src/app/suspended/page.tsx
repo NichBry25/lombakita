@@ -1,4 +1,4 @@
-import { ButtonLink } from "@/components/ui";
+import { ButtonLink, Card } from "@/components/ui";
 import { COMPANY } from "@/config/company";
 
 const SUPPORT_EMAIL = COMPANY.supportEmail;
@@ -14,9 +14,9 @@ export default function SuspendedPage() {
           <h1>Akun Anda ditangguhkan</h1>
         </div>
 
-        <section className="stack-md">
+        <Card as="section" className="stack-md">
           <div className="stack-sm">
-            <h2 className="section-title">Hubungi dukungan</h2>
+            <h2 className="suspension-card-title">Hubungi dukungan</h2>
             <p className="muted-copy">
               Jika Anda merasa penangguhan ini keliru atau ingin mengajukan banding, hubungi tim
               dukungan Lombakita melalui email berikut:
@@ -26,7 +26,7 @@ export default function SuspendedPage() {
             </a>
           </div>
           <div className="stack-sm">
-            <h3 className="appeal-title">Cara mengajukan banding</h3>
+            <h2 className="suspension-card-title">Cara mengajukan banding</h2>
             <ol className="appeal-steps">
               <li>1. Kirim email ke alamat dukungan di atas dari alamat email akun Anda.</li>
               <li>2. Tuliskan nama akun dan jelaskan secara singkat keberatan Anda.</li>
@@ -35,11 +35,10 @@ export default function SuspendedPage() {
               </li>
             </ol>
           </div>
-        </section>
-
-        <ButtonLink href="/" variant="outline">
-          Kembali
-        </ButtonLink>
+          <ButtonLink href="/" variant="outline">
+            Kembali
+          </ButtonLink>
+        </Card>
       </div>
     </main>
   );

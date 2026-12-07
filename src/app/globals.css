@@ -5572,7 +5572,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-ink-soft);
 }
 
-.appeal-title {
+.suspension-card-title {
   font-size: var(--text-lead);
 }
 
