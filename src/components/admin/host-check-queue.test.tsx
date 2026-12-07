@@ -111,11 +111,13 @@ const showQueue = async (items: HostCheckQueueItem[]) => {
 const factOf = (label: string): string | null | undefined =>
   screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 
-const cabangLinesOf = (): string[] => {
-  const value = screen.getByText("Cabang lomba", { selector: "dt" }).nextElementSibling;
-  const lines = value ? within(value as HTMLElement).queryAllByRole("listitem") : [];
-  return lines.map((line) => line.textContent ?? "");
-};
+const cabangGroupOf = (): HTMLElement =>
+  screen.getByRole("heading", { name: "Cabang lomba" }).closest("section") as HTMLElement;
+
+const cabangLinesOf = (): string[] =>
+  within(cabangGroupOf())
+    .queryAllByRole("listitem")
+    .map((line) => line.textContent ?? "");
 
 const toastOf = (text: string): Element | null =>
   screen.getByText(text).closest("[data-toast-type]");
@@ -152,7 +154,7 @@ describe("what the queue shows", () => {
     await showQueue([itemFixture()]);
 
     expect(screen.getByText("Universitas Contoh")).toBeTruthy();
-    expect(screen.getByText("Menunggu").getAttribute("data-status")).toBe("awaiting");
+    expect(screen.getByText(/^Menunggu /).getAttribute("data-status")).toBe("awaiting");
     expect(factOf("Nama")).toBe("Rina Pratama");
     expect(factOf("Nomor ponsel")).toBe("0812345678");
     expect(factOf("Email akun")).toBe("rina@acme.example");
@@ -166,8 +168,8 @@ describe("what the queue shows", () => {
   it("marks a check sent more than 7 days ago Terlambat", async () => {
     await showQueue([itemFixture({ overdue: true })]);
 
-    expect(screen.getByText("Terlambat").getAttribute("data-status")).toBe("overdue");
-    expect(screen.queryByText("Menunggu")).toBeNull();
+    expect(screen.getByText(/^Terlambat /).getAttribute("data-status")).toBe("overdue");
+    expect(screen.queryByText(/^Menunggu /)).toBeNull();
   });
 
   it("says Belum diisi for a field the host left empty and shows the fee of a paid draft", async () => {
@@ -197,7 +199,7 @@ describe("what the queue shows", () => {
   it("says Belum diisi for the cabang row of a draft with no cabang", async () => {
     await showQueue([itemFixture({ draft: { ...itemFixture().draft, cabang: [] } })]);
 
-    expect(factOf("Cabang lomba")).toBe("Belum diisi");
+    expect(cabangGroupOf().textContent).toBe("Cabang lombaBelum diisi");
   });
 
   it("lists the earlier turn-downs with the date, the guideline text and the note", async () => {
@@ -248,9 +250,7 @@ describe("what the queue shows", () => {
       }),
     ]);
 
-    const badge = screen.getByText("Cocok dengan akun yang dicabut");
-    expect(badge.classList.contains("status-badge")).toBe(true);
-    expect(badge.getAttribute("data-status")).toBe("closing");
+    expect(screen.queryByText("Cocok dengan akun yang dicabut")).toBeNull();
     const sentence = screen.getByText(
       /^Nomor ponsel akun ini sama dengan akun yang status tepercayanya dicabut pada/,
     );
@@ -283,7 +283,6 @@ describe("what the queue shows", () => {
       ),
     ).toHaveLength(1);
     expect(screen.queryByText(/^Nomor ponsel akun ini sama/)).toBeNull();
-    expect(screen.getAllByText("Cocok dengan akun yang dicabut")).toHaveLength(2);
   });
 
   it("shows no match on a check whose account matches no removed account", async () => {
@@ -291,6 +290,27 @@ describe("what the queue shows", () => {
 
     expect(screen.queryByText("Cocok dengan akun yang dicabut")).toBeNull();
     expect(screen.queryByText(/status tepercayanya dicabut pada/)).toBeNull();
+  });
+
+  it("shows the waiting days in the status pill", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T10:00:00.000Z"));
+    try {
+      await showQueue([
+        itemFixture({ submittedAt: "2026-11-29T03:11:00.000Z" }),
+        itemFixture({
+          id: "check_2",
+          overdue: true,
+          submittedAt: "2026-11-26T03:11:00.000Z",
+          draft: { ...itemFixture().draft, competitionId: "comp_2", title: "Lomba Debat Nasional" },
+        }),
+      ]);
+
+      expect(screen.getByText("Menunggu 8 hari").getAttribute("data-status")).toBe("awaiting");
+      expect(screen.getByText("Terlambat 11 hari").getAttribute("data-status")).toBe("overdue");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says the queue is clear when no check waits", async () => {

@@ -7586,42 +7586,91 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .ui-tablist {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-7);
+  border-block-end: var(--border-thin) solid var(--color-line);
 }
 
 .ui-tab {
   display: inline-flex;
   min-height: var(--touch-target);
+  flex: none;
   align-items: center;
-  gap: var(--space-2);
-  padding-inline: 1.125rem;
+  margin-block-end: calc(-1 * var(--border-thin));
+  padding: var(--space-0);
   border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--color-raised);
-  box-shadow: inset 0 0 0 1.5px var(--color-field-ring);
-  color: var(--color-ink);
+  border-block-end: 3px solid transparent;
+  background: transparent;
+  color: var(--color-ink-soft);
   font-family: inherit;
-  font-size: var(--text-body);
+  font-size: var(--text-button-lg);
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-primary),
-    box-shadow var(--duration-fast) var(--ease-primary);
+  transition: color var(--duration-fast) var(--ease-primary);
 }
 
 .ui-tab:hover {
-  box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+  color: var(--color-ink);
 }
 
 .ui-tab[aria-selected="true"] {
-  background: var(--color-hover-surface);
-  box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+  border-block-end-color: var(--color-action);
+  color: var(--color-ink);
 }
 
 .ui-tab:focus-visible {
   outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--border-strong);
+}
+
+@media (max-width: 640px) {
+  .ui-tablist {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+/* Kartu antrean. The facts sit left and the decision right, split by one line with no tint. */
+.queue-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+.queue-card-main,
+.queue-card-aside {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-5);
+}
+
+.queue-card-aside {
+  padding-block-start: var(--space-6);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.queue-card-header {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.queue-card-group {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 940px) {
+  .queue-card {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  .queue-card-aside {
+    padding-block-start: var(--space-0);
+    padding-inline-start: var(--space-6);
+    border-block-start: 0;
+    border-inline-start: var(--border-thin) solid var(--color-line);
+  }
 }
 
 .competition-policy-fieldset .checkbox-field {
