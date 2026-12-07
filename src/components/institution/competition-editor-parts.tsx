@@ -23,7 +23,7 @@ export const COMPETITION_EDITOR_PART_LABELS: Record<CompetitionEditorPartBaseKey
   rounds: "Tahapan & linimasa",
   prizes: "Hadiah",
   fee: "Biaya pendaftaran",
-  contact: "Kontak untuk peserta",
+  contact: "Kontak panitia",
 };
 
 export const describePartLoadFailure = (key: CompetitionEditorPartBaseKey): string =>

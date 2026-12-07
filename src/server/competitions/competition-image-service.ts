@@ -8,10 +8,8 @@ import { logger } from "@/lib/logger";
 import { MAX_REPOST_IMAGES } from "@/lib/reposts/repost-limits";
 import { REPOST_IMAGE_EXTENSIONS, REPOST_IMAGE_RULES } from "@/lib/reposts/repost-image-rules";
 import {
-  assertCompetitionAccess,
-  assertCompetitionIsHosted,
-  assertCompetitionNotFrozenForOrganizer,
-  competitionNotHostedError,
+  assertHostMayEditHostedCompetition,
+  assertPublicFieldsUnchangedByRemovedHost,
 } from "@/server/competitions/competition-access";
 import { getDb, type Database } from "@/server/db/client";
 import { competitionImages, competitions } from "@/server/db/schema";
@@ -139,17 +137,27 @@ export type CompetitionImageActor =
 
 type HostImageActor = Extract<CompetitionImageActor, { kind: "host" }>;
 
-// The four checks that let an institution member change the images of a hosted competition. The
-// caller runs them inside its transaction, after the row lock, when it writes.
+// The poster set is what the public reads on a live competition, so a host whose trust staff removed
+// leaves it as it is.
+const assertRemovedHostLeavesPublishedPostersAlone = async (
+  db: Database,
+  userId: string,
+  competition: { status: string },
+): Promise<void> => {
+  if (competition.status !== "published") return;
+  await assertPublicFieldsUnchangedByRemovedHost(userId, ["images"], db);
+};
+
+// The checks that let an institution member hand out an upload grant for a hosted competition's
+// images. A write runs them itself inside its transaction, after the row lock.
 const assertHostMayChangeImages = async (
   db: Database,
   userId: string,
   competitionId: string,
 ): Promise<void> => {
-  const { competition } = await assertCompetitionAccess(userId, competitionId, "member", db);
-  assertCompetitionIsHosted(competition, competitionNotHostedError);
-  assertCompetitionNotFrozenForOrganizer(competition);
+  const { competition } = await assertHostMayEditHostedCompetition(db, userId, competitionId);
   await assertNoPendingHostCheck(db, competitionId);
+  await assertRemovedHostLeavesPublishedPostersAlone(db, userId, competition);
 };
 
 const assertMayUploadTo = async (
@@ -246,9 +254,10 @@ type WriteImageAudit = (event: ImageAuditEvent, metadata: Record<string, unknown
 // A hosted editor save writes no audit row, so a host mutation audits nothing.
 const writeNoImageAudit: WriteImageAudit = async () => undefined;
 
-// The competitions row is locked whatever its status, so two image writes on one competition queue
-// instead of reading the same list and writing the same position. The four checks then run on the
-// locked row.
+// The access check runs before the lock so an account that is no member of the workspace never takes
+// it. The competitions row is then locked whatever its status, so two image writes on one competition
+// queue instead of reading the same list and writing the same position, and the checks run again on
+// the locked row.
 const runHostImageMutation = <T>(
   userId: string,
   competitionId: string,
@@ -256,6 +265,7 @@ const runHostImageMutation = <T>(
   mutate: (mutation: ImageMutation, writeAudit: WriteImageAudit) => Promise<T>,
 ): Promise<T> =>
   db.transaction(async (tx) => {
+    await assertHostMayEditHostedCompetition(tx, userId, competitionId);
     await tx
       .select({ id: competitions.id })
       .from(competitions)

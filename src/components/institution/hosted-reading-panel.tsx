@@ -145,6 +145,17 @@ const competitionRowsOf = (
     return [{ key: `competition:${field}`, display }];
   });
 
+// A row that would replace a saved value starts unticked, and a row that fills an empty one ticked.
+const initiallyUntickedRowsOf = (
+  proposal: HostedCompetitionProposal,
+  current: HostedCurrentValues,
+): Record<string, boolean> => {
+  const replacingRows = competitionRowsOf(proposal, current).filter(
+    (row) => row.display.replacesCurrent,
+  );
+  return Object.fromEntries(replacingRows.map((row) => [row.key, true]));
+};
+
 const contactRowsOf = (contacts: HostedProposal["contacts"]): ProposedRow[] =>
   contacts.map((contact, position) => ({
     key: `contact:${position}`,
@@ -258,7 +269,8 @@ const refusalCodeOf = async (response: Response): Promise<string | null> => {
 const saveRefusalTextOf = async (response: Response, fallback: string): Promise<string> =>
   errorMessageFor(await refusalCodeOf(response), SAVE_REFUSAL_COPY, fallback);
 
-type PartResult = { ok: true } | { ok: false; message: string };
+// The note of a saved part is a line to show after its success, for what the save left out.
+type PartResult = { ok: true; note?: string } | { ok: false; message: string };
 
 type TickedChoices = {
   proposal: HostedProposal;
@@ -365,22 +377,31 @@ const loadContacts = async (competitionId: string): Promise<CompetitionContactVi
   return ((await response.json()) as { contacts: CompetitionContactView[] }).contacts;
 };
 
+const contactsNotAddedNoteOf = (count: number): string =>
+  `${count} kontak tidak ditambahkan karena sudah ada atau melebihi ${MAX_COMPETITION_CONTACTS}.`;
+
 const saveContacts = async (route: SaveRoute, choices: TickedChoices): Promise<PartResult> => {
   const saved = await loadContacts(route.competitionId);
   if (saved === null) return { ok: false, message: CONTACTS_SAVE_FALLBACK };
-  const rows = [...saved, ...tickedContactsOf(choices)]
-    .slice(0, MAX_COMPETITION_CONTACTS)
-    .map((contact) => ({
-      name: contact.name,
-      phone: formatContactPhone(contact.phone),
-      roleLabel: contact.roleLabel,
-    }));
+  const savedNumbers = new Set(saved.map((contact) => contact.phone));
+  const ticked = tickedContactsOf(choices);
+  const newContacts = ticked.filter((contact) => !savedNumbers.has(contact.phone));
+  const added = newContacts.slice(0, MAX_COMPETITION_CONTACTS - saved.length);
+  const notAddedCount = ticked.length - added.length;
+  const note = notAddedCount > 0 ? contactsNotAddedNoteOf(notAddedCount) : undefined;
+  if (added.length === 0) return { ok: true, note };
+
+  const rows = [...saved, ...added].map((contact) => ({
+    name: contact.name,
+    phone: formatContactPhone(contact.phone),
+    roleLabel: contact.roleLabel,
+  }));
   const response = await sessionFetch(
     route.expectedUserId,
     `${READING_API_BASE_PATH}/${encodeURIComponent(route.competitionId)}/contacts`,
     jsonRequest("PUT", { contacts: rows }),
   );
-  if (response.ok) return { ok: true };
+  if (response.ok) return { ok: true, note };
   return { ok: false, message: await saveRefusalTextOf(response, CONTACTS_SAVE_FALLBACK) };
 };
 
@@ -462,7 +483,7 @@ export function HostedReadingPanel({
     const storedCabangCount = stored?.length ?? 0;
     const fillsTheOnlyCabang = storedCabangCount === 1 && startsOpen;
     setCabangChoice(fillsTheOnlyCabang ? "existing" : "new");
-    setUnticked({});
+    setUnticked(initiallyUntickedRowsOf(proposal.competition, currentValues));
     setReadingNumber((previous) => previous + 1);
     setOpened({ result, storedCabangCount });
   };
@@ -551,6 +572,7 @@ export function HostedReadingPanel({
         break;
       }
       addToast({ type: "success", message: part.saved });
+      if (result.note !== undefined) addToast({ type: "info", message: result.note });
       savedAnything = true;
     }
     if (savedAnything) onSaved();

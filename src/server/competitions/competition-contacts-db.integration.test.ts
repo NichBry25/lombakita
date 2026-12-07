@@ -322,6 +322,9 @@ const removeContactAsStaff = async (
 const errorOf = (answer: RouteAnswer): { code?: string; details?: { fields?: string[] } } =>
   (answer.body.error as { code?: string; details?: { fields?: string[] } } | undefined) ?? {};
 
+// The lowercase hex SHA-256 of PANITIA_ONE's dial digits, 6281234567890.
+const PANITIA_ONE_PHONE_HASH = "dd752605096029a73495a91862983963e1947a834a4300808074185af10bb725";
+
 const BUDI_INPUT = { name: "Budi Santoso", phone: "0812 3456 7890", roleLabel: "Ketua panitia" };
 const SARI_INPUT = { name: "Sari Dewi", phone: "+62 811 2222 3333", roleLabel: "Sekretaris" };
 const DEWI_INPUT = { name: "Dewi Lestari", phone: "081298765432", roleLabel: "Bendahara" };
@@ -596,7 +599,7 @@ describe.skipIf(skipWithoutDatabase)("the contacts a draft editor starts from", 
       expect(draftAnswer.body).toEqual({
         contacts: [],
         isDraft: true,
-        suggestion: { mobileNumber: "0811-0000-0002", email: owner.email },
+        suggestion: { mobileNumber: "0811-0000-0002" },
       });
       expect(liveAnswer.body).toEqual({ contacts: [], isDraft: false, suggestion: null });
       expect(withContactAnswer.body).toMatchObject({
@@ -624,7 +627,7 @@ describe.skipIf(skipWithoutDatabase)("the contacts a draft editor starts from", 
       expect(answer.body).toEqual({
         contacts: [],
         isDraft: true,
-        suggestion: { mobileNumber: null, email: owner.email },
+        suggestion: { mobileNumber: null },
       });
     });
   });
@@ -680,9 +683,97 @@ describe.skipIf(skipWithoutDatabase)("staff removal of one hosted contact", () =
       expect(await auditRowsOf(tx, staff.id)).toEqual([
         {
           targetInstitutionId: institution.id,
-          metadata: { competitionId: competition.id, contactId: first!.id },
+          metadata: {
+            competitionId: competition.id,
+            contactId: first!.id,
+            phoneHash: PANITIA_ONE_PHONE_HASH,
+          },
         },
       ]);
+    });
+  });
+
+  it("a number staff removed cannot be saved again on that competition", async () => {
+    await inRollback(async (tx) => {
+      const { institution, owner } = await ownerOfNewInstitution(tx);
+      const staff = await seedUser(tx, "platform_ops");
+      const competition = await seedCompetition(tx, institution.id, {
+        status: "published",
+        contacts: [PANITIA_ONE, PANITIA_TWO],
+      });
+      const otherCompetition = await seedCompetition(tx, institution.id, {
+        status: "published",
+        contacts: [PANITIA_TWO],
+      });
+      const [first] = await tx
+        .select({ id: competitionContacts.id })
+        .from(competitionContacts)
+        .where(
+          and(
+            eq(competitionContacts.competitionId, competition.id),
+            eq(competitionContacts.sortOrder, 0),
+          ),
+        );
+      const removed = await removeContactAsStaff(
+        tx,
+        staff.id,
+        "platform_ops",
+        competition.id,
+        first!.id,
+      );
+      expect(removed.status).toBe(200);
+      const [auditRow] = await auditRowsOf(tx, staff.id);
+      const metadata = auditRow!.metadata as { phoneHash: string };
+      expect(metadata.phoneHash).toBe(PANITIA_ONE_PHONE_HASH);
+      expect(JSON.stringify(metadata)).not.toContain("6281234567890");
+      expect(JSON.stringify(metadata)).not.toContain("081234567890");
+
+      const refused = await putContacts(tx, owner.id, competition.id, {
+        contacts: [BUDI_INPUT, SARI_INPUT],
+      });
+
+      expect(refused.status).toBe(422);
+      expect(errorOf(refused).code).toBe("competition_contacts_invalid");
+      expect(errorOf(refused).details?.fields).toEqual(["contacts.0.phone"]);
+      expect(await readContacts(tx, competition.id)).toEqual([PANITIA_TWO]);
+
+      const otherSaved = await putContacts(tx, owner.id, otherCompetition.id, {
+        contacts: [BUDI_INPUT],
+      });
+
+      expect(otherSaved.status).toBe(200);
+      expect(await readContacts(tx, otherCompetition.id)).toEqual([
+        { name: "Budi Santoso", phone: "6281234567890", roleLabel: "Ketua panitia" },
+      ]);
+    });
+  });
+
+  it("a staff member who belongs to the workspace cannot remove its contact", async () => {
+    await inRollback(async (tx) => {
+      const { institution } = await ownerOfNewInstitution(tx);
+      const staff = await seedUser(tx, "platform_ops");
+      await addMember(tx, institution.id, staff.id, "institution_staff");
+      const competition = await seedCompetition(tx, institution.id, {
+        status: "published",
+        contacts: [PANITIA_ONE],
+      });
+      const [only] = await tx
+        .select({ id: competitionContacts.id })
+        .from(competitionContacts)
+        .where(eq(competitionContacts.competitionId, competition.id));
+
+      const answer = await removeContactAsStaff(
+        tx,
+        staff.id,
+        "platform_ops",
+        competition.id,
+        only!.id,
+      );
+
+      expect(answer.status).toBe(403);
+      expect(errorOf(answer).code).toBe("operator_actor_conflicted");
+      expect(await readContacts(tx, competition.id)).toEqual([PANITIA_ONE]);
+      expect(await auditRowsOf(tx, staff.id)).toEqual([]);
     });
   });
 

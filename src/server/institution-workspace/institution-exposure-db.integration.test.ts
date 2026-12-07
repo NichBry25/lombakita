@@ -522,7 +522,7 @@ describe.skipIf(skipWithoutDatabase)("the unauthenticated competition detail rea
       );
       if (detail === null) throw new Error("a published competition was not publicly readable");
 
-      expect(detail.contacts).toEqual([contact]);
+      expect(detail.contacts).toEqual([{ id: expect.any(String), ...contact }]);
       expect(findKeys(detail, ["contactName", "contactEmail", "contactPhone"])).toEqual([]);
       const page = (await pageFor(tx, institution.slug))!;
       expect(page.contactEmail).toContain("@example.test");

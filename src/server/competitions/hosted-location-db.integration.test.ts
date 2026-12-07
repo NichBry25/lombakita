@@ -336,7 +336,7 @@ const errorOf = (answer: Answer): ErrorEnvelope => (answer.body.error ?? {}) as 
 const storedOf = async (tx: Tx, competitionId: string): Promise<Row> => {
   const [row] = await rowsOf(
     tx,
-    sql`select status, location, location_city, guidebook_url from competitions where id = ${competitionId}`,
+    sql`select status, description, location, location_city, guidebook_url from competitions where id = ${competitionId}`,
   );
   return row!;
 };
@@ -530,6 +530,71 @@ describe.skipIf(skipWithoutDatabase)("the city of a published hosted competition
         { changedFields: string[] },
       ];
       expect(job.changedFields.map(getCompetitionFieldLabel)).toEqual(["Kota"]);
+    });
+  });
+
+  it("an edit that changes only the description of a published offline competition with no city is refused", async () => {
+    await inRollback(async (tx) => {
+      const seed = await plantHostedCompetition(tx, {
+        status: "published",
+        location: "offline",
+        city: null,
+      });
+
+      const answer = await patchCompetition(tx, seed, { description: "Deskripsi yang baru." });
+
+      const stored = await storedOf(tx, seed.competitionId);
+      expect(answer.status).toBe(422);
+      expect(errorOf(answer).code).toBe("competition_city_missing");
+      expect(errorOf(answer).details?.fields).toEqual(["locationCity"]);
+      expect(stored.description).toBe("Deskripsi kompetisi untuk pengujian.");
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a host whose trust was removed", () => {
+  // Planted directly: staff remove host trust through a screen this file does not touch.
+  const plantHostTrustRemoval = async (tx: Tx, userId: string): Promise<void> => {
+    await tx.execute(sql`update users set host_trust_removed_at = now() where id = ${userId}`);
+  };
+
+  it("cannot change the guidebook link of a published competition", async () => {
+    await inRollback(async (tx) => {
+      const seed = await plantHostedCompetition(tx, {
+        status: "published",
+        location: "offline",
+        city: "Bandung",
+      });
+      await plantHostTrustRemoval(tx, seed.ownerId);
+
+      const answer = await patchCompetition(tx, seed, {
+        guidebookUrl: "https://example.com/panduan.pdf",
+      });
+
+      const stored = await storedOf(tx, seed.competitionId);
+      expect(answer.status).toBe(403);
+      expect(errorOf(answer).code).toBe("competition_public_edit_blocked_trust_removed");
+      expect(errorOf(answer).details?.fields).toEqual(["guidebookUrl"]);
+      expect(stored.guidebook_url).toBeNull();
+    });
+  });
+
+  it("cannot change the city of a published competition", async () => {
+    await inRollback(async (tx) => {
+      const seed = await plantHostedCompetition(tx, {
+        status: "published",
+        location: "offline",
+        city: "Bandung",
+      });
+      await plantHostTrustRemoval(tx, seed.ownerId);
+
+      const answer = await patchCompetition(tx, seed, { locationCity: "Jakarta" });
+
+      const stored = await storedOf(tx, seed.competitionId);
+      expect(answer.status).toBe(403);
+      expect(errorOf(answer).code).toBe("competition_public_edit_blocked_trust_removed");
+      expect(errorOf(answer).details?.fields).toEqual(["locationCity"]);
+      expect(stored.location_city).toBe("Bandung");
     });
   });
 });

@@ -26,6 +26,7 @@ const routeState = vi.hoisted(() => ({
   // that id instead, and null sends no header.
   expectedUserIdOverride: undefined as string | null | undefined,
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
+  presignedKeys: [] as string[],
   deletedKeys: [] as string[],
   windowCounts: new Map<string, number>(),
 }));
@@ -42,7 +43,10 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
-  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedPutUrl: async (fileKey: string) => {
+    routeState.presignedKeys.push(fileKey);
+    return `https://r2.test/${fileKey}?signed=1`;
+  },
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
   headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
   deleteObject: async (fileKey: string) => {
@@ -116,6 +120,7 @@ beforeEach(() => {
   routeState.actorUserId = null;
   routeState.expectedUserIdOverride = undefined;
   routeState.storedObjects.clear();
+  routeState.presignedKeys.length = 0;
   routeState.deletedKeys.length = 0;
   routeState.windowCounts.clear();
 });
@@ -217,6 +222,14 @@ const plantImageRow = async (tx: Database, competitionId: string): Promise<void>
     r2Key: `repost-posters/${competitionId}/${randomUUID()}.png`,
     position: 0,
   });
+};
+
+// Planted directly: staff remove host trust through a screen this file does not touch.
+const plantHostTrustRemoval = async (tx: Database, userId: string): Promise<void> => {
+  await tx
+    .update(schema.users)
+    .set({ hostTrustRemovedAt: new Date() })
+    .where(eq(schema.users.id, userId));
 };
 
 const imageRowsOf = (tx: Database, competitionId: string) =>
@@ -451,6 +464,91 @@ describeDb("the posters of a hosted competition", () => {
 
       const rows = await imageRowsOf(tx, competitionId);
       expect(rows.map((row) => [row.id, row.position])).toEqual([[imageId, 0]]);
+    });
+  });
+
+  it("a host whose trust was removed cannot change a published competition's posters", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, owner } = await seedHostWorkspace(tx);
+      const competitionId = await plantCompetition(tx, { institutionId, status: "published" });
+      actAs(owner);
+      const firstId = await uploadAndAttachImage(competitionId);
+      const secondId = await uploadAndAttachImage(competitionId);
+      const rowsBefore = await imageRowsOf(tx, competitionId);
+      await plantHostTrustRemoval(tx, owner.id);
+
+      const grant = await requestImageUrl(competitionId);
+      const attach = await attachImage(competitionId, storeImageObject(competitionId));
+      const reorder = await reorderImages(competitionId, [secondId, firstId]);
+      const remove = await removeImage(competitionId, firstId);
+
+      for (const refused of [grant, attach, reorder, remove]) {
+        expect(refused.status).toBe(403);
+        expect(refused.body.error.code).toBe("competition_public_edit_blocked_trust_removed");
+      }
+      expect(await imageRowsOf(tx, competitionId)).toEqual(rowsBefore);
+
+      const draftId = await plantCompetition(tx, { institutionId, status: "draft" });
+      const draftImageId = await uploadAndAttachImage(draftId);
+      const draftRows = await imageRowsOf(tx, draftId);
+      expect(draftRows.map((row) => [row.id, row.position])).toEqual([[draftImageId, 0]]);
+    });
+  });
+
+  it("the order route refuses a request for another account and keeps the order", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, owner } = await seedHostWorkspace(tx);
+      const competitionId = await plantCompetition(tx, { institutionId, status: "draft" });
+      const other = await seedUser(tx, "akun_lain");
+      actAs(owner);
+      const firstId = await uploadAndAttachImage(competitionId);
+      const secondId = await uploadAndAttachImage(competitionId);
+      routeState.expectedUserIdOverride = other.id;
+
+      const reorder = await reorderImages(competitionId, [secondId, firstId]);
+
+      expect(reorder.status).toBe(409);
+      expect(reorder.body.error.code).toBe("session_user_mismatch");
+      const rows = await imageRowsOf(tx, competitionId);
+      expect(rows.map((row) => [row.id, row.position])).toEqual([
+        [firstId, 0],
+        [secondId, 1],
+      ]);
+    });
+  });
+
+  it("the delete route refuses a request for another account and keeps the image", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, owner } = await seedHostWorkspace(tx);
+      const competitionId = await plantCompetition(tx, { institutionId, status: "draft" });
+      const other = await seedUser(tx, "akun_lain");
+      actAs(owner);
+      const imageId = await uploadAndAttachImage(competitionId);
+      routeState.expectedUserIdOverride = other.id;
+
+      const remove = await removeImage(competitionId, imageId);
+
+      expect(remove.status).toBe(409);
+      expect(remove.body.error.code).toBe("session_user_mismatch");
+      const rows = await imageRowsOf(tx, competitionId);
+      expect(rows.map((row) => [row.id, row.position])).toEqual([[imageId, 0]]);
+      expect(routeState.deletedKeys).toEqual([]);
+    });
+  });
+
+  it("the upload grant route refuses a request for another account and issues no grant", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, owner } = await seedHostWorkspace(tx);
+      const competitionId = await plantCompetition(tx, { institutionId, status: "draft" });
+      const other = await seedUser(tx, "akun_lain");
+      actAs(owner);
+      routeState.expectedUserIdOverride = other.id;
+
+      const grant = await requestImageUrl(competitionId);
+
+      expect(grant.status).toBe(409);
+      expect(grant.body.error.code).toBe("session_user_mismatch");
+      expect(routeState.presignedKeys).toEqual([]);
     });
   });
 });

@@ -10,6 +10,8 @@ const parts = (day: number, month: number, year: number) => ({ day, month, year 
 
 const NO_DATE = parts(0, 0, 0);
 
+const NO_SAVED_DESCRIPTION = "";
+
 const cabang = (overrides: Record<string, unknown> = {}) => ({
   competition_title: "Cabang Olimpiade",
   registration_link: "",
@@ -59,6 +61,7 @@ describe("buildHostedProposal", () => {
         }),
       ]),
       TODAY,
+      NO_SAVED_DESCRIPTION,
     );
 
     expect(proposal.competition.title).toBe("Olimpiade Sains Contoh");
@@ -78,6 +81,7 @@ describe("buildHostedProposal", () => {
         }),
       ]),
       TODAY,
+      NO_SAVED_DESCRIPTION,
     );
 
     expect(proposal.competition.registrationStartAt).toBe("2026-11-30T17:00:00.000Z");
@@ -96,6 +100,7 @@ describe("buildHostedProposal", () => {
         cabang({ competition_title: "Cabang Poster" }),
       ]),
       TODAY,
+      NO_SAVED_DESCRIPTION,
     );
 
     expect(proposal.cabang).toHaveLength(2);
@@ -110,6 +115,7 @@ describe("buildHostedProposal", () => {
     const proposal = buildHostedProposal(
       answer([cabang({ prize_total_idr: 5_000_000, prize_first_idr: 2_000_000 })]),
       TODAY,
+      NO_SAVED_DESCRIPTION,
     );
 
     expect(proposal.cabang[0]?.prizeTotalAmount).toBeNull();
@@ -128,6 +134,7 @@ describe("buildHostedProposal", () => {
         }),
       ]),
       TODAY,
+      NO_SAVED_DESCRIPTION,
     );
 
     expect(proposal.contacts).toEqual([
@@ -136,6 +143,29 @@ describe("buildHostedProposal", () => {
   });
 
   it("refuses an answer that is not an object with a cabang list", () => {
-    expect(() => buildHostedProposal({ competition_name: "x" }, TODAY)).toThrow();
+    expect(() =>
+      buildHostedProposal({ competition_name: "x" }, TODAY, NO_SAVED_DESCRIPTION),
+    ).toThrow();
+  });
+
+  it("proposes no description for a competition that already has one", () => {
+    const proposal = buildHostedProposal(
+      answer([cabang({ description: "Lomba sains tingkat nasional." })]),
+      TODAY,
+      "Deskripsi yang sudah tersimpan.",
+    );
+
+    expect(proposal.competition.description).toBeUndefined();
+    expect(proposal.competition.title).toBe("Olimpiade Sains Contoh");
+  });
+
+  it("proposes the description for a competition whose own is empty", () => {
+    const proposal = buildHostedProposal(
+      answer([cabang({ description: "Lomba sains tingkat nasional." })]),
+      TODAY,
+      "",
+    );
+
+    expect(proposal.competition.description).toBe("Lomba sains tingkat nasional.");
   });
 });

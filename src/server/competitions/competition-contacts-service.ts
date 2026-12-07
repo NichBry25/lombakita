@@ -2,24 +2,27 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/competition-contacts-service");
 
-import { and, asc, desc, eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   candidateProfiles,
   competitionContacts,
   competitions,
+  platformOpsAuditLogs,
   recruiterVerificationSubmissions,
-  users,
 } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
-  assertCompetitionIsHosted,
-  assertCompetitionNotFrozenForOrganizer,
-  competitionNotHostedError,
+  assertHostMayEditHostedCompetition,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { COMPETITION_HOSTED_CONTACT_REMOVED_EVENT } from "@/server/competitions/competition-report-core";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
+import {
+  assertOperatorHasNoInstitutionRelationship,
+  OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+} from "@/server/institution-verification/operator-institution-conflict";
 import {
   recordOperatorAuditEntry,
   resolvePlatformOpsActor,
@@ -34,7 +37,7 @@ import {
 } from "@/lib/competitions/competition-contacts";
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 
-export type OrganizerContactSuggestion = { mobileNumber: string | null; email: string };
+export type OrganizerContactSuggestion = { mobileNumber: string | null };
 
 export type CompetitionContactsForEditor = {
   contacts: CompetitionContactView[];
@@ -155,12 +158,7 @@ export const loadOrganizerContactSuggestion = async (
   db: Database,
 ): Promise<OrganizerContactSuggestion> => {
   const mobileNumber = await readSuggestedMobileNumber(userId, db);
-  const [account] = await db
-    .select({ email: users.email })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  return { mobileNumber, email: account!.email };
+  return { mobileNumber };
 };
 
 /** The contact persons of a hosted competition in the order the host set them. */
@@ -199,9 +197,54 @@ export const getCompetitionContactsForEditor = async (
   return { contacts, isDraft, suggestion };
 };
 
+// The audit row of a staff removal keeps this hash and never the number, so the number stays out of
+// the log and can still be recognised when it is submitted again.
+const hashDialDigits = (digits: string): string =>
+  createHash("sha256").update(digits).digest("hex");
+
+const readRemovedPhoneHashes = async (
+  tx: Database,
+  competitionId: string,
+): Promise<Set<string>> => {
+  const rows = await tx
+    .select({ phoneHash: sql<string | null>`${platformOpsAuditLogs.metadata}->>'phoneHash'` })
+    .from(platformOpsAuditLogs)
+    .where(
+      and(
+        eq(platformOpsAuditLogs.eventType, COMPETITION_HOSTED_CONTACT_REMOVED_EVENT),
+        sql`${platformOpsAuditLogs.metadata}->>'competitionId' = ${competitionId}`,
+      ),
+    );
+  const hashes = new Set<string>();
+  for (const row of rows) {
+    if (row.phoneHash !== null) hashes.add(row.phoneHash);
+  }
+  return hashes;
+};
+
+const assertNoRemovedNumberSubmitted = async (
+  tx: Database,
+  competitionId: string,
+  contacts: readonly CompetitionContactInput[],
+): Promise<void> => {
+  const removedHashes = await readRemovedPhoneHashes(tx, competitionId);
+  const removedAt = contacts.findIndex((contact) =>
+    removedHashes.has(hashDialDigits(contact.phone)),
+  );
+  if (removedAt === -1) return;
+  throw new CompetitionError(
+    "competition_contacts_invalid",
+    422,
+    "This number was removed at its owner's request and cannot be shown again",
+    { fields: [`contacts.${removedAt}.phone`], reason: "contact_number_removed" },
+  );
+};
+
 // The only editor write of the contact persons, so a live competition's contacts never pass the
-// post-publish classifier and never send competition.edited. The competitions row is locked whatever
-// its status, so two saves on one competition queue instead of both inserting a full list.
+// post-publish classifier and never send competition.edited. The access check runs before the lock so
+// an account that is no member never takes it. The competitions row is then locked whatever its
+// status, so two saves on one competition queue instead of both inserting a full list, and the checks
+// run again on the locked row.
 export const replaceCompetitionContactsForEditor = async (
   actorUserId: string,
   competitionId: string,
@@ -209,16 +252,20 @@ export const replaceCompetitionContactsForEditor = async (
   db: Database = getDb(),
 ): Promise<CompetitionContactView[]> =>
   db.transaction(async (tx) => {
+    await assertHostMayEditHostedCompetition(tx, actorUserId, competitionId);
     await tx
       .select({ id: competitions.id })
       .from(competitions)
       .where(eq(competitions.id, competitionId))
       .for("no key update");
-    const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", tx);
-    assertCompetitionIsHosted(competition, competitionNotHostedError);
-    assertCompetitionNotFrozenForOrganizer(competition);
+    const { competition } = await assertHostMayEditHostedCompetition(
+      tx,
+      actorUserId,
+      competitionId,
+    );
     await assertNoPendingHostCheck(tx, competition.id);
     const contacts = parseContactsPayload(payload);
+    await assertNoRemovedNumberSubmitted(tx, competition.id, contacts);
     await tx
       .delete(competitionContacts)
       .where(eq(competitionContacts.competitionId, competition.id));
@@ -256,7 +303,14 @@ export const removeHostedContactAsStaff = async (
       throw new CompetitionError("competition_not_found", 404, "Competition not found");
     if (competition.channel !== "hosted") throw contactNotFoundError();
 
-    const removed = await tx
+    await assertOperatorHasNoInstitutionRelationship(
+      tx,
+      actor,
+      competition.institutionId,
+      OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
+    );
+
+    const [removed] = await tx
       .delete(competitionContacts)
       .where(
         and(
@@ -264,13 +318,14 @@ export const removeHostedContactAsStaff = async (
           eq(competitionContacts.competitionId, competitionId),
         ),
       )
-      .returning({ id: competitionContacts.id });
-    if (removed.length === 0) throw contactNotFoundError();
+      .returning({ id: competitionContacts.id, phone: competitionContacts.phone });
+    if (!removed) throw contactNotFoundError();
 
+    const phoneHash = removed.phone === null ? null : hashDialDigits(removed.phone);
     await recordOperatorAuditEntry(tx, actor, {
       targetInstitutionId: competition.institutionId,
       eventType: COMPETITION_HOSTED_CONTACT_REMOVED_EVENT,
-      metadata: { competitionId, contactId },
+      metadata: { competitionId, contactId, phoneHash },
     });
   });
 };

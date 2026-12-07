@@ -71,8 +71,6 @@ type CompetitionErrorCode =
   | "competition_contacts_required"
   | "competition_contacts_invalid"
   | "competition_audience_missing"
-  | "competition_organizer_contact_invalid"
-  | "competition_organizer_contact_not_indonesian"
   | "competition_institution_not_verified"
   | "competition_institution_name_check_pending"
   | "competition_recruiter_not_trusted"
@@ -156,6 +154,8 @@ export type CompetitionErrorDetails = {
   // The title of the draft whose host check is open, given only while the caller still runs its
   // institution as owner or staff.
   pendingCompetitionTitle?: string;
+  // Why a contact field was refused when the field alone does not say, so the editor can word it.
+  reason?: "contact_number_removed";
 };
 
 export class CompetitionError extends Error {
@@ -839,11 +839,14 @@ export const IMMUTABLE_AFTER_PUBLISH: readonly string[] = ["mode", "minimumParti
 // The public fields of a published competition that a person whose host trust staff removed may not
 // change through the competition edit. The prizes and the price are fixed for every editor once the
 // competition is published, the eligibility note, the audience, the topics and the rounds are held by
-// their own writes, and the payment window and the contact stay editable to run the event.
+// their own writes, and the payment window and the contacts stay editable to run the event. The
+// poster images are held by the image writes, which pass "images" to the same refusal.
 export const PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL: readonly string[] = [
   "title",
   "description",
   "location",
+  "locationCity",
+  "guidebookUrl",
   "registrationStartAt",
   "registrationEndAt",
   "eventStartAt",

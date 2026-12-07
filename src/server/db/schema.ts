@@ -1261,8 +1261,12 @@ export const competitions = pgTable(
   ],
 );
 
-// A person named on a repost as someone to ask. They are not users, so a takedown removes them,
-// and the de-identification removes those of the reposts it takes down.
+// A person named as someone to ask: on a repost, or in the committee of a hosted competition. They
+// are not users. A repost's takedown removes theirs, and the de-identification removes those of the
+// reposts it takes down, the hosted contacts of a workspace it removes, and the hosted contacts that
+// carry the phone number of the account it de-identifies. A hosted competition's contacts are also
+// replaced by the host's contacts save, removed one at a time by staff, and deleted with a draft
+// that is deleted.
 export const competitionContacts = pgTable(
   "competition_contacts",
   {
@@ -1739,8 +1743,9 @@ export const competitionCategoryFeeWaves = pgTable(
   ],
 );
 
-// The 0 to 10 images of a repost, position 0 the card image. The key stays inside the repost's own
-// poster folder, as a prefix compare and never LIKE (a key holds no wildcard meaning).
+// The 0 to 10 images of a repost or a hosted competition, position 0 the card image. The key stays
+// inside the competition's own poster folder, as a prefix compare and never LIKE (a key holds no
+// wildcard meaning).
 export const competitionImages = pgTable(
   "competition_images",
   {

@@ -539,7 +539,7 @@ const disbandTeams = async (tx: TransactionClient, teamIds: string[], now: Date)
 
 const disbandEveryOpenTeamWhere = async (
   tx: TransactionClient,
-  scope: SQL | undefined,
+  scope: SQL,
   now: Date,
 ): Promise<string[]> => {
   const openTeams = await tx
@@ -571,7 +571,7 @@ export const disbandEveryTeamOfCabang = (
 ): Promise<string[]> =>
   disbandEveryOpenTeamWhere(
     tx,
-    and(eq(teams.competitionId, competitionId), eq(teams.categoryId, categoryId)),
+    and(eq(teams.competitionId, competitionId), eq(teams.categoryId, categoryId))!,
     now,
   );
 
@@ -1201,14 +1201,14 @@ const joinFormingTeam = async (
   // Read under the participation lock that moving the close also takes, so an accept after the
   // close is refused whatever expiry the invite carries.
   const lockedCabang = await loadEntryCabang(tx, team.competitionId, team.categoryId);
+  if (lockedCabang?.cancelledAt)
+    throw new TeamError("cabang_cancelled", "Cabang has been cancelled");
   if (isRegistrationEndPast(lockedCabang?.registrationEndAt, now.getTime())) {
     throw new TeamError(
       "team_competition_registration_closed",
       "Registration window for this competition has closed",
     );
   }
-  if (lockedCabang?.cancelledAt)
-    throw new TeamError("cabang_cancelled", "Cabang has been cancelled");
   await assertAccountCanJoinTeam(tx, userId, team.competitionId, team.categoryId);
   await insertActiveMembership(tx, team.id, userId, now);
   await markInvitationAcceptedIfPending(tx, invitationId, now);

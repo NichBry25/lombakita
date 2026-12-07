@@ -1,7 +1,7 @@
 import { COMPETITION_CHANGED_DURING_EDIT_REASON } from "@/lib/competitions/publish-locks";
 import { CompetitionError } from "@/server/competitions/competition-core";
 
-export type ShownFeeWave = { categoryId: string; wavePosition: number; amount: number };
+type ShownFeeWave = { categoryId: string; wavePosition: number; amount: number };
 
 export type ShownFeeTerms = { feeRuleId: string; waves: ShownFeeWave[] };
 
@@ -29,8 +29,6 @@ export type PaidPublishOptions = {
 
 type RuleInForce = { id: string; basisPoints: number; flatAmount: number };
 
-export type ShownTermsComparison = "equal" | "different";
-
 const waveKeyOf = (wave: ShownFeeWave): string =>
   `${wave.categoryId}:${wave.wavePosition}:${wave.amount}`;
 
@@ -42,36 +40,36 @@ const sameWaveSets = (left: readonly ShownFeeWave[], right: readonly ShownFeeWav
   return left.every((wave) => rightKeys.has(waveKeyOf(wave)));
 };
 
-export const compareShownFeeTerms = (
+export const shownFeeTermsEqualStored = (
   shown: ShownFeeTerms,
   rule: Pick<RuleInForce, "id">,
   storedWaves: readonly StoredFeeWave[],
-): ShownTermsComparison => {
-  if (shown.feeRuleId !== rule.id) return "different";
-  return sameWaveSets(shown.waves, storedWaves) ? "equal" : "different";
+): boolean => {
+  if (shown.feeRuleId !== rule.id) return false;
+  return sameWaveSets(shown.waves, storedWaves);
 };
 
-export const compareCarriedConsent = (
+export const carriedConsentEqualsStored = (
   carried: readonly CarriedFeeConsent[],
   rule: RuleInForce,
   storedWaves: readonly StoredFeeWave[],
-): ShownTermsComparison => {
+): boolean => {
   const sameTerms = carried.every(
     (row) =>
       row.feeRuleId === rule.id &&
       row.feeBasisPoints === rule.basisPoints &&
       row.feeFlatAmount === rule.flatAmount,
   );
-  if (!sameTerms) return "different";
+  if (!sameTerms) return false;
   const carriedWaves = carried.map((row) => ({
     categoryId: row.categoryId,
     wavePosition: row.wavePosition,
     amount: row.feeAmount,
   }));
-  return sameWaveSets(carriedWaves, storedWaves) ? "equal" : "different";
+  return sameWaveSets(carriedWaves, storedWaves);
 };
 
-export const feeTermsChangedError = (): CompetitionError =>
+const feeTermsChangedError = (): CompetitionError =>
   new CompetitionError(
     "competition_changed_during_edit",
     409,
@@ -85,7 +83,7 @@ export const assertShownFeeTermsEqualStored = (
   storedWaves: readonly StoredFeeWave[],
 ): void => {
   if (shown === undefined) throw feeTermsChangedError();
-  if (compareShownFeeTerms(shown, rule, storedWaves) === "equal") return;
+  if (shownFeeTermsEqualStored(shown, rule, storedWaves)) return;
   throw feeTermsChangedError();
 };
 
@@ -94,7 +92,7 @@ export const assertCarriedConsentEqualsStored = (
   rule: RuleInForce,
   storedWaves: readonly StoredFeeWave[],
 ): void => {
-  if (compareCarriedConsent(carried, rule, storedWaves) === "equal") return;
+  if (carriedConsentEqualsStored(carried, rule, storedWaves)) return;
   throw feeTermsChangedError();
 };
 

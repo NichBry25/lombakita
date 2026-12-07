@@ -553,6 +553,20 @@ export const assertCompetitionIsHosted = (
   }
 };
 
+// The checks every host write on a hosted competition's own parts (posters, contacts, the reader)
+// starts with: an active owner or staff member, a hosted competition, and not frozen. The pending
+// host check is not here because it must be read under the competitions row lock.
+export const assertHostMayEditHostedCompetition = async (
+  db: Database,
+  userId: string,
+  competitionId: string,
+): Promise<CompetitionAccessResult> => {
+  const access = await assertCompetitionAccess(userId, competitionId, "member", db);
+  assertCompetitionIsHosted(access.competition, competitionNotHostedError);
+  assertCompetitionNotFrozenForOrganizer(access.competition);
+  return access;
+};
+
 // Guard for the published → draft unpublish transition.
 // Counts any non-cancelled competition_registrations row for the given competition; individual
 // and team registrations both write to this table, so no type discrimination is needed here.

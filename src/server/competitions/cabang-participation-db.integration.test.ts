@@ -175,6 +175,7 @@ import { RegistrationError } from "@/server/registrations/registration-core";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import { runTeamCloseCheck } from "@/server/teams/team-close-check-service";
 import { TeamError } from "@/server/teams/team-core";
+import { acceptTeamInvitationForUser } from "@/server/teams/team-service";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
 beforeAll(() => {
@@ -2033,6 +2034,35 @@ describe.skipIf(skipWithoutDatabase)("a cancelled cabang and its teams", () => {
 
       expect(refusalOfAnswer(answer)).toEqual(CANCELLED_REFUSAL);
       expect(await activeMemberIdsOf(tx, team.teamId)).toEqual([team.captain.id]);
+    });
+  });
+
+  it("CT6 answers cabang_cancelled to an accept of a cabang cancelled after its close, with the clock after the close", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const team = await formTeamIn(tx, fixture.competitionId, fixture.kimia, "inviting", 0);
+      const invitee = await seedCandidate(tx, "invitee");
+      const invitationId = await inviteOk(tx, team.captain, team.teamId, invitee);
+      await cancelCabangAt(tx, fixture.host.ownerId, fixture.competitionId, fixture.kimia, T13);
+      // The cancel disbands the cabang's teams and cancels their invites, so an accept that raced
+      // the cancel is staged by putting the team and the invite back as the race left them.
+      await tx.update(teams).set({ status: "forming" }).where(eq(teams.id, team.teamId));
+      await tx
+        .update(teamInvitations)
+        .set({ status: "pending", expiresAt: new Date(T16.getTime() + DAY_MS) })
+        .where(eq(teamInvitations.id, invitationId));
+
+      const thrown = await acceptTeamInvitationForUser(invitationId, invitee.id, tx, T16).then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+      expect(thrown).toBeInstanceOf(TeamError);
+      expect({
+        code: (thrown as TeamError).code,
+        message: (thrown as TeamError).message,
+      }).toEqual({ code: "cabang_cancelled", message: "Cabang has been cancelled" });
+      expect(await activeMemberIdsOf(tx, team.teamId)).not.toContain(invitee.id);
     });
   });
 });

@@ -384,22 +384,47 @@ describe("the cabang lomba of a hosted competition's page", () => {
     const withContacts = await renderPage(
       hostedWith([BIOLOGI], {
         contacts: [
-          { name: "Budi Santoso", roleLabel: "Ketua panitia", phone: "6281234567890" },
-          { name: "Sari Dewi", roleLabel: "Sekretaris", phone: "6281298765432" },
+          {
+            id: "kontak-1",
+            name: "Budi Santoso",
+            roleLabel: "Ketua panitia",
+            phone: "6281234567890",
+          },
+          { id: "kontak-2", name: "Sari Dewi", roleLabel: "Sekretaris", phone: "6281298765432" },
         ],
       }),
     );
 
-    expect(withContacts).toContain('<span class="ui-fact-label">Kontak</span>');
-    expect(withContacts).toContain("Budi Santoso · Ketua panitia ·");
-    expect(withContacts).toContain("Sari Dewi · Sekretaris ·");
+    expect(withContacts).toContain("<dt>Kontak</dt>");
+    expect(withContacts).toContain("<strong>Budi Santoso</strong> · Ketua panitia ·");
+    expect(withContacts).toContain("<strong>Sari Dewi</strong> · Sekretaris ·");
     expect(withContacts).toContain('href="https://wa.me/6281234567890"');
     expect(withContacts).toContain(">+6281234567890</a>");
     expect(withContacts).toContain('href="https://wa.me/6281298765432"');
     expect(withContacts).toContain(">+6281298765432</a>");
 
     const withoutContacts = await renderPage(hostedWith([BIOLOGI]));
-    expect(withoutContacts).not.toContain('<span class="ui-fact-label">Kontak</span>');
+    expect(withoutContacts).not.toContain("<dt>Kontak</dt>");
+  });
+
+  it("renders two contact persons as two list items inside one list", async () => {
+    const html = await renderPage(
+      hostedWith([BIOLOGI], {
+        contacts: [
+          {
+            id: "kontak-1",
+            name: "Budi Santoso",
+            roleLabel: "Ketua panitia",
+            phone: "6281234567890",
+          },
+          { id: "kontak-2", name: "Sari Dewi", roleLabel: "Sekretaris", phone: "6281298765432" },
+        ],
+      }),
+    );
+
+    const contactsList = html.match(/<dt>Kontak<\/dt><dd><ul class="stack-xs">([\s\S]*?)<\/ul>/);
+    expect(contactsList).not.toBeNull();
+    expect(contactsList![1]!.match(/<li>/g)).toHaveLength(2);
   });
 
   it("names a competition cancelled with its last cabang", async () => {

@@ -3,6 +3,8 @@
  * to 4) so the homepage "Kompetisi unggulan" row shows four with the matrix seed's featured
  * competition (featured order 1). Run it AFTER `scripts/seed-test-matrix.ts`.
  *
+ * Each competition holds one cabang that carries its title, mode, close, audience and topic.
+ *
  * Idempotent: fixed ids, ON CONFLICT DO UPDATE. Safe to re-run. Refuses any database that is not
  * a disposable local one.
  *
@@ -168,6 +170,35 @@ const main = async (): Promise<void> => {
       await client`
         INSERT INTO competition_topics (competition_id, topic, position)
         VALUES (${c.id}, ${c.topic}, 0)
+      `;
+
+      // A card reads its topic and mode from the cabang, so each competition holds the one.
+      const [cabang] = await client<{ id: string }[]>`
+        INSERT INTO competition_categories (
+          competition_id, position, title, registration_end_at, registration_end_has_time,
+          audience, mode, min_team_size, max_team_size, fee_state
+        ) VALUES (
+          ${c.id}, 0, ${c.title}, ${registrationEndAt}, true,
+          ${audienceLiteral}::competition_audience[], ${c.mode}, ${c.minTeamSize}, ${c.maxTeamSize},
+          'free'
+        )
+        ON CONFLICT (competition_id, position) DO UPDATE SET
+          title = EXCLUDED.title,
+          registration_end_at = EXCLUDED.registration_end_at,
+          registration_end_has_time = EXCLUDED.registration_end_has_time,
+          audience = EXCLUDED.audience,
+          mode = EXCLUDED.mode,
+          min_team_size = EXCLUDED.min_team_size,
+          max_team_size = EXCLUDED.max_team_size,
+          fee_state = EXCLUDED.fee_state,
+          updated_at = now()
+        RETURNING id
+      `;
+      if (!cabang) throw new Error(`No cabang was written for ${c.id}`);
+      await client`DELETE FROM competition_category_topics WHERE category_id = ${cabang.id}`;
+      await client`
+        INSERT INTO competition_category_topics (category_id, topic, position)
+        VALUES (${cabang.id}, ${c.topic}, 0)
       `;
     }
 

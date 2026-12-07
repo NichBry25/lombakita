@@ -20,13 +20,14 @@ import {
   type CompetitionContactView,
 } from "@/lib/competitions/competition-contacts";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { HOST_CHECK_PENDING_LOCK_MESSAGE } from "@/lib/competitions/host-check-copy";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
 type ContactsLoad = {
   contacts: CompetitionContactView[];
   isDraft: boolean;
-  suggestion: { mobileNumber: string | null; email: string } | null;
+  suggestion: { mobileNumber: string | null } | null;
 };
 
 const DRAFT_NOTICE =
@@ -43,9 +44,12 @@ const ROLE_REQUIRED_MESSAGE = "Peran kontak wajib diisi.";
 const ROLE_TOO_LONG_MESSAGE = `Peran kontak terlalu panjang. Maksimal ${MAX_CONTACT_ROLE_LENGTH} karakter.`;
 const PHONE_INVALID_MESSAGE =
   "Nomor belum valid. Tulis nomor dengan awalan 0, 62, atau kode negara dengan tanda +, misalnya 0812 3456 7890.";
+const PHONE_REMOVED_MESSAGE =
+  "Nomor ini sudah dihapus atas permintaan pemiliknya dan tidak dapat ditampilkan lagi.";
 
 const SAVE_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+  competition_host_check_pending: HOST_CHECK_PENDING_LOCK_MESSAGE,
   forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
   competition_not_found: "Kompetisi tidak ditemukan.",
   competition_invalid_payload:
@@ -80,11 +84,17 @@ const trimmedLengthOf = (value: string): number => value.trim().length;
 
 // The sentence for a refused field. The server names the field and one code for every reason, so a
 // name or role is told apart by what was sent.
-const fieldMessageOf = (field: string, sentRows: ContactRowValues[]): string | null => {
+const fieldMessageOf = (
+  field: string,
+  reason: string | null,
+  sentRows: ContactRowValues[],
+): string | null => {
   const [, positionText, key] = field.split(".");
   const row = sentRows[Number(positionText)];
   if (!row) return null;
-  if (key === "phone") return PHONE_INVALID_MESSAGE;
+  if (key === "phone") {
+    return reason === "contact_number_removed" ? PHONE_REMOVED_MESSAGE : PHONE_INVALID_MESSAGE;
+  }
   if (key === "name") {
     return trimmedLengthOf(row.name) === 0 ? NAME_REQUIRED_MESSAGE : NAME_TOO_LONG_MESSAGE;
   }
@@ -102,17 +112,21 @@ const readRefusal = async (
 ): Promise<SaveRefusal> => {
   let code: string | null = null;
   let field: string | null = null;
+  let reason: string | null = null;
   try {
     const body = await response.json();
     code = typeof body?.error?.code === "string" ? body.error.code : null;
     const fields = body?.error?.details?.fields;
     field = Array.isArray(fields) && typeof fields[0] === "string" ? fields[0] : null;
+    reason = typeof body?.error?.details?.reason === "string" ? body.error.details.reason : null;
   } catch {
     // An unreadable body shows the fallback sentence.
   }
   if (code === "competition_contacts_invalid" && field !== null) {
     const isListRefusal = field === `contacts.${MAX_COMPETITION_CONTACTS}`;
-    const message = isListRefusal ? TOO_MANY_CONTACTS_MESSAGE : fieldMessageOf(field, sentRows);
+    const message = isListRefusal
+      ? TOO_MANY_CONTACTS_MESSAGE
+      : fieldMessageOf(field, reason, sentRows);
     if (message !== null) {
       return { message, fieldErrors: { [isListRefusal ? "contacts" : field]: message } };
     }

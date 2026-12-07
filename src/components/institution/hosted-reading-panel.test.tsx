@@ -84,7 +84,11 @@ const jsonResponse = (status: number, body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 
-const stubFetch = (refusals: Record<string, Response> = {}) => {
+type StubOptions = { readingBody?: typeof reading; savedContacts?: (typeof savedContact)[] };
+
+const stubFetch = (refusals: Record<string, Response> = {}, options: StubOptions = {}) => {
+  const readingBody = options.readingBody ?? reading;
+  const savedContacts = options.savedContacts ?? [savedContact];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -93,11 +97,11 @@ const stubFetch = (refusals: Record<string, Response> = {}) => {
       if (init?.body) requestBodies[entry] = JSON.parse(String(init.body));
       const refusal = refusals[entry];
       if (refusal) return refusal;
-      if (entry === `POST ${BASE}/reading`) return jsonResponse(200, reading);
+      if (entry === `POST ${BASE}/reading`) return jsonResponse(200, readingBody);
       if (entry === `GET ${BASE}/categories`) {
         return jsonResponse(200, { categories: [storedCabang], locked: false });
       }
-      if (entry === `GET ${BASE}/contacts`) return jsonResponse(200, { contacts: [savedContact] });
+      if (entry === `GET ${BASE}/contacts`) return jsonResponse(200, { contacts: savedContacts });
       if (entry === `PUT ${BASE}/categories`) {
         return jsonResponse(200, { categories: [storedCabang], locked: false });
       }
@@ -108,7 +112,7 @@ const stubFetch = (refusals: Record<string, Response> = {}) => {
 };
 
 const CURRENT_VALUES = {
-  title: "Lomba Baru",
+  title: "",
   description: "",
   location: "",
   locationCity: "",
@@ -120,7 +124,9 @@ const CURRENT_VALUES = {
 
 const onSaved = vi.fn();
 
-const mountPanel = (props: { startsOpen?: boolean; isReadOnly?: boolean } = {}) =>
+const mountPanel = (
+  props: { startsOpen?: boolean; isReadOnly?: boolean; currentValues?: typeof CURRENT_VALUES } = {},
+) =>
   render(
     <UIPrimitivesProvider>
       <HostedReadingPanel
@@ -129,7 +135,7 @@ const mountPanel = (props: { startsOpen?: boolean; isReadOnly?: boolean } = {}) 
         isPublished={false}
         startsOpen={props.startsOpen ?? true}
         isReadOnly={props.isReadOnly ?? false}
-        currentValues={CURRENT_VALUES}
+        currentValues={props.currentValues ?? CURRENT_VALUES}
         onSaved={onSaved}
       />
     </UIPrimitivesProvider>,
@@ -232,6 +238,77 @@ describe("the hosted reading panel", () => {
       "Rina Pratama",
     ]);
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts a row that would replace a saved value unticked and a row that fills an empty one ticked", async () => {
+    mountPanel({ currentValues: { ...CURRENT_VALUES, title: "Lomba Lama" } });
+
+    await readFiles();
+
+    const titleBox = screen.getByRole("checkbox", { name: "Judul" }) as HTMLInputElement;
+    const cityBox = screen.getByRole("checkbox", { name: "Kota" }) as HTMLInputElement;
+    expect(titleBox.checked).toBe(false);
+    expect(cityBox.checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Simpan yang dipilih" }));
+    await screen.findByText("Data lomba tersimpan.");
+    expect(requestBodies[`PATCH ${BASE}`]).toEqual({
+      locationCity: "Bandung",
+      registrationStartAt: "2026-11-30T17:00:00.000Z",
+    });
+  });
+
+  it("skips a ticked contact whose number is already saved and says how many were left out", async () => {
+    vi.unstubAllGlobals();
+    stubFetch(
+      {},
+      {
+        readingBody: {
+          ...reading,
+          proposal: {
+            ...proposal,
+            contacts: [
+              { name: "Sari Dewi Lagi", phone: "6281200000000", roleLabel: "Humas" },
+              { name: "Rina Pratama", phone: "6281234567890", roleLabel: "Ketua" },
+            ],
+          },
+        },
+      },
+    );
+    mountPanel();
+    await readFiles();
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan yang dipilih" }));
+
+    expect(
+      await screen.findByText("1 kontak tidak ditambahkan karena sudah ada atau melebihi 10."),
+    ).toBeTruthy();
+    const contactsSent = requestBodies[`PUT ${BASE}/contacts`] as {
+      contacts: { name: string }[];
+    };
+    expect(contactsSent.contacts.map((contact) => contact.name)).toEqual([
+      "Sari Dewi",
+      "Rina Pratama",
+    ]);
+  });
+
+  it("leaves out the ticked contacts that do not fit under ten and writes none when none fits", async () => {
+    vi.unstubAllGlobals();
+    const tenSaved = Array.from({ length: 10 }, (_, index) => ({
+      id: `ct_${index}`,
+      name: `Panitia ${index}`,
+      phone: `62812000000${index}0`,
+      roleLabel: "Panitia",
+    }));
+    stubFetch({}, { savedContacts: tenSaved });
+    mountPanel();
+    await readFiles();
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan yang dipilih" }));
+
+    expect(
+      await screen.findByText("2 kontak tidak ditambahkan karena sudah ada atau melebihi 10."),
+    ).toBeTruthy();
+    expect(requestLog.filter((line) => line === `PUT ${BASE}/contacts`)).toEqual([]);
   });
 
   it("stops at the first refusal and shows that part's refusal text", async () => {

@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
   objectBytes: new Map<string, Uint8Array>(),
   deleteAttempts: [] as string[],
+  presignedKeys: [] as string[],
   windowCounts: new Map<string, number>(),
   create: vi.fn(),
   fetchPage: vi.fn(),
@@ -58,7 +59,10 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
 
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
-  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedPutUrl: async (fileKey: string) => {
+    state.presignedKeys.push(fileKey);
+    return `https://r2.test/${fileKey}?signed=1`;
+  },
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
   headObject: async (fileKey: string) => state.storedObjects.get(fileKey) ?? null,
   readObjectHead: async (fileKey: string) => state.objectBytes.get(fileKey) ?? new Uint8Array(0),
@@ -180,6 +184,7 @@ beforeEach(() => {
   state.storedObjects.clear();
   state.objectBytes.clear();
   state.deleteAttempts.length = 0;
+  state.presignedKeys.length = 0;
   state.windowCounts.clear();
   state.create.mockReset();
   state.fetchPage.mockReset();
@@ -595,6 +600,29 @@ describeDb("the hosted reading routes (real database)", () => {
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("session_user_mismatch");
       expect(state.create).toHaveBeenCalledTimes(0);
+    });
+  });
+
+  it("a reading document grant request for another account is refused and issues no grant", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, owner } = await seedHostWorkspace(tx);
+      const competitionId = await plantCompetition(tx, { institutionId });
+      stageAs(owner);
+      state.expectedUserIdOverride = (await seedUser(tx, "akun_lain")).id;
+
+      const refused = await reply(
+        await hostedDocumentGrantRoute(
+          jsonRequest({
+            mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            sizeBytes: 3000,
+          }),
+          paramsOf(competitionId),
+        ),
+      );
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("session_user_mismatch");
+      expect(state.presignedKeys).toEqual([]);
     });
   });
 

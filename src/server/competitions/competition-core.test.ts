@@ -565,13 +565,11 @@ describe("F5 — mode auto-set (parseCompetitionPatchInput)", () => {
 });
 
 describe("the fields of a competition PATCH once published", () => {
-  it("classifies every PATCH field as held after a trust removal, immutable after publish, the slug, or the city and guidebook link", () => {
+  it("classifies every PATCH field as held after a trust removal, immutable after publish, or the slug", () => {
     const classifiedFields = [
       ...PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL,
       ...IMMUTABLE_AFTER_PUBLISH,
       "slug",
-      "locationCity",
-      "guidebookUrl",
     ];
 
     expect([...PATCH_FIELDS].sort()).toEqual(classifiedFields.sort());

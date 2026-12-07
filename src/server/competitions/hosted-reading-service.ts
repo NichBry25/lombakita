@@ -3,12 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/competitions/hosted-reading-service");
 
 import type { AppRole } from "@/lib/access/roles";
-import {
-  assertCompetitionAccess,
-  assertCompetitionIsHosted,
-  assertCompetitionNotFrozenForOrganizer,
-  competitionNotHostedError,
-} from "@/server/competitions/competition-access";
+import { assertHostMayEditHostedCompetition } from "@/server/competitions/competition-access";
 import {
   buildHostedProposal,
   type HostedProposal,
@@ -51,15 +46,15 @@ export type HostedReadingResult = {
 };
 
 // The checks that let an institution member use the hosted competition's reader, as for its posters.
+// Returns the competition's saved description, which the proposal leaves alone when it is not empty.
 export const assertHostMayReadCompetition = async (
   db: Database,
   userId: string,
   competitionId: string,
-): Promise<void> => {
-  const { competition } = await assertCompetitionAccess(userId, competitionId, "member", db);
-  assertCompetitionIsHosted(competition, competitionNotHostedError);
-  assertCompetitionNotFrozenForOrganizer(competition);
+): Promise<string> => {
+  const { competition } = await assertHostMayEditHostedCompetition(db, userId, competitionId);
   await assertNoPendingHostCheck(db, competitionId);
+  return competition.description;
 };
 
 /**
@@ -81,6 +76,7 @@ export const createHostedReadingDocumentUploadGrant = async (
 type HostedReadingRun = {
   actor: HostedReadingActor;
   competitionId: string;
+  currentDescription: string;
   documentKey: string | null;
   websiteUrl: string | null;
   db: Database;
@@ -90,7 +86,17 @@ type HostedReadingRun = {
 };
 
 const runHostedReading = async (run: HostedReadingRun): Promise<HostedReadingResult> => {
-  const { actor, competitionId, documentKey, websiteUrl, db, now, usage, progress } = run;
+  const {
+    actor,
+    competitionId,
+    currentDescription,
+    documentKey,
+    websiteUrl,
+    db,
+    now,
+    usage,
+    progress,
+  } = run;
   if (!isRepostReadingConfigured()) throw readingUnavailableError();
   // DEC-0326: a platform_ops reading touches no counter, so it also runs while Redis is down.
   if (actor.role !== STAFF_EDITOR_ROLE) await assertReadingWithinBounds(actor.userId);
@@ -102,7 +108,7 @@ const runHostedReading = async (run: HostedReadingRun): Promise<HostedReadingRes
     progress,
   );
   const answer = await askReader("", material, usage);
-  const proposal = buildHostedProposal(answer, calendarMonthInWib(now));
+  const proposal = buildHostedProposal(answer, calendarMonthInWib(now), currentDescription);
   return {
     proposal,
     imagesSent: material.images.blocks.length,
@@ -130,7 +136,7 @@ export const readHostedCompetitionForProposal = async (
     body.documentKey === null
       ? null
       : assertReadingDocumentKeyBelongsToCompetition(competitionId, body.documentKey);
-  await assertHostMayReadCompetition(db, actor.userId, competitionId);
+  const currentDescription = await assertHostMayReadCompetition(db, actor.userId, competitionId);
 
   try {
     const usage: ReadingUsage = { inputTokens: null, outputTokens: null };
@@ -138,6 +144,7 @@ export const readHostedCompetitionForProposal = async (
     const run: HostedReadingRun = {
       actor,
       competitionId,
+      currentDescription,
       documentKey,
       websiteUrl: body.websiteUrl,
       db,

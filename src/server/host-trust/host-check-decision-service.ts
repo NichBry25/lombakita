@@ -682,17 +682,20 @@ const readCarriedConsentOfCheck = async (
 // The decision has committed, so a refusal here leaves the account trusted and the draft a draft.
 // The notice then tells the host to publish it. A paid draft publishes only on the consent stored
 // with its check, which the publish compares with the waves and the rule it reads itself.
+// consentCarried is true when the draft went live on those stored consent rows.
+type ApprovalPublishOutcome = { published: boolean; consentCarried: boolean };
+
 export const publishApprovedDraftAsHost = async (
   hostUserId: string,
   competitionId: string,
   checkId: string,
   db: Database,
-): Promise<boolean> => {
+): Promise<ApprovalPublishOutcome> => {
   try {
     const carriedConsent = await readCarriedConsentOfCheck(checkId, db);
     const options = carriedConsent.length > 0 ? { carriedConsent } : {};
     await transitionCompetitionStatus(hostUserId, competitionId, "published", db, options);
-    return true;
+    return { published: true, consentCarried: carriedConsent.length > 0 };
   } catch (error) {
     logger.warn("host_check.approval_publish_refused", {
       hostUserId,
@@ -700,7 +703,7 @@ export const publishApprovedDraftAsHost = async (
       code: refusalCodeOf(error),
       error: error instanceof Error ? error.message : String(error),
     });
-    return false;
+    return { published: false, consentCarried: false };
   }
 };
 
@@ -710,16 +713,27 @@ const recordApprovalPublishAudit = async (
   staffUserId: string,
   checkId: string,
   check: ClosedHostCheck,
-  published: boolean,
+  outcome: ApprovalPublishOutcome,
   db: Database,
 ): Promise<void> => {
   try {
     await db.transaction(async (tx) => {
       const actor = await resolvePlatformOpsActor(tx, staffUserId);
+      const [competition] = await tx
+        .select({ institutionId: competitions.institutionId })
+        .from(competitions)
+        .where(eq(competitions.id, check.competitionId))
+        .limit(1);
       await recordOperatorAuditEntry(tx, actor, {
         targetUserId: check.userId,
         eventType: HOST_CHECK_APPROVAL_PUBLISH_EVENT,
-        metadata: { checkId, competitionId: check.competitionId, published },
+        metadata: {
+          checkId,
+          competitionId: check.competitionId,
+          targetInstitutionId: competition?.institutionId ?? null,
+          published: outcome.published,
+          consentCarried: outcome.consentCarried,
+        },
       });
     });
   } catch (error) {
@@ -805,15 +819,10 @@ export const decideHostCheck = async (
     return { id: checkId, userId: check.userId, status: "rejected", published: false };
   }
 
-  const published = await publishApprovedDraftAsHost(
-    check.userId,
-    check.competitionId,
-    checkId,
-    db,
-  );
-  await recordApprovalPublishAudit(staffUserId, checkId, check, published, db);
+  const outcome = await publishApprovedDraftAsHost(check.userId, check.competitionId, checkId, db);
+  await recordApprovalPublishAudit(staffUserId, checkId, check, outcome, db);
   await enqueueApprovalNotice(check.userId, check.competitionId);
-  return { id: checkId, userId: check.userId, status: "approved", published };
+  return { id: checkId, userId: check.userId, status: "approved", published: outcome.published };
 };
 
 // The staff raise trusts the person a host check judges, so it closes that person's open check as

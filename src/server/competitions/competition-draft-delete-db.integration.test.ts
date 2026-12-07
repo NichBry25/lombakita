@@ -23,7 +23,22 @@ const routeState = vi.hoisted(() => ({
   // Each stored key that was deleted, with how many rows still named it at that moment.
   deletions: [] as Array<{ key: string; rowsStillNamingIt: number }>,
   windowCounts: new Map<string, number>(),
+  // While true, the access read answers every competition as a draft: a status read that went stale
+  // before the delete's own write, which is what a publish committed in between leaves behind.
+  readsCompetitionAsDraft: false,
 }));
+
+vi.mock("@/server/competitions/competition-access", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/competitions/competition-access")>();
+  return {
+    ...actual,
+    assertCompetitionAccess: async (...args: Parameters<typeof actual.assertCompetitionAccess>) => {
+      const access = await actual.assertCompetitionAccess(...args);
+      if (!routeState.readsCompetitionAsDraft) return access;
+      return { ...access, competition: { ...access.competition, status: "draft" as const } };
+    },
+  };
+});
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
@@ -91,6 +106,8 @@ vi.mock("@/server/redis/rate-limit", () => ({
 import { DELETE as deleteCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
 import { POST as imageUploadRoute } from "@/app/api/v1/competitions/[competitionId]/image-upload-url/route";
 import { POST as attachImageRoute } from "@/app/api/v1/competitions/[competitionId]/images/route";
+import { POST as publishCompetitionRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -122,6 +139,7 @@ beforeEach(() => {
   routeState.storedObjects.clear();
   routeState.deletions.length = 0;
   routeState.windowCounts.clear();
+  routeState.readsCompetitionAsDraft = false;
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -167,6 +185,73 @@ const seedOwnerWithDraft = async (
     .returning({ id: schema.competitions.id });
   if (!draft) throw new Error("No draft row");
   return { ownerId: owner.id, competitionId: draft.id };
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Planted directly: a trusted owner, the workspace they run and a hosted draft that passes the
+// publish checks, with its one contact and its one cabang.
+const seedPublishableDraft = async (
+  tx: Database,
+): Promise<{ ownerId: string; institutionSlug: string; competitionId: string }> => {
+  const suffix = freshPart();
+  const now = Date.now();
+  const [owner] = await tx
+    .insert(schema.users)
+    .values({
+      email: `pemilik_${suffix}@example.test`,
+      username: `pemilik_${suffix}`,
+      role: "recruiter",
+      emailVerified: new Date(),
+      candidateVerifiedAt: new Date(),
+      recruiterVerifiedAt: new Date(),
+      recruiterVerificationTier: "elevated",
+    })
+    .returning({ id: schema.users.id });
+  const [institution] = await tx
+    .insert(schema.institutions)
+    .values({
+      displayName: `Ruang Uji ${suffix}`,
+      slug: `ruang-${suffix}`,
+      institutionType: "company",
+    })
+    .returning({ id: schema.institutions.id, slug: schema.institutions.slug });
+  if (!owner || !institution) throw new Error("No owner or workspace row");
+  await tx.insert(schema.institutionMemberships).values({
+    institutionId: institution.id,
+    userId: owner.id,
+    membershipRole: "institution_owner",
+  });
+  const [draft] = await tx
+    .insert(schema.competitions)
+    .values({
+      institutionId: institution.id,
+      slug: `lomba-${suffix}`,
+      title: `Lomba Uji ${suffix}`,
+      description: "Deskripsi lomba untuk pengujian.",
+      status: "draft",
+      mode: "individual",
+      location: "online",
+      audience: ["mahasiswa"],
+      registrationStartAt: new Date(now - 7 * DAY_MS),
+      registrationEndAt: new Date(now + 14 * DAY_MS),
+      eventStartAt: new Date(now + 30 * DAY_MS),
+      eventEndAt: new Date(now + 31 * DAY_MS),
+      resultAnnouncementAt: new Date(now + 40 * DAY_MS),
+    })
+    .returning({ id: schema.competitions.id });
+  if (!draft) throw new Error("No draft row");
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: draft.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Ketua",
+  });
+  await tx
+    .insert(schema.competitionTopics)
+    .values({ competitionId: draft.id, topic: "hackathon", position: 0 });
+  await plantCabangFromCompetition(tx, draft.id);
+  return { ownerId: owner.id, institutionSlug: institution.slug, competitionId: draft.id };
 };
 
 const requestOf = (method: string, body?: unknown): Request =>
@@ -231,6 +316,50 @@ describeDb("deleting a hosted draft", () => {
           { key: secondKey, rowsStillNamingIt: 0 },
         ].sort((a, b) => a.key.localeCompare(b.key)),
       );
+    });
+  });
+
+  it("a draft published before the delete keeps its posters and contacts", async () => {
+    await inRollback(async (tx) => {
+      const { ownerId, institutionSlug, competitionId } = await seedPublishableDraft(tx);
+      routeState.actorUserId = ownerId;
+      await uploadAndAttachImage(competitionId);
+      const published = await publishCompetitionRoute(requestOf("POST"), {
+        params: Promise.resolve({ institutionSlug, competitionId }),
+      });
+      expect(published.status).toBe(200);
+
+      const refusedOnReadStatus = await deleteCompetitionRoute(
+        requestOf("DELETE"),
+        paramsOf(competitionId),
+      );
+      routeState.readsCompetitionAsDraft = true;
+      const refusedOnStaleStatus = await deleteCompetitionRoute(
+        requestOf("DELETE"),
+        paramsOf(competitionId),
+      );
+
+      for (const refused of [refusedOnReadStatus, refusedOnStaleStatus]) {
+        expect(refused.status).toBe(409);
+        const body = (await refused.json()) as { error: { code: string } };
+        expect(body.error.code).toBe("competition_delete_not_allowed");
+      }
+      const [row] = await tx
+        .select({ status: schema.competitions.status, deletedAt: schema.competitions.deletedAt })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, competitionId));
+      expect(row).toEqual({ status: "published", deletedAt: null });
+      const images = await tx
+        .select()
+        .from(schema.competitionImages)
+        .where(eq(schema.competitionImages.competitionId, competitionId));
+      const contacts = await tx
+        .select()
+        .from(schema.competitionContacts)
+        .where(eq(schema.competitionContacts.competitionId, competitionId));
+      expect(images).toHaveLength(1);
+      expect(contacts).toHaveLength(1);
+      expect(routeState.deletions).toEqual([]);
     });
   });
 });

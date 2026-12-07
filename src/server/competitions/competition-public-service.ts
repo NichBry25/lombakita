@@ -983,14 +983,14 @@ const resolveOrganizerLogoUrl = async (logoR2Key: string | null): Promise<string
   }
 };
 
-export type PublicContactView = { name: string; roleLabel: string; phone: string };
+export type PublicContactView = { id: string; name: string; roleLabel: string; phone: string };
 
 const readPublicContacts = async (
   competitionId: string,
   db: Database,
 ): Promise<PublicContactView[]> => {
   const contacts = await listCompetitionContacts(competitionId, db);
-  return contacts.map(({ name, roleLabel, phone }) => ({ name, roleLabel, phone }));
+  return contacts.map(({ id, name, roleLabel, phone }) => ({ id, name, roleLabel, phone }));
 };
 
 export type PublicCompetitionDetail = {

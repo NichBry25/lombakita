@@ -55,6 +55,7 @@ const competitionBody = (
   answer: JsonObject,
   cabangs: JsonObject[],
   today: CalendarMonth,
+  currentDescription: string,
 ): JsonObject => {
   const body: JsonObject = {};
   putIfPresent(
@@ -62,7 +63,9 @@ const competitionBody = (
     "title",
     typeof answer.competition_name === "string" ? answer.competition_name.trim() : "",
   );
-  putIfPresent(body, "description", firstText(cabangs, "description"));
+  if (currentDescription.trim() === "") {
+    putIfPresent(body, "description", firstText(cabangs, "description"));
+  }
   putIfPresent(body, "location", firstText(cabangs, "location_type"));
   putIfPresent(body, "locationCity", firstText(cabangs, "city"));
   putIfPresent(body, "guidebookUrl", firstText(cabangs, "guidebook_link"));
@@ -142,13 +145,20 @@ const readOneHostedCabang = (candidate: JsonObject): HostedCategoryInput | null 
 /**
  * The proposal for a hosted competition from the model's answer. Every value passes the same parse
  * the hosted save uses, one field at a time, and a value that parse refuses is left out. A date
- * without a year is completed against `today`. Nothing is written.
+ * without a year is completed against `today`. The description is proposed only while the
+ * competition's own is empty. Nothing is written.
  */
-export const buildHostedProposal = (answer: unknown, today: CalendarMonth): HostedProposal => {
+export const buildHostedProposal = (
+  answer: unknown,
+  today: CalendarMonth,
+  currentDescription: string,
+): HostedProposal => {
   if (!isBody(answer) || !Array.isArray(answer.cabang)) throw readingFailedError();
   const cabangs = objectsOf(answer.cabang);
 
-  const competition = keepAcceptedCompetitionFields(competitionBody(answer, cabangs, today));
+  const competition = keepAcceptedCompetitionFields(
+    competitionBody(answer, cabangs, today, currentDescription),
+  );
   const contacts = keepAcceptedHostedContacts(collectContacts(cabangs));
   const cabang = cabangs
     .slice(0, MAX_REPOST_CATEGORIES)

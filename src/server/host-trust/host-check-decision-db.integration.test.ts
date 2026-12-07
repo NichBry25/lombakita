@@ -889,7 +889,13 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
           actorUserId: operator,
           eventType: "host_check.approval_publish",
           reason: null,
-          metadata: { checkId, competitionId: draft, published: true },
+          metadata: {
+            checkId,
+            competitionId: draft,
+            targetInstitutionId: workspace.institutionId,
+            published: true,
+            consentCarried: false,
+          },
         },
       ]);
       expect(mocks.enqueueApproved).toHaveBeenCalledWith({
@@ -1137,7 +1143,13 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
           actorUserId: operator,
           eventType: "host_check.approval_publish",
           reason: null,
-          metadata: { checkId, competitionId: draft, published: false },
+          metadata: {
+            checkId,
+            competitionId: draft,
+            targetInstitutionId: workspace.institutionId,
+            published: false,
+            consentCarried: false,
+          },
         },
       ]);
 
@@ -1994,7 +2006,7 @@ const PAID_DRAFT_NOTICE_BODY =
 describe.skipIf(skipWithoutDatabase)("staff approval of a paid draft (rolled back)", () => {
   it("staff approval publishes a paid draft whose terms are unchanged", async () => {
     await inRollback(async (tx) => {
-      const { owner, draft, checkId, waves } = await openPaidCheckWithConsent(tx);
+      const { owner, workspace, draft, checkId, waves } = await openPaidCheckWithConsent(tx);
       const consentRows = await feeConsentRowsOf(tx, checkId);
       expect(await acknowledgementRowsOf(tx, draft)).toEqual([]);
       const operator = await plantOperator(tx, OPERATOR_ADDRESS);
@@ -2003,6 +2015,24 @@ describe.skipIf(skipWithoutDatabase)("staff approval of a paid draft (rolled bac
 
       expect(decided).toEqual({ id: checkId, userId: owner, status: "approved", published: true });
       expect(await competitionStatusOf(tx, draft)).toBe("published");
+      expect(
+        (await auditRowsOf(tx, owner)).filter(
+          (row) => row.eventType === "host_check.approval_publish",
+        ),
+      ).toEqual([
+        {
+          actorUserId: operator,
+          eventType: "host_check.approval_publish",
+          reason: null,
+          metadata: {
+            checkId,
+            competitionId: draft,
+            targetInstitutionId: workspace.institutionId,
+            published: true,
+            consentCarried: true,
+          },
+        },
+      ]);
       const acknowledgements = await acknowledgementRowsOf(tx, draft);
       expect(
         acknowledgements.map((row) => ({
@@ -2085,7 +2115,7 @@ describe.skipIf(skipWithoutDatabase)("staff approval of a paid draft (rolled bac
 
       const published = await publishApprovedDraftAsHost(owner, draft, checkId, tx);
 
-      expect(published).toBe(false);
+      expect(published).toEqual({ published: false, consentCarried: false });
       expect(await competitionStatusOf(tx, draft)).toBe("draft");
       expect(await acknowledgementRowsOf(tx, draft)).toEqual([]);
     });

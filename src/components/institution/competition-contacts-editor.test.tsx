@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { HOST_CHECK_PENDING_LOCK_MESSAGE } from "@/lib/competitions/host-check-copy";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import { CompetitionContactsEditor } from "./competition-contacts-editor";
@@ -72,7 +73,7 @@ const STORED_BUDI = {
 const DRAFT_WITH_NUMBER = {
   contacts: [],
   isDraft: true,
-  suggestion: { mobileNumber: "0812-3456-7890", email: "budi@example.test" },
+  suggestion: { mobileNumber: "0812-3456-7890" },
 };
 
 // Answers the GET with `loaded`, and every PUT with `saved`. A body is read once, so a test that
@@ -313,14 +314,45 @@ describe("CompetitionContactsEditor", () => {
     });
   });
 
+  it("says a number staff removed cannot be shown again, under its field", async () => {
+    stubFetch(
+      okJson(DRAFT_WITH_NUMBER),
+      refusedJson(422, {
+        code: "competition_contacts_invalid",
+        details: { fields: ["contacts.0.phone"], reason: "contact_number_removed" },
+      }),
+    );
+    const { lastReportedPart } = renderEditor();
+    await fillFirstRow("Budi Santoso", "0812-3456-7890", "Ketua panitia");
+    const removedMessage =
+      "Nomor ini sudah dihapus atas permintaan pemiliknya dan tidak dapat ditampilkan lagi.";
+
+    const result = await saveThroughPart(lastReportedPart);
+
+    expect(result).toEqual({ ok: false, errorMessage: removedMessage });
+    const describedBy = screen.getByLabelText(PHONE_LABEL).getAttribute("aria-describedby");
+    expect(document.getElementById(describedBy!)?.textContent).toBe(removedMessage);
+  });
+
+  it("names a draft locked by a pending host check", async () => {
+    stubFetch(
+      okJson(DRAFT_WITH_NUMBER),
+      refusedJson(409, { code: "competition_host_check_pending" }),
+    );
+    const { lastReportedPart } = renderEditor();
+    await fillFirstRow("Budi Santoso", "0812-3456-7890", "Ketua panitia");
+
+    const result = await saveThroughPart(lastReportedPart);
+
+    expect(result).toEqual({ ok: false, errorMessage: HOST_CHECK_PENDING_LOCK_MESSAGE });
+  });
+
   it("shows the load failure in place of the fields and reports nothing to save", async () => {
     stubFetch(new Response(null, { status: 500 }));
     const { lastReportedPart } = renderEditor();
 
     expect(
-      await screen.findByText(
-        "Kontak untuk peserta gagal dimuat. Muat ulang halaman lalu coba lagi.",
-      ),
+      await screen.findByText("Kontak panitia gagal dimuat. Muat ulang halaman lalu coba lagi."),
     ).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(lastReportedPart()?.isDirty).toBe(false);
@@ -385,7 +417,7 @@ const draftContacts = (mobileNumber: string | null) =>
   okShellJson({
     contacts: [],
     isDraft: true,
-    suggestion: { mobileNumber, email: "budi@example.test" },
+    suggestion: { mobileNumber },
   });
 
 const SAVED_CONTACTS = () => okShellJson({ contacts: [STORED_BUDI] });

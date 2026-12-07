@@ -1254,12 +1254,28 @@ export const softDeleteCompetitionDraft = async (
   }
 
   // The row write comes first because it takes the row lock a host poster write also takes, so a
-  // poster attached at the same moment is either removed here or refused as for a deleted draft.
+  // poster attached at the same moment is either removed here or refused as for a deleted draft. It
+  // matches only a live draft, so a draft published since the read above keeps its contacts and
+  // posters.
   const removedImages = await db.transaction(async (tx) => {
-    await tx
+    const deleted = await tx
       .update(competitions)
       .set({ deletedAt: new Date(), updatedAt: sql`now()` })
-      .where(eq(competitions.id, competitionId));
+      .where(
+        and(
+          eq(competitions.id, competitionId),
+          eq(competitions.status, "draft"),
+          isNull(competitions.deletedAt),
+        ),
+      )
+      .returning({ id: competitions.id });
+    if (deleted.length === 0) {
+      throw new CompetitionError(
+        "competition_delete_not_allowed",
+        409,
+        "Only draft competitions can be deleted. The competition changed since it was read.",
+      );
+    }
     await tx
       .delete(competitionContacts)
       .where(eq(competitionContacts.competitionId, competitionId));
@@ -1399,7 +1415,9 @@ const settleFeeConsentOfPublish = async (
 
 // An account deletion can remove the contact persons after the gate above read them. FOR KEY SHARE
 // conflicts with that delete, so a publish and a delete of the last contact queue and the publish
-// sees the empty list (Rule 25).
+// sees the empty list (Rule 25). It runs after the status write, so the publish takes the competitions
+// row before the contact rows, the order the contacts save takes them in. A refusal rolls the status
+// write back.
 const assertContactPersonsHeldForPublish = async (
   tx: Database,
   competitionId: string,
@@ -1519,7 +1537,6 @@ export const transitionCompetitionStatus = async (
   // after it cannot change under the publish. A cabang saved between the checks above and the write
   // is judged here, and the fee acknowledgements land with the status or not at all.
   const row = await db.transaction(async (tx) => {
-    if (targetStatus === "published") await assertContactPersonsHeldForPublish(tx, competitionId);
     // CAS guard: WHERE also checks current status equals the snapshot status to prevent
     // concurrent transitions from landing on top of each other.
     const [written] = await tx
@@ -1535,6 +1552,7 @@ export const transitionCompetitionStatus = async (
       .returning(PUBLIC_COMPETITION_COLUMNS);
     if (!written || targetStatus !== "published") return written;
 
+    await assertContactPersonsHeldForPublish(tx, competitionId);
     const reloaded = await loadHostedCategories(tx, competitionId);
     assertCabangStillPublishable(reloaded, categoriesBeforeWrite);
     if (hasPaidCabang(reloaded)) {

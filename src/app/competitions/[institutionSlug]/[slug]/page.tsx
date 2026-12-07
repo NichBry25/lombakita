@@ -3,7 +3,15 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
-import { ButtonLink, Fact, Feedback, Icon, IconButtonLink, LinkPendingSlot } from "@/components/ui";
+import {
+  ButtonLink,
+  DetailList,
+  Fact,
+  Feedback,
+  Icon,
+  IconButtonLink,
+  LinkPendingSlot,
+} from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { sessionHasRole } from "@/lib/access/roles";
@@ -79,10 +87,10 @@ const NOT_FILLED_IN_TEXT = "Belum diisi";
 // and it is why this surface previously showed a price the API never denominated.
 function ContactPersons({ contacts }: { contacts: PublicCompetitionDetail["contacts"] }) {
   return (
-    <>
-      {contacts.map((contact, index) => (
-        <span key={index}>
-          {contact.name} · {contact.roleLabel} ·{" "}
+    <ul className="stack-xs">
+      {contacts.map((contact) => (
+        <li key={contact.id}>
+          <strong>{contact.name}</strong> · {contact.roleLabel} ·{" "}
           <a
             href={buildContactWhatsAppHref(contact.phone)}
             target="_blank"
@@ -91,9 +99,9 @@ function ContactPersons({ contacts }: { contacts: PublicCompetitionDetail["conta
           >
             {formatContactPhone(contact.phone)}
           </a>
-        </span>
+        </li>
       ))}
-    </>
+    </ul>
   );
 }
 
@@ -840,10 +848,10 @@ export default async function CompetitionDetailPage({
           ) : null}
 
           {competition.contacts.length > 0 ? (
-            <Fact
-              icon="user"
-              label="Kontak"
-              value={<ContactPersons contacts={competition.contacts} />}
+            <DetailList
+              rows={[
+                { label: "Kontak", value: <ContactPersons contacts={competition.contacts} /> },
+              ]}
             />
           ) : null}
 
