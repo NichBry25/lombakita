@@ -304,6 +304,31 @@ function DecisionForm({
   );
 }
 
+const reportPairRowsOf = (report: ReportQueueReport) => [
+  { label: "Alasan", value: COMPETITION_REPORT_REASON_LABELS[report.reason] },
+  { label: "Tanggal", value: <LocalDate value={report.createdAt} format="shortDate" /> },
+  ...(report.reporterEmail === null ? [] : [{ label: "Pelapor", value: report.reporterEmail }]),
+  ...(report.note === null ? [] : [{ label: "Catatan", value: report.note }]),
+];
+
+function ReportPairRows({ reports }: { reports: ReportQueueReport[] }) {
+  return (
+    <div className="queue-card-pair-rows">
+      {reports.map((report) => (
+        <DetailList
+          key={report.id}
+          rows={reportPairRowsOf(report)}
+          layout="stacked"
+          className="queue-card-facts queue-card-pairs"
+        />
+      ))}
+    </div>
+  );
+}
+
+const newReportMetaOf = (group: ReportQueueGroup): string =>
+  `${group.institutionDisplayName} \u00B7 ${group.reports.length} laporan`;
+
 function ReportList({ reports }: { reports: ReportQueueReport[] }) {
   if (reports.length === 0) return null;
   return (
@@ -419,14 +444,8 @@ function ReportGroupCard({
   return (
     <QueueCard
       title={group.title}
-      meta={group.institutionDisplayName}
-      headerAside={
-        group.reports.length === 0 ? null : (
-          <div className="stack-xs">
-            <ReportList reports={group.reports} />
-          </div>
-        )
-      }
+      meta={group.reports.length === 0 ? group.institutionDisplayName : newReportMetaOf(group)}
+      headerAside={group.reports.length === 0 ? null : <ReportPairRows reports={group.reports} />}
       main={
         group.competitionState === "live" ? null : (
           <p>{COMPETITION_STATE_LINES[group.competitionState]}</p>

@@ -31,7 +31,7 @@ const QUEUE_CLEAR_TITLE = "Antrean sudah bersih";
 
 const OPEN_PROFILE_NAME = "Buka profil Instagram Komunitas UI";
 const COPY_LINK_NAME = "Salin tautan halaman Komunitas UI";
-const TRUSTED_NOTE ="Jika disetujui, pengirim juga menjadi penyelenggara tepercaya.";
+const TRUSTED_NOTE = "Jika disetujui, pengirim juga menjadi penyelenggara tepercaya.";
 const OLD_NOT_TRUSTED_NOTE = "Persetujuan ini tidak membuat pengirim menjadi tepercaya.";
 const SIBLING_STAFF = "Ruang kerja lain milik pemilik yang sama dicabut centangnya oleh staf.";
 const SIBLING_AUTOMATIC =
@@ -494,6 +494,21 @@ describe("what the queue shows", () => {
     const label = within(header).getByText("Kompetisi berbayar", { selector: "dt" });
     expect(label.nextElementSibling?.textContent).toContain("Lomba Esai Nasional");
     expect(label.nextElementSibling?.textContent).toContain(formatRupiah(50000, "IDR"));
+  });
+
+  it("puts the facts of a name check side by side in one row", async () => {
+    await showQueue(queueOf({ nameChecks: [nameCheckFixture()] }));
+
+    const header = screen
+      .getByRole("heading", { level: 2, name: "Komunitas A" })
+      .closest("header") as HTMLElement;
+    const domain = within(header).getByText("Domain centang", { selector: "dt" });
+    const paid = within(header).getByText("Kompetisi berbayar", { selector: "dt" });
+    const row = domain.closest(".queue-card-pairs");
+    expect(row).not.toBeNull();
+    expect(paid.closest(".queue-card-pairs")).toBe(row);
+    expect(domain.closest(".ui-detail-row")?.parentElement).toBe(row);
+    expect(paid.closest(".ui-detail-row")?.parentElement).toBe(row);
   });
 
   it("a reported workspace shows the report line", async () => {

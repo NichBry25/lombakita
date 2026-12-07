@@ -398,16 +398,17 @@ describe("what the queue shows", () => {
     await showQueue({ groups: [GROUP], frozen: [] });
 
     expect(screen.getByRole("heading", { name: "Lomba Esai Nasional 2027" })).toBeTruthy();
-    expect(screen.getByText("Komunitas Pena")).toBeTruthy();
-    expect(screen.getByText("2 laporan")).toBeTruthy();
+    expect(cardOf("Lomba Esai Nasional 2027").querySelector(".queue-card-meta")?.textContent).toBe(
+      "Komunitas Pena \u00B7 2 laporan",
+    );
     expect(screen.getByText("Penipuan")).toBeTruthy();
     expect(screen.getByText("Lainnya")).toBeTruthy();
     expect(
       screen.getByText("Panitia minta transfer ke rekening pribadi lewat WhatsApp"),
     ).toBeTruthy();
     expect(screen.getByText("Hadiah tidak jelas")).toBeTruthy();
-    expect(screen.getByText("Pelapor: rina@example.test")).toBeTruthy();
-    expect(screen.getByText("Pelapor: andi@example.test")).toBeTruthy();
+    expect(screen.getByText("rina@example.test")).toBeTruthy();
+    expect(screen.getByText("andi@example.test")).toBeTruthy();
     expect(screen.getByText(/^Menunggu /)).toBeTruthy();
     expect(screen.queryByText(/^Terlambat /)).toBeNull();
     expect(screen.getByRole("button", { name: "Tutup laporan" })).toBeTruthy();
@@ -437,10 +438,12 @@ describe("what the queue shows", () => {
     });
 
     expect(screen.getByText(VIEWER_CONFLICTED_LINE)).toBeTruthy();
-    expect(screen.getByText("2 laporan")).toBeTruthy();
+    expect(cardOf("Lomba Esai Nasional 2027").querySelector(".queue-card-meta")?.textContent).toBe(
+      "Komunitas Pena \u00B7 2 laporan",
+    );
     expect(screen.getByText("Penipuan")).toBeTruthy();
     expect(screen.getByText("Lainnya")).toBeTruthy();
-    expect(screen.queryByText(/^Pelapor:/)).toBeNull();
+    expect(screen.queryByText("Pelapor", { selector: "dt" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Tutup laporan" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Bekukan" })).toBeNull();
   });
@@ -680,8 +683,39 @@ describe("the wide card", () => {
     const card = cardOf("Lomba Esai Nasional 2027");
     const header = card.querySelector("header") as HTMLElement;
     expect(within(header).getByText("Penipuan")).toBeTruthy();
-    expect(within(header).getByText("2 laporan")).toBeTruthy();
+    expect(within(header).getByText("Lainnya")).toBeTruthy();
     expect(card.querySelector(".queue-card-main")).toBeNull();
+  });
+
+  it("writes the report count in the meta line of a new report card", async () => {
+    await showQueue({ groups: [{ ...GROUP, reports: [R1] }], frozen: [] });
+
+    const meta = cardOf("Lomba Esai Nasional 2027").querySelector(".queue-card-meta");
+    expect(meta?.textContent).toBe("Komunitas Pena \u00B7 1 laporan");
+  });
+
+  it("shows a report as pairs in the header", async () => {
+    await showQueue({ groups: [{ ...GROUP, reports: [R1] }], frozen: [] });
+
+    const card = cardOf("Lomba Esai Nasional 2027");
+    const header = card.querySelector("header") as HTMLElement;
+    const valueOf = (label: string) =>
+      within(header).getByText(label, { selector: "dt" }).nextElementSibling;
+    expect(valueOf("Alasan")?.textContent).toBe("Penipuan");
+    expect(valueOf("Tanggal")?.querySelector("time")?.getAttribute("datetime")).toBe(R1.createdAt);
+    expect(valueOf("Pelapor")?.textContent).toBe("rina@example.test");
+    expect(valueOf("Catatan")?.textContent).toBe(R1.note);
+    expect(card.querySelector("main")).toBeNull();
+  });
+
+  it("stacks one row of pairs per report", async () => {
+    await showQueue({ groups: [GROUP], frozen: [] });
+
+    const header = cardOf("Lomba Esai Nasional 2027").querySelector("header") as HTMLElement;
+    const rows = header.querySelectorAll(".queue-card-pairs");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByText("Penipuan")).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).getByText("Lainnya")).toBeTruthy();
   });
 
   it("uses small buttons on a new report card", async () => {

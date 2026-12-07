@@ -7731,12 +7731,21 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-5);
 }
 
-/* The header aside never takes more than 45 percent of the width, and its text starts at the left. */
+/* The header aside takes its natural width, never more than 60 percent of the header, and its text
+   starts at the left. The header is a size container so that a pair can be measured against it. */
 .queue-card-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr) fit-content(60%);
   align-items: start;
   gap: var(--space-4) var(--space-8);
+}
+
+@media (max-width: 639px) {
+  .queue-card-header,
+  .queue-card-header:has(.queue-card-description) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .queue-card-title-block {
@@ -7852,6 +7861,31 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-body);
   line-height: normal;
   overflow-wrap: break-word;
+}
+
+/* Pairs in the header aside: each as wide as its content, at most a third of the header, and a long
+   value wraps inside its pair. Below 640px a pair may take the full width. */
+.ui-detail-list.queue-card-pairs[data-layout="stacked"] {
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--space-3) var(--space-8);
+}
+
+.queue-card-pairs .ui-detail-row {
+  max-width: calc(100cqi / 3);
+}
+
+@media (max-width: 639px) {
+  .queue-card-pairs .ui-detail-row {
+    max-width: 100%;
+  }
+}
+
+/* One row of pairs per report, with a gap between the rows. */
+.queue-card-pair-rows {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
 }
 
 /* The five facts of a host check run across the full width in the proportions of the card, and

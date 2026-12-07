@@ -523,10 +523,18 @@ const requestFactRowsOf = (item: TickRequestItem) => [
   ...(item.requestedPath === "documents" ? [{ label: "Dokumen", value: item.documentCount }] : []),
 ];
 
-function QueueCardFacts({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+function QueueCardFacts({
+  rows,
+  className = "queue-card-facts",
+}: {
+  rows: { label: string; value: ReactNode }[];
+  className?: string;
+}) {
   if (rows.length === 0) return null;
-  return <DetailList rows={rows} layout="stacked" className="queue-card-facts" />;
+  return <DetailList rows={rows} layout="stacked" className={className} />;
 }
+
+const HEADER_PAIRS_CLASS = "queue-card-facts queue-card-pairs";
 
 function TickRequestMain({ item }: { item: TickRequestItem }) {
   const factRows = requestFactRowsOf(item);
@@ -636,7 +644,9 @@ function TickNameCheckCard({
     <QueueCard
       title={item.institutionDisplayName}
       meta={item.institutionSlug}
-      headerAside={<QueueCardFacts rows={nameCheckFactRowsOf(item)} />}
+      headerAside={
+        <QueueCardFacts rows={nameCheckFactRowsOf(item)} className={HEADER_PAIRS_CLASS} />
+      }
       main={
         item.siblingClosures.length === 0 ? null : (
           <SiblingClosures closures={item.siblingClosures} />
@@ -689,7 +699,7 @@ function TickProofCard({
     <QueueCard
       title={item.institutionDisplayName}
       meta={item.institutionSlug}
-      headerAside={<QueueCardFacts rows={rows} />}
+      headerAside={<QueueCardFacts rows={rows} className={HEADER_PAIRS_CLASS} />}
       status={null}
       actions={
         <>
