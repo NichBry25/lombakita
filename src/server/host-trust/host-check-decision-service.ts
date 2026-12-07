@@ -673,6 +673,7 @@ const readCarriedConsentOfCheck = async (
       wavePosition: hostCheckFeeConsents.wavePosition,
       feeAmount: hostCheckFeeConsents.feeAmount,
       consentedByUserId: hostCheckFeeConsents.consentedByUserId,
+      consentedByRole: hostCheckFeeConsents.consentedByRole,
       consentedAt: hostCheckFeeConsents.consentedAt,
     })
     .from(hostCheckFeeConsents)

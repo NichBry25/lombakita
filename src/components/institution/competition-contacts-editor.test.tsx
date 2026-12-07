@@ -481,7 +481,6 @@ const shellWithContactAt = (step: 1 | 5, initialPublishReadiness: CompetitionPub
         competitionId="comp_1"
         expectedUserId="org_1"
         initialPublishReadiness={initialPublishReadiness}
-        viewerIsOwner
         step={step}
         stepChildren={{ 1: <p>Sub-editor langkah 1</p> }}
         contactEditor={<CompetitionContactsEditor competitionId="comp_1" expectedUserId="org_1" />}

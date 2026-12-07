@@ -1,5 +1,6 @@
 import { COMPETITION_CHANGED_DURING_EDIT_REASON } from "@/lib/competitions/publish-locks";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import type { InstitutionMembershipRole } from "@/server/db/schema";
 
 type ShownFeeWave = { categoryId: string; wavePosition: number; amount: number };
 
@@ -16,11 +17,13 @@ export type CarriedFeeConsent = {
   wavePosition: number;
   feeAmount: number;
   consentedByUserId: string;
+  consentedByRole: InstitutionMembershipRole;
   consentedAt: Date;
 };
 
-// What a publish press carries about the fee. shownFeeTerms is what the owner's screen showed, and
-// carriedConsent is what the owner agreed to at an earlier press that opened a host check.
+// What a publish press carries about the fee. shownFeeTerms is what the screen of the account that
+// pressed showed, and carriedConsent is what that account agreed to at an earlier press that opened
+// a host check.
 export type PaidPublishOptions = {
   feeDisclosureAcknowledged?: boolean;
   shownFeeTerms?: ShownFeeTerms;

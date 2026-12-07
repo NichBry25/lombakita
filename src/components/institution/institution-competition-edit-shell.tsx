@@ -594,7 +594,6 @@ export const InstitutionCompetitionEditShell = ({
   competitionId,
   expectedUserId,
   initialPublishReadiness,
-  viewerIsOwner,
   initialImages,
   readerStartsOpen = false,
   step,
@@ -607,8 +606,6 @@ export const InstitutionCompetitionEditShell = ({
   // Rule 16: the rendered-for user id, sent as `X-Expected-User-Id` on every mutation from here.
   expectedUserId: string;
   initialPublishReadiness: CompetitionPublishReadiness;
-  // Only the owner gives the fee consent a paid publish needs (DEC-0179).
-  viewerIsOwner: boolean;
   // The posters the competition already holds. Absent: the editor shows no poster section.
   initialImages?: CompetitionImageItem[];
   // Opens the reader panel on step 1, as after the create screen's reader button.
@@ -777,7 +774,8 @@ export const InstitutionCompetitionEditShell = ({
     competition?.status === "published" && savedSnapshot !== null
       ? findBrokenPublishLocks(savedSnapshot, currentSnapshot(), dateCheckRequiredAt)
       : [];
-  // A cabang with waves makes the draft paid, and only the owner gives the consent it needs.
+  // A cabang with waves makes the draft paid, and the account that presses publish gives the
+  // consent it needs (DEC-0337).
   const paidCabang: PaidCabang[] = storedCabang
     .filter((cabang) => cabang.feeWaves.length > 0)
     .sort((first, second) => first.position - second.position)
@@ -789,7 +787,7 @@ export const InstitutionCompetitionEditShell = ({
   const showsPublishControl =
     competition?.status === "draft" &&
     (activeStep === null || activeStep === COMPETITION_STEP_COUNT);
-  const feeConsentIsRequired = showsPublishControl && paidCabang.length > 0 && viewerIsOwner;
+  const feeConsentIsRequired = showsPublishControl && paidCabang.length > 0;
   const feeConsentIsMissing = feeConsentIsRequired && !feeConsentGiven;
   const clientPublishIsBlocked =
     hasUnsavedChanges ||

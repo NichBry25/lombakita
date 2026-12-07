@@ -395,7 +395,7 @@ describe("PATCH …/competitions/[competitionId]/fee", () => {
       new CompetitionError(
         "competition_fee_not_enabled",
         409,
-        "Biaya pendaftaran belum aktif. Hanya pemilik institusi yang dapat mengaktifkannya.",
+        "Biaya pendaftaran belum aktif. Aktifkan dulu biayanya di bagian biaya pendaftaran.",
       ),
     );
 

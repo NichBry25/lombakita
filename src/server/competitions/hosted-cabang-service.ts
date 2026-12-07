@@ -13,7 +13,6 @@ import {
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { enqueueCompetitionEdited, enqueueCompetitionSearchSync } from "@/server/async/enqueue";
-import { AccessError } from "@/server/auth/access-core";
 import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
@@ -62,7 +61,7 @@ import {
   type StoredHostedCategory,
 } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
-import { competitions, type InstitutionMembershipRole } from "@/server/db/schema";
+import { competitions } from "@/server/db/schema";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import type { DateAndTime } from "@/server/reposts/repost-body-readers";
 import { closeInstantOf, latestCategoryClose } from "@/server/reposts/repost-category-fields";
@@ -100,7 +99,6 @@ type SavePlan = { kept: KeptCabang[]; added: AddedCabang[]; dropped: DroppedCaba
 type SaveContext = {
   tx: Database;
   actorUserId: string;
-  membershipRole: InstitutionMembershipRole | null;
   competition: CompetitionRow;
   now: Date;
 };
@@ -277,12 +275,6 @@ const keysOfChangedWaves = (plan: SavePlan): string[] => {
   return [...kept, ...added, ...dropped];
 };
 
-// DEC-0179: a price binds the institution, so only its owner writes one.
-const assertOwnerWritesWaves = (membershipRole: InstitutionMembershipRole | null): void => {
-  if (membershipRole === "institution_owner") return;
-  throw new AccessError("forbidden", 403, "institution_owner access required");
-};
-
 const assertWaveWriteAllowedOnDraft = async (
   context: SaveContext,
   plan: SavePlan,
@@ -290,7 +282,6 @@ const assertWaveWriteAllowedOnDraft = async (
   changedWaveKeys: readonly string[],
 ): Promise<void> => {
   const { tx, competition, now } = context;
-  assertOwnerWritesWaves(context.membershipRole);
 
   const holdsRegistration = await hasActiveRegistrationsForCompetition(competition.id, tx);
   if (holdsRegistration) {
@@ -703,12 +694,7 @@ export const setHostedCategoriesForEditor = async (
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<HostedCategoriesForEditor> => {
-  const { competition, membershipRole } = await assertCompetitionAccess(
-    actorUserId,
-    competitionId,
-    "member",
-    db,
-  );
+  const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   assertCompetitionIsHosted(competition, competitionNotHostedError);
   if (!isRecord(payload)) {
     throw new CompetitionError(
@@ -736,7 +722,6 @@ export const setHostedCategoriesForEditor = async (
     const context: SaveContext = {
       tx,
       actorUserId,
-      membershipRole,
       competition: heldCompetition,
       now,
     };

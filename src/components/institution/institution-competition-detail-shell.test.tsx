@@ -1043,13 +1043,20 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     expect(screen.getByText("sampai pendaftaran ditutup")).toBeTruthy();
   });
 
-  it("shows staff no consent on a paid draft", async () => {
-    const calls = stubPaidDraft();
+  it("a staff member sees the fee consent on a paid draft", async () => {
+    stubPaidDraft();
 
     mount("institusi-contoh", null, false);
 
-    await screen.findByRole("button", { name: "Terbitkan" });
-    expect(screen.queryByRole("checkbox", { name: CONSENT_LABEL })).toBeNull();
-    expect(calls.filter((call) => call.url === FEE_URL)).toHaveLength(0);
+    const consent = await screen.findByRole("checkbox", { name: CONSENT_LABEL });
+    expect(consent).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tetap jalankan" })).toBeNull();
+    const publish = screen.getByRole("button", { name: "Terbitkan" }) as HTMLButtonElement;
+    expect(publish.disabled).toBe(true);
+
+    fireEvent.click(consent);
+
+    await waitFor(() => expect(publish.disabled).toBe(false));
   });
 });

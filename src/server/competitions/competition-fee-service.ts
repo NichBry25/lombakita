@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/competitions/competition-fee-service");
 
 import { and, eq, sql } from "drizzle-orm";
+import { AccessError } from "@/server/auth/access-core";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions, type CompetitionStatus } from "@/server/db/schema";
@@ -60,9 +61,10 @@ import {
 // first, and so nothing about the platform's pricing configuration leaks to someone who is not
 // allowed to charge at all:
 //
-//   1. Ownership:      assertCompetitionAccess "admin", which is institution_owner ALONE. Setting
-//                      a price binds the institution to a receivable, so it sits with the party
-//                      that can be bound.
+//   1. Access:         assertCompetitionAccess "member", which admits an active owner or staff
+//                      member of the owning institution. Each binds the institution to the fee
+//                      with its own recorded consent (DEC-0337). The payment instructions stay
+//                      with the owner.
 //   2. Publish lock:   the competition's status, read under the participation lock and compared
 //                      again by the write. After publish classifyCompetitionEdit refuses a new
 //                      amount or currency, and only the payment window still moves. A draft takes
@@ -134,7 +136,15 @@ export const setCompetitionFee = async (
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<void> => {
-  const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "admin", db);
+  const { competition, membershipRole } = await assertCompetitionAccess(
+    actorUserId,
+    competitionId,
+    "member",
+    db,
+  );
+  if (membershipRole === null) {
+    throw new AccessError("forbidden", 403, "Institution owner/staff access required");
+  }
   assertCompetitionIsHosted(competition, competitionNotHostedError);
 
   const feeAmount = input.feeAmount ?? 0;
@@ -247,6 +257,7 @@ export const setCompetitionFee = async (
       competitionId,
       institutionId: competition.institutionId,
       acknowledgedByUserId: actorUserId,
+      acknowledgedByRole: membershipRole,
       feeRuleId: rule.id,
       feeBasisPoints: rule.basisPoints,
       feeFlatAmount: rule.flatAmount,
@@ -265,12 +276,12 @@ export const setCompetitionFee = async (
   await notifyFeeEdit(competitionId, lockedStatus, notify);
 };
 
-// THE WINDOW-ONLY WRITE PATH. Staff of the institution may move the payment window of a fee the
-// owner already turned on (DEC-0179 keeps the price and the consent with the owner). It writes no
-// consent row and no price, so the consent on file still matches the stored fee, and it has none
-// of the charging gates, because it cannot turn money on. It holds the participation lock so the
-// fee it found on cannot be turned off under it, and it asks the edit matrix only which fields to
-// announce, because the matrix never blocks a window change.
+// THE WINDOW-ONLY WRITE PATH. An owner or staff member may move the payment window of a fee that
+// was already turned on (DEC-0337: an owner or staff member turns a fee on, each with a recorded
+// consent). It writes no consent row and no price, so the consent on file still matches the stored
+// fee, and it has none of the charging gates, because it cannot turn money on. It holds the
+// participation lock so the fee it found on cannot be turned off under it, and it asks the edit
+// matrix only which fields to announce, because the matrix never blocks a window change.
 export const setCompetitionPaymentWindow = async (
   actorUserId: string,
   competitionId: string,
@@ -300,7 +311,7 @@ export const setCompetitionPaymentWindow = async (
       throw new CompetitionError(
         "competition_fee_not_enabled",
         409,
-        "Biaya pendaftaran belum aktif. Hanya pemilik institusi yang dapat mengaktifkannya.",
+        "Biaya pendaftaran belum aktif. Aktifkan dulu biayanya di bagian biaya pendaftaran.",
         { fields: ["paymentWindowDays"] },
       );
     }

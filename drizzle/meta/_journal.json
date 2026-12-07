@@ -771,6 +771,13 @@
       "when": 1796585843474,
       "tag": "0109_retire_organizer_contact_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1796659951236,
+      "tag": "0110_fee_consent_role",
+      "breakpoints": true
     }
   ]
 }

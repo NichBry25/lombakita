@@ -466,6 +466,65 @@ describe.skipIf(skipWithoutDatabase)("hosted listing schema", () => {
     });
   });
 
+  it("the consent role columns refuse an institution member", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+      const feeRuleId = await plantFeeRule(tx);
+      const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+      const cabang = await insertRow(tx, "competition_categories", categoryRow(hosted.id, 0));
+      const check = await insertRow(
+        tx,
+        "recruiter_verification_submissions",
+        hostCheckRow(userId, hosted.id),
+      );
+      const consentParties = {
+        checkId: check.id,
+        competitionId: hosted.id,
+        categoryId: cabang.id,
+        userId,
+        feeRuleId,
+      };
+      const acknowledgementParties = { institutionId, userId, feeRuleId };
+
+      const memberConsent = await refusalOf(tx, (nested) =>
+        insertRow(
+          nested,
+          "host_check_fee_consents",
+          consentRow(consentParties, { consented_by_role: "institution_member" }),
+        ),
+      );
+      const memberAcknowledgement = await refusalOf(tx, (nested) =>
+        insertRow(
+          nested,
+          "finance_fee_disclosure_acknowledgements",
+          acknowledgementRow(hosted.id, acknowledgementParties, cabang.id, {
+            acknowledged_by_role: "institution_member",
+          }),
+        ),
+      );
+      const consentWithoutRole = await insertRow(
+        tx,
+        "host_check_fee_consents",
+        consentRow(consentParties),
+      );
+      const acknowledgementWithoutRole = await insertRow(
+        tx,
+        "finance_fee_disclosure_acknowledgements",
+        acknowledgementRow(hosted.id, acknowledgementParties, cabang.id),
+      );
+
+      expect(memberConsent.code).toBe(CHECK_VIOLATION);
+      expect(memberConsent.constraint).toBe("host_check_fee_consents_consented_by_role_chk");
+      expect(memberAcknowledgement.code).toBe(CHECK_VIOLATION);
+      expect(memberAcknowledgement.constraint).toBe(
+        "finance_fee_disclosure_acknowledgements_role_chk",
+      );
+      expect(consentWithoutRole.consented_by_role).toBe("institution_owner");
+      expect(acknowledgementWithoutRole.acknowledged_by_role).toBe("institution_owner");
+    });
+  });
+
   it("a user named by a fee consent cannot be deleted while the row stays", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);

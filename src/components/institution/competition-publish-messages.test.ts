@@ -26,7 +26,6 @@ import {
 
 const BLOCKER_CODES: CompetitionPublishBlockerCode[] = [
   "forbidden",
-  "paid_publish_owner_only",
   "competition_invalid_transition",
   "institution_suspended",
   "competition_publish_validation_failed",
@@ -72,8 +71,6 @@ describe("publish blocker reasons", () => {
   it("names every blocker code with the reason the shell shows", () => {
     const reasons: Record<CompetitionPublishBlockerCode, string> = {
       forbidden: "Hanya pemilik dan staf institusi yang dapat menerbitkan kompetisi.",
-      paid_publish_owner_only:
-        "Lomba berbayar hanya dapat diterbitkan oleh pemilik institusi, karena pemilik yang menyetujui biaya layanan Lombakita.",
       competition_invalid_transition: "Hanya kompetisi berstatus draf yang dapat diterbitkan.",
       institution_suspended:
         "Institusi ini sedang ditangguhkan oleh tim Lombakita. Kompetisi tidak dapat diterbitkan.",
@@ -99,7 +96,6 @@ describe("publish blocker reasons", () => {
   it("links only the reasons that name a next step, and labels each one", () => {
     const links: Record<CompetitionPublishBlockerCode, string | null> = {
       forbidden: null,
-      paid_publish_owner_only: null,
       competition_invalid_transition: null,
       institution_suspended: null,
       competition_publish_validation_failed: null,
@@ -114,14 +110,6 @@ describe("publish blocker reasons", () => {
       const { link } = getPublishBlockerReason(code);
       expect(link?.label ?? null, code).toBe(links[code]);
     }
-  });
-
-  it("gives staff on a paid draft its own sentence", () => {
-    expect(getPublishBlockerReason("paid_publish_owner_only")).toEqual({
-      code: "paid_publish_owner_only",
-      text: "Lomba berbayar hanya dapat diterbitkan oleh pemilik institusi, karena pemilik yang menyetujui biaya layanan Lombakita.",
-      link: null,
-    });
   });
 
   it("points the missing-contact reason at the editor", () => {

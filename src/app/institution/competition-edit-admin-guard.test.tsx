@@ -119,27 +119,19 @@ describe("competition edit page institution-admin guard", () => {
     expect(mocks.lookup).not.toHaveBeenCalled();
   });
 
-  it("tells the shell that a staff member is not the owner", async () => {
+  it.each([
+    ["an owner", true],
+    ["a staff member", false],
+  ])("gives the shell the same props for %s, with no owner flag", async (_label, isOwner) => {
     mocks.isAdmin.mockResolvedValue(true);
-    mocks.isOwner.mockResolvedValue(false);
+    mocks.isOwner.mockResolvedValue(isOwner);
 
     const page = await renderEditPage();
 
-    expect(page.props.viewerIsOwner).toBe(false);
+    expect(page.props).not.toHaveProperty("viewerIsOwner");
     expect(page.props.children[4].props).not.toHaveProperty("viewerIsOwner");
     expect(page.props.stepChildren[4].props).not.toHaveProperty("viewerIsOwner");
-  });
-
-  it("tells the shell that the owner is the owner, checked for the editor's institution", async () => {
-    mocks.isAdmin.mockResolvedValue(true);
-    mocks.isOwner.mockResolvedValue(true);
-
-    const page = await renderEditPage();
-
-    expect(page.props.viewerIsOwner).toBe(true);
-    expect(page.props.children[4].props).not.toHaveProperty("viewerIsOwner");
-    expect(page.props.stepChildren[4].props).not.toHaveProperty("viewerIsOwner");
-    expect(mocks.isOwner).toHaveBeenCalledWith("recruiter-user", "institution");
+    expect(mocks.isOwner).not.toHaveBeenCalled();
   });
 
   it("hands the shell the posters the competition already holds", async () => {

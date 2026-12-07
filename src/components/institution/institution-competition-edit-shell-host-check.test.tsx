@@ -138,7 +138,6 @@ const mount = () =>
           competitionId="comp_1"
           expectedUserId="org_1"
           initialPublishReadiness={NEEDED}
-          viewerIsOwner
         />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,

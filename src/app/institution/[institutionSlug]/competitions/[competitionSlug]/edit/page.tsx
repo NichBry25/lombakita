@@ -14,10 +14,7 @@ import { CompetitionError } from "@/server/competitions/competition-core";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import { getCompetitionIdByInstitutionAndSlug } from "@/server/competitions/competition-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
-import {
-  isInstitutionAdminBySlug,
-  isInstitutionOwnerBySlug,
-} from "@/server/institution-members/member-service";
+import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string }>;
@@ -38,7 +35,6 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
   if (!isAdmin) {
     redirect("/");
   }
-  const viewerIsOwner = await isInstitutionOwnerBySlug(session.user.id, institutionSlug);
   const query = await searchParams;
   const step = parseCompetitionStep(query?.langkah);
   const readerStartsOpen = query?.baca === "1";
@@ -65,7 +61,6 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
       competitionId={competitionId}
       expectedUserId={session.user.id}
       initialPublishReadiness={publishReadiness}
-      viewerIsOwner={viewerIsOwner}
       initialImages={images}
       readerStartsOpen={readerStartsOpen}
       step={step}

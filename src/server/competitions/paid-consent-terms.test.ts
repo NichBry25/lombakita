@@ -27,6 +27,7 @@ const carriedRowOf = (wave: StoredFeeWave): CarriedFeeConsent => ({
   wavePosition: wave.wavePosition,
   feeAmount: wave.amount,
   consentedByUserId: "owner_1",
+  consentedByRole: "institution_owner",
   consentedAt: new Date("2026-12-07T01:00:00.000Z"),
 });
 

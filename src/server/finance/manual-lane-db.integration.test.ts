@@ -22,7 +22,7 @@ import {
   skipWithoutDatabase,
 } from "@/server/testing/database-url";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -2767,15 +2767,13 @@ describe.skipIf(skipWithoutDatabase)(
     };
 
     /**
-     * OWNER-ONLY, ASSERTED IN BOTH DIRECTIONS.
+     * AN OWNER OR A STAFF MEMBER SETS A PRICE, AN INSTITUTION MEMBER DOES NOT (DEC-0337).
      *
-     * `assertCompetitionAccess(..., "admin")` admits `institution_owner` alone, while the
-     * similarly-named `requireAdminInstitutionBySlug` admits owner OR staff. Every other fee test
-     * grants ownership, so the narrower set was never the thing being measured and three comments in
-     * this lane came to describe a staff capability that does not exist. The staff case is asserted
-     * here so the code and the claim cannot drift apart again.
+     * `assertCompetitionAccess(..., "member")` admits an active owner or staff member, and each one's
+     * acknowledgement row stores the role it was given in. The institution_member refusal comes
+     * first, so the two admissions after it cannot be passing for a fixture that admits anyone.
      */
-    it("refuses a staff member setting a price, and admits the owner", async () => {
+    it("admits an owner and a staff member setting a price, and refuses an institution member", async () => {
       await inRollback(async (tx) => {
         const tenant = await seedFixture(tx);
         await removeRegistrationAndCabang(tx, tenant);
@@ -2783,23 +2781,52 @@ describe.skipIf(skipWithoutDatabase)(
         await tx.insert(institutionMemberships).values({
           institutionId: tenant.institutionId,
           userId: tenant.userId,
-          membershipRole: "institution_staff",
+          membershipRole: "institution_member",
           status: "active",
         });
 
         await expect(priceIt(tx, tenant)).rejects.toMatchObject({ code: "forbidden" });
         expect((await readFee(tx, tenant.competitionId)).feeAmount).toBeNull();
+        expect(await acknowledgementsFor(tx, tenant.competitionId)).toHaveLength(0);
 
-        // The paired positive, so the refusal above cannot be passing for an unrelated reason.
+        await tx
+          .update(institutionMemberships)
+          .set({ membershipRole: "institution_staff" })
+          .where(eq(institutionMemberships.userId, tenant.userId));
+
+        await priceIt(tx, tenant);
+        expect((await readFee(tx, tenant.competitionId)).feeAmount).toBe(75_000);
+        const staffRows = await acknowledgementRolesFor(tx, tenant.competitionId);
+        expect(staffRows).toEqual([
+          { userId: tenant.userId, role: "institution_staff", feeAmount: 75_000 },
+        ]);
+
         await tx
           .update(institutionMemberships)
           .set({ membershipRole: "institution_owner" })
           .where(eq(institutionMemberships.userId, tenant.userId));
 
-        await priceIt(tx, tenant);
-        expect((await readFee(tx, tenant.competitionId)).feeAmount).toBe(75_000);
+        await priceIt(tx, tenant, 90_000);
+        const allRows = await acknowledgementRolesFor(tx, tenant.competitionId);
+        expect(allRows).toEqual([
+          { userId: tenant.userId, role: "institution_staff", feeAmount: 75_000 },
+          { userId: tenant.userId, role: "institution_owner", feeAmount: 90_000 },
+        ]);
       });
     });
+
+    const acknowledgementRolesFor = async (tx: Tx, competitionId: string) => {
+      const rows = await tx
+        .select({
+          userId: financeFeeDisclosureAcknowledgements.acknowledgedByUserId,
+          role: financeFeeDisclosureAcknowledgements.acknowledgedByRole,
+          feeAmount: financeFeeDisclosureAcknowledgements.feeAmount,
+        })
+        .from(financeFeeDisclosureAcknowledgements)
+        .where(eq(financeFeeDisclosureAcknowledgements.competitionId, competitionId))
+        .orderBy(asc(financeFeeDisclosureAcknowledgements.feeAmount));
+      return rows;
+    };
 
     const readFee = async (tx: Tx, competitionId: string) => {
       const [row] = await tx

@@ -292,15 +292,14 @@ export const InstitutionCompetitionDetailShell = ({
     hasActiveRegistrations,
   });
 
-  // DEC-0179: only the owner agrees to the platform fee, so a staff member's publish carries no
-  // acknowledgement and the server decides whether that is enough.
+  // DEC-0337: the account that presses publish agrees to the platform fee, so an owner or staff
+  // member sees the consent on a paid draft.
   const paidCabang: PaidCabang[] = cabang.flatMap((card) =>
     card.isPaid && card.feeWaves.length > 0
       ? [{ id: card.id, title: card.title, waves: card.feeWaves }]
       : [],
   );
-  const feeConsentIsRequired =
-    competition?.status === "draft" && paidCabang.length > 0 && canDecideParticipation;
+  const feeConsentIsRequired = competition?.status === "draft" && paidCabang.length > 0;
   const feeConsentIsMissing = feeConsentIsRequired && !feeConsentGiven;
 
   // Reports an outcome instead of toasting the refusal, so a pop-up can show it inside itself and
