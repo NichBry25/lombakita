@@ -1120,6 +1120,19 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
+    it("a staff press that shows the terms but does not tick the consent is refused", async () => {
+      await inRollback(async (tx) => {
+        const host = await seedHost(tx);
+        const paidId = await createPaidDraft(tx, host);
+        const shownTerms = await ownerAcknowledges(tx, host, paidId);
+        const untickedBody = { ...shownTerms, feeDisclosureAcknowledged: false };
+
+        const staffUnticked = await publishAs(tx, host, host.staffId, paidId, untickedBody);
+
+        expect(await refusalOf(tx, staffUnticked, paidId, true)).toEqual(FEE_CONSENT_REFUSAL);
+      });
+    });
+
     it("an institution member cannot publish a paid draft", async () => {
       await inRollback(async (tx) => {
         const host = await seedHost(tx);

@@ -21,7 +21,7 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
   repost_claimed: "Repost ini sudah diklaim penyelenggara.",
   repost_registration_closed: "Pendaftaran lomba ini sudah ditutup.",
   repost_image_limit: "Maksimal 10 gambar per lomba.",
-  repost_incomplete: "Data lomba belum lengkap. Periksa setiap cabang.",
+  repost_incomplete: "Data lomba belum lengkap. Periksa setiap bagian.",
 };
 
 export const NETWORK_ERROR_MESSAGE = "Gagal mengirim permintaan karena gangguan koneksi.";

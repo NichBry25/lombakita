@@ -186,12 +186,12 @@ export const readCategoryDescriptions = (body: Body): Record<string, string | nu
   const { categoryDescriptions } = body;
   if (categoryDescriptions === undefined) return {};
   if (!isBody(categoryDescriptions)) {
-    throw invalidRepostValue("categoryDescriptions", "Deskripsi cabang tidak valid.");
+    throw invalidRepostValue("categoryDescriptions", "Deskripsi tidak valid.");
   }
   const descriptions: Record<string, string | null> = {};
   for (const [categoryId, text] of Object.entries(categoryDescriptions)) {
     if (text !== null && typeof text !== "string") {
-      throw invalidRepostValue("categoryDescriptions", "Deskripsi cabang harus berupa teks.");
+      throw invalidRepostValue("categoryDescriptions", "Deskripsi harus berupa teks.");
     }
     if (text !== null) assertDescriptionFits(text, "categoryDescriptions");
     descriptions[categoryId] = text === null || text.trim() === "" ? null : text;
@@ -408,7 +408,7 @@ export const writeDescriptions = async (
       )
       .returning({ id: competitionCategories.id });
     if (updated.length === 0) {
-      throw invalidRepostValue("categoryDescriptions", "Cabang tidak ditemukan di lomba ini.");
+      throw invalidRepostValue("categoryDescriptions", "Deskripsi tidak ditemukan di lomba ini.");
     }
   }
 };

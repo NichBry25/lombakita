@@ -1050,13 +1050,41 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
 
     const consent = await screen.findByRole("checkbox", { name: CONSENT_LABEL });
     expect(consent).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Tetap jalankan" })).toBeNull();
     const publish = screen.getByRole("button", { name: "Terbitkan" }) as HTMLButtonElement;
     expect(publish.disabled).toBe(true);
 
     fireEvent.click(consent);
 
     await waitFor(() => expect(publish.disabled).toBe(false));
+  });
+
+  it("staff sees no participation decision buttons", async () => {
+    const STAFF_ONLY_NOTE =
+      "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan kompetisi.";
+    const loadDecisionDue = () =>
+      okJson({
+        competition: PUBLISHED_COMPETITION,
+        topics: [],
+        cabang: [],
+        withdrawalClosesAt: PUBLISHED_COMPETITION.registrationEndAt,
+        hasActiveRegistrations: true,
+        participation: { ...PARTICIPATION, canCancel: true, canConfirmProceed: true },
+        publishReadiness: BLOCKED,
+      });
+
+    stubFetchSequence([loadDecisionDue]);
+    mount("institusi-contoh", null, true);
+
+    expect(await screen.findByRole("button", { name: "Tetap jalankan" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
+    expect(screen.queryByText(STAFF_ONLY_NOTE)).toBeNull();
+    cleanup();
+
+    stubFetchSequence([loadDecisionDue]);
+    mount("institusi-contoh", null, false);
+
+    expect(await screen.findByText(STAFF_ONLY_NOTE)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tetap jalankan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
   });
 });

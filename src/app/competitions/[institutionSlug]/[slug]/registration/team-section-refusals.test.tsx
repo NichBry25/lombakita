@@ -271,10 +271,6 @@ describe("the create-team form of a competition with cabang", () => {
     fireEvent.change(screen.getByPlaceholderText("Nama tim"), { target: { value: "Tim Garuda" } });
     fireEvent.click(screen.getByRole("button", { name: "Buat tim" }));
 
-    expect(
-      await screen.findByText(
-        "Cabang ini dibatalkan penyelenggara, jadi tidak menerima pendaftaran.",
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText("Cabang ini dibatalkan penyelenggara.")).toBeTruthy();
   });
 });

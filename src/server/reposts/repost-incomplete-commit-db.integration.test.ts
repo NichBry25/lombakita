@@ -226,7 +226,7 @@ describe.skipIf(skipWithoutDatabase)("the deferred cabang check, through the sav
 
     expect(refused.status).toBe(400);
     expect(refused.body.error?.code).toBe("repost_incomplete");
-    expect(refused.body.error?.message).toBe("Data lomba belum lengkap. Periksa setiap cabang.");
+    expect(refused.body.error?.message).toBe("Data lomba belum lengkap. Periksa setiap bagian.");
     const after = await loadRepostCategories(control.db as unknown as Database, competitionId);
     expect(after).toEqual(before);
   });

@@ -47,6 +47,9 @@ import { MAX_REPOST_DESCRIPTION_LENGTH, MAX_REPOST_FEE_WAVES } from "@/lib/repos
 export const STALE_CATEGORY_CLOSE_MESSAGE =
   "Tanggal penutupan cabang ini sudah lewat. Periksa apakah post ini masih berlaku.";
 
+const STALE_ONLY_CABANG_CLOSE_MESSAGE =
+  "Tanggal penutupan pendaftaran sudah lewat. Periksa apakah post ini masih berlaku.";
+
 type CategoryField = keyof typeof REPOST_CATEGORY_FIELD_LABELS;
 
 export type RepostCategoryCardProps = {
@@ -541,7 +544,9 @@ export function RepostCategoryCard(props: RepostCategoryCardProps) {
         />
       )}
       {!hosted && isCloseInThePast(category, today) ? (
-        <Feedback tone="warning">{STALE_CATEGORY_CLOSE_MESSAGE}</Feedback>
+        <Feedback tone="warning">
+          {isOnlyCabang ? STALE_ONLY_CABANG_CLOSE_MESSAGE : STALE_CATEGORY_CLOSE_MESSAGE}
+        </Feedback>
       ) : null}
       <CloseFields {...fieldProps} />
       <AudiencePicker {...fieldProps} />

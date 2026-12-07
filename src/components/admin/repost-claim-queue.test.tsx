@@ -344,6 +344,43 @@ describe("what each action posts", () => {
     });
   });
 
+  it("labels the description of a repost with one cabang without the word cabang", async () => {
+    const ONE_CABANG_CLAIM: ClaimQueueItem = {
+      ...DISPUTED_CLAIM,
+      id: "claim_one",
+      competition: { ...baseCompetition, id: "comp_one", title: "Lomba Satu Uji" },
+      overturnContent: {
+        ...DISPUTED_CLAIM.overturnContent!,
+        categories: [DISPUTED_CLAIM.overturnContent!.categories[0]!],
+      },
+    };
+    await showQueue([ONE_CABANG_CLAIM]);
+
+    fireEvent.click(
+      within(cardOf("Lomba Satu Uji")).getByRole("button", { name: "Batalkan klaim pertama" }),
+    );
+    const dialog = screen.getByRole("dialog");
+
+    expect(within(dialog).getByLabelText("Deskripsi lomba")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Deskripsi singkat")).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/cabang/i)).toBeNull();
+  });
+
+  it("labels the description of each cabang by its title when the repost has two", async () => {
+    await showQueue(FULL_QUEUE);
+
+    fireEvent.click(
+      within(cardOf("Lomba Sengketa Uji")).getByRole("button", {
+        name: "Batalkan klaim pertama",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+
+    expect(within(dialog).getByLabelText("Deskripsi cabang: Cabang Esai")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Deskripsi cabang: Cabang Poster")).toBeTruthy();
+    expect(within(dialog).queryByLabelText("Deskripsi singkat")).toBeNull();
+  });
+
   it("posts Batalkan klaim pertama with no corrections when staff changed nothing", async () => {
     await showQueue(FULL_QUEUE);
 

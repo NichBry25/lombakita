@@ -74,6 +74,28 @@ const chooseOption = (comboboxName: RegExp, optionName: RegExp) => {
 
 const categoryCards = () => screen.getAllByRole("article");
 
+const renderFormWithTwoCabang = (values: Partial<RepostFormValues> = {}) =>
+  renderForm({ categories: [emptyCategory(), emptyCategory()], ...values });
+
+const STALE_ONLY_CABANG_CLOSE_MESSAGE =
+  "Tanggal penutupan pendaftaran sudah lewat. Periksa apakah post ini masih berlaku.";
+
+const CABANG_DATE_HELP =
+  "Tanggal penutupan pendaftaran diisi pada setiap cabang lomba. Lomba ditutup pada penutupan cabang yang paling akhir.";
+
+const ownTextOf = (element: Element): string =>
+  Array.from(element.childNodes)
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .map((node) => node.textContent ?? "")
+    .join("");
+
+const wordingWithCabang = (): string[] => {
+  const everyElement = Array.from(document.body.querySelectorAll("*"));
+  const texts = everyElement.map(ownTextOf);
+  const accessibleNames = everyElement.map((element) => element.getAttribute("aria-label") ?? "");
+  return [...texts, ...accessibleNames].filter((text) => /cabang/i.test(text));
+};
+
 describe("the required and optional markers", () => {
   it("marks a Lomba field the publish needs as wajib and one it does not need as opsional", () => {
     renderForm();
@@ -91,7 +113,7 @@ describe("the required and optional markers", () => {
   });
 
   it("marks a cabang field the publish needs as wajib and one it does not need as opsional", () => {
-    renderForm();
+    renderFormWithTwoCabang();
     const card = within(categoryCards()[0]!);
 
     expect(card.getByLabelText(labelWithMarker("Nama cabang", "wajib"))).toBeTruthy();
@@ -142,11 +164,11 @@ describe("the cabang cards", () => {
   });
 
   it("moves a card down and keeps what was typed in it", () => {
-    renderForm();
-    fireEvent.change(screen.getByLabelText(labelWithMarker("Nama cabang", "wajib")), {
-      target: { value: "Cabang pertama" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+    renderFormWithTwoCabang();
+    const firstTitle = within(categoryCards()[0]!).getByLabelText(
+      labelWithMarker("Nama cabang", "wajib"),
+    );
+    fireEvent.change(firstTitle, { target: { value: "Cabang pertama" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Turunkan cabang 1" }));
 
@@ -157,7 +179,7 @@ describe("the cabang cards", () => {
   });
 
   it("starts the first card's title as the Lomba title until someone types in it", () => {
-    renderForm();
+    renderFormWithTwoCabang();
     const lombaTitle = screen.getByLabelText(labelWithMarker("Judul", "wajib"));
     const cabangTitle = () =>
       within(categoryCards()[0]!).getByLabelText(
@@ -265,11 +287,11 @@ describe("a WhatsApp source", () => {
 });
 
 describe("the descriptions", () => {
-  it("holds the Lomba description and the cabang description to 500 characters", () => {
+  it("holds the Lomba description and the short description to 500 characters", () => {
     renderForm();
     const lomba = screen.getByLabelText(/^Deskripsi \(opsional\)/) as HTMLTextAreaElement;
     const cabang = within(categoryCards()[0]!).getByLabelText(
-      /^Deskripsi cabang/,
+      /^Deskripsi singkat/,
     ) as HTMLTextAreaElement;
 
     expect(lomba.maxLength).toBe(MAX_REPOST_DESCRIPTION_LENGTH);
@@ -295,15 +317,30 @@ describe("the warning on a close that has passed", () => {
 
   it("shows on the card of a cabang whose close date is before today", () => {
     renderForm({
-      categories: [{ ...emptyCategory("Poster"), registrationEndDate: dateOffsetFromToday(-3) }],
+      categories: [
+        { ...emptyCategory("Poster"), registrationEndDate: dateOffsetFromToday(-3) },
+        emptyCategory("Esai"),
+      ],
     });
 
     expect(screen.getByText(STALE_CATEGORY_CLOSE_MESSAGE)).toBeTruthy();
   });
 
+  it("words the warning without cabang when the repost has one cabang", () => {
+    renderForm({
+      categories: [{ ...emptyCategory("Poster"), registrationEndDate: dateOffsetFromToday(-3) }],
+    });
+
+    expect(screen.getByText(STALE_ONLY_CABANG_CLOSE_MESSAGE)).toBeTruthy();
+    expect(screen.queryByText(STALE_CATEGORY_CLOSE_MESSAGE)).toBeNull();
+  });
+
   it("does not show for a close today or later, and follows the date typed", () => {
     renderForm({
-      categories: [{ ...emptyCategory("Poster"), registrationEndDate: dateOffsetFromToday(0) }],
+      categories: [
+        { ...emptyCategory("Poster"), registrationEndDate: dateOffsetFromToday(0) },
+        emptyCategory("Esai"),
+      ],
     });
     expect(screen.queryByText(STALE_CATEGORY_CLOSE_MESSAGE)).toBeNull();
 
@@ -1302,7 +1339,7 @@ describe("using what the reading found", () => {
       [`${API_PATH}/repost-1/reading`]: () =>
         jsonResponse(200, readingResultOf({ proposal: { title: "Lomba Esai Nasional" } })),
     });
-    renderSavedStaffForm();
+    renderSavedStaffForm({ categories: [emptyCategory(), emptyCategory()] });
     fireEvent.click(readButton());
     const panel = await readingPanel();
 
@@ -1319,7 +1356,7 @@ describe("using what the reading found", () => {
       [`${API_PATH}/repost-1/reading`]: () =>
         jsonResponse(200, readingResultOf({ proposal: { title: "Lomba Esai Nasional" } })),
     });
-    renderSavedStaffForm();
+    renderSavedStaffForm({ categories: [emptyCategory(), emptyCategory()] });
     const cabangTitle = () =>
       within(categoryCards()[0]!).getByLabelText(
         labelWithMarker("Nama cabang", "wajib"),
@@ -1527,7 +1564,7 @@ describe("using what the reading found", () => {
 
 describe("the repost cabang card next to the hosted one", () => {
   it("keeps the repost cabang card as it was", () => {
-    renderForm();
+    renderFormWithTwoCabang();
     const card = within(categoryCards()[0]!);
 
     fireEvent.click(card.getByRole("radio", { name: /Berbayar/ }));
@@ -1549,5 +1586,49 @@ describe("the repost cabang card next to the hosted one", () => {
       feeChoices: ["Gratis", "Berbayar", "Tidak disebutkan"],
       minimumEntries: null,
     });
+  });
+});
+
+describe("a repost with one cabang", () => {
+  it("shows no cabang wording", () => {
+    renderForm({ title: "Lomba Desain Poster" });
+
+    expect(wordingWithCabang()).toEqual(["Tambah cabang"]);
+    const card = within(categoryCards()[0]!);
+    expect(categoryCards()[0]!.getAttribute("aria-label")).toBe("Detail lomba");
+    expect(card.getByLabelText(/^Deskripsi singkat/)).toBeTruthy();
+    expect(screen.queryByText(CABANG_DATE_HELP)).toBeNull();
+  });
+
+  it("keeps the cabang headings once there are two", () => {
+    renderFormWithTwoCabang({ title: "Lomba Desain Poster" });
+
+    expect(screen.getByRole("heading", { name: "Cabang lomba" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Cabang 1" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Cabang 2" })).toBeTruthy();
+    expect(screen.getByText(CABANG_DATE_HELP)).toBeTruthy();
+  });
+
+  it("saves its competition title as the cabang title", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ repost: { id: "repost-1" } }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    renderFormWithTwoCabang({ title: "Lomba Desain Poster Nasional" });
+    const firstTitle = within(categoryCards()[0]!).getByLabelText(
+      labelWithMarker("Nama cabang", "wajib"),
+    );
+    fireEvent.change(firstTitle, { target: { value: "Poster remaja" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hapus cabang 2" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/admin/reposts/repost-1"));
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.categories).toHaveLength(1);
+    expect(body.categories[0].title).toBe("Lomba Desain Poster Nasional");
   });
 });
