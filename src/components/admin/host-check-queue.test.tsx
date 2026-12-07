@@ -182,7 +182,25 @@ describe("what the queue shows", () => {
     expect(screen.queryByText(/^Menunggu /)).toBeNull();
   });
 
-  it("says Belum diisi for a field the host left empty and shows the fee of a paid draft", async () => {
+  it("shows a dash for an empty fact and keeps the words for a screen reader", async () => {
+    await showQueue([itemFixture({ draft: { ...itemFixture().draft, location: null } })]);
+
+    const value = screen.getByText("Lokasi", { selector: "dt" }).nextElementSibling;
+    expect(value?.querySelector("[aria-hidden='true']")?.textContent).toBe("-");
+    expect(value?.querySelector(".sr-only")?.textContent).toBe("Belum diisi");
+  });
+
+  it("shows no approval sentence on the card", async () => {
+    await showQueue([itemFixture()]);
+
+    expect(screen.queryByText(/Jika disetujui, akun ini menjadi tepercaya/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Setujui dan tayangkan" }));
+    expect(
+      screen.getByText("Akun ini menjadi tepercaya dan draf Lomba Esai Nasional langsung tayang."),
+    ).toBeTruthy();
+  });
+
+  it("shows a dash for a field the host left empty and shows the fee of a paid draft", async () => {
     await showQueue([
       itemFixture({
         draft: {
@@ -199,17 +217,17 @@ describe("what the queue shows", () => {
     ]);
 
     expect(scheduleItemOf("Pengumuman hasil").textContent).toContain("Belum diisi");
-    expect(factOf("Kontak penyelenggara")).toBe("Belum diisi");
+    expect(factOf("Kontak penyelenggara")).toBe("-Belum diisi");
     expect(cabangLinesOf()).toEqual([
-      "Belum diisi · Belum diisi · Belum diisi · Gratis",
+      "- · - · - · Gratis",
       `Fisika · Tim · Esai · ${formatRupiah(50000, "IDR")}`,
     ]);
   });
 
-  it("says Belum diisi in the meta line for a draft with no cabang", async () => {
+  it("writes a hyphen in the meta line for a draft with no cabang", async () => {
     await showQueue([itemFixture({ draft: { ...itemFixture().draft, cabang: [] } })]);
 
-    expect(metaLineOf("Lomba Esai Nasional")).toBe("Universitas Contoh · Belum diisi");
+    expect(metaLineOf("Lomba Esai Nasional")).toBe("Universitas Contoh · -");
     expect(screen.queryByText("Cabang lomba")).toBeNull();
   });
 

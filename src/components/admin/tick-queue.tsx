@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
-  Card,
+  ButtonLink,
   DetailList,
   EmptyState,
   Feedback,
@@ -13,6 +13,7 @@ import {
   FormLabelText,
   FormTextarea,
   FormTextareaWithLimit,
+  Icon,
   Skeleton,
   Table,
   focusFirstInvalidField,
@@ -32,6 +33,9 @@ import { INSTITUTION_VERIFICATION_STATUS_LABELS } from "@/lib/institutions/verif
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import type { InstitutionType, InstitutionVerificationStatus } from "@/server/db/schema";
 import { DOCUMENT_TYPE_LABELS } from "@/server/institution-verification/verification-requirements";
+import { QueueCard } from "./queue-card";
+import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
+import { WaitingBadge } from "./waiting-badge";
 
 // The tick queue as its route answers it. JSON carries the dates as ISO strings.
 export type TickQueueClosureItem = { cause: "staff" | "automatic"; closedInstitutionId: string };
@@ -119,7 +123,7 @@ type SubmissionDetail = {
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: TickQueueItems };
+  | { status: "ready"; items: TickQueueItems; loadedAt: Date };
 
 type DecisionRequest = {
   url: string;
@@ -175,7 +179,8 @@ const REVOKE_SENTENCE =
   "Ruang kerja ini kehilangan centang dan hanya bisa mendapatkannya lagi lewat dokumen.";
 
 const TRUSTED_ON_APPROVAL_NOTE = "Jika disetujui, pengirim juga menjadi penyelenggara tepercaya.";
-const NOT_TRUSTED_ON_APPROVAL_NOTE = "Persetujuan ini tidak membuat pengirim menjadi tepercaya.";
+const LINK_COPIED_MESSAGE = "Tautan disalin.";
+const LINK_COPY_FAILED_MESSAGE = "Tautan gagal disalin. Salin dengan tangan.";
 const LAST_LEFT_VERIFIED_HEADING = "Terakhir kehilangan centang";
 const SIBLING_CLOSED_BY_STAFF =
   "Ruang kerja lain milik pemilik yang sama dicabut centangnya oleh staf.";
@@ -188,9 +193,11 @@ const DOCUMENT_COLUMNS: readonly TableColumn[] = [
   { key: "format", header: "Format", kind: "text" },
 ];
 
+// The moment is taken here, when the answer arrives, so the waiting days of every card agree and a
+// render stays pure.
 const queueStateOf = (items: TickQueueItems | null): QueueState => {
   if (items === null) return { status: "failed" };
-  return { status: "ready", items };
+  return { status: "ready", items, loadedAt: new Date() };
 };
 
 // The one place a refusal of any decision of this queue becomes the operator's words.
@@ -406,38 +413,6 @@ function ReasonForm({
   );
 }
 
-function RequestBadge({ overdue }: { overdue: boolean }) {
-  return overdue ? (
-    <span className="status-badge" data-status="overdue">
-      Terlambat
-    </span>
-  ) : (
-    <span className="status-badge" data-status="awaiting">
-      Menunggu
-    </span>
-  );
-}
-
-function WorkspaceHeading({
-  displayName,
-  slug,
-  trailing,
-}: {
-  displayName: string;
-  slug: string;
-  trailing?: ReactNode;
-}) {
-  return (
-    <div className="section-heading">
-      <div>
-        <h3>{displayName}</h3>
-        <p className="muted-copy">{slug}</p>
-      </div>
-      {trailing}
-    </div>
-  );
-}
-
 function SiblingClosures({ closures }: { closures: TickQueueClosureItem[] }) {
   if (closures.length === 0) return null;
   return (
@@ -464,53 +439,80 @@ function LastLeftVerified({ entry }: { entry: NonNullable<TickRequestItem["lastL
   );
 }
 
-function InstagramInstruction({
-  pageUrl,
-  instagramUrl,
-}: {
-  pageUrl: string;
-  instagramUrl: string;
-}) {
+const REQUEST_PATH_LABELS: Record<TickRequestItem["requestedPath"], string> = {
+  instagram: "Verifikasi lewat Instagram",
+  documents: "Verifikasi lewat dokumen",
+};
+
+const requestMetaLineOf = (item: TickRequestItem): string =>
+  [item.institutionSlug, REQUEST_PATH_LABELS[item.requestedPath]].join(" · ");
+
+function InstagramSteps({ pageUrl, instagramUrl }: { pageUrl: string; instagramUrl: string }) {
+  const { addToast } = useToast();
+
+  const copyPageUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(pageUrl);
+      addToast({ type: "success", message: LINK_COPIED_MESSAGE });
+    } catch {
+      addToast({ type: "error", message: LINK_COPY_FAILED_MESSAGE });
+    }
+  };
+
   return (
-    <p>
-      {`Cari tautan ${pageUrl} di bio `}
-      <a href={instagramUrl} target="_blank" rel="noopener noreferrer">
-        {instagramUrl}
-      </a>
-      {"."}
-    </p>
+    <ol className="queue-card-steps">
+      <li className="queue-card-step">
+        <span className="queue-card-step-number">1</span>
+        <div className="queue-card-step-text">
+          <span className="muted-copy">Buka profil Instagram ini</span>
+          <span className="queue-card-step-value">{instagramUrl}</span>
+        </div>
+        <ButtonLink
+          href={instagramUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          variant="outline"
+          size="sm"
+        >
+          Buka profil
+        </ButtonLink>
+      </li>
+      <li className="queue-card-step">
+        <span className="queue-card-step-number">2</span>
+        <div className="queue-card-step-text">
+          <span className="muted-copy">Pastikan tautan ini ada di bio</span>
+          <span className="queue-card-step-value">{pageUrl}</span>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          leadingIcon={<Icon name="copy" />}
+          onClick={() => void copyPageUrl()}
+        >
+          Salin
+        </Button>
+      </li>
+    </ol>
   );
 }
 
 const requestFactRowsOf = (item: TickRequestItem) => [
-  ...(item.submitterEmail === null ? [] : [{ label: "Submitter", value: item.submitterEmail }]),
-  { label: "Dikirim", value: <LocalDate value={item.submittedAt} format="longDateTime" /> },
+  ...(item.submitterEmail === null ? [] : [{ label: "Pengirim", value: item.submitterEmail }]),
   ...(item.requestedPath === "documents" ? [{ label: "Dokumen", value: item.documentCount }] : []),
 ];
 
-function TickRequestCard({
-  item,
-  isOpeningReview,
-  onReview,
-}: {
-  item: TickRequestItem;
-  isOpeningReview: boolean;
-  onReview: () => void;
-}) {
+function QueueCardFacts({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+  if (rows.length === 0) return null;
+  return <DetailList rows={rows} layout="stacked" className="queue-card-facts" />;
+}
+
+function TickRequestMain({ item }: { item: TickRequestItem }) {
   return (
-    <Card as="li" className="content-section stack-md">
-      <WorkspaceHeading
-        displayName={item.institutionDisplayName}
-        slug={item.institutionSlug}
-        trailing={<RequestBadge overdue={item.overdue} />}
-      />
+    <>
       {item.requestedPath === "instagram" && item.instagramUrl !== null ? (
-        <InstagramInstruction pageUrl={item.pageUrl} instagramUrl={item.instagramUrl} />
+        <InstagramSteps pageUrl={item.pageUrl} instagramUrl={item.instagramUrl} />
       ) : null}
-      <DetailList rows={requestFactRowsOf(item)} />
-      <p className="muted-copy">
-        {item.submitterWouldBeTrusted ? TRUSTED_ON_APPROVAL_NOTE : NOT_TRUSTED_ON_APPROVAL_NOTE}
-      </p>
       {item.closure !== null ? (
         <Feedback tone="warning">
           <p>{closureSentenceOf(item.closure.cause)}</p>
@@ -518,57 +520,115 @@ function TickRequestCard({
       ) : null}
       {item.lastLeftVerified !== null ? <LastLeftVerified entry={item.lastLeftVerified} /> : null}
       <SiblingClosures closures={item.siblingClosures} />
-      <div className="record-actions">
-        <Button type="button" size="sm" loading={isOpeningReview} onClick={onReview}>
-          Tinjau
-        </Button>
-      </div>
-    </Card>
+      <QueueCardFacts rows={requestFactRowsOf(item)} />
+    </>
   );
 }
 
+function TickRequestAside({ item, now }: { item: TickRequestItem; now: Date }) {
+  const waitingDays = waitingDaysOf(item.submittedAt, now);
+  return (
+    <>
+      <WaitingBadge overdue={item.overdue} label={waitingLabelOf(item.overdue, waitingDays)} />
+      <p>
+        {"Dikirim "}
+        <strong>
+          <LocalDate value={item.submittedAt} format="shortDateTime" />
+        </strong>
+      </p>
+      {item.submitterWouldBeTrusted ? (
+        <Feedback tone="info">
+          <p>{TRUSTED_ON_APPROVAL_NOTE}</p>
+        </Feedback>
+      ) : null}
+    </>
+  );
+}
+
+function TickRequestCard({
+  item,
+  now,
+  isOpeningReview,
+  onReview,
+}: {
+  item: TickRequestItem;
+  now: Date;
+  isOpeningReview: boolean;
+  onReview: () => void;
+}) {
+  return (
+    <QueueCard
+      title={item.institutionDisplayName}
+      meta={requestMetaLineOf(item)}
+      main={<TickRequestMain item={item} />}
+      aside={<TickRequestAside item={item} now={now} />}
+      actions={
+        <Button type="button" fullWidth loading={isOpeningReview} onClick={onReview}>
+          Tinjau
+        </Button>
+      }
+    />
+  );
+}
+
+const nameCheckFactRowsOf = (item: TickNameCheckItem) => [
+  ...(item.tickDomain === null ? [] : [{ label: "Domain centang", value: item.tickDomain }]),
+  ...(item.ownerEmailDomains.length === 0
+    ? []
+    : [{ label: "Domain Email organisasi pemilik", value: item.ownerEmailDomains.join(", ") }]),
+];
+
 function TickNameCheckCard({
   item,
+  now,
   onRevoke,
   onRequireProof,
   onNameOk,
 }: {
   item: TickNameCheckItem;
+  now: Date;
   onRevoke: () => void;
   onRequireProof: () => void;
   onNameOk: () => void;
 }) {
-  const factRows = [
-    ...(item.tickDomain === null ? [] : [{ label: "Domain centang", value: item.tickDomain }]),
-    ...(item.ownerEmailDomains.length === 0
-      ? []
-      : [
-          {
-            label: "Domain Email organisasi pemilik",
-            value: item.ownerEmailDomains.join(", "),
-          },
-        ]),
-    { label: "Menunggu sejak", value: <LocalDate value={item.since} format="longDate" /> },
-  ];
   const reasonLine = nameCheckReasonLineOf(item);
+  const waitingDays = waitingDaysOf(item.since, now);
   return (
-    <Card as="li" className="content-section stack-md">
-      <WorkspaceHeading displayName={item.institutionDisplayName} slug={item.institutionSlug} />
-      <DetailList rows={factRows} />
-      {reasonLine === null ? null : <p className="muted-copy">{reasonLine}</p>}
-      <SiblingClosures closures={item.siblingClosures} />
-      <div className="record-actions">
-        <Button type="button" variant="outline" size="sm" onClick={onRevoke}>
-          Cabut centang
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={onRequireProof}>
-          Minta bukti nama
-        </Button>
-        <Button type="button" size="sm" onClick={onNameOk}>
-          Nama sesuai
-        </Button>
-      </div>
-    </Card>
+    <QueueCard
+      title={item.institutionDisplayName}
+      meta={item.institutionSlug}
+      main={
+        <>
+          <QueueCardFacts rows={nameCheckFactRowsOf(item)} />
+          {reasonLine === null ? null : <p>{reasonLine}</p>}
+          <SiblingClosures closures={item.siblingClosures} />
+        </>
+      }
+      aside={
+        <>
+          <WaitingBadge overdue={false} label={waitingLabelOf(false, waitingDays)} />
+          <p>
+            {"Menunggu sejak "}
+            <strong>
+              <LocalDate value={item.since} format="shortDate" />
+            </strong>
+          </p>
+        </>
+      }
+      actions={
+        <div className="stack-sm">
+          <Button type="button" fullWidth onClick={onNameOk}>
+            Nama sesuai
+          </Button>
+          <Button type="button" variant="outline" fullWidth onClick={onRequireProof}>
+            Minta bukti nama
+          </Button>
+          <Button type="button" variant="outline" fullWidth onClick={onRevoke}>
+            Cabut centang
+          </Button>
+        </div>
+      }
+    />
   );
 }
 
@@ -581,23 +641,27 @@ function TickProofCard({
   onRevoke: () => void;
   onNameOk: () => void;
 }) {
+  const rows = [
+    { label: "Batas bukti", value: <LocalDate value={item.nameProofDueAt} format="shortDate" /> },
+    ...(item.reminded ? [{ label: "Pengingat", value: "Terkirim" }] : []),
+  ];
   return (
-    <Card as="li" className="content-section stack-md">
-      <WorkspaceHeading displayName={item.institutionDisplayName} slug={item.institutionSlug} />
-      <p className="muted-copy">
-        {"Batas bukti "}
-        <LocalDate value={item.nameProofDueAt} format="longDate" />
-      </p>
-      {item.reminded ? <p className="muted-copy">Pengingat terkirim</p> : null}
-      <div className="record-actions">
-        <Button type="button" variant="outline" size="sm" onClick={onRevoke}>
-          Cabut centang
-        </Button>
-        <Button type="button" size="sm" onClick={onNameOk}>
-          Nama sesuai
-        </Button>
-      </div>
-    </Card>
+    <QueueCard
+      title={item.institutionDisplayName}
+      meta={item.institutionSlug}
+      main={<QueueCardFacts rows={rows} />}
+      aside={null}
+      actions={
+        <div className="stack-sm">
+          <Button type="button" fullWidth onClick={onNameOk}>
+            Nama sesuai
+          </Button>
+          <Button type="button" variant="outline" fullWidth onClick={onRevoke}>
+            Cabut centang
+          </Button>
+        </div>
+      }
+    />
   );
 }
 
@@ -828,6 +892,7 @@ export function TickQueue() {
   }
 
   const { requests, nameChecks, runningProofs } = queue.items;
+  const now = queue.loadedAt;
 
   return (
     <div className="stack-md">
@@ -836,6 +901,7 @@ export function TickQueue() {
           <TickRequestCard
             key={item.submissionId}
             item={item}
+            now={now}
             isOpeningReview={openingReviewId === item.submissionId}
             onReview={() => void openReview(item.submissionId)}
           />
@@ -846,6 +912,7 @@ export function TickQueue() {
           <TickNameCheckCard
             key={item.institutionId}
             item={item}
+            now={now}
             onRevoke={() => openRevoke(item.institutionId)}
             onRequireProof={() => openRequireProof(item.institutionId)}
             onNameOk={() => openNameOk(item.institutionId, false)}

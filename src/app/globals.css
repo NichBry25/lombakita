@@ -7771,6 +7771,41 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   overflow-wrap: break-word;
 }
 
+/* The two steps of a tick request: number, text, button. Rows are separated by space only. */
+.queue-card-steps {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  gap: var(--space-4);
+  list-style: none;
+}
+
+.queue-card-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.queue-card-step-number {
+  min-width: var(--space-4);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-card-step-text {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.queue-card-step-value {
+  color: var(--color-ink);
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
 /* Dates of the schedule. Stacked with the line at the left of the dots, side by side from 640px. */
 .schedule-timeline {
   display: grid;
@@ -7830,13 +7865,26 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
   }
 
+  /* Each step spans three rows of the list through a subgrid, so the dots, the labels and the
+     dates share rows and a label that wraps never pushes its date below the others. */
   .schedule-timeline {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: calc(var(--space-6) - var(--space-1)) auto auto;
+    gap: var(--space-1) var(--space-4);
   }
 
   .schedule-timeline-step {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
     padding-inline-start: var(--space-0);
-    padding-block-start: var(--space-6);
+  }
+
+  .schedule-timeline-label {
+    grid-row: 2;
+  }
+
+  .schedule-timeline-date {
+    grid-row: 3;
   }
 
   .schedule-timeline-step:not(:last-child)::after {

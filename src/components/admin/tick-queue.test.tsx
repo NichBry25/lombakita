@@ -28,7 +28,7 @@ const NO_ONE_WAITING = "Tidak ada yang menunggu.";
 const QUEUE_CLEAR_TITLE = "Antrean sudah bersih";
 
 const TRUSTED_NOTE = "Jika disetujui, pengirim juga menjadi penyelenggara tepercaya.";
-const NOT_TRUSTED_NOTE = "Persetujuan ini tidak membuat pengirim menjadi tepercaya.";
+const OLD_NOT_TRUSTED_NOTE = "Persetujuan ini tidak membuat pengirim menjadi tepercaya.";
 const SIBLING_STAFF = "Ruang kerja lain milik pemilik yang sama dicabut centangnya oleh staf.";
 const SIBLING_AUTOMATIC =
   "Ruang kerja lain milik pemilik yang sama kehilangan centang secara otomatis.";
@@ -187,7 +187,7 @@ const sectionOf = (title: string): HTMLElement => {
 };
 
 const cardOf = (displayName: string): HTMLElement => {
-  const card = screen.getByRole("heading", { level: 3, name: displayName }).closest("li");
+  const card = screen.getByRole("heading", { level: 2, name: displayName }).closest("li");
   if (!card) throw new Error(`No card for ${displayName}`);
   return card;
 };
@@ -229,19 +229,15 @@ describe("what the queue shows", () => {
     const request = requestFixture();
 
     expect(screen.getByRole("heading", { level: 2, name: "Permintaan centang" })).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 3, name: "Komunitas UI" })).toBeTruthy();
-    expect(screen.getByText("Menunggu").getAttribute("data-status")).toBe("awaiting");
-    const sentence = `Cari tautan ${request.pageUrl} di bio ${request.instagramUrl}.`;
-    expect(
-      screen.getByText(
-        (_content, element) => element?.tagName === "P" && element.textContent === sentence,
-      ),
-    ).toBeTruthy();
-    const link = screen.getByRole("link", { name: request.instagramUrl ?? "" });
+    expect(screen.getByRole("heading", { level: 2, name: "Komunitas UI" })).toBeTruthy();
+    expect(screen.getByText(/^Menunggu /).getAttribute("data-status")).toBe("awaiting");
+    const link = screen.getByRole("link", { name: "Buka profil" });
     expect(link.getAttribute("href")).toBe(request.instagramUrl);
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(factOf("Submitter")).toBe("rina@acme.example");
+    expect(screen.getByText(request.pageUrl)).toBeTruthy();
+    expect(screen.queryByText(/^Cari tautan /)).toBeNull();
+    expect(factOf("Pengirim")).toBe("rina@acme.example");
     expect(screen.getByText(TRUSTED_NOTE)).toBeTruthy();
     expect(screen.queryByText("Dokumen", { selector: "dt" })).toBeNull();
     expect(screen.getByRole("button", { name: "Tinjau" })).toBeTruthy();
@@ -250,6 +246,119 @@ describe("what the queue shows", () => {
       expect(section.getByText(QUEUE_CLEAR_TITLE)).toBeTruthy();
       expect(section.getByText(NO_ONE_WAITING)).toBeTruthy();
     }
+  });
+
+  it("writes the meta line of a request", async () => {
+    await showQueue(
+      queueOf({
+        requests: [
+          requestFixture(),
+          requestFixture({
+            submissionId: "sub_2",
+            institutionDisplayName: "Komunitas Dua",
+            institutionSlug: "komunitas-dua",
+            requestedPath: "documents",
+            instagramUrl: null,
+          }),
+        ],
+      }),
+    );
+
+    const metaOf = (title: string) =>
+      screen.getByRole("heading", { level: 2, name: title }).nextElementSibling?.textContent;
+    expect(metaOf("Komunitas UI")).toBe("komunitas-ui · Verifikasi lewat Instagram");
+    expect(metaOf("Komunitas Dua")).toBe("komunitas-dua · Verifikasi lewat dokumen");
+  });
+
+  it("shows the two steps of an Instagram request", async () => {
+    const request = requestFixture();
+    await showQueue(queueOf({ requests: [request] }));
+
+    const link = screen.getByRole("link", { name: "Buka profil" });
+    expect(link.getAttribute("href")).toBe(request.instagramUrl);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(screen.getByText("Buka profil Instagram ini")).toBeTruthy();
+    expect(screen.getByText("Pastikan tautan ini ada di bio")).toBeTruthy();
+    expect(screen.getByText(request.pageUrl)).toBeTruthy();
+  });
+
+  it("copies the page address on Salin", async () => {
+    const request = requestFixture();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await showQueue(queueOf({ requests: [request] }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Salin" }));
+
+    await waitFor(() => {
+      expect(toastOf("Tautan disalin.")?.getAttribute("data-toast-type")).toBe("success");
+    });
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(request.pageUrl);
+  });
+
+  it("says the copy failed when the clipboard refuses", async () => {
+    const writeText = vi.fn(async () => {
+      throw new Error("denied");
+    });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await showQueue(queueOf({ requests: [requestFixture()] }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Salin" }));
+
+    await waitFor(() => {
+      expect(
+        toastOf("Tautan gagal disalin. Salin dengan tangan.")?.getAttribute("data-toast-type"),
+      ).toBe("error");
+    });
+  });
+
+  it("shows the waiting days in the pill", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T10:00:00.000Z"));
+    try {
+      await showQueue(
+        queueOf({
+          requests: [
+            requestFixture({ submittedAt: "2026-11-22T03:00:00.000Z" }),
+            requestFixture({
+              submissionId: "sub_2",
+              institutionDisplayName: "Komunitas Dua",
+              overdue: true,
+              submittedAt: "2026-11-25T03:00:00.000Z",
+            }),
+          ],
+        }),
+      );
+
+      expect(screen.getByText("Menunggu 15 hari").getAttribute("data-status")).toBe("awaiting");
+      expect(screen.getByText("Terlambat 12 hari").getAttribute("data-status")).toBe("overdue");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says the trust effect only when approval would make the sender trusted", async () => {
+    await showQueue(queueOf({ requests: [requestFixture({ submitterWouldBeTrusted: true })] }));
+    expect(screen.getByText(TRUSTED_NOTE)).toBeTruthy();
+  });
+
+  it("says nothing about trust when approval would not make the sender trusted", async () => {
+    await showQueue(queueOf({ requests: [requestFixture({ submitterWouldBeTrusted: false })] }));
+    expect(screen.queryByText(TRUSTED_NOTE)).toBeNull();
+    expect(screen.queryByText(OLD_NOT_TRUSTED_NOTE)).toBeNull();
+  });
+
+  it("orders the buttons of a name check", async () => {
+    await showQueue(queueOf({ nameChecks: [nameCheckFixture()] }));
+
+    const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Nama sesuai",
+      "Minta bukti nama",
+      "Cabut centang",
+    ]);
   });
 
   it("marks an old documents request Terlambat with its document count", async () => {
@@ -267,10 +376,10 @@ describe("what the queue shows", () => {
       }),
     );
 
-    expect(screen.getByText("Terlambat").getAttribute("data-status")).toBe("overdue");
-    expect(screen.queryByText("Menunggu")).toBeNull();
+    expect(screen.getByText(/^Terlambat /).getAttribute("data-status")).toBe("overdue");
+    expect(screen.queryByText(/^Menunggu /)).toBeNull();
     expect(factOf("Dokumen")).toBe("2");
-    expect(screen.getByText(NOT_TRUSTED_NOTE)).toBeTruthy();
+    expect(screen.queryByText(OLD_NOT_TRUSTED_NOTE)).toBeNull();
     expect(screen.queryByText(/^Cari tautan /)).toBeNull();
   });
 
@@ -320,7 +429,13 @@ describe("what the queue shows", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Pemeriksaan nama" })).toBeTruthy();
     expect(factOf("Domain centang")).toBe("acme.example");
     expect(factOf("Domain Email organisasi pemilik")).toBe("acme.example, students.acme.example");
-    expect(timeOf("Menunggu sejak")).toBe("2026-11-18T03:00:00.000Z");
+    const sinceLine = screen.getByText(
+      (_content, element) =>
+        element?.tagName === "P" && element.textContent?.startsWith("Menunggu sejak ") === true,
+    );
+    expect(sinceLine.querySelector("time")?.getAttribute("datetime")).toBe(
+      "2026-11-18T03:00:00.000Z",
+    );
     const draftSentence = `Kompetisi berbayar: Lomba Esai Nasional, ${formatRupiah(50000, "IDR")}.`;
     expect(
       screen.getByText(
@@ -331,9 +446,9 @@ describe("what the queue shows", () => {
     expect(screen.getByText(SIBLING_STAFF)).toBeTruthy();
     const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
-      "Cabut centang",
-      "Minta bukti nama",
       "Nama sesuai",
+      "Minta bukti nama",
+      "Cabut centang",
     ]);
   });
 
@@ -359,9 +474,9 @@ describe("what the queue shows", () => {
     expect(screen.queryByText(/^Kompetisi berbayar:/)).toBeNull();
     const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
-      "Cabut centang",
-      "Minta bukti nama",
       "Nama sesuai",
+      "Minta bukti nama",
+      "Cabut centang",
     ]);
   });
 
@@ -378,18 +493,18 @@ describe("what the queue shows", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Bukti nama berjalan" })).toBeTruthy();
     for (const proof of [reminded, silent]) {
       const card = within(cardOf(proof.institutionDisplayName));
-      const dueLine = card.getByText(
-        (_content, element) =>
-          element?.tagName === "P" && element.textContent?.startsWith("Batas bukti ") === true,
-      );
-      expect(dueLine.querySelector("time")?.getAttribute("datetime")).toBe(proof.nameProofDueAt);
+      const dueValue = card.getByText("Batas bukti", { selector: "dt" }).nextElementSibling;
+      expect(dueValue?.querySelector("time")?.getAttribute("datetime")).toBe(proof.nameProofDueAt);
       expect(card.getByRole("button", { name: "Cabut centang" })).toBeTruthy();
       expect(card.getByRole("button", { name: "Nama sesuai" })).toBeTruthy();
       expect(card.queryByRole("button", { name: "Minta bukti nama" })).toBeNull();
     }
-    expect(screen.getAllByText("Pengingat terkirim")).toHaveLength(1);
-    expect(within(cardOf("Komunitas B")).getByText("Pengingat terkirim")).toBeTruthy();
-    expect(within(cardOf("Komunitas C")).queryByText("Pengingat terkirim")).toBeNull();
+    expect(screen.getAllByText("Pengingat", { selector: "dt" })).toHaveLength(1);
+    const remindedCard = within(cardOf("Komunitas B"));
+    expect(
+      remindedCard.getByText("Pengingat", { selector: "dt" }).nextElementSibling?.textContent,
+    ).toBe("Terkirim");
+    expect(within(cardOf("Komunitas C")).queryByText("Pengingat", { selector: "dt" })).toBeNull();
   });
 
   it("says the queue could not load, and loads it again on Muat ulang", async () => {
@@ -430,7 +545,7 @@ describe("the name decisions and the revocation", () => {
       expect(queueReads()).toHaveLength(2);
     });
 
-    await screen.findByRole("heading", { level: 3, name: "Komunitas A" });
+    await screen.findByRole("heading", { level: 2, name: "Komunitas A" });
     const reasonDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai");
     typeReason(reasonDialog, "  Nama sudah sesuai.  ");
     pressMainAction(reasonDialog, "Nama sesuai");
@@ -494,7 +609,7 @@ describe("the name decisions and the revocation", () => {
       ).toBe("success");
     });
     await waitForDialogToClose();
-    await screen.findByRole("heading", { level: 3, name: "Komunitas A" });
+    await screen.findByRole("heading", { level: 2, name: "Komunitas A" });
 
     const revokeDialog = openDialogFrom(cardOf("Komunitas A"), "Cabut centang");
     expect(within(revokeDialog).getByText(REVOKE_SENTENCE)).toBeTruthy();

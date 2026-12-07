@@ -31,9 +31,11 @@ import {
 } from "@/lib/competitions/organizer-contact";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { EmptyValue } from "./empty-value";
 import { QueueCard } from "./queue-card";
 import { ScheduleTimeline } from "./schedule-timeline";
 import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
+import { WaitingBadge } from "./waiting-badge";
 
 // One open host check as the queue route answers it. JSON carries the dates as ISO strings.
 export type HostCheckQueueItem = {
@@ -105,7 +107,7 @@ const TURN_DOWN_FORM_ID = "host-check-turn-down-form";
 
 const APPROVE_BODY: HostCheckDecisionBody = { decision: "approve" };
 
-const NOT_FILLED = "Belum diisi";
+const EMPTY_TEXT = "-";
 const FREE_LABEL = "Gratis";
 const QUEUE_LOAD_FALLBACK = "Gagal memuat antrean pemeriksaan.";
 const QUEUE_LOAD_NETWORK_MESSAGE = "Gagal memuat antrean karena gangguan koneksi.";
@@ -120,8 +122,6 @@ const APPROVED_NOT_PUBLISHED_MESSAGE =
 const CLOSED_DRAFT_GONE_MESSAGE =
   "Draf ini sudah tidak tersedia, jadi pemeriksaan ditutup tanpa persetujuan.";
 const TURNED_DOWN_MESSAGE = "Pemeriksaan ditolak dan keluar dari antrean.";
-const APPROVAL_EFFECT_SENTENCE =
-  "Jika disetujui, akun ini menjadi tepercaya dan kompetisi langsung tayang di Jelajahi.";
 
 // Refusals of the decision route in the operator's words. Copied from the codes of the decision
 // service and the operator actor, because those modules load the database client and this is a
@@ -186,13 +186,13 @@ const cabangFeeLabelOf = (cabang: HostCheckDraftCabang): string => {
   return formatRupiah(cabang.firstWaveAmount, "IDR");
 };
 
-const cabangTitleLabelOf = (cabang: HostCheckDraftCabang): string => cabang.title || NOT_FILLED;
+const cabangTitleLabelOf = (cabang: HostCheckDraftCabang): string => cabang.title || EMPTY_TEXT;
 
 const cabangModeLabelOf = (cabang: HostCheckDraftCabang): string =>
-  getCompetitionModeLabel(cabang.mode) || NOT_FILLED;
+  getCompetitionModeLabel(cabang.mode) || EMPTY_TEXT;
 
 const cabangTopicsLabelOf = (cabang: HostCheckDraftCabang): string =>
-  cabang.topics.map(getCompetitionTopicLabel).join(", ") || NOT_FILLED;
+  cabang.topics.map(getCompetitionTopicLabel).join(", ") || EMPTY_TEXT;
 
 const cabangLineOf = (cabang: HostCheckDraftCabang): string =>
   [
@@ -209,7 +209,7 @@ const sameTextIgnoringCase = (first: string, second: string): boolean =>
 // draft title.
 const singleCabangPartsOf = (draft: HostCheckDraft): string[] => {
   const [cabang] = draft.cabang;
-  if (!cabang) return [NOT_FILLED];
+  if (!cabang) return [EMPTY_TEXT];
   const titleParts = sameTextIgnoringCase(cabang.title, draft.title)
     ? []
     : [cabangTitleLabelOf(cabang)];
@@ -227,10 +227,10 @@ const cabangPartsOf = (draft: HostCheckDraft): string[] => {
 };
 
 const metaLineOf = (draft: HostCheckDraft): string =>
-  [draft.institutionName ?? NOT_FILLED, ...cabangPartsOf(draft)].join(" · ");
+  [draft.institutionName ?? EMPTY_TEXT, ...cabangPartsOf(draft)].join(" · ");
 
 function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
-  if (cabang.length === 0) return <NotFilledText />;
+  if (cabang.length === 0) return <EmptyValue />;
   return (
     <ul className="stack-xs">
       {cabang.map((entry, index) => (
@@ -240,15 +240,11 @@ function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   );
 }
 
-function NotFilledText() {
-  return <span className="muted-copy">{NOT_FILLED}</span>;
-}
-
-const textOrNotFilled = (text: string) => (text ? text : <NotFilledText />);
+const textOrEmptyValue = (text: string) => (text ? text : <EmptyValue />);
 
 // An address may wrap only after the at sign or a dot, never inside a word.
-const emailOrNotFilled = (email: string) => {
-  if (!email) return <NotFilledText />;
+const emailOrEmptyValue = (email: string) => {
+  if (!email) return <EmptyValue />;
   return email.split(/(?<=[@.])/).map((part, index) => (
     <Fragment key={index}>
       {index > 0 ? <wbr /> : null}
@@ -260,11 +256,11 @@ const emailOrNotFilled = (email: string) => {
 const hostRowsOf = (item: HostCheckQueueItem) => {
   const { host, draft } = item;
   return [
-    { label: "Nama", value: textOrNotFilled(host.fullName) },
-    { label: "Nomor ponsel", value: textOrNotFilled(host.mobileNumber) },
-    { label: "Email akun", value: emailOrNotFilled(host.email) },
-    { label: "Kontak penyelenggara", value: textOrNotFilled(contactTextOf(draft)) },
-    { label: "Lokasi", value: textOrNotFilled(getCompetitionLocationLabel(draft.location)) },
+    { label: "Nama", value: textOrEmptyValue(host.fullName) },
+    { label: "Nomor ponsel", value: textOrEmptyValue(host.mobileNumber) },
+    { label: "Email akun", value: emailOrEmptyValue(host.email) },
+    { label: "Kontak penyelenggara", value: textOrEmptyValue(contactTextOf(draft)) },
+    { label: "Lokasi", value: textOrEmptyValue(getCompetitionLocationLabel(draft.location)) },
   ];
 };
 
@@ -275,14 +271,6 @@ const scheduleStepsOf = (draft: HostCheckDraft) => [
   { label: "Pelaksanaan selesai", value: draft.eventEndAt },
   { label: "Pengumuman hasil", value: draft.resultAnnouncementAt },
 ];
-
-function HostCheckBadge({ overdue, label }: { overdue: boolean; label: string }) {
-  return (
-    <span className="status-badge" data-status={overdue ? "overdue" : "awaiting"}>
-      {label}
-    </span>
-  );
-}
 
 // An approval clears a staff trust removal, so staff see the removal and its reason before they
 // decide.
@@ -382,16 +370,13 @@ function HostCheckAside({ item, now }: { item: HostCheckQueueItem; now: Date }) 
   const waitingDays = waitingDaysOf(item.submittedAt, now);
   return (
     <>
-      <HostCheckBadge overdue={item.overdue} label={waitingLabelOf(item.overdue, waitingDays)} />
+      <WaitingBadge overdue={item.overdue} label={waitingLabelOf(item.overdue, waitingDays)} />
       <p>
         {"Dikirim "}
         <strong>
           <LocalDate value={item.submittedAt} format="shortDateTime" />
         </strong>
       </p>
-      <Feedback tone="info">
-        <p>{APPROVAL_EFFECT_SENTENCE}</p>
-      </Feedback>
     </>
   );
 }
