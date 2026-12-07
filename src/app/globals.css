@@ -2044,8 +2044,18 @@ a.ui-table-link,
     flex: 0 0 auto;
   }
 
-  .ui-table-frame[data-stacked="true"] td[data-align] .table-actions {
+  .ui-table-frame[data-stacked="true"] td[data-kind="control"][data-pin="end"] {
+    order: 3;
+    flex: 1 1 100%;
+  }
+
+  .ui-table-frame[data-stacked="true"] td[data-align]:not([data-pin="end"]) .table-actions {
     justify-content: flex-end;
+  }
+
+  .ui-table-frame[data-stacked="true"] td[data-pin="end"] .table-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 
   .ui-table-frame[data-stacked="true"] td[data-nowrap="true"] {
