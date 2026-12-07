@@ -1,4 +1,5 @@
 import { LocalDate } from "@/components/ui/local-date";
+import { EmptyValue } from "./empty-value";
 
 type ScheduleStep = {
   label: string;
@@ -30,7 +31,7 @@ export function ScheduleTimeline({ steps, now }: ScheduleTimelineProps) {
             <span className="schedule-timeline-label">{step.label}</span>
             <span className="schedule-timeline-date">
               {step.value === null ? (
-                <span className="muted-copy">Belum diisi</span>
+                <EmptyValue />
               ) : (
                 <LocalDate value={step.value} format="shortDateTime" />
               )}

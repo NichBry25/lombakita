@@ -7761,6 +7761,16 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-5) var(--space-4);
 }
 
+/* A request holds an email and a count, so the first column takes twice the second. */
+.queue-card-facts-pair {
+  --queue-card-facts-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+/* One pair that needs the whole width, such as a staff note. */
+.queue-card-facts-single {
+  --queue-card-facts-columns: minmax(0, 1fr);
+}
+
 .queue-card-facts .ui-detail-row {
   gap: var(--space-1);
 }
@@ -7804,6 +7814,48 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-ink);
   font-size: var(--text-body);
   overflow-wrap: anywhere;
+}
+
+/* The two dates of a deadline, an arrow between them, and a thin bar of the time that has passed. */
+.deadline-bar {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.deadline-bar-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.deadline-bar-dates strong {
+  color: var(--color-ink);
+}
+
+.deadline-bar-track {
+  height: var(--space-1);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-line);
+}
+
+.deadline-bar-fill {
+  height: 100%;
+  background: var(--color-brand-surface);
+}
+
+.deadline-bar-fill[data-past-due="true"] {
+  background: var(--tone-waiting-dot);
+}
+
+/* The destructive decision sits apart from the other buttons of the column. */
+.queue-card-destructive {
+  margin-block-start: var(--space-3);
 }
 
 /* Dates of the schedule. Stacked with the line at the left of the dots, side by side from 640px. */
@@ -7862,7 +7914,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 @media (min-width: 640px) {
   .ui-detail-list.queue-card-facts[data-layout="stacked"] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
+    grid-template-columns: var(
+      --queue-card-facts-columns,
+      minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr)
+    );
   }
 
   /* Each step spans three rows of the list through a subgrid, so the dots, the labels and the

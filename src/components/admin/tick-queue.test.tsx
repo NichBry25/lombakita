@@ -4,6 +4,8 @@
 // toasts are the real ones. fetch is the only stub: the queue route, the detail route and the
 // decision routes answer in the shapes their route tests pin.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -246,6 +248,19 @@ describe("what the queue shows", () => {
       expect(section.getByText(QUEUE_CLEAR_TITLE)).toBeTruthy();
       expect(section.getByText(NO_ONE_WAITING)).toBeTruthy();
     }
+  });
+
+  it("keeps the email of a request on one line", async () => {
+    await showQueue(queueOf({ requests: [requestFixture()] }));
+
+    const facts = screen.getByText("Pengirim", { selector: "dt" }).closest("dl");
+    expect(facts?.classList.contains("queue-card-facts-pair")).toBe(true);
+    const globalStyles = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(globalStyles).toMatch(
+      /\.queue-card-facts-pair\s*\{[^}]*--queue-card-facts-columns:\s*minmax\(0,\s*2fr\)\s+minmax\(0,\s*1fr\)/,
+    );
+    const email = screen.getByText("rina@acme.example", { selector: "dd" });
+    expect(email.textContent).toBe("rina@acme.example");
   });
 
   it("writes the meta line of a request", async () => {

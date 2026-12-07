@@ -502,9 +502,15 @@ const requestFactRowsOf = (item: TickRequestItem) => [
   ...(item.requestedPath === "documents" ? [{ label: "Dokumen", value: item.documentCount }] : []),
 ];
 
-function QueueCardFacts({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+function QueueCardFacts({
+  rows,
+  className = "queue-card-facts",
+}: {
+  rows: { label: string; value: ReactNode }[];
+  className?: string;
+}) {
   if (rows.length === 0) return null;
-  return <DetailList rows={rows} layout="stacked" className="queue-card-facts" />;
+  return <DetailList rows={rows} layout="stacked" className={className} />;
 }
 
 function TickRequestMain({ item }: { item: TickRequestItem }) {
@@ -520,7 +526,10 @@ function TickRequestMain({ item }: { item: TickRequestItem }) {
       ) : null}
       {item.lastLeftVerified !== null ? <LastLeftVerified entry={item.lastLeftVerified} /> : null}
       <SiblingClosures closures={item.siblingClosures} />
-      <QueueCardFacts rows={requestFactRowsOf(item)} />
+      <QueueCardFacts
+        rows={requestFactRowsOf(item)}
+        className="queue-card-facts queue-card-facts-pair"
+      />
     </>
   );
 }

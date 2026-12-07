@@ -53,10 +53,13 @@ describe("ScheduleTimeline", () => {
     expect(itemsOf()[0]?.getAttribute("data-passed")).toBe("true");
   });
 
-  it("shows Belum diisi and not passed for a step with no date", () => {
+  it("shows a dash for the eye and Belum diisi for a screen reader on a step with no date", () => {
     renderTimeline([VALUES[0] ?? null, null, null, null, null]);
     const item = itemsOf()[1];
-    expect(item?.textContent).toContain("Belum diisi");
+    const dash = item?.querySelector('.schedule-timeline-date [aria-hidden="true"]');
+    const words = item?.querySelector(".schedule-timeline-date .sr-only");
+    expect(dash?.textContent).toBe("-");
+    expect(words?.textContent).toBe("Belum diisi");
     expect(item?.getAttribute("data-passed")).toBe("false");
   });
 

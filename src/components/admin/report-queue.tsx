@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import {
   Button,
   ButtonLink,
-  Card,
   DetailList,
   EmptyState,
   Feedback,
@@ -24,7 +23,11 @@ import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guideline
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
 import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
+import { DeadlineBar } from "./deadline-bar";
+import { QueueCard } from "./queue-card";
+import { deadlineLabelOf, waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { RepostTakedownNoteForm } from "./repost-takedown-queue";
+import { WaitingBadge } from "./waiting-badge";
 
 // One report as the queue route answers it. JSON carries the dates as ISO strings.
 export type ReportQueueReport = {
@@ -74,7 +77,7 @@ export type ReportQueueItems = { groups: ReportQueueGroup[]; frozen: ReportQueue
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: ReportQueueItems };
+  | { status: "ready"; items: ReportQueueItems; loadedAt: Date };
 
 type DecisionRequest = {
   url: string;
@@ -106,6 +109,7 @@ const NO_REPORTS_MESSAGE = "Tidak ada laporan yang menunggu.";
 const NO_FROZEN_MESSAGE = "Tidak ada kompetisi yang sedang dibekukan.";
 const TRANSFER_IN_FLIGHT_LINE = "Ada bukti transfer yang menunggu atau sudah diverifikasi.";
 const NAME_CHECK_PENDING_BADGE = "Nama belum diperiksa";
+const FROZEN_AUTOMATICALLY_WORDS = "Dibekukan otomatis";
 const VIEWER_CONFLICTED_LINE =
   "Anda tidak bisa menangani laporan ini karena Anda terkait dengan ruang kerja ini. Panggil staf lain.";
 const WORKSPACE_SUSPENDED_LINE =
@@ -193,7 +197,7 @@ const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
 
 const queueStateOf = (items: ReportQueueItems | null): QueueState => {
   if (items === null) return { status: "failed" };
-  return { status: "ready", items };
+  return { status: "ready", items, loadedAt: new Date() };
 };
 
 const decisionRefusalOf = async (response: Response, fallback: string): Promise<string> => {
@@ -299,38 +303,6 @@ function DecisionForm({
   );
 }
 
-function RequestBadge({ overdue }: { overdue: boolean }) {
-  return overdue ? (
-    <span className="status-badge" data-status="overdue">
-      Terlambat
-    </span>
-  ) : (
-    <span className="status-badge" data-status="awaiting">
-      Menunggu
-    </span>
-  );
-}
-
-function CompetitionHeading({
-  title,
-  institutionDisplayName,
-  trailing,
-}: {
-  title: string;
-  institutionDisplayName: string;
-  trailing?: ReactNode;
-}) {
-  return (
-    <div className="section-heading">
-      <div>
-        <h3>{title}</h3>
-        <p className="muted-copy">{institutionDisplayName}</p>
-      </div>
-      {trailing}
-    </div>
-  );
-}
-
 function ReportList({ reports }: { reports: ReportQueueReport[] }) {
   if (reports.length === 0) return null;
   return (
@@ -342,7 +314,7 @@ function ReportList({ reports }: { reports: ReportQueueReport[] }) {
             <p>
               <strong>{COMPETITION_REPORT_REASON_LABELS[report.reason]}</strong>
               {" · "}
-              <LocalDate value={report.createdAt} format="longDate" />
+              <LocalDate value={report.createdAt} format="shortDate" />
             </p>
             {report.reporterEmail === null ? null : (
               <p className="muted-copy">{`Pelapor: ${report.reporterEmail}`}</p>
@@ -355,8 +327,8 @@ function ReportList({ reports }: { reports: ReportQueueReport[] }) {
   );
 }
 
-// A repost has no workspace to freeze and no fraud to cancel. Staff close the report, correct the
-// listing while nobody has claimed it, or take it down.
+// A repost has no workspace to freeze and no fraud to cancel. Staff take it down, correct the
+// listing while nobody has claimed it, or close the report.
 function RepostGroupActions({
   group,
   onClose,
@@ -368,21 +340,21 @@ function RepostGroupActions({
 }) {
   const canEdit = group.channel === "staff_repost" && group.claimedAt === null;
   return (
-    <div className="record-actions">
-      <Button type="button" variant="outline" size="sm" onClick={onClose}>
-        Tutup laporan
+    <div className="stack-sm">
+      <Button type="button" fullWidth onClick={onTakeDown}>
+        Turunkan repost
       </Button>
       {canEdit ? (
         <ButtonLink
           href={`/admin/reposts/${encodeURIComponent(group.competitionId)}`}
           variant="outline"
-          size="sm"
+          fullWidth
         >
           Ubah
         </ButtonLink>
       ) : null}
-      <Button type="button" size="sm" onClick={onTakeDown}>
-        Turunkan repost
+      <Button type="button" variant="outline" fullWidth onClick={onClose}>
+        Tutup laporan
       </Button>
     </div>
   );
@@ -398,20 +370,20 @@ function HostedGroupActions({
   onFreeze: () => void;
 }) {
   return (
-    <div className="record-actions">
-      <Button type="button" variant="outline" size="sm" onClick={onClose}>
-        Tutup laporan
-      </Button>
+    <div className="stack-sm">
       {group.competitionState === "live" ? (
-        <Button type="button" size="sm" onClick={onFreeze}>
+        <Button type="button" fullWidth onClick={onFreeze}>
           Bekukan
         </Button>
       ) : null}
+      <Button type="button" variant="outline" fullWidth onClick={onClose}>
+        Tutup laporan
+      </Button>
     </div>
   );
 }
 
-function ReportGroupCard({
+function ReportGroupActions({
   group,
   onClose,
   onFreeze,
@@ -422,25 +394,62 @@ function ReportGroupCard({
   onFreeze: () => void;
   onTakeDownRepost: () => void;
 }) {
+  if (group.viewerConflicted) return <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>;
+  if (group.channel === "hosted") {
+    return <HostedGroupActions group={group} onClose={onClose} onFreeze={onFreeze} />;
+  }
+  return <RepostGroupActions group={group} onClose={onClose} onTakeDown={onTakeDownRepost} />;
+}
+
+function ReportGroupCard({
+  group,
+  now,
+  onClose,
+  onFreeze,
+  onTakeDownRepost,
+}: {
+  group: ReportQueueGroup;
+  now: Date;
+  onClose: () => void;
+  onFreeze: () => void;
+  onTakeDownRepost: () => void;
+}) {
+  const waitingDays = waitingDaysOf(group.oldestOpenAt, now);
   return (
-    <Card as="li" className="content-section stack-md">
-      <CompetitionHeading
-        title={group.title}
-        institutionDisplayName={group.institutionDisplayName}
-        trailing={<RequestBadge overdue={group.overdue} />}
-      />
-      {group.competitionState === "live" ? null : (
-        <p className="muted-copy">{COMPETITION_STATE_LINES[group.competitionState]}</p>
-      )}
-      <ReportList reports={group.reports} />
-      {group.viewerConflicted ? (
-        <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>
-      ) : group.channel === "hosted" ? (
-        <HostedGroupActions group={group} onClose={onClose} onFreeze={onFreeze} />
-      ) : (
-        <RepostGroupActions group={group} onClose={onClose} onTakeDown={onTakeDownRepost} />
-      )}
-    </Card>
+    <QueueCard
+      title={group.title}
+      meta={group.institutionDisplayName}
+      main={
+        <>
+          {group.competitionState === "live" ? null : (
+            <p>{COMPETITION_STATE_LINES[group.competitionState]}</p>
+          )}
+          <ReportList reports={group.reports} />
+        </>
+      }
+      aside={
+        <>
+          <WaitingBadge
+            overdue={group.overdue}
+            label={waitingLabelOf(group.overdue, waitingDays)}
+          />
+          <p>
+            {"Masuk "}
+            <strong>
+              <LocalDate value={group.oldestOpenAt} format="shortDate" />
+            </strong>
+          </p>
+        </>
+      }
+      actions={
+        <ReportGroupActions
+          group={group}
+          onClose={onClose}
+          onFreeze={onFreeze}
+          onTakeDownRepost={onTakeDownRepost}
+        />
+      }
+    />
   );
 }
 
@@ -453,63 +462,81 @@ function FrozenCompetitionActions({
   onLift: () => void;
   onFraudCancel: () => void;
 }) {
+  if (item.viewerConflicted) return <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>;
   return (
-    <>
-      {item.workspaceSuspended ? (
-        <Feedback tone="warning">{WORKSPACE_SUSPENDED_LINE}</Feedback>
-      ) : null}
-      <div className="record-actions">
-        {item.workspaceSuspended ? null : (
-          <Button type="button" variant="outline" size="sm" onClick={onLift}>
-            Cabut pembekuan
-          </Button>
-        )}
-        <Button type="button" size="sm" onClick={onFraudCancel}>
+    <div className="stack-sm">
+      {item.workspaceSuspended ? null : (
+        <Button type="button" variant="outline" fullWidth onClick={onLift}>
+          Cabut pembekuan
+        </Button>
+      )}
+      <div className="queue-card-destructive">
+        <Button type="button" variant="outline" fullWidth onClick={onFraudCancel}>
           Batalkan karena penipuan
         </Button>
       </div>
-    </>
+    </div>
   );
 }
 
+const frozenMetaOf = (item: ReportQueueFrozen): string => {
+  if (item.frozenWithFraudOf === null) return item.institutionDisplayName;
+  return `${item.institutionDisplayName} · ${FROZEN_AUTOMATICALLY_WORDS}`;
+};
+
 function FrozenCompetitionCard({
   item,
+  now,
   onLift,
   onFraudCancel,
 }: {
   item: ReportQueueFrozen;
+  now: Date;
   onLift: () => void;
   onFraudCancel: () => void;
 }) {
-  const factRows = [
-    { label: "Dibekukan", value: <LocalDate value={item.frozenAt} format="longDate" /> },
-    { label: "Batas keputusan", value: <LocalDate value={item.decisionDueAt} format="longDate" /> },
-    ...(item.frozenReason === null ? [] : [{ label: "Catatan staf", value: item.frozenReason }]),
-  ];
+  const staffNoteRows =
+    item.frozenReason === null ? [] : [{ label: "Catatan staf", value: item.frozenReason }];
   return (
-    <Card as="li" className="content-section stack-md">
-      <CompetitionHeading
-        title={item.title}
-        institutionDisplayName={item.institutionDisplayName}
-        trailing={<RequestBadge overdue={item.overdue} />}
-      />
-      {item.nameCheckPending ? (
-        <span className="status-badge" data-status="closing">
-          {NAME_CHECK_PENDING_BADGE}
-        </span>
-      ) : null}
-      <DetailList rows={factRows} />
-      {item.frozenWithFraudOf === null ? null : (
-        <p className="muted-copy">{`Ikut dibekukan karena penipuan pada "${item.frozenWithFraudOf.title}".`}</p>
-      )}
-      {item.transferInFlight ? <Feedback tone="warning">{TRANSFER_IN_FLIGHT_LINE}</Feedback> : null}
-      <ReportList reports={item.reports} />
-      {item.viewerConflicted ? (
-        <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>
-      ) : (
+    <QueueCard
+      title={item.title}
+      meta={frozenMetaOf(item)}
+      main={
+        <>
+          {item.frozenWithFraudOf === null ? null : (
+            <p>{`Ikut dibekukan karena penipuan pada “${item.frozenWithFraudOf.title}”.`}</p>
+          )}
+          <DeadlineBar startedAt={item.frozenAt} dueAt={item.decisionDueAt} now={now} />
+          {staffNoteRows.length === 0 ? null : (
+            <DetailList
+              rows={staffNoteRows}
+              layout="stacked"
+              className="queue-card-facts queue-card-facts-single"
+            />
+          )}
+          {item.workspaceSuspended ? (
+            <Feedback tone="warning">{WORKSPACE_SUSPENDED_LINE}</Feedback>
+          ) : null}
+          {item.transferInFlight ? (
+            <Feedback tone="warning">{TRANSFER_IN_FLIGHT_LINE}</Feedback>
+          ) : null}
+          <ReportList reports={item.reports} />
+        </>
+      }
+      aside={
+        <>
+          <WaitingBadge overdue={item.overdue} label={deadlineLabelOf(item.decisionDueAt, now)} />
+          {item.nameCheckPending ? (
+            <span className="status-badge" data-status="closing">
+              {NAME_CHECK_PENDING_BADGE}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
         <FrozenCompetitionActions item={item} onLift={onLift} onFraudCancel={onFraudCancel} />
-      )}
-    </Card>
+      }
+    />
   );
 }
 
@@ -760,6 +787,7 @@ export function ReportQueue() {
   }
 
   const { groups, frozen } = queue.items;
+  const now = queue.loadedAt;
 
   return (
     <div className="stack-md">
@@ -772,6 +800,7 @@ export function ReportQueue() {
           <ReportGroupCard
             key={group.competitionId}
             group={group}
+            now={now}
             onClose={() => openClose(group)}
             onFreeze={() => openFreeze(group)}
             onTakeDownRepost={() => openRepostTakedown(group)}
@@ -787,6 +816,7 @@ export function ReportQueue() {
           <FrozenCompetitionCard
             key={item.competitionId}
             item={item}
+            now={now}
             onLift={() => openLift(item)}
             onFraudCancel={() => openFraudCancel(item)}
           />

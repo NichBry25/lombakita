@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
+import { deadlineLabelOf, waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");
 
@@ -28,5 +28,23 @@ describe("waitingLabelOf", () => {
     expect(waitingLabelOf(false, 1)).toBe("Menunggu 1 hari");
     expect(waitingLabelOf(false, 0)).toBe("Menunggu hari ini");
     expect(waitingLabelOf(true, 0)).toBe("Terlambat hari ini");
+  });
+});
+
+describe("deadlineLabelOf", () => {
+  it("writes the days left", () => {
+    expect(deadlineLabelOf("2026-12-12T10:00:00.000Z", NOW)).toBe("Sisa 5 hari");
+  });
+
+  it("writes the days past", () => {
+    expect(deadlineLabelOf("2026-12-06T10:00:00.000Z", NOW)).toBe("Lewat 1 hari");
+  });
+
+  it("writes today for under one day left", () => {
+    expect(deadlineLabelOf("2026-12-07T20:00:00.000Z", NOW)).toBe("Berakhir hari ini");
+  });
+
+  it("writes today for under one day past", () => {
+    expect(deadlineLabelOf("2026-12-07T05:00:00.000Z", NOW)).toBe("Lewat hari ini");
   });
 });
