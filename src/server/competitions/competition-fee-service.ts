@@ -3,7 +3,6 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/competitions/competition-fee-service");
 
 import { and, eq, sql } from "drizzle-orm";
-import { AccessError } from "@/server/auth/access-core";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions, type CompetitionStatus } from "@/server/db/schema";
@@ -142,9 +141,6 @@ export const setCompetitionFee = async (
     "member",
     db,
   );
-  if (membershipRole === null) {
-    throw new AccessError("forbidden", 403, "Institution owner/staff access required");
-  }
   assertCompetitionIsHosted(competition, competitionNotHostedError);
 
   const feeAmount = input.feeAmount ?? 0;

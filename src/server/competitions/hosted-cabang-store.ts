@@ -143,6 +143,7 @@ export const listPaidHostedWaves = async (
       categoryId: competitionCategories.id,
       wavePosition: competitionCategoryFeeWaves.position,
       amount: competitionCategoryFeeWaves.amount,
+      endsOn: competitionCategoryFeeWaves.endsOn,
     })
     .from(competitionCategoryFeeWaves)
     .innerJoin(

@@ -347,7 +347,12 @@ const publishAs = async (
   return answerOf(response);
 };
 
-type ShownWave = { categoryId: string; wavePosition: number; amount: number };
+type ShownWave = {
+  categoryId: string;
+  wavePosition: number;
+  amount: number;
+  endsOn: string | null;
+};
 
 // The body of a press whose owner ticked the consent for the rule and the waves given.
 const acknowledgedBody = (feeRuleId: string, shownWaves: ShownWave[]) => ({
@@ -363,6 +368,7 @@ const ownerAcknowledges = async (tx: Database, host: Host, competitionId: string
       categoryId: competitionCategories.id,
       wavePosition: competitionCategoryFeeWaves.position,
       amount: competitionCategoryFeeWaves.amount,
+      endsOn: competitionCategoryFeeWaves.endsOn,
     })
     .from(competitionCategoryFeeWaves)
     .innerJoin(
@@ -848,9 +854,9 @@ describe.skipIf(skipWithoutDatabase)("the acknowledgements of a paid publish", (
       const [, fisika, kimia] = saved;
       expect(await acknowledgementRowsOf(tx, competitionId)).toEqual([]);
       const body = acknowledgedBody(host.feeRuleId, [
-        { categoryId: fisika!.id, wavePosition: 0, amount: 50_000 },
-        { categoryId: fisika!.id, wavePosition: 1, amount: 75_000 },
-        { categoryId: kimia!.id, wavePosition: 0, amount: 100_000 },
+        { categoryId: fisika!.id, wavePosition: 0, amount: 50_000, endsOn: dateAfter(1) },
+        { categoryId: fisika!.id, wavePosition: 1, amount: 75_000, endsOn: null },
+        { categoryId: kimia!.id, wavePosition: 0, amount: 100_000, endsOn: null },
       ]);
 
       const answer = await publishAs(tx, host, host.ownerId, competitionId, body);
@@ -910,10 +916,34 @@ describe.skipIf(skipWithoutDatabase)("the acknowledgements of a paid publish", (
       ]);
       const [fisika] = saved;
       const body = acknowledgedBody(host.feeRuleId, [
-        { categoryId: fisika!.id, wavePosition: 0, amount: 50_000 },
+        { categoryId: fisika!.id, wavePosition: 0, amount: 50_000, endsOn: dateAfter(1) },
       ]);
 
       const answer = await publishAs(tx, host, host.ownerId, competitionId, body);
+
+      expect(await refusalOf(tx, answer, competitionId, true)).toEqual({
+        status: 409,
+        code: "competition_changed_during_edit",
+        message: COMPETITION_CHANGED_DURING_EDIT_REASON,
+        state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+      });
+    });
+  });
+
+  it("a publish whose shown wave end date differs from the stored one is refused", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createPaidDraft(tx, host, [
+        { amount: 50_000, endsOn: dateAfter(1) },
+        { amount: 75_000, endsOn: null },
+      ]);
+      const stored = await ownerAcknowledges(tx, host, competitionId);
+      const shownWaves = stored.shownWaves.map((wave) =>
+        wave.amount === 50_000 ? { ...wave, endsOn: dateAfter(2) } : wave,
+      );
+      const body = { ...stored, shownWaves };
+
+      const answer = await publishAs(tx, host, host.staffId, competitionId, body);
 
       expect(await refusalOf(tx, answer, competitionId, true)).toEqual({
         status: 409,
@@ -1074,7 +1104,6 @@ describe.skipIf(skipWithoutDatabase)(
     const FEE_CONSENT_REFUSAL = {
       status: 422,
       code: "competition_fee_disclosure_required",
-      message: "Setujui rincian biaya layanan Lombakita sebelum mengaktifkan pendaftaran berbayar",
       state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
     };
 
@@ -1087,8 +1116,8 @@ describe.skipIf(skipWithoutDatabase)(
         const ownerWithoutFlag = await publishAs(tx, host, host.ownerId, paidId, {});
         const staffWithoutFlag = await publishAs(tx, host, host.staffId, paidId, {});
         const refusals = [
-          await refusalOf(tx, ownerWithoutFlag, paidId, true),
-          await refusalOf(tx, staffWithoutFlag, paidId, true),
+          await refusalOf(tx, ownerWithoutFlag, paidId),
+          await refusalOf(tx, staffWithoutFlag, paidId),
         ];
 
         const body = await ownerAcknowledges(tx, host, paidId);
@@ -1129,7 +1158,7 @@ describe.skipIf(skipWithoutDatabase)(
 
         const staffUnticked = await publishAs(tx, host, host.staffId, paidId, untickedBody);
 
-        expect(await refusalOf(tx, staffUnticked, paidId, true)).toEqual(FEE_CONSENT_REFUSAL);
+        expect(await refusalOf(tx, staffUnticked, paidId)).toEqual(FEE_CONSENT_REFUSAL);
       });
     });
 

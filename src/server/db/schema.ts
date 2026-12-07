@@ -3494,7 +3494,7 @@ export const financeFeeDisclosureAcknowledgements = pgTable(
     // walking back through the competition, which may have moved or been deleted.
     institutionId: text("institution_id").notNull(),
     acknowledgedByUserId: text("acknowledged_by_user_id").notNull(),
-    // The default serves the previous deployment until a later migration drops it.
+    // DEC-0337: the default is dropped by LAUNCH-D739.
     acknowledgedByRole: institutionMembershipRoleEnum("acknowledged_by_role")
       .notNull()
       .default("institution_owner"),
@@ -3564,8 +3564,9 @@ export const financeFeeDisclosureAcknowledgements = pgTable(
   ],
 );
 
-// A row is the fee terms one wave was shown at for the publish press of the owner or a staff member
-// that opened the host check. It is compared exactly with the terms in force when staff approval publishes the draft.
+// A row is the fee terms one wave was shown at for the publish press of the owner or a staff
+// member that opened the host check. It is compared exactly with the terms in force when staff
+// approval publishes the draft.
 export const hostCheckFeeConsents = pgTable(
   "host_check_fee_consents",
   {
@@ -3587,7 +3588,7 @@ export const hostCheckFeeConsents = pgTable(
     consentedByUserId: text("consented_by_user_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
-    // The default serves the previous deployment until a later migration drops it.
+    // DEC-0337: the default is dropped by LAUNCH-D739.
     consentedByRole: institutionMembershipRoleEnum("consented_by_role")
       .notNull()
       .default("institution_owner"),

@@ -22,8 +22,8 @@ export type PaidCabangWave = { position: number; amount: number; endDate: string
 
 export type PaidCabang = { id: string; title: string; waves: ReadonlyArray<PaidCabangWave> };
 
-// What the account that presses ticked: the fee rule the panel showed. The waves it showed are the paidCabang the
-// panel was given.
+// What the account that presses ticked: the fee rule the panel showed. The waves it showed are the
+// paidCabang the panel was given.
 export type GivenFeeConsent = { feeRuleId: string };
 
 const CURRENCY = "IDR";
@@ -104,6 +104,7 @@ export const feeConsentBodyOf = (
       categoryId: cabang.id,
       wavePosition: wave.position,
       amount: wave.amount,
+      endsOn: wave.endDate,
     })),
   );
   return { feeDisclosureAcknowledged: true, feeRuleId: consent.feeRuleId, shownWaves };

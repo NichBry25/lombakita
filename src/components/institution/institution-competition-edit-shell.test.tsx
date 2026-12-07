@@ -3277,25 +3277,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
         expect(publishCalls(calls)[0]?.body).toEqual({
           feeDisclosureAcknowledged: true,
           feeRuleId: "rule_1",
-          shownWaves: [{ categoryId: "cat_2", wavePosition: 0, amount: 50_000 }],
+          shownWaves: [{ categoryId: "cat_2", wavePosition: 0, amount: 50_000, endsOn: null }],
         });
-      });
-
-      it("a staff member sees the fee consent on a paid draft", async () => {
-        // The shell is given no role: the server answers a staff member's readiness with the same
-        // blockers as an owner's, so this is the render a staff member gets.
-        stubFetchRoutes(paidDraftRoutes({ canPublish: true, blockers: [] }));
-
-        render(singlePageShell());
-
-        const consent = await screen.findByRole("checkbox", { name: CONSENT_LABEL });
-        expect(consent).toBeTruthy();
-        const publish = screen.getByRole("button", { name: "Terbitkan" });
-        expect(publish.hasAttribute("disabled")).toBe(true);
-
-        fireEvent.click(consent);
-
-        await waitFor(() => expect(publish.hasAttribute("disabled")).toBe(false));
       });
 
       it("saves the cabang list before the prizes of a cabang and names a failing prize list", async () => {

@@ -2769,9 +2769,10 @@ describe.skipIf(skipWithoutDatabase)(
     /**
      * AN OWNER OR A STAFF MEMBER SETS A PRICE, AN INSTITUTION MEMBER DOES NOT (DEC-0337).
      *
-     * `assertCompetitionAccess(..., "member")` admits an active owner or staff member, and each one's
-     * acknowledgement row stores the role it was given in. The institution_member refusal comes
-     * first, so the two admissions after it cannot be passing for a fixture that admits anyone.
+     * `assertCompetitionAccess(..., "member")` admits an active owner or staff member, and each
+     * one's acknowledgement row stores the role it was given in. The institution_member refusal
+     * comes first, so the two admissions after it cannot be passing for a fixture that admits
+     * anyone.
      */
     it("admits an owner and a staff member setting a price, and refuses an institution member", async () => {
       await inRollback(async (tx) => {

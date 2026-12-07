@@ -14,9 +14,9 @@ import {
 const RULE = { id: "rule_1", basisPoints: 250, flatAmount: 0 };
 
 const STORED: StoredFeeWave[] = [
-  { categoryId: "cat_a", wavePosition: 0, amount: 50000 },
-  { categoryId: "cat_a", wavePosition: 1, amount: 75000 },
-  { categoryId: "cat_b", wavePosition: 0, amount: 100000 },
+  { categoryId: "cat_a", wavePosition: 0, amount: 50000, endsOn: "2027-01-31" },
+  { categoryId: "cat_a", wavePosition: 1, amount: 75000, endsOn: null },
+  { categoryId: "cat_b", wavePosition: 0, amount: 100000, endsOn: null },
 ];
 
 const carriedRowOf = (wave: StoredFeeWave): CarriedFeeConsent => ({
@@ -51,7 +51,7 @@ describe("shownFeeTermsEqualStored", () => {
   });
 
   it("differs when what was shown holds a wave that is not stored", () => {
-    const extra = { categoryId: "cat_b", wavePosition: 1, amount: 120000 };
+    const extra = { categoryId: "cat_b", wavePosition: 1, amount: 120000, endsOn: null };
     const shown = { feeRuleId: "rule_1", waves: [...STORED, extra] };
 
     expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
@@ -60,6 +60,22 @@ describe("shownFeeTermsEqualStored", () => {
   it("differs when one amount is different", () => {
     const changed = STORED.map((wave, index) => (index === 1 ? { ...wave, amount: 80000 } : wave));
     const shown = { feeRuleId: "rule_1", waves: changed };
+
+    expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
+  });
+
+  it("differs when one end date is different", () => {
+    const moved = STORED.map((wave, index) =>
+      index === 0 ? { ...wave, endsOn: "2027-03-31" } : wave,
+    );
+    const shown = { feeRuleId: "rule_1", waves: moved };
+
+    expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
+  });
+
+  it("differs when a shown end date is null and the stored one is a date", () => {
+    const opened = STORED.map((wave, index) => (index === 0 ? { ...wave, endsOn: null } : wave));
+    const shown = { feeRuleId: "rule_1", waves: opened };
 
     expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
   });
@@ -114,9 +130,21 @@ describe("carriedConsentEqualsStored", () => {
 
   it("differs when a wave was added after the consent", () => {
     const carried = STORED.map(carriedRowOf);
-    const stored = [...STORED, { categoryId: "cat_b", wavePosition: 1, amount: 120000 }];
+    const stored = [
+      ...STORED,
+      { categoryId: "cat_b", wavePosition: 1, amount: 120000, endsOn: null },
+    ];
 
     expect(carriedConsentEqualsStored(carried, RULE, stored)).toBe(false);
+  });
+
+  it("stays equal when only a stored end date moved, because the consent binds amounts only", () => {
+    const carried = STORED.map(carriedRowOf);
+    const stored = STORED.map((wave, index) =>
+      index === 0 ? { ...wave, endsOn: "2027-03-31" } : wave,
+    );
+
+    expect(carriedConsentEqualsStored(carried, RULE, stored)).toBe(true);
   });
 });
 
@@ -133,18 +161,26 @@ describe("assertCarriedConsentEqualsStored", () => {
 });
 
 describe("parseShownFeeWaves", () => {
-  it("reads a list of well-formed waves", () => {
-    const parsed = parseShownFeeWaves([{ categoryId: "cat_a", wavePosition: 0, amount: 50000 }]);
+  it("reads a list of well-formed waves, with an end date or with null", () => {
+    const parsed = parseShownFeeWaves([
+      { categoryId: "cat_a", wavePosition: 0, amount: 50000, endsOn: "2027-01-31" },
+      { categoryId: "cat_a", wavePosition: 1, amount: 75000, endsOn: null },
+    ]);
 
-    expect(parsed).toEqual([{ categoryId: "cat_a", wavePosition: 0, amount: 50000 }]);
+    expect(parsed).toEqual([
+      { categoryId: "cat_a", wavePosition: 0, amount: 50000, endsOn: "2027-01-31" },
+      { categoryId: "cat_a", wavePosition: 1, amount: 75000, endsOn: null },
+    ]);
   });
 
   it("returns null for anything that is not a list of well-formed waves", () => {
+    const wave = { categoryId: "cat_a", wavePosition: 0, amount: 1, endsOn: null };
+
     expect({
       notAList: parseShownFeeWaves("x"),
-      textPosition: parseShownFeeWaves([{ categoryId: "cat_a", wavePosition: "0", amount: 1 }]),
-      fractionAmount: parseShownFeeWaves([{ categoryId: "cat_a", wavePosition: 0, amount: 1.5 }]),
-      emptyCategory: parseShownFeeWaves([{ categoryId: "", wavePosition: 0, amount: 1 }]),
+      textPosition: parseShownFeeWaves([{ ...wave, wavePosition: "0" }]),
+      fractionAmount: parseShownFeeWaves([{ ...wave, amount: 1.5 }]),
+      emptyCategory: parseShownFeeWaves([{ ...wave, categoryId: "" }]),
       notAnObject: parseShownFeeWaves([null]),
     }).toEqual({
       notAList: null,
@@ -153,5 +189,14 @@ describe("parseShownFeeWaves", () => {
       emptyCategory: null,
       notAnObject: null,
     });
+  });
+
+  it("refuses a wave without endsOn and a wave whose endsOn is not YYYY-MM-DD", () => {
+    const withoutEndsOn = { categoryId: "cat_a", wavePosition: 0, amount: 1 };
+
+    expect({
+      missingEndsOn: parseShownFeeWaves([withoutEndsOn]),
+      dayFirstEndsOn: parseShownFeeWaves([{ ...withoutEndsOn, endsOn: "31-01-2027" }]),
+    }).toEqual({ missingEndsOn: null, dayFirstEndsOn: null });
   });
 });

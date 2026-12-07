@@ -699,7 +699,12 @@ const readinessOf = (tx: Database, actorUserId: string, competitionId: string) =
 const pressOn = (tx: Database, actorUserId: string, workspace: Workspace, competitionId: string) =>
   pressPublishThroughRoute(tx, actorUserId, workspace.slug, competitionId);
 
-type ShownWave = { categoryId: string; wavePosition: number; amount: number };
+type ShownWave = {
+  categoryId: string;
+  wavePosition: number;
+  amount: number;
+  endsOn: string | null;
+};
 
 // The body of an owner who ticked the consent for the rule and the waves given.
 const paidPressBody = (feeRuleId: string, shownWaves: ShownWave[]) => ({
@@ -768,9 +773,9 @@ const savePaidCabangWaves = async (
   );
   const [fisika, kimia] = saved.categories;
   return [
-    { categoryId: fisika!.id, wavePosition: 0, amount: 50_000 },
-    { categoryId: fisika!.id, wavePosition: 1, amount: 75_000 },
-    { categoryId: kimia!.id, wavePosition: 0, amount: 100_000 },
+    { categoryId: fisika!.id, wavePosition: 0, amount: 50_000, endsOn: firstWaveEnd },
+    { categoryId: fisika!.id, wavePosition: 1, amount: 75_000, endsOn: null },
+    { categoryId: kimia!.id, wavePosition: 0, amount: 100_000, endsOn: null },
   ];
 };
 

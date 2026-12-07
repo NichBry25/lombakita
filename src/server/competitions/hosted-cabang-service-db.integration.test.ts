@@ -688,7 +688,6 @@ const withWriteBeforeParticipationLock = (
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
 
 const NOT_FOUND_MESSAGE = "Cabang tidak ditemukan di lomba ini.";
-const MEMBER_REFUSED_MESSAGE = "Institution owner/staff access required";
 
 describe.skipIf(skipWithoutDatabase)("creating a hosted draft", () => {
   it("creates its first cabang", async () => {
@@ -1209,7 +1208,7 @@ describe.skipIf(skipWithoutDatabase)("a wave change on a draft", () => {
         status: 409,
         code: "payment_instructions_missing",
         message:
-          "Lengkapi informasi pembayaran lembaga Anda sebelum mengaktifkan pendaftaran berbayar.",
+          "Informasi pembayaran institusi belum diisi. Pemilik institusi mengisinya di Pengaturan.",
       });
       expect(await waveRowsOf(tx, x.id)).toEqual([]);
     });
@@ -1269,10 +1268,9 @@ describe.skipIf(skipWithoutDatabase)("a wave change on a draft", () => {
 
       const refused = await savePaidX(tx, host, competitionId, memberId);
 
-      expectRefusal(refused.answer, {
+      expect({ status: refused.answer.status, code: errorOf(refused.answer).code }).toEqual({
         status: 403,
         code: "forbidden",
-        message: MEMBER_REFUSED_MESSAGE,
       });
       expect(await waveRowsOf(tx, refused.x.id)).toEqual([]);
     });

@@ -1026,8 +1026,8 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
       feeDisclosureAcknowledged: true,
       feeRuleId: "rule_1",
       shownWaves: [
-        { categoryId: "cat_1", wavePosition: 0, amount: 50000 },
-        { categoryId: "cat_1", wavePosition: 1, amount: 75000 },
+        { categoryId: "cat_1", wavePosition: 0, amount: 50000, endsOn: "2027-02-02" },
+        { categoryId: "cat_1", wavePosition: 1, amount: 75000, endsOn: null },
       ],
     });
   });

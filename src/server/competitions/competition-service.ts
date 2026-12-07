@@ -1477,7 +1477,6 @@ export const transitionCompetitionStatus = async (
   // (not caller payload) so partial PATCHes that left the row internally inconsistent are caught
   // here. This is the second gate referenced in DEC-0028.
   let categoriesBeforeWrite: StoredHostedCategory[] = [];
-  let paidPublishRole: InstitutionMembershipRole | null = null;
   if (competition.status === "draft" && targetStatus === "published") {
     await assertInstitutionNotSuspended(competition.institutionId, db);
     categoriesBeforeWrite = await loadHostedCategories(db, competitionId);
@@ -1509,10 +1508,6 @@ export const transitionCompetitionStatus = async (
       await assertInstitutionVerified(competition.institutionId, db);
       await assertInstitutionNameChecked(competition.institutionId, db);
       assertFeeConsentForPaidPublish(actorUserId, options);
-      if (membershipRole === null) {
-        throw new AccessError("forbidden", 403, "Institution owner/staff access required");
-      }
-      paidPublishRole = membershipRole;
     }
 
     // Last, so an untrusted host's press opens a host check only for a draft that passes every
@@ -1558,10 +1553,7 @@ export const transitionCompetitionStatus = async (
     const reloaded = await loadHostedCategories(tx, competitionId);
     assertCabangStillPublishable(reloaded, categoriesBeforeWrite);
     if (hasPaidCabang(reloaded)) {
-      if (paidPublishRole === null) {
-        throw new AccessError("forbidden", 403, "Institution owner/staff access required");
-      }
-      await settleFeeConsentOfPublish(tx, competition, actorUserId, paidPublishRole, options, now);
+      await settleFeeConsentOfPublish(tx, competition, actorUserId, membershipRole, options, now);
     }
     return written;
   });

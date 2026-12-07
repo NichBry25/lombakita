@@ -153,8 +153,8 @@ describe("the fee consent at publish", () => {
       feeDisclosureAcknowledged: true,
       feeRuleId: "rule_1",
       shownWaves: [
-        { categoryId: "cat_2", wavePosition: 0, amount: 50000 },
-        { categoryId: "cat_2", wavePosition: 1, amount: 75000 },
+        { categoryId: "cat_2", wavePosition: 0, amount: 50000, endsOn: "2027-02-02" },
+        { categoryId: "cat_2", wavePosition: 1, amount: 75000, endsOn: null },
       ],
     });
     expect(feeConsentBodyOf(null, [FISIKA_TWO_WAVES])).toEqual({

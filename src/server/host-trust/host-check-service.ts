@@ -11,7 +11,6 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { AccessError } from "@/server/auth/access-core";
 import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
@@ -405,9 +404,6 @@ export const publishOrOpenHostCheck = async (
     "member",
     db,
   );
-  if (membershipRole === null) {
-    throw new AccessError("forbidden", 403, "Institution owner/staff access required");
-  }
   assertCompetitionIsHosted(accessedCompetition, competitionNotHostedError);
   await db.transaction((tx) => trustHostInTransaction(tx, actorUserId));
 

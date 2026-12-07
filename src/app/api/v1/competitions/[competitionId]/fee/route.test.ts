@@ -285,7 +285,7 @@ describe("PUT …/competitions/[competitionId]/fee", () => {
 
     expect(response.status).toBe(422);
     expect(body.error.code).toBe("payment_instructions_missing");
-    expect(body.error.message).toContain("Lengkapi informasi pembayaran");
+    expect(body.error.message).toContain("Pemilik institusi mengisinya di Pengaturan");
     expect(body.error.message).not.toContain("access-guard");
   });
 

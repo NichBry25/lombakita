@@ -81,7 +81,6 @@ const renderEditPage = async () => {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.session.mockResolvedValue(recruiterSession());
-  mocks.isOwner.mockResolvedValue(true);
   mocks.lookup.mockResolvedValue("competition-id");
   mocks.readiness.mockResolvedValue({ ready: false });
   mocks.images.mockResolvedValue([]);
@@ -119,12 +118,8 @@ describe("competition edit page institution-admin guard", () => {
     expect(mocks.lookup).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["an owner", true],
-    ["a staff member", false],
-  ])("gives the shell the same props for %s, with no owner flag", async (_label, isOwner) => {
+  it("the edit page passes the same props whatever the role and never looks up the owner", async () => {
     mocks.isAdmin.mockResolvedValue(true);
-    mocks.isOwner.mockResolvedValue(isOwner);
 
     const page = await renderEditPage();
 

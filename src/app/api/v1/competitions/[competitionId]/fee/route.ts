@@ -17,6 +17,7 @@ import {
 } from "@/server/competitions/competition-fee-service";
 import { resolveFeeRule, toFeeRuleTerms } from "@/server/finance/fee-rule-service";
 import { computePlatformFee } from "@/lib/finance/fee";
+import { PAYMENT_INSTRUCTIONS_MISSING_TEXT } from "@/lib/errors/error-copy";
 import { FeeRuleError } from "@/server/finance/fee-rule-service";
 import { PaymentInstructionsError } from "@/server/institutions/payment-instructions-service";
 
@@ -52,11 +53,7 @@ const refuse = (error: unknown): Response => {
   if (error instanceof PaymentInstructionsError) {
     return NextResponse.json(
       {
-        error: {
-          code: error.code,
-          message:
-            "Lengkapi informasi pembayaran lembaga Anda sebelum mengaktifkan pendaftaran berbayar.",
-        },
+        error: { code: error.code, message: PAYMENT_INSTRUCTIONS_MISSING_TEXT },
       },
       { status: error.status },
     );

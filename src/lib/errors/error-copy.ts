@@ -30,6 +30,11 @@ export const NETWORK_ERROR_MESSAGE = "Gagal mengirim permintaan karena gangguan 
 export const GOOGLE_EMAIL_UNVERIFIED_MESSAGE =
   "Google belum memverifikasi email ini, sehingga akun tidak dapat dibuat dengan Google. Daftar dengan email dan password, lalu masukkan kode verifikasi yang kami kirim ke email Anda.";
 
+// Staff can save a price, but only the owner can fill in the payment instructions, so the refusal
+// names the owner. The price routes and the fee section say it in the same words.
+export const PAYMENT_INSTRUCTIONS_MISSING_TEXT =
+  "Informasi pembayaran institusi belum diisi. Pemilik institusi mengisinya di Pengaturan.";
+
 // Both the competition page's note to its institution's owner and staff, and the refusal they get
 // when they try to take a place in the competition.
 export const COMPETITION_HOST_CANNOT_JOIN_MESSAGE =

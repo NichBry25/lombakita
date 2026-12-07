@@ -422,7 +422,7 @@ const labelOfBasePart = (key: CompetitionEditorPartKey): string =>
   COMPETITION_EDITOR_PART_LABELS[key as CompetitionEditorPartBaseKey];
 
 // A cabang the shell could not read leaves the last answer in place, so a failed read never hides
-// a paid cabang the owner already saw.
+// a paid cabang the viewer already saw.
 const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] | null> => {
   try {
     const response = await fetch(

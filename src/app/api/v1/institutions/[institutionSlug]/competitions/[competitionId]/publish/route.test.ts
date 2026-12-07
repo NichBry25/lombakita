@@ -191,7 +191,7 @@ describe("POST /api/v1/institutions/[institutionSlug]/competitions/[competitionI
     const body = JSON.stringify({
       feeDisclosureAcknowledged: true,
       feeRuleId: "rule_1",
-      shownWaves: [{ categoryId: "cat_1", wavePosition: 1, amount: 75000 }],
+      shownWaves: [{ categoryId: "cat_1", wavePosition: 1, amount: 75000, endsOn: null }],
     });
 
     const response = await PUBLISH(
@@ -208,7 +208,7 @@ describe("POST /api/v1/institutions/[institutionSlug]/competitions/[competitionI
       feeDisclosureAcknowledged: true,
       shownFeeTerms: {
         feeRuleId: "rule_1",
-        waves: [{ categoryId: "cat_1", wavePosition: 1, amount: 75000 }],
+        waves: [{ categoryId: "cat_1", wavePosition: 1, amount: 75000, endsOn: null }],
       },
     });
   });
@@ -219,7 +219,7 @@ describe("POST /api/v1/institutions/[institutionSlug]/competitions/[competitionI
     const body = JSON.stringify({
       feeDisclosureAcknowledged: true,
       feeRuleId: "rule_1",
-      shownWaves: [{ categoryId: "cat_1", wavePosition: "one", amount: 75000 }],
+      shownWaves: [{ categoryId: "cat_1", wavePosition: "one", amount: 75000, endsOn: null }],
     });
 
     const response = await PUBLISH(
