@@ -129,6 +129,7 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
         rule === null
           ? null
           : {
+              id: rule.id,
               basisPoints: rule.basisPoints,
               flatAmount: rule.flatAmount,
               currency: rule.currency,

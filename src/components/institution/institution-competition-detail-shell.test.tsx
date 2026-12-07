@@ -834,7 +834,7 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     title: "Biologi",
     registrationEndAt: "2027-03-10T16:59:00.000Z",
     isPaid: false,
-    firstWaveAmount: null,
+    feeWaves: [],
     participationState: "collecting_entries",
     entrantCount: 0,
     unpaidCount: null,
@@ -904,12 +904,32 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
       cancellationReason: "all_cabang_cancelled",
     };
     stubFetchSequence([
-      () => loadWithCabang(cancelled, [cardOf({ participationState: "cancelled" })]),
+      () =>
+        loadWithCabang(cancelled, [
+          cardOf({ participationState: "cancelled" }),
+          cardOf({ id: "cat_2", position: 1, title: "Kimia", participationState: "cancelled" }),
+        ]),
     ]);
 
     mount();
 
     expect(await screen.findByText("Semua cabang lomba dibatalkan.")).toBeTruthy();
+  });
+
+  it("gives a competition whose only cabang was cancelled the reason of insufficient participants", async () => {
+    const cancelled = {
+      ...PUBLISHED_COMPETITION,
+      cancelledAt: new Date(now() - DAY).toISOString(),
+      cancellationReason: "all_cabang_cancelled",
+    };
+    stubFetchSequence([
+      () => loadWithCabang(cancelled, [cardOf({ participationState: "cancelled" })]),
+    ]);
+
+    mount();
+
+    expect(await screen.findAllByText("Minimum peserta tidak tercapai.")).not.toHaveLength(0);
+    expect(screen.queryByText("Semua cabang lomba dibatalkan.")).toBeNull();
   });
 
   it("closes withdrawal at the earliest cabang close", async () => {
@@ -951,6 +971,7 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
         if (url === FEE_URL) {
           return okJson({
             feeRule: {
+              id: "rule_1",
               basisPoints: 250,
               flatAmount: 0,
               minimumFeeAmount: null,
@@ -962,7 +983,15 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
         if (url === PUBLISH_URL) return okJson({});
         if (url === GET_COMPETITION) {
           return loadWithCabang(COMPETITION, [
-            cardOf({ title: "Fisika", isPaid: true, firstWaveAmount: 50000, unpaidCount: 0 }),
+            cardOf({
+              title: "Fisika",
+              isPaid: true,
+              feeWaves: [
+                { position: 0, amount: 50000, endDate: "2027-02-02" },
+                { position: 1, amount: 75000, endDate: null },
+              ],
+              unpaidCount: 0,
+            }),
           ]);
         }
         throw new Error(`unexpected request: ${url}`);
@@ -993,7 +1022,25 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     expect(publishCall.method).toBe("POST");
     expect(publishCall.headers.get("content-type")).toBe("application/json");
     expect(publishCall.headers.get(SESSION_USER_HEADER)).toBe("org_1");
-    expect(publishCall.body).toBe('{"feeDisclosureAcknowledged":true}');
+    expect(JSON.parse(String(publishCall.body))).toEqual({
+      feeDisclosureAcknowledged: true,
+      feeRuleId: "rule_1",
+      shownWaves: [
+        { categoryId: "cat_1", wavePosition: 0, amount: 50000 },
+        { categoryId: "cat_1", wavePosition: 1, amount: 75000 },
+      ],
+    });
+  });
+
+  it("shows every wave of a paid cabang in the consent on the dashboard", async () => {
+    stubPaidDraft();
+
+    mount();
+
+    await screen.findByRole("checkbox", { name: CONSENT_LABEL });
+    expect(screen.getByText("Gelombang 1")).toBeTruthy();
+    expect(screen.getByText("Gelombang 2")).toBeTruthy();
+    expect(screen.getByText("sampai pendaftaran ditutup")).toBeTruthy();
   });
 
   it("shows staff no consent on a paid draft", async () => {

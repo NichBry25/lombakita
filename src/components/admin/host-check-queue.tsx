@@ -24,11 +24,7 @@ import {
 } from "@/lib/competitions/competition-guidelines";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
-import {
-  ORGANIZER_CONTACT_KIND_LABELS,
-  toOrganizerContact,
-  type OrganizerContactKind,
-} from "@/lib/competitions/organizer-contact";
+import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 
@@ -55,14 +51,14 @@ export type HostCheckQueueItem = {
       topics: string[];
       firstWaveAmount: number | null;
     }[];
+    images: { id: string; position: number; previewUrl: string | null }[];
+    contacts: { id: string; name: string; phone: string; roleLabel: string }[];
     location: string | null;
     registrationStartAt: string | null;
     registrationEndAt: string | null;
     eventStartAt: string | null;
     eventEndAt: string | null;
     resultAnnouncementAt: string | null;
-    organizerContactKind: OrganizerContactKind | null;
-    organizerContactValue: string | null;
     institutionName: string | null;
   };
   earlierTurnDowns: { reviewedAt: string | null; guidelineItem: string; note: string | null }[];
@@ -169,30 +165,59 @@ const decisionSuccessMessageOf = (
   return answer.published ? APPROVED_PUBLISHED_MESSAGE : APPROVED_NOT_PUBLISHED_MESSAGE;
 };
 
-const contactLabelOf = (draft: HostCheckDraft): string => {
-  const contact = toOrganizerContact(draft.organizerContactKind, draft.organizerContactValue);
-  if (!contact) return NOT_FILLED;
-  return `${ORGANIZER_CONTACT_KIND_LABELS[contact.kind]} ${contact.value}`;
-};
-
 const cabangFeeLabelOf = (cabang: HostCheckDraftCabang): string => {
   if (cabang.firstWaveAmount === null) return FREE_LABEL;
   return formatRupiah(cabang.firstWaveAmount, "IDR");
 };
 
-const cabangLineOf = (cabang: HostCheckDraftCabang): string => {
-  const title = cabang.title || NOT_FILLED;
+const cabangLineOf = (cabang: HostCheckDraftCabang, namesCabang: boolean): string => {
   const mode = getCompetitionModeLabel(cabang.mode) || NOT_FILLED;
   const topics = cabang.topics.map(getCompetitionTopicLabel).join(", ") || NOT_FILLED;
-  return [title, mode, topics, cabangFeeLabelOf(cabang)].join(" · ");
+  const details = [mode, topics, cabangFeeLabelOf(cabang)];
+  return (namesCabang ? [cabang.title || NOT_FILLED, ...details] : details).join(" · ");
 };
 
 function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   if (cabang.length === 0) return <>{NOT_FILLED}</>;
+  const namesCabang = cabang.length > 1;
   return (
     <ul className="stack-xs">
       {cabang.map((entry, index) => (
-        <li key={index}>{cabangLineOf(entry)}</li>
+        <li key={index}>{cabangLineOf(entry, namesCabang)}</li>
+      ))}
+    </ul>
+  );
+}
+
+function DraftContacts({ draft }: { draft: HostCheckDraft }) {
+  if (draft.contacts.length === 0) return <>Belum ada kontak</>;
+  return (
+    <ul className="stack-xs">
+      {draft.contacts.map((contact) => (
+        <li key={contact.id}>
+          {[contact.name, contact.roleLabel, formatContactPhone(contact.phone)].join(" · ")}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DraftPosters({ draft }: { draft: HostCheckDraft }) {
+  if (draft.images.length === 0) return <>Belum ada poster</>;
+  return (
+    <ul className="repost-image-grid">
+      {draft.images.map((image) => (
+        <li key={image.id} className="repost-image-tile">
+          {image.previewUrl ? (
+            // The address is a short-lived presigned link, so the optimiser cannot cache it.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={image.previewUrl}
+              alt={`Poster ${draft.title} ${image.position + 1}`}
+              loading="lazy"
+            />
+          ) : null}
+        </li>
       ))}
     </ul>
   );
@@ -210,14 +235,18 @@ const factRowsOf = (item: HostCheckQueueItem) => {
     { label: "Nomor ponsel", value: host.mobileNumber },
     { label: "Email akun", value: host.email },
     { label: "Dikirim", value: <LocalDate value={item.submittedAt} format="longDateTime" /> },
-    { label: "Cabang lomba", value: <DraftCabangList cabang={draft.cabang} /> },
+    { label: "Poster", value: <DraftPosters draft={draft} /> },
+    {
+      label: draft.cabang.length === 1 ? "Detail lomba" : "Cabang lomba",
+      value: <DraftCabangList cabang={draft.cabang} />,
+    },
     { label: "Lokasi", value: getCompetitionLocationLabel(draft.location) || NOT_FILLED },
     { label: "Pendaftaran dibuka", value: <DraftDate value={draft.registrationStartAt} /> },
     { label: "Pendaftaran ditutup", value: <DraftDate value={draft.registrationEndAt} /> },
     { label: "Pelaksanaan mulai", value: <DraftDate value={draft.eventStartAt} /> },
     { label: "Pelaksanaan selesai", value: <DraftDate value={draft.eventEndAt} /> },
     { label: "Pengumuman hasil", value: <DraftDate value={draft.resultAnnouncementAt} /> },
-    { label: "Kontak penyelenggara", value: contactLabelOf(draft) },
+    { label: "Kontak panitia", value: <DraftContacts draft={draft} /> },
   ];
 };
 

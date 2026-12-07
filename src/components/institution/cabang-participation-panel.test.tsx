@@ -49,7 +49,9 @@ const stubFetchWith = (answer: () => Promise<Response>): FetchCall[] => {
   return calls;
 };
 
-const renderPanel = (overrides: { canDecide?: boolean; isFrozen?: boolean } = {}) =>
+const renderPanel = (
+  overrides: { canDecide?: boolean; isFrozen?: boolean; isOnlyCabang?: boolean } = {},
+) =>
   render(
     <UIPrimitivesProvider>
       <CabangParticipationPanel
@@ -60,6 +62,7 @@ const renderPanel = (overrides: { canDecide?: boolean; isFrozen?: boolean } = {}
         summary={SUMMARY}
         canDecide={overrides.canDecide ?? true}
         isFrozen={overrides.isFrozen ?? false}
+        isOnlyCabang={overrides.isOnlyCabang ?? false}
         expectedUserId="org_1"
       />
     </UIPrimitivesProvider>,
@@ -152,6 +155,43 @@ describe("CabangParticipationPanel", () => {
       await within(refusedDialog).findByText(ORGANIZER_COMPETITION_FROZEN_MESSAGE),
     ).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("speaks of the competition and not of a cabang when it holds one cabang", async () => {
+    stubFetchWith(async () => responseOf(200, { competitionCancelled: true }));
+
+    renderPanel({ isOnlyCabang: true });
+    fireEvent.click(screen.getByRole("button", { name: "Tetap jalankan" }));
+    const proceedDialog = await screen.findByRole("dialog", { name: "Tetap jalankan lomba ini?" });
+    expect(
+      within(proceedDialog).getByText(
+        "Lomba ini dikonfirmasi tetap berjalan meskipun minimum peserta belum tercapai. Setelah dikonfirmasi, lomba ini tidak dapat dibatalkan karena kekurangan peserta.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(proceedDialog).getByRole("button", { name: "Tetap jalankan" }));
+    expect(await screen.findByText("Lomba dikonfirmasi tetap berjalan.")).toBeTruthy();
+
+    cleanup();
+    renderPanel({ isOnlyCabang: true });
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+    const cancelDialog = await screen.findByRole("alertdialog", { name: "Batalkan lomba ini?" });
+    expect(
+      within(cancelDialog).getByText(
+        "Minimum peserta lomba ini belum tercapai. Semua pendaftaran aktif dibatalkan dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(cancelDialog).getByRole("button", { name: "Batalkan" }));
+    expect(await screen.findByText("Lomba dibatalkan.")).toBeTruthy();
+    expect(screen.queryByText(/Semua cabang sudah dibatalkan/)).toBeNull();
+
+    cleanup();
+    renderPanel({ canDecide: false, isOnlyCabang: true });
+    expect(
+      screen.getByText(
+        "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan lomba.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/cabang/i)).toBeNull();
   });
 
   it("tells staff only the owner decides", () => {

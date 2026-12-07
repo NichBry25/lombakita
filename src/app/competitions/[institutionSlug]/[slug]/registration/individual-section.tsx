@@ -57,6 +57,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   registration_deadline_passed: "Batas waktu pendaftaran telah terlewat.",
   registration_category_required: "Pilih cabang lomba yang ingin diikuti.",
   registration_category_not_found: "Cabang tidak ditemukan di lomba ini.",
+  cabang_cancelled: "Cabang ini dibatalkan penyelenggara, jadi tidak menerima pendaftaran.",
   registration_already_exists:
     "Anda sudah pernah mendaftar untuk kompetisi ini. Pendaftaran ulang tidak tersedia.",
   registration_host_of_competition: COMPETITION_HOST_CANNOT_JOIN_MESSAGE,
@@ -173,13 +174,11 @@ export function IndividualRegistrationSection({
       const res = await sessionFetch(
         expectedUserId,
         `/api/v1/competitions/${competitionId}/registrations`,
-        categoryId === null
-          ? { method: "POST" }
-          : {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ categoryId }),
-            },
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ categoryId }),
+        },
       );
       const body = (await res.json()) as { registration?: Registration; error?: { code?: string } };
       if (!res.ok || !body.registration) {

@@ -62,6 +62,8 @@ export type RepostCategoryCardProps = {
   kind?: "repost" | "hosted";
   // A published hosted competition: the cabang list, the fee and the mode no longer change.
   locked?: boolean;
+  // The hosted competition holds this one cabang, so the card reads as the competition's own details.
+  isOnlyCabang?: boolean;
   extraFields?: ReactNode;
 };
 
@@ -261,6 +263,7 @@ function FeeWaveRow({
         inputMode="numeric"
         required
         disabled={locked}
+        inputData={{ "data-fee-wave-amount": "" }}
       />
       {showsUntilClose && value.untilClose ? null : (
         <RepostTextField
@@ -449,12 +452,18 @@ function TopicsField({ position, category, errors, onChange }: CardFieldsProps) 
   );
 }
 
-function DescriptionField({ position, category, errors, onChange }: CardFieldsProps) {
+function DescriptionField({
+  position,
+  category,
+  errors,
+  onChange,
+  label,
+}: CardFieldsProps & { label: string }) {
   const errorKey = keyOf(position, "description");
   return (
     <FormField>
       <FormLabel htmlFor={fieldIdOf(errorKey)} optional>
-        {REPOST_CATEGORY_FIELD_LABELS.description}
+        {label}
       </FormLabel>
       <FormTextareaWithLimit
         id={fieldIdOf(errorKey)}
@@ -474,55 +483,63 @@ const isCloseInThePast = (category: RepostCategoryValues, today: string): boolea
 export function RepostCategoryCard(props: RepostCategoryCardProps) {
   const { position, total, category, errors, today, onChange, onRemove, onMove, extraFields } =
     props;
-  const { kind = "repost", locked = false } = props;
+  const { kind = "repost", locked = false, isOnlyCabang = false } = props;
   const hosted = kind === "hosted";
   const fieldProps = { position, category, errors, onChange };
   const number = position + 1;
+  const panelName = isOnlyCabang ? "Detail lomba" : `Cabang ${number}`;
+  const descriptionLabel = isOnlyCabang
+    ? "Deskripsi singkat"
+    : REPOST_CATEGORY_FIELD_LABELS.description;
 
   return (
-    <Panel as="article" className="stack-md repost-category-card" aria-label={`Cabang ${number}`}>
-      <div className="repost-category-card-header">
-        <h3 className="section-title">{`Cabang ${number}`}</h3>
-        <div className="cluster">
-          {hosted || !onMove ? null : (
-            <>
-              <Button
+    <Panel as="article" className="stack-md repost-category-card" aria-label={panelName}>
+      {isOnlyCabang ? null : (
+        <div className="repost-category-card-header">
+          <h3 className="section-title">{`Cabang ${number}`}</h3>
+          <div className="cluster">
+            {hosted || !onMove ? null : (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Naikkan cabang ${number}`}
+                  disabled={position === 0}
+                  onClick={() => onMove(-1)}
+                >
+                  Naik
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Turunkan cabang ${number}`}
+                  disabled={position === total - 1}
+                  onClick={() => onMove(1)}
+                >
+                  Turun
+                </Button>
+              </>
+            )}
+            {total > 1 && !locked ? (
+              <IconButton
                 variant="outline"
-                size="sm"
-                aria-label={`Naikkan cabang ${number}`}
-                disabled={position === 0}
-                onClick={() => onMove(-1)}
-              >
-                Naik
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={`Turunkan cabang ${number}`}
-                disabled={position === total - 1}
-                onClick={() => onMove(1)}
-              >
-                Turun
-              </Button>
-            </>
-          )}
-          {total > 1 && !locked ? (
-            <IconButton
-              variant="outline"
-              icon="trash"
-              label={`Hapus cabang ${number}`}
-              onClick={onRemove}
-            />
-          ) : null}
+                icon="trash"
+                label={`Hapus cabang ${number}`}
+                onClick={onRemove}
+              />
+            ) : null}
+          </div>
         </div>
-      </div>
-      <CategoryTextField
-        {...fieldProps}
-        field="title"
-        value={category.title}
-        patchOf={(title) => ({ title, titleEdited: true })}
-        required
-      />
+      )}
+      {isOnlyCabang ? null : (
+        <CategoryTextField
+          {...fieldProps}
+          field="title"
+          value={category.title}
+          patchOf={(title) => ({ title, titleEdited: true })}
+          required
+        />
+      )}
       {!hosted && isCloseInThePast(category, today) ? (
         <Feedback tone="warning">{STALE_CATEGORY_CLOSE_MESSAGE}</Feedback>
       ) : null}
@@ -532,7 +549,7 @@ export function RepostCategoryCard(props: RepostCategoryCardProps) {
       <FeeFields {...fieldProps} locked={locked} hosted={hosted} />
       {hosted ? null : <PrizeFields {...fieldProps} />}
       <TopicsField {...fieldProps} />
-      <DescriptionField {...fieldProps} />
+      <DescriptionField {...fieldProps} label={descriptionLabel} />
       {extraFields}
     </Panel>
   );

@@ -265,20 +265,21 @@ describe("the register button of a competition with cabang", () => {
     );
   });
 
-  it("registers with no body when the competition has no cabang", async () => {
+  it("tells that a cancelled cabang takes no registration", async () => {
     vi.mocked(sessionFetch).mockClear();
-    renderRegisterCard();
+    vi.mocked(sessionFetch).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: { code: "cabang_cancelled" } }),
+    } as unknown as Response);
+    renderRegisterCard("cat_1");
 
     fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
 
-    await waitFor(() => expect(sessionFetch).toHaveBeenCalledTimes(1));
-    expect(sessionFetch).toHaveBeenCalledWith(
-      "user-1",
-      "/api/v1/competitions/comp-1/registrations",
-      {
-        method: "POST",
-      },
-    );
+    expect(
+      await screen.findByText(
+        "Cabang ini dibatalkan penyelenggara, jadi tidak menerima pendaftaran.",
+      ),
+    ).toBeTruthy();
   });
 
   it("tells why a cabang was refused", async () => {

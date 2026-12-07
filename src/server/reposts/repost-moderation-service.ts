@@ -8,10 +8,10 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   competitionCategories,
   competitionReports,
-  competitionRepostImages,
+  competitionImages,
   competitions,
   institutions,
-  repostContacts,
+  competitionContacts,
   repostTakedownRequests,
 } from "@/server/db/schema";
 import {
@@ -29,10 +29,10 @@ import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
   deleteObjectAfterCommit,
-  listRepostImages,
+  listCompetitionImages,
   rewriteImagesInOrder,
-  type RepostImageView,
-} from "@/server/reposts/repost-image-service";
+  type CompetitionImageView,
+} from "@/server/competitions/competition-image-service";
 import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
 import {
   assertRepostNotTakenDown,
@@ -81,7 +81,7 @@ export type TakedownDecision =
 export type TakedownQueueContact = { id: string; name: string; roleLabel: string | null };
 
 export type TakedownQueueRepostContent = {
-  images: RepostImageView[];
+  images: CompetitionImageView[];
   description: string;
   categories: { id: string; title: string; description: string | null }[];
 };
@@ -326,7 +326,7 @@ const writeTakedown = async (
   if (!taken) {
     throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
   }
-  await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+  await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
 };
 
 const deleteRepostContact = async (
@@ -335,9 +335,14 @@ const deleteRepostContact = async (
   contactId: string,
 ): Promise<boolean> => {
   const deleted = await tx
-    .delete(repostContacts)
-    .where(and(eq(repostContacts.id, contactId), eq(repostContacts.competitionId, competitionId)))
-    .returning({ id: repostContacts.id });
+    .delete(competitionContacts)
+    .where(
+      and(
+        eq(competitionContacts.id, contactId),
+        eq(competitionContacts.competitionId, competitionId),
+      ),
+    )
+    .returning({ id: competitionContacts.id });
   return deleted.length > 0;
 };
 
@@ -362,9 +367,9 @@ export const removeImagesAndCloseGap = async (
   if (imageIds.length === 0) return { removedIds: [], removedKeys: [] };
   const images = await tx
     .select()
-    .from(competitionRepostImages)
-    .where(eq(competitionRepostImages.competitionId, repost.id))
-    .orderBy(asc(competitionRepostImages.position));
+    .from(competitionImages)
+    .where(eq(competitionImages.competitionId, repost.id))
+    .orderBy(asc(competitionImages.position));
   const removed = images.filter((image) => imageIds.includes(image.id));
   if (removed.length !== new Set(imageIds).size) {
     throw new RepostError("repost_image_not_found", 404, "Gambar tidak ditemukan.");
@@ -752,14 +757,14 @@ const selectOpenRequests = (tx: TransactionClient): Promise<OpenRequestRow[]> =>
       requesterEmail: repostTakedownRequests.requesterEmail,
       reason: repostTakedownRequests.reason,
       createdAt: repostTakedownRequests.createdAt,
-      contactId: repostContacts.id,
-      contactName: repostContacts.name,
-      contactRoleLabel: repostContacts.roleLabel,
+      contactId: competitionContacts.id,
+      contactName: competitionContacts.name,
+      contactRoleLabel: competitionContacts.roleLabel,
     })
     .from(repostTakedownRequests)
     .innerJoin(competitions, eq(competitions.id, repostTakedownRequests.competitionId))
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
-    .leftJoin(repostContacts, eq(repostContacts.id, repostTakedownRequests.contactId))
+    .leftJoin(competitionContacts, eq(competitionContacts.id, repostTakedownRequests.contactId))
     .where(eq(repostTakedownRequests.status, "open"))
     .orderBy(asc(repostTakedownRequests.createdAt), asc(repostTakedownRequests.id));
 
@@ -776,7 +781,7 @@ export const loadRepostContent = async (
     .from(competitionCategories)
     .where(eq(competitionCategories.competitionId, row.competitionId))
     .orderBy(asc(competitionCategories.position));
-  const images = await listRepostImages(row.competitionId, tx);
+  const images = await listCompetitionImages(row.competitionId, tx);
   return { images, description: row.lombaDescription, categories };
 };
 
@@ -793,13 +798,13 @@ const loadContactChoices = async (
   if (row.scope !== "own_contact_only" || row.contactId !== null) return [];
   return tx
     .select({
-      id: repostContacts.id,
-      name: repostContacts.name,
-      roleLabel: repostContacts.roleLabel,
+      id: competitionContacts.id,
+      name: competitionContacts.name,
+      roleLabel: competitionContacts.roleLabel,
     })
-    .from(repostContacts)
-    .where(eq(repostContacts.competitionId, row.competitionId))
-    .orderBy(asc(repostContacts.sortOrder), asc(repostContacts.id));
+    .from(competitionContacts)
+    .where(eq(competitionContacts.competitionId, row.competitionId))
+    .orderBy(asc(competitionContacts.sortOrder), asc(competitionContacts.id));
 };
 
 const toQueueRequest = async (

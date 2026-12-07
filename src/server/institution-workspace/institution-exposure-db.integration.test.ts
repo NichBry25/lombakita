@@ -24,7 +24,13 @@ import { TransactionRollbackError, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
-import { competitions, institutionMemberships, institutions, users } from "@/server/db/schema";
+import {
+  competitionContacts,
+  competitions,
+  institutionMemberships,
+  institutions,
+  users,
+} from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import type { Database } from "@/server/db/client";
 import { getPublicCompetitionDetail } from "@/server/competitions/competition-public-service";
@@ -453,7 +459,7 @@ describe.skipIf(skipWithoutDatabase)("contact disclosure by viewer", () => {
 const seedCompetition = async (
   tx: Tx,
   institutionId: string,
-  contact?: { kind: "whatsapp" | "phone" | "email"; value: string },
+  contact?: { name: string; roleLabel: string; phone: string },
 ): Promise<string> => {
   const id = uniqueSuffix();
   const [row] = await tx
@@ -464,10 +470,9 @@ const seedCompetition = async (
       title: `Exposure fixture ${id}`,
       status: "published",
       publishedAt: new Date(),
-      organizerContactKind: contact?.kind ?? null,
-      organizerContactValue: contact?.value ?? null,
     })
-    .returning({ slug: competitions.slug });
+    .returning({ id: competitions.id, slug: competitions.slug });
+  if (contact) await tx.insert(competitionContacts).values({ competitionId: row!.id, ...contact });
   return row!.slug;
 };
 
@@ -507,7 +512,7 @@ describe.skipIf(skipWithoutDatabase)("the unauthenticated competition detail rea
         verificationStatus: "verified",
         contact: true,
       });
-      const contact = { kind: "email" as const, value: "panitia.lomba@example.test" };
+      const contact = { name: "Panitia Lomba", roleLabel: "Ketua", phone: "6281234567890" };
       const competitionSlug = await seedCompetition(tx, institution.id, contact);
 
       const detail = await getPublicCompetitionDetail(
@@ -517,7 +522,7 @@ describe.skipIf(skipWithoutDatabase)("the unauthenticated competition detail rea
       );
       if (detail === null) throw new Error("a published competition was not publicly readable");
 
-      expect(detail.organizerContact).toEqual(contact);
+      expect(detail.contacts).toEqual([{ id: expect.any(String), ...contact }]);
       expect(findKeys(detail, ["contactName", "contactEmail", "contactPhone"])).toEqual([]);
       const page = (await pageFor(tx, institution.slug))!;
       expect(page.contactEmail).toContain("@example.test");

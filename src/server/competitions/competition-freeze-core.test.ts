@@ -112,7 +112,7 @@ describe("liftNeedsDateCheck", () => {
   const frozenAt = at("2027-01-05T03:00:00Z");
   const registrationEndAt = at("2027-01-10T03:00:00Z");
   const eventStartAt = at("2027-01-20T03:00:00Z");
-  const base = { frozenAt, registrationEndAt, eventStartAt };
+  const base = { frozenAt, registrationEndAt, cabangRegistrationEndAts: [], eventStartAt };
 
   it("a lift needs the date check only when the close fell inside the freeze and the event is still ahead", () => {
     expect(liftNeedsDateCheck(base, at("2027-01-12T03:00:00Z"))).toBe(true);
@@ -135,6 +135,24 @@ describe("liftNeedsDateCheck", () => {
     );
     expect(
       liftNeedsDateCheck({ ...base, registrationEndAt: null }, at("2027-01-12T03:00:00Z")),
+    ).toBe(false);
+  });
+
+  it("a cabang close inside the freeze needs the date check although the competition close is later", () => {
+    const insideFreeze = at("2027-01-08T03:00:00Z");
+    const afterNow = at("2027-02-01T03:00:00Z");
+    const twoCabang = {
+      ...base,
+      registrationEndAt: afterNow,
+      cabangRegistrationEndAts: [insideFreeze, afterNow],
+    };
+
+    expect(liftNeedsDateCheck(twoCabang, at("2027-01-12T03:00:00Z"))).toBe(true);
+    expect(
+      liftNeedsDateCheck(
+        { ...twoCabang, cabangRegistrationEndAts: [afterNow] },
+        at("2027-01-12T03:00:00Z"),
+      ),
     ).toBe(false);
   });
 });

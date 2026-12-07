@@ -1,12 +1,12 @@
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
-assertServerOnly("server/reposts/repost-share-image");
+assertServerOnly("server/competitions/competition-share-image");
 
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { buildPublicVisibilityCondition } from "@/server/competitions/competition-public-service";
 import { getDb, type Database } from "@/server/db/client";
-import { competitionRepostImages, competitions, institutions } from "@/server/db/schema";
+import { competitionImages, competitions, institutions } from "@/server/db/schema";
 import {
   MAX_STORED_IMAGE_INPUT_PIXELS,
   readStoredPosterBytes,
@@ -16,22 +16,27 @@ import { isR2Available } from "@/server/storage/r2.client";
 const SHARE_IMAGE_WIDTH_PX = 1200;
 const SHARE_IMAGE_JPEG_QUALITY = 85;
 
-// The first poster of a repost that the public page of the competition would show, so a taken-down,
-// deleted, unpublished or suspended repost has none to share.
-const findFirstPosterKey = async (db: Database, competitionId: string): Promise<string | null> => {
+// The first poster of a competition that its public page would show, so a taken-down, deleted,
+// unpublished or suspended competition has none to share. The image id must be the first poster's,
+// so the address of a removed or reordered poster stops answering.
+const findFirstPosterKey = async (
+  db: Database,
+  competitionId: string,
+  imageId: string,
+): Promise<string | null> => {
   const [row] = await db
-    .select({ r2Key: competitionRepostImages.r2Key })
+    .select({ r2Key: competitionImages.r2Key })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
-    .innerJoin(competitionRepostImages, eq(competitionRepostImages.competitionId, competitions.id))
+    .innerJoin(competitionImages, eq(competitionImages.competitionId, competitions.id))
     .where(
       and(
         eq(competitions.id, competitionId),
-        ne(competitions.channel, "hosted"),
+        eq(competitionImages.id, imageId),
+        eq(competitionImages.position, 0),
         buildPublicVisibilityCondition(),
       ),
     )
-    .orderBy(asc(competitionRepostImages.position))
     .limit(1);
   return row?.r2Key ?? null;
 };
@@ -51,15 +56,16 @@ const shrinkToShareJpeg = async (bytes: Uint8Array): Promise<Buffer | null> => {
 };
 
 /**
- * The first poster of a publicly visible repost as a JPEG at most 1200 px wide, or null when the
- * repost is not visible, has no poster, or its stored poster is not a JPEG, PNG or WebP, is over the
- * pixel limit, or cannot be read or decoded.
+ * The first poster of a publicly visible competition as a JPEG at most 1200 px wide, or null when
+ * the image is not that competition's first poster, the competition is not visible, or its stored
+ * poster is not a JPEG, PNG or WebP, is over the pixel limit, or cannot be read or decoded.
  */
-export const readPublicRepostShareImage = async (
+export const readPublicShareImage = async (
   competitionId: string,
+  imageId: string,
   db: Database = getDb(),
 ): Promise<Buffer | null> => {
-  const r2Key = await findFirstPosterKey(db, competitionId);
+  const r2Key = await findFirstPosterKey(db, competitionId, imageId);
   if (r2Key === null) return null;
   if (!isR2Available()) return null;
   const bytes = await readStoredPosterBytes(r2Key);

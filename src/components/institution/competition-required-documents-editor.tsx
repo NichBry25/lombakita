@@ -16,6 +16,7 @@ import {
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
+import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
@@ -24,6 +25,7 @@ const MAX_DOCUMENTS = 10;
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
   forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
   competition_documents_invalid_payload:
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",

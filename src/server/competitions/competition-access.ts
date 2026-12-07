@@ -3,6 +3,7 @@ import { AccessError } from "@/server/auth/access-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionChannelEnum,
+  competitionContacts,
   competitionRegistrations,
   competitions,
   institutionMemberships,
@@ -46,6 +47,8 @@ export const PUBLIC_COMPETITION_COLUMNS = {
   channel: competitions.channel,
   mode: competitions.mode,
   location: competitions.location,
+  locationCity: competitions.locationCity,
+  guidebookUrl: competitions.guidebookUrl,
   minTeamSize: competitions.minTeamSize,
   maxTeamSize: competitions.maxTeamSize,
   registrationStartAt: competitions.registrationStartAt,
@@ -80,6 +83,8 @@ export type CompetitionRow = {
   channel: CompetitionChannel;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
+  locationCity: string | null;
+  guidebookUrl: string | null;
   minTeamSize: number | null;
   maxTeamSize: number | null;
   registrationStartAt: Date | null;
@@ -279,15 +284,26 @@ export const assertUnpublishNotByRemovedHost = async (
   );
 };
 
-// Publishing needs the contact participants reach the organiser through. Read here because
-// PUBLIC_COMPETITION_COLUMNS, and so CompetitionRow, leaves the contact columns out.
+const competitionHasContactPerson = async (
+  competitionId: string,
+  db: Database,
+): Promise<boolean> => {
+  const [contact] = await db
+    .select({ id: competitionContacts.id })
+    .from(competitionContacts)
+    .where(eq(competitionContacts.competitionId, competitionId))
+    .limit(1);
+  return contact !== undefined;
+};
+
+// Publishing needs at least one contact person participants reach the organiser through.
 // Throws CompetitionError 422 competition_organizer_contact_missing.
 export const assertCompetitionHasOrganizerContact = async (
   competitionId: string,
   db: Database = getDb(),
 ): Promise<void> => {
   const [row] = await db
-    .select({ organizerContactValue: competitions.organizerContactValue })
+    .select({ id: competitions.id })
     .from(competitions)
     .where(eq(competitions.id, competitionId))
     .limit(1);
@@ -295,13 +311,30 @@ export const assertCompetitionHasOrganizerContact = async (
   if (!row) {
     throw new CompetitionError("competition_not_found", 404, "Competition not found");
   }
-  if (row.organizerContactValue === null) {
+  if (!(await competitionHasContactPerson(competitionId, db))) {
     throw new CompetitionError(
       "competition_organizer_contact_missing",
       422,
       "Publishing requires an organizer contact",
     );
   }
+};
+
+// A published hosted competition that has lost its contact persons (an account deletion removed
+// them, or staff did) refuses every organizer edit save until one is added. A draft passes, because
+// publishing refuses it. Call it inside the save transaction, before the write.
+// Throws CompetitionError 422 competition_organizer_contact_missing.
+export const assertPublishedHostedHasContact = async (
+  tx: Database,
+  competition: { id: string; channel: CompetitionChannel; status: CompetitionStatus },
+): Promise<void> => {
+  if (competition.channel !== "hosted" || competition.status !== "published") return;
+  if (await competitionHasContactPerson(competition.id, tx)) return;
+  throw new CompetitionError(
+    "competition_organizer_contact_missing",
+    422,
+    "Saving a published competition requires a contact person",
+  );
 };
 
 // THE CHARGING GATE (DEC-0158). Asserts that the institution's verification_status is "verified".
@@ -518,6 +551,20 @@ export const assertCompetitionIsHosted = (
   if (competition.channel !== "hosted") {
     throw refuse("competition_not_hosted", COMPETITION_NOT_HOSTED_MESSAGE);
   }
+};
+
+// The checks every host write on a hosted competition's own parts (posters, contacts, the reader)
+// starts with: an active owner or staff member, a hosted competition, and not frozen. The pending
+// host check is not here because it must be read under the competitions row lock.
+export const assertHostMayEditHostedCompetition = async (
+  db: Database,
+  userId: string,
+  competitionId: string,
+): Promise<CompetitionAccessResult> => {
+  const access = await assertCompetitionAccess(userId, competitionId, "member", db);
+  assertCompetitionIsHosted(access.competition, competitionNotHostedError);
+  assertCompetitionNotFrozenForOrganizer(access.competition);
+  return access;
 };
 
 // Guard for the published → draft unpublish transition.

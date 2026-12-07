@@ -34,14 +34,17 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
     cabang: [
       { title: "Esai Umum", mode: "individual", topics: ["essay", "law"], firstWaveAmount: null },
     ],
+    images: [],
+    contacts: [
+      { id: "contact_1", name: "Budi Santoso", phone: "6281234567890", roleLabel: "Ketua panitia" },
+      { id: "contact_2", name: "Sari Dewi", phone: "6281298765432", roleLabel: "Sekretaris" },
+    ],
     location: "online",
     registrationStartAt: "2026-12-01T03:00:00.000Z",
     registrationEndAt: "2026-12-10T03:00:00.000Z",
     eventStartAt: "2026-12-12T03:00:00.000Z",
     eventEndAt: "2026-12-13T03:00:00.000Z",
     resultAnnouncementAt: "2026-12-20T03:00:00.000Z",
-    organizerContactKind: "whatsapp",
-    organizerContactValue: "6281234567890",
     institutionName: "Universitas Contoh",
   },
   earlierTurnDowns: [],
@@ -111,8 +114,8 @@ const showQueue = async (items: HostCheckQueueItem[]) => {
 const factOf = (label: string): string | null | undefined =>
   screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 
-const cabangLinesOf = (): string[] => {
-  const value = screen.getByText("Cabang lomba", { selector: "dt" }).nextElementSibling;
+const cabangLinesOf = (label = "Cabang lomba"): string[] => {
+  const value = screen.getByText(label, { selector: "dt" }).nextElementSibling;
   const lines = value ? within(value as HTMLElement).queryAllByRole("listitem") : [];
   return lines.map((line) => line.textContent ?? "");
 };
@@ -156,9 +159,12 @@ describe("what the queue shows", () => {
     expect(factOf("Nama")).toBe("Rina Pratama");
     expect(factOf("Nomor ponsel")).toBe("0812345678");
     expect(factOf("Email akun")).toBe("rina@acme.example");
-    expect(cabangLinesOf()).toEqual(["Esai Umum · Individu · Esai, Hukum · Gratis"]);
+    expect(cabangLinesOf("Detail lomba")).toEqual(["Individu · Esai, Hukum · Gratis"]);
+    expect(screen.queryByText("Cabang lomba", { selector: "dt" })).toBeNull();
     expect(factOf("Lokasi")).toBe("Online");
-    expect(factOf("Kontak penyelenggara")).toBe("WhatsApp 6281234567890");
+    expect(factOf("Kontak panitia")).toBe(
+      "Budi Santoso · Ketua panitia · +6281234567890Sari Dewi · Sekretaris · +6281298765432",
+    );
     expect(screen.getByText("Deskripsi kompetisi untuk pengujian.")).toBeTruthy();
     expect(screen.queryByText("Penolakan sebelumnya")).toBeNull();
   });
@@ -180,14 +186,13 @@ describe("what the queue shows", () => {
             { title: "Fisika", mode: "team", topics: ["essay"], firstWaveAmount: 50000 },
           ],
           resultAnnouncementAt: null,
-          organizerContactKind: null,
-          organizerContactValue: null,
+          contacts: [],
         },
       }),
     ]);
 
     expect(factOf("Pengumuman hasil")).toBe("Belum diisi");
-    expect(factOf("Kontak penyelenggara")).toBe("Belum diisi");
+    expect(factOf("Kontak panitia")).toBe("Belum ada kontak");
     expect(cabangLinesOf()).toEqual([
       "Belum diisi · Belum diisi · Belum diisi · Gratis",
       `Fisika · Tim · Esai · ${formatRupiah(50000, "IDR")}`,
@@ -198,6 +203,33 @@ describe("what the queue shows", () => {
     await showQueue([itemFixture({ draft: { ...itemFixture().draft, cabang: [] } })]);
 
     expect(factOf("Cabang lomba")).toBe("Belum diisi");
+  });
+
+  it("shows the posters of the draft as thumbnails named by the title and the number", async () => {
+    await showQueue([
+      itemFixture({
+        draft: {
+          ...itemFixture().draft,
+          images: [
+            { id: "image_1", position: 0, previewUrl: "https://r2.test/one.png" },
+            { id: "image_2", position: 1, previewUrl: "https://r2.test/two.png" },
+          ],
+        },
+      }),
+    ]);
+
+    expect(screen.getByAltText("Poster Lomba Esai Nasional 1").getAttribute("src")).toBe(
+      "https://r2.test/one.png",
+    );
+    expect(screen.getByAltText("Poster Lomba Esai Nasional 2").getAttribute("src")).toBe(
+      "https://r2.test/two.png",
+    );
+  });
+
+  it("says Belum ada poster for a draft with no poster", async () => {
+    await showQueue([itemFixture()]);
+
+    expect(factOf("Poster")).toBe("Belum ada poster");
   });
 
   it("lists the earlier turn-downs with the date, the guideline text and the note", async () => {

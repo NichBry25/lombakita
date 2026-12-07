@@ -6,7 +6,7 @@ import { and, count, eq, gt, min } from "drizzle-orm";
 import { EMAIL_SHAPE, normalizeEmail } from "@/server/auth/credentials-auth";
 import { REPOST_TAKEDOWN_REQUEST_STORED_PER_COMPETITION_LIMIT } from "@/server/auth/rate-limit-constants";
 import { getDb, type Database } from "@/server/db/client";
-import { repostContacts, repostTakedownRequests } from "@/server/db/schema";
+import { competitionContacts, repostTakedownRequests } from "@/server/db/schema";
 import { isBody, readText } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import { assertRepostWorkspaceNotSuspended, loadRepost } from "@/server/reposts/repost-store";
@@ -132,9 +132,14 @@ const assertContactBelongsToRepost = async (
     );
   }
   const [contact] = await db
-    .select({ id: repostContacts.id })
-    .from(repostContacts)
-    .where(and(eq(repostContacts.id, contactId), eq(repostContacts.competitionId, competitionId)))
+    .select({ id: competitionContacts.id })
+    .from(competitionContacts)
+    .where(
+      and(
+        eq(competitionContacts.id, contactId),
+        eq(competitionContacts.competitionId, competitionId),
+      ),
+    )
     .limit(1);
   if (!contact) {
     throw new RepostError(

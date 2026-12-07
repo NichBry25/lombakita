@@ -6,11 +6,12 @@ import { CompetitionRoundsEditor } from "@/components/institution/competition-ro
 import { CompetitionRequiredDocumentsEditor } from "@/components/institution/competition-required-documents-editor";
 import { CompetitionEligibilityEditor } from "@/components/institution/competition-eligibility-editor";
 import { CompetitionFeeSection } from "@/components/institution/competition-fee-section";
-import { CompetitionContactEditor } from "@/components/institution/competition-contact-editor";
+import { CompetitionContactsEditor } from "@/components/institution/competition-contacts-editor";
 import type { CompetitionStep } from "@/components/institution/competition-steps";
 import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import { getCompetitionIdByInstitutionAndSlug } from "@/server/competitions/competition-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
@@ -20,7 +21,7 @@ import {
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string }>;
-  searchParams?: Promise<{ langkah?: string | string[] }>;
+  searchParams?: Promise<{ langkah?: string | string[]; baca?: string | string[] }>;
 };
 
 // Only a single one-digit step is a step; anything else lets the shell pick where a draft resumes.
@@ -40,6 +41,7 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
   const viewerIsOwner = await isInstitutionOwnerBySlug(session.user.id, institutionSlug);
   const query = await searchParams;
   const step = parseCompetitionStep(query?.langkah);
+  const readerStartsOpen = query?.baca === "1";
 
   let competitionId: string;
   try {
@@ -55,6 +57,7 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
   // which is what makes the control reflect the state that was just written rather than the state
   // the form was opened on.
   const publishReadiness = await resolveCompetitionPublishReadiness(session.user.id, competitionId);
+  const images = await listCompetitionImages(competitionId);
 
   return (
     <InstitutionCompetitionEditShell
@@ -63,6 +66,8 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
       expectedUserId={session.user.id}
       initialPublishReadiness={publishReadiness}
       viewerIsOwner={viewerIsOwner}
+      initialImages={images}
+      readerStartsOpen={readerStartsOpen}
       step={step}
       stepChildren={{
         2: (
@@ -87,7 +92,7 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
         4: <CompetitionFeeSection competitionId={competitionId} expectedUserId={session.user.id} />,
       }}
       contactEditor={
-        <CompetitionContactEditor competitionId={competitionId} expectedUserId={session.user.id} />
+        <CompetitionContactsEditor competitionId={competitionId} expectedUserId={session.user.id} />
       }
     >
       <CompetitionCabangEditor competitionId={competitionId} expectedUserId={session.user.id} />

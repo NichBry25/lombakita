@@ -125,7 +125,7 @@ import { PUT as putResultRoute } from "@/app/api/v1/institutions/[institutionSlu
 import { POST as publishSingleResultRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/registrations/[registrationId]/result/publish/route";
 import { POST as publishCabangResultsRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/results/publish/route";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { createCompetitionReport } from "@/server/competitions/competition-report-service";
 import { freezeCompetition } from "@/server/competitions/competition-freeze-service";
 import { cancelCabangForInsufficientParticipation } from "@/server/competitions/competition-participation-service";
@@ -520,10 +520,10 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
   );
   await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     host.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -958,6 +958,47 @@ describe.skipIf(skipWithoutDatabase)(
         const audited = await publishedAuditMetadataOf(tx, host.institutionId);
         expect(audited).toHaveLength(1);
         expect(audited[0]).toMatchObject({ registrationId: rowOfK, teamId: team.teamId });
+      });
+    });
+
+    it("RB2b publishes a team's active row only and leaves a cancelled member row's draft unpublished", async () => {
+      await inRollback(async (tx) => {
+        const fixture = await publishedFourCabang(tx, await seedHost(tx));
+        const { host, competitionId } = fixture;
+        const team = await formTeamIn(tx, competitionId, fixture.kimia, "kimia", 1);
+        await registerTeamAtT5(tx, competitionId, team);
+        const rowOfK = await liveRegistrationIdOfCandidate(tx, team.teamId, team.captain.id);
+        const rowOfL = await liveRegistrationIdOfCandidate(tx, team.teamId, team.members[0]!.id);
+        await draftResultViaRoute(tx, host, competitionId, rowOfK, "Juara 3");
+        await draftResultViaRoute(tx, host, competitionId, rowOfL, "Juara 3");
+        await tx
+          .update(competitionRegistrations)
+          .set({ status: "cancelled", cancelledAt: new Date(), cancellationReason: "Dikeluarkan" })
+          .where(eq(competitionRegistrations.id, rowOfL));
+
+        const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.kimia);
+
+        expect({
+          answer: { status: answer.status, body: answer.body },
+          statusOfK: await resultStatusOf(tx, rowOfK),
+          statusOfL: await resultStatusOf(tx, rowOfL),
+          publishedRows: (
+            await tx
+              .select({ id: competitionResults.registrationId })
+              .from(competitionResults)
+              .where(
+                and(
+                  eq(competitionResults.competitionId, competitionId),
+                  eq(competitionResults.resultStatus, "published"),
+                ),
+              )
+          ).map((row) => row.id),
+        }).toEqual({
+          answer: { status: 200, body: { publishedCount: 1, skippedWithoutLabelCount: 0 } },
+          statusOfK: "published",
+          statusOfL: "draft",
+          publishedRows: [rowOfK],
+        });
       });
     });
 

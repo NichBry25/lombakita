@@ -79,7 +79,7 @@ describe("publish blocker reasons", () => {
         "Institusi ini sedang ditangguhkan oleh tim Lombakita. Kompetisi tidak dapat diterbitkan.",
       competition_publish_validation_failed: "Data kompetisi belum lengkap atau belum valid.",
       competition_organizer_contact_missing:
-        "Kontak untuk peserta belum diisi. Isi nomor WhatsApp, nomor telepon, atau email yang dapat dihubungi peserta.",
+        "Tambahkan minimal satu kontak panitia sebelum menerbitkan.",
       competition_audience_missing:
         "Untuk siapa kompetisi ini belum diisi. Pilih minimal satu pilihan Untuk di bagian Kelayakan.",
       competition_institution_not_verified:
@@ -103,7 +103,7 @@ describe("publish blocker reasons", () => {
       competition_invalid_transition: null,
       institution_suspended: null,
       competition_publish_validation_failed: null,
-      competition_organizer_contact_missing: "Isi kontak",
+      competition_organizer_contact_missing: "Isi kontak panitia",
       competition_audience_missing: "Isi Untuk",
       competition_institution_not_verified: "Ajukan verifikasi",
       competition_institution_name_check_pending: null,
@@ -127,7 +127,7 @@ describe("publish blocker reasons", () => {
   it("points the missing-contact reason at the editor", () => {
     expect(getPublishBlockerReason("competition_organizer_contact_missing").link).toEqual({
       kind: "edit",
-      label: "Isi kontak",
+      label: "Isi kontak panitia",
     });
   });
 
@@ -170,6 +170,14 @@ describe("publish refusal toasts", () => {
     expect(text.match(new RegExp(getCompetitionFieldLabel("description"), "g"))).toHaveLength(1);
   });
 
+  it("names a missing city under the label Kota", () => {
+    expect(
+      resolvePublishRefusalToastText("competition_publish_validation_failed", [
+        { field: "locationCity" },
+      ]),
+    ).toBe("Data kompetisi belum lengkap: Kota.");
+  });
+
   it("names a cabang field by its cabang and label", () => {
     expect(
       resolvePublishRefusalToastText("competition_publish_validation_failed", [
@@ -179,6 +187,29 @@ describe("publish refusal toasts", () => {
     ).toBe(
       "Data kompetisi belum lengkap: Cabang 2: Pendaftaran ditutup, Cabang 1: Tanggal pengumuman hasil.",
     );
+  });
+
+  it("drops the Cabang 1 prefix for one cabang and keeps it for two", () => {
+    const failures = [{ field: "categories.0.registrationEnd" }];
+
+    const ofOne = resolvePublishRefusalToastText(
+      "competition_publish_validation_failed",
+      failures,
+      undefined,
+      1,
+    );
+    const ofTwo = resolvePublishRefusalToastText(
+      "competition_publish_validation_failed",
+      failures,
+      undefined,
+      2,
+    );
+
+    expect({ ofOne, ofTwo }).toEqual({
+      ofOne: "Data kompetisi belum lengkap: Pendaftaran ditutup.",
+      ofTwo: "Data kompetisi belum lengkap: Cabang 1: Pendaftaran ditutup.",
+    });
+    expect(ofOne).not.toContain("Cabang 1: ");
   });
 
   it("drops the clause when the envelope carried no field list", () => {

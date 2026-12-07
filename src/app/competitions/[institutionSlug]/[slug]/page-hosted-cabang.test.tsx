@@ -3,7 +3,7 @@
 // The competition page of a hosted competition with cabang. The page is rendered for real; only the
 // services it reads and the two client controls it mounts are doubles.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
@@ -77,6 +77,8 @@ const COMPETITION: PublicCompetitionDetail = {
   topics: [],
   mode: null,
   location: "online",
+  locationCity: null,
+  guidebookUrl: null,
   audience: null,
   minTeamSize: null,
   maxTeamSize: null,
@@ -94,7 +96,7 @@ const COMPETITION: PublicCompetitionDetail = {
   feeAmount: null,
   feeCurrency: null,
   eligibilityNote: null,
-  organizerContact: null,
+  contacts: [],
   publishedAt: null,
   registrantCount: 0,
   prizes: [],
@@ -102,6 +104,7 @@ const COMPETITION: PublicCompetitionDetail = {
   rounds: [],
   cabang: [],
   cabangFeeFacts: null,
+  images: [],
   organizer: {
     slug: "acme",
     name: "Acme",
@@ -231,6 +234,45 @@ beforeEach(() => {
   mocks.hasReported.mockResolvedValue(false);
 });
 
+describe("the registration phase line of a hosted competition's page", () => {
+  const phaseLineOf = (html: string): string => {
+    const match = /<p class="detail-phase-title">([\s\S]*?)<\/p>/.exec(html);
+    return (match?.[1] ?? "").replace(/<[^>]+>/g, "");
+  };
+
+  const closing = (iso: string) => new Date(iso);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-02-01T03:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("names the earliest close ahead when the cabang close on different days", async () => {
+    const early = cabangOf({ id: "cat_a", registrationEndAt: closing("2027-02-10T16:59:00.000Z") });
+    const late = cabangOf({ id: "cat_b", registrationEndAt: closing("2027-02-15T16:59:00.000Z") });
+
+    const html = await renderPage(
+      hostedWith([late, early], { registrationEndAt: late.registrationEndAt }),
+    );
+
+    expect(phaseLineOf(html)).toBe("Pendaftaran dibuka, cabang terdekat ditutup 10 Februari 2027");
+  });
+
+  it("names the close of the only cabang", async () => {
+    const only = cabangOf({ id: "cat_a", registrationEndAt: closing("2027-02-15T16:59:00.000Z") });
+
+    const html = await renderPage(
+      hostedWith([only], { registrationEndAt: only.registrationEndAt }),
+    );
+
+    expect(phaseLineOf(html)).toBe("Pendaftaran dibuka sampai 15 Februari 2027");
+  });
+});
+
 describe("the cabang lomba of a hosted competition's page", () => {
   it("shows several cabang under Cabang lomba with each one's facts", async () => {
     const html = await renderPage(hostedWith([BIOLOGI, FISIKA]));
@@ -338,6 +380,53 @@ describe("the cabang lomba of a hosted competition's page", () => {
     expect(withMinimumHtml).not.toContain("Terdaftar");
   });
 
+  it("lists each contact person with a WhatsApp link, and no Kontak row when there are none", async () => {
+    const withContacts = await renderPage(
+      hostedWith([BIOLOGI], {
+        contacts: [
+          {
+            id: "kontak-1",
+            name: "Budi Santoso",
+            roleLabel: "Ketua panitia",
+            phone: "6281234567890",
+          },
+          { id: "kontak-2", name: "Sari Dewi", roleLabel: "Sekretaris", phone: "6281298765432" },
+        ],
+      }),
+    );
+
+    expect(withContacts).toContain("<dt>Kontak</dt>");
+    expect(withContacts).toContain("<strong>Budi Santoso</strong> · Ketua panitia ·");
+    expect(withContacts).toContain("<strong>Sari Dewi</strong> · Sekretaris ·");
+    expect(withContacts).toContain('href="https://wa.me/6281234567890"');
+    expect(withContacts).toContain(">+6281234567890</a>");
+    expect(withContacts).toContain('href="https://wa.me/6281298765432"');
+    expect(withContacts).toContain(">+6281298765432</a>");
+
+    const withoutContacts = await renderPage(hostedWith([BIOLOGI]));
+    expect(withoutContacts).not.toContain("<dt>Kontak</dt>");
+  });
+
+  it("renders two contact persons as two list items inside one list", async () => {
+    const html = await renderPage(
+      hostedWith([BIOLOGI], {
+        contacts: [
+          {
+            id: "kontak-1",
+            name: "Budi Santoso",
+            roleLabel: "Ketua panitia",
+            phone: "6281234567890",
+          },
+          { id: "kontak-2", name: "Sari Dewi", roleLabel: "Sekretaris", phone: "6281298765432" },
+        ],
+      }),
+    );
+
+    const contactsList = html.match(/<dt>Kontak<\/dt><dd><ul class="stack-xs">([\s\S]*?)<\/ul>/);
+    expect(contactsList).not.toBeNull();
+    expect(contactsList![1]!.match(/<li>/g)).toHaveLength(2);
+  });
+
   it("names a competition cancelled with its last cabang", async () => {
     const html = await renderPage(
       hostedWith([BIOLOGI, FISIKA], {
@@ -347,5 +436,31 @@ describe("the cabang lomba of a hosted competition's page", () => {
     );
 
     expect(html).toContain("Semua cabang lomba dibatalkan.");
+  });
+});
+
+describe("the city and guidebook link of a hosted competition's page", () => {
+  it("shows Kota with the city for an offline competition and not for an online one", async () => {
+    const offline = await renderPage(
+      hostedWith([BIOLOGI], { location: "offline", locationCity: "Bandung" }),
+    );
+    const online = await renderPage(hostedWith([BIOLOGI], { location: "online" }));
+
+    expect(offline).toContain('<span class="ui-fact-label">Kota</span>');
+    expect(offline).toContain('<span class="ui-fact-value">Bandung</span>');
+    expect(online).not.toContain('<span class="ui-fact-label">Kota</span>');
+  });
+
+  it("shows Buka buku panduan linking to the stored link, and no row without one", async () => {
+    const withLink = await renderPage(
+      hostedWith([BIOLOGI], { guidebookUrl: "https://example.com/panduan.pdf" }),
+    );
+    const withoutLink = await renderPage(hostedWith([BIOLOGI], { guidebookUrl: null }));
+
+    expect(withLink).toContain('<span class="ui-fact-label">Buku panduan</span>');
+    expect(withLink).toContain(
+      '<a href="https://example.com/panduan.pdf" target="_blank" rel="noopener noreferrer">Buka buku panduan</a>',
+    );
+    expect(withoutLink).not.toContain("Buka buku panduan");
   });
 });

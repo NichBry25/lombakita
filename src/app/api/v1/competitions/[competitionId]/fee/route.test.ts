@@ -155,6 +155,32 @@ describe("GET …/competitions/[competitionId]/fee", () => {
     expect(body.feeRule).toBeNull();
   });
 
+  it("carries the id of the fee rule in force with its terms", async () => {
+    requireAuthenticatedSession.mockResolvedValue(ORGANISER);
+    assertCompetitionAccess.mockResolvedValue({ competition: { institutionId: "inst_1" } });
+    loadCompetitionPricing.mockResolvedValue(PRICING);
+    resolveFeeRule.mockResolvedValue({
+      id: "rule_7",
+      basisPoints: 250,
+      flatAmount: 0,
+      currency: "IDR",
+      minimumFeeAmount: null,
+      maximumFeeAmount: null,
+    });
+
+    const response = await GET(feeReadRequest(), context);
+    const body = (await response.json()) as { feeRule: unknown };
+
+    expect(body.feeRule).toEqual({
+      id: "rule_7",
+      basisPoints: 250,
+      flatAmount: 0,
+      currency: "IDR",
+      minimumFeeAmount: null,
+      maximumFeeAmount: null,
+    });
+  });
+
   it("tells the form that a published competition's price is locked", async () => {
     requireAuthenticatedSession.mockResolvedValue(ORGANISER);
     assertCompetitionAccess.mockResolvedValue({

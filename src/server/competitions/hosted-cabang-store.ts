@@ -8,6 +8,7 @@ import {
   CATEGORY_NOT_FOUND_MESSAGE,
   type HostedCategoryInput,
 } from "@/server/competitions/hosted-cabang-fields";
+import type { StoredFeeWave } from "@/server/competitions/paid-consent-terms";
 import type { Database } from "@/server/db/client";
 import {
   competitionCategories,
@@ -43,17 +44,24 @@ const toHostedCategoryValues = (
   resultAnnouncementAt: toResultAnnouncementAt(category),
 });
 
-/** The cabang of one hosted competition in position order, in the shape a save request carries them. */
-export const loadHostedCategories = async (
+/**
+ * The cabang of each listed competition in position order, in the shape a save request carries them.
+ * The reads are three, whatever the number of competitions. A competition that holds no cabang has
+ * no entry in the map.
+ */
+export const loadHostedCategoriesOfCompetitions = async (
   db: HostedDb,
-  competitionId: string,
-): Promise<StoredHostedCategory[]> => {
+  competitionIds: string[],
+): Promise<Map<string, StoredHostedCategory[]>> => {
+  const categoriesByCompetition = new Map<string, StoredHostedCategory[]>();
+  if (competitionIds.length === 0) return categoriesByCompetition;
+
   const rows = await db
     .select()
     .from(competitionCategories)
-    .where(eq(competitionCategories.competitionId, competitionId))
+    .where(inArray(competitionCategories.competitionId, competitionIds))
     .orderBy(asc(competitionCategories.position));
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return categoriesByCompetition;
 
   const categoryIds = rows.map((row) => row.id);
   const topicRows = await db
@@ -67,19 +75,38 @@ export const loadHostedCategories = async (
     .where(inArray(competitionCategoryFeeWaves.categoryId, categoryIds))
     .orderBy(asc(competitionCategoryFeeWaves.position));
 
-  return rows.map((row) => ({
-    ...toCategoryInput(
-      row,
-      topicRows.filter((topic) => topic.categoryId === row.id).map((topic) => topic.topic),
-      waveRows
-        .filter((wave) => wave.categoryId === row.id)
-        .map((wave) => ({ amount: wave.amount, endsOn: wave.endsOn })),
-    ),
-    id: row.id,
-    position: row.position,
-    minimumParticipantEntries: row.minimumParticipantEntries,
-    resultAnnouncement: dateAndTimeOf(row.resultAnnouncementAt, row.resultAnnouncementAt !== null),
-  }));
+  for (const row of rows) {
+    const category: StoredHostedCategory = {
+      ...toCategoryInput(
+        row,
+        topicRows.filter((topic) => topic.categoryId === row.id).map((topic) => topic.topic),
+        waveRows
+          .filter((wave) => wave.categoryId === row.id)
+          .map((wave) => ({ amount: wave.amount, endsOn: wave.endsOn })),
+      ),
+      id: row.id,
+      position: row.position,
+      minimumParticipantEntries: row.minimumParticipantEntries,
+      resultAnnouncement: dateAndTimeOf(
+        row.resultAnnouncementAt,
+        row.resultAnnouncementAt !== null,
+      ),
+    };
+    categoriesByCompetition.set(row.competitionId, [
+      ...(categoriesByCompetition.get(row.competitionId) ?? []),
+      category,
+    ]);
+  }
+  return categoriesByCompetition;
+};
+
+/** The cabang of one hosted competition in position order, in the shape a save request carries them. */
+export const loadHostedCategories = async (
+  db: HostedDb,
+  competitionId: string,
+): Promise<StoredHostedCategory[]> => {
+  const categoriesByCompetition = await loadHostedCategoriesOfCompetitions(db, [competitionId]);
+  return categoriesByCompetition.get(competitionId) ?? [];
 };
 
 export type PaidHostedCategory = { id: string; firstWaveAmount: number };
@@ -105,6 +132,25 @@ export const listPaidHostedCategories = async (
     .orderBy(asc(competitionCategories.position));
   return rows;
 };
+
+/** Every wave of every paid cabang of the competition, in cabang position then wave position order. */
+export const listPaidHostedWaves = async (
+  db: HostedDb,
+  competitionId: string,
+): Promise<StoredFeeWave[]> =>
+  db
+    .select({
+      categoryId: competitionCategories.id,
+      wavePosition: competitionCategoryFeeWaves.position,
+      amount: competitionCategoryFeeWaves.amount,
+    })
+    .from(competitionCategoryFeeWaves)
+    .innerJoin(
+      competitionCategories,
+      eq(competitionCategoryFeeWaves.categoryId, competitionCategories.id),
+    )
+    .where(eq(competitionCategories.competitionId, competitionId))
+    .orderBy(asc(competitionCategories.position), asc(competitionCategoryFeeWaves.position));
 
 /** True when any cabang of the competition holds a wave: the SQL counterpart of hasPaidCabang. */
 export const hostedCompetitionHasPaidCabangSql = (competitionIdColumn: AnyColumn): SQL =>
@@ -210,7 +256,7 @@ export const loadEntryCabang = async (
       mode: competitionCategories.mode,
       minTeamSize: competitionCategories.minTeamSize,
       maxTeamSize: competitionCategories.maxTeamSize,
-      isPaid: sql<boolean>`exists (select 1 from ${competitionCategoryFeeWaves} where ${competitionCategoryFeeWaves.categoryId} = ${competitionCategories.id})`,
+      isPaid: sql<boolean>`exists (select 1 from ${competitionCategoryFeeWaves} where ${competitionCategoryFeeWaves.categoryId} = ${competitionCategories}."id")`,
       cancelledAt: competitionCategories.cancelledAt,
     })
     .from(competitionCategories)

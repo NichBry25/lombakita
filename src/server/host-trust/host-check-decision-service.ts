@@ -14,6 +14,7 @@ import {
   isCompetitionGuidelineCode,
   type CompetitionGuidelineCode,
 } from "@/lib/competitions/competition-guidelines";
+import type { CompetitionContactView } from "@/lib/competitions/competition-contacts";
 import { logger } from "@/lib/logger";
 import { assertAccountNotDeactivated } from "@/server/accounts/deactivated-account";
 import {
@@ -22,14 +23,21 @@ import {
 } from "@/server/async/enqueue";
 import { AccessError } from "@/server/auth/access-core";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { listCompetitionContacts } from "@/server/competitions/competition-contacts-service";
+import {
+  listCompetitionImages,
+  type CompetitionImageView,
+} from "@/server/competitions/competition-image-service";
 import { transitionCompetitionStatus } from "@/server/competitions/competition-service";
 import {
-  loadHostedCategories,
+  loadHostedCategoriesOfCompetitions,
   type StoredHostedCategory,
 } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
+import type { CarriedFeeConsent } from "@/server/competitions/paid-consent-terms";
 import {
   competitions,
+  hostCheckFeeConsents,
   institutions,
   platformOpsAuditLogs,
   recruiterVerificationSubmissions,
@@ -90,9 +98,11 @@ type HostCheckDraftFields = Pick<
   | "eventStartAt"
   | "eventEndAt"
   | "resultAnnouncementAt"
-  | "organizerContactKind"
-  | "organizerContactValue"
-> & { cabang: HostCheckDraftCabang[] };
+> & {
+  cabang: HostCheckDraftCabang[];
+  images: CompetitionImageView[];
+  contacts: CompetitionContactView[];
+};
 
 // One open host check as the staff queue shows it: the person, the draft and the earlier turn-downs.
 export type HostCheckQueueEntry = {
@@ -136,8 +146,6 @@ const readOpenHostChecksOnLiveDrafts = (db: Database) =>
       eventStartAt: competitions.eventStartAt,
       eventEndAt: competitions.eventEndAt,
       resultAnnouncementAt: competitions.resultAnnouncementAt,
-      organizerContactKind: competitions.organizerContactKind,
-      organizerContactValue: competitions.organizerContactValue,
       institutionName: institutions.displayName,
     })
     .from(recruiterVerificationSubmissions)
@@ -243,28 +251,58 @@ const readRemovedHostMatchesByHost = async (
   return matchesByHost;
 };
 
+const firstWaveAmountOf = (cabang: StoredHostedCategory): number | null =>
+  cabang.feeWaves[0]?.amount ?? null;
+
 const toHostCheckDraftCabang = (category: StoredHostedCategory): HostCheckDraftCabang => ({
   title: category.title,
   mode: category.mode,
   topics: category.topics,
-  firstWaveAmount: category.feeWaves[0]?.amount ?? null,
+  firstWaveAmount: firstWaveAmountOf(category),
 });
 
 const readDraftCabangByCompetition = async (
   db: Database,
   competitionIds: string[],
 ): Promise<Map<string, HostCheckDraftCabang[]>> => {
+  const categoriesByCompetition = await loadHostedCategoriesOfCompetitions(db, [
+    ...new Set(competitionIds),
+  ]);
   const cabangByCompetition = new Map<string, HostCheckDraftCabang[]>();
   for (const competitionId of new Set(competitionIds)) {
-    const categories = await loadHostedCategories(db, competitionId);
+    const categories = categoriesByCompetition.get(competitionId) ?? [];
     cabangByCompetition.set(competitionId, categories.map(toHostCheckDraftCabang));
   }
   return cabangByCompetition;
 };
 
+const readDraftImagesByCompetition = async (
+  db: Database,
+  competitionIds: string[],
+): Promise<Map<string, CompetitionImageView[]>> => {
+  const imagesByCompetition = new Map<string, CompetitionImageView[]>();
+  for (const competitionId of new Set(competitionIds)) {
+    imagesByCompetition.set(competitionId, await listCompetitionImages(competitionId, db));
+  }
+  return imagesByCompetition;
+};
+
+const readDraftContactsByCompetition = async (
+  db: Database,
+  competitionIds: string[],
+): Promise<Map<string, CompetitionContactView[]>> => {
+  const contactsByCompetition = new Map<string, CompetitionContactView[]>();
+  for (const competitionId of new Set(competitionIds)) {
+    contactsByCompetition.set(competitionId, await listCompetitionContacts(competitionId, db));
+  }
+  return contactsByCompetition;
+};
+
 const toHostCheckQueueEntry = (
   row: OpenHostCheckQueueRow,
   cabang: HostCheckDraftCabang[],
+  images: CompetitionImageView[],
+  contacts: CompetitionContactView[],
   earlierTurnDowns: HostCheckTurnDown[],
   trustRemovalReason: string | null,
   removedHostMatch: RemovedHostMatch | null,
@@ -287,14 +325,14 @@ const toHostCheckQueueEntry = (
     title: row.title,
     description: row.description,
     cabang,
+    images,
+    contacts,
     location: row.location,
     registrationStartAt: row.registrationStartAt,
     registrationEndAt: row.registrationEndAt,
     eventStartAt: row.eventStartAt,
     eventEndAt: row.eventEndAt,
     resultAnnouncementAt: row.resultAnnouncementAt,
-    organizerContactKind: row.organizerContactKind,
-    organizerContactValue: row.organizerContactValue,
     institutionName: row.institutionName,
   },
   earlierTurnDowns,
@@ -312,10 +350,20 @@ export const listHostChecks = async (db: Database = getDb()): Promise<HostCheckQ
     db,
     rows.map((row) => row.competitionId),
   );
+  const imagesByCompetition = await readDraftImagesByCompetition(
+    db,
+    rows.map((row) => row.competitionId),
+  );
+  const contactsByCompetition = await readDraftContactsByCompetition(
+    db,
+    rows.map((row) => row.competitionId),
+  );
   return rows.map((row) =>
     toHostCheckQueueEntry(
       row,
       cabangByCompetition.get(row.competitionId) ?? [],
+      imagesByCompetition.get(row.competitionId) ?? [],
+      contactsByCompetition.get(row.competitionId) ?? [],
       turnDownsByHost.get(row.userId) ?? [],
       removalReasonsByHost.get(row.userId) ?? null,
       removedHostMatchesByHost.get(row.userId) ?? null,
@@ -612,16 +660,42 @@ const refusalCodeOf = (error: unknown): string => {
   return "unexpected_error";
 };
 
+const readCarriedConsentOfCheck = async (
+  checkId: string,
+  db: Database,
+): Promise<CarriedFeeConsent[]> =>
+  db
+    .select({
+      feeRuleId: hostCheckFeeConsents.feeRuleId,
+      feeBasisPoints: hostCheckFeeConsents.feeBasisPoints,
+      feeFlatAmount: hostCheckFeeConsents.feeFlatAmount,
+      categoryId: hostCheckFeeConsents.categoryId,
+      wavePosition: hostCheckFeeConsents.wavePosition,
+      feeAmount: hostCheckFeeConsents.feeAmount,
+      consentedByUserId: hostCheckFeeConsents.consentedByUserId,
+      consentedAt: hostCheckFeeConsents.consentedAt,
+    })
+    .from(hostCheckFeeConsents)
+    .where(eq(hostCheckFeeConsents.checkId, checkId))
+    .orderBy(asc(hostCheckFeeConsents.categoryId), asc(hostCheckFeeConsents.wavePosition));
+
 // The decision has committed, so a refusal here leaves the account trusted and the draft a draft.
-// The notice then tells the host to publish it.
-const publishApprovedDraftAsHost = async (
+// The notice then tells the host to publish it. A paid draft publishes only on the consent stored
+// with its check, which the publish compares with the waves and the rule it reads itself.
+// consentCarried is true when the draft went live on those stored consent rows.
+type ApprovalPublishOutcome = { published: boolean; consentCarried: boolean };
+
+export const publishApprovedDraftAsHost = async (
   hostUserId: string,
   competitionId: string,
+  checkId: string,
   db: Database,
-): Promise<boolean> => {
+): Promise<ApprovalPublishOutcome> => {
   try {
-    await transitionCompetitionStatus(hostUserId, competitionId, "published", db);
-    return true;
+    const carriedConsent = await readCarriedConsentOfCheck(checkId, db);
+    const options = carriedConsent.length > 0 ? { carriedConsent } : {};
+    await transitionCompetitionStatus(hostUserId, competitionId, "published", db, options);
+    return { published: true, consentCarried: carriedConsent.length > 0 };
   } catch (error) {
     logger.warn("host_check.approval_publish_refused", {
       hostUserId,
@@ -629,7 +703,7 @@ const publishApprovedDraftAsHost = async (
       code: refusalCodeOf(error),
       error: error instanceof Error ? error.message : String(error),
     });
-    return false;
+    return { published: false, consentCarried: false };
   }
 };
 
@@ -639,16 +713,27 @@ const recordApprovalPublishAudit = async (
   staffUserId: string,
   checkId: string,
   check: ClosedHostCheck,
-  published: boolean,
+  outcome: ApprovalPublishOutcome,
   db: Database,
 ): Promise<void> => {
   try {
     await db.transaction(async (tx) => {
       const actor = await resolvePlatformOpsActor(tx, staffUserId);
+      const [competition] = await tx
+        .select({ institutionId: competitions.institutionId })
+        .from(competitions)
+        .where(eq(competitions.id, check.competitionId))
+        .limit(1);
       await recordOperatorAuditEntry(tx, actor, {
         targetUserId: check.userId,
         eventType: HOST_CHECK_APPROVAL_PUBLISH_EVENT,
-        metadata: { checkId, competitionId: check.competitionId, published },
+        metadata: {
+          checkId,
+          competitionId: check.competitionId,
+          targetInstitutionId: competition?.institutionId ?? null,
+          published: outcome.published,
+          consentCarried: outcome.consentCarried,
+        },
       });
     });
   } catch (error) {
@@ -734,10 +819,10 @@ export const decideHostCheck = async (
     return { id: checkId, userId: check.userId, status: "rejected", published: false };
   }
 
-  const published = await publishApprovedDraftAsHost(check.userId, check.competitionId, db);
-  await recordApprovalPublishAudit(staffUserId, checkId, check, published, db);
+  const outcome = await publishApprovedDraftAsHost(check.userId, check.competitionId, checkId, db);
+  await recordApprovalPublishAudit(staffUserId, checkId, check, outcome, db);
   await enqueueApprovalNotice(check.userId, check.competitionId);
-  return { id: checkId, userId: check.userId, status: "approved", published };
+  return { id: checkId, userId: check.userId, status: "approved", published: outcome.published };
 };
 
 // The staff raise trusts the person a host check judges, so it closes that person's open check as

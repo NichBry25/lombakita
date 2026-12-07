@@ -263,4 +263,18 @@ describe("the create-team form of a competition with cabang", () => {
 
     expect(await screen.findByText("Cabang tidak ditemukan di lomba ini.")).toBeTruthy();
   });
+
+  it("tells that a cancelled cabang takes no registration", async () => {
+    stubRefusal("cabang_cancelled", 409);
+    renderCreateTeamForm("cat_2");
+
+    fireEvent.change(screen.getByPlaceholderText("Nama tim"), { target: { value: "Tim Garuda" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buat tim" }));
+
+    expect(
+      await screen.findByText(
+        "Cabang ini dibatalkan penyelenggara, jadi tidak menerima pendaftaran.",
+      ),
+    ).toBeTruthy();
+  });
 });

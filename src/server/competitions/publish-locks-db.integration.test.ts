@@ -230,6 +230,12 @@ const seedCompetition = async (
       eventStartAt: competitions.eventStartAt,
       eventEndAt: competitions.eventEndAt,
     });
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   await seedFirstCabang(tx, competition!.id);
 
   return {

@@ -13,6 +13,9 @@ vi.mock("@/server/competitions/competition-access", async () => ({
     "@/server/competitions/competition-access",
   )),
   assertCompetitionAccess,
+  // The contact guard reads rows this stand-in transaction does not hold. Its own tests drive it
+  // against a real database.
+  assertPublishedHostedHasContact: vi.fn(),
 }));
 // The guard reads the host check rows, which this stand-in transaction does not hold. Its own tests
 // drive it against a real database.

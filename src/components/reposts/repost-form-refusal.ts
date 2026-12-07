@@ -1,4 +1,5 @@
 import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
+import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 
 type RefusalPayload = {
@@ -23,6 +24,7 @@ const REFUSAL_COPY: Partial<Record<string, string>> = {
   repost_already_taken_down: "Repost ini sudah diturunkan.",
   repost_email_not_confirmed: "Konfirmasi email kamu dulu sebelum melanjutkan.",
   host_trust_removed: "Akun ini tidak bisa menambahkan lomba.",
+  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
   repost_reading_unavailable:
     "Pembacaan postingan sedang tidak tersedia. Isi kolomnya secara manual.",
   repost_reading_rate_limited: "Pembacaan postingan sudah terlalu sering. Coba lagi nanti.",

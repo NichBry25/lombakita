@@ -27,6 +27,7 @@ export type RegistrationErrorCode =
   | "competition_registration_paused"
   | "registration_category_required"
   | "registration_category_not_found"
+  | "cabang_cancelled"
   // Candidate cancellation policy gates.
   | "cancellation_reason_required"
   | "cancellation_reason_too_long"
@@ -53,6 +54,7 @@ const STATUS_BY_CODE: Record<RegistrationErrorCode, number> = {
   competition_registration_paused: 409,
   registration_category_required: 422,
   registration_category_not_found: 404,
+  cabang_cancelled: 409,
   cancellation_reason_required: 422,
   cancellation_reason_too_long: 422,
   cancellation_not_supported_for_paid: 422,

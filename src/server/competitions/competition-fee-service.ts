@@ -11,6 +11,7 @@ import {
   assertCompetitionIsHosted,
   assertCompetitionNotFrozen,
   assertInstitutionVerified,
+  assertPublishedHostedHasContact,
   competitionFrozenError,
   competitionNotHostedError,
   hasActiveRegistrationsForCompetition,
@@ -173,6 +174,7 @@ export const setCompetitionFee = async (
     await acquireCompetitionParticipationLock(tx, competitionId);
     await assertNoPendingHostCheck(tx, competitionId);
     await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
+    await assertPublishedHostedHasContact(tx, competition);
 
     const status = await loadCompetitionStatus(competitionId, tx);
     const pricing = await loadCompetitionPricing(competitionId, tx);
@@ -291,6 +293,7 @@ export const setCompetitionPaymentWindow = async (
     await acquireCompetitionParticipationLock(tx, competitionId);
     await assertNoPendingHostCheck(tx, competitionId);
     await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
+    await assertPublishedHostedHasContact(tx, competition);
 
     const paidCabang = await listPaidHostedCategories(tx, competitionId);
     if (paidCabang.length === 0) {

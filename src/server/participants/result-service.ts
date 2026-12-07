@@ -483,7 +483,7 @@ const publishTeamResultRows = async (
   draft: { resultLabel: string | null; resultNotes: string | null },
   now: Date,
 ) => {
-  // Fetch all team member registration IDs, then upsert a published result row
+  // Fetch the team's registrations that are not cancelled, then upsert a published result row
   // for each — this creates rows for members who have no result row yet
   // (only the captain's registration has a draft row from upsertResultDraft).
   const memberRegs = await tx
@@ -493,8 +493,10 @@ const publishTeamResultRows = async (
       and(
         eq(competitionRegistrations.teamId, teamId),
         eq(competitionRegistrations.competitionId, competitionId),
+        ne(competitionRegistrations.status, "cancelled"),
       ),
     );
+  if (memberRegs.length === 0) return [];
 
   return tx
     .insert(competitionResults)

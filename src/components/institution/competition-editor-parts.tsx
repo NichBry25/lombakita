@@ -23,7 +23,7 @@ export const COMPETITION_EDITOR_PART_LABELS: Record<CompetitionEditorPartBaseKey
   rounds: "Tahapan & linimasa",
   prizes: "Hadiah",
   fee: "Biaya pendaftaran",
-  contact: "Kontak untuk peserta",
+  contact: "Kontak panitia",
 };
 
 export const describePartLoadFailure = (key: CompetitionEditorPartBaseKey): string =>
@@ -47,6 +47,10 @@ export type ReportCompetitionEditorPart = (
 export const CompetitionEditorPartsContext = createContext<ReportCompetitionEditorPart | null>(
   null,
 );
+
+// The competition's title as the shell's form holds it. A competition with one cabang saves that
+// cabang under this title, because the cabang's own name is not shown.
+export const CompetitionTitleContext = createContext("");
 
 const useReportCompetitionEditorPart = (): ReportCompetitionEditorPart => {
   const reportPart = useContext(CompetitionEditorPartsContext);

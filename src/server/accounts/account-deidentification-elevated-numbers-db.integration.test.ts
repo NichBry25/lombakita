@@ -4,7 +4,7 @@
 // elevated account, the approved ones of any other (DEC-0274).
 //
 // Every row that a writer still exists for is built through it: the raise through
-// `elevateRecruiterTier` and each contact through `setCompetitionOrganizerContactForEditor`. The
+// `elevateRecruiterTier` and each contact through `replaceCompetitionContactsForEditor`. The
 // sign-up rows are planted. The rejected and draft rows stand for older host requests, which no path
 // writes any more, and the pending row is a host check on the host's own draft, planted because the
 // press that opens one needs a publishable draft this file does not build. The raise closes that
@@ -23,6 +23,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import {
+  competitionContacts,
   competitions,
   institutionMemberships,
   institutions,
@@ -51,7 +52,7 @@ import {
   deidentifyAccount,
 } from "@/server/accounts/account-deidentification-service";
 import type { Database } from "@/server/db/client";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { elevateRecruiterTier } from "@/server/recruiter-tier/recruiter-tier-service";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
@@ -194,13 +195,14 @@ const setContactThroughEditor = async (
   tx: Tx,
   editor: Account,
   competitionId: string,
-  kind: "whatsapp" | "phone",
   national: string,
 ): Promise<void> => {
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     editor.id,
     competitionId,
-    { kind, value: typedAsContact(national) },
+    {
+      contacts: [{ name: "Panitia Uji", phone: typedAsContact(national), roleLabel: "Panitia" }],
+    },
     asDatabase(tx),
   );
 };
@@ -227,6 +229,15 @@ const buildScenario = async (
   const otherHost = await seedHost(tx, "other");
 
   const personalInstitutionId = await seedInstitutionOwnedBy(tx, host, "personal");
+  // A second owner keeps the host from owning the workspace alone, so only a sign-up number reaches
+  // its contacts and not the removal of a workspace the account owned alone.
+  await tx.insert(institutionMemberships).values({
+    id: randomUUID(),
+    institutionId: personalInstitutionId,
+    userId: otherHost.id,
+    membershipRole: "institution_owner",
+    status: "active",
+  });
   const ownCompetition = await seedCompetition(tx, personalInstitutionId, "draft");
   const otherInstitutionId = await seedInstitutionOwnedBy(tx, otherHost, "company");
   const otherCompetition = await seedCompetition(tx, otherInstitutionId, "published");
@@ -235,9 +246,9 @@ const buildScenario = async (
   const hostNumber = newNationalNumber();
   const unrelatedNumber = newNationalNumber();
   // The contacts come first: a draft whose host check is pending refuses an edit.
-  await setContactThroughEditor(tx, host, ownCompetition, "whatsapp", hostNumber);
-  await setContactThroughEditor(tx, otherHost, otherCompetition, "phone", hostNumber);
-  await setContactThroughEditor(tx, otherHost, unrelatedCompetition, "phone", unrelatedNumber);
+  await setContactThroughEditor(tx, host, ownCompetition, hostNumber);
+  await setContactThroughEditor(tx, otherHost, otherCompetition, hostNumber);
+  await setContactThroughEditor(tx, otherHost, unrelatedCompetition, unrelatedNumber);
 
   await fileSignup(tx, host, operatorId, status, typedAsSignup(hostNumber), ownCompetition);
 
@@ -265,16 +276,12 @@ const deleteHost = async (tx: Tx, scenario: Scenario): Promise<void> => {
   );
 };
 
-const readContact = async (tx: Tx, competitionId: string) => {
-  const [row] = await tx
-    .select({
-      kind: competitions.organizerContactKind,
-      value: competitions.organizerContactValue,
-    })
-    .from(competitions)
-    .where(eq(competitions.id, competitionId))
-    .limit(1);
-  return row;
+const readContactPhones = async (tx: Tx, competitionId: string): Promise<string[]> => {
+  const rows = await tx
+    .select({ phone: competitionContacts.phone })
+    .from(competitionContacts)
+    .where(eq(competitionContacts.competitionId, competitionId));
+  return rows.map((row) => row.phone ?? "");
 };
 
 const readTier = async (tx: Tx, accountId: string): Promise<string> => {
@@ -320,8 +327,8 @@ describe.skipIf(skipWithoutDatabase)("the sign-up numbers a deletion clears, rea
           const before = {
             tier: await readTier(tx, scenario.host.id),
             signups: await readSignupStatuses(tx, scenario.host.id),
-            own: await readContact(tx, scenario.ownCompetition),
-            other: await readContact(tx, scenario.otherCompetition),
+            own: await readContactPhones(tx, scenario.ownCompetition),
+            other: await readContactPhones(tx, scenario.otherCompetition),
           };
 
           await deleteHost(tx, scenario);
@@ -329,16 +336,13 @@ describe.skipIf(skipWithoutDatabase)("the sign-up numbers a deletion clears, rea
           expect(before).toEqual({
             tier: "elevated",
             signups: [status === "pending_review" ? "approved" : status],
-            own: { kind: "whatsapp", value: storedAsDial(scenario.hostNumber) },
-            other: { kind: "phone", value: storedAsDial(scenario.hostNumber) },
+            own: [storedAsDial(scenario.hostNumber)],
+            other: [storedAsDial(scenario.hostNumber)],
           });
           expect({
-            own: await readContact(tx, scenario.ownCompetition),
-            other: await readContact(tx, scenario.otherCompetition),
-          }).toEqual({
-            own: { kind: null, value: null },
-            other: { kind: null, value: null },
-          });
+            own: await readContactPhones(tx, scenario.ownCompetition),
+            other: await readContactPhones(tx, scenario.otherCompetition),
+          }).toEqual({ own: [], other: [] });
           expect(await readClearedCompetitionIds(tx, scenario.host.id)).toEqual(
             expect.arrayContaining([scenario.ownCompetition, scenario.otherCompetition]),
           );
@@ -352,10 +356,9 @@ describe.skipIf(skipWithoutDatabase)("the sign-up numbers a deletion clears, rea
 
         await deleteHost(tx, scenario);
 
-        expect(await readContact(tx, scenario.unrelatedCompetition)).toEqual({
-          kind: "phone",
-          value: storedAsDial(scenario.unrelatedNumber),
-        });
+        expect(await readContactPhones(tx, scenario.unrelatedCompetition)).toEqual([
+          storedAsDial(scenario.unrelatedNumber),
+        ]);
       });
     });
   });
@@ -372,11 +375,11 @@ describe.skipIf(skipWithoutDatabase)("the sign-up numbers a deletion clears, rea
 
           expect(tierBefore).toBe("minimal");
           expect({
-            own: await readContact(tx, scenario.ownCompetition),
-            other: await readContact(tx, scenario.otherCompetition),
+            own: await readContactPhones(tx, scenario.ownCompetition),
+            other: await readContactPhones(tx, scenario.otherCompetition),
           }).toEqual({
-            own: { kind: "whatsapp", value: storedAsDial(scenario.hostNumber) },
-            other: { kind: "phone", value: storedAsDial(scenario.hostNumber) },
+            own: [storedAsDial(scenario.hostNumber)],
+            other: [storedAsDial(scenario.hostNumber)],
           });
         });
       },

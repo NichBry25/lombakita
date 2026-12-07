@@ -33,6 +33,7 @@ export function RepostCategoriesSection<T extends RepostCategoryValues = RepostC
   extraFieldsOf,
 }: RepostCategoriesSectionProps<T>) {
   const hosted = kind === "hosted";
+  const isOnlyCabang = hosted && categories.length === 1;
   const headingId = hosted ? "hosted-categories-heading" : "repost-categories-heading";
   const addCategory = () =>
     onStructureChange([...categories, newCategory ? newCategory() : (emptyCategory() as T)]);
@@ -49,17 +50,24 @@ export function RepostCategoriesSection<T extends RepostCategoryValues = RepostC
   };
 
   return (
-    <section className="content-section stack-lg" aria-labelledby={headingId}>
-      <div className="section-heading">
-        <div>
-          <h2 id={headingId}>Cabang lomba</h2>
-        </div>
-      </div>
-      <p className="form-help">
-        {hosted
-          ? `Satu cabang untuk setiap lomba yang diikuti peserta, sebanyak-banyaknya ${MAX_REPOST_CATEGORIES}. Daftar cabang terkunci setelah lomba tayang.`
-          : `Satu cabang untuk setiap lomba yang disebut di post, sebanyak-banyaknya ${MAX_REPOST_CATEGORIES}.`}
-      </p>
+    <section
+      className="content-section stack-lg"
+      aria-labelledby={isOnlyCabang ? undefined : headingId}
+    >
+      {isOnlyCabang ? null : (
+        <>
+          <div className="section-heading">
+            <div>
+              <h2 id={headingId}>Cabang lomba</h2>
+            </div>
+          </div>
+          <p className="form-help">
+            {hosted
+              ? `Satu cabang untuk setiap lomba yang diikuti peserta, sebanyak-banyaknya ${MAX_REPOST_CATEGORIES}. Daftar cabang terkunci setelah lomba tayang.`
+              : `Satu cabang untuk setiap lomba yang disebut di post, sebanyak-banyaknya ${MAX_REPOST_CATEGORIES}.`}
+          </p>
+        </>
+      )}
       <FieldError errorKey="categories" errors={errors} />
       {categories.map((category, position) => (
         <RepostCategoryCard
@@ -74,6 +82,7 @@ export function RepostCategoriesSection<T extends RepostCategoryValues = RepostC
           onMove={hosted ? undefined : (direction) => moveCategory(position, direction)}
           kind={kind}
           locked={locked}
+          isOnlyCabang={isOnlyCabang}
           extraFields={extraFieldsOf?.(category, position)}
         />
       ))}

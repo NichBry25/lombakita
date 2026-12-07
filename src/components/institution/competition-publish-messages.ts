@@ -57,8 +57,8 @@ const REASONS: Record<CompetitionPublishBlockerCode, PublishBlockerReason> = {
   },
   competition_organizer_contact_missing: {
     code: "competition_organizer_contact_missing",
-    text: "Kontak untuk peserta belum diisi. Isi nomor WhatsApp, nomor telepon, atau email yang dapat dihubungi peserta.",
-    link: { kind: "edit", label: "Isi kontak" },
+    text: "Tambahkan minimal satu kontak panitia sebelum menerbitkan.",
+    link: { kind: "edit", label: "Isi kontak panitia" },
   },
   competition_audience_missing: {
     code: "competition_audience_missing",
@@ -108,6 +108,21 @@ const SEND_FOR_CHECK_LABEL = "Kirim untuk diperiksa";
 
 /** The toast after a press that opened a host check instead of publishing. */
 export const HOST_CHECK_SENT_TOAST_TEXT = `Kompetisi dikirim untuk diperiksa. ${HOST_CHECK_WAIT}`;
+
+/** The toast after a paid draft's press opened a host check that holds no fee consent. */
+export const HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT =
+  "Persetujuan biaya belum ikut tersimpan karena pemeriksaan sudah dibuka sebelumnya. Setelah pemeriksaan disetujui, terbitkan lomba ini sekali lagi.";
+
+/** Whether the 202 answer of a publish press says the owner's fee consent was stored with the check. */
+export const readConsentCarried = async (response: Response): Promise<boolean> => {
+  const body: unknown = await response.json().catch(() => null);
+  if (typeof body !== "object" || body === null) return false;
+  return (body as { consentCarried?: unknown }).consentCarried === true;
+};
+
+/** The toast when the fee terms the owner saw no longer match the stored ones. */
+export const FEE_TERMS_CHANGED_TEXT =
+  "Biaya pendaftaran atau tarif layanan berubah. Muat ulang halaman, periksa rinciannya, lalu setujui lagi.";
 
 /** The toast after the host withdrew a pending host check. */
 export const HOST_CHECK_WITHDRAWN_TOAST_TEXT = "Permintaan ditarik. Draf bisa diubah lagi.";
@@ -199,13 +214,14 @@ const isCabangFieldKey = (key: string): key is keyof typeof REPOST_CATEGORY_FIEL
   Object.prototype.hasOwnProperty.call(REPOST_CATEGORY_FIELD_LABELS, key);
 
 // A cabang field is named by its cabang and its label, so a refusal on Cabang 2 is not read as one
-// on the first.
-const labelOfFailedField = (field: string): string => {
+// on the first. A competition with one cabang has nothing to tell apart, so the label stands alone.
+const labelOfFailedField = (field: string, cabangCount: number | undefined): string => {
   const match = CABANG_FIELD_PATTERN.exec(field);
   const key = match?.[2];
   if (match === null || key === undefined || !isCabangFieldKey(key)) {
     return getCompetitionFieldLabel(field);
   }
+  if (cabangCount === 1) return REPOST_CATEGORY_FIELD_LABELS[key];
   return `Cabang ${Number(match[1]) + 1}: ${REPOST_CATEGORY_FIELD_LABELS[key]}`;
 };
 
@@ -213,10 +229,11 @@ export const resolvePublishRefusalToastText = (
   code: string | null | undefined,
   failures?: ReadonlyArray<{ field: string }>,
   pendingCompetitionTitle?: string,
+  cabangCount?: number,
 ): string => {
   if (code === "competition_publish_validation_failed") {
     const labels = [
-      ...new Set((failures ?? []).map((failure) => labelOfFailedField(failure.field))),
+      ...new Set((failures ?? []).map((failure) => labelOfFailedField(failure.field, cabangCount))),
     ];
     // No field list to name — the envelope carried no `details.failures`. The sentence drops the
     // clause rather than trailing a colon with nothing after it.
@@ -229,6 +246,7 @@ export const resolvePublishRefusalToastText = (
   if (code === "competition_invalid_transition") {
     return "Status kompetisi sudah berubah. Muat ulang halaman lalu coba lagi.";
   }
+  if (code === "competition_changed_during_edit") return FEE_TERMS_CHANGED_TEXT;
   if (code === "host_check_pending_other_draft") {
     return pendingOtherDraftSentence(pendingCompetitionTitle);
   }

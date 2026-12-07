@@ -15,6 +15,7 @@ import {
   type PublishValidationFailure,
   type PublishValidationResult,
 } from "@/server/competitions/competition-core";
+import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import {
   readDateAndTime,
   readWholeNumber,
@@ -253,9 +254,10 @@ const timelineFailuresOfCategory = (
 const closeFailuresOfCategory = (
   category: HostedCategoryInput,
   index: number,
+  now: Date,
 ): PublishValidationFailure[] => {
   const close = instantOrNull(category.registrationEnd);
-  if (close === null || close.getTime() > Date.now()) return [];
+  if (close === null || close.getTime() > now.getTime()) return [];
   return [
     {
       field: categoryFieldKey(index, "registrationEnd"),
@@ -285,6 +287,15 @@ const submissionWindowFailuresOfCategory = (
   ];
 };
 
+export const HOSTED_CITY_MISSING_MESSAGE = "Isi kota lokasi lomba.";
+
+const findMissingHostedCity = (
+  candidate: PublishValidationCandidate,
+): PublishValidationFailure[] => {
+  if (!isPhysicalLocation(candidate.location) || candidate.locationCity !== null) return [];
+  return [{ field: "locationCity", code: "missing", message: HOSTED_CITY_MISSING_MESSAGE }];
+};
+
 /**
  * The publish checklist of a hosted competition: the competition's own fields and dates, then the
  * fields each cabang lacks, then each cabang's dates against the competition's. Every failure is
@@ -293,15 +304,17 @@ const submissionWindowFailuresOfCategory = (
 export const validateHostedPublishChecklist = (
   candidate: PublishValidationCandidate,
   categories: readonly HostedCategoryInput[],
+  now: Date,
 ): PublishValidationResult => {
   const failures: PublishValidationFailure[] = [
     ...validatePublishChecklist(candidate).failures,
+    ...findMissingHostedCity(candidate),
     ...findMissingHostedCabangFields(categories),
   ];
   categories.forEach((category, index) => {
     failures.push(
       ...timelineFailuresOfCategory(candidate, category, index),
-      ...closeFailuresOfCategory(category, index),
+      ...closeFailuresOfCategory(category, index, now),
       ...submissionWindowFailuresOfCategory(candidate, category, index),
     );
   });

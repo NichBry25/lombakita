@@ -295,6 +295,8 @@ describe("InstitutionCompetitionEditShell save body", () => {
         slug: competition.slug,
         description: "Deskripsi baru",
         location: competition.location,
+        locationCity: null,
+        guidebookUrl: "",
         registrationStartAt: minuteDate(competition.registrationStartAt),
         eventStartAt: minuteDate(competition.eventStartAt),
         eventEndAt: minuteDate(competition.eventEndAt),
@@ -303,6 +305,29 @@ describe("InstitutionCompetitionEditShell save body", () => {
       });
     },
   );
+
+  it("sends the stored city of an offline draft", async () => {
+    const competition = {
+      ...COMPETITION,
+      location: "offline",
+      locationCity: "Bandung",
+      ...closedRegistrationWindow(),
+    };
+    stubFetchSequence([
+      () => okJson({ competition, publishReadiness: READY }),
+      () => okJson({ competition }),
+      () => okJson({ competition, publishReadiness: READY }),
+    ]);
+    mount();
+    await screen.findByRole("button", { name: "Simpan" });
+    fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value: "Deskripsi baru" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(5));
+    const patchCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PATCH");
+    const body = JSON.parse(patchCall![1]!.body as string);
+    expect(body.location).toBe("offline");
+    expect(body.locationCity).toBe("Bandung");
+  });
 
   it("sends no unchanged date key on a published save with stored seconds", async () => {
     const timeline = validTimeline();
@@ -327,6 +352,55 @@ describe("InstitutionCompetitionEditShell save body", () => {
     for (const field of Object.keys(timeline)) {
       expect(Object.hasOwn(body, field), field).toBe(false);
     }
+  });
+});
+
+describe("InstitutionCompetitionEditShell city and guidebook link", () => {
+  const loadAtStep = async (location: string, step: 1 | 2) => {
+    const competition = { ...COMPETITION, location };
+    stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
+    render(
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <InstitutionCompetitionEditShell
+            institutionSlug="institusi-contoh"
+            competitionId="comp_1"
+            expectedUserId="org_1"
+            initialPublishReadiness={{ canPublish: true, blockers: [] }}
+            viewerIsOwner
+            step={step}
+          />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("button", { name: "Lanjut" });
+  };
+
+  it.each([
+    ["offline", true],
+    ["hybrid", true],
+    ["online", false],
+  ])("shows the Kota field on step 2 for a %s location: %s", async (location, shown) => {
+    await loadAtStep(location, 2);
+
+    expect(screen.queryByLabelText(/^Kota/) !== null).toBe(shown);
+  });
+
+  it("marks the Kota field required when it shows", async () => {
+    await loadAtStep("offline", 2);
+
+    expect(screen.getByLabelText(/^Kota/).hasAttribute("required")).toBe(true);
+  });
+
+  it("renders the Tautan buku panduan field with its help text on step 1", async () => {
+    await loadAtStep("online", 1);
+
+    const field = screen.getByLabelText(/^Tautan buku panduan/);
+    expect(field.getAttribute("type")).toBe("url");
+    expect(field.getAttribute("inputmode")).toBe("url");
+    expect(
+      screen.getByText("Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya."),
+    ).toBeTruthy();
   });
 });
 
@@ -838,7 +912,7 @@ describe("InstitutionCompetitionEditShell publish readiness", () => {
 describe("InstitutionCompetitionEditShell steps", () => {
   const STEP_TITLES = {
     1: "Informasi dasar",
-    2: "Cabang dan peserta",
+    2: "Detail dan peserta",
     3: "Jadwal",
     4: "Pembayaran dan pembatalan",
     5: "Tinjau dan terbitkan",
@@ -856,7 +930,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     "Kebijakan pembatalan peserta",
   ];
   const STEP_FIELD_LABELS = {
-    1: ["Judul", "Deskripsi", "Slug"],
+    1: ["Judul", "Deskripsi", "Slug", "Tautan buku panduan"],
     2: ["Lokasi"],
     3: ["Pendaftaran mulai", "Acara mulai", "Acara berakhir"],
     4: ["Batas pembatalan (hari sebelum acara mulai)"],
@@ -871,7 +945,10 @@ describe("InstitutionCompetitionEditShell steps", () => {
   const EDIT_URL = "/institution/institusi-contoh/competitions/lomba-contoh-2026/edit";
   const LIST_URL = "/institution/institusi-contoh/competitions";
 
-  const shellAt = (step: 1 | 2 | 3 | 4 | 5 | null) => (
+  const shellAt = (
+    step: 1 | 2 | 3 | 4 | 5 | null,
+    initialImages?: { id: string; previewUrl: string | null }[],
+  ) => (
     <UIPrimitivesProvider>
       <PageTransitionProvider>
         <InstitutionCompetitionEditShell
@@ -880,6 +957,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           expectedUserId="org_1"
           initialPublishReadiness={{ canPublish: true, blockers: [] }}
           viewerIsOwner
+          initialImages={initialImages}
           step={step}
           stepChildren={{
             1: <p>{STEP_CHILD_TEXT[1]}</p>,
@@ -967,6 +1045,20 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(shown, `child of step ${childStep}`).toBe(childStep === step);
     }
     expect(screen.queryByText(ALL_CHILDREN_TEXT)).toBeNull();
+  });
+
+  it("the hosted editor shows the poster section on step 1", async () => {
+    stubFetchSequence([() => loadOk(READY)]);
+
+    render(shellAt(1, []));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    expect(screen.getByRole("heading", { level: 2, name: "Poster lomba" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan.",
+      ),
+    ).toBeTruthy();
   });
 
   it.each([1, 2, 3, 4] as const)("shows the step bar on step %i", async (step) => {
@@ -1365,7 +1457,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await screen.findByRole("link", { name: "Keluar dari editor" });
     const editLabels = [
       "Edit informasi dasar",
-      "Edit cabang dan peserta",
+      "Edit detail dan peserta",
       "Edit jadwal",
       "Edit pembayaran dan pembatalan",
     ];
@@ -1378,7 +1470,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(summaryValue("Judul")).toBe(COMPETITION.title);
     expect(summaryValue("Deskripsi")).toBe("a".repeat(250));
     expect(summaryValue("Slug")).toBe(COMPETITION.slug);
-    await waitFor(() => expect(summaryValue("Cabang lomba")).toBe("Cabang 1"));
+    await waitFor(() => expect(summaryTerms()).not.toContain("Cabang lomba"));
     expect(summaryValue("Pendaftaran mulai")).toBe("2026-12-01 09:00");
     expect(summaryValue("Pembatalan oleh peserta")).toBe("Diizinkan");
     expect(summaryValue("Batas pembatalan")).toBe("3 hari sebelum acara mulai");
@@ -1386,7 +1478,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       "Judul",
       "Deskripsi",
       "Slug",
-      "Cabang lomba",
+      "Buku panduan",
       "Lokasi",
       "Pendaftaran mulai",
       "Acara mulai",
@@ -1394,6 +1486,24 @@ describe("InstitutionCompetitionEditShell steps", () => {
       "Pembatalan oleh peserta",
       "Batas pembatalan",
     ]);
+  });
+
+  it("sums up the city of an offline draft and the guidebook link on step 5", async () => {
+    const competition = {
+      ...COMPETITION,
+      location: "offline",
+      locationCity: "Bandung",
+      guidebookUrl: "https://example.com/panduan.pdf",
+    };
+    stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
+
+    render(shellAt(5));
+
+    await screen.findByRole("link", { name: "Keluar dari editor" });
+    await waitFor(() => expect(summaryTerms()).not.toContain("Cabang lomba"));
+    expect(summaryValue("Kota")).toBe("Bandung");
+    expect(summaryValue("Buku panduan")).toBe("https://example.com/panduan.pdf");
+    expect(summaryTerms().indexOf("Kota")).toBe(summaryTerms().indexOf("Lokasi") + 1);
   });
 
   it("shows the whole description on a row of its own", async () => {
@@ -1652,6 +1762,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
         "slug",
         "description",
         "location",
+        "locationCity",
+        "guidebookUrl",
         "registrationStartAt",
         "eventStartAt",
         "eventEndAt",
@@ -1711,6 +1823,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     const ARCHIVED = { ...COMPETITION, status: "archived" };
     const FIRST_TOPIC = "Hackathon";
     const FEE_RULE = {
+      id: "rule_1",
       basisPoints: 250,
       flatAmount: 0,
       currency: "IDR",
@@ -2042,7 +2155,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       await screen.findByRole("button", { name: "Lanjut" });
       expect(
         await screen.findByText(
-          "Semua cabang gratis. Biaya pendaftaran diatur per cabang di bagian Cabang lomba.",
+          "Lomba ini gratis. Biaya pendaftaran diatur di bagian Detail dan peserta.",
         ),
       ).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
@@ -3169,9 +3282,11 @@ describe("InstitutionCompetitionEditShell steps", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
 
         await waitFor(() => expect(publishCalls(calls)).toHaveLength(1));
-        expect(JSON.stringify(publishCalls(calls)[0]?.body)).toBe(
-          '{"feeDisclosureAcknowledged":true}',
-        );
+        expect(publishCalls(calls)[0]?.body).toEqual({
+          feeDisclosureAcknowledged: true,
+          feeRuleId: "rule_1",
+          shownWaves: [{ categoryId: "cat_2", wavePosition: 0, amount: 50_000 }],
+        });
       });
 
       it("tells staff on a paid draft that only the owner publishes it", async () => {
@@ -3234,9 +3349,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
         expect(
-          await screen.findByText(
-            "Hadiah cabang Biologi belum tersimpan. Periksa data hadiah lalu coba lagi.",
-          ),
+          await screen.findByText("Hadiah belum tersimpan. Periksa data hadiah lalu coba lagi."),
         ).toBeTruthy();
         expect(writeKeys(calls)).toEqual([
           `PATCH ${COMPETITION_URL}`,

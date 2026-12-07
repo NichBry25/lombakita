@@ -18,7 +18,6 @@ import {
   savedListingReminders,
   teamMemberships,
 } from "@/server/db/schema";
-import { competitionHasCabangSql } from "@/server/reposts/repost-public-sql";
 import { wibInstant } from "@/server/reposts/repost-wib";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -141,10 +140,6 @@ const saverHoldsPlaceInRegistrations = (db: Database, registrationScope: SQL): S
   return or(exists(ownRegistration), exists(registeredTeamMembership))!;
 };
 
-// The saver holds a place anywhere in the hosted competition.
-const saverHoldsPlaceInListing = (db: Database): SQL =>
-  saverHoldsPlaceInRegistrations(db, eq(competitionRegistrations.competitionId, competitions.id));
-
 // The saver holds a place in the cabang the reminder is for, in the same two ways as above. A
 // place in another cabang of the competition does not count, because each cabang is entered alone.
 const saverHoldsPlaceInCabang = (db: Database): SQL =>
@@ -196,46 +191,6 @@ const selectSavedCabangCloses = async (
   return closes;
 };
 
-// A hosted competition with no cabang has one close, at its own clock time, and no submission deadline reminder.
-const selectSavedHostedCloses = async (
-  now: Date,
-  windowEnd: Date,
-  db: Database,
-): Promise<SavedListingClose[]> => {
-  const rows = await db
-    .select({
-      userId: competitionSaves.userId,
-      competitionId: competitionSaves.competitionId,
-      closeAt: competitions.registrationEndAt,
-    })
-    .from(competitionSaves)
-    .innerJoin(competitions, eq(competitions.id, competitionSaves.competitionId))
-    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
-    .where(
-      and(
-        savedListingIsLiveCondition(),
-        eq(competitions.channel, "hosted"),
-        not(competitionHasCabangSql),
-        gt(competitions.registrationEndAt, now),
-        lte(competitions.registrationEndAt, windowEnd),
-        not(saverHoldsPlaceInListing(db)),
-      ),
-    );
-
-  const closes: SavedListingClose[] = [];
-  for (const row of rows) {
-    if (row.closeAt === null) continue;
-    closes.push({
-      userId: row.userId,
-      competitionId: row.competitionId,
-      closeAt: row.closeAt,
-      hasTime: true,
-      deadlineKind: "registration_close",
-    });
-  }
-  return closes;
-};
-
 /**
  * Every reminder due at `now`, sent or not: each save of a visible listing, for each distinct close
  * of it, whose reminder time has been reached within the last 24 hours while the close is still ahead.
@@ -259,9 +214,8 @@ export const selectDueSavedListingReminders = async (
     windowEnd,
     db,
   );
-  const hostedCloses = await selectSavedHostedCloses(now, windowEnd, db);
 
-  const closes = [...registrationCloses, ...submissionDeadlines, ...hostedCloses];
+  const closes = [...registrationCloses, ...submissionDeadlines];
   return closes.flatMap((close) =>
     REMINDER_KINDS.filter((reminderKind) => isReminderDue(close, reminderKind, now)).map(
       (reminderKind) => ({ ...close, reminderKind }),

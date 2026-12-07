@@ -13,7 +13,7 @@ import {
   competitions,
   institutionMemberships,
   institutions,
-  repostContacts,
+  competitionContacts,
   repostTakedownRequests,
 } from "@/server/db/schema";
 import { isPublishTrustSatisfied } from "@/server/host-trust/publish-trust";
@@ -21,7 +21,7 @@ import type { RepostEditor } from "@/server/reposts/repost-access";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { RepostError } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
-import { listRepostImages } from "@/server/reposts/repost-image-service";
+import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   areSourceFieldsLockedByClaim,
   assertAccountMayActOnReposts,
@@ -379,7 +379,7 @@ export const takedownManualRepost = (
       if (!taken)
         throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
 
-      await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+      await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
       await closeEveryOpenRequestAnsweredByTakedown(tx, repost.id, poster.userId, now);
       await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.takenDown, { kind });
       requestSearchSync(taken.id, "remove");
@@ -409,7 +409,7 @@ export const deleteManualRepostDraft = (
         .update(competitions)
         .set({ deletedAt: now, updatedAt: now })
         .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")));
-      await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+      await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
       await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.draftDeleted);
     },
     WITHOUT_HOST_TRUST_CHECK,
@@ -469,7 +469,7 @@ export const getManualRepostDetail = async (
     repost,
     categories: await loadRepostCategories(db, competitionId),
     contacts: await loadRepostContacts(db, competitionId),
-    images: await listRepostImages(competitionId, db),
+    images: await listCompetitionImages(competitionId, db),
     workspaceDisplayName: workspace.displayName,
     isHouseWorkspace: workspace.isHouseWorkspace,
     sourceFieldsLocked: await areSourceFieldsLockedByClaim(db, repost),

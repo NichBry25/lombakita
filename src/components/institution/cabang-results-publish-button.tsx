@@ -36,11 +36,14 @@ export function CabangResultsPublishButton({
   competitionId,
   categoryId,
   categoryTitle,
+  isOnlyCabang,
 }: {
   institutionSlug: string;
   competitionId: string;
   categoryId: string;
   categoryTitle: string;
+  // The competition holds this one cabang, so the confirmation speaks of all results.
+  isOnlyCabang: boolean;
 }) {
   const router = useRouter();
   const { openModal } = useModal();
@@ -67,8 +70,10 @@ export function CabangResultsPublishButton({
 
   const confirmPublishAll = () => {
     openModal({
-      title: "Terbitkan semua hasil cabang ini?",
-      body: `Semua hasil berstatus draf di cabang ${categoryTitle} diterbitkan dan setiap peserta diberi tahu. Draf tanpa hasil dilewati.`,
+      title: isOnlyCabang ? "Terbitkan semua hasil?" : "Terbitkan semua hasil cabang ini?",
+      body: isOnlyCabang
+        ? "Semua hasil berstatus draf diterbitkan dan setiap peserta diberi tahu. Draf tanpa hasil dilewati."
+        : `Semua hasil berstatus draf di cabang ${categoryTitle} diterbitkan dan setiap peserta diberi tahu. Draf tanpa hasil dilewati.`,
       actions: [
         { label: "Batal" },
         { label: "Terbitkan", variant: "primary", onClick: requestPublishAll },

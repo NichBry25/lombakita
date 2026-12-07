@@ -20,6 +20,7 @@ import type { Database } from "@/server/db/client";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 
 const mocks = vi.hoisted(() => ({
   sentCodes: [] as Array<{ email: string; code: string }>,
@@ -163,7 +164,7 @@ import {
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { createPayment } from "@/server/finance/payment-service";
 import { POST as domainRoute } from "@/app/api/v1/institutions/[institutionSlug]/tick/domain/route";
 import { POST as submitRoute } from "@/app/api/v1/institutions/[institutionSlug]/verification/submit/route";
@@ -1451,15 +1452,17 @@ const publishPaidCompetition = async (tx: Database, owner: TickOwner): Promise<s
   await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
   await completeFirstCabang(tx, owner.ownerId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     owner.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   await writeFirstCabangWaves(tx, owner.ownerId, draft.id, [{ amount: 150_000, endsOn: null }]);
+  const shown = await shownFeeTermsOf(tx, owner.institutionId, draft.id);
   await transitionCompetitionStatus(owner.ownerId, draft.id, "published", tx, {
     feeDisclosureAcknowledged: true,
+    shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves },
   });
   return draft.id;
 };
@@ -1503,10 +1506,10 @@ const createCompleteDraft = async (tx: Database, owner: TickOwner): Promise<stri
   await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
   await completeFirstCabang(tx, owner.ownerId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     owner.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -1977,8 +1980,13 @@ describe.skipIf(skipWithoutDatabase)("the owner tick page read (real database)",
       await writeFirstCabangWaves(tx, paidByWaves.ownerId, wavesDraftId, [
         { amount: 50_000, endsOn: null },
       ]);
+      const shownOfWavesDraft = await shownFeeTermsOf(tx, paidByWaves.institutionId, wavesDraftId);
       await transitionCompetitionStatus(paidByWaves.ownerId, wavesDraftId, "published", tx, {
         feeDisclosureAcknowledged: true,
+        shownFeeTerms: {
+          feeRuleId: shownOfWavesDraft.feeRuleId,
+          waves: shownOfWavesDraft.shownWaves,
+        },
       });
 
       const amountOnlyId = await createCompleteDraft(tx, paidByAmountOnly);

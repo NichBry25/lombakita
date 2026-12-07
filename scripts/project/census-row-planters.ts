@@ -680,6 +680,28 @@ const financeProbes: Probe[] = [
       )`;
     return { table: "finance_fee_disclosure_acknowledgements", identity: { id } };
   }),
+  probe(["host_check_fee_consents.consented_by_user_id"], async (sql, fx) => {
+    const check = await insertRecruiterSubmission(sql, fx.bystander);
+    const id = randomUUID();
+    await sql`insert into host_check_fee_consents (
+        id, check_id, competition_id, category_id, wave_position, fee_rule_id,
+        fee_basis_points, fee_flat_amount, fee_amount, consented_by_user_id
+      ) values (
+        ${id}, ${check}, ${fx.competition}, ${fx.cabang}, 0, ${fx.feeRule}, 0, 0, 100000, ${fx.subject}
+      )`;
+    return { table: "host_check_fee_consents", identity: { id } };
+  }),
+  probe(["host_check_fee_consents.check_id"], async (sql, fx) => {
+    const check = await insertRecruiterSubmission(sql, fx.subject);
+    const id = randomUUID();
+    await sql`insert into host_check_fee_consents (
+        id, check_id, competition_id, category_id, wave_position, fee_rule_id,
+        fee_basis_points, fee_flat_amount, fee_amount, consented_by_user_id
+      ) values (
+        ${id}, ${check}, ${fx.competition}, ${fx.cabang}, 0, ${fx.feeRule}, 0, 0, 100000, ${fx.bystander}
+      )`;
+    return { table: "host_check_fee_consents", identity: { id } };
+  }),
   probe(["finance_manual_payment_proofs.submitted_by_user_id"], async (sql, fx) => {
     const payment = await insertPayment(sql, fx, fx.bystander, fx.bystanderRegistration);
     const id = await insertProof(sql, fx, payment, fx.subject, fx.bystander);

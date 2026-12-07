@@ -36,6 +36,7 @@ const competition = (overrides: Record<string, unknown> = {}) => ({
   title: "Hackathon Nusantara",
   description: "Kompetisi membangun produk digital selama 48 jam.",
   organizer: { name: "Seed Academy", logoUrl: "https://cdn.example.test/logo.png" },
+  images: [],
   underReview: false,
   registrationPaused: false,
   ...overrides,
@@ -174,7 +175,27 @@ describe("competition detail metadata", () => {
     const metadata = await generateMetadata({ params: params("lombakita", "repost") });
 
     expect((metadata.openGraph as { images?: unknown })?.images).toEqual([
-      { url: "/api/v1/reposts/repost-1/share-image" },
+      { url: "/api/v1/competitions/repost-1/share-image/image-1" },
+    ]);
+    expect((metadata.twitter as { card?: string })?.card).toBe("summary_large_image");
+  });
+
+  it("a hosted competition with a poster points the preview at the share image of its first poster", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(
+      competition({
+        id: "hosted-1",
+        channel: "hosted",
+        images: [
+          { id: "image-1", position: 0, previewUrl: null },
+          { id: "image-2", position: 1, previewUrl: null },
+        ],
+      }),
+    );
+
+    const metadata = await generateMetadata({ params: params("seed-academy", "seed-open") });
+
+    expect((metadata.openGraph as { images?: unknown })?.images).toEqual([
+      { url: "/api/v1/competitions/hosted-1/share-image/image-1" },
     ]);
     expect((metadata.twitter as { card?: string })?.card).toBe("summary_large_image");
   });

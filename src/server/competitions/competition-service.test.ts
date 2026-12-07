@@ -76,7 +76,7 @@ const stubDb = {} as unknown as Database;
 const makeSelectChain = (rows: unknown[]): Record<string, unknown> => {
   const chain: Record<string, unknown> = {};
   chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(rows).then(resolve);
-  for (const method of ["from", "innerJoin", "where", "orderBy", "limit"]) {
+  for (const method of ["from", "innerJoin", "where", "orderBy", "limit", "for"]) {
     chain[method] = () => chain;
   }
   return chain;
@@ -96,6 +96,8 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   channel: "hosted",
   mode: null,
   location: null,
+  locationCity: null,
+  guidebookUrl: null,
   minTeamSize: null,
   maxTeamSize: null,
   registrationStartAt: null,
@@ -466,7 +468,9 @@ describe("personal institution publish — capability is independent of institut
     ];
     const topicRows = [{ categoryId: "cabang_1", topic: "hackathon", position: 0 }];
     const cabangReads = [cabangRows, topicRows, []];
-    const selectResults: unknown[][] = [...cabangReads, ...cabangReads];
+    // The contact read the publish transaction makes sits between the two reads of the cabang.
+    const contactRows = [{ id: "contact_1" }];
+    const selectResults: unknown[][] = [...cabangReads, contactRows, ...cabangReads];
     let selectCall = 0;
     const capturedUpdates: Record<string, unknown>[] = [];
 

@@ -396,6 +396,12 @@ const seedCompetition = async (
       eventEndAt: competitions.eventEndAt,
       resultAnnouncementAt: competitions.resultAnnouncementAt,
     });
+  await control.db.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   const cabangId = await insertHostedCategory(
     control.db as never,
     competition!.id,

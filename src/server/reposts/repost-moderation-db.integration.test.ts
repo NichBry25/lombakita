@@ -277,9 +277,9 @@ const requestRowsOf = (tx: Database, competitionId: string) =>
 const contactRowsOf = (tx: Database, competitionId: string) =>
   tx
     .select()
-    .from(schema.repostContacts)
-    .where(eq(schema.repostContacts.competitionId, competitionId))
-    .orderBy(asc(schema.repostContacts.sortOrder));
+    .from(schema.competitionContacts)
+    .where(eq(schema.competitionContacts.competitionId, competitionId))
+    .orderBy(asc(schema.competitionContacts.sortOrder));
 
 const categoryRowsOf = (tx: Database, competitionId: string) =>
   tx
@@ -291,9 +291,9 @@ const categoryRowsOf = (tx: Database, competitionId: string) =>
 const imageRowsOf = (tx: Database, competitionId: string) =>
   tx
     .select()
-    .from(schema.competitionRepostImages)
-    .where(eq(schema.competitionRepostImages.competitionId, competitionId))
-    .orderBy(asc(schema.competitionRepostImages.position));
+    .from(schema.competitionImages)
+    .where(eq(schema.competitionImages.competitionId, competitionId))
+    .orderBy(asc(schema.competitionImages.position));
 
 const auditRowsOf = (tx: Database, competitionId: string, eventType: string) =>
   tx

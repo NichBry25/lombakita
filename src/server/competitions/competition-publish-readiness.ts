@@ -140,6 +140,7 @@ export const resolveCompetitionPublishReadiness = async (
       title: competition.title,
       description: competition.description,
       location: competition.location,
+      locationCity: competition.locationCity,
       registrationStartAt: competition.registrationStartAt,
       registrationEndAt: competition.registrationEndAt,
       eventStartAt: competition.eventStartAt,
@@ -148,6 +149,7 @@ export const resolveCompetitionPublishReadiness = async (
       minimumParticipantEntries: competition.minimumParticipantEntries,
     },
     categories,
+    new Date(),
   );
   if (!checklist.passed) {
     blockers.push("competition_publish_validation_failed");

@@ -2,8 +2,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/async/jobs/recruiter-verification-approved");
 
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Job } from "bullmq";
+import { hostedCompetitionHasPaidCabangSql } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions, institutionMemberships, institutions, users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
@@ -65,6 +66,7 @@ const findLiveCompetition = async (db: Database, userId: string, competitionId: 
       slug: competitions.slug,
       status: competitions.status,
       institutionSlug: institutions.slug,
+      hasPaidCabang: sql<boolean>`${hostedCompetitionHasPaidCabangSql(competitions.id)}`,
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
@@ -110,9 +112,12 @@ const buildHostCheckApprovalNotice = async (
     };
   }
   if (competition?.status === "draft") {
+    const publishInstruction = competition.hasPaidCabang
+      ? `Biaya pendaftaran perlu Anda setujui lagi. Buka draf "${competition.title}", periksa rincian biayanya, lalu tekan Terbitkan.`
+      : `Buka draf "${competition.title}" lalu tekan Terbitkan.`;
     return {
       title: HOST_CHECK_APPROVED_TITLE,
-      body: `Akun Anda kini tepercaya. Buka draf "${competition.title}" lalu tekan Terbitkan.`,
+      body: `Akun Anda kini tepercaya. ${publishInstruction}`,
       path: draftPathOf(competition.institutionSlug, competition.slug),
     };
   }

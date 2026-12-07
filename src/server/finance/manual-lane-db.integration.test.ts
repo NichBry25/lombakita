@@ -39,6 +39,7 @@ import {
   candidateProfiles,
   competitionCategories,
   competitionCategoryFeeWaves,
+  competitionContacts,
   competitionRegistrations,
   competitions,
   competitionTopics,
@@ -3096,6 +3097,12 @@ describe.skipIf(skipWithoutDatabase)(
           .update(competitions)
           .set({ feeAmount: 50_000, feeCurrency: "IDR", status: "published" })
           .where(eq(competitions.id, fixture.competitionId));
+        await tx.insert(competitionContacts).values({
+          competitionId: fixture.competitionId,
+          name: "Panitia Uji",
+          phone: "6281234567890",
+          roleLabel: "Panitia",
+        });
 
         // Unpriceable: the only fee rule is retired out of force.
         await tx
@@ -3177,11 +3184,15 @@ describe.skipIf(skipWithoutDatabase)("the charging gate at PUBLISH (real databas
         eventEndAt: new Date(Date.now() + 21 * 86_400_000),
         resultAnnouncementAt: new Date(Date.now() + 25 * 86_400_000),
         minimumParticipantEntries: 1,
-        // Publishing needs a contact for participants.
-        organizerContactKind: "whatsapp",
-        organizerContactValue: "6281234567890",
       })
       .where(eq(competitions.id, tenant.competitionId));
+    // Publishing needs a contact person for participants.
+    await tx.insert(competitionContacts).values({
+      competitionId: tenant.competitionId,
+      name: "Panitia Uji",
+      phone: "6281234567890",
+      roleLabel: "Panitia",
+    });
     // Publishing needs a topic.
     await tx
       .insert(competitionTopics)

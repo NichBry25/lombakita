@@ -30,9 +30,9 @@ import {
 } from "@/components/reposts/repost-form-values";
 import { RepostReadingControl } from "@/components/reposts/repost-reading-control";
 import {
-  RepostImageSection,
-  type RepostImageItem,
-} from "@/components/reposts/repost-image-section";
+  CompetitionImageSection,
+  type CompetitionImageItem,
+} from "@/components/competitions/competition-image-section";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
@@ -54,7 +54,7 @@ type RepostFormProps = {
   competitionId: string | null;
   status: RepostFormStatus;
   initialValues: RepostFormValues;
-  initialImages?: RepostImageItem[];
+  initialImages?: CompetitionImageItem[];
   apiBasePath: string;
   listHref: string;
   editHrefBase: string;
@@ -460,9 +460,11 @@ export function RepostForm({
         onStructureChange={changeCategoryStructure}
         onCategoryChange={changeCategory}
       />
-      <RepostImageSection
+      <CompetitionImageSection
         competitionId={competitionId}
         apiBasePath={apiBasePath}
+        heading="Gambar"
+        helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
         initialImages={initialImages}
         expectedUserId={expectedUserId}
       />

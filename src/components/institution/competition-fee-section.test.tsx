@@ -44,6 +44,22 @@ const CABANG_PAID = {
 
 const CABANG_FREE = { categories: [{ feeState: "free", feeWaves: [] }], locked: false };
 
+const TWO_CABANG_PAID = {
+  categories: [
+    { feeState: "stated", feeWaves: [{ amount: 150_000, endsOn: null }] },
+    { feeState: "free", feeWaves: [] },
+  ],
+  locked: false,
+};
+
+const TWO_CABANG_FREE = {
+  categories: [
+    { feeState: "free", feeWaves: [] },
+    { feeState: "free", feeWaves: [] },
+  ],
+  locked: false,
+};
+
 const jsonResponse = (body: unknown): Response =>
   ({ ok: true, json: async () => body }) as Response;
 
@@ -139,7 +155,7 @@ describe("CompetitionFeeSection", () => {
     expect((screen.getByLabelText(WINDOW_LABEL) as HTMLInputElement).value).toBe("3");
     expect(
       screen.getByText(
-        "Harga diatur per gelombang di setiap cabang. Di sini Anda mengatur batas waktu pembayaran.",
+        "Harga diatur per gelombang di bagian Detail dan peserta. Di sini Anda mengatur batas waktu pembayaran.",
       ),
     ).toBeTruthy();
     expect(
@@ -147,16 +163,37 @@ describe("CompetitionFeeSection", () => {
     ).toBeNull();
   });
 
-  it("says every cabang is free when none is paid", async () => {
-    await mountWith(PAID, CABANG_FREE);
+  it("keeps the per cabang wording of the payment window from two cabang", async () => {
+    await mountWith(PAID, TWO_CABANG_PAID);
 
     expect(
       screen.getByText(
-        "Semua cabang gratis. Biaya pendaftaran diatur per cabang di bagian Cabang lomba.",
+        "Harga diatur per gelombang di setiap cabang. Di sini Anda mengatur batas waktu pembayaran.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Detail dan peserta/)).toBeNull();
+  });
+
+  it("says the competition is free when its only cabang is free", async () => {
+    await mountWith(PAID, CABANG_FREE);
+
+    expect(
+      screen.getByText("Lomba ini gratis. Biaya pendaftaran diatur di bagian Detail dan peserta."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Semua cabang gratis/)).toBeNull();
+    expect(screen.queryByLabelText(WINDOW_LABEL)).toBeNull();
+    expect(lastReportedFeePart().isDirty).toBe(false);
+  });
+
+  it("says every cabang is free when none of several is paid", async () => {
+    await mountWith(PAID, TWO_CABANG_FREE);
+
+    expect(
+      screen.getByText(
+        "Semua cabang gratis. Biaya pendaftaran diatur per cabang di bagian Detail dan peserta.",
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(WINDOW_LABEL)).toBeNull();
-    expect(lastReportedFeePart().isDirty).toBe(false);
   });
 
   it("has no save button of its own and reports its unsaved changes", async () => {

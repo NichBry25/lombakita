@@ -167,6 +167,7 @@ describe("POST /api/v1/institutions/[institutionSlug]/competitions/[competitionI
         status: "pending_review",
         submittedAt: new Date("2026-11-25T08:00:00.000Z"),
       },
+      consentCarried: true,
     });
     const response = await PUBLISH(makeRequest(), makeParams("lk-univ", "comp_1"));
     expect(response.status).toBe(202);
@@ -176,7 +177,66 @@ describe("POST /api/v1/institutions/[institutionSlug]/competitions/[competitionI
         status: "pending_review",
         submittedAt: "2026-11-25T08:00:00.000Z",
       },
+      consentCarried: true,
     });
+  });
+
+  it("passes the shown fee rule and waves of the body to the press", async () => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    publishOrOpenHostCheck.mockResolvedValue({
+      outcome: "published",
+      competition: baseCompetition,
+    });
+    const body = JSON.stringify({
+      feeDisclosureAcknowledged: true,
+      feeRuleId: "rule_1",
+      shownWaves: [{ categoryId: "cat_1", wavePosition: 1, amount: 75000 }],
+    });
+
+    const response = await PUBLISH(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+      makeParams("lk-univ", "comp_1"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(publishOrOpenHostCheck).toHaveBeenLastCalledWith("admin_1", "comp_1", undefined, {
+      feeDisclosureAcknowledged: true,
+      shownFeeTerms: {
+        feeRuleId: "rule_1",
+        waves: [{ categoryId: "cat_1", wavePosition: 1, amount: 75000 }],
+      },
+    });
+  });
+
+  it("answers 400 competition_invalid_payload for a malformed shownWaves", async () => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    const body = JSON.stringify({
+      feeDisclosureAcknowledged: true,
+      feeRuleId: "rule_1",
+      shownWaves: [{ categoryId: "cat_1", wavePosition: "one", amount: 75000 }],
+    });
+
+    const response = await PUBLISH(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+      makeParams("lk-univ", "comp_1"),
+    );
+    const answer = (await response.json()) as { error: { code: string } };
+
+    expect({ status: response.status, code: answer.error.code }).toEqual({
+      status: 400,
+      code: "competition_invalid_payload",
+    });
+    expect(publishOrOpenHostCheck).not.toHaveBeenCalled();
   });
 
   it("returns 404 when competition does not belong to the institution slug", async () => {

@@ -161,7 +161,7 @@ import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store"
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { assertCompetitionAccess } from "@/server/competitions/competition-access";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { cancelCompetitionForInsufficientParticipation } from "@/server/competitions/competition-participation-service";
 import {
   getPublicCompetitionDetail,
@@ -472,10 +472,10 @@ const createPublishableDraft = async (
   await updateCompetitionDraft(owner.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(owner.ownerId, draft.id, { audience: ["umum"] }, tx);
   await completeFirstCabang(tx, owner.ownerId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     owner.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -1327,6 +1327,51 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
       expect(row.dateCheckRequiredAt).toEqual(firstLiftAt);
     });
   }, 360_000);
+
+  it("lifting needs the date check when an earlier cabang close fell inside the freeze, though the later close is still ahead", async () => {
+    await inRollback(async (tx) => {
+      const owner = await buildUntickedOwner(tx);
+      const competitionId = await createPublishableDraft(tx, owner, "Lomba Dua Cabang");
+      const dates = await storedDatesOf(tx, competitionId);
+      const [firstCabang] = await loadHostedCategories(tx, competitionId);
+      const laterClose = new Date(dates.closeAt.getTime() + 3 * DAY_MS);
+      await setHostedCategoriesForEditor(
+        owner.ownerId,
+        competitionId,
+        {
+          categories: [
+            firstCabang!,
+            {
+              ...firstCabang!,
+              id: null,
+              title: "Cabang Dua",
+              registrationEnd: dateAndTimeOf(laterClose, true),
+            },
+          ],
+        },
+        tx,
+      );
+      await pressPublish(tx, owner, competitionId);
+      expect(await storedStatusOf(tx, competitionId)).toBe("published");
+      const staffId = await seedStaff(tx);
+      const reportId = await fileReport(tx, competitionId);
+      const liftAt = new Date(dates.closeAt.getTime() + DAY_MS);
+      await freeze(
+        tx,
+        staffId,
+        competitionId,
+        [reportId],
+        new Date(dates.closeAt.getTime() - DAY_MS),
+      );
+
+      const result = await lift(tx, staffId, competitionId, liftAt);
+
+      const row = await competitionRowOf(tx, competitionId);
+      expect(row.registrationEndAt!.getTime()).toBeGreaterThan(liftAt.getTime());
+      expect(result).toEqual({ competitionId, dateCheckRequired: true });
+      expect(row.dateCheckRequiredAt).toEqual(liftAt);
+    });
+  }, 240_000);
 
   it("a lift needs a frozen competition, a workspace that is not suspended, and a note", async () => {
     await inRollback(async (tx) => {

@@ -60,8 +60,8 @@ const EXCEPTIONS: Record<string, string> = {
     "Public password-reset confirmation; the reset token is the credential.",
   "src/app/api/v1/reposts/[competitionId]/takedown-requests/route.ts#POST":
     "Public takedown request; the requester may hold no account.",
-  "src/app/api/v1/reposts/[competitionId]/share-image/route.ts#GET":
-    "Public share image of a public repost; it serves only the first poster the public repost page already shows.",
+  "src/app/api/v1/competitions/[competitionId]/share-image/[imageId]/route.ts#GET":
+    "Public share image of a public competition; it serves only the first poster the public page already shows.",
   "src/app/api/v1/users/[username]/profile/route.ts#GET": "Public user profile.",
   "src/app/api/v1/competitions/route.ts#GET": "Public competition directory.",
   "src/app/api/v1/auth/mfa/challenge/route.ts#POST":

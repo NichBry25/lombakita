@@ -3,6 +3,8 @@
  * to 4) so the homepage "Kompetisi unggulan" row shows four with the matrix seed's featured
  * competition (featured order 1). Run it AFTER `scripts/seed-test-matrix.ts`.
  *
+ * Each competition holds one cabang that carries its title, mode, close, audience and topic.
+ *
  * Idempotent: fixed ids, ON CONFLICT DO UPDATE. Safe to re-run. Refuses any database that is not
  * a disposable local one.
  *
@@ -33,6 +35,7 @@ type Seed = {
   topic: string;
   mode: "individual" | "team" | "both";
   location: "online" | "offline" | "hybrid";
+  locationCity: string | null;
   audience: string[];
   minTeamSize: number | null;
   maxTeamSize: number | null;
@@ -51,6 +54,7 @@ const COMPETITIONS: Seed[] = [
     topic: "hackathon",
     mode: "team",
     location: "hybrid",
+    locationCity: "Bandung",
     audience: ["mahasiswa"],
     minTeamSize: 2,
     maxTeamSize: 4,
@@ -67,6 +71,7 @@ const COMPETITIONS: Seed[] = [
     topic: "scientific_writing",
     mode: "individual",
     location: "online",
+    locationCity: null,
     audience: ["sma_smk", "smp"],
     minTeamSize: null,
     maxTeamSize: null,
@@ -83,6 +88,7 @@ const COMPETITIONS: Seed[] = [
     topic: "design",
     mode: "both",
     location: "offline",
+    locationCity: "Surabaya",
     audience: ["umum"],
     minTeamSize: 1,
     maxTeamSize: 3,
@@ -131,12 +137,12 @@ const main = async (): Promise<void> => {
       await client`
         INSERT INTO competitions (
           id, institution_id, slug, title, description, status, mode,
-          location, audience, min_team_size, max_team_size,
+          location, location_city, audience, min_team_size, max_team_size,
           registration_start_at, registration_end_at, event_start_at, event_end_at,
           is_featured, featured_order, published_at
         ) VALUES (
           ${c.id}, ${INSTITUTION_ID}, ${c.slug}, ${c.title}, ${c.description}, 'published',
-          ${c.mode}, ${c.location}, ${audienceLiteral}::competition_audience[],
+          ${c.mode}, ${c.location}, ${c.locationCity}, ${audienceLiteral}::competition_audience[],
           ${c.minTeamSize}, ${c.maxTeamSize},
           now(), ${registrationEndAt}, ${eventStartAt}, ${eventEndAt},
           true, ${c.featuredOrder}, now()
@@ -147,6 +153,7 @@ const main = async (): Promise<void> => {
           status = 'published',
           mode = EXCLUDED.mode,
           location = EXCLUDED.location,
+          location_city = EXCLUDED.location_city,
           audience = EXCLUDED.audience,
           min_team_size = EXCLUDED.min_team_size,
           max_team_size = EXCLUDED.max_team_size,
@@ -163,6 +170,35 @@ const main = async (): Promise<void> => {
       await client`
         INSERT INTO competition_topics (competition_id, topic, position)
         VALUES (${c.id}, ${c.topic}, 0)
+      `;
+
+      // A card reads its topic and mode from the cabang, so each competition holds the one.
+      const [cabang] = await client<{ id: string }[]>`
+        INSERT INTO competition_categories (
+          competition_id, position, title, registration_end_at, registration_end_has_time,
+          audience, mode, min_team_size, max_team_size, fee_state
+        ) VALUES (
+          ${c.id}, 0, ${c.title}, ${registrationEndAt}, true,
+          ${audienceLiteral}::competition_audience[], ${c.mode}, ${c.minTeamSize}, ${c.maxTeamSize},
+          'free'
+        )
+        ON CONFLICT (competition_id, position) DO UPDATE SET
+          title = EXCLUDED.title,
+          registration_end_at = EXCLUDED.registration_end_at,
+          registration_end_has_time = EXCLUDED.registration_end_has_time,
+          audience = EXCLUDED.audience,
+          mode = EXCLUDED.mode,
+          min_team_size = EXCLUDED.min_team_size,
+          max_team_size = EXCLUDED.max_team_size,
+          fee_state = EXCLUDED.fee_state,
+          updated_at = now()
+        RETURNING id
+      `;
+      if (!cabang) throw new Error(`No cabang was written for ${c.id}`);
+      await client`DELETE FROM competition_category_topics WHERE category_id = ${cabang.id}`;
+      await client`
+        INSERT INTO competition_category_topics (category_id, topic, position)
+        VALUES (${cabang.id}, ${c.topic}, 0)
       `;
     }
 

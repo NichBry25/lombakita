@@ -1,7 +1,10 @@
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { AccessError } from "@/server/auth/access-core";
 import { getDb, type Database } from "@/server/db/client";
+import { deleteObjectAfterCommit } from "@/server/competitions/competition-image-service";
 import {
+  competitionContacts,
+  competitionImages,
   competitions,
   competitionRegistrations,
   financeFeeDisclosureAcknowledgements,
@@ -9,6 +12,7 @@ import {
   institutions,
   type CompetitionMode,
   type CompetitionStatus,
+  type FinanceFeeRuleRecord,
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
@@ -41,6 +45,7 @@ import {
 import { insertCompetitionTopics } from "@/server/competitions/competition-topics-service";
 import {
   classifyCompetitionEdit,
+  isPhysicalLocation,
   type ClassifiableCompetition,
   type EditClassificationSnapshot,
 } from "@/server/competitions/edit-classification";
@@ -50,7 +55,6 @@ import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/compet
 import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
-import { moveOpenTeamInvitationsToClose } from "@/server/teams/team-invitation-expiry";
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
 import { moveOpenDocumentDueDatesToNewEventStart } from "@/server/registration-documents/registration-document-service";
 import { markCompetitionRegistrationsPublicationClosed } from "@/server/registrations/registration-service";
@@ -65,6 +69,7 @@ import {
   assertInstitutionNotSuspended,
   assertInstitutionVerified,
   assertPublicFieldsUnchangedByRemovedHost,
+  assertPublishedHostedHasContact,
   assertUnpublishNotByRemovedHost,
   competitionNotHostedError,
   hasActiveRegistrationsForCompetition,
@@ -78,15 +83,23 @@ import {
   CATEGORY_OWNED_FIELD_MESSAGE,
   findHostedCabangDateFailures,
   findMissingHostedCabangFields,
+  HOSTED_CITY_MISSING_MESSAGE,
   validateHostedPublishChecklist,
   type HostedCategoryInput,
 } from "@/server/competitions/hosted-cabang-fields";
 import {
   insertHostedCategory,
-  listPaidHostedCategories,
+  listPaidHostedWaves,
   loadHostedCategories,
   type StoredHostedCategory,
 } from "@/server/competitions/hosted-cabang-store";
+import {
+  assertCarriedConsentEqualsStored,
+  assertShownFeeTermsEqualStored,
+  type CarriedFeeConsent,
+  type PaidPublishOptions,
+  type StoredFeeWave,
+} from "@/server/competitions/paid-consent-terms";
 import { closeInstantOf } from "@/server/reposts/repost-category-fields";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
@@ -499,12 +512,27 @@ export const getCompetitionForReader = async (
 const patchChangesSlug = (patch: CompetitionPatchInput, stored: { slug: string }): boolean =>
   patch.slug !== undefined && patch.slug !== stored.slug;
 
+// An online or unset location has no city, whatever the body sent. Otherwise the sent city wins
+// over the stored one.
+const resolveCityAfterPatch = (
+  competition: CompetitionRow,
+  patch: CompetitionPatchInput,
+): string | null => {
+  const location = patch.location !== undefined ? patch.location : competition.location;
+  if (!isPhysicalLocation(location)) return null;
+  return patch.locationCity !== undefined ? patch.locationCity : competition.locationCity;
+};
+
 // Maps the simple (non-normalized) patch columns onto an update record. Shared by the draft and
 // published edit paths. Team-size normalization is layered on top by the draft path only.
 const applySimplePatchColumns = (
   updates: Record<string, unknown>,
+  competition: CompetitionRow,
   patch: CompetitionPatchInput,
 ): void => {
+  const city = resolveCityAfterPatch(competition, patch);
+  if (city !== competition.locationCity) updates.locationCity = city;
+  if (patch.guidebookUrl !== undefined) updates.guidebookUrl = patch.guidebookUrl;
   if (patch.title !== undefined) updates.title = patch.title;
   if (patch.description !== undefined) updates.description = patch.description;
   if (patch.slug !== undefined) updates.slug = patch.slug;
@@ -569,6 +597,7 @@ export const toClassifiable = (
   description: row.description,
   mode: row.mode,
   location: row.location,
+  locationCity: row.locationCity,
   minTeamSize: row.minTeamSize,
   maxTeamSize: row.maxTeamSize,
   registrationStartAt: row.registrationStartAt,
@@ -594,6 +623,7 @@ const mergeForClassification = (
   if (patch.description !== undefined) merged.description = patch.description;
   if (patch.mode !== undefined) merged.mode = patch.mode;
   if (patch.location !== undefined) merged.location = patch.location;
+  merged.locationCity = resolveCityAfterPatch(row, patch);
   if (patch.minTeamSize !== undefined) merged.minTeamSize = patch.minTeamSize;
   if (patch.maxTeamSize !== undefined) merged.maxTeamSize = patch.maxTeamSize;
   if (patch.registrationStartAt !== undefined)
@@ -829,6 +859,13 @@ const assertPublishedCabangDatesFitEvent = async (
   });
 };
 
+const assertPublishedCompetitionKeepsItsCity = (merged: ClassifiableCompetition): void => {
+  if (!isPhysicalLocation(merged.location) || merged.locationCity !== null) return;
+  throw new CompetitionError("competition_city_missing", 422, HOSTED_CITY_MISSING_MESSAGE, {
+    fields: ["locationCity"],
+  });
+};
+
 // Post-publish edit path. Three layers:
 //   outer (locked): IMMUTABLE_AFTER_PUBLISH fields can never change → 422.
 //   inner (classifier): each remaining change is refused or announced, by its field and direction.
@@ -913,6 +950,8 @@ const updatePublishedCompetition = async (
     );
   }
 
+  assertPublishedCompetitionKeepsItsCity(merged);
+
   const snapshot = await loadEditClassificationSnapshot(
     competition.id,
     competition.dateCheckRequiredAt,
@@ -940,7 +979,7 @@ const updatePublishedCompetition = async (
   await assertPublishedCabangDatesFitEvent(competition, patch, db);
 
   const updates: Record<string, unknown> = { updatedAt: sql`now()` };
-  applySimplePatchColumns(updates, patch);
+  applySimplePatchColumns(updates, competition, patch);
   if (teamSizes !== null) {
     updates.minTeamSize = teamSizes.minTeamSize;
     updates.maxTeamSize = teamSizes.maxTeamSize;
@@ -952,19 +991,24 @@ const updatePublishedCompetition = async (
 
   await assertSlugChangeNotHeldByRedirect(competition, patch, db);
 
-  // The app clock, which every reader of an invite's expiry compares with.
-  const now = new Date();
   let updated: CompetitionRow;
   try {
-    // The lock orders the move with an invite, an accept and a team registering, which read the
-    // close under the same lock, so no open invite keeps the old close. A write that matched no row
-    // moved no close, so it moves no invite. The lock also orders a moved event start with the
-    // registrations that ask for the list documents due at that start.
+    // The lock orders a moved event start with the registrations that ask for the list documents
+    // due at that start.
     const [persisted] =
       movedClose === null && movedEventStart === null
-        ? await writePublishedCompetitionUpdates(db, competition.id, competition.updatedAt, updates)
+        ? await db.transaction(async (tx) => {
+            await assertPublishedHostedHasContact(tx, competition);
+            return writePublishedCompetitionUpdates(
+              tx,
+              competition.id,
+              competition.updatedAt,
+              updates,
+            );
+          })
         : await db.transaction(async (tx) => {
             await acquireCompetitionParticipationLock(tx, competition.id);
+            await assertPublishedHostedHasContact(tx, competition);
             if (movedClose !== null)
               await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);
             const rows = await writePublishedCompetitionUpdates(
@@ -974,9 +1018,6 @@ const updatePublishedCompetition = async (
               updates,
             );
             if (rows.length === 0) return rows;
-            if (movedClose !== null) {
-              await moveOpenTeamInvitationsToClose(tx, competition.id, movedClose, now);
-            }
             if (movedEventStart !== null && competition.eventStartAt !== null) {
               await moveOpenDocumentDueDatesToNewEventStart(
                 tx,
@@ -1113,7 +1154,7 @@ export const updateCompetitionDraft = async (
   validateRegistrationEndInFuture(patch.registrationEndAt);
 
   const updates: Record<string, unknown> = { updatedAt: sql`now()` };
-  applySimplePatchColumns(updates, patch);
+  applySimplePatchColumns(updates, competition, patch);
 
   // Validate the effective cancellation policy across patch + existing row.
   const effectiveAllowCancellation =
@@ -1166,18 +1207,11 @@ export const updateCompetitionDraft = async (
 
   const movedClose = closeMovedByPatch(patch, competition);
   const lockStrength = patchChangesSlug(patch, competition) ? "key_update" : "no_key_update";
-  // The app clock, which every reader of an invite's expiry compares with.
-  const now = new Date();
   try {
-    // Open team invites expire at the close, so a moved close moves them in the same transaction,
-    // under the lock an invite and an accept take. A write that matched no row moves no invite.
     const [row] = await db.transaction(async (tx) => {
       if (movedClose !== null) await acquireCompetitionParticipationLock(tx, competitionId);
       await assertNoPendingHostCheck(tx, competitionId, lockStrength);
-      const rows = await writeDraftCompetitionUpdates(tx, competitionId, updates);
-      if (rows.length === 0 || movedClose === null) return rows;
-      await moveOpenTeamInvitationsToClose(tx, competitionId, movedClose, now);
-      return rows;
+      return writeDraftCompetitionUpdates(tx, competitionId, updates);
     });
     if (!row) {
       throw new CompetitionError(
@@ -1219,10 +1253,40 @@ export const softDeleteCompetitionDraft = async (
     );
   }
 
-  await db
-    .update(competitions)
-    .set({ deletedAt: new Date(), updatedAt: sql`now()` })
-    .where(eq(competitions.id, competitionId));
+  // The row write comes first because it takes the row lock a host poster write also takes, so a
+  // poster attached at the same moment is either removed here or refused as for a deleted draft. It
+  // matches only a live draft, so a draft published since the read above keeps its contacts and
+  // posters.
+  const removedImages = await db.transaction(async (tx) => {
+    const deleted = await tx
+      .update(competitions)
+      .set({ deletedAt: new Date(), updatedAt: sql`now()` })
+      .where(
+        and(
+          eq(competitions.id, competitionId),
+          eq(competitions.status, "draft"),
+          isNull(competitions.deletedAt),
+        ),
+      )
+      .returning({ id: competitions.id });
+    if (deleted.length === 0) {
+      throw new CompetitionError(
+        "competition_delete_not_allowed",
+        409,
+        "Only draft competitions can be deleted. The competition changed since it was read.",
+      );
+    }
+    await tx
+      .delete(competitionContacts)
+      .where(eq(competitionContacts.competitionId, competitionId));
+    return tx
+      .delete(competitionImages)
+      .where(eq(competitionImages.competitionId, competitionId))
+      .returning({ r2Key: competitionImages.r2Key });
+  });
+  await Promise.all(
+    removedImages.map((image) => deleteObjectAfterCommit(competitionId, image.r2Key)),
+  );
 };
 
 export type StatusTransitionResult = { competition: CompetitionRowForResponse };
@@ -1238,16 +1302,25 @@ const publishValidationFailedError = (failures: PublishValidationFailure[]): Com
     },
   );
 
+// The tick half of the paid publish consent. A carried consent counts only when every row was
+// given by the account that publishes now.
+const feeConsentIsGiven = (actorUserId: string, options: PaidPublishOptions): boolean => {
+  if (options.carriedConsent === undefined) return options.feeDisclosureAcknowledged === true;
+  if (options.carriedConsent.length === 0) return false;
+  return options.carriedConsent.every((row) => row.consentedByUserId === actorUserId);
+};
+
 // A paid publish binds the institution to the platform fee, so it takes the owner's consent
 // (DEC-0179). Only the owner may press it, and only with the disclosure acknowledged.
 const assertOwnerMayPublishPaid = (
   membershipRole: InstitutionMembershipRole | null,
-  options: { feeDisclosureAcknowledged?: boolean },
+  actorUserId: string,
+  options: PaidPublishOptions,
 ): void => {
   if (membershipRole !== "institution_owner") {
     throw new AccessError("forbidden", 403, "institution_owner access required");
   }
-  if (options.feeDisclosureAcknowledged !== true) {
+  if (!feeConsentIsGiven(actorUserId, options)) {
     throw new CompetitionError(
       "competition_fee_disclosure_required",
       422,
@@ -1278,23 +1351,88 @@ const recordFeeAcknowledgementsOfPaidCabang = async (
   tx: Database,
   competition: CompetitionRow,
   actorUserId: string,
-  now: Date,
+  rule: FinanceFeeRuleRecord,
+  waves: readonly StoredFeeWave[],
 ): Promise<void> => {
-  const rule = await requireFeeRuleInForce(competition.institutionId, now, tx);
-  const paidCabang = await listPaidHostedCategories(tx, competition.id);
-  for (const cabang of paidCabang) {
+  for (const wave of waves) {
     await tx.insert(financeFeeDisclosureAcknowledgements).values({
       competitionId: competition.id,
-      categoryId: cabang.id,
+      categoryId: wave.categoryId,
+      wavePosition: wave.wavePosition,
       institutionId: competition.institutionId,
       acknowledgedByUserId: actorUserId,
       feeRuleId: rule.id,
       feeBasisPoints: rule.basisPoints,
       feeFlatAmount: rule.flatAmount,
-      feeAmount: cabang.firstWaveAmount,
+      feeAmount: wave.amount,
       feeCurrency: "IDR",
     });
   }
+};
+
+const recordFeeAcknowledgementsFromCarriedConsent = async (
+  tx: Database,
+  competition: CompetitionRow,
+  carriedConsent: readonly CarriedFeeConsent[],
+): Promise<void> => {
+  for (const row of carriedConsent) {
+    await tx.insert(financeFeeDisclosureAcknowledgements).values({
+      competitionId: competition.id,
+      categoryId: row.categoryId,
+      wavePosition: row.wavePosition,
+      institutionId: competition.institutionId,
+      acknowledgedByUserId: row.consentedByUserId,
+      acknowledgedAt: row.consentedAt,
+      feeRuleId: row.feeRuleId,
+      feeBasisPoints: row.feeBasisPoints,
+      feeFlatAmount: row.feeFlatAmount,
+      feeAmount: row.feeAmount,
+      feeCurrency: "IDR",
+    });
+  }
+};
+
+// Runs inside the publish transaction after the status write, so the waves and the rule read here
+// are the ones the payers are priced at. A difference from what the owner saw or agreed to throws
+// and the status write rolls back.
+const settleFeeConsentOfPublish = async (
+  tx: Database,
+  competition: CompetitionRow,
+  actorUserId: string,
+  options: PaidPublishOptions,
+  now: Date,
+): Promise<void> => {
+  const rule = await requireFeeRuleInForce(competition.institutionId, now, tx);
+  const waves = await listPaidHostedWaves(tx, competition.id);
+  if (options.carriedConsent !== undefined) {
+    assertCarriedConsentEqualsStored(options.carriedConsent, rule, waves);
+    await recordFeeAcknowledgementsFromCarriedConsent(tx, competition, options.carriedConsent);
+    return;
+  }
+  assertShownFeeTermsEqualStored(options.shownFeeTerms, rule, waves);
+  await recordFeeAcknowledgementsOfPaidCabang(tx, competition, actorUserId, rule, waves);
+};
+
+// An account deletion can remove the contact persons after the gate above read them. FOR KEY SHARE
+// conflicts with that delete, so a publish and a delete of the last contact queue and the publish
+// sees the empty list (Rule 25). It runs after the status write, so the publish takes the competitions
+// row before the contact rows, the order the contacts save takes them in. A refusal rolls the status
+// write back.
+const assertContactPersonsHeldForPublish = async (
+  tx: Database,
+  competitionId: string,
+): Promise<void> => {
+  const held = await tx
+    .select({ id: competitionContacts.id })
+    .from(competitionContacts)
+    .where(eq(competitionContacts.competitionId, competitionId))
+    .for("key share");
+  if (held.length > 0) return;
+  throw new CompetitionError(
+    "competition_organizer_contact_missing",
+    422,
+    "Publishing requires an organizer contact",
+  );
 };
 
 export const transitionCompetitionStatus = async (
@@ -1302,7 +1440,7 @@ export const transitionCompetitionStatus = async (
   competitionId: string,
   targetStatus: CompetitionStatus,
   db: Database = getDb(),
-  options: { feeDisclosureAcknowledged?: boolean } = {},
+  options: PaidPublishOptions = {},
   now: Date = new Date(),
 ): Promise<StatusTransitionResult> => {
   // Owners and institution_staff publish a free draft. A paid draft needs the owner, whose consent
@@ -1350,6 +1488,7 @@ export const transitionCompetitionStatus = async (
         title: competition.title,
         description: competition.description,
         location: competition.location,
+        locationCity: competition.locationCity,
         registrationStartAt: competition.registrationStartAt,
         registrationEndAt: competition.registrationEndAt,
         eventStartAt: competition.eventStartAt,
@@ -1358,6 +1497,7 @@ export const transitionCompetitionStatus = async (
         minimumParticipantEntries: competition.minimumParticipantEntries,
       },
       categoriesBeforeWrite,
+      now,
     );
     if (!result.passed) throw publishValidationFailedError(result.failures);
 
@@ -1370,7 +1510,7 @@ export const transitionCompetitionStatus = async (
     if (hasPaidCabang(categoriesBeforeWrite)) {
       await assertInstitutionVerified(competition.institutionId, db);
       await assertInstitutionNameChecked(competition.institutionId, db);
-      assertOwnerMayPublishPaid(membershipRole, options);
+      assertOwnerMayPublishPaid(membershipRole, actorUserId, options);
     }
 
     // Last, so an untrusted host's press opens a host check only for a draft that passes every
@@ -1389,10 +1529,6 @@ export const transitionCompetitionStatus = async (
   // publishedAt records the first-publication timestamp as historical metadata, useful for audit
   // and discovery signals. unpublishCompetition preserves it (DEC-0030).
 
-  // An account deletion can clear the contact after the gate above read it, so the publish write
-  // itself refuses a row without one (Rule 25).
-  const contactStillSet =
-    targetStatus === "published" ? isNotNull(competitions.organizerContactValue) : undefined;
   // A staff member can clear the location between the checks above and this write.
   const listingFieldsStillSet =
     targetStatus === "published" ? isNotNull(competitions.location) : undefined;
@@ -1410,17 +1546,17 @@ export const transitionCompetitionStatus = async (
         and(
           eq(competitions.id, competitionId),
           eq(competitions.status, competition.status),
-          contactStillSet,
           listingFieldsStillSet,
         ),
       )
       .returning(PUBLIC_COMPETITION_COLUMNS);
     if (!written || targetStatus !== "published") return written;
 
+    await assertContactPersonsHeldForPublish(tx, competitionId);
     const reloaded = await loadHostedCategories(tx, competitionId);
     assertCabangStillPublishable(reloaded, categoriesBeforeWrite);
     if (hasPaidCabang(reloaded)) {
-      await recordFeeAcknowledgementsOfPaidCabang(tx, competition, actorUserId, now);
+      await settleFeeConsentOfPublish(tx, competition, actorUserId, options, now);
     }
     return written;
   });

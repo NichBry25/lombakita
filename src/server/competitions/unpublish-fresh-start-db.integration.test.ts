@@ -21,6 +21,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 
 const serviceState = vi.hoisted(() => ({ testRunStarted: false }));
@@ -276,11 +277,15 @@ const seedCompetition = async (tx: Tx, paid: boolean): Promise<Seed> => {
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
       allowCancellation: true,
       cancellationCutoffDays: 1,
-      organizerContactKind: "whatsapp",
-      organizerContactValue: "628123456789",
       ...(paid ? { feeAmount: 150_000, feeCurrency: "IDR", paymentWindowDays: 3 } : {}),
     })
     .returning({ id: competitions.id });
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "628123456789",
+    roleLabel: "Panitia",
+  });
   await tx
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
@@ -326,10 +331,13 @@ const rejectProof = (tx: Tx, seed: Seed, proofId: string) =>
     new Date(Date.now() - 60_000),
   );
 
-const publishAgain = (tx: Tx, seed: Seed) =>
-  transitionCompetitionStatus(seed.ownerId, seed.competitionId, "published", tx as never, {
+const publishAgain = async (tx: Tx, seed: Seed) => {
+  const shown = await shownFeeTermsOf(tx as never, seed.institutionId, seed.competitionId);
+  return transitionCompetitionStatus(seed.ownerId, seed.competitionId, "published", tx as never, {
     feeDisclosureAcknowledged: true,
+    shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves },
   });
+};
 
 const registrationStatusesOf = async (
   tx: Tx,

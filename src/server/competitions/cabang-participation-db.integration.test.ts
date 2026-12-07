@@ -13,7 +13,7 @@
 // database and that instant as its clock.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, and, asc, eq } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
@@ -36,6 +36,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 
 const DATABASE_URL = TEST_DATABASE_URL;
@@ -93,6 +94,7 @@ const storageSpies = vi.hoisted(() => ({
 
 const emailSpies = vi.hoisted(() => ({
   sendCompetitionCategoryCancelledEmail: vi.fn(),
+  sendCompetitionCancelledEmail: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -137,15 +139,19 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
 });
 
 import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitionId]/categories/route";
+import { POST as registerRoute } from "@/app/api/v1/competitions/[competitionId]/registrations/route";
+import { POST as submitTeamRoute } from "@/app/api/v1/competitions/[competitionId]/teams/[teamId]/registrations/route";
 import { POST as createTeamRoute } from "@/app/api/v1/competitions/[competitionId]/teams/route";
 import { POST as acceptRoute } from "@/app/api/v1/me/invitations/team/[invitationId]/accept/route";
 import { POST as inviteRoute } from "@/app/api/v1/teams/[teamId]/invitations/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { POST as participationDecisionRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/participation-decision/route";
+import { INSUFFICIENT_PARTICIPANTS_REASON } from "@/lib/competitions/competition-participation";
+import { processCompetitionCancelledJob } from "@/server/async/jobs/competition-cancelled";
 import { processCompetitionCategoryCancelledJob } from "@/server/async/jobs/competition-category-cancelled";
 import { AccessError } from "@/server/auth/access-core";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   cancelCabangForInsufficientParticipation,
@@ -169,6 +175,7 @@ import { RegistrationError } from "@/server/registrations/registration-core";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import { runTeamCloseCheck } from "@/server/teams/team-close-check-service";
 import { TeamError } from "@/server/teams/team-core";
+import { acceptTeamInvitationForUser } from "@/server/teams/team-service";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
 beforeAll(() => {
@@ -188,6 +195,8 @@ beforeEach(() => {
   storageSpies.deleteObject.mockResolvedValue(undefined);
   emailSpies.sendCompetitionCategoryCancelledEmail.mockReset();
   emailSpies.sendCompetitionCategoryCancelledEmail.mockResolvedValue(undefined);
+  emailSpies.sendCompetitionCancelledEmail.mockReset();
+  emailSpies.sendCompetitionCancelledEmail.mockResolvedValue(undefined);
 });
 
 let seq = 0;
@@ -335,13 +344,14 @@ const putCategories = async (
 // The owner publishes and acknowledges the fee disclosure of every paid cabang in the same request.
 const publishAs = async (tx: Database, host: Host, competitionId: string): Promise<Answer> => {
   stageActor(tx, host.ownerId);
+  const shownTerms = await shownFeeTermsOf(tx, host.institutionId, competitionId);
   const response = await publishRoute(
     new Request(
       `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/publish`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
-        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+        body: JSON.stringify({ feeDisclosureAcknowledged: true, ...shownTerms }),
       },
     ),
     { params: Promise.resolve({ institutionSlug: host.institutionSlug, competitionId }) },
@@ -466,10 +476,10 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
   );
   await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     host.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -792,6 +802,21 @@ const noticesOf = (tx: Database, userId: string) =>
       and(
         eq(notifications.userId, userId),
         eq(notifications.type, NOTIFICATION_TYPES.competitionCategoryCancelled),
+      ),
+    );
+
+// Both cancel notices of a registrant, so a test sees which of the two was written.
+const cancelNoticesOf = (tx: Database, userId: string) =>
+  tx
+    .select({ title: notifications.title, body: notifications.body })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.userId, userId),
+        inArray(notifications.type, [
+          NOTIFICATION_TYPES.competitionCancelled,
+          NOTIFICATION_TYPES.competitionCategoryCancelled,
+        ]),
       ),
     );
 
@@ -1179,6 +1204,93 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
     });
   });
 
+  it("P8b cancelling the only cabang sends the competition notice and no cabang notice", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedSecondHostCompetition(tx);
+      const entrant = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      clearEnqueueSpies();
+
+      const result = await cancelCabangAt(
+        tx,
+        fixture.host.ownerId,
+        fixture.competitionId,
+        fixture.biologi,
+        T13,
+      );
+
+      expect(result.competitionCancelled).toBe(true);
+      expect(enqueueSpies.enqueueCompetitionCategoryCancelled).not.toHaveBeenCalled();
+      expect(enqueueSpies.enqueueCompetitionCancelled).toHaveBeenCalledTimes(1);
+      const payload = enqueueSpies.enqueueCompetitionCancelled.mock.calls[0]![0] as {
+        competitionId: string;
+        epoch: number;
+      };
+      expect(payload).toEqual({ competitionId: fixture.competitionId, epoch: T13.getTime() });
+      expect(await competitionRowOf(tx, fixture.competitionId)).toMatchObject({
+        cancellationReason: "all_cabang_cancelled",
+      });
+
+      routeState.transaction = tx;
+      await processCompetitionCancelledJob({
+        id: "job_competition_only_cabang",
+        data: payload,
+      } as unknown as Parameters<typeof processCompetitionCancelledJob>[0]);
+
+      expect(await cancelNoticesOf(tx, entrant.candidate.id)).toEqual([
+        {
+          title: "Kompetisi dibatalkan",
+          body: '"Olimpiade Sains Nasional" dibatalkan oleh penyelenggara. Alasan: Minimum peserta tidak tercapai.',
+        },
+      ]);
+      expect(emailSpies.sendCompetitionCancelledEmail).toHaveBeenCalledTimes(1);
+      expect(emailSpies.sendCompetitionCancelledEmail.mock.calls[0]![0]).toMatchObject({
+        recipientId: entrant.candidate.id,
+        competitionTitle: "Olimpiade Sains Nasional",
+        cancellationReason: "Minimum peserta tidak tercapai.",
+      });
+      expect(emailSpies.sendCompetitionCategoryCancelledEmail).not.toHaveBeenCalled();
+    });
+  });
+
+  it("P8c cancelling one of two cabang sends the cabang notice", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedTwoCabang(tx, await seedHost(tx));
+      const entrant = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      clearEnqueueSpies();
+
+      const result = await cancelCabangAt(
+        tx,
+        fixture.host.ownerId,
+        fixture.competitionId,
+        fixture.biologi,
+        T13,
+      );
+
+      expect(result.competitionCancelled).toBe(false);
+      expect(enqueueSpies.enqueueCompetitionCancelled).not.toHaveBeenCalled();
+      expect(enqueueSpies.enqueueCompetitionCategoryCancelled).toHaveBeenCalledTimes(1);
+      const payload = enqueueSpies.enqueueCompetitionCategoryCancelled.mock.calls[0]![0] as {
+        competitionId: string;
+        categoryId: string;
+        epoch: number;
+      };
+
+      routeState.transaction = tx;
+      await processCompetitionCategoryCancelledJob({
+        id: "job_cabang_of_two",
+        data: payload,
+      } as unknown as Parameters<typeof processCompetitionCategoryCancelledJob>[0]);
+
+      expect(await cancelNoticesOf(tx, entrant.candidate.id)).toEqual([
+        {
+          title: "Cabang lomba dibatalkan",
+          body: 'Cabang "Biologi" di "Olimpiade Sains Nasional" dibatalkan oleh penyelenggara. Alasan: Minimum peserta tidak tercapai.',
+        },
+      ]);
+      expect(emailSpies.sendCompetitionCancelledEmail).not.toHaveBeenCalled();
+    });
+  });
+
   it("P9 a confirmed cabang keeps the competition running", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedTwoCabang(tx, await seedHost(tx));
@@ -1249,11 +1361,11 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
       );
       expect(submitError).toBeInstanceOf(ManualProofError);
       const manualError = submitError as ManualProofError;
-      expect(manualError.status).toBe(409);
-      expect(manualError.code).toBe("manual_proof_registration_cancelled");
-      expect(manualError.message).toBe(
-        "Pendaftaran ini sudah dibatalkan, sehingga bukti transfer tidak dapat diproses",
-      );
+      // The cancel disbanded the team, so its captain is no longer an active member of the payment's
+      // group and the payment reads as not found.
+      expect(manualError.status).toBe(404);
+      expect(manualError.code).toBe("manual_proof_payment_not_found");
+      expect(manualError.message).toBe("Pembayaran tidak ditemukan");
       expect(await proofRowsOfPayment(tx, unpaidPaymentId)).toEqual([]);
       expect(await paymentEventsOf(tx, paidPaymentId)).toEqual(eventsBefore);
       expect(await feeAccrualsOf(tx, paidPaymentId)).toEqual(accrualsBefore);
@@ -1640,8 +1752,8 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
         message: (error as RegistrationError).message,
       }).toEqual({
         status: 409,
-        code: "competition_not_published",
-        message: "Competition is not open for registration",
+        code: "cabang_cancelled",
+        message: "Cabang has been cancelled",
       });
       const held = await tx
         .select({ id: competitionRegistrations.id })
@@ -1671,9 +1783,9 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
 
       const error = answer.body.error as { code?: string; message?: string } | undefined;
       expect({ status: answer.status, code: error?.code, message: error?.message }).toEqual({
-        status: 422,
-        code: "team_competition_not_published",
-        message: "Competition is not open for team registration",
+        status: 409,
+        code: "cabang_cancelled",
+        message: "Cabang has been cancelled",
       });
       const captained = await tx
         .select({ id: teams.id })
@@ -1708,11 +1820,11 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
         code: (error as TeamError).code,
         message: (error as TeamError).message,
       }).toEqual({
-        status: 422,
-        code: "team_competition_not_published",
-        message: "Competition is not open for registration",
+        status: 409,
+        code: "team_not_forming",
+        message: "Team is no longer in forming state",
       });
-      expect(await teamStatusOf(tx, team.teamId)).toBe("forming");
+      expect(await teamStatusOf(tx, team.teamId)).toBe("cancelled");
     });
   });
 
@@ -1735,6 +1847,222 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
 
       await unpublishCompetition(owner, fixture.competitionId, tx, T5);
       expect((await competitionRowOf(tx, fixture.competitionId)).status).toBe("draft");
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a cancelled cabang and its teams", () => {
+  const errorOfAnswer = (answer: Answer): { code?: string; message?: string } =>
+    (answer.body.error as { code?: string; message?: string } | undefined) ?? {};
+
+  const registerViaRoute = async (
+    tx: Database,
+    userId: string,
+    competitionId: string,
+    categoryId: string,
+  ): Promise<Answer> => {
+    stageActor(tx, userId);
+    const response = await registerRoute(
+      new Request(`https://lombakita.test/api/v1/competitions/${competitionId}/registrations`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Expected-User-Id": userId },
+        body: JSON.stringify({ categoryId }),
+      }),
+      { params: Promise.resolve({ competitionId }) },
+    );
+    return answerOf(response);
+  };
+
+  const submitTeamViaRoute = async (
+    tx: Database,
+    captainId: string,
+    competitionId: string,
+    teamId: string,
+  ): Promise<Answer> => {
+    stageActor(tx, captainId);
+    const response = await submitTeamRoute(
+      new Request(
+        `https://lombakita.test/api/v1/competitions/${competitionId}/teams/${teamId}/registrations`,
+        { method: "POST", headers: { "X-Expected-User-Id": captainId } },
+      ),
+      { params: Promise.resolve({ competitionId, teamId }) },
+    );
+    return answerOf(response);
+  };
+
+  // A cabang cancelled while its teams were left standing, which is the state the cancel left
+  // before it disbanded them.
+  const plantCancelledCabang = async (tx: Database, cabangId: string): Promise<void> => {
+    await tx
+      .update(competitionCategories)
+      .set({ cancelledAt: T13, cancellationReason: INSUFFICIENT_PARTICIPANTS_REASON })
+      .where(eq(competitionCategories.id, cabangId));
+  };
+
+  const CANCELLED_REFUSAL = {
+    status: 409,
+    code: "cabang_cancelled",
+    message: "Cabang has been cancelled",
+  };
+
+  const refusalOfAnswer = (answer: Answer) => ({
+    status: answer.status,
+    code: errorOfAnswer(answer).code,
+    message: errorOfAnswer(answer).message,
+  });
+
+  const teamIdsOf = async (tx: Database, cabangId: string): Promise<string[]> => {
+    const rows = await tx
+      .select({ id: teams.id })
+      .from(teams)
+      .where(eq(teams.categoryId, cabangId));
+    return rows.map((row) => row.id);
+  };
+
+  const activeMemberIdsOf = async (tx: Database, teamId: string): Promise<string[]> => {
+    const rows = await tx
+      .select({ userId: schema.teamMemberships.userId })
+      .from(schema.teamMemberships)
+      .where(
+        and(eq(schema.teamMemberships.teamId, teamId), eq(schema.teamMemberships.status, "active")),
+      );
+    return rows.map((row) => row.userId);
+  };
+
+  const registrationIdsOf = async (tx: Database, cabangId: string): Promise<string[]> => {
+    const rows = await tx
+      .select({ id: competitionRegistrations.id })
+      .from(competitionRegistrations)
+      .where(eq(competitionRegistrations.categoryId, cabangId));
+    return rows.map((row) => row.id);
+  };
+
+  it("CT1 disbands the forming and the registered teams of the cabang it cancels and leaves another cabang's team", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const forming = await formTeamIn(tx, fixture.competitionId, fixture.kimia, "forming", 1);
+      const registered = await formTeamIn(
+        tx,
+        fixture.competitionId,
+        fixture.kimia,
+        "registered",
+        1,
+      );
+      await registerTeamAtT5(tx, fixture.competitionId, registered);
+      const otherCabang = await formTeamIn(tx, fixture.competitionId, fixture.fisika, "other", 2);
+
+      await cancelCabangAt(tx, fixture.host.ownerId, fixture.competitionId, fixture.kimia, T13);
+
+      expect({
+        forming: await teamStatusOf(tx, forming.teamId),
+        registered: await teamStatusOf(tx, registered.teamId),
+        other: await teamStatusOf(tx, otherCabang.teamId),
+        formingMembers: await activeMemberIdsOf(tx, forming.teamId),
+        otherMembers: (await activeMemberIdsOf(tx, otherCabang.teamId)).length,
+      }).toEqual({
+        forming: "cancelled",
+        registered: "cancelled",
+        other: "forming",
+        formingMembers: [],
+        otherMembers: 3,
+      });
+    });
+  });
+
+  it("CT2 refuses an individual registration in a cancelled cabang and writes nothing", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      await plantCancelledCabang(tx, fixture.biologi);
+      const candidate = await seedCandidate(tx, "late");
+
+      const answer = await registerViaRoute(
+        tx,
+        candidate.id,
+        fixture.competitionId,
+        fixture.biologi,
+      );
+
+      expect(refusalOfAnswer(answer)).toEqual(CANCELLED_REFUSAL);
+      expect(await registrationIdsOf(tx, fixture.biologi)).toEqual([]);
+    });
+  });
+
+  it("CT3 refuses a team created in a cancelled cabang and writes nothing", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      await plantCancelledCabang(tx, fixture.kimia);
+      const captain = await seedCandidate(tx, "captain");
+
+      const answer = await createTeamViaRoute(tx, captain.id, fixture.competitionId, {
+        name: "Tim Terlambat",
+        categoryId: fixture.kimia,
+      });
+
+      expect(refusalOfAnswer(answer)).toEqual(CANCELLED_REFUSAL);
+      expect(await teamIdsOf(tx, fixture.kimia)).toEqual([]);
+    });
+  });
+
+  it("CT4 refuses the registration of a forming team of a cancelled cabang and writes nothing", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const team = await formTeamIn(tx, fixture.competitionId, fixture.kimia, "late", 1);
+      await plantCancelledCabang(tx, fixture.kimia);
+
+      const answer = await submitTeamViaRoute(
+        tx,
+        team.captain.id,
+        fixture.competitionId,
+        team.teamId,
+      );
+
+      expect(refusalOfAnswer(answer)).toEqual(CANCELLED_REFUSAL);
+      expect(await teamStatusOf(tx, team.teamId)).toBe("forming");
+      expect(await registrationIdsOf(tx, fixture.kimia)).toEqual([]);
+    });
+  });
+
+  it("CT5 refuses accepting an invite to a forming team of a cancelled cabang and adds no member", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const team = await formTeamIn(tx, fixture.competitionId, fixture.kimia, "inviting", 0);
+      const invitee = await seedCandidate(tx, "invitee");
+      const invitationId = await inviteOk(tx, team.captain, team.teamId, invitee);
+      await plantCancelledCabang(tx, fixture.kimia);
+
+      const answer = await acceptViaRoute(tx, invitee.id, invitationId);
+
+      expect(refusalOfAnswer(answer)).toEqual(CANCELLED_REFUSAL);
+      expect(await activeMemberIdsOf(tx, team.teamId)).toEqual([team.captain.id]);
+    });
+  });
+
+  it("CT6 answers cabang_cancelled to an accept of a cabang cancelled after its close, with the clock after the close", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const team = await formTeamIn(tx, fixture.competitionId, fixture.kimia, "inviting", 0);
+      const invitee = await seedCandidate(tx, "invitee");
+      const invitationId = await inviteOk(tx, team.captain, team.teamId, invitee);
+      await cancelCabangAt(tx, fixture.host.ownerId, fixture.competitionId, fixture.kimia, T13);
+      // The cancel disbands the cabang's teams and cancels their invites, so an accept that raced
+      // the cancel is staged by putting the team and the invite back as the race left them.
+      await tx.update(teams).set({ status: "forming" }).where(eq(teams.id, team.teamId));
+      await tx
+        .update(teamInvitations)
+        .set({ status: "pending", expiresAt: new Date(T16.getTime() + DAY_MS) })
+        .where(eq(teamInvitations.id, invitationId));
+
+      const thrown = await acceptTeamInvitationForUser(invitationId, invitee.id, tx, T16).then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+      expect(thrown).toBeInstanceOf(TeamError);
+      expect({
+        code: (thrown as TeamError).code,
+        message: (thrown as TeamError).message,
+      }).toEqual({ code: "cabang_cancelled", message: "Cabang has been cancelled" });
+      expect(await activeMemberIdsOf(tx, team.teamId)).not.toContain(invitee.id);
     });
   });
 });

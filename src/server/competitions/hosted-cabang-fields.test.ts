@@ -315,6 +315,7 @@ describe("validateHostedPublishChecklist", () => {
     title: "Lomba Sains",
     description: "Deskripsi lomba",
     location: "online",
+    locationCity: null,
     minimumParticipantEntries: null,
     ...candidateDates(),
     ...overrides,
@@ -336,7 +337,24 @@ describe("validateHostedPublishChecklist", () => {
   const checklistOf = (
     candidate: PublishValidationCandidate,
     ...rawCategories: Record<string, unknown>[]
-  ) => validateHostedPublishChecklist(candidate, readHostedCategories(rawCategories));
+  ) =>
+    validateHostedPublishChecklist(candidate, readHostedCategories(rawCategories), new Date(runAt));
+
+  it("judges a cabang close against the now it is given and not against the clock", () => {
+    const candidate = candidateOf();
+    const categories = readHostedCategories([cabangInside()]);
+    const closeFailure = {
+      field: "categories.0.registrationEnd",
+      code: "not_in_future",
+      message: "registrationEndAt must be in the future at publish time",
+    };
+
+    const afterTheClose = validateHostedPublishChecklist(candidate, categories, wholeMinute(26));
+    const beforeTheClose = validateHostedPublishChecklist(candidate, categories, wholeMinute(24));
+
+    expect(afterTheClose.failures).toContainEqual(closeFailure);
+    expect(beforeTheClose.failures).not.toContainEqual(closeFailure);
+  });
 
   it("adds no failure for a complete cabang list", () => {
     const result = checklistOf(candidateOf(), cabangInside());

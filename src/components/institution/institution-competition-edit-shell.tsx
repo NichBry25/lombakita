@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -34,13 +35,19 @@ import {
   focusFirstInvalidField,
   usePageTransition,
 } from "@/components/ui";
+import {
+  CompetitionImageSection,
+  type CompetitionImageItem,
+} from "@/components/competitions/competition-image-section";
 import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
+import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
 import { useModal, useToast } from "@/components/ui/primitives";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import {
   COMPETITION_EDITOR_PART_LABELS,
   CompetitionEditorPartsContext,
+  CompetitionTitleContext,
   describePartLoadFailure,
   orderedPartKeys,
   type CompetitionEditorPart,
@@ -50,7 +57,11 @@ import {
 } from "@/components/institution/competition-editor-parts";
 import {
   FEE_CONSENT_REQUIRED_REASON,
+  feeConsentBodyOf,
   PaidPublishConsent,
+  type GivenFeeConsent,
+  type PaidCabang,
+  type PaidCabangWave,
 } from "@/components/institution/paid-publish-consent";
 import {
   COMPETITION_STEP_COUNT,
@@ -70,12 +81,15 @@ import {
   type CompetitionTimelineError,
   type CompetitionTimelineField,
 } from "@/lib/competitions/competition-timeline";
+import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 import {
   describePublishControl,
   getPublishBlockerReason,
   HOST_CHECK_SENT_TOAST_TEXT,
+  HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT,
+  readConsentCarried,
   resolvePublishReasonHref,
   resolvePublishRefusalToastText,
   type PublishBlockerReason,
@@ -87,6 +101,7 @@ import {
 } from "@/lib/competitions/status-labels";
 import {
   classifyCompetitionEdit,
+  isPhysicalLocation,
   type ClassifiableCompetition,
   type EditClassificationSnapshot,
 } from "@/server/competitions/edit-classification";
@@ -118,6 +133,8 @@ type Competition = {
   status: CompetitionStatus;
   mode: CompetitionMode | null;
   location: CompetitionLocation | null;
+  locationCity?: string | null;
+  guidebookUrl?: string | null;
   minTeamSize: number | null;
   maxTeamSize: number | null;
   registrationStartAt: string | null;
@@ -143,7 +160,9 @@ type FormSnapshot = {
   title: string;
   slug: string;
   description: string;
+  guidebookUrl: string;
   location: string;
+  locationCity: string;
   regStart: string;
   evtStart: string;
   evtEnd: string;
@@ -156,7 +175,7 @@ type StoredCabang = {
   id: string;
   title: string;
   position: number;
-  firstWaveAmount: number | null;
+  feeWaves: PaidCabangWave[];
 };
 
 type MainFieldsSaveOutcome =
@@ -189,7 +208,21 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
       "Slug ini sudah dipakai kompetisi lain di institusi ini. Pilih slug lain.",
     competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
     competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+    competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
+    competition_city_missing: "Isi kota lokasi lomba.",
   },
+};
+
+// A refused value of these two fields says what is wrong with it. Any other refused value gets the
+// shared sentence of its code.
+const INVALID_VALUE_COPY_BY_FIELD: Partial<Record<string, string>> = {
+  locationCity: "Kota terlalu panjang. Maksimal 200 karakter.",
+  guidebookUrl: "Tautan buku panduan harus diawali http:// atau https://.",
+};
+
+const invalidValueCopyOf = (fields: string[] | undefined): string | null => {
+  const field = fields?.find((name) => INVALID_VALUE_COPY_BY_FIELD[name] !== undefined);
+  return field === undefined ? null : (INVALID_VALUE_COPY_BY_FIELD[field] ?? null);
 };
 
 const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
@@ -273,7 +306,9 @@ const snapshotEquals = (a: FormSnapshot, b: FormSnapshot): boolean =>
   a.title === b.title &&
   a.slug === b.slug &&
   a.description === b.description &&
+  a.guidebookUrl === b.guidebookUrl &&
   a.location === b.location &&
+  a.locationCity === b.locationCity &&
   a.regStart === b.regStart &&
   a.evtStart === b.evtStart &&
   a.evtEnd === b.evtEnd &&
@@ -300,6 +335,16 @@ const buildSnapshotSeenByTheEditor = (
   dateCheckRequiredAt,
 });
 
+const toLocationOrNull = (value: string): CompetitionLocation | null =>
+  value === "" ? null : (value as CompetitionLocation);
+
+// The city the server would keep: none for an online or unset location, and none for a blank one.
+const cityOrNullOf = (location: string, city: string): string | null => {
+  if (!isPhysicalLocation(toLocationOrNull(location))) return null;
+  const trimmed = city.trim();
+  return trimmed === "" ? null : trimmed;
+};
+
 // The form's values in the shape saveMainFields sends them. The price belongs to the fee part and
 // the close, result date, mode, team sizes and minimum to the cabang, so both sides of a comparison
 // carry none of them and they never read as changed here.
@@ -308,7 +353,8 @@ const toClassifiableForm = (values: FormSnapshot): ClassifiableCompetition => ({
   slug: values.slug,
   description: values.description,
   mode: null,
-  location: values.location === "" ? null : (values.location as CompetitionLocation),
+  location: toLocationOrNull(values.location),
+  locationCity: cityOrNullOf(values.location, values.locationCity),
   minTeamSize: null,
   maxTeamSize: null,
   registrationStartAt: dateFromInput(values.regStart),
@@ -389,7 +435,11 @@ const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] |
       id: cabang.id,
       title: cabang.title,
       position: cabang.position,
-      firstWaveAmount: cabang.feeWaves[0]?.amount ?? null,
+      feeWaves: cabang.feeWaves.map((wave, position) => ({
+        position,
+        amount: wave.amount,
+        endDate: wave.endsOn,
+      })),
     }));
   } catch {
     return null;
@@ -397,6 +447,8 @@ const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] |
 };
 
 // The steps whose fields can be edited: the sections of a published competition.
+const COMPETITION_IMAGE_API_BASE_PATH = "/api/v1/competitions";
+
 const SECTION_STEPS = [1, 2, 3, 4] as const;
 type SectionStep = (typeof SECTION_STEPS)[number];
 
@@ -412,15 +464,23 @@ const getBasicInfoRows = (values: FormSnapshot): SummaryRow[] => [
   { term: "Judul", value: orEmptyMark(values.title) },
   { term: "Deskripsi", value: orEmptyMark(values.description.trim()), isLongText: true },
   { term: "Slug", value: orEmptyMark(values.slug) },
+  { term: "Buku panduan", value: orEmptyMark(values.guidebookUrl.trim()) },
 ];
 
 const getParticipantRows = (
   values: FormSnapshot,
   cabangTitles: readonly string[],
-): SummaryRow[] => [
-  { term: "Cabang lomba", value: orEmptyMark(cabangTitles.join(", ")) },
-  { term: "Lokasi", value: orEmptyMark(getCompetitionLocationLabel(values.location)) },
-];
+): SummaryRow[] => {
+  const rows: SummaryRow[] = [];
+  if (cabangTitles.length !== 1) {
+    rows.push({ term: "Cabang lomba", value: orEmptyMark(cabangTitles.join(", ")) });
+  }
+  rows.push({ term: "Lokasi", value: orEmptyMark(getCompetitionLocationLabel(values.location)) });
+  if (isPhysicalLocation(toLocationOrNull(values.location))) {
+    rows.push({ term: "Kota", value: orEmptyMark(values.locationCity.trim()) });
+  }
+  return rows;
+};
 
 const getScheduleRows = (values: FormSnapshot): SummaryRow[] => [
   { term: "Pendaftaran mulai", value: formatDateTimeInputValue(values.regStart) },
@@ -535,6 +595,8 @@ export const InstitutionCompetitionEditShell = ({
   expectedUserId,
   initialPublishReadiness,
   viewerIsOwner,
+  initialImages,
+  readerStartsOpen = false,
   step,
   stepChildren,
   contactEditor,
@@ -547,6 +609,10 @@ export const InstitutionCompetitionEditShell = ({
   initialPublishReadiness: CompetitionPublishReadiness;
   // Only the owner gives the fee consent a paid publish needs (DEC-0179).
   viewerIsOwner: boolean;
+  // The posters the competition already holds. Absent: the editor shows no poster section.
+  initialImages?: CompetitionImageItem[];
+  // Opens the reader panel on step 1, as after the create screen's reader button.
+  readerStartsOpen?: boolean;
   // Additional authoring surfaces (e.g. the cabang editor) rendered inside the page shell so the
   // page keeps a single <main>. Each reports its unsaved state and its save to the shell, which
   // saves them with the step.
@@ -586,7 +652,9 @@ export const InstitutionCompetitionEditShell = ({
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
+  const [guidebookUrl, setGuidebookUrl] = useState("");
   const [competitionLocation, setCompetitionLocation] = useState<string>("");
+  const [locationCity, setLocationCity] = useState("");
   const [regStart, setRegStart] = useState("");
   const [evtStart, setEvtStart] = useState("");
   const [evtEnd, setEvtEnd] = useState("");
@@ -598,7 +666,10 @@ export const InstitutionCompetitionEditShell = ({
   const [storedCabang, setStoredCabang] = useState<StoredCabang[]>([]);
   // Counts the competition reads that landed, so each one is followed by a read of the cabang.
   const [competitionReadCount, setCompetitionReadCount] = useState(0);
-  const [feeConsentGiven, setFeeConsentGiven] = useState(false);
+  const [feeConsent, setFeeConsent] = useState<GivenFeeConsent | null>(null);
+  const feeConsentGiven = feeConsent !== null;
+  // Counts the reader saves, so the cabang and contact parts mount again and read what it wrote.
+  const [readerSaveCount, setReaderSaveCount] = useState(0);
 
   // Track the last-saved snapshot as state (not a ref) so comparisons are safe during render.
   const [savedSnapshot, setSavedSnapshot] = useState<FormSnapshot | null>(null);
@@ -607,7 +678,9 @@ export const InstitutionCompetitionEditShell = ({
     title,
     slug,
     description,
+    guidebookUrl,
     location: competitionLocation,
+    locationCity,
     regStart,
     evtStart,
     evtEnd,
@@ -619,7 +692,9 @@ export const InstitutionCompetitionEditShell = ({
     setTitle(snapshot.title);
     setSlug(snapshot.slug);
     setDescription(snapshot.description);
+    setGuidebookUrl(snapshot.guidebookUrl);
     setCompetitionLocation(snapshot.location);
+    setLocationCity(snapshot.locationCity);
     setRegStart(snapshot.regStart);
     setEvtStart(snapshot.evtStart);
     setEvtEnd(snapshot.evtEnd);
@@ -703,13 +778,13 @@ export const InstitutionCompetitionEditShell = ({
       ? findBrokenPublishLocks(savedSnapshot, currentSnapshot(), dateCheckRequiredAt)
       : [];
   // A cabang with waves makes the draft paid, and only the owner gives the consent it needs.
-  const paidCabang = storedCabang
-    .filter((cabang) => cabang.firstWaveAmount !== null)
+  const paidCabang: PaidCabang[] = storedCabang
+    .filter((cabang) => cabang.feeWaves.length > 0)
     .sort((first, second) => first.position - second.position)
-    .map(({ id, title: cabangTitle, firstWaveAmount }) => ({
+    .map(({ id, title: cabangTitle, feeWaves }) => ({
       id,
       title: cabangTitle,
-      firstWaveAmount: firstWaveAmount as number,
+      waves: feeWaves,
     }));
   const showsPublishControl =
     competition?.status === "draft" &&
@@ -844,7 +919,9 @@ export const InstitutionCompetitionEditShell = ({
     const loadedTitle = data.competition.title;
     const loadedSlug = data.competition.slug;
     const loadedDescription = data.competition.description ?? "";
+    const loadedGuidebookUrl = data.competition.guidebookUrl ?? "";
     const loadedLocation = data.competition.location ?? "";
+    const loadedLocationCity = data.competition.locationCity ?? "";
     const loadedRegStart = toDateTimeInput(data.competition.registrationStartAt);
     const loadedEvtStart = toDateTimeInput(data.competition.eventStartAt);
     const loadedEvtEnd = toDateTimeInput(data.competition.eventEndAt);
@@ -854,7 +931,9 @@ export const InstitutionCompetitionEditShell = ({
     setTitle(loadedTitle);
     setSlug(loadedSlug);
     setDescription(loadedDescription);
+    setGuidebookUrl(loadedGuidebookUrl);
     setCompetitionLocation(loadedLocation);
+    setLocationCity(loadedLocationCity);
     setRegStart(loadedRegStart);
     setEvtStart(loadedEvtStart);
     setEvtEnd(loadedEvtEnd);
@@ -865,7 +944,9 @@ export const InstitutionCompetitionEditShell = ({
       title: loadedTitle,
       slug: loadedSlug,
       description: loadedDescription,
+      guidebookUrl: loadedGuidebookUrl,
       location: loadedLocation,
+      locationCity: loadedLocationCity,
       regStart: loadedRegStart,
       evtStart: loadedEvtStart,
       evtEnd: loadedEvtEnd,
@@ -1009,6 +1090,8 @@ export const InstitutionCompetitionEditShell = ({
       slug,
       description,
       location: competitionLocation === "" ? null : competitionLocation,
+      locationCity: cityOrNullOf(competitionLocation, locationCity),
+      guidebookUrl: guidebookUrl.trim(),
       registrationStartAt: fromDateTimeInput(regStart),
       eventStartAt: fromDateTimeInput(evtStart),
       eventEndAt: fromDateTimeInput(evtEnd),
@@ -1022,6 +1105,10 @@ export const InstitutionCompetitionEditShell = ({
         slug: slug === savedSnapshot.slug,
         description: description === savedSnapshot.description,
         location: competitionLocation === savedSnapshot.location,
+        locationCity:
+          cityOrNullOf(competitionLocation, locationCity) ===
+          cityOrNullOf(savedSnapshot.location, savedSnapshot.locationCity),
+        guidebookUrl: guidebookUrl.trim() === savedSnapshot.guidebookUrl.trim(),
         registrationStartAt: regStart === savedSnapshot.regStart,
         eventStartAt: evtStart === savedSnapshot.evtStart,
         eventEndAt: evtEnd === savedSnapshot.evtEnd,
@@ -1047,7 +1134,10 @@ export const InstitutionCompetitionEditShell = ({
 
     if (!response.ok) {
       const { code, blockedFields } = await extractError(response);
-      const message = errorMessageFor(code, REFUSAL_COPY.save, REFUSAL_FALLBACK.save);
+      const invalidValueCopy =
+        code === "competition_invalid_value" ? invalidValueCopyOf(blockedFields) : null;
+      const message =
+        invalidValueCopy ?? errorMessageFor(code, REFUSAL_COPY.save, REFUSAL_FALLBACK.save);
       if (code === "competition_host_check_pending") {
         showHostCheckLockRefusal();
         return { status: "failed" };
@@ -1241,9 +1331,9 @@ export const InstitutionCompetitionEditShell = ({
       const response = await sessionFetch(expectedUserId, url, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          feeDisclosureAcknowledged: feeConsentIsRequired && feeConsentGiven,
-        }),
+        body: JSON.stringify(
+          feeConsentBodyOf(feeConsentIsRequired ? feeConsent : null, paidCabang),
+        ),
       });
       if (!response.ok) {
         const { code, failures, pendingCompetitionTitle } = await extractError(response);
@@ -1251,7 +1341,12 @@ export const InstitutionCompetitionEditShell = ({
           type: "error",
           message: resolveSessionMismatchMessage(
             code,
-            resolvePublishRefusalToastText(code, failures, pendingCompetitionTitle),
+            resolvePublishRefusalToastText(
+              code,
+              failures,
+              pendingCompetitionTitle,
+              storedCabang.length,
+            ),
           ),
         });
         // The readiness on screen was read before this attempt saved the contact.
@@ -1260,7 +1355,11 @@ export const InstitutionCompetitionEditShell = ({
       }
       // A 202 is the host check the press opened instead of publishing.
       if (response.status === 202) {
+        const consentCarried = await readConsentCarried(response);
         addToast({ type: "success", message: HOST_CHECK_SENT_TOAST_TEXT });
+        if (paidCabang.length > 0 && !consentCarried) {
+          addToast({ type: "info", message: HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT });
+        }
         return true;
       }
       addToast({ type: "success", message: "Kompetisi diterbitkan." });
@@ -1431,6 +1530,21 @@ export const InstitutionCompetitionEditShell = ({
       />
     </label>
   );
+  const guidebookField = (
+    <label className="form-field">
+      <FormLabelText optional>Tautan buku panduan</FormLabelText>
+      <FormInput
+        type="url"
+        inputMode="url"
+        value={guidebookUrl}
+        onChange={(e) => setGuidebookUrl(e.target.value)}
+      />
+      <span className="form-help">
+        Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya.
+      </span>
+    </label>
+  );
+  const showsCityField = isPhysicalLocation(toLocationOrNull(competitionLocation));
 
   const publishReadinessNote = (
     <div
@@ -1767,15 +1881,52 @@ export const InstitutionCompetitionEditShell = ({
                     {titleField}
                     {slugField}
                     {descriptionField}
+                    {guidebookField}
                   </>
                 ) : (
                   <>
                     {titleField}
                     {descriptionField}
                     {slugField}
+                    {guidebookField}
                   </>
                 )}
               </section>
+            ) : null}
+
+            {showsStep(1) && initialImages !== undefined ? (
+              <CompetitionImageSection
+                competitionId={competitionId}
+                apiBasePath={COMPETITION_IMAGE_API_BASE_PATH}
+                heading="Poster lomba"
+                helpText="Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan."
+                initialImages={initialImages}
+                expectedUserId={expectedUserId}
+              />
+            ) : null}
+
+            {showsStep(1) && initialImages !== undefined ? (
+              <HostedReadingPanel
+                competitionId={competitionId}
+                expectedUserId={expectedUserId}
+                isPublished={isPublished}
+                startsOpen={readerStartsOpen}
+                isReadOnly={isFrozen || isHostCheckPending}
+                currentValues={{
+                  title,
+                  description,
+                  location: competitionLocation,
+                  locationCity,
+                  guidebookUrl,
+                  registrationStartAt: regStart,
+                  eventStartAt: evtStart,
+                  eventEndAt: evtEnd,
+                }}
+                onSaved={() => {
+                  setReaderSaveCount((count) => count + 1);
+                  void load();
+                }}
+              />
             ) : null}
 
             {showsStep(2) ? (
@@ -1806,6 +1957,18 @@ export const InstitutionCompetitionEditShell = ({
                     />
                   ) : null}
                 </div>
+                {showsCityField ? (
+                  <label className="form-field">
+                    <FormLabelText required>Kota</FormLabelText>
+                    <FormInput
+                      type="text"
+                      value={locationCity}
+                      onChange={(e) => setLocationCity(e.target.value)}
+                      required
+                      maxLength={200}
+                    />
+                  </label>
+                ) : null}
               </section>
             ) : null}
 
@@ -1947,15 +2110,17 @@ export const InstitutionCompetitionEditShell = ({
       {activeStep === 5 ? stepSummarySections : null}
 
       <CompetitionEditorPartsContext.Provider value={reportEditorPart}>
-        {editorPartsNode === null || editorPartsNode === undefined ? null : (
-          <fieldset
-            className="competition-editor-parts"
-            role="none"
-            disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
-          >
-            {editorPartsNode}
-          </fieldset>
-        )}
+        <CompetitionTitleContext.Provider value={title}>
+          {editorPartsNode === null || editorPartsNode === undefined ? null : (
+            <fieldset
+              className="competition-editor-parts"
+              role="none"
+              disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
+            >
+              <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
+            </fieldset>
+          )}
+        </CompetitionTitleContext.Provider>
       </CompetitionEditorPartsContext.Provider>
 
       {isDraft && (activeStep === null || activeStep === COMPETITION_STEP_COUNT) ? (
@@ -1964,7 +2129,8 @@ export const InstitutionCompetitionEditShell = ({
             <PaidPublishConsent
               competitionId={competitionId}
               paidCabang={paidCabang}
-              onConsentChange={setFeeConsentGiven}
+              cabangCount={storedCabang.length}
+              onConsentChange={setFeeConsent}
             />
           ) : null}
           <CompetitionGuidelinesPanel />

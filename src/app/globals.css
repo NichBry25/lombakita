@@ -2064,6 +2064,12 @@ a.ui-table-link,
   }
 }
 
+@media (max-width: 640px) {
+  .create-reader-action > .ui-button {
+    width: 100%;
+  }
+}
+
 /* Skeletons */
 .skeleton {
   position: relative;

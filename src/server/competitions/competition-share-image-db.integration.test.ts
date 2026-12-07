@@ -1,14 +1,14 @@
 // @vitest-environment node
 
 // The share-image route through its real handler, against real rows. Every repost is built through
-// the staff routes (draft, image grant and attach, publish, takedown, delete), so the rows under
-// test are the rows production writes. The one row planted directly is a hosted competition, which
-// no create path here reaches. Storage is replaced at its own
-// module and holds real images built with sharp. Every test runs in a transaction that is rolled
-// back.
+// the staff routes (draft, image grant and attach, publish, takedown, delete) and every hosted
+// poster through the hosted routes, so the rows under test are the rows production writes. The rows
+// planted directly are the accounts, the workspace and the published hosted competition, which no
+// create path here reaches. Storage is replaced at its own module and holds real images built with
+// sharp. Every test runs in a transaction that is rolled back.
 
 import { randomUUID } from "node:crypto";
-import { TransactionRollbackError, eq } from "drizzle-orm";
+import { TransactionRollbackError, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import sharp from "sharp";
@@ -73,7 +73,10 @@ import { POST as publishRoute } from "@/app/api/platform-ops/reposts/[competitio
 import { POST as takedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
 import { POST as imageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { POST as attachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
-import { GET as shareImageRoute } from "@/app/api/v1/reposts/[competitionId]/share-image/route";
+import { POST as hostedImageUploadRoute } from "@/app/api/v1/competitions/[competitionId]/image-upload-url/route";
+import { POST as hostedAttachImageRoute } from "@/app/api/v1/competitions/[competitionId]/images/route";
+import { DELETE as hostedRemoveImageRoute } from "@/app/api/v1/competitions/[competitionId]/images/[imageId]/route";
+import { GET as shareImageRoute } from "@/app/api/v1/competitions/[competitionId]/share-image/[imageId]/route";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -135,18 +138,67 @@ const houseWorkspaceIdOf = async (tx: Database): Promise<string> => {
   return row.id;
 };
 
+// Planted directly: a published hosted competition and the owner who runs its workspace, who is
+// staged as the acting account.
+const stageHostedCompetition = async (tx: Database): Promise<string> => {
+  const suffix = freshPart();
+  const [owner] = await tx
+    .insert(schema.users)
+    .values({
+      email: `pemilik_share_${suffix}@example.test`,
+      username: `pemilik_share_${suffix}`,
+      role: "candidate",
+      emailVerified: new Date(),
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: schema.users.id });
+  const [institution] = await tx
+    .insert(schema.institutions)
+    .values({
+      displayName: `Ruang Uji ${suffix}`,
+      slug: `ruang-${suffix}`,
+      institutionType: "company",
+    })
+    .returning({ id: schema.institutions.id });
+  if (!owner || !institution) throw new Error("No owner or workspace row");
+  await tx.insert(schema.institutionMemberships).values({
+    institutionId: institution.id,
+    userId: owner.id,
+    membershipRole: "institution_owner",
+  });
+  const [competition] = await tx
+    .insert(schema.competitions)
+    .values({
+      institutionId: institution.id,
+      slug: `hosted-share-${suffix}`,
+      title: "Lomba hosted",
+      status: "published",
+      publishedAt: new Date(),
+    })
+    .returning({ id: schema.competitions.id });
+  if (!competition) throw new Error("No hosted competition row");
+  routeState.actorUserId = owner.id;
+  return competition.id;
+};
+
 // ── Calls through the real handlers ──────────────────────────────────────────────────────────
 
 const jsonRequest = (method: string, body?: unknown): Request =>
   new Request("http://localhost/api/platform-ops/reposts", {
     method,
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "x-expected-user-id": routeState.actorUserId ?? "",
+    },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
 
-type Reply = { status: number; body: { repost: { id: string }; fileKey: string } };
+type Reply = {
+  status: number;
+  body: { repost: { id: string }; fileKey: string; image: { id: string } };
+};
 
 const replyOf = async (response: Response): Promise<Reply> => ({
   status: response.status,
@@ -196,10 +248,20 @@ const coloredPng = async (width: number, height: number): Promise<Uint8Array> =>
   return new Uint8Array(png);
 };
 
-// Grants, stores and attaches one image through the routes, the way the form does.
-const attachPoster = async (competitionId: string, bytes: Uint8Array): Promise<void> => {
+type UploadRoutes = {
+  upload: typeof imageUploadRoute;
+  attach: typeof attachImageRoute;
+};
+
+// Grants, stores and attaches one image through the given routes, the way the form does, and
+// returns the id of the image it attached.
+const attachThrough = async (
+  routes: UploadRoutes,
+  competitionId: string,
+  bytes: Uint8Array,
+): Promise<string> => {
   const grant = await replyOf(
-    await imageUploadRoute(
+    await routes.upload(
       jsonRequest("POST", { mimeType: "image/png", sizeBytes: bytes.length }),
       paramsOf(competitionId),
     ),
@@ -209,16 +271,45 @@ const attachPoster = async (competitionId: string, bytes: Uint8Array): Promise<v
   routeState.storedObjects.set(fileKey, { sizeBytes: bytes.length, contentType: "image/png" });
   routeState.objectBytes.set(fileKey, bytes);
   const attached = await replyOf(
-    await attachImageRoute(jsonRequest("POST", { fileKey }), paramsOf(competitionId)),
+    await routes.attach(jsonRequest("POST", { fileKey }), paramsOf(competitionId)),
   );
   expect(attached.status).toBe(201);
+  return attached.body.image.id;
 };
 
-const getShareImage = (competitionId: string): Promise<Response> =>
-  shareImageRoute(
-    new Request(`http://localhost/api/v1/reposts/${competitionId}/share-image`),
-    paramsOf(competitionId),
-  );
+const STAFF_ROUTES: UploadRoutes = { upload: imageUploadRoute, attach: attachImageRoute };
+const HOSTED_ROUTES: UploadRoutes = {
+  upload: hostedImageUploadRoute,
+  attach: hostedAttachImageRoute,
+};
+
+const attachPoster = async (competitionId: string, bytes: Uint8Array): Promise<void> => {
+  await attachThrough(STAFF_ROUTES, competitionId, bytes);
+};
+
+const attachHostedPoster = (competitionId: string, bytes: Uint8Array): Promise<string> =>
+  attachThrough(HOSTED_ROUTES, competitionId, bytes);
+
+// The id of the image at position 0, or an id that names no image when the competition has none.
+const firstImageIdOf = async (competitionId: string): Promise<string> => {
+  const [row] = await routeState
+    .transaction!.select({ id: schema.competitionImages.id })
+    .from(schema.competitionImages)
+    .where(eq(schema.competitionImages.competitionId, competitionId))
+    .orderBy(asc(schema.competitionImages.position))
+    .limit(1);
+  return row?.id ?? randomUUID();
+};
+
+const shareImageAddress = (competitionId: string, imageId: string): string =>
+  `http://localhost/api/v1/competitions/${competitionId}/share-image/${imageId}`;
+
+const getShareImage = async (competitionId: string, imageId?: string): Promise<Response> => {
+  const id = imageId ?? (await firstImageIdOf(competitionId));
+  return shareImageRoute(new Request(shareImageAddress(competitionId, id)), {
+    params: Promise.resolve({ competitionId, imageId: id }),
+  });
+};
 
 const expectNotFoundWithNoBody = async (response: Response): Promise<void> => {
   expect(response.status).toBe(404);
@@ -255,9 +346,10 @@ describeDb("the share image of a repost", () => {
       const competitionId = await createDraft();
       await attachPoster(competitionId, await coloredPng(800, 500));
       await publishRepost(competitionId);
+      const imageId = await firstImageIdOf(competitionId);
       const withQuery = await shareImageRoute(
-        new Request(`http://localhost/api/v1/reposts/${competitionId}/share-image?n=1`),
-        paramsOf(competitionId),
+        new Request(`${shareImageAddress(competitionId, imageId)}?n=1`),
+        { params: Promise.resolve({ competitionId, imageId }) },
       );
 
       const plain = await getShareImage(competitionId);
@@ -288,7 +380,8 @@ describeDb("the share image of a repost", () => {
       const competitionId = await createDraft();
       await attachPoster(competitionId, await coloredPng(1400, 900));
       await publishRepost(competitionId);
-      expect((await getShareImage(competitionId)).status).toBe(200);
+      const imageId = await firstImageIdOf(competitionId);
+      expect((await getShareImage(competitionId, imageId)).status).toBe(200);
 
       const taken = await replyOf(
         await takedownRoute(
@@ -298,27 +391,29 @@ describeDb("the share image of a repost", () => {
       );
       expect(taken.status).toBe(200);
 
-      await expectNotFoundWithNoBody(await getShareImage(competitionId));
+      await expectNotFoundWithNoBody(await getShareImage(competitionId, imageId));
     });
   });
 
-  it("answers 404 for a draft, a deleted repost, a hosted competition, an unknown id and a repost with no poster", async () => {
+  it("answers 404 for a draft, a deleted repost, a hosted competition with no poster, an unknown id and a repost with no poster", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const draftId = await createDraft();
       await attachPoster(draftId, await coloredPng(1400, 900));
+      const draftImageId = await firstImageIdOf(draftId);
 
       // Only a draft can be deleted, so the deleted repost is a draft that carried a poster.
       const deletedId = await createDraft();
       await attachPoster(deletedId, await coloredPng(1400, 900));
+      const deletedImageId = await firstImageIdOf(deletedId);
       const deleted = await replyOf(await deleteRoute(jsonRequest("DELETE"), paramsOf(deletedId)));
       expect(deleted.status).toBe(200);
 
       const noPosterId = await createDraft();
       await publishRepost(noPosterId);
 
-      // Planted directly: a hosted competition has no create path here. The database refuses a poster
-      // on one, so a hosted competition never has an image to share.
+      // Planted directly: a hosted competition has no create path here. This one holds no poster, so
+      // it has none to share.
       const [hosted] = await tx
         .insert(schema.competitions)
         .values({
@@ -331,8 +426,15 @@ describeDb("the share image of a repost", () => {
         .returning({ id: schema.competitions.id });
       if (!hosted) throw new Error("No hosted competition row");
 
-      for (const competitionId of [draftId, deletedId, hosted.id, randomUUID(), noPosterId]) {
-        await expectNotFoundWithNoBody(await getShareImage(competitionId));
+      const withNoSharedImage: Array<[string, string]> = [
+        [draftId, draftImageId],
+        [deletedId, deletedImageId],
+        [hosted.id, randomUUID()],
+        [randomUUID(), randomUUID()],
+        [noPosterId, randomUUID()],
+      ];
+      for (const [competitionId, imageId] of withNoSharedImage) {
+        await expectNotFoundWithNoBody(await getShareImage(competitionId, imageId));
       }
     });
   });
@@ -368,14 +470,15 @@ describeDb("the share image of a repost", () => {
       const competitionId = await createDraft();
       await attachPoster(competitionId, await coloredPng(1400, 900));
       await publishRepost(competitionId);
-      expect((await getShareImage(competitionId)).status).toBe(200);
+      const imageId = await firstImageIdOf(competitionId);
+      expect((await getShareImage(competitionId, imageId)).status).toBe(200);
       // Planted directly: no route in this file suspends a workspace.
       await tx
         .update(schema.institutions)
         .set({ suspendedAt: new Date() })
         .where(eq(schema.institutions.id, await houseWorkspaceIdOf(tx)));
 
-      await expectNotFoundWithNoBody(await getShareImage(competitionId));
+      await expectNotFoundWithNoBody(await getShareImage(competitionId, imageId));
     });
   });
 
@@ -398,6 +501,46 @@ describeDb("the share image of a repost", () => {
       await publishRepost(competitionId);
 
       await expectNotFoundWithNoBody(await getShareImage(competitionId));
+    });
+  });
+});
+
+describeDb("the share image of a hosted competition", () => {
+  it("answers the first poster of a published hosted competition", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      const firstId = await attachHostedPoster(competitionId, await coloredPng(2400, 1600));
+      await attachHostedPoster(competitionId, await coloredPng(600, 400));
+
+      const answer = await getShareImage(competitionId, firstId);
+
+      expect(answer.status).toBe(200);
+      expect(answer.headers.get("Content-Type")).toBe("image/jpeg");
+      expect(answer.headers.get("Cache-Control")).toBe("public, max-age=3600, s-maxage=3600");
+    });
+  });
+
+  it("answers 404 for an image that is not the first", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      await attachHostedPoster(competitionId, await coloredPng(2400, 1600));
+      const secondId = await attachHostedPoster(competitionId, await coloredPng(600, 400));
+
+      await expectNotFoundWithNoBody(await getShareImage(competitionId, secondId));
+    });
+  });
+
+  it("answers 404 after the first poster is removed", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      const firstId = await attachHostedPoster(competitionId, await coloredPng(2400, 1600));
+      await attachHostedPoster(competitionId, await coloredPng(600, 400));
+      const removed = await hostedRemoveImageRoute(jsonRequest("DELETE"), {
+        params: Promise.resolve({ competitionId, imageId: firstId }),
+      });
+      expect(removed.status).toBe(200);
+
+      await expectNotFoundWithNoBody(await getShareImage(competitionId, firstId));
     });
   });
 });

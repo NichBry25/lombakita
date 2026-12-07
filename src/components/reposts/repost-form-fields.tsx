@@ -2,18 +2,15 @@
 
 import type { ReactNode } from "react";
 import {
-  Button,
   Feedback,
   FormField,
   FormInput,
   FormLabel,
   FormTextarea,
   FormTextareaWithLimit,
-  Icon,
-  IconButton,
 } from "@/components/ui";
+import { ContactRowsEditor } from "@/components/competitions/contact-rows-editor";
 import {
-  FieldError,
   RepostChoiceField,
   RepostTextField,
   fieldIdOf,
@@ -330,79 +327,28 @@ function ScheduleGroup(sectionProps: RepostSectionProps) {
   );
 }
 
-function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
-  const setContact = (index: number, key: "name" | "phone" | "roleLabel", value: string) => {
-    onChange(
-      "contacts",
-      values.contacts.map((contact, position) =>
-        position === index ? { ...contact, [key]: value } : contact,
-      ),
-    );
-  };
-  const addContact = () =>
-    onChange("contacts", [...values.contacts, { name: "", phone: "", roleLabel: "" }]);
-  const removeContact = (index: number) =>
-    onChange(
-      "contacts",
-      values.contacts.filter((_, position) => position !== index),
-    );
+const REPOST_CONTACT_LABELS = {
+  name: (position: number) => `Nama kontak ${position}`,
+  phone: (position: number) => `Telepon kontak ${position}`,
+  role: (position: number) => `Peran kontak ${position}`,
+};
 
+function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
   return (
     <div className="stack-md">
       <h3 className="section-title">{REPOST_FIELD_LABELS.contacts}</h3>
       <p className="form-help">
         Orang yang bisa dihubungi, sebanyak-banyaknya {MAX_REPOST_CONTACTS}.
       </p>
-      {values.contacts.map((contact, index) => (
-        <div className="form-grid" key={index}>
-          <FormField>
-            <FormLabel htmlFor={`repost-contact-name-${index}`} required>
-              {`Nama kontak ${index + 1}`}
-            </FormLabel>
-            <FormInput
-              id={`repost-contact-name-${index}`}
-              value={contact.name}
-              onChange={(event) => setContact(index, "name", event.target.value)}
-            />
-          </FormField>
-          <FormField>
-            <FormLabel htmlFor={`repost-contact-phone-${index}`} optional>
-              {`Telepon kontak ${index + 1}`}
-            </FormLabel>
-            <FormInput
-              id={`repost-contact-phone-${index}`}
-              type="tel"
-              inputMode="tel"
-              value={contact.phone}
-              onChange={(event) => setContact(index, "phone", event.target.value)}
-            />
-          </FormField>
-          <FormField>
-            <FormLabel htmlFor={`repost-contact-role-${index}`} optional>
-              {`Peran kontak ${index + 1}`}
-            </FormLabel>
-            <FormInput
-              id={`repost-contact-role-${index}`}
-              value={contact.roleLabel}
-              onChange={(event) => setContact(index, "roleLabel", event.target.value)}
-            />
-          </FormField>
-          <IconButton
-            variant="outline"
-            icon="trash"
-            label={`Hapus kontak ${index + 1}`}
-            onClick={() => removeContact(index)}
-          />
-        </div>
-      ))}
-      <FieldError errorKey="contacts" errors={errors} />
-      {values.contacts.length < MAX_REPOST_CONTACTS ? (
-        <div>
-          <Button variant="outline" leadingIcon={<Icon name="plus" />} onClick={addContact}>
-            Tambah kontak
-          </Button>
-        </div>
-      ) : null}
+      <ContactRowsEditor
+        rows={values.contacts}
+        errors={errors}
+        onChange={(contacts) => onChange("contacts", contacts)}
+        idPrefix="repost-contact"
+        phoneAndRoleRequired={false}
+        maxContacts={MAX_REPOST_CONTACTS}
+        labels={REPOST_CONTACT_LABELS}
+      />
     </div>
   );
 }

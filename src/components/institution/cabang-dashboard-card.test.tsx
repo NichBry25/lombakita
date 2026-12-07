@@ -10,7 +10,7 @@ const FISIKA: CabangDashboardCardView = {
   title: "Fisika",
   registrationEndAt: "2027-03-15T16:59:00.000Z",
   isPaid: true,
-  firstWaveAmount: 60000,
+  feeWaves: [{ position: 0, amount: 60000, endDate: null }],
   participationState: "collecting_entries",
   entrantCount: 2,
   unpaidCount: 1,

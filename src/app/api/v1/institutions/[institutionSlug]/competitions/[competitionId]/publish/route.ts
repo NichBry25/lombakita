@@ -9,6 +9,11 @@ import {
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
 import { assertCompetitionInInstitution } from "@/server/competitions/competition-service";
+import {
+  parseShownFeeWaves,
+  type PaidPublishOptions,
+  type ShownFeeTerms,
+} from "@/server/competitions/paid-consent-terms";
 import { FeeRuleError } from "@/server/finance/fee-rule-service";
 import { publishOrOpenHostCheck } from "@/server/host-trust/host-check-service";
 
@@ -36,10 +41,31 @@ const toFeeRuleRefusal = (error: FeeRuleError): Response =>
     { status: error.status },
   );
 
-const readFeeDisclosureAcknowledged = async (request: Request): Promise<boolean> => {
+const invalidShownWavesError = (): CompetitionError =>
+  new CompetitionError("competition_invalid_payload", 400, "shownWaves is malformed", {
+    fields: ["shownWaves"],
+  });
+
+// What the owner's screen showed: the fee rule and every wave. Absent terms are left absent, and a
+// shownWaves that is present but malformed is refused.
+const readShownFeeTerms = (body: Record<string, unknown>): ShownFeeTerms | undefined => {
+  const { feeRuleId, shownWaves } = body;
+  if (shownWaves === undefined) return undefined;
+  const waves = parseShownFeeWaves(shownWaves);
+  if (waves === null || typeof feeRuleId !== "string") throw invalidShownWavesError();
+  return { feeRuleId, waves };
+};
+
+const readPaidPublishOptions = async (request: Request): Promise<PaidPublishOptions> => {
   const body: unknown = await request.json().catch(() => null);
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
-  return (body as { feeDisclosureAcknowledged?: unknown }).feeDisclosureAcknowledged === true;
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return { feeDisclosureAcknowledged: false };
+  }
+  const fields = body as Record<string, unknown>;
+  return {
+    feeDisclosureAcknowledged: fields.feeDisclosureAcknowledged === true,
+    shownFeeTerms: readShownFeeTerms(fields),
+  };
 };
 
 export async function POST(
@@ -54,12 +80,13 @@ export async function POST(
     assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId } = await context.params;
     await assertCompetitionInInstitution(institutionSlug.trim().toLowerCase(), competitionId);
-    const feeDisclosureAcknowledged = await readFeeDisclosureAcknowledged(request);
-    const result = await publishOrOpenHostCheck(session.user.id, competitionId, undefined, {
-      feeDisclosureAcknowledged,
-    });
+    const options = await readPaidPublishOptions(request);
+    const result = await publishOrOpenHostCheck(session.user.id, competitionId, undefined, options);
     if (result.outcome === "host_check_opened") {
-      return NextResponse.json({ hostCheck: result.hostCheck }, { status: 202 });
+      return NextResponse.json(
+        { hostCheck: result.hostCheck, consentCarried: result.consentCarried },
+        { status: 202 },
+      );
     }
     return NextResponse.json({ competition: result.competition });
   } catch (error) {
