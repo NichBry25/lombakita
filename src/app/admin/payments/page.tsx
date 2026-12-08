@@ -38,24 +38,22 @@ export default async function AdminBlockedPaymentsPage() {
 
   return (
     <main className="page-shell app-page admin-page">
-      <PageHeader title="Pembayaran tertahan" />
-
-      {/* The counts lead the page: an operator opening it sees at once how much waits. */}
-      <section
-        className="summary-grid ops-payment-summary"
-        aria-label="Ringkasan pembayaran tertahan"
-      >
-        <div className="summary-stat">
-          <span>Bukti transfer tertahan</span>
-          <strong className="data-text">{proofCount}</strong>
-        </div>
-        {barredProofs.length > 0 ? (
-          <div className="summary-stat">
-            <span>Peserta terhalang</span>
-            <strong className="data-text">{barredProofs.length}</strong>
-          </div>
-        ) : null}
-      </section>
+      <PageHeader
+        title="Pembayaran tertahan"
+        className="ops-payment-heading"
+        titleMark={
+          proofCount > 0 || barredProofs.length > 0 ? (
+            <>
+              {proofCount > 0 ? (
+                <span className="status-badge data-text ops-payment-count">{`${proofCount} bukti transfer`}</span>
+              ) : null}
+              {barredProofs.length > 0 ? (
+                <span className="status-badge data-text ops-payment-count">{`${barredProofs.length} peserta terhalang`}</span>
+              ) : null}
+            </>
+          ) : null
+        }
+      />
 
       <OpsPaymentActions
         competitions={competitions.map((competition) => ({

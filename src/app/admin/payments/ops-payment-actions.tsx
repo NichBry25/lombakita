@@ -272,7 +272,7 @@ function BlockedCompetitionGroup({
             {competition.status === "published" ? "Terbit" : "Tidak terbit"}
           </span>
           <IconButton
-            variant="outline"
+            variant="plain"
             icon={isOpen ? "chevron-down" : "chevron-right"}
             label={isOpen ? `Tutup ${competition.title}` : `Buka ${competition.title}`}
             aria-expanded={isOpen}

@@ -8410,8 +8410,13 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   min-height: var(--control-height-sm);
 }
 
-.ops-payment-summary {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+/* The counts beside the title, larger than a status pill so staff see at once how much waits. */
+.ops-payment-count {
+  --pill-pad-start: var(--space-4);
+
+  height: var(--space-9);
+  padding-inline-end: var(--space-4);
+  font-size: var(--text-body);
 }
 
 /* One blocked competition per group, set apart from the next by a line. */
@@ -9175,8 +9180,16 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     flex-wrap: wrap;
   }
 
-  .ops-payment-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* The counts stay at the right of the title's last word on a phone too. */
+  .ops-payment-heading .page-heading-last-word {
+    white-space: nowrap;
+  }
+
+  .ops-payment-heading .page-heading-mark {
+    display: inline-flex;
+    margin-inline-start: var(--space-3);
+    margin-block-start: var(--space-0);
+    transform: translateY(calc(-1 * var(--border-strong)));
   }
 
   .queue-card-footer:has(.moderation-danger-row) {
