@@ -10,6 +10,7 @@ import {
   RegistrationError,
   type RegistrationRecord,
 } from "@/server/registrations/registration-core";
+import { LEGAL_DOCUMENT } from "@/config/company";
 import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
@@ -439,6 +440,7 @@ export const createIndividualRegistration = async (
           registrationType: "individual",
           status: "confirmed",
           registeredAt: mutationAt,
+          legalVersion: LEGAL_DOCUMENT.version,
         })
         .returning(REGISTRATION_COLUMNS);
 

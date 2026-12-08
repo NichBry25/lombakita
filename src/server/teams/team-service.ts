@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/teams/team-service");
 
 import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { LEGAL_DOCUMENT } from "@/config/company";
 import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { getDb, type Database } from "@/server/db/client";
@@ -423,6 +424,7 @@ export const createTeam = async (
         role: "captain",
         status: "active",
         joinedAt: now,
+        legalVersion: LEGAL_DOCUMENT.version,
       });
 
       return team;
@@ -1154,6 +1156,7 @@ const insertActiveMembership = async (
       role: "member",
       status: "active",
       joinedAt: now,
+      legalVersion: LEGAL_DOCUMENT.version,
     });
   } catch (error) {
     if (pgErrorCode(error) === "23505") {
@@ -1293,6 +1296,7 @@ const insertTeamMemberRegistration = async (
         internalReviewStatus: review.internalReviewStatus,
         internalNotes: review.internalNotes,
         registeredAt: now,
+        legalVersion: LEGAL_DOCUMENT.version,
       })
       .returning({ id: competitionRegistrations.id });
     return registration!.id;
