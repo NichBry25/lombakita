@@ -8381,6 +8381,366 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* The counts beside the title, larger than a status pill so staff see at once how much waits. */
+/* A square before a page title, such as the organiser's logo. The title follows it. */
+.page-heading-lead {
+  flex: none;
+}
+
+.page-heading-lead + h1 {
+  margin-inline-end: auto;
+}
+
+/* Kartu langkah: one numbered step of a page. The body indents to the title, and the bar under it
+   holds a note about the step or its action. */
+.step-card {
+  display: grid;
+  overflow: hidden;
+  padding: var(--space-0);
+}
+
+.step-card-body {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6);
+}
+
+.step-card-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--space-4);
+}
+
+.step-card-number {
+  display: grid;
+  width: var(--space-9);
+  height: var(--space-9);
+  place-items: center;
+  border-radius: var(--radius-circle);
+  background: var(--brand-palm);
+  color: var(--brand-lime);
+  font-size: var(--text-body-sm);
+  font-weight: 700;
+}
+
+.step-card-heading {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.step-card-heading h2 {
+  font-size: var(--text-section-title);
+}
+
+.step-card-description {
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+}
+
+.step-card-content {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-5);
+  padding-inline-start: calc(var(--space-9) + var(--space-4));
+}
+
+.step-card-footer {
+  padding: var(--space-4) var(--space-6) var(--space-4)
+    calc(var(--space-6) + var(--space-9) + var(--space-4));
+  border-block-start: var(--border-thin) solid var(--color-line);
+  background: color-mix(in srgb, var(--color-inset) 60%, var(--color-surface));
+}
+
+.step-card-footer[data-tone="danger"] {
+  border-block-start-color: color-mix(in srgb, var(--color-error-border) 45%, var(--color-surface));
+  background: color-mix(in srgb, var(--color-error-surface) 60%, var(--color-surface));
+}
+
+.step-card-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+}
+
+.step-card-note .ui-icon {
+  flex: none;
+  margin-block-start: var(--space-1);
+}
+
+.step-card-footer[data-tone="danger"] .step-card-note {
+  color: var(--color-error-text);
+}
+
+.step-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.step-card-actions > :only-child {
+  margin-inline-start: auto;
+}
+
+.step-card-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+}
+
+/* A file picker row: what to upload on the left, the chosen file and the picker on the right. */
+.upload-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding-block-start: var(--space-5);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.upload-row-text {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.upload-row-text p {
+  margin: var(--space-0);
+}
+
+.upload-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* Dokumen diminta */
+.document-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.document-table th {
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-0);
+  border-block: var(--border-thin) solid var(--color-line);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  font-weight: 400;
+  text-align: start;
+}
+
+.document-table th:last-child,
+.document-table td.document-table-status {
+  padding-inline-end: var(--space-0);
+  text-align: end;
+}
+
+.document-table td {
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-0);
+  vertical-align: top;
+}
+
+.document-table-request + .document-table-request > tr:first-child > td {
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.document-table-detail > td {
+  padding-block-start: var(--space-0);
+}
+
+.document-table-title {
+  margin: var(--space-0);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.document-table td > p + p {
+  margin-block-start: var(--space-1);
+}
+
+.document-table td:nth-child(2) > span {
+  display: block;
+}
+
+.document-table-date {
+  color: var(--color-ink);
+}
+
+.document-table-request[data-cancelled] .document-table-title,
+.document-table-request[data-cancelled] .document-table-date {
+  color: var(--color-ink-soft);
+}
+
+.document-table-files {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.document-table-files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.document-table-file-name {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+/* Status submission */
+.step-card .submission-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+}
+
+.step-card .submission-summary > div {
+  padding: var(--space-0);
+  background: transparent;
+}
+
+.step-card .submission-summary dt {
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  font-weight: 400;
+}
+
+.submission-summary-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.submission-summary-version {
+  font-family: var(--font-display);
+  font-size: var(--text-heading-sm);
+}
+
+/* Pembayaran: the amount and its deadline, then where to send it. */
+.payment-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-8);
+}
+
+.payment-columns[data-single] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.payment-amount {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  margin: var(--space-0);
+}
+
+.payment-amount dt,
+.payment-instructions-pairs dt {
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.payment-amount dd,
+.payment-instructions-pairs dd {
+  margin: var(--space-1) var(--space-0) var(--space-0);
+  color: var(--color-ink);
+}
+
+.payment-amount-value {
+  font-family: var(--font-display);
+  font-size: var(--text-section-title);
+}
+
+.payment-deadline {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.payment-deadline-date {
+  font-weight: 600;
+}
+
+.payment-deadline-note {
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.payment-deadline[data-kind="passed"] .payment-deadline-note {
+  color: var(--brand-terracotta);
+  font-weight: 600;
+}
+
+.payment-deadline[data-kind="suspended"] .payment-deadline-date {
+  color: var(--color-ink-soft);
+  text-decoration: line-through;
+}
+
+.payment-instructions {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  padding-inline-start: var(--space-8);
+  border-inline-start: var(--border-thin) solid var(--color-line);
+}
+
+.payment-instructions-title {
+  color: var(--color-ink-soft);
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+.payment-instructions-pairs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  margin: var(--space-0);
+}
+
+/* Every value sits on a line as tall as the copy button, so the account number lines up with the
+   bank and the holder beside it. */
+.payment-instructions-pairs dd {
+  display: flex;
+  min-height: var(--touch-target);
+  align-items: center;
+  margin-block-start: var(--space-0);
+  font-weight: 600;
+}
+
+.payment-account-number {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.payment-instructions-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-thin) dashed var(--color-line);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.payment-instructions-note .ui-icon {
+  flex: none;
+  margin-block-start: var(--space-1);
+}
+
 /* Candidate dashboard. A greeting with the deadline sentence, the deadline strip, one table of
    registrations and the saved cards. */
 .dashboard-greeting h1 {
@@ -9592,6 +9952,68 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
   .saved-card-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .step-card-body {
+    padding: var(--space-5);
+  }
+
+  .step-card-content {
+    padding-inline-start: var(--space-0);
+  }
+
+  .step-card-footer {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .step-card-header {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .step-card-status {
+    grid-column: 2;
+    margin-block-start: var(--space-2);
+  }
+
+  .payment-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .payment-instructions {
+    padding-inline-start: var(--space-0);
+    padding-block-start: var(--space-5);
+    border-inline-start: 0;
+    border-block-start: var(--border-thin) solid var(--color-line);
+  }
+
+  .upload-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .upload-row-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .document-table thead {
+    display: none;
+  }
+
+  .document-table tr,
+  .document-table td {
+    display: block;
+  }
+
+  .document-table td {
+    padding: var(--space-1) var(--space-0);
+  }
+
+  .document-table-request > tr:first-child > td:first-child {
+    padding-block-start: var(--space-4);
+  }
+
+  .document-table-status {
+    text-align: start;
   }
 
   /* The counts stay at the right of the title's last word on a phone too. */

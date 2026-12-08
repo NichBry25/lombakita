@@ -3,6 +3,7 @@ import { SubmissionShell } from "@/components/submissions/submission-shell";
 import { CandidateDocumentRequestPanel } from "@/components/registration-documents/candidate-document-request-panel";
 import { CandidatePaymentPanel } from "@/components/finance/candidate-payment-panel";
 import { Feedback, PageHeader } from "@/components/ui";
+import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   COMPETITION_UNDER_REVIEW_BODY,
   COMPETITION_UNDER_REVIEW_TITLE,
@@ -14,9 +15,7 @@ import { loadCandidatePaymentView } from "@/server/finance/candidate-payment-vie
 import { getDb } from "@/server/db/client";
 import { findOpenRemovalReason } from "@/server/participants/participant-removal-service";
 import { removedByHostNotice } from "@/server/participants/participant-removal-core";
-
-const SUBMISSION_PAGE_DESCRIPTION =
-  "Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai.";
+import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 
 export default async function SubmissionPage({
   params,
@@ -49,16 +48,19 @@ export default async function SubmissionPage({
     session.user.id,
     view.competitionId,
   );
+  const logoUrl = await resolveInstitutionMediaUrl(view.institutionLogoR2Key);
+
+  // The cards are numbered in the order they show: payment, then documents, then the submission.
+  const paymentStep = payment ? 1 : 0;
+  const documentsStep = documentRequests.length > 0 ? paymentStep + 1 : paymentStep;
+  const submissionStep = documentsStep + 1;
 
   return (
     <main className="page-shell app-page submission-page">
       <PageHeader
         title={`Submission ${view.competitionTitle}`}
-        description={
-          view.cabangTitle !== null
-            ? `Cabang ${view.cabangTitle}. ${SUBMISSION_PAGE_DESCRIPTION}`
-            : SUBMISSION_PAGE_DESCRIPTION
-        }
+        titleLead={<InstitutionLogoTile logoUrl={logoUrl} />}
+        description={view.cabangTitle !== null ? `Cabang ${view.cabangTitle}.` : undefined}
         backHref="/candidate-dashboard"
         backName="Dasbor kandidat"
       />
@@ -78,6 +80,7 @@ export default async function SubmissionPage({
           submission window closes without cancelling anyone. */}
       {payment ? (
         <CandidatePaymentPanel
+          step={paymentStep}
           expectedUserId={session.user.id}
           competitionId={payment.competitionId}
           registrationId={registrationId}
@@ -114,6 +117,7 @@ export default async function SubmissionPage({
       {/* Rendered above the submission form: a document request is time-bound and the submission
           window usually is not, so the thing with a deadline goes first. It gates nothing. */}
       <CandidateDocumentRequestPanel
+        step={documentsStep}
         expectedUserId={session.user.id}
         uploadsPaused={view.competitionUnderReview}
         requests={documentRequests.map((request) => ({
@@ -138,6 +142,7 @@ export default async function SubmissionPage({
       />
 
       <SubmissionShell
+        step={submissionStep}
         expectedUserId={session.user.id}
         competitionId={view.competitionId}
         registrationId={registrationId}

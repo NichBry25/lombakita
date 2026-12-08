@@ -62,3 +62,4 @@ export type { TabItem } from "./tabs";
 export { Pagination } from "./pagination";
 export { PageHeader } from "./page-header";
 export { StepIndicator } from "./step-indicator";
+export { StepCard, StepCardNote } from "./step-card";

@@ -58,6 +58,7 @@ const panelElement = (
 ) => (
   <UIPrimitivesProvider>
     <CandidatePaymentPanel
+      step={1}
       expectedUserId="user-1"
       competitionId="comp-1"
       registrationId="reg-1"
@@ -173,7 +174,7 @@ describe("the panel of a registration the person withdrew", () => {
     expect(screen.getByText("Tujuan transfer")).toBeTruthy();
     expect(screen.getByText("1370012345678")).toBeTruthy();
     expect(document.querySelector("img")).not.toBeNull();
-    expect(document.querySelector(".section-heading .status-badge")?.textContent).toMatch(
+    expect(document.querySelector(".step-card-status .status-badge")?.textContent).toMatch(
       /hari lagi/,
     );
   });
@@ -348,7 +349,7 @@ describe("the clock after the money is settled", () => {
 // countdown at all would have satisfied every one of those `queryByText(/hari lagi/)` nulls. The
 // positive is what makes them mean something.
 describe("what the header pill says", () => {
-  const pill = () => document.querySelector(".section-heading .status-badge")?.textContent ?? "";
+  const pill = () => document.querySelector(".step-card-status .status-badge")?.textContent ?? "";
 
   it("counts down while the clock is running, instead of naming the status", () => {
     renderPanel({ status: "rejected", resubmissionAllowed: true }, false);
@@ -581,7 +582,7 @@ describe("the organiser's QRIS on the payment panel", () => {
 });
 
 describe("a payment of a competition under staff review", () => {
-  const pill = () => document.querySelector(".section-heading .status-badge")?.textContent ?? "";
+  const pill = () => document.querySelector(".step-card-status .status-badge")?.textContent ?? "";
 
   afterEach(() => {
     vi.unstubAllGlobals();

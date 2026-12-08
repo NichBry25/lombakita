@@ -2,7 +2,15 @@
 
 import { ChangeEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Feedback, FormLabel, Icon, IconButton } from "@/components/ui";
+import {
+  Button,
+  Feedback,
+  FormLabel,
+  Icon,
+  IconButton,
+  StepCard,
+  StepCardNote,
+} from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
@@ -106,43 +114,65 @@ const canRemoveFiles = canUpload;
  * works from, so it has to survive a reload.
  */
 export function CandidateDocumentRequestPanel({
+  step,
   expectedUserId,
   uploadsPaused,
   requests,
 }: {
+  // The place of this card among the steps of the page.
+  step: number;
   expectedUserId: string;
   uploadsPaused: boolean;
   requests: CandidateDocumentRequest[];
 }) {
   if (requests.length === 0) return null;
 
-  return (
-    <section className="content-section">
-      <div className="section-heading">
-        <h2>Dokumen diminta</h2>
-      </div>
-      <p className="muted-copy">
-        Penyelenggara meminta dokumen untuk memastikan Anda memenuhi ketentuan lomba. Pendaftaran
-        Anda tetap aktif selama proses ini.
-      </p>
-      {uploadsPaused ? <Feedback tone="info">{UPLOADS_PAUSED_FOR_REVIEW_MESSAGE}</Feedback> : null}
+  const anyClosedAtStart = requests.some(
+    (request) => request.uploadsClosedAtStart && canUpload(request.status),
+  );
+  const footer = uploadsPaused ? (
+    <StepCardNote icon="pause-circle">{UPLOADS_PAUSED_FOR_REVIEW_MESSAGE}</StepCardNote>
+  ) : anyClosedAtStart ? (
+    <StepCardNote icon="info">{UPLOADS_CLOSED_AT_START_MESSAGE}</StepCardNote>
+  ) : undefined;
 
-      <ul className="record-list">
+  return (
+    <StepCard
+      step={step}
+      title="Dokumen diminta"
+      headingId="document-requests-heading"
+      description="Penyelenggara meminta dokumen untuk memastikan Anda memenuhi ketentuan lomba. Pendaftaran Anda tetap aktif selama proses ini."
+      footer={footer}
+    >
+      <table className="document-table">
+        <thead>
+          <tr>
+            <th scope="col">Dokumen</th>
+            <th scope="col">Batas waktu</th>
+            <th scope="col">Berkas</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
         {requests.map((request) => (
-          <li className="record-row" key={request.id}>
-            <DocumentRequestCard
-              expectedUserId={expectedUserId}
-              uploadsPaused={uploadsPaused}
-              request={request}
-            />
-          </li>
+          <DocumentRequestRows
+            key={request.id}
+            expectedUserId={expectedUserId}
+            uploadsPaused={uploadsPaused}
+            request={request}
+          />
         ))}
-      </ul>
-    </section>
+      </table>
+    </StepCard>
   );
 }
 
-function DocumentRequestCard({
+const timeFormat = new Intl.DateTimeFormat("id-ID", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Jakarta",
+});
+
+function DocumentRequestRows({
   expectedUserId,
   uploadsPaused,
   request,
@@ -303,123 +333,145 @@ function DocumentRequestCard({
     }
   };
 
+  const hasDetail =
+    request.scope === "once_per_team" ||
+    (request.reviewNote !== null && request.status !== "accepted") ||
+    (request.isOverdue && !uploadsPaused && !closedAtStart) ||
+    uploadable;
+
   return (
-    <div className="record-row-main" aria-labelledby={headingId}>
-      <div className="section-heading">
-        <p className="record-row-title" id={headingId}>
-          {request.title}
-        </p>
-        <span
-          className="status-badge"
-          data-status={DOCUMENT_REQUEST_STATUS_TONES[request.displayStatus]}
-        >
-          {DOCUMENT_REQUEST_STATUS_LABELS[request.displayStatus]}
-        </span>
-      </div>
+    <tbody
+      className="document-table-request"
+      data-cancelled={request.status === "cancelled" || undefined}
+    >
+      <tr>
+        <td>
+          <p className="document-table-title" id={headingId}>
+            {request.title}
+          </p>
+          {request.instructions ? (
+            <p className="muted-copy" id={instructionsId}>
+              {request.instructions}
+            </p>
+          ) : null}
+        </td>
+        <td>
+          <span className="document-table-date">
+            <LocalDate value={request.dueAt} format="shortDate" />
+          </span>
+          <span className="record-meta">{`pukul ${timeFormat.format(new Date(request.dueAt))}`}</span>
+          {request.isLate ? <span className="record-meta">Dikirim setelah batas waktu</span> : null}
+        </td>
+        <td>
+          {request.files.length === 0 ? (
+            <span className="record-meta" aria-label="Belum ada berkas">
+              —
+            </span>
+          ) : (
+            <ul className="document-table-files">
+              {request.files.map((file) => (
+                <li key={file.id}>
+                  <Icon name="file" size="sm" aria-hidden="true" />
+                  <span className="document-table-file-name">{file.originalFileName}</span>
+                  <span className="record-meta">{formatFileSize(file.fileSizeBytes)}</span>
+                  {removable ? (
+                    <IconButton
+                      label={`Hapus ${file.originalFileName}`}
+                      icon="trash"
+                      variant="plain"
+                      loading={deletingFileId === file.id}
+                      onClick={() => void removeFile(file.id, file.originalFileName)}
+                    />
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </td>
+        <td className="document-table-status">
+          <span
+            className="status-badge"
+            data-status={DOCUMENT_REQUEST_STATUS_TONES[request.displayStatus]}
+          >
+            {DOCUMENT_REQUEST_STATUS_LABELS[request.displayStatus]}
+          </span>
+        </td>
+      </tr>
+      {hasDetail ? (
+        <tr className="document-table-detail">
+          <td colSpan={4}>
+            <div className="stack-sm">
+              {request.scope === "once_per_team" ? (
+                <p className="muted-copy">
+                  Dokumen untuk seluruh tim. Setiap anggota tim dapat mengunggah, mengganti, atau
+                  menghapus berkasnya.
+                </p>
+              ) : null}
 
-      {request.scope === "once_per_team" ? (
-        <p className="muted-copy">
-          Dokumen untuk seluruh tim. Setiap anggota tim dapat mengunggah, mengganti, atau menghapus
-          berkasnya.
-        </p>
-      ) : null}
+              {/* The reviewer's reason is the instruction the candidate acts on, so it is page
+                  content rather than a toast. */}
+              {request.reviewNote && request.status !== "accepted" ? (
+                <Feedback tone={request.status === "rejected" ? "error" : "warning"}>
+                  {request.status === "rejected"
+                    ? `Dokumen ditolak. Alasan: ${request.reviewNote}`
+                    : `Perlu diunggah ulang. Alasan: ${request.reviewNote}`}
+                </Feedback>
+              ) : null}
 
-      <span className="record-meta">
-        Batas waktu{" "}
-        <span className="data-text">
-          <LocalDate value={request.dueAt} format="longDateTime" />
-        </span>
-        {request.isLate ? " · Dikirim setelah batas waktu" : ""}
-      </span>
+              {request.isOverdue && !uploadsPaused && !closedAtStart ? (
+                <Feedback tone="warning">
+                  Batas waktu sudah lewat. Anda masih dapat mengunggah, tetapi penyelenggara sudah
+                  dapat mengambil keputusan.
+                </Feedback>
+              ) : null}
 
-      {request.instructions ? (
-        <p className="muted-copy" id={instructionsId}>
-          {request.instructions}
-        </p>
-      ) : null}
-
-      {/* The reviewer's reason is the instruction the candidate acts on, so it is page content
-          rather than a toast. */}
-      {request.reviewNote && request.status !== "accepted" ? (
-        <Feedback tone={request.status === "rejected" ? "error" : "warning"}>
-          {request.status === "rejected"
-            ? `Dokumen ditolak. Alasan: ${request.reviewNote}`
-            : `Perlu diunggah ulang. Alasan: ${request.reviewNote}`}
-        </Feedback>
-      ) : null}
-
-      {closedAtStart ? <Feedback tone="info">{UPLOADS_CLOSED_AT_START_MESSAGE}</Feedback> : null}
-
-      {request.isOverdue && !uploadsPaused && !closedAtStart ? (
-        <Feedback tone="warning">
-          Batas waktu sudah lewat. Anda masih dapat mengunggah, tetapi penyelenggara sudah dapat
-          mengambil keputusan.
-        </Feedback>
-      ) : null}
-
-      {request.files.length > 0 ? (
-        <ul className="record-list">
-          {request.files.map((file) => (
-            <li className="record-row" key={file.id}>
-              <div className="record-row-main">
-                <p className="record-row-title">{file.originalFileName}</p>
-                <span className="record-meta">{formatFileSize(file.fileSizeBytes)}</span>
-              </div>
-              {removable ? (
-                <div className="record-actions">
-                  <IconButton
-                    label={`Hapus ${file.originalFileName}`}
-                    icon="trash"
-                    variant="outline"
-                    loading={deletingFileId === file.id}
-                    onClick={() => void removeFile(file.id, file.originalFileName)}
+              {uploadable ? (
+                <div className="upload-row">
+                  <Icon name="upload" size="sm" aria-hidden="true" />
+                  <div className="upload-row-text">
+                    <FormLabel htmlFor={inputId} required>
+                      Lampirkan dokumen
+                    </FormLabel>
+                    <p className="form-help">PDF, JPG, PNG, atau WebP (maks. 10 MB).</p>
+                  </div>
+                  <div className="upload-row-actions">
+                    <span className="form-help">
+                      {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => fileInputRef.current?.click()}
+                      leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
+                    >
+                      Pilih berkas
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={!selectedFile}
+                      loading={uploadBusy}
+                      onClick={() => void uploadFile()}
+                    >
+                      Unggah dokumen
+                    </Button>
+                  </div>
+                  <input
+                    id={inputId}
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                    onChange={handleFileSelect}
+                    className="sr-only"
+                    aria-describedby={request.instructions ? instructionsId : undefined}
                   />
                 </div>
               ) : null}
-            </li>
-          ))}
-        </ul>
+            </div>
+          </td>
+        </tr>
       ) : null}
-
-      {uploadable ? (
-        <div className="form-field">
-          <FormLabel htmlFor={inputId} required>
-            Lampirkan dokumen
-          </FormLabel>
-          <div className="pf-media-actions">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => fileInputRef.current?.click()}
-              leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
-            >
-              Pilih berkas
-            </Button>
-            <span className="form-help">
-              {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
-            </span>
-          </div>
-          <input
-            id={inputId}
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
-            onChange={handleFileSelect}
-            className="sr-only"
-            aria-describedby={request.instructions ? instructionsId : undefined}
-          />
-          <p className="form-help">PDF, JPG, PNG, atau WebP (maks. 10 MB).</p>
-          <Button
-            type="button"
-            disabled={!selectedFile}
-            loading={uploadBusy}
-            onClick={() => void uploadFile()}
-          >
-            Unggah dokumen
-          </Button>
-        </div>
-      ) : null}
-    </div>
+    </tbody>
   );
 }

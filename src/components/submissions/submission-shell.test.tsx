@@ -14,8 +14,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const ENTRY_LOCKED_MESSAGE =
-  "Pengumpulan karya sudah ditutup. Karya terakhir yang Anda unggah adalah yang dinilai.";
+// The card's description says the last upload is the one judged, so the closed line is short.
+const ENTRY_LOCKED_MESSAGE = "Pengumpulan karya sudah ditutup.";
 const WINDOW_CLOSED_MESSAGE = "Jendela submission belum dibuka atau sudah ditutup.";
 
 type ShellOverrides = {
@@ -34,6 +34,7 @@ const renderShell = ({
   render(
     <UIPrimitivesProvider>
       <SubmissionShell
+        step={1}
         expectedUserId="user-1"
         competitionId="comp-1"
         registrationId="reg-1"

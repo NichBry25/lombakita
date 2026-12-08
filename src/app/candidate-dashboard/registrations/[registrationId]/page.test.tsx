@@ -156,16 +156,15 @@ describe("the registration-detail page of a competition under staff review", () 
     expect(html).toContain("SHELL:false");
   });
 
+  // The upload sentence lives in the submission card now, so the header names only the cabang.
   it("names the cabang in the header", async () => {
-    const sentence =
-      "Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai.";
     mocks.loadPayment.mockResolvedValue(null);
 
     mocks.getView.mockResolvedValue({ ...viewOf(false), cabangTitle: "Fisika" });
-    expect(await renderPage()).toContain(`HEADER:Cabang Fisika. ${sentence}`);
+    expect(await renderPage()).toContain("HEADER:Cabang Fisika.</p>");
 
     mocks.getView.mockResolvedValue(viewOf(false));
-    expect(await renderPage()).toContain(`HEADER:${sentence}`);
+    expect(await renderPage()).toContain("HEADER:undefined</p>");
   });
 
   it("shows the banner on a free competition, which has no payment panel", async () => {

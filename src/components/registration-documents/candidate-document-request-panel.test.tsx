@@ -49,6 +49,7 @@ const renderPanel = (uploadsPaused: boolean, overrides: Partial<CandidateDocumen
   render(
     <UIPrimitivesProvider>
       <CandidateDocumentRequestPanel
+        step={1}
         expectedUserId="user-1"
         uploadsPaused={uploadsPaused}
         requests={[requestFixture(overrides)]}

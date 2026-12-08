@@ -12,6 +12,7 @@ import {
   competitionSubmissions,
   teamMemberships,
   type SubmissionRecord,
+  institutions,
 } from "@/server/db/schema";
 import {
   deleteObject,
@@ -616,6 +617,8 @@ export type SubmissionView = {
   // Read for display only: the upload and save paths refuse a frozen competition themselves.
   competitionUnderReview: boolean;
   submission: SubmissionRecord | null;
+  // A private storage key of the organising institution's logo, for display.
+  institutionLogoR2Key: string | null;
 };
 
 export const getSubmissionViewForRegistration = async (
@@ -635,6 +638,12 @@ export const getSubmissionViewForRegistration = async (
   }
 
   const submission = await getSubmissionRow(registrationId, db);
+  const [institution] = await db
+    .select({ logoR2Key: institutions.logoR2Key })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(eq(competitions.id, loaded.competition.id))
+    .limit(1);
 
   return {
     competitionId: loaded.competition.id,
@@ -647,5 +656,6 @@ export const getSubmissionViewForRegistration = async (
     windowOpen: isSubmissionWindowOpen(loaded.competition, now),
     competitionUnderReview: loaded.competition.frozenAt !== null,
     submission,
+    institutionLogoR2Key: institution?.logoR2Key ?? null,
   };
 };

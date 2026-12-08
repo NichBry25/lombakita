@@ -1,7 +1,7 @@
 "use client";
 
 import { ChangeEvent, useEffect, useRef, useState } from "react";
-import { Button, Feedback, FormLabel, Icon } from "@/components/ui";
+import { Button, FormLabel, Icon, StepCard, StepCardNote } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { errorMessageFor } from "@/lib/errors/error-copy";
@@ -20,6 +20,8 @@ type ClientSubmission = {
 } | null;
 
 type SubmissionShellProps = {
+  // The place of this card among the steps of the page.
+  step: number;
   expectedUserId: string;
   competitionId: string;
   registrationId: string;
@@ -57,8 +59,10 @@ const RECORD_ERROR_COPY: Partial<Record<string, string>> = {
 
 const UPLOAD_URL_FALLBACK = "Gagal menyiapkan unggahan. Coba lagi.";
 const RECORD_FALLBACK = "Gagal menyimpan berkas. Coba lagi.";
-const ENTRY_LOCKED_MESSAGE =
-  "Pengumpulan karya sudah ditutup. Karya terakhir yang Anda unggah adalah yang dinilai.";
+// The card's description already says the last upload is the one judged.
+const ENTRY_LOCKED_MESSAGE = "Pengumpulan karya sudah ditutup.";
+const SUBMISSION_DESCRIPTION =
+  "Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai.";
 const WINDOW_CLOSED_MESSAGE = "Jendela submission belum dibuka atau sudah ditutup.";
 
 const baseUrl = (competitionId: string, registrationId: string): string =>
@@ -75,6 +79,7 @@ const toClientSubmission = (raw: unknown): ClientSubmission => {
 };
 
 export const SubmissionShell = ({
+  step,
   expectedUserId,
   competitionId,
   registrationId,
@@ -182,97 +187,109 @@ export const SubmissionShell = ({
     }
   };
 
-  return (
-    <div className="submission-shell">
-      {!registrationCancelled && !windowOpen ? (
-        <Feedback tone="warning">
+  const canUpload = !registrationCancelled && windowOpen && !uploadsPaused;
+  const showsClosedNote = !registrationCancelled && !windowOpen;
+  // A closed window already says why nothing can be uploaded, so the pause note shows only while
+  // the window would otherwise be open.
+  const showsPausedNote = uploadsPaused && !registrationCancelled && windowOpen;
+
+  const footer = canUpload ? (
+    <div className="step-card-actions">
+      <Button
+        type="button"
+        onClick={() => void uploadFile()}
+        loading={uploading}
+        disabled={!selectedFile}
+        variant="primary"
+        size="md"
+      >
+        Unggah berkas
+      </Button>
+    </div>
+  ) : showsClosedNote || showsPausedNote ? (
+    <div className="stack-xs">
+      {showsClosedNote ? (
+        <StepCardNote icon="lock">
           {submission ? ENTRY_LOCKED_MESSAGE : WINDOW_CLOSED_MESSAGE}
-        </Feedback>
+        </StepCardNote>
       ) : null}
-      {uploadsPaused && !registrationCancelled ? (
-        <Feedback tone="info">{UPLOADS_PAUSED_FOR_REVIEW_MESSAGE}</Feedback>
+      {showsPausedNote ? (
+        <StepCardNote icon="pause-circle">{UPLOADS_PAUSED_FOR_REVIEW_MESSAGE}</StepCardNote>
       ) : null}
-      <section className="content-section submission-status">
-        <div className="section-heading">
+    </div>
+  ) : undefined;
+
+  return (
+    <StepCard
+      step={step}
+      title="Status submission"
+      headingId={`submission-heading-${registrationId}`}
+      description={SUBMISSION_DESCRIPTION}
+      footer={footer}
+    >
+      {submission ? (
+        <dl className="submission-summary">
           <div>
-            <h2>Status submission</h2>
+            <dt>Nama berkas</dt>
+            <dd className="submission-summary-file">
+              <Icon name="file" size="sm" aria-hidden="true" />
+              {submission.fileName}
+            </dd>
           </div>
-        </div>
-        {submission ? (
-          <dl className="submission-summary">
-            <div>
-              <dt>Nama berkas</dt>
-              <dd>{submission.fileName}</dd>
-            </div>
-            <div>
-              <dt>Versi</dt>
-              <dd className="data-text">{submission.version}</dd>
-            </div>
-          </dl>
-        ) : (
-          <p className="muted-copy">Belum ada submission.</p>
-        )}
-      </section>
-
-      {!registrationCancelled && windowOpen && !uploadsPaused ? (
-        <section className="content-section submission-step">
-          <div className="submission-step-heading">
-            <div>
-              <h2>{submission ? "Ganti berkas" : "Unggah karya Anda"}</h2>
-            </div>
+          <div>
+            <dt>Versi</dt>
+            <dd className="submission-summary-version data-text">{submission.version}</dd>
           </div>
+        </dl>
+      ) : (
+        <p className="step-card-empty">
+          <Icon name="file" size="sm" aria-hidden="true" />
+          Belum ada submission.
+        </p>
+      )}
 
-          <div className="form-field">
+      {canUpload ? (
+        <div className="upload-row">
+          <Icon name="upload" size="sm" aria-hidden="true" />
+          <div className="upload-row-text">
             <FormLabel htmlFor={fileInputId} required>
-              Berkas karya
+              {submission ? "Ganti berkas" : "Unggah karya Anda"}
             </FormLabel>
-            <div className="pf-media-actions">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => fileInputRef.current?.click()}
-                leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
-              >
-                Pilih berkas
-              </Button>
-              <span className="form-help">
-                {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
-              </span>
-            </div>
-            <input
-              id={fileInputId}
-              ref={fileInputRef}
-              type="file"
-              accept={SUBMISSION_ACCEPT_ATTRIBUTE}
-              onChange={handleFileSelect}
-              className="sr-only"
-              aria-describedby={`${fileInputId}-hint`}
-            />
             <p className="form-help" id={`${fileInputId}-hint`}>
               {SUBMISSION_FORMAT_HINT} (maks. 50 MB). Kemas beberapa berkas sebagai ZIP.
             </p>
+            {submission ? (
+              <p className="form-help">
+                Mengunggah berkas baru akan menggantikan berkas sebelumnya sampai pengumpulan karya
+                ditutup.
+              </p>
+            ) : null}
           </div>
-
-          {submission ? (
-            <p className="muted-copy">
-              Mengunggah berkas baru akan menggantikan berkas sebelumnya sampai pengumpulan karya
-              ditutup.
-            </p>
-          ) : null}
-
-          <Button
-            type="button"
-            onClick={() => void uploadFile()}
-            loading={uploading}
-            disabled={!selectedFile}
-            variant="primary"
-            size="md"
-          >
-            Unggah berkas
-          </Button>
-        </section>
+          <div className="upload-row-actions">
+            <span className="form-help">
+              {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+              leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
+            >
+              Pilih berkas
+            </Button>
+          </div>
+          <input
+            id={fileInputId}
+            ref={fileInputRef}
+            type="file"
+            accept={SUBMISSION_ACCEPT_ATTRIBUTE}
+            onChange={handleFileSelect}
+            className="sr-only"
+            aria-describedby={`${fileInputId}-hint`}
+          />
+        </div>
       ) : null}
-    </div>
+    </StepCard>
   );
 };
