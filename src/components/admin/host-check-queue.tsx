@@ -187,7 +187,11 @@ const cabangTopicsLabelOf = (cabang: HostCheckDraftCabang): string =>
 // A draft with several cabang names each one. A single cabang is the competition itself, so its
 // title is left out.
 const cabangLineOf = (cabang: HostCheckDraftCabang, namesCabang: boolean): string => {
-  const details = [cabangModeLabelOf(cabang), cabangTopicsLabelOf(cabang), cabangFeeLabelOf(cabang)];
+  const details = [
+    cabangModeLabelOf(cabang),
+    cabangTopicsLabelOf(cabang),
+    cabangFeeLabelOf(cabang),
+  ];
   return (namesCabang ? [cabangTitleLabelOf(cabang), ...details] : details).join(" · ");
 };
 

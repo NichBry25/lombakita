@@ -186,7 +186,9 @@ describe("what the queue shows", () => {
     const header = screen
       .getByRole("heading", { level: 2, name: "Lomba Esai Nasional" })
       .closest("header");
-    expect(within(header as HTMLElement).getByText("Deskripsi kompetisi untuk pengujian.")).toBeTruthy();
+    expect(
+      within(header as HTMLElement).getByText("Deskripsi kompetisi untuk pengujian."),
+    ).toBeTruthy();
   });
 
   it("uses small buttons in the footer", async () => {
@@ -211,10 +213,7 @@ describe("what the queue shows", () => {
     const footer = screen.getByText(/^Menunggu /).closest("footer") as HTMLElement;
     expect(within(footer).getByText("Dikirim").querySelector("time")).not.toBeNull();
     const buttons = within(footer).getAllByRole("button");
-    expect(buttons.map((button) => button.textContent)).toEqual([
-      "Tolak",
-      "Setujui dan tayangkan",
-    ]);
+    expect(buttons.map((button) => button.textContent)).toEqual(["Tolak", "Setujui dan tayangkan"]);
   });
 
   it("marks a check sent more than 7 days ago Terlambat", async () => {
