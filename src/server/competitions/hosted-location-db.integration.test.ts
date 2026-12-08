@@ -57,6 +57,13 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
   return { ...actual, ...enqueueSpies };
 });
 
+const batchSpies = vi.hoisted(() => ({
+  recordCabangEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+  recordCompetitionWideEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+
+vi.mock("@/server/competitions/cabang-edit-notice-batch", () => batchSpies);
+
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
   return {
@@ -98,6 +105,9 @@ beforeEach(() => {
   for (const spy of Object.values(enqueueSpies)) {
     spy.mockReset();
     spy.mockResolvedValue({});
+  }
+  for (const spy of Object.values(batchSpies)) {
+    spy.mockClear();
   }
 });
 
@@ -525,11 +535,9 @@ describe.skipIf(skipWithoutDatabase)("the city of a published hosted competition
       const stored = await storedOf(tx, seed.competitionId);
       expect(answer.status).toBe(200);
       expect(stored.location_city).toBe("Bandung");
-      expect(enqueueSpies.enqueueCompetitionEdited).toHaveBeenCalledTimes(1);
-      const [job] = enqueueSpies.enqueueCompetitionEdited.mock.calls[0] as [
-        { changedFields: string[] },
-      ];
-      expect(job.changedFields.map(getCompetitionFieldLabel)).toEqual(["Kota"]);
+      expect(batchSpies.recordCompetitionWideEditNotices).toHaveBeenCalledTimes(1);
+      const fields = batchSpies.recordCompetitionWideEditNotices.mock.calls[0]![2] as string[];
+      expect(fields.map(getCompetitionFieldLabel)).toEqual(["Kota"]);
     });
   });
 

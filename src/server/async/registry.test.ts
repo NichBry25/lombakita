@@ -21,11 +21,15 @@ describe("async queue registration baseline", () => {
     // participant.removed, participant.removal_undone and team.captain_changed, and so is
     // competition.event_start_moved.
     // competition.category_cancelled is on notifications too.
-    expect(ASYNC_JOB_REGISTRATIONS).toHaveLength(37);
+    expect(ASYNC_JOB_REGISTRATIONS).toHaveLength(39);
 
     const probe = getRegistrationByJobName(ASYNC_JOB_NAMES.probePing);
     expect(probe).toBeDefined();
     expect(probe?.queueName).toBe(ASYNC_QUEUE_NAMES.infrastructure);
+
+    const pendingNoticeSweepJob = getRegistrationByJobName(ASYNC_JOB_NAMES.pendingNoticeSweep);
+    expect(pendingNoticeSweepJob).toBeDefined();
+    expect(pendingNoticeSweepJob?.queueName).toBe(ASYNC_QUEUE_NAMES.infrastructure);
 
     const syncJob = getRegistrationByJobName(ASYNC_JOB_NAMES.competitionSearchSync);
     expect(syncJob).toBeDefined();
@@ -155,6 +159,7 @@ describe("async queue registration baseline", () => {
       ASYNC_JOB_NAMES.teamCaptainOfferAnswered,
       ASYNC_JOB_NAMES.repostNotice,
       ASYNC_JOB_NAMES.savedListingReminder,
+      ASYNC_JOB_NAMES.organizerActivity,
     ]) {
       const removalJob = getRegistrationByJobName(jobName);
       expect(removalJob, jobName).toBeDefined();
@@ -171,11 +176,11 @@ describe("async queue registration baseline", () => {
         ASYNC_QUEUE_NAMES.notifications,
       ]),
     );
-    // probe.ping + the six scheduled jobs: retention.purge, payment.expiry.sweep, email.egress.probe,
-    // team.close.check, name.proof.sweep and saved.listing.reminder.sweep.
-    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.infrastructure)).toHaveLength(7);
+    // probe.ping + the seven scheduled jobs: retention.purge, payment.expiry.sweep, email.egress.probe,
+    // team.close.check, name.proof.sweep, saved.listing.reminder.sweep and pending.notice.sweep.
+    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.infrastructure)).toHaveLength(8);
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.competition)).toHaveLength(1);
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.results)).toHaveLength(1);
-    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.notifications)).toHaveLength(28);
+    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.notifications)).toHaveLength(29);
   });
 });

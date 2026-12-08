@@ -24,6 +24,8 @@ import {
   enqueueRegistrationDocumentRequested,
   enqueueRegistrationDocumentsRequested,
   enqueueRepostNotice,
+  enqueueCompetitionEdited,
+  enqueueOrganizerActivity,
 } from "@/server/async/enqueue";
 
 const makeQueue = () => ({
@@ -306,6 +308,49 @@ describe("enqueueHostTrustRemoved", () => {
       { userId: "u_1", reason: "Kontak palsu di beberapa kompetisi.", epoch: 1700000000000 },
       { jobId: "host.trust.removed__u_1__1700000000000" },
     );
+  });
+});
+
+describe("enqueueCompetitionEdited", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("enqueueCompetitionEdited keys the job by cabang and the last edit time", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+    const input = {
+      competitionId: "comp_1",
+      categoryId: "cat_1",
+      changedFields: ["description"],
+      epoch: 1700000000000,
+    };
+
+    await enqueueCompetitionEdited(input);
+
+    expect(queue.add).toHaveBeenCalledWith(ASYNC_JOB_NAMES.competitionEdited, input, {
+      jobId: "competition.edited__cat_1__1700000000000",
+    });
+  });
+});
+
+describe("enqueueOrganizerActivity", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("enqueueOrganizerActivity keys the job by cabang, kind and time", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+    const input = {
+      categoryId: "cat_1",
+      activityKind: "registration" as const,
+      count: 3,
+      epoch: 1700000000000,
+    };
+
+    await enqueueOrganizerActivity(input);
+
+    expect(getAsyncQueue).toHaveBeenCalledWith(ASYNC_QUEUE_NAMES.notifications);
+    expect(queue.add).toHaveBeenCalledWith(ASYNC_JOB_NAMES.organizerActivity, input, {
+      jobId: "organizer.activity__cat_1__registration__1700000000000",
+    });
   });
 });
 

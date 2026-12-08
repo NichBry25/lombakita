@@ -12,7 +12,8 @@ import {
 } from "@/lib/competitions/publish-locks";
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
-import { enqueueCompetitionEdited, enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { recordCabangEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
 import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
@@ -528,14 +529,30 @@ const assertCancelledOrConfirmedCabangKeepsClose = (
   );
 };
 
-const judgePublishedEdits = async (context: SaveContext, plan: SavePlan): Promise<string[]> => {
+type CabangNotice = { categoryId: string; changedFields: string[] };
+
+// A cabang is judged with the competition's own title and description on both sides, so its own
+// title and description edits are added here from the comparison that already names them.
+const noticeFieldsOfCabang = (entry: KeptCabang, classifierNames: readonly string[]): string[] => {
+  const names = [...classifierNames];
+  const ownNames = changedPublicFieldNames(entry.stored, entry.requested);
+  for (const name of ["title", "description"]) {
+    if (ownNames.includes(name) && !names.includes(name)) names.push(name);
+  }
+  return names;
+};
+
+const judgePublishedEdits = async (
+  context: SaveContext,
+  plan: SavePlan,
+): Promise<CabangNotice[]> => {
   const pricing = await loadCompetitionPricing(context.competition.id, context.tx);
   const cancelledOrConfirmedIds = await listCancelledOrConfirmedCabangIds(
     context.tx,
     context.competition.id,
   );
   const newlyMissing = failuresOfNewlyMissingFields(plan);
-  const notify = new Set<string>();
+  const notices: CabangNotice[] = [];
   for (const [keptPosition, entry] of plan.kept.entries()) {
     const { stored, requested, index } = entry;
     const changedNames = changedPublicFieldNames(stored, requested);
@@ -545,9 +562,10 @@ const judgePublishedEdits = async (context: SaveContext, plan: SavePlan): Promis
     const classification = await classifyPublishedCabangEdit(context, pricing, entry);
     assertEditNotBlocked(classification, index);
     assertNoRequiredFieldCleared(newlyMissing, keptPosition, index);
-    classification.notify.forEach((field) => notify.add(field));
+    const changedFields = noticeFieldsOfCabang(entry, classification.notify);
+    if (changedFields.length > 0) notices.push({ categoryId: stored.id, changedFields });
   }
-  return [...notify];
+  return notices;
 };
 
 const lowestFreePosition = (taken: ReadonlySet<number>): number => {
@@ -629,18 +647,18 @@ const moveOpenTeamInvitationsOfMovedCabang = async (
 const saveInTransaction = async (
   context: SaveContext,
   requested: readonly HostedCategoryInput[],
-): Promise<string[]> => {
+): Promise<void> => {
   const { tx, competition } = context;
   const isDraft = competition.status === "draft";
   const stored = await loadHostedCategories(tx, competition.id);
   const plan = buildSavePlan(stored, requested);
 
-  let notify: string[] = [];
+  const notices: CabangNotice[] = [];
   if (isDraft) {
     await assertDroppedCabangUnreferenced(tx, competition.id, plan.dropped);
   } else {
     assertPublishedListAndFeesUnchanged(plan);
-    notify = await judgePublishedEdits(context, plan);
+    notices.push(...(await judgePublishedEdits(context, plan)));
   }
 
   const changedWaveKeys = keysOfChangedWaves(plan);
@@ -658,22 +676,20 @@ const saveInTransaction = async (
   await writeCabangChanges(tx, competition.id, plan, isDraft);
   await syncCompetitionWithLatestCabang(context);
   await moveOpenTeamInvitationsOfMovedCabang(tx, competition.id, plan, context.now);
-  return notify;
+  for (const notice of notices) {
+    await recordCabangEditNotices(
+      tx,
+      {
+        competitionId: competition.id,
+        categoryId: notice.categoryId,
+        changedFields: notice.changedFields,
+      },
+      context.now,
+    );
+  }
 };
 
-const announceEditedCabang = (competitionId: string, notify: readonly string[]): void => {
-  if (notify.length > 0) {
-    enqueueCompetitionEdited({
-      competitionId,
-      changedFields: [...notify],
-      epoch: Date.now(),
-    }).catch((error) => {
-      logger.warn("competition.edited.enqueue-failed", {
-        competitionId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
-  }
+const requestSearchSyncOfEditedCabang = (competitionId: string): void => {
   enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
     logger.error("competition.search-sync.enqueue-failed", {
       competitionId,
@@ -715,7 +731,7 @@ export const setHostedCategoriesForEditor = async (
     );
   }
 
-  const { judgedStatus, notify } = await db.transaction(async (tx) => {
+  const judgedStatus = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
     await assertNoPendingHostCheck(tx, competition.id);
     await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
@@ -727,11 +743,11 @@ export const setHostedCategoriesForEditor = async (
       competition: heldCompetition,
       now,
     };
-    const changedFields = await saveInTransaction(context, requested);
-    return { judgedStatus: heldCompetition.status, notify: changedFields };
+    await saveInTransaction(context, requested);
+    return heldCompetition.status;
   });
 
-  if (judgedStatus === "published") announceEditedCabang(competition.id, notify);
+  if (judgedStatus === "published") requestSearchSyncOfEditedCabang(competition.id);
 
   return getHostedCategoriesForEditor(actorUserId, competition.id, db);
 };

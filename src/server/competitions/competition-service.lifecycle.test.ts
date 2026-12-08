@@ -16,6 +16,7 @@ const {
   enqueueCompetitionEdited,
   enqueueCompetitionCancelled,
   enqueueCompetitionSearchSync,
+  recordCompetitionWideEditNotices,
 } = vi.hoisted(() => ({
   assertCompetitionAccess: vi.fn(),
   hasActiveRegistrationsForCompetition: vi.fn(),
@@ -24,6 +25,7 @@ const {
   enqueueCompetitionEdited: vi.fn(),
   enqueueCompetitionCancelled: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(),
+  recordCompetitionWideEditNotices: vi.fn(),
 }));
 
 const {
@@ -58,6 +60,9 @@ vi.mock("@/server/async/enqueue", () => ({
   enqueueCompetitionEdited,
   enqueueCompetitionCancelled,
   enqueueCompetitionSearchSync,
+}));
+vi.mock("@/server/competitions/cabang-edit-notice-batch", () => ({
+  recordCompetitionWideEditNotices,
 }));
 vi.mock("@/server/competitions/competition-participation-lock", () => ({
   acquireCompetitionParticipationLock: vi.fn(),
@@ -257,7 +262,7 @@ describe("updateCompetitionDraft — draft path unchanged", () => {
 
     const result = await updateCompetitionDraft("u_1", "comp_1", { title: "Judul Baru" }, db);
     expect(result.title).toBe("Judul Baru");
-    expect(enqueueCompetitionEdited).not.toHaveBeenCalled();
+    expect(recordCompetitionWideEditNotices).not.toHaveBeenCalled();
   });
 });
 
@@ -433,12 +438,11 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
     const result = await updateCompetitionDraft("u_1", "comp_1", { title: "Judul Baru" }, db);
 
     expect(result.title).toBe("Judul Baru");
-    expect(enqueueCompetitionEdited).toHaveBeenCalledOnce();
-    expect(enqueueCompetitionEdited).toHaveBeenCalledWith(
-      expect.objectContaining({
-        competitionId: "comp_1",
-        changedFields: expect.arrayContaining(["title"]),
-      }),
+    expect(recordCompetitionWideEditNotices).toHaveBeenCalledOnce();
+    expect(recordCompetitionWideEditNotices).toHaveBeenCalledWith(
+      expect.anything(),
+      "comp_1",
+      expect.arrayContaining(["title"]),
     );
   });
 
@@ -454,10 +458,10 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
     });
 
     await updateCompetitionDraft("u_1", "comp_1", { description: "Deskripsi baru" }, db);
-    expect(enqueueCompetitionEdited).toHaveBeenCalledOnce();
-    expect(enqueueCompetitionEdited).toHaveBeenCalledWith(
-      expect.objectContaining({ competitionId: "comp_1", changedFields: ["description"] }),
-    );
+    expect(recordCompetitionWideEditNotices).toHaveBeenCalledOnce();
+    expect(recordCompetitionWideEditNotices).toHaveBeenCalledWith(expect.anything(), "comp_1", [
+      "description",
+    ]);
   });
 });
 

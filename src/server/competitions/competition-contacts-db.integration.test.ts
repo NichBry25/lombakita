@@ -20,6 +20,7 @@ import {
   institutionMemberships,
   institutions,
   notifications,
+  pendingCabangEditNotices,
   platformOpsAuditLogs,
   recruiterVerificationSubmissions,
   users,
@@ -566,7 +567,12 @@ describe.skipIf(skipWithoutDatabase)("the contacts route against a real database
       const saved = await putContacts(tx, owner.id, competition.id, { contacts: [DEWI_INPUT] });
 
       expect(saved.status).toBe(200);
-      expect(queueMocks.enqueueCompetitionEdited).not.toHaveBeenCalled();
+      expect(
+        await tx
+          .select({ categoryId: pendingCabangEditNotices.categoryId })
+          .from(pendingCabangEditNotices)
+          .where(eq(pendingCabangEditNotices.competitionId, competition.id)),
+      ).toEqual([]);
       const notices = await tx
         .select({ id: notifications.id })
         .from(notifications)

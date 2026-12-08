@@ -90,6 +90,13 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
   return { ...actual, ...enqueueSpies };
 });
 
+const batchSpies = vi.hoisted(() => ({
+  recordCabangEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+  recordCompetitionWideEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+
+vi.mock("@/server/competitions/cabang-edit-notice-batch", () => batchSpies);
+
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
@@ -159,6 +166,9 @@ beforeEach(() => {
   for (const spy of Object.values(enqueueSpies)) {
     spy.mockReset();
     spy.mockResolvedValue({});
+  }
+  for (const spy of Object.values(batchSpies)) {
+    spy.mockClear();
   }
 });
 
@@ -521,6 +531,8 @@ const publishedWithTwoCabang = async (tx: Database, host: Host) => {
   const published = await publish(tx, host, draft.competitionId);
   expect(published.status).toBe(200);
   enqueueSpies.enqueueCompetitionEdited.mockClear();
+  batchSpies.recordCabangEditNotices.mockClear();
+  batchSpies.recordCompetitionWideEditNotices.mockClear();
   return draft;
 };
 
@@ -1503,9 +1515,15 @@ describe.skipIf(skipWithoutDatabase)("a published cabang follows today's edit ru
         status: 200,
         maxTeamSize: 5,
       });
-      expect(enqueueSpies.enqueueCompetitionEdited).toHaveBeenCalledTimes(1);
-      expect(enqueueSpies.enqueueCompetitionEdited).toHaveBeenCalledWith(
-        expect.objectContaining({ competitionId, changedFields: ["maxTeamSize"] }),
+      expect(batchSpies.recordCabangEditNotices).toHaveBeenCalledTimes(1);
+      expect(batchSpies.recordCabangEditNotices).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          competitionId,
+          categoryId: fisika.id,
+          changedFields: ["maxTeamSize"],
+        }),
+        expect.any(Date),
       );
     });
   });
@@ -1636,8 +1654,14 @@ describe.skipIf(skipWithoutDatabase)("a published cabang follows today's edit ru
         status: 200,
         deadline: wibInstantOf(5, "18:00"),
       });
-      expect(enqueueSpies.enqueueCompetitionEdited).toHaveBeenCalledWith(
-        expect.objectContaining({ competitionId, changedFields: ["eventEndAt"] }),
+      expect(batchSpies.recordCabangEditNotices).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          competitionId,
+          categoryId: fisika.id,
+          changedFields: ["eventEndAt"],
+        }),
+        expect.any(Date),
       );
     });
   });
@@ -1696,8 +1720,14 @@ describe.skipIf(skipWithoutDatabase)("a published cabang follows today's edit ru
         ]);
 
         expect(answer.status).toBe(200);
-        expect(enqueueSpies.enqueueCompetitionEdited).toHaveBeenCalledWith(
-          expect.objectContaining({ competitionId, changedFields: ["eventEndAt"] }),
+        expect(batchSpies.recordCabangEditNotices).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            competitionId,
+            categoryId: fisika!.id,
+            changedFields: ["eventEndAt"],
+          }),
+          expect.any(Date),
         );
       });
     });
@@ -1921,6 +1951,8 @@ const publishedFourCabang = async (
   const published = await publish(tx, host, competitionId, paidCabangTitle !== null);
   expect(published.status).toBe(200);
   enqueueSpies.enqueueCompetitionEdited.mockClear();
+  batchSpies.recordCabangEditNotices.mockClear();
+  batchSpies.recordCompetitionWideEditNotices.mockClear();
   return {
     competitionId,
     biologi: byTitle("Biologi"),

@@ -49,6 +49,8 @@ export const ASYNC_JOB_NAMES = {
   repostNotice: "repost.notice",
   savedListingReminderSweep: "saved.listing.reminder.sweep",
   savedListingReminder: "saved.listing.reminder",
+  organizerActivity: "organizer.activity",
+  pendingNoticeSweep: "pending.notice.sweep",
 } as const;
 
 export type AsyncJobName = (typeof ASYNC_JOB_NAMES)[keyof typeof ASYNC_JOB_NAMES];
@@ -99,16 +101,28 @@ export type SubmissionReceivedPayload = {
   fileName: string;
 };
 
-// Competition lifecycle fan-out events. The worker re-derives all
-// non-cancelled registrations for the competition at job-run time and writes one in-app
-// notification row + one email per recipient (DEC-0076). `epoch` is the enqueue-time timestamp
-// folded into the idempotency key (DEC-0081) so a genuine re-fire produces a fresh notification
-// batch while a same-epoch double-enqueue dedups. `changedFields` carries the notify-bucket field
-// names so the worker can summarise the change category without leaking old/new values.
+// One cabang's batch of edits. The worker reads the non-cancelled registrations of that cabang at
+// job-run time and writes one in-app notification row + one email per recipient (DEC-0076).
+// `epoch` is the time of the batch's last edit in epoch milliseconds: it keys the job (DEC-0081)
+// and bounds the duplicate check of a repeated run. `changedFields` carries the notify-bucket
+// field names so the worker can summarise the change category without leaking old/new values.
 export type CompetitionEditedPayload = {
   competitionId: string;
+  categoryId: string;
   changedFields: string[];
   epoch: number;
+};
+
+export type OrganizerActivityPayload = {
+  categoryId: string;
+  activityKind: OrganizerActivityKind;
+  count: number;
+  epoch: number;
+};
+
+// A timer fires this one. The payload carries the fire time only for log correlation.
+export type PendingNoticeSweepPayload = {
+  scheduledFor: string;
 };
 
 export type CompetitionEventStartMovedPayload = {
@@ -387,6 +401,7 @@ export type SavedListingReminderSweepPayload = {
 };
 
 export type SavedListingDeadlineKind = "registration_close" | "submission_deadline";
+export type OrganizerActivityKind = "registration" | "document" | "submission";
 export type SavedListingReminderKind = "three_days" | "one_day";
 
 // One reminder to one account about one close. The title, the slugs and the cabang are read when the
@@ -488,6 +503,8 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.repostNotice]: RepostNoticePayload;
   [ASYNC_JOB_NAMES.savedListingReminderSweep]: SavedListingReminderSweepPayload;
   [ASYNC_JOB_NAMES.savedListingReminder]: SavedListingReminderPayload;
+  [ASYNC_JOB_NAMES.organizerActivity]: OrganizerActivityPayload;
+  [ASYNC_JOB_NAMES.pendingNoticeSweep]: PendingNoticeSweepPayload;
 };
 
 export const ASYNC_JOB_QUEUE_BY_NAME = {
@@ -543,4 +560,7 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   // participant events, so they sit on the notifications queue.
   [ASYNC_JOB_NAMES.savedListingReminderSweep]: ASYNC_QUEUE_NAMES.infrastructure,
   [ASYNC_JOB_NAMES.savedListingReminder]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.organizerActivity]: ASYNC_QUEUE_NAMES.notifications,
+  // Platform maintenance, like the other sweeps. The notices it causes are enqueued separately.
+  [ASYNC_JOB_NAMES.pendingNoticeSweep]: ASYNC_QUEUE_NAMES.infrastructure,
 } as const satisfies Record<AsyncJobName, AsyncQueueName>;

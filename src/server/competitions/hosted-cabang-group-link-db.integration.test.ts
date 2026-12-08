@@ -68,6 +68,13 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
   return { ...actual, ...spiedEnqueues, ...enqueueSpies };
 });
 
+const batchSpies = vi.hoisted(() => ({
+  recordCabangEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+  recordCompetitionWideEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+
+vi.mock("@/server/competitions/cabang-edit-notice-batch", () => batchSpies);
+
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
   return {
@@ -122,6 +129,9 @@ beforeEach(() => {
   for (const spy of Object.values(enqueueSpies)) {
     spy.mockReset();
     spy.mockResolvedValue({});
+  }
+  for (const spy of Object.values(batchSpies)) {
+    spy.mockClear();
   }
 });
 
@@ -463,7 +473,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
       await publishOk(tx, host, competitionId);
       const stored = (await getCategories(tx, host, competitionId)).body
         .categories as StoredCabang[];
-      enqueueSpies.enqueueCompetitionEdited.mockClear();
+      batchSpies.recordCabangEditNotices.mockClear();
 
       const relinked = await putCategories(tx, host, competitionId, [
         { ...stored[0]!, groupLink: "https://t.me/grupbaru" },
@@ -472,7 +482,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
       expect({
         status: relinked.status,
         row: await storedLinksOf(tx, competitionId),
-        editNotices: enqueueSpies.enqueueCompetitionEdited.mock.calls.length,
+        editNotices: batchSpies.recordCabangEditNotices.mock.calls.length,
       }).toEqual({ status: 200, row: ["https://t.me/grupbaru"], editNotices: 0 });
 
       const relinkedStored = relinked.body.categories as StoredCabang[];
@@ -481,7 +491,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
       ]);
 
       expect(withRaisedMaximum.status).toBe(200);
-      expect(enqueueSpies.enqueueCompetitionEdited).toHaveBeenCalledTimes(1);
+      expect(batchSpies.recordCabangEditNotices).toHaveBeenCalledTimes(1);
     });
   });
 });

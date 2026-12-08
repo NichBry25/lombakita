@@ -38,6 +38,9 @@ vi.mock("@/server/competitions/competition-access", async () => {
 });
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 vi.mock("@/server/async/enqueue", () => ({ enqueueSubmissionReceived }));
+vi.mock("@/server/notifications/organizer-activity-batch", () => ({
+  recordOrganizerActivityQuietly: vi.fn(async () => undefined),
+}));
 
 import { createOrReplaceSubmission } from "./submission-service";
 

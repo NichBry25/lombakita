@@ -57,6 +57,13 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
   return { ...actual, ...enqueueSpies };
 });
 
+const batchSpies = vi.hoisted(() => ({
+  recordCabangEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+  recordCompetitionWideEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+
+vi.mock("@/server/competitions/cabang-edit-notice-batch", () => batchSpies);
+
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
@@ -88,6 +95,9 @@ beforeEach(() => {
   for (const spy of Object.values(enqueueSpies)) {
     spy.mockReset();
     spy.mockResolvedValue({});
+  }
+  for (const spy of Object.values(batchSpies)) {
+    spy.mockClear();
   }
 });
 
@@ -402,9 +412,10 @@ const countAcknowledgements = async (tx: Tx, competitionId: string): Promise<num
 };
 
 const announcedFields = (): unknown[] =>
-  enqueueSpies.enqueueCompetitionEdited.mock.calls.map(
-    ([input]) => (input as { changedFields: string[] }).changedFields,
-  );
+  batchSpies.recordCompetitionWideEditNotices.mock.calls.map((args) => args[2]);
+
+const cabangNoticesOf = (): unknown[] =>
+  batchSpies.recordCabangEditNotices.mock.calls.map((args) => args[1]);
 
 const refusalOf = async (
   work: Promise<unknown>,
@@ -642,6 +653,7 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
           maxTeamSize: cabang.maxTeamSize,
         },
         announced: announcedFields(),
+        announcedCabang: cabangNoticesOf(),
       }).toEqual({
         stored: {
           ...before,
@@ -653,6 +665,7 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
         },
         cabang: { mode: "both", minTeamSize: 1, maxTeamSize: 3 },
         announced: [],
+        announcedCabang: [],
       });
     });
   });
@@ -670,6 +683,7 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
         stored: await readStored(tx, seed.competitionId),
         cabangMinTeamSize: cabang.minTeamSize,
         announced: announcedFields(),
+        announcedCabang: cabangNoticesOf(),
       }).toEqual({
         stored: {
           ...before,
@@ -678,6 +692,7 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
         },
         cabangMinTeamSize: 4,
         announced: [],
+        announcedCabang: [],
       });
     });
   });
@@ -744,6 +759,7 @@ describe.skipIf(skipWithoutDatabase)(
           refusal,
           stored: await readStored(tx, seed.competitionId),
           announced: announcedFields(),
+          announcedCabang: cabangNoticesOf(),
         }).toEqual({
           refusal: {
             code: "competition_close_waits_for_transfer_review",
@@ -754,6 +770,7 @@ describe.skipIf(skipWithoutDatabase)(
           },
           stored: before,
           announced: [],
+          announcedCabang: [],
         });
       });
     });
@@ -765,18 +782,27 @@ describe.skipIf(skipWithoutDatabase)(
         await verifyManualPaymentProof(seed.institutionId, seed.ownerId, proofId, tx as never);
         await markWaitingForDateCheck(tx, seed.competitionId);
         const before = await readStored(tx, seed.competitionId);
+        const cabang = await firstCabangOf(tx, seed.competitionId);
 
         await moveCloseVia(tx, seed, 4 * DAY_MS);
 
         expect({
           stored: await readStored(tx, seed.competitionId),
           announced: announcedFields(),
+          announcedCabang: cabangNoticesOf(),
         }).toEqual({
           stored: {
             ...before,
             registrationEndAt: wholeMinute(seed.registrationEndAt.getTime() + 4 * DAY_MS),
           },
-          announced: [["registrationEndAt"]],
+          announced: [],
+          announcedCabang: [
+            {
+              competitionId: seed.competitionId,
+              categoryId: cabang.id,
+              changedFields: ["registrationEndAt"],
+            },
+          ],
         });
       });
     });
@@ -791,6 +817,7 @@ describe.skipIf(skipWithoutDatabase)(
           .set({ grossAmount: 0, institutionNetAmount: 0 })
           .where(eq(financePayments.competitionRegistrationId, registrationId));
         const before = await readStored(tx, seed.competitionId);
+        const cabang = await firstCabangOf(tx, seed.competitionId);
 
         const refusal = await refusalOf(moveCloseVia(tx, seed, 4 * DAY_MS));
 
@@ -798,13 +825,21 @@ describe.skipIf(skipWithoutDatabase)(
           refusal,
           stored: await readStored(tx, seed.competitionId),
           announced: announcedFields(),
+          announcedCabang: cabangNoticesOf(),
         }).toEqual({
           refusal: null,
           stored: {
             ...before,
             registrationEndAt: wholeMinute(seed.registrationEndAt.getTime() + 4 * DAY_MS),
           },
-          announced: [["registrationEndAt"]],
+          announced: [],
+          announcedCabang: [
+            {
+              competitionId: seed.competitionId,
+              categoryId: cabang.id,
+              changedFields: ["registrationEndAt"],
+            },
+          ],
         });
       });
     });
@@ -816,6 +851,7 @@ describe.skipIf(skipWithoutDatabase)(
         const other = await seedCompetition(tx, { status: "published", paid: true });
         await seedTransferAwaitingReview(tx, other);
         const before = await readStored(tx, seed.competitionId);
+        const cabang = await firstCabangOf(tx, seed.competitionId);
 
         const refusal = await refusalOf(moveCloseVia(tx, seed, 4 * DAY_MS));
 
@@ -823,13 +859,21 @@ describe.skipIf(skipWithoutDatabase)(
           refusal,
           stored: await readStored(tx, seed.competitionId),
           announced: announcedFields(),
+          announcedCabang: cabangNoticesOf(),
         }).toEqual({
           refusal: null,
           stored: {
             ...before,
             registrationEndAt: wholeMinute(seed.registrationEndAt.getTime() + 4 * DAY_MS),
           },
-          announced: [["registrationEndAt"]],
+          announced: [],
+          announcedCabang: [
+            {
+              competitionId: seed.competitionId,
+              categoryId: cabang.id,
+              changedFields: ["registrationEndAt"],
+            },
+          ],
         });
       });
     });

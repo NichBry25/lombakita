@@ -97,7 +97,12 @@ const confirmedJob = (): RegistrationConfirmedJob =>
 const editedJob = (changedFields: string[] = ["eventStartAt"]): CompetitionEditedJob =>
   ({
     id: "job_e",
-    data: { competitionId: "comp_1", changedFields, epoch: 1_700_000_000_000 },
+    data: {
+      competitionId: "comp_1",
+      categoryId: "cat_1",
+      changedFields,
+      epoch: 1_700_000_000_000,
+    },
   }) as unknown as CompetitionEditedJob;
 
 const cancelledJob = (): CompetitionCancelledJob =>

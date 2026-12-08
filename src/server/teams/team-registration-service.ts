@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { getDb, type Database } from "@/server/db/client";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
+import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import {
   competitionRegistrations,
   competitions,
@@ -651,6 +652,14 @@ export const submitTeamRegistration = async (
         registrationId: reg.id,
         error: err instanceof Error ? err.message : String(err),
       });
+    });
+  }
+
+  const [firstRegistration] = submitResult.registrations;
+  if (firstRegistration) {
+    await recordOrganizerActivityQuietly(db, {
+      registrationId: firstRegistration.id,
+      activityKind: "registration",
     });
   }
 

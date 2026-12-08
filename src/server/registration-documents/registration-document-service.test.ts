@@ -26,6 +26,9 @@ vi.mock("@/server/competitions/competition-access", async () => {
     assertCompetitionNotFrozen: vi.fn().mockResolvedValue(undefined),
   };
 });
+vi.mock("@/server/notifications/organizer-activity-batch", () => ({
+  recordOrganizerActivityQuietly: vi.fn(async () => undefined),
+}));
 
 import {
   RegistrationDocumentError,

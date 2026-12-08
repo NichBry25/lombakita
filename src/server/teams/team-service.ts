@@ -37,6 +37,7 @@ import {
   enqueueRegistrationConfirmed,
   enqueueTeamInvitationDispatch,
 } from "@/server/async/enqueue";
+import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   assertCompetitionIsHosted,
@@ -1445,6 +1446,7 @@ export const acceptTeamInvitationForUser = async (
         error: err instanceof Error ? err.message : String(err),
       });
     });
+    await recordOrganizerActivityQuietly(db, { registrationId, activityKind: "registration" });
   }
 
   return { teamId: accepted.teamId };
