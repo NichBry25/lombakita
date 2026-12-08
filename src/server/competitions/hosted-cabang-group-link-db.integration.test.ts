@@ -502,6 +502,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
       await publishOk(tx, host, competitionId);
       const stored = (await getCategories(tx, host, competitionId)).body
         .categories as StoredCabang[];
+      // Planted: staff remove host trust through a screen this file does not drive.
       await tx
         .update(users)
         .set({ hostTrustRemovedAt: new Date() })
@@ -511,6 +512,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
       for (const groupLink of ["https://t.me/grupbaru", null]) {
         const answer = await putCategories(tx, host, competitionId, [{ ...stored[0]!, groupLink }]);
 
+        expect(answer.status).toBe(403);
         expect({
           status: answer.status,
           code: errorOf(answer).code,
@@ -540,7 +542,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
         "https://chat.whatsapp.com/ABC 123",
         "https://chat.whatsapp.com/ABC\t123",
         "https://chat.whatsapp.com/ABC\u0000123",
-        "https://chat.whatsapp.com/ABC 123",
+        "https://chat.whatsapp.com/ABC\u{a0}123",
       ];
 
       for (const groupLink of refused) {
@@ -548,6 +550,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
           { id: biologiId, ...newCabang("Biologi", { groupLink }) },
         ]);
 
+        expect(answer.status).toBe(400);
         expect({
           status: answer.status,
           code: errorOf(answer).code,

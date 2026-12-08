@@ -68,8 +68,8 @@ describe("cleanRepostLink", () => {
       "https://lomba.example/a\u0000b",
       "https://lomba.example/a\u007fb",
       "https://lomba.example/a\u0085b",
-      "https://lomba.example/a b",
-      "https://lomba.example/a b",
+      "https://lomba.example/a\u{a0}b",
+      "https://lomba.example/a\u{2028}b",
       "https://lomba.example\nIni teks lain",
     ];
 
