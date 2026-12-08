@@ -87,6 +87,18 @@ function TimelinePill({
   );
 }
 
+// The strip opens on today. When no deadline falls in that view it opens on the first deadline
+// instead, so the candidate sees something without pressing the arrow.
+const openingFirstDayOf = (deadlines: TimelineDeadline[], todayDay: number): number => {
+  const todayView = todayDay - DAYS_BEFORE_TODAY;
+  const deadlineDays = deadlines.map((deadline) => wibDayNumber(new Date(deadline.date)));
+  const hasDeadlineInTodayView = deadlineDays.some(
+    (day) => day >= todayView && day < todayView + WINDOW_DAYS,
+  );
+  if (hasDeadlineInTodayView || deadlineDays.length === 0) return todayView;
+  return Math.min(...deadlineDays) - DAYS_BEFORE_TODAY;
+};
+
 /** Tenggat mendatang: the candidate's deadlines on a strip of days, one lane per kind. */
 export function DeadlineTimeline({
   deadlines,
@@ -97,7 +109,7 @@ export function DeadlineTimeline({
 }) {
   const now = new Date(nowIso);
   const todayDay = wibDayNumber(now);
-  const [firstDay, setFirstDay] = useState(todayDay - DAYS_BEFORE_TODAY);
+  const [firstDay, setFirstDay] = useState(() => openingFirstDayOf(deadlines, todayDay));
   const lastDay = firstDay + WINDOW_DAYS - 1;
   const days = Array.from({ length: WINDOW_DAYS }, (_, index) => firstDay + index);
   const inView = deadlines.filter((deadline) => {
