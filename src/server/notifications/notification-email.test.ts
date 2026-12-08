@@ -37,6 +37,7 @@ import {
   sendHostTrustRemovedEmail,
   sendRepostNoticeEmail,
   sendCompetitionFreezeNoticeEmail,
+  sendRegistrantReminderEmail,
 } from "@/server/notifications/notification-email";
 
 describe("sendRegistrationConfirmedEmail", () => {
@@ -610,5 +611,45 @@ describe("recruiter verification notices", () => {
     expect(participantsCall.text).toBe(
       "Isi pemberitahuan.\n\nLihat pendaftaranmu di https://lombakita.local/candidate-dashboard.",
     );
+  });
+});
+
+describe("sendRegistrantReminderEmail", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sendEmailMock.mockResolvedValue({ data: { id: "email_1" }, error: null });
+  });
+
+  const reminder = {
+    toEmail: "delivered@resend.dev",
+    recipientId: "user_1",
+    subject: "Lomba dimulai besok · Lomba Teknologi 2026",
+    body: "Lomba Teknologi 2026: 10 Desember 2090 pukul 17.00.",
+    institutionSlug: "inst-a",
+    competitionSlug: "lomba-teknologi",
+  };
+
+  it("sends the given subject, the body and the public page of the competition", async () => {
+    await sendRegistrantReminderEmail(reminder);
+
+    expect(sendEmailMock).toHaveBeenCalledOnce();
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(call.to).toBe("delivered@resend.dev");
+    expect(call.from).toBe("noreply@seed.lombakita.local");
+    expect(call.subject).toBe(reminder.subject);
+    expect(call.text).toBe(
+      [
+        reminder.body,
+        "",
+        "Lihat lombanya di https://lombakita.local/competitions/inst-a/lomba-teknologi.",
+      ].join("\n"),
+    );
+  });
+
+  it("throws on a Resend error", async () => {
+    sendEmailMock.mockResolvedValue({ data: null, error: { message: "rate_limit" } });
+
+    await expect(sendRegistrantReminderEmail(reminder)).rejects.toThrow("rate_limit");
   });
 });

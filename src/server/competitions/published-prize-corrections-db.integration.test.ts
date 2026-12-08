@@ -741,6 +741,39 @@ describe.skipIf(skipWithoutDatabase)("a prize correction on a published competit
     });
   });
 
+  it("refuses a save of every stored prize plus one with the id of a prize of another competition", async () => {
+    await inRollback(async (tx) => {
+      const first = await publishedWithPrizes(tx, await seedHost(tx));
+      const second = await publishedWithPrizes(tx, await seedHost(tx));
+      const firstBefore = await prizeRowsOf(tx, first.biologi.id);
+      const secondBefore = await prizeRowsOf(tx, second.biologi.id);
+
+      const answer = await putPrizes(
+        tx,
+        first.host.ownerId,
+        first.competitionId,
+        first.biologi.id,
+        [...firstBefore.map((row) => kept(row)), kept(second.p1)],
+      );
+
+      expect({
+        status: answer.status,
+        code: errorOf(answer).code,
+        firstRows: await prizeRowsOf(tx, first.biologi.id),
+        secondRows: await prizeRowsOf(tx, second.biologi.id),
+        firstPending: await pendingEditsOf(tx, first.competitionId),
+        secondPending: await pendingEditsOf(tx, second.competitionId),
+      }).toEqual({
+        status: 409,
+        code: LOCKED_CODE,
+        firstRows: firstBefore,
+        secondRows: secondBefore,
+        firstPending: [],
+        secondPending: [],
+      });
+    });
+  });
+
   it("a prize with no amount takes one", async () => {
     await inRollback(async (tx) => {
       const { host, competitionId, fisika, f1 } = await publishedWithPrizes(tx, await seedHost(tx));

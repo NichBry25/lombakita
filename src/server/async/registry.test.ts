@@ -21,7 +21,7 @@ describe("async queue registration baseline", () => {
     // participant.removed, participant.removal_undone and team.captain_changed, and so is
     // competition.event_start_moved.
     // competition.category_cancelled is on notifications too.
-    expect(ASYNC_JOB_REGISTRATIONS).toHaveLength(39);
+    expect(ASYNC_JOB_REGISTRATIONS).toHaveLength(41);
 
     const probe = getRegistrationByJobName(ASYNC_JOB_NAMES.probePing);
     expect(probe).toBeDefined();
@@ -160,11 +160,19 @@ describe("async queue registration baseline", () => {
       ASYNC_JOB_NAMES.repostNotice,
       ASYNC_JOB_NAMES.savedListingReminder,
       ASYNC_JOB_NAMES.organizerActivity,
+      ASYNC_JOB_NAMES.registrantReminder,
     ]) {
       const removalJob = getRegistrationByJobName(jobName);
       expect(removalJob, jobName).toBeDefined();
       expect(removalJob?.queueName, jobName).toBe(ASYNC_QUEUE_NAMES.notifications);
     }
+
+    // The sweep fires on a timer and is platform maintenance, so it sits off the notifications queue.
+    const registrantReminderSweepJob = getRegistrationByJobName(
+      ASYNC_JOB_NAMES.registrantReminderSweep,
+    );
+    expect(registrantReminderSweepJob).toBeDefined();
+    expect(registrantReminderSweepJob?.queueName).toBe(ASYNC_QUEUE_NAMES.infrastructure);
   });
 
   it("exposes queue-level processor registrations", () => {
@@ -176,11 +184,12 @@ describe("async queue registration baseline", () => {
         ASYNC_QUEUE_NAMES.notifications,
       ]),
     );
-    // probe.ping + the seven scheduled jobs: retention.purge, payment.expiry.sweep, email.egress.probe,
-    // team.close.check, name.proof.sweep, saved.listing.reminder.sweep and pending.notice.sweep.
-    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.infrastructure)).toHaveLength(8);
+    // probe.ping + the eight scheduled jobs: retention.purge, payment.expiry.sweep, email.egress.probe,
+    // team.close.check, name.proof.sweep, saved.listing.reminder.sweep, pending.notice.sweep and
+    // registrant.reminder.sweep.
+    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.infrastructure)).toHaveLength(9);
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.competition)).toHaveLength(1);
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.results)).toHaveLength(1);
-    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.notifications)).toHaveLength(29);
+    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.notifications)).toHaveLength(30);
   });
 });

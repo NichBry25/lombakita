@@ -28,6 +28,7 @@ import { registerTeamCloseCheckSchedule } from "@/server/async/team-close-check-
 import { registerNameProofSweepSchedule } from "@/server/async/name-proof-scheduler";
 import { registerSavedListingReminderSchedule } from "@/server/async/saved-listing-reminder-scheduler";
 import { registerPendingNoticeSchedule } from "@/server/async/pending-notice-scheduler";
+import { registerRegistrantReminderSchedule } from "@/server/async/registrant-reminder-scheduler";
 import { captureWorkerJobFailure } from "@/server/observability/worker-sentry";
 import { createBullmqRedisClient } from "@/server/redis/client";
 
@@ -294,6 +295,16 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerPendingNoticeSchedule();
     } catch (error) {
       logger.error("Pending notice sweep schedule registration failed", {
+        detail: toSafeErrorMessage(error),
+      });
+    }
+
+    // Its own try, on the same reasoning as the blocks above: the registrant reminder sweep is
+    // unrelated to the other scheduled jobs.
+    try {
+      await registerRegistrantReminderSchedule();
+    } catch (error) {
+      logger.error("Registrant reminder schedule registration failed", {
         detail: toSafeErrorMessage(error),
       });
     }

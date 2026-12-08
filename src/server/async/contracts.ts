@@ -51,6 +51,8 @@ export const ASYNC_JOB_NAMES = {
   savedListingReminder: "saved.listing.reminder",
   organizerActivity: "organizer.activity",
   pendingNoticeSweep: "pending.notice.sweep",
+  registrantReminderSweep: "registrant.reminder.sweep",
+  registrantReminder: "registrant.reminder",
 } as const;
 
 export type AsyncJobName = (typeof ASYNC_JOB_NAMES)[keyof typeof ASYNC_JOB_NAMES];
@@ -414,6 +416,28 @@ export type SavedListingReminderPayload = {
   closeAt: string;
 };
 
+export type RegistrantReminderKind =
+  | "submission_three_days"
+  | "submission_one_day"
+  | "event_start_one_day";
+
+// No request triggers this one either. It fires on a timer (see `registrant-reminder-scheduler.ts`),
+// and the payload carries the fire time only for log correlation. The sweep reads the due reminders itself.
+export type RegistrantReminderSweepPayload = {
+  scheduledFor: string;
+};
+
+// One reminder to one registrant of one cabang. The titles, the slugs and the cabang are read when the
+// job runs. dueFor is the deadline the reminder was claimed for, as an ISO string, and epoch is the
+// claim time in epoch milliseconds, which bounds the duplicate check of the inbox row.
+export type RegistrantReminderPayload = {
+  userId: string;
+  categoryId: string;
+  reminderKind: RegistrantReminderKind;
+  dueFor: string;
+  epoch: number;
+};
+
 // One job per recipient of a captain hand-over: the new captain and every other active member.
 export type TeamCaptainChangedPayload = {
   changeId: string;
@@ -505,6 +529,8 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.savedListingReminder]: SavedListingReminderPayload;
   [ASYNC_JOB_NAMES.organizerActivity]: OrganizerActivityPayload;
   [ASYNC_JOB_NAMES.pendingNoticeSweep]: PendingNoticeSweepPayload;
+  [ASYNC_JOB_NAMES.registrantReminderSweep]: RegistrantReminderSweepPayload;
+  [ASYNC_JOB_NAMES.registrantReminder]: RegistrantReminderPayload;
 };
 
 export const ASYNC_JOB_QUEUE_BY_NAME = {
@@ -563,4 +589,6 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.organizerActivity]: ASYNC_QUEUE_NAMES.notifications,
   // Platform maintenance, like the other sweeps. The notices it causes are enqueued separately.
   [ASYNC_JOB_NAMES.pendingNoticeSweep]: ASYNC_QUEUE_NAMES.infrastructure,
+  [ASYNC_JOB_NAMES.registrantReminderSweep]: ASYNC_QUEUE_NAMES.infrastructure,
+  [ASYNC_JOB_NAMES.registrantReminder]: ASYNC_QUEUE_NAMES.notifications,
 } as const satisfies Record<AsyncJobName, AsyncQueueName>;

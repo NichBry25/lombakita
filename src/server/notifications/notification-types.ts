@@ -38,6 +38,7 @@ export const NOTIFICATION_TYPES = {
   repostNotice: "repost_notice",
   savedListingReminder: "saved_listing_reminder",
   organizerActivity: "organizer_activity",
+  registrantReminder: "registrant_reminder",
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];

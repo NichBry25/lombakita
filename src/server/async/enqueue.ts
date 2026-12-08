@@ -17,6 +17,7 @@ import {
   type ParticipantRemovalUndonePayload,
   type ParticipantRemovedPayload,
   type PaymentProofSubmittedPayload,
+  type RegistrantReminderPayload,
   type RepostNoticePayload,
   type SavedListingReminderPayload,
   type TeamCancelledBelowMinimumPayload,
@@ -679,6 +680,21 @@ export const enqueueSavedListingReminder = async (
   const digest = createHash("sha256").update(keyParts.join(":")).digest("hex").slice(0, 32);
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.savedListingReminder,
+    idempotencyKey: digest,
+    payload: { ...input },
+  });
+};
+
+// Keyed by the registrant, the cabang, the kind and the deadline. Those are two UUIDs and two more
+// parts, which exceed the job id length limit of sanitizeIdempotencyKey, so a digest of them keeps
+// every part in the key. Fire-and-forget from the sweep; callers must catch errors.
+export const enqueueRegistrantReminder = async (
+  input: RegistrantReminderPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.registrantReminder>> => {
+  const keyParts = [input.userId, input.categoryId, input.reminderKind, input.dueFor];
+  const digest = createHash("sha256").update(keyParts.join(":")).digest("hex").slice(0, 32);
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.registrantReminder,
     idempotencyKey: digest,
     payload: { ...input },
   });

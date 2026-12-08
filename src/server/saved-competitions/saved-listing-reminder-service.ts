@@ -34,14 +34,14 @@ const DATE_ONLY_REMINDER_CLOCK_WIB = "09:00";
 
 // A reminder is sent when it is at most this old. After a worker outage a reminder older than this
 // is not sent late.
-const REMINDER_VALID_FOR_MS = DAY_MS;
+export const REMINDER_VALID_FOR_MS = DAY_MS;
 
 // The widest lead is 72 hours, plus the 15 hours between 09:00 and 23:59 of a date-only close.
-const CLOSE_LOOKAHEAD_MS = 4 * DAY_MS;
+export const CLOSE_LOOKAHEAD_MS = 4 * DAY_MS;
 
 // A hosted registration in these states holds a place. pending_payment is written by no code path
 // but stays in the enum.
-const PLACE_HOLDING_REGISTRATION_STATUSES = ["confirmed", "pending_payment"] as const;
+export const PLACE_HOLDING_REGISTRATION_STATUSES = ["confirmed", "pending_payment"] as const;
 
 type SavedListingClose = {
   userId: string;
@@ -87,7 +87,7 @@ export const savedListingReminderTimeOf = (
   return new Date(nineOnCloseDate.getTime() - leadMs);
 };
 
-const isReminderDue = (
+export const isReminderDue = (
   close: { closeAt: Date; hasTime: boolean },
   reminderKind: SavedListingReminderKind,
   now: Date,
