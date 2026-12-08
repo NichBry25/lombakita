@@ -162,6 +162,44 @@ function limitAnnouncementFor(length: number, maxLength: number): string {
   return "";
 }
 
+type FormInputWithLimitProps = Omit<ComponentProps<"input">, "maxLength" | "value"> & {
+  value: string;
+  maxLength: number;
+};
+
+/**
+ * A one-line field with a character limit: the "{n}/{max}" counter sits inside the field at its
+ * right end, in muted text.
+ */
+export function FormInputWithLimit({
+  value,
+  maxLength,
+  className,
+  "aria-describedby": describedBy,
+  ...inputProps
+}: FormInputWithLimitProps) {
+  const counterId = useId();
+  const atLimit = value.length >= maxLength;
+  const describedByIds = [describedBy, counterId].filter(Boolean).join(" ");
+  return (
+    <span className="form-input-counter-wrap">
+      <input
+        {...inputProps}
+        value={value}
+        maxLength={maxLength}
+        className={joinClassNames("form-input", className)}
+        aria-describedby={describedByIds}
+      />
+      <span id={counterId} className="form-counter" data-at-limit={atLimit ? "true" : undefined}>
+        {`${value.length}/${maxLength}`}
+      </span>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {limitAnnouncementFor(value.length, maxLength)}
+      </span>
+    </span>
+  );
+}
+
 type FormTextareaWithLimitProps = Omit<
   TextareaHTMLAttributes<HTMLTextAreaElement>,
   "maxLength" | "value"

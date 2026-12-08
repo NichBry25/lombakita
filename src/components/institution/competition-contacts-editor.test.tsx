@@ -511,7 +511,7 @@ describe("the contact persons part in the edit shell", () => {
     const phone = (await screen.findByLabelText(PHONE_LABEL)) as HTMLInputElement;
     expect(phone.value).toBe("0812-3456-7890");
     // The sign-up number alone is not a contact: the name and the role make the row one.
-    expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByText(CONTACT_MISSING_REASON)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText(NAME_LABEL), { target: { value: "Budi Santoso" } });
@@ -535,14 +535,14 @@ describe("the contact persons part in the edit shell", () => {
     });
   });
 
-  it("names the missing contact and hides Terbitkan while no row is filled", async () => {
+  it("names the missing contact and holds Terbitkan back while no row is filled", async () => {
     stubFetchSequence([() => loadOk(CONTACT_MISSING), () => draftContacts(null)]);
 
     render(shellWithContactAt(5, CONTACT_MISSING));
 
     const phone = (await screen.findByLabelText(PHONE_LABEL)) as HTMLInputElement;
     expect(phone.value).toBe("");
-    expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
     // The notice names the reason, and the bar says only that publishing is not possible yet.
     expect(screen.getByText(CONTACT_MISSING_REASON)).toBeTruthy();
     expect(document.querySelector(".form-action-bar-panel .bar-note")?.textContent).toBe(

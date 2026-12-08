@@ -1,0 +1,295 @@
+"use client";
+
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { Icon, Spinner } from "@/components/ui";
+import {
+  COMPETITION_STEP_COUNT,
+  COMPETITION_STEP_TITLES,
+  type CompetitionStep,
+} from "@/components/institution/competition-steps";
+
+/** One card of an edit step, as the left list links to it. */
+export type EditSectionLink = { id: string; label: string; isMissing: boolean };
+
+/** One step of the left list, with where it links and whether it still misses a required field. */
+export type EditStepLink = {
+  step: CompetitionStep;
+  href: string;
+  isMissing: boolean;
+};
+
+// --------------------------------------------------------------------------------- Header
+
+/** The square before the title, drawn in the colour of the competition's first topic. */
+function CompetitionTopicTile({ topic }: { topic: string | null }) {
+  return (
+    <span className="competition-edit-tile" data-topic={topic ?? "other"} aria-hidden="true">
+      <span className="competition-edit-tile-stripes" />
+      <span className="competition-edit-tile-dot" />
+    </span>
+  );
+}
+
+/**
+ * The editor's header: the topic tile, the title with its status pill, and one line under it.
+ * `subLine` is absent where nothing goes under the title, as on a frozen competition.
+ */
+export function CompetitionEditHeader({
+  title,
+  topic,
+  statusPill,
+  subLine,
+}: {
+  title: string;
+  topic: string | null;
+  statusPill: ReactNode;
+  subLine: ReactNode;
+}) {
+  return (
+    <header className="competition-edit-header">
+      <CompetitionTopicTile topic={topic} />
+      <div className="competition-edit-header-text">
+        <h1>
+          {title}
+          {statusPill ? <span className="competition-edit-header-pill">{statusPill}</span> : null}
+        </h1>
+        {subLine ? <p className="competition-edit-sub-line">{subLine}</p> : null}
+      </div>
+    </header>
+  );
+}
+
+/** "Langkah N dari 5 · <step> · * wajib diisi", the last part only where the step has one. */
+export function DraftStepSubLine({
+  step,
+  hasRequiredFields,
+}: {
+  step: CompetitionStep;
+  hasRequiredFields: boolean;
+}) {
+  return (
+    <>
+      {`Langkah ${step} dari ${COMPETITION_STEP_COUNT} · `}
+      <strong>{COMPETITION_STEP_TITLES[step]}</strong>
+      {hasRequiredFields ? (
+        <>
+          {" · "}
+          <span className="form-label-marker" aria-hidden="true">
+            *
+          </span>
+          {" wajib diisi"}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------------------ Left list
+
+// The card nearest the top of the screen is the current one, so its link carries the pill.
+function useCurrentSectionId(sections: EditSectionLink[]): string | null {
+  const firstId = sections[0]?.id ?? null;
+  const [currentId, setCurrentId] = useState<string | null>(firstId);
+  const idsKey = sections.map((section) => section.id).join(" ");
+
+  useEffect(() => {
+    const ids = idsKey === "" ? [] : idsKey.split(" ");
+    if (ids.length === 0) return;
+    const readCurrent = () => {
+      const passed = ids.filter((id) => {
+        const element = document.getElementById(id);
+        return element !== null && element.getBoundingClientRect().top <= window.innerHeight / 3;
+      });
+      setCurrentId(passed.at(-1) ?? ids[0] ?? null);
+    };
+    readCurrent();
+    window.addEventListener("scroll", readCurrent, { passive: true });
+    window.addEventListener("resize", readCurrent);
+    return () => {
+      window.removeEventListener("scroll", readCurrent);
+      window.removeEventListener("resize", readCurrent);
+    };
+  }, [idsKey]);
+
+  return currentId;
+}
+
+function MissingDot({ label }: { label: string }) {
+  return (
+    <span className="competition-edit-nav-dot" role="img" aria-label={label}>
+      <span aria-hidden="true" />
+    </span>
+  );
+}
+
+function SectionLinks({ sections }: { sections: EditSectionLink[] }) {
+  const currentId = useCurrentSectionId(sections);
+  if (sections.length < 2) return null;
+  return (
+    <ul className="competition-edit-nav-sections">
+      {sections.map((section) => (
+        <li key={section.id}>
+          <a
+            href={`#${section.id}`}
+            className="competition-edit-nav-section"
+            aria-current={section.id === currentId ? "location" : undefined}
+          >
+            {section.label}
+            {section.isMissing ? <MissingDot label="ada isian wajib yang kosong" /> : null}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type StepState = "done" | "current" | "upcoming";
+
+const stepStateOf = (step: CompetitionStep, currentStep: CompetitionStep): StepState => {
+  if (step === currentStep) return "current";
+  return step < currentStep ? "done" : "upcoming";
+};
+
+function StepMark({ step, state }: { step: CompetitionStep; state: StepState }) {
+  return (
+    <span className="competition-edit-step-mark" data-state={state} aria-hidden="true">
+      {state === "done" ? <Icon name="check" size="sm" /> : step}
+    </span>
+  );
+}
+
+/**
+ * The left list of a draft: the five numbered steps, joined by a line. The current step lists its
+ * cards under it. A link that leaves the step asks first while something is unsaved.
+ */
+export function DraftStepNav({
+  steps,
+  currentStep,
+  sections,
+  onStepLinkClick,
+}: {
+  steps: EditStepLink[];
+  currentStep: CompetitionStep;
+  sections: EditSectionLink[];
+  onStepLinkClick: (event: MouseEvent<HTMLAnchorElement>, href: string, isCurrent: boolean) => void;
+}) {
+  return (
+    <nav className="competition-edit-nav" data-kind="steps" aria-label="Langkah kompetisi">
+      <ol>
+        {steps.map(({ step, href, isMissing }) => {
+          const state = stepStateOf(step, currentStep);
+          const isCurrent = state === "current";
+          return (
+            <li key={step} data-state={state}>
+              <Link
+                href={href}
+                className="competition-edit-nav-step"
+                aria-current={isCurrent ? "step" : undefined}
+                onClick={(event) => onStepLinkClick(event, href, isCurrent)}
+              >
+                <StepMark step={step} state={state} />
+                <span className="competition-edit-nav-label">
+                  {COMPETITION_STEP_TITLES[step]}
+                  {isMissing && !isCurrent ? (
+                    <MissingDot label="ada isian wajib yang kosong" />
+                  ) : null}
+                </span>
+              </Link>
+              {isCurrent ? <SectionLinks sections={sections} /> : null}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+/** The left list of a published competition: its sections without numbers, the current one marked. */
+export function PublishedSectionNav({
+  steps,
+  currentStep,
+  sections,
+  onStepLinkClick,
+}: {
+  steps: EditStepLink[];
+  currentStep: CompetitionStep;
+  sections: EditSectionLink[];
+  onStepLinkClick: (event: MouseEvent<HTMLAnchorElement>, href: string, isCurrent: boolean) => void;
+}) {
+  return (
+    <nav className="competition-edit-nav" data-kind="sections" aria-label="Bagian kompetisi">
+      <ul>
+        {steps.map(({ step, href, isMissing }) => {
+          const isCurrent = step === currentStep;
+          return (
+            <li key={step} data-state={isCurrent ? "current" : undefined}>
+              <Link
+                href={href}
+                className="competition-edit-nav-step"
+                aria-current={isCurrent ? "page" : undefined}
+                onClick={(event) => onStepLinkClick(event, href, isCurrent)}
+              >
+                <span className="competition-edit-nav-label">
+                  {COMPETITION_STEP_TITLES[step]}
+                  {isMissing && !isCurrent ? (
+                    <MissingDot label="ada isian wajib yang kosong" />
+                  ) : null}
+                </span>
+              </Link>
+              {isCurrent ? <SectionLinks sections={sections} /> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+// ----------------------------------------------------------------------------- Bottom bar
+
+/**
+ * The control at the left of the editor's bottom bar: an icon in a circle with its words beside
+ * it, all one button or one link.
+ */
+export function EditBarLeaveControl({
+  icon,
+  label,
+  href,
+  onClick,
+  loading = false,
+  disabled = false,
+}: {
+  icon: "door-open" | "arrow-left";
+  label: string;
+  href?: string;
+  onClick?: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+}) {
+  const mark = (
+    <span className="edit-bar-leave-mark" aria-hidden="true">
+      {loading ? <Spinner size="sm" /> : <Icon name={icon} size="sm" />}
+    </span>
+  );
+  if (href !== undefined) {
+    return (
+      <Link href={href} className="edit-bar-leave">
+        {mark}
+        {label}
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="edit-bar-leave"
+      onClick={onClick}
+      disabled={disabled || loading}
+      aria-busy={loading ? true : undefined}
+    >
+      {mark}
+      {label}
+    </button>
+  );
+}

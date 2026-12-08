@@ -7,8 +7,10 @@ import { useToastLiftAbove } from "./use-toast-lift-above";
 type FormActionBarProps = {
   children: ReactNode;
   className?: string;
-  // "register" is the narrower bar that is fixed to the screen and holds one button.
-  variant?: "form" | "register";
+  // "register" is the narrower bar that is fixed to the screen and holds one button. "page" is a
+  // strip across the whole screen whose controls sit on the page's own column, for an editor
+  // with a left list.
+  variant?: "form" | "register" | "page";
   // Only the register bar hides and shows itself, so the others stay at their default.
   isVisible?: boolean;
 };

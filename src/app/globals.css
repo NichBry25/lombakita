@@ -4502,7 +4502,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 .competition-cover,
-.competition-detail-hero {
+.competition-detail-hero,
+.competition-edit-tile {
   --category-hue: var(--category-hue-kti);
   --cover-accent: hsl(
     var(--category-hue) var(--category-blob-saturation) var(--category-blob-lightness)
@@ -4512,75 +4513,119 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   );
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="hackathon"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="hackathon"] {
   --category-hue: var(--category-hue-hackathon);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="scientific_writing"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="scientific_writing"] {
   --category-hue: var(--category-hue-kti);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="essay"] {
+:where(.competition-cover, .competition-detail-hero, .competition-edit-tile)[data-topic="essay"] {
   --category-hue: var(--category-hue-essay);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="debate"] {
+:where(.competition-cover, .competition-detail-hero, .competition-edit-tile)[data-topic="debate"] {
   --category-hue: var(--category-hue-debate);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="olympiad"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="olympiad"] {
   --category-hue: var(--category-hue-olympiad);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="business"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="business"] {
   --category-hue: var(--category-hue-business);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="engineering"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="engineering"] {
   --category-hue: var(--category-hue-engineering);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="finance"] {
+:where(.competition-cover, .competition-detail-hero, .competition-edit-tile)[data-topic="finance"] {
   --category-hue: var(--category-hue-finance);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="law"] {
+:where(.competition-cover, .competition-detail-hero, .competition-edit-tile)[data-topic="law"] {
   --category-hue: var(--category-hue-law);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="design"] {
+:where(.competition-cover, .competition-detail-hero, .competition-edit-tile)[data-topic="design"] {
   --category-hue: var(--category-hue-uiux);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="data_science"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="data_science"] {
   --category-hue: var(--category-hue-data-science);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="programming"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="programming"] {
   --category-hue: var(--category-hue-programming);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="marketing"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="marketing"] {
   --category-hue: var(--category-hue-marketing);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="digital_art"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="digital_art"] {
   --category-hue: var(--category-hue-film);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="infographics"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="infographics"] {
   --category-hue: var(--category-hue-photography);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="performing_arts"] {
+:where(
+  .competition-cover,
+  .competition-detail-hero,
+  .competition-edit-tile
+)[data-topic="performing_arts"] {
   --category-hue: var(--category-hue-pitch);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="esports"] {
+:where(.competition-cover, .competition-detail-hero, .competition-edit-tile)[data-topic="esports"] {
   --category-hue: var(--category-hue-esports);
 }
 
-:where(.competition-cover, .competition-detail-hero)[data-topic="quiz"] {
+:where(.competition-cover, .competition-detail-hero, .competition-edit-tile)[data-topic="quiz"] {
   --category-hue: var(--category-hue-quiz);
 }
 
@@ -5267,9 +5312,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .competition-detail-hero[data-layout="poster"] {
   min-height: auto;
-  background:
-    linear-gradient(180deg, transparent, var(--cover-overlay)),
-    var(--brand-palm);
+  background: linear-gradient(180deg, transparent, var(--cover-overlay)), var(--brand-palm);
 }
 
 .detail-hero-grid {
@@ -8277,6 +8320,508 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   display: grid;
   gap: var(--space-6);
   min-inline-size: 0;
+}
+
+/*
+ * Competition editor with a left list: the header with the topic tile, the list beside the cards,
+ * and the strip at the bottom. Vertical space uses three steps only: 8, 16 and 32.
+ */
+.competition-form-page[data-layout="steps"] {
+  max-width: var(--content-max);
+}
+
+.competition-edit-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-block-end: var(--space-8);
+}
+
+.competition-edit-header h1 {
+  margin: var(--space-0);
+  font-family: var(--font-display);
+  font-size: var(--text-page-title);
+  line-height: 1.1;
+}
+
+.competition-edit-header-pill {
+  display: inline-flex;
+  margin-inline-start: var(--space-3);
+  vertical-align: middle;
+}
+
+.competition-edit-sub-line {
+  margin: var(--space-2) var(--space-0) var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body);
+}
+
+.competition-edit-sub-line strong {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.competition-edit-tile {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+  width: var(--edit-tile-size);
+  height: var(--edit-tile-size);
+  border-radius: var(--radius-input);
+  background: var(--cover-base);
+}
+
+.competition-edit-tile-stripes {
+  position: absolute;
+  inset: var(--space-0) 50% var(--space-0) var(--space-0);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--brand-palm) 0 var(--space-1),
+    transparent var(--space-1) var(--space-2)
+  );
+}
+
+.competition-edit-tile-dot {
+  position: absolute;
+  inset-block-start: 18%;
+  inset-inline-end: 10%;
+  width: 40%;
+  height: 40%;
+  border-radius: var(--radius-circle);
+  background: var(--cover-accent);
+}
+
+.competition-edit-layout {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.competition-form-page[data-layout="steps"] .competition-edit-layout {
+  grid-template-columns: var(--edit-nav-width) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-12);
+}
+
+.competition-edit-content,
+.competition-edit-cards {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.competition-form-page[data-layout="steps"]
+  :is(.competition-edit-form, .competition-edit-form-fields, .competition-editor-parts) {
+  gap: var(--space-4);
+}
+
+/* Every section of a step is a white card. A section inside another is a group of its card. */
+.competition-form-page[data-layout="steps"] .competition-edit-content .content-section {
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-7);
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-kartu);
+  background: var(--color-surface);
+}
+
+.competition-form-page[data-layout="steps"]
+  .competition-edit-content
+  .content-section
+  .content-section {
+  padding: var(--space-0);
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.competition-form-page[data-layout="steps"]
+  .competition-edit-content
+  .content-section
+  :is(h2, .section-title) {
+  margin: var(--space-0);
+  font-family: var(--font-display);
+  font-size: var(--text-bagian);
+}
+
+.competition-form-page[data-layout="steps"] .form-label-optional {
+  display: none;
+}
+
+.form-label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.form-lock-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.form-lock-line > .ui-icon {
+  flex: none;
+  margin-block-start: 0.15em;
+}
+
+.form-input-counter-wrap {
+  position: relative;
+  display: block;
+}
+
+.form-input-counter-wrap .form-input {
+  padding-inline-end: var(--edit-counter-room);
+}
+
+.form-input-counter-wrap .form-counter {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-4);
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+/* The left list stays in view while the cards scroll. */
+.competition-edit-nav {
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--space-8));
+}
+
+.competition-edit-nav :is(ol, ul) {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.competition-edit-nav > :is(ol, ul) {
+  gap: var(--space-4);
+}
+
+.competition-edit-nav-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body);
+  text-decoration: none;
+}
+
+.competition-edit-nav-step[aria-current] {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.competition-edit-nav-label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block-start: 0.15em;
+}
+
+.competition-edit-step-mark {
+  display: inline-grid;
+  flex: none;
+  width: var(--edit-step-mark);
+  height: var(--edit-step-mark);
+  place-items: center;
+  border: var(--border-strong) solid var(--color-line);
+  border-radius: var(--radius-circle);
+  background: var(--color-bg);
+  color: var(--color-ink-faint);
+  font-family: var(--font-display);
+  font-size: var(--text-meta);
+}
+
+.competition-edit-step-mark:is([data-state="done"], [data-state="current"]) {
+  border-color: var(--brand-palm);
+  background: var(--brand-palm);
+  color: var(--brand-lime);
+}
+
+/* The line that joins the numbered steps, green between steps already done. */
+.competition-edit-nav[data-kind="steps"] li {
+  position: relative;
+}
+
+.competition-edit-nav[data-kind="steps"] li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--edit-step-mark) calc(-1 * var(--space-4));
+  inset-inline-start: calc(var(--edit-step-mark) / 2 - var(--border-strong) / 2);
+  width: var(--border-strong);
+  background: var(--color-line);
+}
+
+.competition-edit-nav[data-kind="steps"] li[data-state="done"]::before {
+  background: var(--brand-palm);
+}
+
+.competition-edit-nav[data-kind="sections"] > ul {
+  gap: var(--space-2);
+  border-inline-start: var(--border-strong) solid var(--color-line);
+}
+
+.competition-edit-nav[data-kind="sections"] .competition-edit-nav-step {
+  margin-inline-start: calc(-1 * var(--border-strong));
+  padding: var(--space-2) var(--space-0) var(--space-2) var(--space-4);
+  border-inline-start: var(--border-strong) solid transparent;
+}
+
+.competition-edit-nav[data-kind="sections"] .competition-edit-nav-step[aria-current] {
+  border-inline-start-color: var(--brand-palm);
+}
+
+.competition-edit-nav .competition-edit-nav-sections {
+  gap: var(--space-1);
+  margin-block-start: var(--space-2);
+  padding-inline-start: calc(var(--edit-step-mark) + var(--space-3));
+}
+
+.competition-edit-nav[data-kind="sections"] .competition-edit-nav-sections {
+  padding-inline-start: var(--space-2);
+}
+
+.competition-edit-nav-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-3);
+  border: var(--border-thin) solid transparent;
+  border-radius: var(--radius-menu-row);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  text-decoration: none;
+}
+
+.competition-edit-nav-section[aria-current] {
+  border-color: var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.competition-edit-nav-dot {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.competition-edit-nav-dot > span {
+  width: var(--bar-note-dot);
+  height: var(--bar-note-dot);
+  border-radius: var(--radius-circle);
+  background: var(--bar-note-dot-fill);
+}
+
+/* The bottom strip: across the screen, its controls on the page's own column. */
+.form-action-bar[data-variant="page"] {
+  width: auto;
+  margin-inline: calc(50% - 50vw);
+  margin-block-start: var(--space-8);
+  inset-block-end: 0;
+}
+
+.form-action-bar[data-variant="page"]::before {
+  display: none;
+}
+
+.form-action-bar[data-variant="page"] .form-action-bar-panel {
+  max-width: var(--content-max);
+  height: auto;
+  margin-inline: auto;
+  padding: var(--space-4) var(--page-padding);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.form-action-bar[data-variant="page"] {
+  background: var(--color-bg);
+  box-shadow: var(--edit-bar-shadow);
+}
+
+.form-action-bar[data-variant="page"] .bar-note {
+  color: var(--color-warning-text);
+}
+
+.edit-bar-leave {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-0);
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.edit-bar-leave:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.edit-bar-leave-mark {
+  display: inline-grid;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  place-items: center;
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-circle);
+  background: var(--color-surface);
+}
+
+.edit-bar-leave:hover .edit-bar-leave-mark {
+  border-color: var(--color-ink-faint);
+}
+
+/* ⓘ beside a label or heading, its words in a bubble above it. */
+.info-hint {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.info-hint-button {
+  display: inline-grid;
+  width: var(--space-6);
+  height: var(--space-6);
+  place-items: center;
+  padding: var(--space-0);
+  border: 0;
+  border-radius: var(--radius-circle);
+  background: none;
+  color: var(--color-ink-faint);
+  cursor: pointer;
+}
+
+.info-hint-button:hover,
+.info-hint[data-open="true"] .info-hint-button {
+  color: var(--color-ink);
+}
+
+.info-hint-bubble {
+  position: absolute;
+  z-index: var(--z-dropdown);
+  inset-block-end: calc(100% + var(--space-2));
+  inset-inline-start: 50%;
+  width: max-content;
+  max-width: var(--edit-hint-width);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-menu-row);
+  background: var(--brand-palm);
+  color: var(--brand-paper);
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: start;
+  white-space: normal;
+  transform: translateX(-50%);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-primary);
+}
+
+.info-hint[data-open="true"] .info-hint-bubble {
+  visibility: visible;
+  opacity: 1;
+}
+
+@media (max-width: 940px) {
+  .competition-form-page[data-layout="steps"] .competition-edit-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  /* On a narrow screen the list is one row of its steps, the current one named. */
+  .competition-edit-nav {
+    position: static;
+  }
+
+  .competition-edit-nav[data-kind] > :is(ol, ul) {
+    display: flex;
+    overflow-x: auto;
+    gap: var(--space-2);
+    border: 0;
+  }
+
+  .competition-edit-nav > :is(ol, ul) > li::before {
+    display: none;
+  }
+
+  .competition-edit-nav > :is(ol, ul) > li:not([data-state="current"]) .competition-edit-nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .competition-edit-nav[data-kind="sections"]
+    > ul
+    > li:not([data-state="current"])
+    .competition-edit-nav-label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .competition-edit-nav .competition-edit-nav-sections {
+    display: none;
+  }
+
+  .competition-edit-nav[data-kind="sections"] .competition-edit-nav-step {
+    padding: var(--space-2) var(--space-3);
+    border: var(--border-thin) solid var(--color-line);
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+  }
+
+  .competition-edit-nav[data-kind="sections"] .competition-edit-nav-step[aria-current] {
+    border-color: var(--brand-palm);
+    background: var(--brand-palm);
+    color: var(--brand-paper);
+  }
+}
+
+@media (max-width: 640px) {
+  .competition-edit-header {
+    align-items: flex-start;
+  }
+
+  .competition-form-page[data-layout="steps"] .competition-edit-content .content-section {
+    padding: var(--space-4);
+  }
+
+  .form-action-bar[data-variant="page"] .form-action-bar-panel {
+    flex-wrap: wrap;
+    padding-inline: var(--space-4);
+  }
+
+  .form-action-bar[data-variant="page"] .form-action-bar-end {
+    flex-wrap: wrap;
+  }
+
+  .form-action-bar[data-variant="page"] .bar-note {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+
+  .info-hint-bubble {
+    max-width: var(--edit-hint-width-phone);
+  }
 }
 
 .checkbox-field {

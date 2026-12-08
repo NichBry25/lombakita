@@ -17,6 +17,7 @@ export {
   FormField,
   FormHelp,
   FormInput,
+  FormInputWithLimit,
   FormLabel,
   FormLabelText,
   FormSelect,
@@ -63,3 +64,4 @@ export { Pagination } from "./pagination";
 export { PageHeader } from "./page-header";
 export { StepIndicator } from "./step-indicator";
 export { StepCard, StepCardNote } from "./step-card";
+export { InfoHint } from "./info-hint";

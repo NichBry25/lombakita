@@ -13,6 +13,7 @@ import { requireRolePage } from "@/server/auth/page-guard";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import { getCompetitionIdByInstitutionAndSlug } from "@/server/competitions/competition-service";
+import { getHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
 
@@ -54,6 +55,8 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
   // the form was opened on.
   const publishReadiness = await resolveCompetitionPublishReadiness(session.user.id, competitionId);
   const images = await listCompetitionImages(competitionId);
+  const { categories } = await getHostedCategoriesForEditor(session.user.id, competitionId);
+  const primaryTopic = categories[0]?.topics[0] ?? null;
 
   return (
     <InstitutionCompetitionEditShell
@@ -63,28 +66,44 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
       initialPublishReadiness={publishReadiness}
       initialImages={images}
       readerStartsOpen={readerStartsOpen}
+      primaryTopic={primaryTopic}
       step={step}
       stepChildren={{
         2: (
           <>
-            <CompetitionCabangEditor
-              competitionId={competitionId}
-              expectedUserId={session.user.id}
-            />
-            <CompetitionEligibilityEditor
-              competitionId={competitionId}
-              expectedUserId={session.user.id}
-            />
-            <CompetitionRequiredDocumentsEditor
-              competitionId={competitionId}
-              expectedUserId={session.user.id}
-            />
+            <div id="cabang-lomba">
+              <CompetitionCabangEditor
+                competitionId={competitionId}
+                expectedUserId={session.user.id}
+              />
+            </div>
+            <div id="kelayakan">
+              <CompetitionEligibilityEditor
+                competitionId={competitionId}
+                expectedUserId={session.user.id}
+              />
+            </div>
+            <div id="dokumen-peserta">
+              <CompetitionRequiredDocumentsEditor
+                competitionId={competitionId}
+                expectedUserId={session.user.id}
+              />
+            </div>
           </>
         ),
         3: (
-          <CompetitionRoundsEditor competitionId={competitionId} expectedUserId={session.user.id} />
+          <div id="tahapan">
+            <CompetitionRoundsEditor
+              competitionId={competitionId}
+              expectedUserId={session.user.id}
+            />
+          </div>
         ),
-        4: <CompetitionFeeSection competitionId={competitionId} expectedUserId={session.user.id} />,
+        4: (
+          <div id="biaya-pendaftaran">
+            <CompetitionFeeSection competitionId={competitionId} expectedUserId={session.user.id} />
+          </div>
+        ),
       }}
       contactEditor={
         <CompetitionContactsEditor competitionId={competitionId} expectedUserId={session.user.id} />

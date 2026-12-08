@@ -33,6 +33,11 @@ const stepOfMissingField = (label: string): CompetitionStep => {
   return step;
 };
 
+/** The steps that hold a field the competition still needs before it can be published. */
+export const getCompetitionStepsWithMissingFields = (
+  missingFieldLabels: readonly string[],
+): Set<CompetitionStep> => new Set(missingFieldLabels.map(stepOfMissingField));
+
 /** The first step that holds a field the draft still needs before it can be published. */
 export const getCompetitionResumeStep = (values: CompetitionPublishFormValues): CompetitionStep => {
   const missingSteps = getMissingCompetitionPublishFields(values).map(stepOfMissingField);

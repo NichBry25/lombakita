@@ -22,15 +22,15 @@ import {
   FormActionBar,
   FormError,
   FormInput,
+  FormInputWithLimit,
   FormLabelText,
   FormTextarea,
   Icon,
   IconButton,
   IconButtonLink,
-  PageHeader,
+  InfoHint,
   SelectField,
   Skeleton,
-  StepIndicator,
   findInvalidFields,
   focusFirstInvalidField,
   usePageTransition,
@@ -68,8 +68,18 @@ import {
   COMPETITION_STEP_TITLES,
   getCompetitionResumeStep,
   getCompetitionStepHref,
+  getCompetitionStepsWithMissingFields,
   type CompetitionStep,
 } from "@/components/institution/competition-steps";
+import {
+  CompetitionEditHeader,
+  DraftStepNav,
+  DraftStepSubLine,
+  EditBarLeaveControl,
+  PublishedSectionNav,
+  type EditSectionLink,
+  type EditStepLink,
+} from "@/components/institution/competition-edit-frame";
 import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
 import {
   COMPETITION_LOCATION_OPTIONS,
@@ -409,7 +419,8 @@ const PublishLockLine = ({
       {reason}
     </FormError>
   ) : (
-    <span key="help" className="form-help" id={id}>
+    <span key="help" className="form-lock-line" id={id}>
+      <Icon name="lock" size="sm" aria-hidden="true" />
       {reason}
     </span>
   );
@@ -599,6 +610,7 @@ export const InstitutionCompetitionEditShell = ({
   step,
   stepChildren,
   contactEditor,
+  primaryTopic = null,
   children,
 }: {
   institutionSlug: string;
@@ -623,6 +635,8 @@ export const InstitutionCompetitionEditShell = ({
   // The contact part. The shell places it on a draft's step 5, where Terbitkan saves it before
   // publishing, and in section 1 of a published competition, where Simpan saves it.
   contactEditor?: ReactNode;
+  // The first topic of the first cabang, which colours the tile before the title.
+  primaryTopic?: string | null;
 }) => {
   const router = useRouter();
   const { openModal } = useModal();
@@ -997,17 +1011,6 @@ export const InstitutionCompetitionEditShell = ({
   }, [hasUnsavedChanges]);
 
   useEffect(() => {
-    if (competition?.status === "published") {
-      addToast({
-        type: "info",
-        message:
-          "Kompetisi ini sudah terbit. Perubahan yang memengaruhi peserta akan mengirim notifikasi. Bidang yang terkunci menyebutkan alasannya di bawahnya.",
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [competition?.status]);
-
-  useEffect(() => {
     if (competition && competition.status !== "draft" && competition.status !== "published") {
       addToast({
         type: "error",
@@ -1043,15 +1046,6 @@ export const InstitutionCompetitionEditShell = ({
     if (step !== null && step !== COMPETITION_STEP_COUNT) return;
     router.replace(getCompetitionStepHref(institutionSlug, savedSnapshot.slug, 1));
   }, [step, competition?.status, savedSnapshot, institutionSlug, router]);
-
-  // On a phone the section tabs scroll sideways, so the active tab is brought into view.
-  const sectionNavRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const tabRow = sectionNavRef.current;
-    const activeTab = tabRow?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!tabRow || !activeTab) return;
-    tabRow.scrollLeft = activeTab.offsetLeft - (tabRow.clientWidth - activeTab.offsetWidth) / 2;
-  }, [activeStep]);
 
   // The lock refusal arrives when a check opened somewhere else after this page loaded. The reload
   // brings the lock and the withdraw control onto the page.
@@ -1488,7 +1482,7 @@ export const InstitutionCompetitionEditShell = ({
   const titleField = (
     <label className="form-field">
       <FormLabelText required>Judul</FormLabelText>
-      <FormInput
+      <FormInputWithLimit
         type="text"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
@@ -1496,25 +1490,28 @@ export const InstitutionCompetitionEditShell = ({
         minLength={5}
         maxLength={200}
       />
-      <span className="form-help">5 sampai 200 karakter.</span>
     </label>
   );
   const slugField = (
-    <label className="form-field">
-      <FormLabelText optional>Slug</FormLabelText>
+    <div className="form-field">
+      <span className="form-label-row">
+        <label className="form-label" htmlFor="competition-slug">
+          Slug
+        </label>
+        {isPublished ? null : <InfoHint text="Gunakan huruf kecil, angka, dan tanda hubung." />}
+      </span>
       <FormInput
+        id="competition-slug"
         type="text"
         value={slug}
         onChange={(e) => setSlug(e.target.value)}
-        disabled={isPublished}
+        readOnly={isPublished}
         aria-describedby={isPublished ? "slug-lock" : undefined}
       />
       {isPublished ? (
         <PublishLockLine id="slug-lock" field="slug" brokenLocks={brokenPublishLocks} />
-      ) : (
-        <span className="form-help">Gunakan huruf kecil, angka, dan tanda hubung.</span>
-      )}
-    </label>
+      ) : null}
+    </div>
   );
   const descriptionField = (
     <label className="form-field">
@@ -1529,18 +1526,21 @@ export const InstitutionCompetitionEditShell = ({
     </label>
   );
   const guidebookField = (
-    <label className="form-field">
-      <FormLabelText optional>Tautan buku panduan</FormLabelText>
+    <div className="form-field">
+      <span className="form-label-row">
+        <label className="form-label" htmlFor="competition-guidebook">
+          Tautan buku panduan
+        </label>
+        <InfoHint text="Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya." />
+      </span>
       <FormInput
+        id="competition-guidebook"
         type="url"
         inputMode="url"
         value={guidebookUrl}
         onChange={(e) => setGuidebookUrl(e.target.value)}
       />
-      <span className="form-help">
-        Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya.
-      </span>
-    </label>
+    </div>
   );
   const showsCityField = isPhysicalLocation(toLocationOrNull(competitionLocation));
 
@@ -1578,25 +1578,81 @@ export const InstitutionCompetitionEditShell = ({
     </div>
   );
 
-  const sectionNav = (
-    <nav aria-label="Bagian kompetisi" className="section-tabs" ref={sectionNavRef}>
-      {SECTION_STEPS.map((sectionStep) => {
-        const href = getCompetitionStepHref(institutionSlug, savedCompetitionSlug, sectionStep);
-        const isCurrentSection = sectionStep === activeStep;
-        return (
-          <Link
-            key={sectionStep}
-            href={href}
-            className="section-tab"
-            aria-current={isCurrentSection ? "page" : undefined}
-            onClick={(event) => onSectionLinkClick(event, href, isCurrentSection)}
-          >
-            {COMPETITION_STEP_TITLES[sectionStep]}
-          </Link>
-        );
-      })}
-    </nav>
-  );
+  // The orange dots of the left list, the bar's count and the step 5 notice all read the same
+  // missing fields.
+  const stepsWithMissingFields = getCompetitionStepsWithMissingFields(missingPublishFields);
+  const contactIsMissing =
+    readinessIsKnown &&
+    publishReadiness.blockers.includes("competition_organizer_contact_missing") &&
+    !contactAwaitsPublish;
+  const contactStep: CompetitionStep = isDraft ? COMPETITION_STEP_COUNT : 1;
+  const navSteps: CompetitionStep[] = isDraft ? [1, 2, 3, 4, 5] : [...SECTION_STEPS];
+  const stepLinks: EditStepLink[] = navSteps.map((navStep) => ({
+    step: navStep,
+    href: getCompetitionStepHref(institutionSlug, savedCompetitionSlug, navStep),
+    isMissing: stepsWithMissingFields.has(navStep) || (contactIsMissing && navStep === contactStep),
+  }));
+  const isMissingField = (label: string) => missingPublishFields.includes(label);
+  const sectionLinksByStep: Record<CompetitionStep, EditSectionLink[]> = {
+    1: [
+      {
+        id: "informasi-utama",
+        label: "Informasi utama",
+        isMissing: isMissingField("Judul") || isMissingField("Deskripsi"),
+      },
+      ...(initialImages !== undefined
+        ? [
+            { id: "poster-lomba", label: "Poster lomba", isMissing: false },
+            { id: "isi-poster", label: "Isi poster dan panduan", isMissing: false },
+          ]
+        : []),
+      ...(showsContactEditor
+        ? [{ id: "kontak-peserta", label: "Kontak panitia", isMissing: contactIsMissing }]
+        : []),
+    ],
+    2: [
+      { id: "lokasi", label: "Lokasi", isMissing: isMissingField("Lokasi") },
+      { id: "cabang-lomba", label: "Cabang lomba", isMissing: false },
+      { id: "kelayakan", label: "Kelayakan", isMissing: false },
+      { id: "dokumen-peserta", label: "Dokumen peserta", isMissing: false },
+    ],
+    3: [
+      {
+        id: "jadwal-kompetisi",
+        label: "Jadwal kompetisi",
+        isMissing: stepsWithMissingFields.has(3),
+      },
+      { id: "tahapan", label: "Tahapan", isMissing: false },
+    ],
+    4: [
+      { id: "pembatalan", label: "Pembatalan", isMissing: false },
+      { id: "biaya-pendaftaran", label: "Biaya pendaftaran", isMissing: false },
+    ],
+    5: [
+      { id: "ringkasan", label: "Ringkasan", isMissing: false },
+      { id: "kontak-peserta", label: "Kontak panitia", isMissing: contactIsMissing },
+      ...(feeConsentIsRequired
+        ? [{ id: "persetujuan-biaya", label: "Persetujuan biaya", isMissing: feeConsentIsMissing }]
+        : []),
+      { id: "pedoman-kompetisi", label: "Pedoman kompetisi", isMissing: false },
+    ],
+  };
+  const editNav =
+    activeStep === null ? null : isDraft ? (
+      <DraftStepNav
+        steps={stepLinks}
+        currentStep={activeStep}
+        sections={sectionLinksByStep[activeStep]}
+        onStepLinkClick={onSectionLinkClick}
+      />
+    ) : (
+      <PublishedSectionNav
+        steps={stepLinks}
+        currentStep={activeStep}
+        sections={sectionLinksByStep[activeStep]}
+        onStepLinkClick={onSectionLinkClick}
+      />
+    );
 
   // Every step change resets the form to savedSnapshot and every load sets both, so the form state
   // read here is what was saved.
@@ -1614,8 +1670,7 @@ export const InstitutionCompetitionEditShell = ({
   ));
 
   const isDraftStep = activeStep !== null && isDraft;
-  // The draft steps show no status: the step line already says the competition is being set up.
-  const publishedStatusPill = isDraftStep ? null : (
+  const statusPill = (
     <span
       className="status-badge"
       data-status={getCompetitionHeaderPillTone({ status: competition.status, isCancelled })}
@@ -1628,42 +1683,35 @@ export const InstitutionCompetitionEditShell = ({
   const editorPartsNode = showsContactEditor ? (
     <>
       {stepPartsNode}
-      {contactEditor}
+      <div id="kontak-peserta">{contactEditor}</div>
     </>
   ) : (
     stepPartsNode
   );
 
-  const reviewBarNote = onlyMissingFieldsBlockPublishing ? (
-    <>
-      <strong>{missingPublishFields.length}</strong> isian belum lengkap
-    </>
+  const missingFieldsBarNote =
+    missingPublishFields.length > 0 ? (
+      <BarNote>
+        <strong>{missingPublishFields.length}</strong> isian wajib belum diisi
+      </BarNote>
+    ) : null;
+  // Step 5 counts the missing fields only when they are all that blocks publishing. Its notice
+  // above the cards names every reason.
+  const reviewBarNote = !publishIsBlocked ? null : onlyMissingFieldsBlockPublishing ? (
+    missingFieldsBarNote
   ) : (
-    "Belum bisa diterbitkan"
+    <BarNote>Belum bisa diterbitkan</BarNote>
   );
 
-  // Step 1 leaves to the list with the back arrow. The later steps have the arrow in the step row,
-  // so the bar holds the door instead: it saves the step first, except on step 5 where nothing
-  // can be unsaved.
+  // Step 1 and step 5 only leave: step 1 asks first while something is unsaved, and step 5 has
+  // nothing unsaved. Steps 2 to 4 save the step before they leave.
   const draftStepBarStart =
     activeStep === 1 ? (
-      <IconButton
-        variant="plain"
-        size="back"
-        icon="arrow-left"
-        label="Kembali ke Kompetisi"
-        onClick={handleBack}
-      />
+      <EditBarLeaveControl icon="door-open" label="Keluar" onClick={handleBack} />
     ) : activeStep === COMPETITION_STEP_COUNT ? (
-      <IconButtonLink
-        href={listHref}
-        icon="door-open"
-        variant="outline"
-        label="Keluar dari editor"
-      />
+      <EditBarLeaveControl icon="door-open" label="Keluar" href={listHref} />
     ) : (
-      <IconButton
-        variant="outline"
+      <EditBarLeaveControl
         icon="door-open"
         label="Simpan dan keluar"
         onClick={onSaveAndExit}
@@ -1680,36 +1728,45 @@ export const InstitutionCompetitionEditShell = ({
       onWithdrawn={() => void load().catch(endThrownReload)}
     />
   ) : null;
+  const previousStepButton =
+    activeStep !== null && activeStep > 1 ? (
+      <Button variant="outline" type="button" onClick={handleBack} disabled={isSubmitting}>
+        Kembali
+      </Button>
+    ) : null;
   const draftStepBarEnd =
     activeStep === COMPETITION_STEP_COUNT ? (
       <>
-        {publishIsBlocked ? (
-          <BarNote>{reviewBarNote}</BarNote>
-        ) : (
-          <Button
-            type="button"
-            onClick={onPublishAndOpenManagement}
-            loading={isPublishing}
-            disabled={isSubmitting || !publishControl.pressable}
-            aria-describedby={publishControl.note === null ? undefined : "publish-host-check-note"}
-          >
-            {publishControl.label}
-          </Button>
-        )}
+        {reviewBarNote}
+        {previousStepButton}
+        <Button
+          type="button"
+          onClick={onPublishAndOpenManagement}
+          loading={isPublishing}
+          disabled={isSubmitting || publishIsBlocked || !publishControl.pressable}
+          aria-describedby={publishControl.note === null ? undefined : "publish-host-check-note"}
+        >
+          {publishControl.label}
+        </Button>
         {withdrawHostCheckButton}
       </>
     ) : (
-      <Button
-        type="button"
-        onClick={onNextStep}
-        loading={pendingStepAction === "next"}
-        disabled={isSubmitting || isHostCheckPending}
-      >
-        Lanjut
-      </Button>
+      <>
+        {activeStep === 1 ? null : missingFieldsBarNote}
+        {previousStepButton}
+        <Button
+          type="button"
+          onClick={onNextStep}
+          loading={pendingStepAction === "next"}
+          disabled={isSubmitting || isHostCheckPending}
+        >
+          Lanjut
+          <Icon name="arrow-right" size="sm" />
+        </Button>
+      </>
     );
   const draftStepBar = (
-    <FormActionBar>
+    <FormActionBar variant="page">
       {draftStepBarStart}
       <div className="form-action-bar-end">{draftStepBarEnd}</div>
     </FormActionBar>
@@ -1717,14 +1774,8 @@ export const InstitutionCompetitionEditShell = ({
 
   // A published competition has no publish control, and the server names no publish reason for it.
   const savedEditorBar = (
-    <FormActionBar>
-      <IconButton
-        icon="arrow-left"
-        variant="plain"
-        size="back"
-        label={`Kembali ke ${competition.title}`}
-        onClick={handleBack}
-      />
+    <FormActionBar variant={activeStep === null ? "form" : "page"}>
+      <EditBarLeaveControl icon="arrow-left" label="Kembali" onClick={handleBack} />
       {isEditable ? (
         <div className="form-action-bar-end">
           <Button
@@ -1781,6 +1832,14 @@ export const InstitutionCompetitionEditShell = ({
     </FormActionBar>
   );
 
+  // Steps 1 to 3 hold required fields. A published competition says what a save does, and a frozen
+  // one has its notice instead.
+  const headerSubLine = isDraftStep ? (
+    <DraftStepSubLine step={activeStep} hasRequiredFields={activeStep <= 3} />
+  ) : isPublished && !isFrozen && activeStep !== null ? (
+    "Perubahan yang memengaruhi peserta akan mengirim notifikasi."
+  ) : null;
+
   // The host check sentence sits in the page flow and never in the fixed action bar. The last step
   // of the wizard shows it beside its button, which shows only while nothing blocks publishing. The
   // whole-page editor keeps it rendered while the host edits, because its publish button stays in
@@ -1791,350 +1850,364 @@ export const InstitutionCompetitionEditShell = ({
     (activeStep === null || (activeStep === COMPETITION_STEP_COUNT && !publishIsBlocked));
 
   return (
-    <main className="page-shell app-page competition-form-page">
-      <PageHeader title={competition.title} titleMark={publishedStatusPill} />
-      {activeStep !== null && isPublished ? sectionNav : null}
-      {isFrozen ? (
-        <Feedback tone="warning" id="competition-frozen-note">
-          {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
-        </Feedback>
-      ) : null}
-      {isHostCheckPending ? (
-        <Feedback tone="info" id="competition-host-check-lock-note">
-          {HOST_CHECK_PENDING_LOCK_NOTE}
-        </Feedback>
-      ) : null}
-      {isDraftStep ? (
-        <StepIndicator
-          currentStep={activeStep}
-          totalSteps={COMPETITION_STEP_COUNT}
-          stepName={COMPETITION_STEP_TITLES[activeStep]}
-          onBackToPreviousStep={activeStep > 1 ? handleBack : undefined}
-        />
-      ) : null}
-
-      <p role="status" className="sr-only">
-        {invalidFieldsMessage}
-      </p>
-
-      {isDraftStep && activeStep === COMPETITION_STEP_COUNT && publishIsBlocked ? (
-        <Feedback
-          tone="warning"
-          lead="Draf belum bisa diterbitkan."
-          className="publish-reasons-notice"
-        >
-          <ul className="publish-reasons-list">
-            {publishReasons.map((reason) => (
-              <li key={reason.key}>
-                {reason.text}
-                {reason.link ? (
-                  <>
-                    {" "}
-                    <ButtonLink
-                      variant="link"
-                      href={resolvePublishReasonHref(reason.link.kind, {
-                        institutionSlug,
-                        competitionSlug: savedCompetitionSlug,
-                      })}
-                    >
-                      {reason.link.label}
-                    </ButtonLink>
-                  </>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </Feedback>
-      ) : null}
-      {showsHostCheckNote ? (
-        <Feedback
-          tone={publishControl.tone}
-          className="publish-reasons-notice"
-          id="publish-host-check-note"
-        >
-          {publishControl.note}
-        </Feedback>
-      ) : null}
-
-      {!isEditable || activeStep === 5 ? null : (
-        <form
-          ref={editFormRef}
-          onSubmit={isDraftStep ? onStepFormSubmit : onSaveSection}
-          className="competition-edit-form"
-        >
-          <fieldset
-            className="competition-edit-form-fields"
-            role="none"
-            disabled={isSubmitting || isFrozen || isHostCheckPending}
-          >
-            {showsStep(1) ? (
-              <section className="content-section">
-                <div className="section-heading">
-                  <div>
-                    <h2>Informasi utama</h2>
-                  </div>
-                </div>
-                {activeStep === null ? (
-                  <>
-                    {titleField}
-                    {slugField}
-                    {descriptionField}
-                    {guidebookField}
-                  </>
-                ) : (
-                  <>
-                    {titleField}
-                    {descriptionField}
-                    {slugField}
-                    {guidebookField}
-                  </>
-                )}
-              </section>
-            ) : null}
-
-            {showsStep(1) && initialImages !== undefined ? (
-              <CompetitionImageSection
-                competitionId={competitionId}
-                apiBasePath={COMPETITION_IMAGE_API_BASE_PATH}
-                heading="Poster lomba"
-                helpText="Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan."
-                initialImages={initialImages}
-                expectedUserId={expectedUserId}
-              />
-            ) : null}
-
-            {showsStep(1) && initialImages !== undefined ? (
-              <HostedReadingPanel
-                competitionId={competitionId}
-                expectedUserId={expectedUserId}
-                isPublished={isPublished}
-                startsOpen={readerStartsOpen}
-                isReadOnly={isFrozen || isHostCheckPending}
-                currentValues={{
-                  title,
-                  description,
-                  location: competitionLocation,
-                  locationCity,
-                  guidebookUrl,
-                  registrationStartAt: regStart,
-                  eventStartAt: evtStart,
-                  eventEndAt: evtEnd,
-                }}
-                onSaved={() => {
-                  setReaderSaveCount((count) => count + 1);
-                  void load();
-                }}
-              />
-            ) : null}
-
-            {showsStep(2) ? (
-              <section className="content-section">
-                <div className="section-heading">
-                  <div>
-                    <h2>Lokasi</h2>
-                  </div>
-                </div>
-                <div className="form-field">
-                  <FormLabelText id="competition-location-label" required={isDraft}>
-                    Lokasi
-                  </FormLabelText>
-                  <SelectField
-                    label="Lokasi"
-                    id="competition-location"
-                    value={competitionLocation}
-                    required={isDraft}
-                    placeholder="Pilih"
-                    options={[...COMPETITION_LOCATION_OPTIONS]}
-                    onChange={setCompetitionLocation}
-                  />
-                  {isPublished ? (
-                    <PublishLockLine
-                      id="location-lock"
-                      field="location"
-                      brokenLocks={brokenPublishLocks}
-                    />
-                  ) : null}
-                </div>
-                {showsCityField ? (
-                  <label className="form-field">
-                    <FormLabelText required>Kota</FormLabelText>
-                    <FormInput
-                      type="text"
-                      value={locationCity}
-                      onChange={(e) => setLocationCity(e.target.value)}
-                      required
-                      maxLength={200}
-                    />
-                  </label>
-                ) : null}
-              </section>
-            ) : null}
-
-            {showsStep(3) ? (
-              <section className="content-section">
-                <div className="section-heading">
-                  <div>
-                    <h2>Jadwal kompetisi</h2>
-                  </div>
-                </div>
-                <div className="form-grid">
-                  <label className="form-field">
-                    <FormLabelText required>Pendaftaran mulai</FormLabelText>
-                    <FormInput
-                      type="datetime-local"
-                      value={regStart}
-                      onChange={(e) => setRegStart(e.target.value)}
-                      required
-                    />
-                  </label>
-                  <label className="form-field">
-                    <FormLabelText required>Acara mulai</FormLabelText>
-                    <FormInput
-                      type="datetime-local"
-                      value={evtStart}
-                      onChange={(e) => setEvtStart(e.target.value)}
-                      min={eventStartFloor || undefined}
-                      max={evtEnd || undefined}
-                      required
-                      aria-invalid={
-                        eventStartError || brokenPublishLocks.includes("eventStartAt")
-                          ? true
-                          : undefined
-                      }
-                      aria-describedby={describedByIds(
-                        isPublished ? "event-start-lock" : null,
-                        eventStartError ? "event-start-timeline-error" : null,
-                      )}
-                    />
-                    {eventStartError ? (
-                      <FormError id="event-start-timeline-error">{eventStartError}</FormError>
-                    ) : null}
-                    {isPublished ? (
-                      <PublishLockLine
-                        id="event-start-lock"
-                        field="eventStartAt"
-                        brokenLocks={brokenPublishLocks}
-                      />
-                    ) : null}
-                  </label>
-                  <label className="form-field">
-                    <FormLabelText required>Acara berakhir</FormLabelText>
-                    <FormInput
-                      type="datetime-local"
-                      value={evtEnd}
-                      onChange={(e) => setEvtEnd(e.target.value)}
-                      min={evtStart || undefined}
-                      required
-                      aria-invalid={
-                        eventEndError || brokenPublishLocks.includes("eventEndAt")
-                          ? true
-                          : undefined
-                      }
-                      aria-describedby={describedByIds(
-                        isPublished ? "event-end-lock" : null,
-                        eventEndError ? "event-end-timeline-error" : null,
-                      )}
-                    />
-                    {eventEndError ? (
-                      <FormError id="event-end-timeline-error">{eventEndError}</FormError>
-                    ) : null}
-                    {isPublished ? (
-                      <PublishLockLine
-                        id="event-end-lock"
-                        field="eventEndAt"
-                        brokenLocks={brokenPublishLocks}
-                      />
-                    ) : null}
-                  </label>
-                </div>
-              </section>
-            ) : null}
-
-            {showsStep(4) ? (
-              <fieldset className="content-section competition-policy-fieldset">
-                <legend className="sr-only">Kebijakan pembatalan peserta</legend>
-                <div className="section-heading">
-                  <div>
-                    <h2>Kebijakan pembatalan peserta</h2>
-                  </div>
-                </div>
-                <CheckboxField
-                  checked={allowCancellation}
-                  onChange={(e) => setAllowCancellation(e.target.checked)}
-                  disabled={cancellationRightIsLocked}
-                  aria-describedby={
-                    cancellationRightIsLocked ? "allow-cancellation-lock" : undefined
-                  }
-                >
-                  Izinkan peserta membatalkan pendaftaran sendiri
-                </CheckboxField>
-                {cancellationRightIsLocked ? (
-                  <p className="form-help" id="allow-cancellation-lock">
-                    {PUBLISH_LOCK_REASONS.allowCancellation}
-                  </p>
-                ) : null}
-                <label className="form-field">
-                  <FormLabelText required={allowCancellation} optional={!allowCancellation}>
-                    Batas pembatalan (hari sebelum acara mulai)
-                  </FormLabelText>
-                  <FormInput
-                    type="number"
-                    value={cutoffDays}
-                    onChange={(e) => setCutoffDays(e.target.value)}
-                    min={0}
-                    max={savedCutoffDays ?? undefined}
-                    disabled={!allowCancellation}
-                    aria-invalid={
-                      brokenPublishLocks.includes("cancellationCutoffDays") ? true : undefined
-                    }
-                    aria-describedby={
-                      cancellationRightIsLocked ? "cancellation-cutoff-lock" : undefined
-                    }
-                  />
-                  {cancellationRightIsLocked ? (
-                    <PublishLockLine
-                      id="cancellation-cutoff-lock"
-                      field="cancellationCutoffDays"
-                      brokenLocks={brokenPublishLocks}
-                    />
-                  ) : null}
-                </label>
-              </fieldset>
-            ) : null}
-          </fieldset>
-        </form>
-      )}
-
-      {activeStep === 5 ? stepSummarySections : null}
-
-      <CompetitionEditorPartsContext.Provider value={reportEditorPart}>
-        <CompetitionTitleContext.Provider value={title}>
-          {editorPartsNode === null || editorPartsNode === undefined ? null : (
-            <fieldset
-              className="competition-editor-parts"
-              role="none"
-              disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
-            >
-              <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
-            </fieldset>
-          )}
-        </CompetitionTitleContext.Provider>
-      </CompetitionEditorPartsContext.Provider>
-
-      {isDraft && (activeStep === null || activeStep === COMPETITION_STEP_COUNT) ? (
-        <>
-          {feeConsentIsRequired ? (
-            <PaidPublishConsent
-              competitionId={competitionId}
-              paidCabang={paidCabang}
-              cabangCount={storedCabang.length}
-              onConsentChange={setFeeConsent}
-            />
+    <main
+      className="page-shell app-page competition-form-page"
+      data-layout={activeStep === null ? undefined : "steps"}
+    >
+      <CompetitionEditHeader
+        title={competition.title}
+        topic={primaryTopic}
+        statusPill={statusPill}
+        subLine={headerSubLine}
+      />
+      <div className="competition-edit-layout">
+        {editNav}
+        <div className="competition-edit-content">
+          {isFrozen ? (
+            <Feedback tone="warning" id="competition-frozen-note">
+              {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
+            </Feedback>
           ) : null}
-          <CompetitionGuidelinesPanel />
-        </>
-      ) : null}
+          {isHostCheckPending ? (
+            <Feedback tone="info" id="competition-host-check-lock-note">
+              {HOST_CHECK_PENDING_LOCK_NOTE}
+            </Feedback>
+          ) : null}
+          <p role="status" className="sr-only">
+            {invalidFieldsMessage}
+          </p>
 
+          {isDraftStep && activeStep === COMPETITION_STEP_COUNT && publishIsBlocked ? (
+            <Feedback
+              tone="warning"
+              lead="Draf belum bisa diterbitkan."
+              className="publish-reasons-notice"
+            >
+              <ul className="publish-reasons-list">
+                {publishReasons.map((reason) => (
+                  <li key={reason.key}>
+                    {reason.text}
+                    {reason.link ? (
+                      <>
+                        {" "}
+                        <ButtonLink
+                          variant="link"
+                          href={resolvePublishReasonHref(reason.link.kind, {
+                            institutionSlug,
+                            competitionSlug: savedCompetitionSlug,
+                          })}
+                        >
+                          {reason.link.label}
+                        </ButtonLink>
+                      </>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </Feedback>
+          ) : null}
+          {showsHostCheckNote ? (
+            <Feedback
+              tone={publishControl.tone}
+              className="publish-reasons-notice"
+              id="publish-host-check-note"
+            >
+              {publishControl.note}
+            </Feedback>
+          ) : null}
+
+          {!isEditable || activeStep === 5 ? null : (
+            <form
+              ref={editFormRef}
+              onSubmit={isDraftStep ? onStepFormSubmit : onSaveSection}
+              className="competition-edit-form"
+            >
+              <fieldset
+                className="competition-edit-form-fields"
+                role="none"
+                disabled={isSubmitting || isFrozen || isHostCheckPending}
+              >
+                {showsStep(1) ? (
+                  <section className="content-section" id="informasi-utama">
+                    <div className="section-heading">
+                      <div>
+                        <h2>Informasi utama</h2>
+                      </div>
+                    </div>
+                    {activeStep === null ? (
+                      <>
+                        {titleField}
+                        {slugField}
+                        {descriptionField}
+                        {guidebookField}
+                      </>
+                    ) : (
+                      <>
+                        {titleField}
+                        {descriptionField}
+                        {slugField}
+                        {guidebookField}
+                      </>
+                    )}
+                  </section>
+                ) : null}
+
+                {showsStep(1) && initialImages !== undefined ? (
+                  <div id="poster-lomba">
+                    <CompetitionImageSection
+                      competitionId={competitionId}
+                      apiBasePath={COMPETITION_IMAGE_API_BASE_PATH}
+                      heading="Poster lomba"
+                      helpText="Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan."
+                      initialImages={initialImages}
+                      expectedUserId={expectedUserId}
+                    />
+                  </div>
+                ) : null}
+
+                {showsStep(1) && initialImages !== undefined ? (
+                  <div id="isi-poster">
+                    <HostedReadingPanel
+                      competitionId={competitionId}
+                      expectedUserId={expectedUserId}
+                      isPublished={isPublished}
+                      startsOpen={readerStartsOpen}
+                      isReadOnly={isFrozen || isHostCheckPending}
+                      currentValues={{
+                        title,
+                        description,
+                        location: competitionLocation,
+                        locationCity,
+                        guidebookUrl,
+                        registrationStartAt: regStart,
+                        eventStartAt: evtStart,
+                        eventEndAt: evtEnd,
+                      }}
+                      onSaved={() => {
+                        setReaderSaveCount((count) => count + 1);
+                        void load();
+                      }}
+                    />
+                  </div>
+                ) : null}
+
+                {showsStep(2) ? (
+                  <section className="content-section" id="lokasi">
+                    <div className="section-heading">
+                      <div>
+                        <h2>Lokasi</h2>
+                      </div>
+                    </div>
+                    <div className="form-field">
+                      <FormLabelText id="competition-location-label" required={isDraft}>
+                        Lokasi
+                      </FormLabelText>
+                      <SelectField
+                        label="Lokasi"
+                        id="competition-location"
+                        value={competitionLocation}
+                        required={isDraft}
+                        placeholder="Pilih"
+                        options={[...COMPETITION_LOCATION_OPTIONS]}
+                        onChange={setCompetitionLocation}
+                      />
+                      {isPublished ? (
+                        <PublishLockLine
+                          id="location-lock"
+                          field="location"
+                          brokenLocks={brokenPublishLocks}
+                        />
+                      ) : null}
+                    </div>
+                    {showsCityField ? (
+                      <label className="form-field">
+                        <FormLabelText required>Kota</FormLabelText>
+                        <FormInput
+                          type="text"
+                          value={locationCity}
+                          onChange={(e) => setLocationCity(e.target.value)}
+                          required
+                          maxLength={200}
+                        />
+                      </label>
+                    ) : null}
+                  </section>
+                ) : null}
+
+                {showsStep(3) ? (
+                  <section className="content-section" id="jadwal-kompetisi">
+                    <div className="section-heading">
+                      <div>
+                        <h2>Jadwal kompetisi</h2>
+                      </div>
+                    </div>
+                    <div className="form-grid">
+                      <label className="form-field">
+                        <FormLabelText required>Pendaftaran mulai</FormLabelText>
+                        <FormInput
+                          type="datetime-local"
+                          value={regStart}
+                          onChange={(e) => setRegStart(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="form-field">
+                        <FormLabelText required>Acara mulai</FormLabelText>
+                        <FormInput
+                          type="datetime-local"
+                          value={evtStart}
+                          onChange={(e) => setEvtStart(e.target.value)}
+                          min={eventStartFloor || undefined}
+                          max={evtEnd || undefined}
+                          required
+                          aria-invalid={
+                            eventStartError || brokenPublishLocks.includes("eventStartAt")
+                              ? true
+                              : undefined
+                          }
+                          aria-describedby={describedByIds(
+                            isPublished ? "event-start-lock" : null,
+                            eventStartError ? "event-start-timeline-error" : null,
+                          )}
+                        />
+                        {eventStartError ? (
+                          <FormError id="event-start-timeline-error">{eventStartError}</FormError>
+                        ) : null}
+                        {isPublished ? (
+                          <PublishLockLine
+                            id="event-start-lock"
+                            field="eventStartAt"
+                            brokenLocks={brokenPublishLocks}
+                          />
+                        ) : null}
+                      </label>
+                      <label className="form-field">
+                        <FormLabelText required>Acara berakhir</FormLabelText>
+                        <FormInput
+                          type="datetime-local"
+                          value={evtEnd}
+                          onChange={(e) => setEvtEnd(e.target.value)}
+                          min={evtStart || undefined}
+                          required
+                          aria-invalid={
+                            eventEndError || brokenPublishLocks.includes("eventEndAt")
+                              ? true
+                              : undefined
+                          }
+                          aria-describedby={describedByIds(
+                            isPublished ? "event-end-lock" : null,
+                            eventEndError ? "event-end-timeline-error" : null,
+                          )}
+                        />
+                        {eventEndError ? (
+                          <FormError id="event-end-timeline-error">{eventEndError}</FormError>
+                        ) : null}
+                        {isPublished ? (
+                          <PublishLockLine
+                            id="event-end-lock"
+                            field="eventEndAt"
+                            brokenLocks={brokenPublishLocks}
+                          />
+                        ) : null}
+                      </label>
+                    </div>
+                  </section>
+                ) : null}
+
+                {showsStep(4) ? (
+                  <fieldset className="content-section competition-policy-fieldset" id="pembatalan">
+                    <legend className="sr-only">Kebijakan pembatalan peserta</legend>
+                    <div className="section-heading">
+                      <div>
+                        <h2>Kebijakan pembatalan peserta</h2>
+                      </div>
+                    </div>
+                    <CheckboxField
+                      checked={allowCancellation}
+                      onChange={(e) => setAllowCancellation(e.target.checked)}
+                      disabled={cancellationRightIsLocked}
+                      aria-describedby={
+                        cancellationRightIsLocked ? "allow-cancellation-lock" : undefined
+                      }
+                    >
+                      Izinkan peserta membatalkan pendaftaran sendiri
+                    </CheckboxField>
+                    {cancellationRightIsLocked ? (
+                      <p className="form-help" id="allow-cancellation-lock">
+                        {PUBLISH_LOCK_REASONS.allowCancellation}
+                      </p>
+                    ) : null}
+                    <label className="form-field">
+                      <FormLabelText required={allowCancellation} optional={!allowCancellation}>
+                        Batas pembatalan (hari sebelum acara mulai)
+                      </FormLabelText>
+                      <FormInput
+                        type="number"
+                        value={cutoffDays}
+                        onChange={(e) => setCutoffDays(e.target.value)}
+                        min={0}
+                        max={savedCutoffDays ?? undefined}
+                        disabled={!allowCancellation}
+                        aria-invalid={
+                          brokenPublishLocks.includes("cancellationCutoffDays") ? true : undefined
+                        }
+                        aria-describedby={
+                          cancellationRightIsLocked ? "cancellation-cutoff-lock" : undefined
+                        }
+                      />
+                      {cancellationRightIsLocked ? (
+                        <PublishLockLine
+                          id="cancellation-cutoff-lock"
+                          field="cancellationCutoffDays"
+                          brokenLocks={brokenPublishLocks}
+                        />
+                      ) : null}
+                    </label>
+                  </fieldset>
+                ) : null}
+              </fieldset>
+            </form>
+          )}
+
+          {activeStep === 5 ? (
+            <div id="ringkasan" className="competition-edit-cards">
+              {stepSummarySections}
+            </div>
+          ) : null}
+
+          <CompetitionEditorPartsContext.Provider value={reportEditorPart}>
+            <CompetitionTitleContext.Provider value={title}>
+              {editorPartsNode === null || editorPartsNode === undefined ? null : (
+                <fieldset
+                  className="competition-editor-parts"
+                  role="none"
+                  disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
+                >
+                  <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
+                </fieldset>
+              )}
+            </CompetitionTitleContext.Provider>
+          </CompetitionEditorPartsContext.Provider>
+
+          {isDraft && (activeStep === null || activeStep === COMPETITION_STEP_COUNT) ? (
+            <>
+              {feeConsentIsRequired ? (
+                <div id="persetujuan-biaya">
+                  <PaidPublishConsent
+                    competitionId={competitionId}
+                    paidCabang={paidCabang}
+                    cabangCount={storedCabang.length}
+                    onConsentChange={setFeeConsent}
+                  />
+                </div>
+              ) : null}
+              <div id="pedoman-kompetisi">
+                <CompetitionGuidelinesPanel />
+              </div>
+            </>
+          ) : null}
+        </div>
+      </div>
       {isDraftStep ? draftStepBar : isDraft ? wholePageDraftBar : savedEditorBar}
     </main>
   );
