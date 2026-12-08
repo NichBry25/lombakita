@@ -156,7 +156,7 @@ describe("cancelCompetitionForInsufficientParticipation", () => {
       code: "competition_participation_decision_unavailable",
       httpStatus: 409,
     });
-    expect(assertCompetitionAccess).toHaveBeenCalledWith("owner_1", "comp_1", "admin", db);
+    expect(assertCompetitionAccess).toHaveBeenCalledWith("owner_1", "comp_1", "member", db);
   });
 
   it("refuses once the minimum is met at the registration close", async () => {

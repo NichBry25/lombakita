@@ -20,9 +20,11 @@ import type { ChargingBlocker } from "@/server/finance/charging-readiness";
 export function ChargingReadinessPanel({
   blockers,
   institutionSlug,
+  viewerIsOwner,
 }: {
   blockers: ChargingBlocker[];
   institutionSlug: string;
+  viewerIsOwner: boolean;
 }) {
   if (blockers.length === 0) return null;
 
@@ -35,7 +37,13 @@ export function ChargingReadinessPanel({
     },
     payment_instructions_missing: {
       what: "Informasi pembayaran belum diisi, sehingga peserta tidak punya tujuan transfer.",
-      action: <Link href={`${base}/settings`}>Isi informasi pembayaran</Link>,
+      action: viewerIsOwner ? (
+        <Link href={`${base}/settings`}>Isi informasi pembayaran</Link>
+      ) : (
+        <span className="muted-copy">
+          Pemilik institusi mengisi informasi pembayaran di Pengaturan.
+        </span>
+      ),
     },
     fee_rule_not_in_force: {
       what: "Tarif layanan Lombakita belum dikonfigurasi.",

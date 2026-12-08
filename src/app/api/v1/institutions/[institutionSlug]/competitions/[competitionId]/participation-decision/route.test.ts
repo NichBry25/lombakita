@@ -76,7 +76,7 @@ describe("POST .../participation-decision", () => {
   });
   afterEach(() => vi.clearAllMocks());
 
-  it("cancels through the owner-scoped service", async () => {
+  it("cancels through the access-checked service", async () => {
     requireAuthenticatedSession.mockResolvedValue(session);
     assertCompetitionInInstitution.mockResolvedValue(undefined);
     cancelCompetitionForInsufficientParticipation.mockResolvedValue({
@@ -154,11 +154,11 @@ describe("POST .../participation-decision", () => {
     expect(body.error.code).toBe("competition_participation_decision_unavailable");
   });
 
-  it("returns 403 when the caller is not the institution owner", async () => {
+  it("returns 403 when the caller is neither owner nor staff", async () => {
     requireAuthenticatedSession.mockResolvedValue(session);
     assertCompetitionInInstitution.mockResolvedValue(undefined);
     cancelCompetitionForInsufficientParticipation.mockRejectedValue(
-      new AccessError("forbidden", 403, "institution_owner access required"),
+      new AccessError("forbidden", 403, "Institution owner/staff access required"),
     );
 
     const response = await POST(request("cancel"), context());
@@ -183,11 +183,33 @@ describe("POST .../participation-decision", () => {
     expect(cancelCompetitionForInsufficientParticipation).not.toHaveBeenCalled();
   });
 
-  it("checks the owner before it reads the cabang", async () => {
+  it("lets a staff member decide", async () => {
+    requireAuthenticatedSession.mockResolvedValue({
+      ...session,
+      user: { ...session.user, id: "staff_1" },
+    });
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    assertCompetitionAccess.mockResolvedValue({
+      competition: {},
+      membershipRole: "institution_staff",
+    });
+    cancelCompetitionForInsufficientParticipation.mockResolvedValue({
+      competition: { id: "comp_1", status: "published", cancelledAt: new Date() },
+      cancelledRegistrationCount: 3,
+    });
+
+    const response = await POST(request("cancel"), context());
+
+    expect(response.status).toBe(200);
+    expect(assertCompetitionAccess).toHaveBeenCalledWith("staff_1", "comp_1", "member");
+    expect(cancelCompetitionForInsufficientParticipation).toHaveBeenCalledWith("staff_1", "comp_1");
+  });
+
+  it("checks access before it reads the cabang", async () => {
     requireAuthenticatedSession.mockResolvedValue(session);
     assertCompetitionInInstitution.mockResolvedValue(undefined);
     assertCompetitionAccess.mockRejectedValueOnce(
-      new AccessError("forbidden", 403, "institution_owner access required"),
+      new AccessError("forbidden", 403, "Institution owner/staff access required"),
     );
 
     const response = await POST(
@@ -198,7 +220,7 @@ describe("POST .../participation-decision", () => {
 
     expect(response.status).toBe(403);
     expect(body.error?.code).toBe("forbidden");
-    expect(assertCompetitionAccess).toHaveBeenCalledWith("owner_1", "comp_1", "admin");
+    expect(assertCompetitionAccess).toHaveBeenCalledWith("owner_1", "comp_1", "member");
     expect(resolveParticipationTarget).not.toHaveBeenCalled();
     expect(cancelCabangForInsufficientParticipation).not.toHaveBeenCalled();
     expect(cancelCompetitionForInsufficientParticipation).not.toHaveBeenCalled();

@@ -200,7 +200,6 @@ export const InstitutionCompetitionDetailShell = ({
   competitionId,
   expectedUserId,
   initialPublishReadiness,
-  canDecideParticipation,
   freezeNotice,
 }: {
   institutionSlug: string;
@@ -208,7 +207,6 @@ export const InstitutionCompetitionDetailShell = ({
   // Rule 16: the rendered-for user id, sent as `X-Expected-User-Id` on every mutation from here.
   expectedUserId: string;
   initialPublishReadiness: CompetitionPublishReadiness;
-  canDecideParticipation: boolean;
   // Read on the server for the owner and staff only, so the staff note never rides the competition read.
   freezeNotice: OrganizerFreezeNoticeView | null;
 }) => {
@@ -762,8 +760,7 @@ export const InstitutionCompetitionDetailShell = ({
               ) ?? "Kompetisi dibatalkan."}
             </p>
           ) : null}
-          {canDecideParticipation &&
-          (participation.canCancel || participation.canConfirmProceed) ? (
+          {participation.canCancel || participation.canConfirmProceed ? (
             <div className="record-actions">
               {participation.canConfirmProceed ? (
                 <Button
@@ -787,17 +784,9 @@ export const InstitutionCompetitionDetailShell = ({
               ) : null}
             </div>
           ) : null}
-          {isFrozen &&
-          canDecideParticipation &&
-          (participation.canCancel || participation.canConfirmProceed) ? (
+          {isFrozen && (participation.canCancel || participation.canConfirmProceed) ? (
             <p className="form-field-aside" id="participation-frozen-reason">
               {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
-            </p>
-          ) : null}
-          {!canDecideParticipation && participation.state === "decision_due" ? (
-            <p className="form-help">
-              Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan
-              kompetisi.
             </p>
           ) : null}
         </section>

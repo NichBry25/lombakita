@@ -6,10 +6,7 @@ import { requireRolePage } from "@/server/auth/page-guard";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { getCompetitionIdByInstitutionAndSlug } from "@/server/competitions/competition-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
-import {
-  isInstitutionAdminBySlug,
-  isInstitutionOwnerBySlug,
-} from "@/server/institution-members/member-service";
+import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
 import { getOrganizerFreezeNotice } from "@/server/competitions/competition-report-service";
 
 type Props = { params: Promise<{ institutionSlug: string; competitionSlug: string }> };
@@ -22,7 +19,6 @@ export default async function InstitutionCompetitionDetailPage({ params }: Props
   if (!isAdmin) {
     redirect("/");
   }
-  const canDecideParticipation = await isInstitutionOwnerBySlug(session.user.id, institutionSlug);
 
   let competitionId: string;
   try {
@@ -50,7 +46,6 @@ export default async function InstitutionCompetitionDetailPage({ params }: Props
       competitionId={competitionId}
       expectedUserId={session.user.id}
       initialPublishReadiness={publishReadiness}
-      canDecideParticipation={canDecideParticipation}
       freezeNotice={freezeNoticeView}
     />
   );
