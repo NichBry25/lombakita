@@ -66,8 +66,8 @@ describe("PrivacyPage", () => {
     const html = renderPage();
 
     expect(html).toContain("<span>Versi 2.0</span>");
-    expect(html).toContain("<span>Berlaku sejak 8 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 8 Desember 2026</span>");
+    expect(html).toContain("<span>Berlaku sejak 9 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 9 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isi dari postingan button sends and keeps", () => {

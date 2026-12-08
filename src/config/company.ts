@@ -39,10 +39,10 @@ export const LEGAL_DOCUMENT = {
   version: "2.0",
   // The date these documents became publicly readable. A live, operative document that claims a
   // future effective date misstates its own standing, so this never runs ahead of the deploy.
-  effectiveDate: "2026-12-08",
-  effectiveDateLabel: "8 Desember 2026",
+  effectiveDate: "2026-12-09",
+  effectiveDateLabel: "9 Desember 2026",
   // When the text last changed, which is not the same event as taking effect: a correction to a
   // live document leaves `effectiveDate` where it was and moves this one.
-  updatedDate: "2026-12-08",
-  updatedDateLabel: "8 Desember 2026",
+  updatedDate: "2026-12-09",
+  updatedDateLabel: "9 Desember 2026",
 } as const;
