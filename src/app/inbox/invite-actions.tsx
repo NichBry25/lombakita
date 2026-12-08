@@ -49,6 +49,8 @@ const INVITE_ERROR_COPY: Partial<Record<string, string>> = {
     "Pendaftaran kompetisi ini sudah ditutup, jadi undangan tim ini tidak dapat diterima lagi.",
   team_competition_not_published:
     "Kompetisi ini sudah tidak membuka pendaftaran, jadi undangan tim ini tidak dapat diterima.",
+  cabang_cancelled:
+    "Cabang lomba ini sudah dibatalkan, jadi undangan tim ini tidak dapat diterima.",
   team_at_capacity: "Tim ini sudah penuh, jadi undangan ini tidak dapat diterima.",
   team_member_already_registered:
     "Anda sudah terdaftar di kompetisi ini, jadi tidak dapat bergabung dengan tim ini.",

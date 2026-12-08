@@ -73,9 +73,8 @@ export const metadata = {
  * has accrued, and nothing in the product settles it yet. Saying so plainly is better than a
  * surface that looks like a bill and cannot be paid.
  *
- * Gated for owners AND staff, via `requireAdminInstitutionBySlug`, which is owner-or-staff and a
- * wider set than the owner-only gate on SETTING a price. Reading what the institution owes is
- * ordinary finance work for the people who run its competitions; agreeing to owe it is not.
+ * Gated for owners AND staff, via `requireAdminInstitutionBySlug`, which is owner-or-staff. The same
+ * two roles set a price and agree to owe it (DEC-0337), so they read what the institution owes.
  */
 export default async function InstitutionFeeStatementPage({ params }: Props) {
   const { institutionSlug } = await params;

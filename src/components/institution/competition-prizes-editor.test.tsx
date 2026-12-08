@@ -5,7 +5,7 @@
 // way to attempt one, and that a refusal that still arrives is explained on screen.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { CompetitionPrizesEditor } from "./competition-prizes-editor";
@@ -61,7 +61,7 @@ const stubPrizesRoute = (
 const getCount = (fetchMock: ReturnType<typeof stubPrizesRoute>): number =>
   fetchMock.mock.calls.filter(([, init]) => init?.method !== "PUT").length;
 
-const mountEditor = async () => {
+const mountEditor = async (isOnlyCabang = false) => {
   render(
     <UIPrimitivesProvider>
       <CompetitionEditorPartsContext.Provider value={reportPart}>
@@ -70,6 +70,7 @@ const mountEditor = async () => {
           expectedUserId="org_1"
           categoryId="cat_1"
           categoryTitle="Biologi"
+          isOnlyCabang={isOnlyCabang}
         />
       </CompetitionEditorPartsContext.Provider>
     </UIPrimitivesProvider>,
@@ -92,6 +93,25 @@ const saveReportedPart = async (): Promise<CompetitionPartSaveResult | undefined
   });
   return result;
 };
+
+describe("CompetitionPrizesEditor part label", () => {
+  it("names the part after the cabang when there are several and Hadiah when there is one", async () => {
+    stubPrizesRoute([() => okJson({ prizes: [], locked: false })]);
+    await mountEditor();
+    const labelOfSeveral = lastReportedPart().label;
+
+    cleanup();
+    reportPart.mockClear();
+    stubPrizesRoute([() => okJson({ prizes: [], locked: false })]);
+    await mountEditor(true);
+    const labelOfOnly = lastReportedPart().label;
+
+    expect({ labelOfSeveral, labelOfOnly }).toEqual({
+      labelOfSeveral: "Hadiah cabang Biologi",
+      labelOfOnly: "Hadiah",
+    });
+  });
+});
 
 describe("CompetitionPrizesEditor on a locked competition", () => {
   it("shows each prize read only with the lock sentence and no way to change it", async () => {

@@ -255,7 +255,8 @@ export default function PrivacyPage() {
             <li>Sentry, yang menerima laporan galat teknis ketika terjadi kesalahan sistem;</li>
             <li>
               Anthropic, yang membaca keterangan, gambar poster, dokumen, dan halaman situs info
-              lomba ketika Anda memakai tombol Isi dari postingan;
+              lomba ketika Anda memakai tombol Isi dari postingan atau Isi dari poster atau buku
+              panduan;
             </li>
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
@@ -350,23 +351,30 @@ export default function PrivacyPage() {
             10. Kontak penyelenggara pada halaman kompetisi
           </h2>
           <p>
-            Saat menerbitkan kompetisi, penyelenggara memilih satu kontak untuk peserta: nomor
-            WhatsApp, nomor telepon, atau alamat email. Kontak itu tampil untuk semua orang di
-            halaman kompetisi tersebut, termasuk pengunjung yang belum masuk, dan dapat muncul di
-            mesin pencari.
+            Saat menerbitkan kompetisi, penyelenggara mencantumkan satu sampai sepuluh kontak
+            panitia, masing-masing dengan nama, nomor WhatsApp atau telepon, dan peran. Kontak itu
+            tampil untuk semua orang di halaman kompetisi tersebut, termasuk pengunjung yang belum
+            masuk, dan dapat muncul di mesin pencari. Penyelenggara hanya boleh mencantumkan orang
+            yang sudah setuju kontaknya tampil.
           </p>
           <p>
-            Formulir terbit mengisi kontak itu lebih dulu dengan nomor ponsel dari data pendaftaran
-            akun Anda, atau, jika tidak ada, dengan nomor ponsel dari pendaftaran penyelenggara Anda
-            yang sudah disetujui. Jika Anda memilih Email, formulir mengisinya dengan email akun
-            Anda. Anda dapat mengubah kontak itu sebelum menerbitkan.
+            Formulir kontak mengisi baris pertama lebih dulu dengan nomor ponsel dari data
+            pendaftaran akun Anda, atau, jika tidak ada, dengan nomor ponsel dari pendaftaran
+            penyelenggara Anda yang sudah disetujui. Anda dapat mengubahnya sebelum menyimpan.
           </p>
           <p>
-            Jika sebuah akun dihapus, kontak yang sama dengan email akun itu, dengan nomor ponsel
-            dari pendaftaran penyelenggara akun itu yang sudah disetujui, atau, untuk penyelenggara
-            terverifikasi, dengan nomor ponsel dari pendaftaran penyelenggara mana pun milik akun
-            itu, dihapus dari setiap kompetisi yang memakainya. Tombol untuk menghubungi
-            penyelenggara tidak tampil lagi sampai penyelenggara mengisi kontak baru.
+            Orang yang tercantum sebagai kontak panitia dapat meminta tim Lombakita menghapus
+            kontaknya lewat laporan pada halaman kompetisi. Jika sebuah akun dihapus, kontak panitia
+            yang memakai nomor ponsel dari pendaftaran penyelenggara akun itu yang sudah disetujui,
+            atau, untuk penyelenggara terverifikasi, dari pendaftaran penyelenggara mana pun milik
+            akun itu, dihapus dari setiap kompetisi yang memakainya.
+          </p>
+          <p>
+            Saat penyelenggara memakai tombol Isi dari poster atau buku panduan, gambar poster
+            kompetisinya, dokumen yang diunggahnya, dan teks halaman situs yang ditautkannya dikirim
+            ke Anthropic untuk dibaca. Lombakita tidak menyimpan teks situs tersebut. Dokumen
+            dihapus setelah dibaca, atau paling lambat 2 hari setelah diunggah. Setiap pembacaan
+            dihitung dalam batas pemakaian yang sama dengan tombol Isi dari postingan.
           </p>
         </section>
 

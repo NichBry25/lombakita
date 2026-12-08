@@ -144,6 +144,48 @@ describe("processRecruiterVerificationApprovedJob", () => {
     });
   });
 
+  it("tells a host check approval whose paid draft stayed a draft to agree to the fee again", async () => {
+    mockGetDb.mockReturnValue({
+      select: makeSequencedSelect([
+        [USER_ROW],
+        [{ ...COMPETITION_ROW, status: "draft", hasPaidCabang: true }],
+      ]),
+    });
+    mockSendRecruiterVerificationApprovedEmail.mockResolvedValue(undefined);
+    mockWriteNotification.mockResolvedValue(undefined);
+
+    await processRecruiterVerificationApprovedJob(hostCheckApprovedJob());
+
+    expect(mockWriteNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      "u_1",
+      "recruiter_verification_approved",
+      "Kompetisi Anda lolos pemeriksaan",
+      'Akun Anda kini tepercaya. Biaya pendaftaran perlu Anda setujui lagi. Buka draf "Lomba Esai", periksa rincian biayanya, lalu tekan Terbitkan.',
+    );
+  });
+
+  it("keeps the free draft text for a draft with no paid cabang", async () => {
+    mockGetDb.mockReturnValue({
+      select: makeSequencedSelect([
+        [USER_ROW],
+        [{ ...COMPETITION_ROW, status: "draft", hasPaidCabang: false }],
+      ]),
+    });
+    mockSendRecruiterVerificationApprovedEmail.mockResolvedValue(undefined);
+    mockWriteNotification.mockResolvedValue(undefined);
+
+    await processRecruiterVerificationApprovedJob(hostCheckApprovedJob());
+
+    expect(mockWriteNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      "u_1",
+      "recruiter_verification_approved",
+      "Kompetisi Anda lolos pemeriksaan",
+      'Akun Anda kini tepercaya. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
+    );
+  });
+
   it("tells a host check approval whose competition is gone that the account is trusted", async () => {
     mockGetDb.mockReturnValue({ select: makeSequencedSelect([[USER_ROW], []]) });
     mockSendRecruiterVerificationApprovedEmail.mockResolvedValue(undefined);

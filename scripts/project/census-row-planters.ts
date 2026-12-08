@@ -673,12 +673,37 @@ const financeProbes: Probe[] = [
   probe(["finance_fee_disclosure_acknowledgements.acknowledged_by_user_id"], async (sql, fx) => {
     const id = randomUUID();
     await sql`insert into finance_fee_disclosure_acknowledgements (
-        id, competition_id, institution_id, acknowledged_by_user_id, fee_rule_id,
-        fee_basis_points, fee_flat_amount, fee_amount, fee_currency
+        id, competition_id, institution_id, acknowledged_by_user_id, acknowledged_by_role,
+        fee_rule_id, fee_basis_points, fee_flat_amount, fee_amount, fee_currency
       ) values (
-        ${id}, ${fx.competition}, ${fx.institution}, ${fx.subject}, ${fx.feeRule}, 0, 0, 100000, 'IDR'
+        ${id}, ${fx.competition}, ${fx.institution}, ${fx.subject}, 'institution_owner',
+        ${fx.feeRule}, 0, 0, 100000, 'IDR'
       )`;
     return { table: "finance_fee_disclosure_acknowledgements", identity: { id } };
+  }),
+  probe(["host_check_fee_consents.consented_by_user_id"], async (sql, fx) => {
+    const check = await insertRecruiterSubmission(sql, fx.bystander);
+    const id = randomUUID();
+    await sql`insert into host_check_fee_consents (
+        id, check_id, competition_id, category_id, wave_position, fee_rule_id,
+        fee_basis_points, fee_flat_amount, fee_amount, consented_by_user_id, consented_by_role
+      ) values (
+        ${id}, ${check}, ${fx.competition}, ${fx.cabang}, 0, ${fx.feeRule}, 0, 0, 100000,
+        ${fx.subject}, 'institution_owner'
+      )`;
+    return { table: "host_check_fee_consents", identity: { id } };
+  }),
+  probe(["host_check_fee_consents.check_id"], async (sql, fx) => {
+    const check = await insertRecruiterSubmission(sql, fx.subject);
+    const id = randomUUID();
+    await sql`insert into host_check_fee_consents (
+        id, check_id, competition_id, category_id, wave_position, fee_rule_id,
+        fee_basis_points, fee_flat_amount, fee_amount, consented_by_user_id, consented_by_role
+      ) values (
+        ${id}, ${check}, ${fx.competition}, ${fx.cabang}, 0, ${fx.feeRule}, 0, 0, 100000,
+        ${fx.bystander}, 'institution_owner'
+      )`;
+    return { table: "host_check_fee_consents", identity: { id } };
   }),
   probe(["finance_manual_payment_proofs.submitted_by_user_id"], async (sql, fx) => {
     const payment = await insertPayment(sql, fx, fx.bystander, fx.bystanderRegistration);

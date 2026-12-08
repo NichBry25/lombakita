@@ -109,6 +109,41 @@ describe("InstitutionCompetitionCreateShell", () => {
     );
   });
 
+  it("keeps Isi dari poster atau buku panduan out of the action bar and Lanjut in it", () => {
+    stubCreate();
+
+    mountAndTypeTitle();
+
+    const reader = screen.getByRole("button", { name: "Isi dari poster atau buku panduan" });
+    const next = screen.getByRole("button", { name: "Lanjut" });
+    const actionBar = next.closest(".form-action-bar");
+    expect(actionBar).not.toBeNull();
+    expect(actionBar?.contains(reader)).toBe(false);
+  });
+
+  it("creates the draft with the same request and opens step 1 with the reader open", async () => {
+    stubCreate();
+
+    mountAndTypeTitle();
+    pick("Hukum");
+    fireEvent.click(screen.getByRole("button", { name: "Isi dari poster atau buku panduan" }));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}1&baca=1`));
+    expect(requestLog).toEqual(["POST /api/v1/competitions"]);
+    expect(requestBodies[0]).toMatchObject({ title: "Lomba Baru 2026", topics: ["law"] });
+  });
+
+  it("sends no request from the reader button when no topic is picked", async () => {
+    stubCreate();
+
+    mountAndTypeTitle();
+    fireEvent.click(screen.getByRole("button", { name: "Isi dari poster atau buku panduan" }));
+
+    expect(await screen.findByText("Pilih minimal satu topik.")).toBeTruthy();
+    expect(requestLog).toEqual([]);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   it("shows the server's too many refusal in words", async () => {
     stubCreate(jsonResponse(400, { error: { code: "competition_topics_too_many" } }));
 

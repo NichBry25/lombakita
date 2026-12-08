@@ -144,7 +144,7 @@ import {
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { setCompetitionPaymentWindow } from "@/server/competitions/competition-fee-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
@@ -334,10 +334,10 @@ const createPublishableDraft = async (
   await updateCompetitionDraft(authorId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(authorId, draft.id, { audience: ["umum"] }, tx);
   await completeFirstCabang(tx, authorId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     authorId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -616,7 +616,6 @@ const publicFieldsOf = async (tx: Database, competitionId: string) => {
       cancellationCutoffDays: schema.competitions.cancellationCutoffDays,
       audience: schema.competitions.audience,
       eligibilityNote: schema.competitions.eligibilityNote,
-      organizerContactValue: schema.competitions.organizerContactValue,
       paymentWindowDays: schema.competitions.paymentWindowDays,
     })
     .from(schema.competitions)
@@ -1383,15 +1382,14 @@ describe.skipIf(skipWithoutDatabase)(
       await inRollback(async (tx) => {
         const { host, draft } = await hostWithLiveCompetitionAfterTrustRemoval(tx);
 
-        const contact = await setCompetitionOrganizerContactForEditor(
+        const contacts = await replaceCompetitionContactsForEditor(
           host,
           draft,
-          { kind: "whatsapp", value: "081211112222" },
+          { contacts: [{ name: "Panitia Baru", phone: "081211112222", roleLabel: "Panitia" }] },
           tx,
         );
 
-        expect(contact).toEqual({ kind: "whatsapp", value: "6281211112222" });
-        expect((await publicFieldsOf(tx, draft)).organizerContactValue).toBe("6281211112222");
+        expect(contacts.map((contact) => contact.phone)).toEqual(["6281211112222"]);
 
         const resent = await patchThroughRoute(tx, host, draft, { title: FIRST_TITLE });
 

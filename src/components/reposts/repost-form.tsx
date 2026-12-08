@@ -30,9 +30,9 @@ import {
 } from "@/components/reposts/repost-form-values";
 import { RepostReadingControl } from "@/components/reposts/repost-reading-control";
 import {
-  RepostImageSection,
-  type RepostImageItem,
-} from "@/components/reposts/repost-image-section";
+  CompetitionImageSection,
+  type CompetitionImageItem,
+} from "@/components/competitions/competition-image-section";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
@@ -54,7 +54,7 @@ type RepostFormProps = {
   competitionId: string | null;
   status: RepostFormStatus;
   initialValues: RepostFormValues;
-  initialImages?: RepostImageItem[];
+  initialImages?: CompetitionImageItem[];
   apiBasePath: string;
   listHref: string;
   editHrefBase: string;
@@ -104,6 +104,14 @@ const withoutCategoryErrors = (errors: RepostFieldErrors): RepostFieldErrors => 
 
 const withAtLeastOneCategory = (values: RepostFormValues): RepostFormValues =>
   values.categories.length > 0 ? values : { ...values, categories: [emptyCategory(values.title)] };
+
+// With one cabang the repost and the cabang are one thing to the poster, so the cabang is saved
+// under the repost's title and its own name is never typed.
+const withCompetitionTitleWhenOnlyCabang = (values: RepostFormValues): RepostFormValues => {
+  if (values.categories.length !== 1) return values;
+  const categories = values.categories.map((category) => ({ ...category, title: values.title }));
+  return { ...values, categories };
+};
 
 const withLockedOrganizerName = (
   values: RepostFormValues,
@@ -262,7 +270,7 @@ export function RepostForm({
   const saveRepost = async (): Promise<string | null> => {
     const isNew = competitionId === null;
     const url = isNew ? apiBasePath : `${apiBasePath}/${competitionId}`;
-    const requestBody = toRepostRequestBody(values);
+    const requestBody = toRepostRequestBody(withCompetitionTitleWhenOnlyCabang(values));
     const choosesWorkspace = isNew && postAsInstitutionId !== "";
     const body = choosesWorkspace ? { ...requestBody, postAsInstitutionId } : requestBody;
     try {
@@ -460,9 +468,11 @@ export function RepostForm({
         onStructureChange={changeCategoryStructure}
         onCategoryChange={changeCategory}
       />
-      <RepostImageSection
+      <CompetitionImageSection
         competitionId={competitionId}
         apiBasePath={apiBasePath}
+        heading="Gambar"
+        helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
         initialImages={initialImages}
         expectedUserId={expectedUserId}
       />

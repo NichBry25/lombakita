@@ -155,6 +155,32 @@ describe("GET …/competitions/[competitionId]/fee", () => {
     expect(body.feeRule).toBeNull();
   });
 
+  it("carries the id of the fee rule in force with its terms", async () => {
+    requireAuthenticatedSession.mockResolvedValue(ORGANISER);
+    assertCompetitionAccess.mockResolvedValue({ competition: { institutionId: "inst_1" } });
+    loadCompetitionPricing.mockResolvedValue(PRICING);
+    resolveFeeRule.mockResolvedValue({
+      id: "rule_7",
+      basisPoints: 250,
+      flatAmount: 0,
+      currency: "IDR",
+      minimumFeeAmount: null,
+      maximumFeeAmount: null,
+    });
+
+    const response = await GET(feeReadRequest(), context);
+    const body = (await response.json()) as { feeRule: unknown };
+
+    expect(body.feeRule).toEqual({
+      id: "rule_7",
+      basisPoints: 250,
+      flatAmount: 0,
+      currency: "IDR",
+      minimumFeeAmount: null,
+      maximumFeeAmount: null,
+    });
+  });
+
   it("tells the form that a published competition's price is locked", async () => {
     requireAuthenticatedSession.mockResolvedValue(ORGANISER);
     assertCompetitionAccess.mockResolvedValue({
@@ -259,7 +285,7 @@ describe("PUT …/competitions/[competitionId]/fee", () => {
 
     expect(response.status).toBe(422);
     expect(body.error.code).toBe("payment_instructions_missing");
-    expect(body.error.message).toContain("Lengkapi informasi pembayaran");
+    expect(body.error.message).toContain("Pemilik institusi mengisinya di Pengaturan");
     expect(body.error.message).not.toContain("access-guard");
   });
 
@@ -369,7 +395,7 @@ describe("PATCH …/competitions/[competitionId]/fee", () => {
       new CompetitionError(
         "competition_fee_not_enabled",
         409,
-        "Biaya pendaftaran belum aktif. Hanya pemilik institusi yang dapat mengaktifkannya.",
+        "Biaya pendaftaran belum aktif. Aktifkan dulu biayanya di bagian biaya pendaftaran.",
       ),
     );
 

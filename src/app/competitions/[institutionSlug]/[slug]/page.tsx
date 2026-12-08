@@ -3,13 +3,26 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
-import { ButtonLink, Fact, Feedback, Icon, IconButtonLink, LinkPendingSlot } from "@/components/ui";
+import {
+  ButtonLink,
+  DetailList,
+  Fact,
+  Feedback,
+  Icon,
+  IconButtonLink,
+  LinkPendingSlot,
+} from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { sessionHasRole } from "@/lib/access/roles";
+import {
+  buildContactWhatsAppHref,
+  formatContactPhone,
+} from "@/lib/competitions/competition-contacts";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
+import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/competition-participation";
 import {
@@ -49,8 +62,9 @@ import {
 } from "@/server/reposts/repost-public-read";
 import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
 import { PrizeList } from "./prize-list";
-import { CategoriesPart } from "./repost-category-section";
-import { RepostDetail } from "./repost-detail";
+import { CategoriesPart, NOT_STATED_TEXT } from "./repost-category-section";
+import { ImagesSection } from "./competition-images-section";
+import { ExternalLink, RepostDetail } from "./repost-detail";
 import { RepostRemoved } from "./repost-removed";
 import { RegisterStickyBar } from "./register-sticky-bar";
 import { shouldShowRegisterBar } from "./register-bar-rule";
@@ -58,7 +72,6 @@ import { RegistrationButton } from "./registration-button";
 import { candidateRoleOfferPath } from "./candidate-role-offer-path";
 import { SaveButton } from "./save-button";
 import { DetailActions } from "./detail-actions";
-import { OrganizerContactLink } from "./organizer-contact-link";
 import { CompetitionReviewForm } from "./competition-review-form";
 import { formatTeamSizeText } from "./team-size-utils";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
@@ -72,6 +85,26 @@ const NOT_FILLED_IN_TEXT = "Belum diisi";
 // 50000 is Rp 50.000 under IDR's exponent 0 and $500.00 under USD's exponent 2. Formatting it
 // without reading the currency beside it is the exact defect that convention exists to prevent,
 // and it is why this surface previously showed a price the API never denominated.
+function ContactPersons({ contacts }: { contacts: PublicCompetitionDetail["contacts"] }) {
+  return (
+    <ul className="stack-xs">
+      {contacts.map((contact) => (
+        <li key={contact.id}>
+          <strong>{contact.name}</strong> · {contact.roleLabel} ·{" "}
+          <a
+            href={buildContactWhatsAppHref(contact.phone)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="data-text"
+          >
+            {formatContactPhone(contact.phone)}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function FeeDisplay({
   feeAmount,
   feeCurrency,
@@ -116,6 +149,28 @@ function CabangFeeDisplay({
   );
 }
 
+type CabangCloses = Pick<PublicCompetitionDetail, "cabang">["cabang"];
+
+const isRegistrationOpenPhase = (phase: CompetitionPhase): boolean =>
+  phase === "registration_open" || phase === "registration_closing";
+
+// The closes of the cabang that still take registrations, which are the ones not cancelled.
+const closesOfOpenCabang = (cabang: CabangCloses): Date[] =>
+  cabang.flatMap((entry) =>
+    entry.cancelledAt === null && entry.registrationEndAt !== null ? [entry.registrationEndAt] : [],
+  );
+
+// The earliest close of a cabang that has not cancelled and has not passed, which is the one a
+// candidate still has to act on.
+const earliestCloseAhead = (cabang: CabangCloses, now: Date): Date | null => {
+  const closesAhead = closesOfOpenCabang(cabang).filter((close) => close.getTime() > now.getTime());
+  if (closesAhead.length === 0) return null;
+  return new Date(Math.min(...closesAhead.map((close) => close.getTime())));
+};
+
+const holdsCabangWithDifferentCloses = (cabang: CabangCloses): boolean =>
+  new Set(closesOfOpenCabang(cabang).map((close) => close.getTime())).size >= 2;
+
 function getCompetitionPhaseDate(
   phase: CompetitionPhase,
   competition: Pick<
@@ -126,17 +181,16 @@ function getCompetitionPhaseDate(
     | "eventEndAt"
     | "resultAnnouncementAt"
     | "cancelledAt"
+    | "cabang"
   >,
+  now: Date,
 ) {
   if (phase === "cancelled") return competition.cancelledAt;
   if (phase === "upcoming") return competition.registrationStartAt;
-  if (
-    phase === "registration_open" ||
-    phase === "registration_closing" ||
-    phase === "registration_closed"
-  ) {
-    return competition.registrationEndAt;
+  if (isRegistrationOpenPhase(phase)) {
+    return earliestCloseAhead(competition.cabang, now) ?? competition.registrationEndAt;
   }
+  if (phase === "registration_closed") return competition.registrationEndAt;
   if (phase === "in_progress") return competition.eventStartAt;
   if (phase === "awaiting_results" || phase === "results_overdue") {
     return resolveResultAnnouncement(competition).at;
@@ -144,12 +198,26 @@ function getCompetitionPhaseDate(
   return competition.resultAnnouncementAt ?? competition.eventEndAt;
 }
 
+function PhaseDateLead({
+  phase,
+  hasSeveralCloses,
+}: {
+  phase: CompetitionPhase;
+  hasSeveralCloses: boolean;
+}) {
+  if (!isRegistrationOpenPhase(phase)) return <>: </>;
+  if (hasSeveralCloses) return <>, cabang terdekat ditutup </>;
+  return <> sampai </>;
+}
+
 function CompetitionPhaseSummary({
   phase,
   phaseDate,
+  hasSeveralCloses,
 }: {
   phase: CompetitionPhase;
   phaseDate: Date | string | null;
+  hasSeveralCloses: boolean;
 }) {
   return (
     <div className="detail-phase-summary" data-status={getCompetitionPhaseBadgeStatus(phase)}>
@@ -157,7 +225,8 @@ function CompetitionPhaseSummary({
         {getCompetitionPhaseLabel(phase)}
         {phaseDate ? (
           <>
-            : <LocalDate value={phaseDate} format="longDate" />
+            <PhaseDateLead phase={phase} hasSeveralCloses={hasSeveralCloses} />
+            <LocalDate value={phaseDate} format="longDate" />
           </>
         ) : (
           ""
@@ -257,7 +326,11 @@ const isRepostChannel = (channel: PublicCompetitionDetail["channel"] | undefined
   channel === "staff_repost" || channel === "manual_repost";
 
 // The preview image is the share-image route, not the poster's own address: that address is signed
-// for one hour, and a link preview fetches it later than that.
+// for one hour, and a link preview fetches it later than that. The address names the first poster's
+// id, so it changes when the first poster does.
+const shareImagePathOf = (competitionId: string, firstImageId: string): string =>
+  `/api/v1/competitions/${competitionId}/share-image/${firstImageId}`;
+
 async function buildRepostMetadata(
   competition: PublicCompetitionDetail,
   institutionSlug: string,
@@ -270,8 +343,8 @@ async function buildRepostMetadata(
     summarizeDescription(competition.description) || `Info lomba dari ${organizerLine}.`;
   const path = `/competitions/${institutionSlug}/${slug}`;
   const withheldFromIndex = competition.underReview || competition.registrationPaused;
-  const hasPoster = (repost?.images.length ?? 0) > 0;
-  const shareImagePath = `/api/v1/reposts/${competition.id}/share-image`;
+  const firstImage = repost?.images[0];
+  const hasPoster = firstImage !== undefined;
 
   return {
     title,
@@ -284,7 +357,7 @@ async function buildRepostMetadata(
       url: path,
       type: "article",
       siteName: "Lombakita",
-      images: hasPoster ? [{ url: shareImagePath }] : undefined,
+      images: hasPoster ? [{ url: shareImagePathOf(competition.id, firstImage.id) }] : undefined,
     },
     twitter: {
       card: hasPoster ? "summary_large_image" : "summary",
@@ -330,6 +403,13 @@ export async function generateMetadata({
   const path = `/competitions/${institutionSlug}/${slug}`;
   // A page off the list and the sitemap while frozen or waiting is not offered to an index either.
   const withheldFromIndex = competition.underReview || competition.registrationPaused;
+  // The first poster is the preview. Without one the organizer's logo is the only image this page
+  // owns, and an organizer who never uploaded one gets a text-only card rather than someone else's
+  // picture.
+  const firstImage = competition.images[0];
+  const previewImageUrl = firstImage
+    ? shareImagePathOf(competition.id, firstImage.id)
+    : competition.organizer.logoUrl;
 
   return {
     title,
@@ -342,13 +422,10 @@ export async function generateMetadata({
       url: path,
       type: "article",
       siteName: "Lombakita",
-      // The organizer's logo is the only image this page owns. Absent for an organizer who never
-      // uploaded one, in which case the preview falls back to a text-only card rather than to
-      // someone else's picture.
-      images: competition.organizer.logoUrl ? [{ url: competition.organizer.logoUrl }] : undefined,
+      images: previewImageUrl ? [{ url: previewImageUrl }] : undefined,
     },
     twitter: {
-      card: competition.organizer.logoUrl ? "summary_large_image" : "summary",
+      card: previewImageUrl ? "summary_large_image" : "summary",
       title,
       description,
     },
@@ -512,7 +589,8 @@ export default async function CompetitionDetailPage({
   const canReview = reviewEligibility === "eligible";
   const myReview = canReview ? await getMyReview(session!.user.id, competition.id) : null;
   const organizerIsVerified = institutionVerification?.verificationStatus === "verified";
-  const competitionPhaseDate = getCompetitionPhaseDate(competition.phase, competition);
+  const competitionPhaseDate = getCompetitionPhaseDate(competition.phase, competition, new Date());
+  const hasSeveralCloses = holdsCabangWithDifferentCloses(competition.cabang);
 
   const organizerRail = organizerRailResult.data.filter((c) => c.slug !== slug).slice(0, 3);
   const organizerRailIds = new Set(organizerRail.map((c) => c.id));
@@ -584,8 +662,10 @@ export default async function CompetitionDetailPage({
             >
               <h2 id="cancelled-title">Kompetisi dibatalkan</h2>
               <p>
-                {getCompetitionCancellationReasonLabel(competition.cancellationReason) ??
-                  "Kompetisi ini tidak akan dilaksanakan."}
+                {getCompetitionCancellationReasonLabel(
+                  competition.cancellationReason,
+                  competition.cabang.length,
+                ) ?? "Kompetisi ini tidak akan dilaksanakan."}
               </p>
               <p className="data-text">
                 Dibatalkan pada{" "}
@@ -605,6 +685,10 @@ export default async function CompetitionDetailPage({
                 <Link href="/panduan#pemeriksaan">Apa yang terjadi selama pemeriksaan</Link>
               </p>
             </Feedback>
+          ) : null}
+
+          {competition.images.length > 0 ? (
+            <ImagesSection images={competition.images} title={competition.title} />
           ) : null}
 
           {competition.description ? (
@@ -743,6 +827,16 @@ export default async function CompetitionDetailPage({
           ) : null}
 
           <Fact icon="pin" label="Lokasi" value={locationText} />
+          {isPhysicalLocation(competition.location) ? (
+            <Fact icon="pin" label="Kota" value={competition.locationCity || NOT_STATED_TEXT} />
+          ) : null}
+          {competition.guidebookUrl ? (
+            <Fact
+              icon="link"
+              label="Buku panduan"
+              value={<ExternalLink href={competition.guidebookUrl}>Buka buku panduan</ExternalLink>}
+            />
+          ) : null}
           {holdsHostedCabang ? null : <Fact icon="users" label="Untuk" value={audienceText} />}
 
           {showTeamSize && !holdsHostedCabang ? (
@@ -750,6 +844,14 @@ export default async function CompetitionDetailPage({
               icon="users"
               label="Ukuran tim"
               value={formatTeamSizeText(competition.minTeamSize, competition.maxTeamSize)}
+            />
+          ) : null}
+
+          {competition.contacts.length > 0 ? (
+            <DetailList
+              rows={[
+                { label: "Kontak", value: <ContactPersons contacts={competition.contacts} /> },
+              ]}
             />
           ) : null}
 
@@ -833,7 +935,11 @@ export default async function CompetitionDetailPage({
 
         <aside className="glass-focus detail-cta-rail" aria-label="Ringkasan pendaftaran">
           <div className="detail-rail-summary">
-            <CompetitionPhaseSummary phase={competition.phase} phaseDate={competitionPhaseDate} />
+            <CompetitionPhaseSummary
+              phase={competition.phase}
+              phaseDate={competitionPhaseDate}
+              hasSeveralCloses={hasSeveralCloses}
+            />
             <div className="stack-xs">
               <p>Batas pendaftaran</p>
               <p className="detail-deadline data-text">
@@ -948,12 +1054,6 @@ export default async function CompetitionDetailPage({
               />
             ) : null}
           </div>
-          {competition.organizerContact ? (
-            <>
-              <div className="detail-rail-divider" />
-              <OrganizerContactLink contact={competition.organizerContact} />
-            </>
-          ) : null}
         </aside>
         {!isHostOfCompetition &&
         shouldShowRegisterBar({

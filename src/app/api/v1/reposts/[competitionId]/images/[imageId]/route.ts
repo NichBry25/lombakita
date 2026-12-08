@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { APP_ROLES } from "@/lib/access/roles";
 import { assertSessionMatchesExpectedUser } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
-import { removeRepostImage } from "@/server/reposts/repost-image-service";
+import { removeCompetitionImage } from "@/server/competitions/competition-image-service";
 import {
   assertRepostIdShaped,
   assertRepostImageIdShaped,
@@ -21,7 +21,7 @@ export async function DELETE(request: Request, { params }: RouteParams): Promise
     assertRepostIdShaped(competitionId);
     assertRepostImageIdShaped(imageId);
     const editor = { userId: session.user.id, role: session.user.role };
-    await removeRepostImage({ kind: "poster", editor }, competitionId, imageId);
+    await removeCompetitionImage({ kind: "poster", editor }, competitionId, imageId);
     return NextResponse.json({ ok: true }, { status: 200 });
   } catch (error) {
     return toRepostRouteErrorResponse(error);

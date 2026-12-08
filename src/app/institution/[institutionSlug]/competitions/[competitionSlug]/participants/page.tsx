@@ -483,6 +483,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           }}
           canDecide={canDecide}
           isFrozen={Boolean(frozenAt)}
+          isOnlyCabang={categories.length === 1}
           expectedUserId={session.user.id}
         />
       ) : null}
@@ -493,6 +494,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           competitionId={competitionId}
           categoryId={cabang.id}
           categoryTitle={cabang.title}
+          isOnlyCabang={categories.length === 1}
         />
       ) : null}
 

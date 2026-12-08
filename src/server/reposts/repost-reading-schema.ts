@@ -47,6 +47,8 @@ const CABANG = {
     registration_close_time: TEXT,
     event_start: DATE_PARTS,
     event_end: DATE_PARTS,
+    submission_deadline: DATE_PARTS,
+    result_date: DATE_PARTS,
     audience: { type: "array", items: { type: "string", enum: [...COMPETITION_AUDIENCE_VALUES] } },
     mode: { type: "string", enum: [...COMPETITION_MODE_VALUES, ""] },
     team_min: NULLABLE_INTEGER,
@@ -71,6 +73,8 @@ const CABANG = {
     "registration_close_time",
     "event_start",
     "event_end",
+    "submission_deadline",
+    "result_date",
     "audience",
     "mode",
     "team_min",
@@ -109,4 +113,4 @@ export const READING_INSTRUCTION =
   "the post. Write every amount as whole rupiah in digits. Write a time as HH:MM on a 24 hour " +
   "clock. Copy every phone number digit by digit, with the name or label printed next to it. " +
   "Give one cabang for each separately named competition or level. Choose topics only from the " +
-  "allowed list.";
+  "allowed list. Give each cabang's submission deadline and result date when the source states them.";

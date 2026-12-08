@@ -7,7 +7,8 @@ import {
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
+import { errorMessageFor, PAYMENT_INSTRUCTIONS_MISSING_TEXT } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
@@ -23,31 +24,36 @@ type LoadFailure = { code: string | null };
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
   competition_not_found: "Kompetisi tidak ditemukan.",
-  forbidden: "Hanya pemilik institusi yang dapat mengatur biaya pendaftaran.",
+  forbidden: "Anda tidak punya akses untuk mengatur biaya pendaftaran.",
   competition_invalid_value: "Periksa biaya, mata uang, dan batas waktu pembayaran lalu coba lagi.",
   competition_fee_locked_after_publish: PUBLISH_LOCK_REASONS.feeAmount,
   competition_fee_blocked_active_registrations: DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
   competition_changed_during_edit: COMPETITION_CHANGED_DURING_EDIT_REASON,
   competition_institution_not_verified:
     "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Kompetisi gratis tetap dapat dipublikasikan.",
-  payment_instructions_missing:
-    "Lengkapi informasi pembayaran institusi Anda sebelum mengaktifkan pendaftaran berbayar.",
+  payment_instructions_missing: PAYMENT_INSTRUCTIONS_MISSING_TEXT,
   fee_rule_not_in_force:
     "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
   competition_fee_disclosure_required:
     "Setujui rincian biaya layanan Lombakita sebelum mengaktifkan pendaftaran berbayar.",
-  competition_fee_not_enabled:
-    "Biaya pendaftaran belum aktif. Hanya pemilik institusi yang dapat mengaktifkannya.",
+  competition_fee_not_enabled: "Biaya pendaftaran belum aktif.",
 };
 
 const SAVE_FALLBACK = "Biaya pendaftaran gagal disimpan. Coba lagi.";
 
-const PAYMENT_WINDOW_NOTE =
+const SEVERAL_CABANG_PAYMENT_WINDOW_NOTE =
   "Harga diatur per gelombang di setiap cabang. Di sini Anda mengatur batas waktu pembayaran.";
 
+const ONLY_CABANG_PAYMENT_WINDOW_NOTE =
+  "Harga diatur per gelombang di bagian Detail dan peserta. Di sini Anda mengatur batas waktu pembayaran.";
+
 const ALL_CABANG_FREE_LINE =
-  "Semua cabang gratis. Biaya pendaftaran diatur per cabang di bagian Cabang lomba.";
+  "Semua cabang gratis. Biaya pendaftaran diatur per cabang di bagian Detail dan peserta.";
+
+const ONLY_CABANG_FREE_LINE =
+  "Lomba ini gratis. Biaya pendaftaran diatur di bagian Detail dan peserta.";
 
 const LOAD_FAILURE_MESSAGE = describePartLoadFailure("fee");
 
@@ -150,6 +156,7 @@ export function CompetitionFeeSection({
   const [windowDays, setWindowDays] = useState("");
   const [savedWindowDays, setSavedWindowDays] = useState("");
   const [cabangArePaid, setCabangArePaid] = useState<boolean | null>(null);
+  const [cabangCount, setCabangCount] = useState(0);
   // The code is null when a request threw, its body could not be read, or the refusal named no code.
   const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
 
@@ -198,6 +205,7 @@ export function CompetitionFeeSection({
     try {
       const answer = (await response.json()) as { categories: { feeWaves: unknown[] }[] };
       setCabangArePaid(hasPaidCabang(answer.categories));
+      setCabangCount(answer.categories.length);
     } catch {
       setLoadFailure({ code: null });
     }
@@ -224,6 +232,7 @@ export function CompetitionFeeSection({
   useCompetitionEditorPart("fee", isDirty, saveWindow);
 
   const hasFirstAnswers = state !== null && cabangArePaid !== null;
+  const isOnlyCabang = cabangCount === 1;
 
   // Only a failure before the first answers replaces the section; a failed reload after a save keeps
   // the form that is already on screen.
@@ -250,7 +259,7 @@ export function CompetitionFeeSection({
             <h2>Biaya pendaftaran</h2>
           </div>
         </div>
-        <p className="muted-copy">{ALL_CABANG_FREE_LINE}</p>
+        <p className="muted-copy">{isOnlyCabang ? ONLY_CABANG_FREE_LINE : ALL_CABANG_FREE_LINE}</p>
       </section>
     );
   }
@@ -259,7 +268,7 @@ export function CompetitionFeeSection({
     <WindowOnlyFeeFields
       windowDays={windowDays}
       onWindowDaysChange={setWindowDays}
-      note={PAYMENT_WINDOW_NOTE}
+      note={isOnlyCabang ? ONLY_CABANG_PAYMENT_WINDOW_NOTE : SEVERAL_CABANG_PAYMENT_WINDOW_NOTE}
     />
   );
 }

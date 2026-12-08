@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   isOwner: vi.fn(),
   lookup: vi.fn(),
   readiness: vi.fn(),
+  images: vi.fn(),
 }));
 
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: mocks.session }));
@@ -31,6 +32,9 @@ vi.mock("@/server/competitions/competition-service", () => ({
 }));
 vi.mock("@/server/competitions/competition-publish-readiness", () => ({
   resolveCompetitionPublishReadiness: mocks.readiness,
+}));
+vi.mock("@/server/competitions/competition-image-service", () => ({
+  listCompetitionImages: mocks.images,
 }));
 vi.mock("@/components/institution/institution-competition-edit-shell", () => ({
   InstitutionCompetitionEditShell: () => null,
@@ -53,8 +57,8 @@ vi.mock("@/components/institution/competition-eligibility-editor", () => ({
 vi.mock("@/components/institution/competition-fee-section", () => ({
   CompetitionFeeSection: () => null,
 }));
-vi.mock("@/components/institution/competition-contact-editor", () => ({
-  CompetitionContactEditor: () => null,
+vi.mock("@/components/institution/competition-contacts-editor", () => ({
+  CompetitionContactsEditor: () => null,
 }));
 
 const recruiterSession = (): Session => ({
@@ -77,9 +81,9 @@ const renderEditPage = async () => {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.session.mockResolvedValue(recruiterSession());
-  mocks.isOwner.mockResolvedValue(true);
   mocks.lookup.mockResolvedValue("competition-id");
   mocks.readiness.mockResolvedValue({ ready: false });
+  mocks.images.mockResolvedValue([]);
 });
 
 describe("competition edit page institution-admin guard", () => {
@@ -114,27 +118,26 @@ describe("competition edit page institution-admin guard", () => {
     expect(mocks.lookup).not.toHaveBeenCalled();
   });
 
-  it("tells the shell that a staff member is not the owner", async () => {
+  it("the edit page passes the same props whatever the role and never looks up the owner", async () => {
     mocks.isAdmin.mockResolvedValue(true);
-    mocks.isOwner.mockResolvedValue(false);
 
     const page = await renderEditPage();
 
-    expect(page.props.viewerIsOwner).toBe(false);
+    expect(page.props).not.toHaveProperty("viewerIsOwner");
     expect(page.props.children[4].props).not.toHaveProperty("viewerIsOwner");
     expect(page.props.stepChildren[4].props).not.toHaveProperty("viewerIsOwner");
+    expect(mocks.isOwner).not.toHaveBeenCalled();
   });
 
-  it("tells the shell that the owner is the owner, checked for the editor's institution", async () => {
+  it("hands the shell the posters the competition already holds", async () => {
     mocks.isAdmin.mockResolvedValue(true);
-    mocks.isOwner.mockResolvedValue(true);
+    const poster = { id: "image-1", position: 0, previewUrl: "https://r2.test/one.png" };
+    mocks.images.mockResolvedValue([poster]);
 
     const page = await renderEditPage();
 
-    expect(page.props.viewerIsOwner).toBe(true);
-    expect(page.props.children[4].props).not.toHaveProperty("viewerIsOwner");
-    expect(page.props.stepChildren[4].props).not.toHaveProperty("viewerIsOwner");
-    expect(mocks.isOwner).toHaveBeenCalledWith("recruiter-user", "institution");
+    expect(mocks.images).toHaveBeenCalledWith("competition-id");
+    expect(page.props.initialImages).toEqual([poster]);
   });
 
   it("hands the contact part the competition and the signed-in viewer", async () => {

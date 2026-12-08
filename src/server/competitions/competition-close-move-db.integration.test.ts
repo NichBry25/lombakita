@@ -59,11 +59,11 @@ vi.mock("@/server/teams/team-invitation-expiry", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/teams/team-invitation-expiry")>();
   return {
     ...actual,
-    moveOpenTeamInvitationsToClose: (
-      ...args: Parameters<typeof actual.moveOpenTeamInvitationsToClose>
+    moveOpenTeamInvitationsOfCabangToClose: (
+      ...args: Parameters<typeof actual.moveOpenTeamInvitationsOfCabangToClose>
     ) => {
       if (closeMoveState.failNext) throw new Error("the invite move failed");
-      return actual.moveOpenTeamInvitationsToClose(...args);
+      return actual.moveOpenTeamInvitationsOfCabangToClose(...args);
     },
   };
 });
@@ -206,6 +206,12 @@ const seedCompetition = async (
       feeCurrency: input.paid ? "IDR" : null,
     })
     .returning({ id: competitions.id, registrationEndAt: competitions.registrationEndAt });
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   await seedFirstCabang(tx, competition!.id);
 
   return {

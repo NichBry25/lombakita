@@ -16,6 +16,7 @@ const base = (overrides: Partial<ClassifiableCompetition> = {}): ClassifiableCom
   description: "Deskripsi",
   mode: "both",
   location: "hybrid",
+  locationCity: "Bandung",
   minTeamSize: 1,
   maxTeamSize: 4,
   registrationStartAt: new Date("2026-06-01T00:00:00.000Z"),
@@ -785,5 +786,40 @@ describe("classifyCompetitionEdit — location changes", () => {
     const empty = { blocked: [], waitsForTransferReview: [], notify: [] };
     expect(locationEdit("online", "online")).toEqual(empty);
     expect(locationEdit(null, null)).toEqual(empty);
+  });
+});
+
+describe("classifyCompetitionEdit — city changes", () => {
+  it("a filled city notifies", () => {
+    const result = classifyCompetitionEdit(
+      base({ location: "offline", locationCity: null }),
+      base({ location: "offline", locationCity: "Bandung" }),
+      snapshot(),
+      NOW,
+    );
+
+    expect(result).toEqual({ blocked: [], waitsForTransferReview: [], notify: ["locationCity"] });
+  });
+
+  it("a changed city on an offline competition is blocked", () => {
+    const result = classifyCompetitionEdit(
+      base({ location: "offline", locationCity: "Bandung" }),
+      base({ location: "offline", locationCity: "Jakarta" }),
+      snapshot(),
+      NOW,
+    );
+
+    expect(result).toEqual({ blocked: ["locationCity"], waitsForTransferReview: [], notify: [] });
+  });
+
+  it("a city cleared by a move to online adds no city entry", () => {
+    const result = classifyCompetitionEdit(
+      base({ location: "offline", locationCity: "Bandung" }),
+      base({ location: "online", locationCity: null }),
+      snapshot(),
+      NOW,
+    );
+
+    expect(result).toEqual({ blocked: ["location"], waitsForTransferReview: [], notify: [] });
   });
 });

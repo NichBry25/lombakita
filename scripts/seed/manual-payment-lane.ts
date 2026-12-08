@@ -296,10 +296,10 @@ export const seedManualPaymentLane = async (
   // snapshot is what makes the receivable defensible, so the statement has to be able to show it.
   await sql`
     INSERT INTO finance_fee_disclosure_acknowledgements (id, competition_id, institution_id,
-      acknowledged_by_user_id, fee_rule_id, fee_basis_points, fee_flat_amount, fee_amount,
-      fee_currency, acknowledged_at)
+      acknowledged_by_user_id, acknowledged_by_role, fee_rule_id, fee_basis_points,
+      fee_flat_amount, fee_amount, fee_currency, acknowledged_at)
     VALUES ('seed-feeack-paid', 'seed-comp-paid', 'seed-inst-a', 'seed-user-rec-elev',
-      'seed-feerule-default', 250, 0, 150000, 'IDR', ${d(-30)})
+      'institution_owner', 'seed-feerule-default', 250, 0, 150000, 'IDR', ${d(-30)})
     ON CONFLICT (id) DO NOTHING
   `;
 

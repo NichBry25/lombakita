@@ -99,6 +99,7 @@ describe("the derived Postgres population", () => {
       "finance_payment_events.actor_user_id",
       "finance_payments.payer_user_id",
       "finance_payments.competition_registration_id",
+      "host_check_fee_consents.consented_by_user_id",
       "platform_ops_audit_logs.actor_user_id",
       "platform_ops_audit_logs.target_user_id",
       "platform_ops_notes.created_by_id",
@@ -230,6 +231,7 @@ describe("the rulings cover the derived population", () => {
       "repost_claims: detached",
       "team_captain_offers: detached",
       "team_invitations: detached",
+      "host_check_fee_consents: blocks-deletion",
       "platform_ops_notes: blocks-deletion",
     ]);
   });
@@ -257,15 +259,16 @@ describe("the rulings cover the derived population", () => {
     ).toEqual([
       "competition_address_redirects: old_competition_slug, old_institution_slug",
       "competition_categories: description, title",
+      "competition_contacts: name, phone, role_label",
       "competition_document_request_files: original_file_name, r2_key",
       "competition_document_requests: instructions, review_note, title",
+      "competition_images: r2_key",
       "competition_participant_removals: removed_user_name",
       "competition_prizes: description, rank_label, title",
       "competition_reports: guideline_item, handling_note, note",
-      "competition_repost_images: r2_key",
       "competition_required_documents: note, title",
       "competition_rounds: description, platform_label, title",
-      "competitions: description, eligibility_note, frozen_reason, guidebook_url, location_city, organizer_contact_value, organizer_display_name, organizer_website_url, original_post_url, original_post_url_key, poster_r2_key, registration_url, registration_url_key, slug, source_account, source_platform_other, taken_down_reason, title",
+      "competitions: description, eligibility_note, frozen_reason, guidebook_url, location_city, organizer_display_name, organizer_website_url, original_post_url, original_post_url_key, poster_r2_key, registration_url, registration_url_key, slug, source_account, source_platform_other, taken_down_reason, title",
       "finance_fee_accruals: reason",
       "finance_manual_payment_proof_attempts: original_file_name, r2_key, verdict_reason",
       "finance_manual_payment_proofs: original_file_name, r2_key, rejection_reason",
@@ -284,7 +287,6 @@ describe("the rulings cover the derived population", () => {
       "platform_ops_notes: note",
       "recruiter_verification_submissions: corporate_email, full_name, guideline_item, mobile_number, rejection_reason",
       "repost_claims: document_r2_keys, proof_value",
-      "repost_contacts: name, phone, role_label",
       "repost_takedown_requests: reason, requester_email",
       "team_invitations: invited_email",
       "verification_tokens: identifier, token",
@@ -313,6 +315,7 @@ describe("the rulings cover the derived population", () => {
       // the reminder that "holds no personal data" and "can be deleted" are different questions.
       "finance_payments",
       "finance_fee_disclosure_acknowledgements",
+      "host_check_fee_consents",
     ]);
   });
 });
@@ -434,6 +437,7 @@ describe("the rendered enumeration", () => {
         "finance_fee_disclosure_acknowledgements",
         "finance_fee_rules",
         "finance_payments",
+        "host_check_fee_consents",
         "infrastructure_probe",
         "institution_memberships",
         "mfa_factors",

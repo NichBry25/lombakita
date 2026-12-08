@@ -119,12 +119,40 @@ describe("the reading panel", () => {
     const typedCabang = { ...emptyCategory("Judul"), titleEdited: true };
 
     renderPanel({ proposal });
-    expect((rowCheckbox("Cabang lomba (1)") as HTMLInputElement).checked).toBe(true);
+    expect((rowCheckbox("Detail lomba") as HTMLInputElement).checked).toBe(true);
     cleanup();
 
     renderPanel({ proposal, current: currentValuesOf({ categories: [typedCabang] }) });
-    expect((rowCheckbox("Cabang lomba (1)") as HTMLInputElement).checked).toBe(false);
+    expect((rowCheckbox("Detail lomba") as HTMLInputElement).checked).toBe(false);
     expect(screen.getByText("Mengganti isian sekarang")).toBeTruthy();
+  });
+
+  it("labels the categories row Detail lomba for one proposed cabang and counts several", () => {
+    const cabang: NonNullable<RepostInput["categories"]>[number] = {
+      title: "Esai",
+      registrationEnd: null,
+      submissionDeadline: null,
+      audience: [],
+      mode: null,
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: null,
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: [],
+      description: null,
+    };
+
+    renderPanel({ proposal: { categories: [cabang] } });
+    expect(rowCheckbox("Detail lomba")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /^Cabang lomba/ })).toBeNull();
+    cleanup();
+
+    renderPanel({ proposal: { categories: [cabang, { ...cabang, title: "Poster" }] } });
+    expect(rowCheckbox("Cabang lomba (2)")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Detail lomba" })).toBeNull();
   });
 
   it("applies only the checked rows when Pakai is pressed", () => {

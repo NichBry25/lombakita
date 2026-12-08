@@ -236,10 +236,7 @@ const assertCompetitionOpenForRegistration = (competition: CompetitionGuardSnaps
 
 const assertCabangTakesIndividualRegistration = (cabang: EntryCabang, now: Date): void => {
   if (cabang.cancelledAt) {
-    throw new RegistrationError(
-      "competition_not_published",
-      "Competition is not open for registration",
-    );
+    throw new RegistrationError("cabang_cancelled", "Cabang has been cancelled");
   }
   if (cabang.mode !== "individual" && cabang.mode !== "both") {
     throw new RegistrationError(

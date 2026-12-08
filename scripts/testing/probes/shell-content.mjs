@@ -273,7 +273,7 @@ async function StreamedCompetitionDetail({
     files: [DETAIL_PAGE],
     mutate: () => {
       // The repost and hosted branches carry the same lines up to siteName, and only the hosted
-      // branch follows it with the organizer logo comment, so the anchor runs on to that comment.
+      // branch follows it with the previewImageUrl images line, so the anchor runs on to that line.
       substituteOnce(
         DETAIL_PAGE,
         "    robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,\n" +
@@ -284,7 +284,7 @@ async function StreamedCompetitionDetail({
           "      url: path,\n" +
           '      type: "article",\n' +
           '      siteName: "Lombakita",\n' +
-          "      // The organizer's logo",
+          "      images: previewImageUrl ? [{ url: previewImageUrl }] : undefined,",
         '    robots: slug === "seed-open" ? INDEXABLE_ROBOTS : NON_INDEXABLE_ROBOTS,\n' +
           "    alternates: { canonical: path },\n" +
           "    openGraph: {\n" +
@@ -293,7 +293,7 @@ async function StreamedCompetitionDetail({
           "      url: path,\n" +
           '      type: "article",\n' +
           '      siteName: "Lombakita",\n' +
-          "      // The organizer's logo",
+          "      images: previewImageUrl ? [{ url: previewImageUrl }] : undefined,",
       );
     },
     appliedMarkers: ['slug === "seed-open" ? INDEXABLE_ROBOTS : NON_INDEXABLE_ROBOTS'],

@@ -29,6 +29,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 
 const DATABASE_URL = TEST_DATABASE_URL;
@@ -137,7 +138,7 @@ import { GET as submissionsExportRoute } from "@/app/api/v1/institutions/[instit
 import { GET as resultsExportRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/export/results/route";
 import { listCabangDashboardCards } from "@/server/competitions/cabang-dashboard-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import {
   createCompetitionDraft,
   updateCompetitionDraft,
@@ -301,16 +302,18 @@ const putCategories = async (
   return answerOf(response);
 };
 
-// The owner publishes and acknowledges the fee disclosure of every paid cabang in the same request.
+// The owner publishes and acknowledges the fee disclosure of every wave of every paid cabang in the
+// same request.
 const publishAs = async (tx: Database, host: Host, competitionId: string): Promise<Answer> => {
   stageActor(tx, host.ownerId);
+  const shownTerms = await shownFeeTermsOf(tx, host.institutionId, competitionId);
   const response = await publishRoute(
     new Request(
       `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/publish`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
-        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+        body: JSON.stringify({ feeDisclosureAcknowledged: true, ...shownTerms }),
       },
     ),
     { params: Promise.resolve({ institutionSlug: host.institutionSlug, competitionId }) },
@@ -527,10 +530,10 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
   );
   await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     host.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -1004,7 +1007,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       ]);
       const countsOf = (card: (typeof cards)[number]) => ({
         isPaid: card.isPaid,
-        firstWaveAmount: card.firstWaveAmount,
+        feeWaves: card.feeWaves,
         entrantCount: card.entrantCount,
         unpaidCount: card.unpaidCount,
         missingDocumentCount: card.missingDocumentCount,
@@ -1012,7 +1015,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       });
       expect(countsOf(cards[0]!)).toEqual({
         isPaid: false,
-        firstWaveAmount: null,
+        feeWaves: [],
         entrantCount: 1,
         unpaidCount: null,
         missingDocumentCount: 0,
@@ -1020,7 +1023,10 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       });
       expect(countsOf(cards[1]!)).toEqual({
         isPaid: true,
-        firstWaveAmount: 50_000,
+        feeWaves: [
+          { position: 0, amount: 50_000, endDate: dateAfter(8) },
+          { position: 1, amount: 75_000, endDate: null },
+        ],
         entrantCount: 1,
         unpaidCount: 1,
         missingDocumentCount: 0,
@@ -1028,7 +1034,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       });
       expect(countsOf(cards[2]!)).toEqual({
         isPaid: false,
-        firstWaveAmount: null,
+        feeWaves: [],
         entrantCount: 0,
         unpaidCount: null,
         missingDocumentCount: 0,
@@ -1036,7 +1042,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       });
       expect(countsOf(cards[3]!)).toEqual({
         isPaid: true,
-        firstWaveAmount: 60_000,
+        feeWaves: [{ position: 0, amount: 60_000, endDate: null }],
         entrantCount: 2,
         unpaidCount: 1,
         missingDocumentCount: 1,
@@ -1059,8 +1065,8 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       expect(fisika.participants.map((participant) => participant.registrationId).sort()).toEqual(
         [organizer.teamT.captainRowId, organizer.teamU.captainRowId].sort(),
       );
-      expect(fisika.counts.total).toBe(6);
-      expect(fisika.counts.confirmed).toBe(6);
+      expect(fisika.counts.total).toBe(2);
+      expect(fisika.counts.confirmed).toBe(2);
 
       const biologi = await listCompetitionParticipants(
         host.institutionId,
@@ -1074,6 +1080,33 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       expect(biologi.counts.total).toBe(2);
       expect(biologi.counts.confirmed).toBe(1);
       expect(biologi.counts.cancelled).toBe(1);
+    });
+  });
+
+  it("L1b counts a team once and an individual once in Total and in Dikonfirmasi", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const cabang = await publishedPaidFourCabang(tx, host);
+      const { competitionId } = cabang;
+      await registerIndividual(tx, competitionId, cabang.biologi, "tunggal");
+      const captain = await seedCandidate(tx, "duoc");
+      const teamId = await createTeamOk(tx, captain, competitionId, cabang.kimia, "Tim Berdua");
+      await joinOk(tx, captain, teamId, await seedCandidate(tx, "duom"));
+      const submitted = await submitViaRoute(tx, captain.id, competitionId, teamId);
+      expect(submitted.status).toBe(201);
+      expect(await registrationRowsOfTeam(tx, teamId)).toHaveLength(2);
+
+      const everyEntry = await listCompetitionParticipants(
+        host.institutionId,
+        competitionId,
+        {},
+        tx,
+      );
+
+      expect({ total: everyEntry.counts.total, confirmed: everyEntry.counts.confirmed }).toEqual({
+        total: 2,
+        confirmed: 2,
+      });
     });
   });
 
@@ -1374,7 +1407,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
     });
   });
 
-  it("X5 takes the only cabang when an export names none", async () => {
+  it("X5 the export of a one-cabang competition has no cabang column", async () => {
     await inRollback(async (tx) => {
       await buildOrganizer(tx);
       const second = await publishedSecondHostCompetition(tx);
@@ -1389,16 +1422,18 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       );
 
       expect(answer.status).toBe(200);
+      expect(answer.contentDisposition?.includes("-cabang-1")).toBe(false);
       expect(
-        answer.contentDisposition?.includes(
-          `filename="registrants-${second.competitionId}-cabang-1-`,
-        ),
+        answer.contentDisposition?.includes(`filename="registrants-${second.competitionId}-`),
       ).toBe(true);
-      const [, ...dataLines] = linesOf(answer);
+      const [header, ...dataLines] = linesOf(answer);
+      expect(header!.includes("category_title")).toBe(false);
+      expect(header!.endsWith("registered_at,payment_status,document_status")).toBe(true);
       expect(dataLines).toHaveLength(1);
       const cells = cellsOf(dataLines[0]!);
+      expect(cells).toHaveLength(cellsOf(header!).length);
       expect(cells[0]).toBe(w.registrationId);
-      expect(cells[10]).toBe("Biologi");
+      expect(cells.includes("Biologi")).toBe(false);
     });
   });
 

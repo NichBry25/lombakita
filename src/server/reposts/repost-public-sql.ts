@@ -1,9 +1,9 @@
-import { and, not, or, sql, type AnyColumn, type SQL, type SQLWrapper } from "drizzle-orm";
+import { sql, type AnyColumn, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
   competitionCategories,
   competitionCategoryFeeWaves,
   competitionCategoryTopics,
-  competitionRepostImages,
+  competitionImages,
   competitions,
   type CompetitionMode,
   type CompetitionTopic,
@@ -68,13 +68,6 @@ export const repostCategoryCountSql = sql<number>`(
   where ${competitionCategories.competitionId} = competitions.id
 )`;
 
-/** True when the outer competition holds at least one cabang. */
-export const competitionHasCabangSql = sql<boolean>`exists (
-  select 1
-  from ${competitionCategories}
-  where ${competitionCategories.competitionId} = competitions.id
-)`;
-
 /** The titles of every cabang in position order, empty when the competition holds none. */
 export const cabangTitlesInOrderSql = sql<string[]>`coalesce((
   select array_agg(${competitionCategories.title} order by ${competitionCategories.position})
@@ -83,11 +76,11 @@ export const cabangTitlesInOrderSql = sql<string[]>`coalesce((
 ), '{}'::text[])`;
 
 /** The storage key of the card image, the image at position 0. */
-export const repostCoverImageKeySql = sql<string | null>`(
-  select ${competitionRepostImages.r2Key}
-  from ${competitionRepostImages}
-  where ${competitionRepostImages.competitionId} = competitions.id
-    and ${competitionRepostImages.position} = 0
+export const coverImageKeySql = sql<string | null>`(
+  select ${competitionImages.r2Key}
+  from ${competitionImages}
+  where ${competitionImages.competitionId} = competitions.id
+    and ${competitionImages.position} = 0
 )`;
 
 /** The calendar date in WIB, which is UTC plus 7 hours all year. */
@@ -168,12 +161,3 @@ export const repostStatedPricesAllEqualSql = sql<boolean>`(
 /** One value for a hosted competition and another for a repost. */
 export const channelValueSql = <Value>(hosted: SQLWrapper, repost: SQLWrapper): SQL<Value> =>
   sql<Value>`case when ${competitions.channel} = 'hosted' then ${hosted} else ${repost} end`;
-
-/** The cabang value for a competition that holds cabang, else its own column. */
-export const cabangOrOwnValueSql = <Value>(own: SQLWrapper, cabang: SQLWrapper): SQL<Value> =>
-  sql<Value>`case when ${competitionHasCabangSql} then ${cabang} else ${own} end`;
-
-// A hosted competition that holds cabang is read through them, as a repost is, so the competition
-// columns it no longer uses match nothing. One that holds none keeps its own condition.
-export const hostedThroughCabang = (own: SQL, throughCabang: SQL): SQL =>
-  or(and(not(competitionHasCabangSql), own), throughCabang)!;

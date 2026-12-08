@@ -83,6 +83,47 @@ const seedHost = async (tx: Tx, email: string, username: string): Promise<string
   return row!.id;
 };
 
+// Planted directly: an institution the host runs as its owner, and one draft of it.
+const seedOwnedDraft = async (
+  tx: Tx,
+  hostId: string,
+  suffix: string,
+): Promise<{ competitionId: string }> => {
+  const [institution] = await tx
+    .insert(institutions)
+    .values({
+      slug: `seed-approval-inst-${suffix}`,
+      displayName: "Seed Approval Inst",
+      institutionType: "company",
+    })
+    .returning({ id: institutions.id });
+  await tx.insert(schema.institutionMemberships).values({
+    institutionId: institution!.id,
+    userId: hostId,
+    membershipRole: "institution_owner",
+    status: "active",
+  });
+  const [draft] = await tx
+    .insert(competitions)
+    .values({
+      institutionId: institution!.id,
+      createdByUserId: hostId,
+      status: "draft",
+      title: "Draf Berbayar",
+      slug: "draf-berbayar",
+    })
+    .returning({ id: competitions.id });
+  return { competitionId: draft!.id };
+};
+
+const inboxBodiesOf = async (tx: Tx, userId: string): Promise<string[]> => {
+  const rows = await tx
+    .select({ body: notifications.body })
+    .from(notifications)
+    .where(eq(notifications.userId, userId));
+  return rows.map((row) => row.body);
+};
+
 describe.skipIf(skipWithoutDatabase)(
   "the newest draft an approval notice links to (real database)",
   () => {
@@ -234,6 +275,50 @@ describe.skipIf(skipWithoutDatabase)(
             path: `/competitions/${institutionSlug}/lomba-terbit`,
           }),
         );
+      });
+    });
+
+    it("tells a host check approval whose draft holds a paid cabang to agree to the fee again", async () => {
+      const suffix = randomUUID().slice(0, 8);
+      await inRollback(async (tx) => {
+        const hostU = await seedHost(tx, `host.u.${suffix}@example.com`, `host_u_${suffix}`);
+        const { competitionId } = await seedOwnedDraft(tx, hostU, suffix);
+        const [cabang] = await tx
+          .insert(schema.competitionCategories)
+          .values({ competitionId, position: 0, title: "Fisika" })
+          .returning({ id: schema.competitionCategories.id });
+        await tx
+          .insert(schema.competitionCategoryFeeWaves)
+          .values({ categoryId: cabang!.id, position: 0, amount: 50_000, endsOn: null });
+
+        await processRecruiterVerificationApprovedJob({
+          id: "job-3",
+          data: { userId: hostU, competitionId, epoch: 3 },
+        } as unknown as RecruiterVerificationApprovedJob);
+
+        expect(await inboxBodiesOf(tx, hostU)).toEqual([
+          'Akun Anda kini tepercaya. Biaya pendaftaran perlu Anda setujui lagi. Buka draf "Draf Berbayar", periksa rincian biayanya, lalu tekan Terbitkan.',
+        ]);
+      });
+    });
+
+    it("keeps the free draft text for a host check approval whose draft holds no paid cabang", async () => {
+      const suffix = randomUUID().slice(0, 8);
+      await inRollback(async (tx) => {
+        const hostU = await seedHost(tx, `host.u.${suffix}@example.com`, `host_u_${suffix}`);
+        const { competitionId } = await seedOwnedDraft(tx, hostU, suffix);
+        await tx
+          .insert(schema.competitionCategories)
+          .values({ competitionId, position: 0, title: "Fisika" });
+
+        await processRecruiterVerificationApprovedJob({
+          id: "job-4",
+          data: { userId: hostU, competitionId, epoch: 4 },
+        } as unknown as RecruiterVerificationApprovedJob);
+
+        expect(await inboxBodiesOf(tx, hostU)).toEqual([
+          'Akun Anda kini tepercaya. Buka draf "Draf Berbayar" lalu tekan Terbitkan.',
+        ]);
       });
     });
   },

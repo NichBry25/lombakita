@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSessionRole } from "@/server/auth/session";
-import { reorderRepostImages } from "@/server/reposts/repost-image-service";
+import { reorderCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   assertRepostIdShaped,
   readRepostRequestBody,
@@ -16,7 +16,7 @@ export async function PUT(request: Request, { params }: RouteParams): Promise<Re
     const { competitionId } = await params;
     assertRepostIdShaped(competitionId);
     const body = (await readRepostRequestBody(request)) as { imageIds?: unknown } | null;
-    const images = await reorderRepostImages(
+    const images = await reorderCompetitionImages(
       { kind: "staff", userId: session.user.id },
       competitionId,
       body?.imageIds,

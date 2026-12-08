@@ -9,7 +9,7 @@ export const COMPETITION_STEP_COUNT = 5;
 
 export const COMPETITION_STEP_TITLES: Record<CompetitionStep, string> = {
   1: "Informasi dasar",
-  2: "Cabang dan peserta",
+  2: "Detail dan peserta",
   3: "Jadwal",
   4: "Pembayaran dan pembatalan",
   5: "Tinjau dan terbitkan",

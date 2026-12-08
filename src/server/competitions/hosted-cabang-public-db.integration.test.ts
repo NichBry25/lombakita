@@ -24,6 +24,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 import type { PublicListingFilters } from "@/server/competitions/competition-public-service";
 
@@ -99,7 +100,7 @@ import {
   listPublicCompetitions,
 } from "@/server/competitions/competition-public-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import {
   createCompetitionDraft,
   updateCompetitionDraft,
@@ -278,13 +279,14 @@ const putPrizes = async (
 // The owner publishes and acknowledges the fee disclosure of every paid cabang in the same request.
 const publishAs = async (tx: Database, host: Host, competitionId: string): Promise<Answer> => {
   stageActor(tx, host.ownerId);
+  const shownTerms = await shownFeeTermsOf(tx, host.institutionId, competitionId);
   const response = await publishRoute(
     new Request(
       `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/publish`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
-        body: JSON.stringify({ feeDisclosureAcknowledged: true }),
+        body: JSON.stringify({ feeDisclosureAcknowledged: true, ...shownTerms }),
       },
     ),
     { params: Promise.resolve({ institutionSlug: host.institutionSlug, competitionId }) },
@@ -341,10 +343,10 @@ const createDraft = async (
   );
   await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     host.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;

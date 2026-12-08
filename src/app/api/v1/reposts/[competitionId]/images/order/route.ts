@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { APP_ROLES } from "@/lib/access/roles";
 import { assertSessionMatchesExpectedUser } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
-import { reorderRepostImages } from "@/server/reposts/repost-image-service";
+import { reorderCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   assertRepostIdShaped,
   readRepostRequestBody,
@@ -22,7 +22,7 @@ export async function PUT(request: Request, { params }: RouteParams): Promise<Re
     assertRepostIdShaped(competitionId);
     const body = (await readRepostRequestBody(request)) as { imageIds?: unknown } | null;
     const editor = { userId: session.user.id, role: session.user.role };
-    const images = await reorderRepostImages(
+    const images = await reorderCompetitionImages(
       { kind: "poster", editor },
       competitionId,
       body?.imageIds,

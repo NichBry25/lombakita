@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/async/jobs/competition-cancelled");
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { competitions, competitionRegistrations, institutions, users } from "@/server/db/schema";
@@ -67,10 +67,22 @@ export const buildCompetitionCancellationRecipientsCondition = (
     eq(competitionRegistrations.cancelledAt, cancelledAt),
   )!;
 
-// Fan-out worker for "competition cancelled" (institution unpublish-as-cancellation and the staff
-// fraud cancellation).
+// The registrations a cabang cancel wrote when that cabang was the competition's only one. They
+// carry the insufficient-participants reason and the decision time, and are told the competition
+// was cancelled for that reason.
+const buildOnlyCabangCancellationRecipientsCondition = (competitionId: string, cancelledAt: Date) =>
+  and(
+    eq(competitionRegistrations.competitionId, competitionId),
+    eq(competitionRegistrations.status, "cancelled"),
+    eq(competitionRegistrations.cancellationReason, INSUFFICIENT_PARTICIPANTS_REASON),
+    eq(competitionRegistrations.cancelledAt, cancelledAt),
+  )!;
+
+// Fan-out worker for "competition cancelled" (institution unpublish-as-cancellation, the staff
+// fraud cancellation, and the cancel of a competition's only cabang).
 // Recipients are re-derived AT JOB-RUN TIME from the exact cancellation batch: institution reason
-// plus cancelled_at equal to the persisted timestamp carried as `epoch`. The timestamp predicate is
+// (or, for the only cabang, the insufficient-participants reason) plus cancelled_at equal to the
+// persisted timestamp carried as `epoch`. The timestamp predicate is
 // essential after unpublish → republish: old cancelled registrations must not receive the later
 // cycle's cancellation notice again.
 // Dual-channel (DEC-0076): in-app row first (isolated/swallowed), then email; never rethrows.
@@ -104,24 +116,23 @@ export const processCompetitionCancelledJob = async (
     return;
   }
 
-  const cancellationReason =
-    competition.cancellationReason === INSUFFICIENT_PARTICIPANTS_REASON
-      ? getCompetitionCancellationReasonLabel(competition.cancellationReason)
-      : null;
   const cancelledForFraud = competition.cancellationReason === FRAUD_CANCELLATION_REASON;
-  const publicCompetition =
-    competition.cancelledAt && cancellationReason
-      ? {
-          institutionSlug: competition.institutionSlug,
-          competitionSlug: competition.slug,
-        }
-      : undefined;
 
+  const cancelledAt = new Date(epoch);
   const recipients = await db
-    .select({ userId: competitionRegistrations.studentId, email: users.email })
+    .select({
+      userId: competitionRegistrations.studentId,
+      email: users.email,
+      registrationCancellationReason: competitionRegistrations.cancellationReason,
+    })
     .from(competitionRegistrations)
     .innerJoin(users, eq(users.id, competitionRegistrations.studentId))
-    .where(buildCompetitionCancellationRecipientsCondition(competitionId, new Date(epoch)));
+    .where(
+      or(
+        buildCompetitionCancellationRecipientsCondition(competitionId, cancelledAt),
+        buildOnlyCabangCancellationRecipientsCondition(competitionId, cancelledAt),
+      ),
+    );
 
   if (recipients.length === 0) {
     logger.warn("notification.skipped", {
@@ -142,6 +153,19 @@ export const processCompetitionCancelledJob = async (
 
   for (const recipient of recipients) {
     const isPayer = payerIds.has(recipient.userId);
+    const cancelledForInsufficientParticipants =
+      competition.cancellationReason === INSUFFICIENT_PARTICIPANTS_REASON ||
+      recipient.registrationCancellationReason === INSUFFICIENT_PARTICIPANTS_REASON;
+    const cancellationReason = cancelledForInsufficientParticipants
+      ? getCompetitionCancellationReasonLabel(INSUFFICIENT_PARTICIPANTS_REASON)
+      : null;
+    const publicCompetition =
+      competition.cancelledAt && cancellationReason
+        ? {
+            institutionSlug: competition.institutionSlug,
+            competitionSlug: competition.slug,
+          }
+        : undefined;
     const body = cancelledForFraud
       ? wordFraudCancelledNoticeBody(competition.title, isPayer)
       : wordCancelledNoticeBody(competition.title, cancellationReason, isPayer);

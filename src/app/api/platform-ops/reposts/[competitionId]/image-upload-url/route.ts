@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSessionRole } from "@/server/auth/session";
-import { createRepostImageUploadGrant } from "@/server/reposts/repost-image-service";
+import { createCompetitionImageUploadGrant } from "@/server/competitions/competition-image-service";
 import {
   assertRepostIdShaped,
   readRepostRequestBody,
@@ -24,7 +24,7 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
       mimeType?: unknown;
       sizeBytes?: unknown;
     } | null;
-    const grant = await createRepostImageUploadGrant(
+    const grant = await createCompetitionImageUploadGrant(
       { userId: session.user.id, role: session.user.role },
       competitionId,
       { contentType: body?.mimeType, sizeBytes: body?.sizeBytes },

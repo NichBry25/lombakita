@@ -5,12 +5,12 @@ assertServerOnly("server/reposts/repost-staff-service");
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { getDb, type Database } from "@/server/db/client";
-import { competitions, repostContacts } from "@/server/db/schema";
+import { competitions, competitionContacts } from "@/server/db/schema";
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
-import { listRepostImages } from "@/server/reposts/repost-image-service";
+import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   assertRepostNotTakenDown,
   REPOST_AUDIT_EVENTS,
@@ -161,7 +161,7 @@ export const takedownRepostAsStaff = (
     if (!taken)
       throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
 
-    await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+    await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.takenDown, {
       reason,
       metadata: { kind: plan.kind, linksReleased: plan.releaseLinks },
@@ -188,7 +188,7 @@ export const deleteStaffRepostDraft = (
       .update(competitions)
       .set({ deletedAt: now, updatedAt: now })
       .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")));
-    await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+    await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.draftDeleted);
   });
 
@@ -231,6 +231,6 @@ export const getStaffRepostDetail = async (
     repost,
     categories: await loadRepostCategories(db, competitionId),
     contacts: await loadRepostContacts(db, competitionId),
-    images: await listRepostImages(competitionId, db),
+    images: await listCompetitionImages(competitionId, db),
   };
 };

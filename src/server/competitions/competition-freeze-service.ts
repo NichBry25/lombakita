@@ -4,7 +4,12 @@ assertServerOnly("server/competitions/competition-freeze-service");
 
 import { and, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
-import { competitionReports, competitions, institutions } from "@/server/db/schema";
+import {
+  competitionCategories,
+  competitionReports,
+  competitions,
+  institutions,
+} from "@/server/db/schema";
 import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
@@ -277,6 +282,23 @@ const readFrozenCompetitionWithWorkspace = async (tx: TransactionClient, competi
   return competition;
 };
 
+const readOpenCabangCloses = async (
+  tx: TransactionClient,
+  competitionId: string,
+): Promise<(Date | null)[]> => {
+  const rows = await tx
+    .select({ registrationEndAt: competitionCategories.registrationEndAt })
+    .from(competitionCategories)
+    .where(
+      and(
+        eq(competitionCategories.competitionId, competitionId),
+        isNull(competitionCategories.cancelledAt),
+      ),
+    );
+
+  return rows.map((row) => row.registrationEndAt);
+};
+
 const notFrozenError = (): CompetitionFreezeError =>
   new CompetitionFreezeError("competition_not_frozen", 409, "This competition is not frozen");
 
@@ -323,7 +345,11 @@ export const liftCompetitionFreeze = async (
       );
     }
 
-    const needsDateCheck = liftNeedsDateCheck({ ...competition, frozenAt }, now);
+    const cabangRegistrationEndAts = await readOpenCabangCloses(tx, competitionId);
+    const needsDateCheck = liftNeedsDateCheck(
+      { ...competition, frozenAt, cabangRegistrationEndAts },
+      now,
+    );
 
     // date_check_required_at is left out of the SET unless this lift sets it: a competition that was
     // already waiting before the freeze must stay waiting, and writing null here would release it.

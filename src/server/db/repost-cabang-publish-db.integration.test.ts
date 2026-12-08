@@ -120,7 +120,7 @@ const removeInstitutionTree = async (institutionId: string): Promise<Survivors> 
     cabang: await countWhere("competition_categories", "id", cabangIds),
     topics: await countWhere("competition_category_topics", "category_id", cabangIds),
     feeWaves: await countWhere("competition_category_fee_waves", "category_id", cabangIds),
-    images: await countWhere("competition_repost_images", "competition_id", competitionIds),
+    images: await countWhere("competition_images", "competition_id", competitionIds),
   };
 };
 

@@ -17,7 +17,7 @@ import {
   institutionMemberships,
   institutions,
   repostClaims,
-  repostContacts,
+  competitionContacts,
   users,
 } from "@/server/db/schema";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
@@ -335,7 +335,7 @@ const takeRepostDownForOrganizer = async (
       updatedAt: now,
     })
     .where(eq(competitions.id, repost.id));
-  await tx.delete(repostContacts).where(eq(repostContacts.competitionId, repost.id));
+  await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
   await writeClaimAuditRow(tx, repost.institutionId, repost.id, claim);
 };
 

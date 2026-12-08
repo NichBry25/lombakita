@@ -58,6 +58,7 @@ export type TeamErrorCode =
   | "competition_registration_paused"
   | "team_category_required"
   | "team_category_not_found"
+  | "cabang_cancelled"
   // Team registration submission and cancellation.
   | "team_registration_not_allowed"
   | "registration_window_closed"
@@ -127,6 +128,7 @@ const STATUS_BY_CODE: Record<TeamErrorCode, number> = {
   competition_registration_paused: 409,
   team_category_required: 422,
   team_category_not_found: 404,
+  cabang_cancelled: 409,
   // Submission/cancellation gates.
   team_registration_not_allowed: 422,
   registration_window_closed: 422,

@@ -32,6 +32,7 @@ import type { AuthenticatedSession } from "@/server/auth/access-core";
 import * as schema from "@/server/db/schema";
 import { competitions, institutionMemberships, institutions, users } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 import { NEW_INSTITUTION_DEFAULT_STATUS } from "@/server/institution-workspace/institution-service";
 import {
@@ -232,7 +233,7 @@ import {
   loadHostedCategories,
 } from "@/server/competitions/hosted-cabang-store";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import {
   confirmOrganizationEmailCode,
   issueOrganizationEmailCode,
@@ -369,11 +370,16 @@ const seedCompetition = async (
       // currency its integer counts.
       feeCurrency: input.feeAmount ? "IDR" : null,
       ...timeline,
-      ...(input.withContact
-        ? { organizerContactKind: "whatsapp" as const, organizerContactValue: "6281234567890" }
-        : {}),
     })
     .returning({ id: competitions.id });
+  if (input.withContact) {
+    await tx.insert(schema.competitionContacts).values({
+      competitionId: row!.id,
+      name: "Panitia Uji",
+      phone: "6281234567890",
+      roleLabel: "Panitia",
+    });
+  }
   if (input.validChecklist && input.withTopic) {
     await tx
       .insert(schema.competitionTopics)
@@ -493,20 +499,25 @@ type PublishResponseBody = {
 // The real publish endpoint, reached the way the shells reach it: a POST carrying the acting user's
 // id, with the slug and competition id in the path.
 const publishViaRoute = async (
-  fixture: Pick<Fixture, "institutionSlug" | "competitionId">,
+  fixture: Pick<Fixture, "institutionId" | "institutionSlug" | "competitionId">,
   actorUserId: string,
   tx: Tx,
   feeDisclosureAcknowledged = false,
 ): Promise<{ status: number; code: string | null; body: PublishResponseBody }> => {
   routeState.transaction = tx as unknown as Database;
   routeState.actorUserId = actorUserId;
+  const shownTerms = await shownFeeTermsOf(
+    tx as unknown as Database,
+    fixture.institutionId,
+    fixture.competitionId,
+  );
 
   const request = new Request(
     `https://lombakita.test/api/v1/institutions/${fixture.institutionSlug}/competitions/${fixture.competitionId}/publish`,
     {
       method: "POST",
       headers: { "content-type": "application/json", "X-Expected-User-Id": actorUserId },
-      body: JSON.stringify({ feeDisclosureAcknowledged }),
+      body: JSON.stringify({ feeDisclosureAcknowledged, ...shownTerms }),
     },
   );
   const response = await publishCompetition(request, {
@@ -584,14 +595,11 @@ describe.skipIf(skipWithoutDatabase)(
 
     // Readiness never reports the transition code, the endpoint's answer for a published competition, tested below.
     // It never reports the audience code either, which no hosted publish answers: the checklist names a cabang with no audience.
-    // The owner-only code is readiness's own wording of the endpoint's forbidden for staff on a paid draft, so the table cannot hold it, and the test of staff on a paid draft below pins both answers.
-    it("covers every blocker code the module declares, except the transition code, the audience code and the owner-only code", () => {
+    it("covers every blocker code the module declares, except the transition code and the audience code", () => {
       const exercised = GATE_CASES.map((gate) => gate.code).sort();
       const reportedByReadiness = COMPETITION_PUBLISH_BLOCKER_CODES.filter(
         (code) =>
-          code !== "competition_invalid_transition" &&
-          code !== "competition_audience_missing" &&
-          code !== "paid_publish_owner_only",
+          code !== "competition_invalid_transition" && code !== "competition_audience_missing",
       );
       expect(exercised).toEqual([...reportedByReadiness].sort());
     });
@@ -634,7 +642,7 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
 
       const published = await publishViaRoute(fixture, fixture.actorUserId, tx);
       expect(published.status).toBe(422);
-      expect(published.code).toBe("competition_invalid_transition");
+      expect(published.code).toBe("competition_organizer_contact_missing");
 
       const [row] = await tx
         .select({ status: competitions.status, publishedAt: competitions.publishedAt })
@@ -744,7 +752,7 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
     });
   });
 
-  it("reports paid_publish_owner_only for staff on a paid draft of a verified institution, and the endpoint refuses it", async () => {
+  it("reports canPublish for staff on a paid draft of a verified institution, and the endpoint asks for the fee consent", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx, {
         actorRole: "institution_staff",
@@ -753,12 +761,12 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
       });
 
       const readiness = await readinessFor(fixture.actorUserId, fixture.competitionId, tx);
-      expect(readiness.blockers).toEqual(["paid_publish_owner_only"]);
-      expect(readiness.canPublish).toBe(false);
+      expect(readiness.blockers).toEqual([]);
+      expect(readiness.canPublish).toBe(true);
 
       const published = await publishViaRoute(fixture, fixture.actorUserId, tx);
-      expect(published.status).toBe(403);
-      expect(published.code).toBe("forbidden");
+      expect(published.status).toBe(422);
+      expect(published.code).toBe("competition_fee_disclosure_required");
 
       expect(await storedStatusOf(tx, fixture.competitionId)).toBe("draft");
     });
@@ -1022,10 +1030,10 @@ const createPublishableDraft = async (
     database,
   );
   await completeFirstCabang(tx, owner.ownerId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     owner.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     database,
   );
   return draft.id;
@@ -1145,7 +1153,11 @@ describe.skipIf(skipWithoutDatabase)("the name check of a paid publish", () => {
 
       const press = async (presserId: string) => {
         const answer = await publishViaRoute(
-          { institutionSlug: owner.slug, competitionId: paidDraftId },
+          {
+            institutionId: owner.institutionId,
+            institutionSlug: owner.slug,
+            competitionId: paidDraftId,
+          },
           presserId,
           tx,
         );
@@ -1181,7 +1193,11 @@ describe.skipIf(skipWithoutDatabase)("the name check of a paid publish", () => {
       const freeDraftId = await createPublishableDraft(tx, owner, "Lomba Gratis");
 
       const answer = await publishViaRoute(
-        { institutionSlug: owner.slug, competitionId: freeDraftId },
+        {
+          institutionId: owner.institutionId,
+          institutionSlug: owner.slug,
+          competitionId: freeDraftId,
+        },
         owner.ownerId,
         tx,
       );
@@ -1201,7 +1217,11 @@ describe.skipIf(skipWithoutDatabase)("the name check of a paid publish", () => {
         await preparePaidSelling(tx, owner);
         const paidDraftId = await createPaidDraft(tx, owner, "Lomba Berbayar");
         const answer = await publishViaRoute(
-          { institutionSlug: owner.slug, competitionId: paidDraftId },
+          {
+            institutionId: owner.institutionId,
+            institutionSlug: owner.slug,
+            competitionId: paidDraftId,
+          },
           owner.ownerId,
           tx,
           true,

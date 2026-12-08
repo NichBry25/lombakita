@@ -109,10 +109,14 @@ const seedCompetition = async (tx: Tx, status: "draft" | "published"): Promise<S
       eventStartAt: new Date(now + 30 * DAY_MS),
       eventEndAt: new Date(now + 31 * DAY_MS),
       resultAnnouncementAt: new Date(now + 40 * DAY_MS),
-      organizerContactKind: "whatsapp",
-      organizerContactValue: "6281234567890",
     })
     .returning({ id: competitions.id });
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   await tx
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });

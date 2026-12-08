@@ -1,0 +1,43 @@
+// @vitest-environment node
+
+import { describe, expect, it } from "vitest";
+import { parseRepostInput } from "@/server/reposts/repost-fields";
+
+const refusalTextOf = (body: unknown): string => {
+  try {
+    parseRepostInput(body);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return "no refusal";
+};
+
+const statedCategory = (overrides: Record<string, unknown>) => ({
+  title: "Fisika",
+  feeState: "stated",
+  feeBasis: "per_person",
+  ...overrides,
+});
+
+describe("parseRepostInput category validation", () => {
+  it("the category validation texts name no cabang", () => {
+    const closeOnTheTenth = { date: "2027-01-10", time: null };
+    const waveAfterTheClose = { amount: 50_000, endsOn: "2027-01-20" };
+
+    expect({
+      categoriesNotAList: refusalTextOf({ categories: "Fisika" }),
+      categoryNotAnObject: refusalTextOf({ categories: ["Fisika"] }),
+      paidWithNoWave: refusalTextOf({ categories: [statedCategory({ feeWaves: [] })] }),
+      waveAfterTheClose: refusalTextOf({
+        categories: [
+          statedCategory({ registrationEnd: closeOnTheTenth, feeWaves: [waveAfterTheClose] }),
+        ],
+      }),
+    }).toEqual({
+      categoriesNotAList: "Daftar lomba tidak valid.",
+      categoryNotAnObject: "Data lomba tidak valid.",
+      paidWithNoWave: "Isi minimal satu biaya.",
+      waveAfterTheClose: "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
+    });
+  });
+});

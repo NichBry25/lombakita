@@ -38,6 +38,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 import {
   CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
@@ -143,7 +144,8 @@ import {
 } from "@/server/competitions/competition-service";
 import { submitManualPaymentProof } from "@/server/finance/manual-payment-proof-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
+import { loadEntryCabang } from "@/server/competitions/hosted-cabang-store";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { hashToken } from "@/server/teams/team-core";
 
@@ -303,10 +305,10 @@ const createDraft = async (tx: Database, host: Host, input: DraftInput = {}): Pr
   );
   await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     host.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -427,13 +429,14 @@ const publish = async (
   feeDisclosureAcknowledged = false,
 ): Promise<Answer> => {
   stageActor(tx, host.ownerId);
+  const shownTerms = await shownFeeTermsOf(tx, host.institutionId, competitionId);
   const response = await publishRoute(
     new Request(
       `https://lombakita.test/api/v1/institutions/${host.institutionSlug}/competitions/${competitionId}/publish`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "X-Expected-User-Id": host.ownerId },
-        body: JSON.stringify({ feeDisclosureAcknowledged }),
+        body: JSON.stringify({ feeDisclosureAcknowledged, ...shownTerms }),
       },
     ),
     {
@@ -685,7 +688,6 @@ const withWriteBeforeParticipationLock = (
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
 
 const NOT_FOUND_MESSAGE = "Cabang tidak ditemukan di lomba ini.";
-const OWNER_ONLY_MESSAGE = "institution_owner access required";
 
 describe.skipIf(skipWithoutDatabase)("creating a hosted draft", () => {
   it("creates its first cabang", async () => {
@@ -993,6 +995,70 @@ describe.skipIf(skipWithoutDatabase)("saving the cabang list of a draft", () => 
       expect(row!.title).toBe(x!.title);
     });
   });
+
+  it("refuses the same cabang id twice in one save and changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId, biologi, fisika } = await draftWithTwoCabang(tx, host);
+
+      const answer = await putCategories(tx, host.ownerId, competitionId, [
+        { ...biologi, title: "Biologi pertama" },
+        { ...biologi, title: "Biologi kedua" },
+      ]);
+
+      expectRefusal(answer, {
+        status: 400,
+        code: "competition_invalid_value",
+        message: "Cabang yang sama dikirim dua kali.",
+        fields: ["categories.1.id"],
+      });
+      const rows = await categoryRowsOf(tx, competitionId);
+      expect(rows.map((row) => [row.id, row.title])).toEqual([
+        [biologi.id, "Biologi"],
+        [fisika.id, "Fisika"],
+      ]);
+    });
+  });
+
+  it("refuses a close in the past with the Indonesian message and changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const [x] = await cabangOf(tx, host, competitionId);
+
+      const answer = await putCategories(tx, host.ownerId, competitionId, [
+        { ...x!, registrationEnd: { date: dateAfter(-100), time: "10:00" } },
+      ]);
+
+      expectRefusal(answer, {
+        status: 400,
+        code: "competition_invalid_value",
+        message: "Tanggal tutup pendaftaran harus setelah hari ini.",
+        fields: ["categories.0.registrationEnd"],
+      });
+      const [row] = await categoryRowsOf(tx, competitionId);
+      expect(row!.registrationEndAt).toEqual(R);
+    });
+  });
+
+  it("reads a cabang as paid only when that cabang holds a wave, though another cabang of the competition does", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId, biologi, fisika } = await draftWithTwoCabang(tx, host);
+      await saveOk(tx, host, competitionId, [
+        { ...biologi, feeState: "stated", feeWaves: [{ amount: 50_000, endsOn: null }] },
+        fisika,
+      ]);
+
+      const paidCabang = await loadEntryCabang(tx, competitionId, biologi.id);
+      const freeCabang = await loadEntryCabang(tx, competitionId, fisika.id);
+
+      expect({ paid: paidCabang!.isPaid, free: freeCabang!.isPaid }).toEqual({
+        paid: true,
+        free: false,
+      });
+    });
+  });
 });
 
 describe.skipIf(skipWithoutDatabase)("a published competition's cabang list", () => {
@@ -1142,7 +1208,7 @@ describe.skipIf(skipWithoutDatabase)("a wave change on a draft", () => {
         status: 409,
         code: "payment_instructions_missing",
         message:
-          "Lengkapi informasi pembayaran lembaga Anda sebelum mengaktifkan pendaftaran berbayar.",
+          "Informasi pembayaran institusi belum diisi. Pemilik institusi mengisinya di Pengaturan.",
       });
       expect(await waveRowsOf(tx, x.id)).toEqual([]);
     });
@@ -1165,27 +1231,48 @@ describe.skipIf(skipWithoutDatabase)("a wave change on a draft", () => {
     });
   });
 
-  it("refuses a staff member and takes a staff save that changes only a title", async () => {
+  it("takes a staff member's save of fee waves and of a title", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
       const competitionId = await createDraft(tx, host);
 
-      const refused = await savePaidX(tx, host, competitionId, host.staffId);
-      expectRefusal(refused.answer, {
-        status: 403,
-        code: "forbidden",
-        message: OWNER_ONLY_MESSAGE,
-      });
-      expect(await waveRowsOf(tx, refused.x.id)).toEqual([]);
+      const saved = await savePaidX(tx, host, competitionId, host.staffId);
+      const waves = await waveRowsOf(tx, saved.x.id);
+      expect({
+        status: saved.answer.status,
+        waves: waves.map((wave) => ({ position: wave.position, amount: wave.amount })),
+      }).toEqual({ status: 200, waves: [{ position: 0, amount: 50_000 }] });
 
       const titled = await putCategories(tx, host.staffId, competitionId, [
-        { ...refused.x, title: "Judul dari staf" },
+        { ...saved.x, title: "Judul dari staf" },
       ]);
       const [row] = await categoryRowsOf(tx, competitionId);
       expect({ status: titled.status, title: row!.title }).toEqual({
         status: 200,
         title: "Judul dari staf",
       });
+    });
+  });
+
+  it("an institution member cannot write fee waves", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const memberId = await seedUser(tx, "member");
+      await tx.insert(institutionMemberships).values({
+        institutionId: host.institutionId,
+        userId: memberId,
+        membershipRole: "institution_member",
+        status: "active",
+      });
+
+      const refused = await savePaidX(tx, host, competitionId, memberId);
+
+      expect({ status: refused.answer.status, code: errorOf(refused.answer).code }).toEqual({
+        status: 403,
+        code: "forbidden",
+      });
+      expect(await waveRowsOf(tx, refused.x.id)).toEqual([]);
     });
   });
 
@@ -1768,10 +1855,10 @@ const createFourCabangDraft = async (tx: Database, host: Host): Promise<string> 
   );
   await updateCompetitionDraft(host.ownerId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(host.ownerId, draft.id, { audience: ["umum"] }, tx);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     host.ownerId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;

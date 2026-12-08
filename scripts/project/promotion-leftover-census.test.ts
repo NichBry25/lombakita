@@ -31,10 +31,10 @@ const edgeName = (edge: { table: string; column: string }): string =>
   `${edge.table}.${edge.column}`;
 
 describe("the derived edges into users", () => {
-  it("derives 68 edges, 20 allowed and 48 blocking, as the census derives them", () => {
-    expect(derivedLeftoverEdges()).toHaveLength(68);
+  it("derives 69 edges, 20 allowed and 49 blocking, as the census derives them", () => {
+    expect(derivedLeftoverEdges()).toHaveLength(69);
     expect(LEFTOVER_RULINGS.filter((ruling) => ruling.ruling === "allowed")).toHaveLength(20);
-    expect(blockingRulings()).toHaveLength(48);
+    expect(blockingRulings()).toHaveLength(49);
   });
 
   it("has no derived edge without a ruling", () => {
@@ -109,8 +109,8 @@ describe("the rendered fragments", () => {
   });
 
   it("add one guard and one listing select per edge, blocking edges then the two email arms", () => {
-    expect(absent.split("\n")).toHaveLength(48 + 2);
-    expect(listing.split("\n    union all\n")).toHaveLength(48 + 2);
+    expect(absent.split("\n")).toHaveLength(49 + 2);
+    expect(listing.split("\n    union all\n")).toHaveLength(49 + 2);
   });
 
   it("match the email arms with lower(btrim(the account's email)) on the exact forms", () => {

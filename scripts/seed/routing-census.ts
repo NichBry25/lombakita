@@ -344,7 +344,7 @@ export type SeedFileObligation = {
 export const SEED_FILE_OBLIGATIONS: readonly SeedFileObligation[] = Object.freeze([
   {
     file: "scripts/seed-test-matrix.ts",
-    rawCeiling: 38,
+    rawCeiling: 39,
     reason:
       "the matrix seed. What an institution is created holding comes from the production " +
       "constant rather than a literal, and nothing in this file elevates a tier or enrols a " +

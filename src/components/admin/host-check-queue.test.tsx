@@ -34,14 +34,17 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
     cabang: [
       { title: "Esai Umum", mode: "individual", topics: ["essay", "law"], firstWaveAmount: null },
     ],
+    images: [],
+    contacts: [
+      { id: "contact_1", name: "Budi Santoso", phone: "6281234567890", roleLabel: "Ketua panitia" },
+      { id: "contact_2", name: "Sari Dewi", phone: "6281298765432", roleLabel: "Sekretaris" },
+    ],
     location: "online",
     registrationStartAt: "2026-12-01T03:00:00.000Z",
     registrationEndAt: "2026-12-10T03:00:00.000Z",
     eventStartAt: "2026-12-12T03:00:00.000Z",
     eventEndAt: "2026-12-13T03:00:00.000Z",
     resultAnnouncementAt: "2026-12-20T03:00:00.000Z",
-    organizerContactKind: "whatsapp",
-    organizerContactValue: "6281234567890",
     institutionName: "Universitas Contoh",
   },
   earlierTurnDowns: [],
@@ -160,7 +163,7 @@ describe("what the queue shows", () => {
     await showQueue([itemFixture()]);
 
     expect(metaLineOf("Lomba Esai Nasional")).toBe(
-      "Universitas Contoh · Esai Umum · Esai, Hukum · Individu · Gratis",
+      "Universitas Contoh · Esai, Hukum · Individu · Gratis",
     );
     expect(screen.getByText(/^Menunggu /).getAttribute("data-status")).toBe("awaiting");
     expect(factOf("Nama")).toBe("Rina Pratama");
@@ -170,7 +173,9 @@ describe("what the queue shows", () => {
     expect(screen.queryByRole("heading", { name: "Jadwal" })).toBeNull();
     expect(screen.queryByText("Cabang lomba")).toBeNull();
     expect(factOf("Lokasi")).toBe("Online");
-    expect(factOf("Kontak penyelenggara")).toBe("WhatsApp 6281234567890");
+    expect(factOf("Kontak panitia")).toBe(
+      "Budi Santoso · Ketua panitia · +6281234567890Sari Dewi · Sekretaris · +6281298765432",
+    );
     expect(screen.getByText("Deskripsi kompetisi untuk pengujian.")).toBeTruthy();
     expect(screen.queryByText("Penolakan sebelumnya")).toBeNull();
   });
@@ -192,12 +197,12 @@ describe("what the queue shows", () => {
     expect(buttons.map((button) => button.getAttribute("data-size"))).toEqual(["sm", "sm"]);
   });
 
-  it("lists the five facts in one group in the order Nama, Nomor ponsel, Email akun, Kontak penyelenggara, Lokasi", async () => {
+  it("lists the five facts in one group in the order Nama, Nomor ponsel, Email akun, Kontak panitia, Lokasi", async () => {
     await showQueue([itemFixture()]);
 
     const group = screen.getByText("Nama", { selector: "dt" }).closest("dl");
     const labels = Array.from(group?.querySelectorAll("dt") ?? []).map((term) => term.textContent);
-    expect(labels).toEqual(["Nama", "Nomor ponsel", "Email akun", "Kontak penyelenggara", "Lokasi"]);
+    expect(labels).toEqual(["Nama", "Nomor ponsel", "Email akun", "Kontak panitia", "Lokasi"]);
   });
 
   it("puts the pill and the sent date in the footer and the buttons in the order Tolak then Setujui dan tayangkan", async () => {
@@ -247,14 +252,13 @@ describe("what the queue shows", () => {
             { title: "Fisika", mode: "team", topics: ["essay"], firstWaveAmount: 50000 },
           ],
           resultAnnouncementAt: null,
-          organizerContactKind: null,
-          organizerContactValue: null,
+          contacts: [],
         },
       }),
     ]);
 
     expect(scheduleItemOf("Pengumuman hasil").textContent).toContain("Belum diisi");
-    expect(factOf("Kontak penyelenggara")).toBe("-Belum diisi");
+    expect(factOf("Kontak panitia")).toBe("-Belum diisi");
     expect(cabangLinesOf()).toEqual([
       "- · - · - · Gratis",
       `Fisika · Tim · Esai · ${formatRupiah(50000, "IDR")}`,
@@ -309,6 +313,33 @@ describe("what the queue shows", () => {
       "Esai Umum · Individu · Esai · Gratis",
       "Esai Tim · Tim · Hukum · Gratis",
     ]);
+  });
+
+  it("shows the posters of the draft as thumbnails named by the title and the number", async () => {
+    await showQueue([
+      itemFixture({
+        draft: {
+          ...itemFixture().draft,
+          images: [
+            { id: "image_1", position: 0, previewUrl: "https://r2.test/one.png" },
+            { id: "image_2", position: 1, previewUrl: "https://r2.test/two.png" },
+          ],
+        },
+      }),
+    ]);
+
+    expect(screen.getByAltText("Poster Lomba Esai Nasional 1").getAttribute("src")).toBe(
+      "https://r2.test/one.png",
+    );
+    expect(screen.getByAltText("Poster Lomba Esai Nasional 2").getAttribute("src")).toBe(
+      "https://r2.test/two.png",
+    );
+  });
+
+  it("shows a dash for a draft with no poster", async () => {
+    await showQueue([itemFixture()]);
+
+    expect(factOf("Poster")).toBe("-Belum diisi");
   });
 
   it("lists the earlier turn-downs with the date, the guideline text and the note", async () => {

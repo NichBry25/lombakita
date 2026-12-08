@@ -115,7 +115,7 @@ import {
   setCompetitionFee,
   setCompetitionPaymentWindow,
 } from "@/server/competitions/competition-fee-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { setCompetitionPrizesForEditor } from "@/server/competitions/competition-prizes-service";
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
 import {
@@ -293,10 +293,10 @@ const createPublishableDraft = async (
   await updateCompetitionDraft(authorId, draft.id, { location: "online" }, tx);
   await setCompetitionEligibilityForEditor(authorId, draft.id, { audience: ["umum"] }, tx);
   await completeFirstCabang(tx, authorId, draft.id);
-  await setCompetitionOrganizerContactForEditor(
+  await replaceCompetitionContactsForEditor(
     authorId,
     draft.id,
-    { kind: "whatsapp", value: "081298765432" },
+    { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
     tx,
   );
   return draft.id;
@@ -524,10 +524,10 @@ const createDraftMissing = async (
     await completeFirstCabang(tx, authorId, draft.id);
   }
   if (missing === "audience") {
-    await setCompetitionOrganizerContactForEditor(
+    await replaceCompetitionContactsForEditor(
       authorId,
       draft.id,
-      { kind: "whatsapp", value: "081298765432" },
+      { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
       tx,
     );
   }
@@ -665,6 +665,7 @@ const invitedRolesOf = async (tx: Database, institutionId: string): Promise<stri
 type PressBody = {
   competition?: { id: string; status: string };
   hostCheck?: { id: string; status: string; submittedAt: string };
+  consentCarried?: boolean;
   error?: { code: string; message?: string; details?: { pendingCompetitionTitle?: string } };
 };
 
@@ -673,12 +674,17 @@ const pressPublishThroughRoute = async (
   actorUserId: string,
   institutionSlug: string,
   competitionId: string,
+  requestBody?: Record<string, unknown>,
 ): Promise<{ status: number; body: PressBody }> => {
   routeState.transaction = tx;
   routeState.actorUserId = actorUserId;
   const request = new Request(
     `http://localhost/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/publish`,
-    { method: "POST", headers: { [SESSION_USER_HEADER]: actorUserId } },
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", [SESSION_USER_HEADER]: actorUserId },
+      ...(requestBody === undefined ? {} : { body: JSON.stringify(requestBody) }),
+    },
   );
   const response = await publishRoute(request, {
     params: Promise.resolve({ institutionSlug, competitionId }),
@@ -692,6 +698,99 @@ const readinessOf = (tx: Database, actorUserId: string, competitionId: string) =
 
 const pressOn = (tx: Database, actorUserId: string, workspace: Workspace, competitionId: string) =>
   pressPublishThroughRoute(tx, actorUserId, workspace.slug, competitionId);
+
+type ShownWave = {
+  categoryId: string;
+  wavePosition: number;
+  amount: number;
+  endsOn: string | null;
+};
+
+// The body of an owner who ticked the consent for the rule and the waves given.
+const paidPressBody = (feeRuleId: string, shownWaves: ShownWave[]) => ({
+  feeDisclosureAcknowledged: true,
+  feeRuleId,
+  shownWaves,
+});
+
+// Planted directly: what the gates of a paid publish and of a wave save read, which this file does
+// not drive. Returns the fee rule in force.
+const plantPaidPublishGates = async (tx: Database, institutionId: string): Promise<string> => {
+  await tx
+    .update(schema.institutions)
+    .set({ verificationStatus: "verified", tickPath: "domain", nameCheckedAt: new Date() })
+    .where(eq(schema.institutions.id, institutionId));
+  await tx.insert(schema.institutionPaymentInstructions).values({
+    institutionId,
+    bankName: "Bank Contoh",
+    accountNumber: "1234567890",
+    accountHolderName: "Panitia Lomba",
+  });
+  const [rule] = await tx
+    .insert(schema.financeFeeRules)
+    .values({
+      institutionId,
+      currency: "IDR",
+      basisPoints: 250,
+      flatAmount: 0,
+      effectiveFrom: new Date(Date.now() - 30 * DAY),
+    })
+    .returning({ id: schema.financeFeeRules.id });
+  return rule!.id;
+};
+
+// Two paid cabang through the cabang save path: waves of 50000 and 75000, then one wave of 100000.
+const savePaidCabangWaves = async (
+  tx: Database,
+  authorId: string,
+  competitionId: string,
+): Promise<ShownWave[]> => {
+  const [first] = await loadHostedCategories(tx, competitionId);
+  const firstWaveEnd = new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10);
+  const saved = await setHostedCategoriesForEditor(
+    authorId,
+    competitionId,
+    {
+      categories: [
+        {
+          ...first!,
+          feeState: "stated",
+          feeWaves: [
+            { amount: 50_000, endsOn: firstWaveEnd },
+            { amount: 75_000, endsOn: null },
+          ],
+        },
+        {
+          ...first!,
+          id: null,
+          title: "Kimia",
+          feeState: "stated",
+          feeWaves: [{ amount: 100_000, endsOn: null }],
+        },
+      ],
+    },
+    tx,
+  );
+  const [fisika, kimia] = saved.categories;
+  return [
+    { categoryId: fisika!.id, wavePosition: 0, amount: 50_000, endsOn: firstWaveEnd },
+    { categoryId: fisika!.id, wavePosition: 1, amount: 75_000, endsOn: null },
+    { categoryId: kimia!.id, wavePosition: 0, amount: 100_000, endsOn: null },
+  ];
+};
+
+const feeConsentRowsOf = (tx: Database, checkId: string) =>
+  tx
+    .select()
+    .from(schema.hostCheckFeeConsents)
+    .where(eq(schema.hostCheckFeeConsents.checkId, checkId))
+    .orderBy(asc(schema.hostCheckFeeConsents.feeAmount));
+
+const acknowledgementRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.financeFeeDisclosureAcknowledgements)
+    .where(eq(schema.financeFeeDisclosureAcknowledgements.competitionId, competitionId));
 
 const expectedOpenCheck = (competitionId: string) => ({
   competitionId,
@@ -1037,23 +1136,38 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
     });
   });
 
-  it("refuses staff a paid draft of a trusted owner and opens no host check", async () => {
+  it("a staff press on a paid draft opens the host check with its consent", async () => {
     await inRollback(async (tx) => {
-      const owner = await signUpHost(tx, TRUSTED_BY_SIGN_IN_EMAIL);
+      const owner = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
       const workspace = await ownWorkspace(tx, owner);
       const draft = await createPublishableDraft(tx, owner, workspace.slug, FIRST_TITLE);
-      await plantPaidPrice(tx, draft);
-      await plantInstitutionVerified(tx, workspace.institutionId);
-      const staff = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const feeRuleId = await plantPaidPublishGates(tx, workspace.institutionId);
+      const waves = await savePaidCabangWaves(tx, owner, draft);
+      const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
       await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
 
-      const pressed = await pressOn(tx, staff, workspace, draft);
+      const pressed = await pressPublishThroughRoute(
+        tx,
+        staff,
+        workspace.slug,
+        draft,
+        paidPressBody(feeRuleId, waves),
+      );
 
-      expect(pressed.status).toBe(403);
-      expect(pressed.body.error?.code).toBe("forbidden");
-      expect(pressed.body.error?.message).toBe("institution_owner access required");
+      expect({ status: pressed.status, consentCarried: pressed.body.consentCarried }).toEqual({
+        status: 202,
+        consentCarried: true,
+      });
+      const consentRows = await feeConsentRowsOf(tx, pressed.body.hostCheck!.id);
+      expect(
+        consentRows.map((row) => ({
+          consentedByUserId: row.consentedByUserId,
+          consentedByRole: row.consentedByRole,
+        })),
+      ).toEqual(
+        waves.map(() => ({ consentedByUserId: staff, consentedByRole: "institution_staff" })),
+      );
       expect(await competitionStatusOf(tx, draft)).toBe("draft");
-      expect(await hostCheckRowsOf(tx, staff)).toEqual([]);
     });
   });
 
@@ -1357,7 +1471,7 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
     });
   });
 
-  it("refuses untrusted staff a paid draft of an untrusted owner and opens no host check", async () => {
+  it("refuses an untrusted staff press on a paid draft without the fee consent and opens no host check", async () => {
     await inRollback(async (tx) => {
       const owner = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
       const workspace = await ownWorkspace(tx, owner);
@@ -1369,9 +1483,8 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
 
       const pressed = await pressOn(tx, staff, workspace, draft);
 
-      expect(pressed.status).toBe(403);
-      expect(pressed.body.error?.code).toBe("forbidden");
-      expect(pressed.body.error?.message).toBe("institution_owner access required");
+      expect(pressed.status).toBe(422);
+      expect(pressed.body.error?.code).toBe("competition_fee_disclosure_required");
       expect(await competitionStatusOf(tx, draft)).toBe("draft");
       expect(await openHostChecksOf(tx, staff)).toEqual([]);
     });
@@ -1427,10 +1540,10 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
       await updateCompetitionDraft(owner, draft.id, { location: "online" }, tx);
       await setCompetitionEligibilityForEditor(owner, draft.id, { audience: ["umum"] }, tx);
       await completeFirstCabang(tx, owner, draft.id);
-      await setCompetitionOrganizerContactForEditor(
+      await replaceCompetitionContactsForEditor(
         owner,
         draft.id,
-        { kind: "whatsapp", value: "081298765432" },
+        { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
         tx,
       );
 
@@ -1544,6 +1657,89 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
   });
 });
 
+describe.skipIf(skipWithoutDatabase)("the fee consent of a first paid press (rolled back)", () => {
+  it("a new host's first paid press stores the consent with the check", async () => {
+    await inRollback(async (tx) => {
+      const owner = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, owner);
+      const draft = await createPublishableDraft(tx, owner, workspace.slug, FIRST_TITLE);
+      const feeRuleId = await plantPaidPublishGates(tx, workspace.institutionId);
+      const waves = await savePaidCabangWaves(tx, owner, draft);
+
+      const pressed = await pressPublishThroughRoute(
+        tx,
+        owner,
+        workspace.slug,
+        draft,
+        paidPressBody(feeRuleId, waves),
+      );
+
+      expect({ status: pressed.status, consentCarried: pressed.body.consentCarried }).toEqual({
+        status: 202,
+        consentCarried: true,
+      });
+      const checkId = pressed.body.hostCheck!.id;
+      const consentRows = await feeConsentRowsOf(tx, checkId);
+      expect(
+        consentRows.map((row) => ({
+          checkId: row.checkId,
+          competitionId: row.competitionId,
+          categoryId: row.categoryId,
+          wavePosition: row.wavePosition,
+          feeRuleId: row.feeRuleId,
+          feeBasisPoints: row.feeBasisPoints,
+          feeFlatAmount: row.feeFlatAmount,
+          feeAmount: row.feeAmount,
+          consentedByUserId: row.consentedByUserId,
+        })),
+      ).toEqual(
+        waves.map((wave) => ({
+          checkId,
+          competitionId: draft,
+          categoryId: wave.categoryId,
+          wavePosition: wave.wavePosition,
+          feeRuleId,
+          feeBasisPoints: 250,
+          feeFlatAmount: 0,
+          feeAmount: wave.amount,
+          consentedByUserId: owner,
+        })),
+      );
+      expect(await acknowledgementRowsOf(tx, draft)).toEqual([]);
+      expect(await competitionStatusOf(tx, draft)).toBe("draft");
+    });
+  });
+
+  it("a press that meets an existing check stores no consent", async () => {
+    await inRollback(async (tx) => {
+      const owner = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, owner);
+      const draft = await createPublishableDraft(tx, owner, workspace.slug, FIRST_TITLE);
+      const feeRuleId = await plantPaidPublishGates(tx, workspace.institutionId);
+      const waves = await savePaidCabangWaves(tx, owner, draft);
+      const staff = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+      await plantMembership(tx, workspace.institutionId, staff, "institution_staff");
+      const staffCheckId = await plantOpenCheck(tx, staff, draft);
+
+      const pressed = await pressPublishThroughRoute(
+        tx,
+        owner,
+        workspace.slug,
+        draft,
+        paidPressBody(feeRuleId, waves),
+      );
+
+      expect({
+        status: pressed.status,
+        consentCarried: pressed.body.consentCarried,
+        checkId: pressed.body.hostCheck?.id,
+      }).toEqual({ status: 202, consentCarried: false, checkId: staffCheckId });
+      expect(await feeConsentRowsOf(tx, staffCheckId)).toEqual([]);
+      expect(await openHostChecksOf(tx, owner)).toEqual([]);
+    });
+  });
+});
+
 const RACE_MARKER = "hostcheckrace";
 
 let raceClient: postgres.Sql | null = null;
@@ -1635,14 +1831,18 @@ const seedRaceDraft = async (): Promise<{
       location: "online",
       audience: ["umum"],
       status: "draft",
-      organizerContactKind: "whatsapp",
-      organizerContactValue: "6281298765432",
       ...timeline,
     })
     .returning({ id: schema.competitions.id });
   await raceDb
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
+  await raceDb.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   await insertHostedCategory(
     raceDb,
     competition!.id,
@@ -2213,7 +2413,12 @@ const draftSnapshotOf = async (tx: Database, competitionId: string) => {
     .from(schema.competitionRequiredDocuments)
     .where(eq(schema.competitionRequiredDocuments.competitionId, competitionId))
     .orderBy(asc(schema.competitionRequiredDocuments.position));
-  return { competition, topics, rounds, prizes, documents };
+  const contacts = await tx
+    .select()
+    .from(schema.competitionContacts)
+    .where(eq(schema.competitionContacts.competitionId, competitionId))
+    .orderBy(asc(schema.competitionContacts.sortOrder));
+  return { competition, topics, rounds, prizes, documents, contacts };
 };
 
 type GuardedDraftWrite = {
@@ -2243,12 +2448,12 @@ const GUARDED_DRAFT_WRITES: GuardedDraftWrite[] = [
       ),
   },
   {
-    name: "setCompetitionOrganizerContactForEditor",
+    name: "replaceCompetitionContactsForEditor",
     write: (tx, hostId, competitionId) =>
-      setCompetitionOrganizerContactForEditor(
+      replaceCompetitionContactsForEditor(
         hostId,
         competitionId,
-        { kind: "whatsapp", value: "081211112222" },
+        { contacts: [{ name: "Panitia Baru", phone: "081211112222", roleLabel: "Panitia" }] },
         tx,
       ),
   },

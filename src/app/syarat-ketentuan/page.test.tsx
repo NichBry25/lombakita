@@ -77,26 +77,28 @@ describe("TermsPage", () => {
     });
   });
 
-  it("states that the contact a host chooses is public and goes with the account it belongs to", () => {
+  it("states that the contact persons a host lists are public and agreed to, and go on a removal request", () => {
     const html = renderToStaticMarkup(TermsPage());
 
     expect(html).toContain(
-      "Saat menerbitkan kompetisi, penyelenggara memilih satu kontak untuk peserta, berupa nomor " +
-        "WhatsApp, nomor telepon, atau alamat email. Dengan menerbitkan, penyelenggara menyetujui " +
-        "kontak itu tampil untuk umum di halaman kompetisi dan dapat muncul di mesin pencari. " +
-        "Kontak itu dihapus dari kompetisi jika akun yang memakai email tersebut dihapus, jika " +
-        "akun yang pendaftaran penyelenggaranya dengan nomor tersebut sudah disetujui dihapus, " +
-        "atau jika penyelenggara terverifikasi yang mencantumkan nomor tersebut dalam " +
-        "pendaftaran penyelenggaranya dihapus.",
+      "Saat menerbitkan kompetisi, penyelenggara mencantumkan satu sampai sepuluh kontak " +
+        "panitia, masing-masing dengan nama, nomor WhatsApp atau telepon, dan peran. " +
+        "Penyelenggara hanya boleh mencantumkan orang yang sudah setuju kontaknya tampil, dan " +
+        "dengan menerbitkan, penyelenggara menyatakan persetujuan itu ada serta menyetujui " +
+        "kontak tersebut tampil untuk umum di halaman kompetisi dan dapat muncul di mesin " +
+        "pencari. Kontak dihapus dari kompetisi jika akun yang pendaftaran penyelenggaranya " +
+        "dengan nomor tersebut sudah disetujui dihapus, jika penyelenggara terverifikasi yang " +
+        "mencantumkan nomor tersebut dalam pendaftaran penyelenggaranya dihapus, atau jika " +
+        "orang yang tercantum meminta tim Lombakita menghapusnya.",
     );
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 1.8 and the effective date as published", () => {
+  it("states version 1.9 and the effective date as published", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain("<span>Versi 1.8</span>");
-    expect(html).toContain("<span>Berlaku sejak 3 Desember 2026</span>");
+    expect(html).toContain("<span>Versi 1.9</span>");
+    expect(html).toContain("<span>Berlaku sejak 7 Desember 2026</span>");
   });
 
   it("§4 lets a host remove a participant or a team until the start, with a reason, an undo and a staff log", () => {

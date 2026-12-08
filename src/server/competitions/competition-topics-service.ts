@@ -13,6 +13,7 @@ import {
   assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
   assertPublicFieldsUnchangedByRemovedHost,
+  assertPublishedHostedHasContact,
   competitionNotHostedError,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
@@ -118,6 +119,7 @@ export const setCompetitionTopicsForEditor = async (
 
   await db.transaction(async (tx) => {
     await assertNoPendingHostCheck(tx, competition.id);
+    await assertPublishedHostedHasContact(tx, competition);
     await tx.delete(competitionTopics).where(eq(competitionTopics.competitionId, competition.id));
     await insertCompetitionTopics(tx, competition.id, topics);
   });

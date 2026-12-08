@@ -772,7 +772,8 @@ const main = async (): Promise<void> => {
       // (see isPaidCompetition), and only a price makes the manual lane reachable for a fixture.
       feeAmount?: number;
       // The contact participants reach the organiser through. Publishing needs one, so a draft that
-      // a test publishes declares it here.
+      // a test publishes declares it here. A phone or WhatsApp contact is seeded as one
+      // competition_contacts row and an email contact is not seeded.
       contact?: { kind: "whatsapp" | "phone" | "email"; value: string };
     };
     const comps: CompSeed[] = [
@@ -1456,8 +1457,6 @@ const main = async (): Promise<void> => {
       // cannot declare a price without denominating it.
       const feeAmount = c.feeAmount ?? null;
       const feeCurrency = c.feeAmount ? SEED_FEE_CURRENCY : null;
-      const contactKind = c.contact?.kind ?? null;
-      const contactValue = c.contact?.value ?? null;
       await sql`
         INSERT INTO competitions (id, institution_id, created_by_user_id, slug, title, description,
           status, mode, min_team_size, max_team_size,
@@ -1465,14 +1464,12 @@ const main = async (): Promise<void> => {
           result_announcement_at, minimum_participant_entries,
           allow_cancellation, cancellation_cutoff_days,
           eligibility_note, fee_amount, fee_currency, payment_window_days,
-          organizer_contact_kind, organizer_contact_value,
           is_featured, featured_order, published_at)
         VALUES (${c.id}, ${c.inst}, ${c.createdBy}, ${c.slug}, ${c.title}, ${c.description},
           ${c.status}, ${c.mode}, ${c.minTeam}, ${c.maxTeam},
           ${c.rs}, ${c.re}, ${c.es}, ${c.ee},
           ${c.ra}, ${minEntries}, ${c.allowCancel}, ${c.cutoffDays},
           ${c.eligibilityNote}, ${feeAmount}, ${feeCurrency}, ${DEFAULT_PAYMENT_WINDOW_DAYS},
-          ${contactKind}, ${contactValue},
           ${c.featured}, ${c.featuredOrder}, ${c.publishedAt})
         ON CONFLICT (id) DO UPDATE SET
           slug = EXCLUDED.slug, title = EXCLUDED.title, description = EXCLUDED.description,
@@ -1488,11 +1485,20 @@ const main = async (): Promise<void> => {
           eligibility_note = EXCLUDED.eligibility_note,
           fee_amount = EXCLUDED.fee_amount, fee_currency = EXCLUDED.fee_currency,
           payment_window_days = EXCLUDED.payment_window_days,
-          organizer_contact_kind = EXCLUDED.organizer_contact_kind,
-          organizer_contact_value = EXCLUDED.organizer_contact_value,
           is_featured = EXCLUDED.is_featured, featured_order = EXCLUDED.featured_order,
           published_at = EXCLUDED.published_at, deleted_at = NULL, updated_at = now()
       `;
+      if (c.contact && c.contact.kind !== "email") {
+        await sql`
+          INSERT INTO competition_contacts (id, competition_id, name, phone, role_label, sort_order)
+          VALUES (${`seed-contact-${c.id}`}, ${c.id},
+            (SELECT left(display_name, 100) FROM institutions WHERE id = ${c.inst}),
+            ${c.contact.value}, 'Panitia', 0)
+          ON CONFLICT (id) DO UPDATE SET
+            name = EXCLUDED.name, phone = EXCLUDED.phone,
+            role_label = EXCLUDED.role_label, sort_order = EXCLUDED.sort_order
+        `;
+      }
     }
 
     // The topics of every competition, in position order: its first topic, then its extras.

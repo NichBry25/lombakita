@@ -292,7 +292,9 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
       {content.categories.map((category) => (
         <FormField key={category.id}>
           <FormLabel htmlFor={`repost-claim-category-${category.id}`}>
-            {`Deskripsi cabang: ${category.title}`}
+            {content.categories.length === 1
+              ? "Deskripsi singkat"
+              : `Deskripsi cabang: ${category.title}`}
           </FormLabel>
           <FormTextareaWithLimit
             id={`repost-claim-category-${category.id}`}

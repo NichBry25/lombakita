@@ -44,6 +44,22 @@ const CABANG_PAID = {
 
 const CABANG_FREE = { categories: [{ feeState: "free", feeWaves: [] }], locked: false };
 
+const TWO_CABANG_PAID = {
+  categories: [
+    { feeState: "stated", feeWaves: [{ amount: 150_000, endsOn: null }] },
+    { feeState: "free", feeWaves: [] },
+  ],
+  locked: false,
+};
+
+const TWO_CABANG_FREE = {
+  categories: [
+    { feeState: "free", feeWaves: [] },
+    { feeState: "free", feeWaves: [] },
+  ],
+  locked: false,
+};
+
 const jsonResponse = (body: unknown): Response =>
   ({ ok: true, json: async () => body }) as Response;
 
@@ -93,7 +109,7 @@ const mountRefused = async (code: string, status: number) => {
   return heading;
 };
 
-const OWNER_ONLY_MESSAGE = "Hanya pemilik institusi yang dapat mengatur biaya pendaftaran.";
+const NO_ACCESS_MESSAGE = "Anda tidak punya akses untuk mengatur biaya pendaftaran.";
 
 const LOAD_FAILURE_MESSAGE = "Biaya pendaftaran gagal dimuat. Muat ulang halaman lalu coba lagi.";
 
@@ -139,7 +155,7 @@ describe("CompetitionFeeSection", () => {
     expect((screen.getByLabelText(WINDOW_LABEL) as HTMLInputElement).value).toBe("3");
     expect(
       screen.getByText(
-        "Harga diatur per gelombang di setiap cabang. Di sini Anda mengatur batas waktu pembayaran.",
+        "Harga diatur per gelombang di bagian Detail dan peserta. Di sini Anda mengatur batas waktu pembayaran.",
       ),
     ).toBeTruthy();
     expect(
@@ -147,16 +163,37 @@ describe("CompetitionFeeSection", () => {
     ).toBeNull();
   });
 
-  it("says every cabang is free when none is paid", async () => {
-    await mountWith(PAID, CABANG_FREE);
+  it("keeps the per cabang wording of the payment window from two cabang", async () => {
+    await mountWith(PAID, TWO_CABANG_PAID);
 
     expect(
       screen.getByText(
-        "Semua cabang gratis. Biaya pendaftaran diatur per cabang di bagian Cabang lomba.",
+        "Harga diatur per gelombang di setiap cabang. Di sini Anda mengatur batas waktu pembayaran.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Detail dan peserta/)).toBeNull();
+  });
+
+  it("says the competition is free when its only cabang is free", async () => {
+    await mountWith(PAID, CABANG_FREE);
+
+    expect(
+      screen.getByText("Lomba ini gratis. Biaya pendaftaran diatur di bagian Detail dan peserta."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Semua cabang gratis/)).toBeNull();
+    expect(screen.queryByLabelText(WINDOW_LABEL)).toBeNull();
+    expect(lastReportedFeePart().isDirty).toBe(false);
+  });
+
+  it("says every cabang is free when none of several is paid", async () => {
+    await mountWith(PAID, TWO_CABANG_FREE);
+
+    expect(
+      screen.getByText(
+        "Semua cabang gratis. Biaya pendaftaran diatur per cabang di bagian Detail dan peserta.",
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(WINDOW_LABEL)).toBeNull();
-    expect(lastReportedFeePart().isDirty).toBe(false);
   });
 
   it("has no save button of its own and reports its unsaved changes", async () => {
@@ -236,8 +273,7 @@ describe("CompetitionFeeSection", () => {
 
     expect(await saveReportedFee()).toEqual({
       ok: false,
-      errorMessage:
-        "Biaya pendaftaran belum aktif. Hanya pemilik institusi yang dapat mengaktifkannya.",
+      errorMessage: "Biaya pendaftaran belum aktif.",
     });
     expect(lastReportedFeePart().isDirty).toBe(true);
   });
@@ -248,10 +284,10 @@ describe("CompetitionFeeSection", () => {
     expect(lastReportedFeePart().isDirty).toBe(false);
   });
 
-  it("tells an owner whose load is refused that only the owner sets the fee", async () => {
+  it("tells an account whose load is refused that it has no access to the fee", async () => {
     await mountRefused("forbidden", 403);
 
-    expect(screen.getByRole("status").textContent).toBe(OWNER_ONLY_MESSAGE);
+    expect(screen.getByRole("status").textContent).toBe(NO_ACCESS_MESSAGE);
   });
 
   it("shows the load failure as an error for any other refused load", async () => {

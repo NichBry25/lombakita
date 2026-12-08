@@ -2,16 +2,17 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-reading-service");
 
+import { selectImages } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
-import { selectImages, type RepostImageActor } from "@/server/reposts/repost-image-service";
 import {
   assertActorFamilyMayReadRepost,
   editorOfReadingActor,
+  type RepostReadingActor,
 } from "@/server/reposts/repost-reading-access";
 import { assertReadingWithinBounds } from "@/server/reposts/repost-reading-bounds";
 import {
-  assertReadingDocumentKeyBelongsToRepost,
+  assertReadingDocumentKeyBelongsToCompetition,
   deleteReadingDocument,
   readReadingDocumentText,
 } from "@/server/reposts/repost-reading-document";
@@ -32,7 +33,11 @@ import {
 } from "@/server/reposts/repost-reading-model";
 import { buildProposal, calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
 import { buildReadingParams, type ReadingBody } from "@/server/reposts/repost-reading-request";
-import { readWebsitePage, type WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
+import {
+  readWebsitePage,
+  type WebsiteReading,
+  type WebsiteSkipReason,
+} from "@/server/reposts/repost-reading-website";
 import {
   assertRepostNotTakenDown,
   REPOST_AUDIT_EVENTS,
@@ -62,6 +67,93 @@ const readStoredImages = async (db: Database, competitionId: string): Promise<Re
   return readReadingImages(rows.map((row) => ({ position: row.position, r2Key: row.r2Key })));
 };
 
+export type ReadingSources = {
+  caption: string;
+  documentKey: string | null;
+  websiteUrl: string | null;
+};
+
+export type ReadingMaterial = {
+  documentText: string;
+  website: WebsiteReading;
+  images: ReadingImages;
+};
+
+/**
+ * Reads everything one reading hands to the model: the document, the website page and the stored
+ * poster images of the competition. It refuses a reading that holds nothing to read.
+ */
+export const gatherReadingMaterial = async (
+  sources: ReadingSources,
+  competitionId: string,
+  db: Database,
+  progress: ReadingProgress,
+): Promise<ReadingMaterial> => {
+  const { caption, documentKey, websiteUrl } = sources;
+  const documentText = documentKey === null ? "" : await readReadingDocumentText(documentKey);
+  const website = await readWebsitePage(websiteUrl);
+  progress.websiteRead = website.websiteRead;
+  const images = await readStoredImages(db, competitionId);
+  if (caption === "" && documentText === "" && website.text === "" && images.blocks.length === 0) {
+    throw nothingToReadError();
+  }
+  return { documentText, website, images };
+};
+
+/** Sends the one model request and returns the model's answer as parsed JSON. */
+export const askReader = async (
+  caption: string,
+  material: ReadingMaterial,
+  usage: ReadingUsage,
+): Promise<unknown> => {
+  const params = buildReadingParams({
+    caption,
+    documentText: material.documentText,
+    websiteText: material.website.text,
+    imageBlocks: material.images.blocks,
+  });
+  const message = await sendReadingRequest(params).catch((error: unknown) => {
+    throw toReadingFailure(error);
+  });
+  usage.inputTokens = message.usage.input_tokens;
+  usage.outputTokens = message.usage.output_tokens;
+  return readAnswerJson(message);
+};
+
+type ReadingLogTarget = {
+  competitionId: string;
+  userId: string;
+  usage: ReadingUsage;
+  progress: ReadingProgress;
+};
+
+/** Runs one reading and leaves its one log line, whether it answered or was refused. */
+export const runAndLogReading = async <Result>(
+  target: ReadingLogTarget,
+  reading: () => Promise<Result>,
+): Promise<Result> => {
+  const startedAt = Date.now();
+  const logEntry = {
+    competitionId: target.competitionId,
+    userId: target.userId,
+    usage: target.usage,
+    startedAt,
+  };
+  try {
+    const result = await reading();
+    logReading({ ...logEntry, websiteRead: target.progress.websiteRead, outcome: "ok" });
+    return result;
+  } catch (error) {
+    logReading({
+      ...logEntry,
+      ...serviceFailureOf(error),
+      websiteRead: target.progress.websiteRead,
+      outcome: outcomeOfReading(error),
+    });
+    throw error;
+  }
+};
+
 const writeStaffReadingAudit = (
   userId: string,
   repost: RepostRow,
@@ -73,7 +165,7 @@ const writeStaffReadingAudit = (
   );
 
 type ReadingRun = {
-  actor: RepostImageActor;
+  actor: RepostReadingActor;
   repost: RepostRow;
   caption: string;
   documentKey: string | null;
@@ -90,37 +182,26 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   assertRepostNotTakenDown(repost);
   if (!isRepostReadingConfigured()) throw readingUnavailableError();
   const editor = editorOfReadingActor(actor);
-  // Deliberate: a platform_ops reading touches no counter, so it also runs while Redis is down.
+  // DEC-0326: a platform_ops reading touches no counter, so it also runs while Redis is down.
   if (editor.role !== STAFF_EDITOR_ROLE) await assertReadingWithinBounds(editor.userId);
 
-  const documentText = documentKey === null ? "" : await readReadingDocumentText(documentKey);
-  const website = await readWebsitePage(websiteUrl);
-  progress.websiteRead = website.websiteRead;
-  const images = await readStoredImages(db, repost.id);
-  if (caption === "" && documentText === "" && website.text === "" && images.blocks.length === 0) {
-    throw nothingToReadError();
-  }
+  const material = await gatherReadingMaterial(
+    { caption, documentKey, websiteUrl },
+    repost.id,
+    db,
+    progress,
+  );
+  const { website, images } = material;
 
-  const documentsSent = documentText === "" ? 0 : 1;
+  const documentsSent = material.documentText === "" ? 0 : 1;
   if (actor.kind === "staff") {
     const websitesSent = website.websiteRead ? 1 : 0;
     const counts = { imagesSent: images.blocks.length, documentsSent, websitesSent };
     await writeStaffReadingAudit(actor.userId, repost, counts, db);
   }
 
-  const params = buildReadingParams({
-    caption,
-    documentText,
-    websiteText: website.text,
-    imageBlocks: images.blocks,
-  });
-  const message = await sendReadingRequest(params).catch((error: unknown) => {
-    throw toReadingFailure(error);
-  });
-  usage.inputTokens = message.usage.input_tokens;
-  usage.outputTokens = message.usage.output_tokens;
-
-  const proposal = buildProposal(readAnswerJson(message), calendarMonthInWib(now));
+  const answer = await askReader(caption, material, usage);
+  const proposal = buildProposal(answer, calendarMonthInWib(now));
   return {
     proposal,
     imagesSent: images.blocks.length,
@@ -131,28 +212,16 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   };
 };
 
-const runReadingAndLogIt = async (run: ReadingRun): Promise<RepostReadingResult> => {
-  const startedAt = Date.now();
-  const logEntry = {
-    competitionId: run.repost.id,
-    userId: editorOfReadingActor(run.actor).userId,
-    usage: run.usage,
-    startedAt,
-  };
-  try {
-    const result = await runReading(run);
-    logReading({ ...logEntry, websiteRead: run.progress.websiteRead, outcome: "ok" });
-    return result;
-  } catch (error) {
-    logReading({
-      ...logEntry,
-      ...serviceFailureOf(error),
-      websiteRead: run.progress.websiteRead,
-      outcome: outcomeOfReading(error),
-    });
-    throw error;
-  }
-};
+const runReadingAndLogIt = (run: ReadingRun): Promise<RepostReadingResult> =>
+  runAndLogReading(
+    {
+      competitionId: run.repost.id,
+      userId: editorOfReadingActor(run.actor).userId,
+      usage: run.usage,
+      progress: run.progress,
+    },
+    () => runReading(run),
+  );
 
 /**
  * Reads the caption, the stored poster images and the optional document of a repost the caller may
@@ -160,7 +229,7 @@ const runReadingAndLogIt = async (run: ReadingRun): Promise<RepostReadingResult>
  * caption nor the document: the document is deleted once the reading ends, whatever its outcome.
  */
 export const readRepostForProposal = async (
-  actor: RepostImageActor,
+  actor: RepostReadingActor,
   competitionId: string,
   body: ReadingBody,
   db: Database = getDb(),
@@ -169,7 +238,7 @@ export const readRepostForProposal = async (
   const documentKey =
     body.documentKey === null
       ? null
-      : assertReadingDocumentKeyBelongsToRepost(competitionId, body.documentKey);
+      : assertReadingDocumentKeyBelongsToCompetition(competitionId, body.documentKey);
   const repost = await loadRepost(db, competitionId);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
 

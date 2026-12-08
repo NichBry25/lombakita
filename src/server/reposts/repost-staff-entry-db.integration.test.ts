@@ -196,8 +196,8 @@ const auditRowsOf = (tx: Database, competitionId: string, eventType: string) =>
 const contactCountOf = async (tx: Database, competitionId: string): Promise<number> => {
   const rows = await tx
     .select()
-    .from(schema.repostContacts)
-    .where(eq(schema.repostContacts.competitionId, competitionId));
+    .from(schema.competitionContacts)
+    .where(eq(schema.competitionContacts.competitionId, competitionId));
   return rows.length;
 };
 
@@ -211,9 +211,9 @@ const categoryRowsOf = (tx: Database, competitionId: string) =>
 const imageRowsOf = (tx: Database, competitionId: string) =>
   tx
     .select()
-    .from(schema.competitionRepostImages)
-    .where(eq(schema.competitionRepostImages.competitionId, competitionId))
-    .orderBy(asc(schema.competitionRepostImages.position));
+    .from(schema.competitionImages)
+    .where(eq(schema.competitionImages.competitionId, competitionId))
+    .orderBy(asc(schema.competitionImages.position));
 
 // ── Calls through the real handlers ──────────────────────────────────────────────────────────
 
@@ -657,9 +657,9 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
         ],
       });
       const phones = await tx
-        .select({ phone: schema.repostContacts.phone })
-        .from(schema.repostContacts)
-        .where(eq(schema.repostContacts.competitionId, competitionId));
+        .select({ phone: schema.competitionContacts.phone })
+        .from(schema.competitionContacts)
+        .where(eq(schema.competitionContacts.competitionId, competitionId));
       const one = await patchRepost(competitionId, { contacts: [{ name: "Sari" }] });
       const eleven = await patchRepost(competitionId, {
         contacts: Array.from({ length: 11 }, (_, index) => ({ name: `Kontak ${index}` })),

@@ -1,6 +1,13 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import {
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Button, FormError, Icon, IconButton, Spinner } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
@@ -27,7 +34,7 @@ const DOCUMENT_TYPE_REFUSAL = "Dokumen harus berupa PDF atau DOCX.";
 const DOCUMENT_SIZE_REFUSAL = "Ukuran dokumen melebihi 10 MB.";
 const DOCUMENT_UPLOAD_FALLBACK = "Dokumen gagal diunggah. Coba lagi.";
 const READING_FALLBACK = "Pembacaan postingan gagal. Coba lagi atau isi kolomnya secara manual.";
-const NOTHING_FOUND_MESSAGE =
+export const NOTHING_FOUND_MESSAGE =
   "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.";
 const BEFORE_FIRST_SAVE_HINT = "Bisa dipakai setelah draf pertama tersimpan.";
 
@@ -35,15 +42,17 @@ const READ_BUTTON_ID = "repost-reading-button";
 const DOCUMENT_INPUT_ID = "repost-reading-document";
 const PRIVACY_PAGE_SECTION = "/kebijakan-privasi#info-lomba-pihak-lain";
 
-type ReadingRoute = {
+export type ReadingRoute = {
   expectedUserId: string | null;
   apiBasePath: string;
   competitionId: string;
 };
 
-type Outcome<Value> = { value: Value } | { refusal: string; fieldErrors?: RepostFieldErrors };
+export type ReadingOutcome<Value> =
+  | { value: Value }
+  | { refusal: string; fieldErrors?: RepostFieldErrors };
 
-const WEBSITE_FIELD_KEY = "websiteUrl";
+export const WEBSITE_FIELD_KEY = "websiteUrl";
 const WEBSITE_FIELD_HELP = "Satu halaman situs info lomba, bukan media sosial.";
 
 // Some browsers give a PDF or a DOCX no type, and the server signs the upload with the exact type,
@@ -57,14 +66,17 @@ const documentMimeTypeOf = (file: File): string => {
   return match ? match[0] : "";
 };
 
-const documentRefusalOf = (file: File): string | null => {
+export const documentRefusalOf = (file: File): string | null => {
   if (!DOCUMENT_MIME_TYPES.includes(documentMimeTypeOf(file))) return DOCUMENT_TYPE_REFUSAL;
   if (file.size > READING_DOCUMENT_RULES.maxBytes) return DOCUMENT_SIZE_REFUSAL;
   return null;
 };
 
 // The grant is signed with the declared size, so it must be the file's exact byte length.
-const uploadReadingDocument = async (route: ReadingRoute, file: File): Promise<Outcome<string>> => {
+export const uploadReadingDocument = async (
+  route: ReadingRoute,
+  file: File,
+): Promise<ReadingOutcome<string>> => {
   const mimeType = documentMimeTypeOf(file);
   const grantResponse = await repostApiFetch(
     route.expectedUserId,
@@ -84,16 +96,16 @@ const uploadReadingDocument = async (route: ReadingRoute, file: File): Promise<O
   return { value: grant.fileKey };
 };
 
-type ReadingRequestBody = {
-  caption: string;
+export type ReadingRequestBody = {
+  caption?: string;
   documentKey: string | undefined;
   websiteUrl: string | undefined;
 };
 
-const requestReading = async (
+export async function requestReading<Result>(
   route: ReadingRoute,
   body: ReadingRequestBody,
-): Promise<Outcome<RepostReadingResult>> => {
+): Promise<ReadingOutcome<Result>> {
   const response = await repostApiFetch(
     route.expectedUserId,
     `${route.apiBasePath}/${route.competitionId}/reading`,
@@ -103,8 +115,87 @@ const requestReading = async (
     const refusal = await toRefusal(response, READING_FALLBACK);
     return { refusal: refusal.message, fieldErrors: refusal.fieldErrors };
   }
-  return { value: (await response.json()) as RepostReadingResult };
+  return { value: (await response.json()) as Result };
+}
+
+type ReadingSourceFieldsProps = {
+  // The button that starts the reading, shown first in the row of buttons.
+  readButton: ReactNode;
+  documentInputId: string;
+  documentInputRef: RefObject<HTMLInputElement | null>;
+  documentFile: File | null;
+  websiteUrl: string;
+  fieldErrors: RepostFieldErrors;
+  isReading: boolean;
+  onChooseDocument: (event: ChangeEvent<HTMLInputElement>) => void;
+  onReleaseDocument: () => void;
+  onChangeWebsiteUrl: (value: string) => void;
+  onReadOnEnter: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
+
+// The inputs both readers share: the optional document and the optional website link.
+export function ReadingSourceFields({
+  readButton,
+  documentInputId,
+  documentInputRef,
+  documentFile,
+  websiteUrl,
+  fieldErrors,
+  isReading,
+  onChooseDocument,
+  onReleaseDocument,
+  onChangeWebsiteUrl,
+  onReadOnEnter,
+}: ReadingSourceFieldsProps) {
+  return (
+    <>
+      <input
+        id={documentInputId}
+        ref={documentInputRef}
+        type="file"
+        hidden
+        accept={DOCUMENT_ACCEPT}
+        onChange={onChooseDocument}
+      />
+      <div className="cluster">
+        {readButton}
+        <Button
+          variant="outline"
+          leadingIcon={<Icon name="upload" />}
+          disabled={isReading}
+          onClick={() => documentInputRef.current?.click()}
+        >
+          Pilih dokumen
+        </Button>
+        {documentFile ? (
+          <>
+            <span className="repost-reading-file">{documentFile.name}</span>
+            <IconButton
+              variant="outline"
+              icon="close"
+              label="Lepas dokumen"
+              disabled={isReading}
+              onClick={onReleaseDocument}
+            />
+          </>
+        ) : null}
+      </div>
+      <p className="form-help">Dokumen opsional. PDF atau DOCX, maksimal 10 MB.</p>
+      <RepostTextField
+        errorKey={WEBSITE_FIELD_KEY}
+        errors={fieldErrors}
+        label="Tautan situs lomba"
+        value={websiteUrl}
+        onChange={onChangeWebsiteUrl}
+        onKeyDown={onReadOnEnter}
+        disabled={isReading}
+        type="url"
+        inputMode="url"
+        help={WEBSITE_FIELD_HELP}
+      />
+    </>
+  );
+}
 
 type OpenReading = {
   proposed: Partial<RepostFormValues>;
@@ -206,7 +297,7 @@ export function RepostReadingControl({
         documentKey = upload.value;
       }
       const trimmedWebsiteUrl = websiteUrl.trim();
-      const reading = await requestReading(route, {
+      const reading = await requestReading<RepostReadingResult>(route, {
         caption,
         documentKey,
         websiteUrl: trimmedWebsiteUrl === "" ? undefined : trimmedWebsiteUrl,
@@ -242,56 +333,27 @@ export function RepostReadingControl({
 
   return (
     <div className="repost-reading-control stack-sm">
-      <input
-        id={DOCUMENT_INPUT_ID}
-        ref={documentInputRef}
-        type="file"
-        hidden
-        accept={DOCUMENT_ACCEPT}
-        onChange={chooseDocument}
-      />
-      <div className="cluster">
-        <Button
-          id={READ_BUTTON_ID}
-          variant="outline"
-          loading={isReading}
-          onClick={() => void readPost()}
-        >
-          Isi dari postingan
-        </Button>
-        <Button
-          variant="outline"
-          leadingIcon={<Icon name="upload" />}
-          disabled={isReading}
-          onClick={() => documentInputRef.current?.click()}
-        >
-          Pilih dokumen
-        </Button>
-        {documentFile ? (
-          <>
-            <span className="repost-reading-file">{documentFile.name}</span>
-            <IconButton
-              variant="outline"
-              icon="close"
-              label="Lepas dokumen"
-              disabled={isReading}
-              onClick={() => setDocumentFile(null)}
-            />
-          </>
-        ) : null}
-      </div>
-      <p className="form-help">Dokumen opsional. PDF atau DOCX, maksimal 10 MB.</p>
-      <RepostTextField
-        errorKey={WEBSITE_FIELD_KEY}
-        errors={fieldErrors}
-        label="Tautan situs lomba"
-        value={websiteUrl}
-        onChange={changeWebsiteUrl}
-        onKeyDown={readOnEnter}
-        disabled={isReading}
-        type="url"
-        inputMode="url"
-        help={WEBSITE_FIELD_HELP}
+      <ReadingSourceFields
+        readButton={
+          <Button
+            id={READ_BUTTON_ID}
+            variant="outline"
+            loading={isReading}
+            onClick={() => void readPost()}
+          >
+            Isi dari postingan
+          </Button>
+        }
+        documentInputId={DOCUMENT_INPUT_ID}
+        documentInputRef={documentInputRef}
+        documentFile={documentFile}
+        websiteUrl={websiteUrl}
+        fieldErrors={fieldErrors}
+        isReading={isReading}
+        onChooseDocument={chooseDocument}
+        onReleaseDocument={() => setDocumentFile(null)}
+        onChangeWebsiteUrl={changeWebsiteUrl}
+        onReadOnEnter={readOnEnter}
       />
       <p className="form-help">
         Keterangan, gambar poster, dokumen, dan teks situs dikirim ke Anthropic untuk dibaca.

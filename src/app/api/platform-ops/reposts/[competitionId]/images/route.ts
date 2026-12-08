@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSessionRole } from "@/server/auth/session";
-import { attachRepostImage } from "@/server/reposts/repost-image-service";
+import { attachCompetitionImage } from "@/server/competitions/competition-image-service";
 import {
   assertRepostIdShaped,
   readRepostRequestBody,
@@ -16,7 +16,7 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
     const { competitionId } = await params;
     assertRepostIdShaped(competitionId);
     const body = (await readRepostRequestBody(request)) as { fileKey?: unknown } | null;
-    const image = await attachRepostImage(
+    const image = await attachCompetitionImage(
       { kind: "staff", userId: session.user.id },
       competitionId,
       body?.fileKey,

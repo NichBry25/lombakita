@@ -173,13 +173,15 @@ export default function TermsPage() {
             penyelenggara kompetisi tersebut.
           </p>
           <p>
-            Saat menerbitkan kompetisi, penyelenggara memilih satu kontak untuk peserta, berupa
-            nomor WhatsApp, nomor telepon, atau alamat email. Dengan menerbitkan, penyelenggara
-            menyetujui kontak itu tampil untuk umum di halaman kompetisi dan dapat muncul di mesin
-            pencari. Kontak itu dihapus dari kompetisi jika akun yang memakai email tersebut
-            dihapus, jika akun yang pendaftaran penyelenggaranya dengan nomor tersebut sudah
-            disetujui dihapus, atau jika penyelenggara terverifikasi yang mencantumkan nomor
-            tersebut dalam pendaftaran penyelenggaranya dihapus.
+            Saat menerbitkan kompetisi, penyelenggara mencantumkan satu sampai sepuluh kontak
+            panitia, masing-masing dengan nama, nomor WhatsApp atau telepon, dan peran.
+            Penyelenggara hanya boleh mencantumkan orang yang sudah setuju kontaknya tampil, dan
+            dengan menerbitkan, penyelenggara menyatakan persetujuan itu ada serta menyetujui kontak
+            tersebut tampil untuk umum di halaman kompetisi dan dapat muncul di mesin pencari.
+            Kontak dihapus dari kompetisi jika akun yang pendaftaran penyelenggaranya dengan nomor
+            tersebut sudah disetujui dihapus, jika penyelenggara terverifikasi yang mencantumkan
+            nomor tersebut dalam pendaftaran penyelenggaranya dihapus, atau jika orang yang
+            tercantum meminta tim Lombakita menghapusnya.
           </p>
           <p>
             Penyelenggara dapat menghapus seorang peserta atau seluruh tim dari kompetisinya sampai

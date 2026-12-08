@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { not, type SQL } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import type {
   PublicCompetitionItem,
@@ -37,7 +37,6 @@ import {
   resolveUseSearch,
   countPublicRegistrants,
 } from "@/server/competitions/competition-public-service";
-import { competitionHasCabangSql } from "@/server/reposts/repost-public-sql";
 import { generatePresignedGetUrl, isR2Available } from "@/server/storage/r2.client";
 import { logger } from "@/lib/logger";
 
@@ -1232,13 +1231,21 @@ describe("listPublicCompetitions — the filters reach the database query", () =
 
   const withoutPlaceholderNumbers = (text: string) => text.replace(/\$\d+/g, "$");
 
+  // The listing reads the range on the columns of the cabang, and buildTeamRangeCondition writes
+  // the same rule on the competition's own columns.
+  const onCabangColumns = (text: string) =>
+    text.replace(
+      /"competitions"\."(mode|min_team_size|max_team_size)"/g,
+      '"competition_categories"."$1"',
+    );
+
   it("puts the team range condition into the query for teamMin and teamMax", async () => {
     const filters = { teamMin: "2", teamMax: "4" };
     const compiled = await compiledListingWhere(filters);
     const expected = new PgDialect().sqlToQuery(buildTeamRangeCondition(filters)!);
 
     expect(withoutPlaceholderNumbers(compiled.sql)).toContain(
-      withoutPlaceholderNumbers(expected.sql),
+      withoutPlaceholderNumbers(onCabangColumns(expected.sql)),
     );
   });
 
@@ -1247,7 +1254,7 @@ describe("listPublicCompetitions — the filters reach the database query", () =
     const expected = new PgDialect().sqlToQuery(buildTeamRangeCondition({ teamSize: "large" })!);
 
     expect(withoutPlaceholderNumbers(compiled.sql)).toContain(
-      withoutPlaceholderNumbers(expected.sql),
+      withoutPlaceholderNumbers(onCabangColumns(expected.sql)),
     );
   });
 
@@ -1277,7 +1284,9 @@ describe("listPublicCompetitions — the filters reach the database query", () =
     const range = new PgDialect().sqlToQuery(buildTeamRangeCondition(filters)!);
 
     expect(count).toEqual(rows);
-    expect(withoutPlaceholderNumbers(count.sql)).toContain(withoutPlaceholderNumbers(range.sql));
+    expect(withoutPlaceholderNumbers(count.sql)).toContain(
+      withoutPlaceholderNumbers(onCabangColumns(range.sql)),
+    );
     expect(count.params).toEqual(expect.arrayContaining(range.params));
   });
 
@@ -1289,9 +1298,6 @@ describe("listPublicCompetitions — the filters reach the database query", () =
 
     const sql = withoutPlaceholderNumbers(compiled.sql);
     expect(sql.startsWith(`(${withoutPlaceholderNumbers(visibility.sql)} and `)).toBe(true);
-    const holdsNoCabang = new PgDialect().sqlToQuery(not(competitionHasCabangSql));
-    expect(sql).toContain(
-      `${withoutPlaceholderNumbers(holdsNoCabang.sql)} and ${withoutPlaceholderNumbers(range.sql)}`,
-    );
+    expect(sql).toContain(withoutPlaceholderNumbers(onCabangColumns(range.sql)));
   });
 });

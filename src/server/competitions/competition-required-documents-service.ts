@@ -15,6 +15,7 @@ import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
+  assertPublishedHostedHasContact,
   competitionNotHostedError,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
@@ -334,6 +335,7 @@ export const setCompetitionRequiredDocumentsForEditor = async (
   const asked = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
     await assertNoPendingHostCheck(tx, competition.id);
+    await assertPublishedHostedHasContact(tx, competition);
 
     const stored = await selectStoredDocuments(competition.id, tx);
     assertEveryIdBelongsToCompetition(stored, documents);

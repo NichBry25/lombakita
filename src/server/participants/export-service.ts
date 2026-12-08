@@ -32,7 +32,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/participants/export-service");
 
-export type ExportCabang = { id: string; title: string; position: number; isPaid: boolean };
+// isOnlyCabang: the competition holds this one cabang, so its files carry no cabang column.
+export type ExportCabang = {
+  id: string;
+  title: string;
+  position: number;
+  isPaid: boolean;
+  isOnlyCabang: boolean;
+};
 
 // UTF-8 BOM for Excel compatibility.
 export const CSV_BOM = "﻿";
@@ -54,8 +61,26 @@ export const escapeCell = (val: string | number | boolean | null | undefined | D
   return str;
 };
 
-const buildRow = (cells: (string | number | boolean | null | undefined | Date)[]): string =>
-  cells.map(escapeCell).join(",");
+type CsvCell = string | number | boolean | null | undefined | Date;
+
+const buildRow = (cells: CsvCell[]): string => cells.map(escapeCell).join(",");
+
+const CABANG_TITLE_HEADER = "category_title";
+
+// The header line and one line per row. Each row holds a value for every header, so no value can
+// drift from its column. The file of a competition with one cabang is the competition's own, so it
+// names no cabang and loses the column by its header.
+const buildCsvLines = <Header extends string>(
+  cabang: ExportCabang | null,
+  headers: readonly Header[],
+  rows: Record<Header, CsvCell>[],
+): string[] => {
+  const shownHeaders = cabang?.isOnlyCabang
+    ? headers.filter((header) => header !== CABANG_TITLE_HEADER)
+    : headers;
+  const dataLines = rows.map((row) => buildRow(shownHeaders.map((header) => row[header])));
+  return [buildRow([...shownHeaders]), ...dataLines];
+};
 
 export const ownsCompetition = async (
   institutionId: string,
@@ -93,6 +118,24 @@ const registrationStatusColumn = (row: {
 // cancelled, else the latest. Each team member gets their own row. The three last columns are
 // labels of states the file already reads, so they add no personal data. internal_notes is
 // intentionally excluded.
+
+const REGISTRANTS_HEADERS = [
+  "registration_id",
+  "registration_type",
+  "team_name",
+  "is_captain",
+  "participant_name",
+  "participant_email",
+  "registration_status",
+  "internal_review_status",
+  "has_submission",
+  "registered_at",
+  "category_title",
+  "payment_status",
+  "document_status",
+] as const;
+
+type RegistrantsHeader = (typeof REGISTRANTS_HEADERS)[number];
 
 const PAYMENT_STATUS_NOT_REQUIRED = "not_required";
 
@@ -165,46 +208,33 @@ export const exportRegistrantsAsCsv = async (
     (a, b) => new Date(a.registeredAt).getTime() - new Date(b.registeredAt).getTime(),
   );
 
-  const header = buildRow([
-    "registration_id",
-    "registration_type",
-    "team_name",
-    "is_captain",
-    "participant_name",
-    "participant_email",
-    "registration_status",
-    "internal_review_status",
-    "has_submission",
-    "registered_at",
-    "category_title",
-    "payment_status",
-    "document_status",
-  ]);
-
-  const dataRows = rows.map((r) => {
+  const dataRows = rows.map((r): Record<RegistrantsHeader, CsvCell> => {
     const name = r.participantName ?? r.participantUsername ?? "";
     const isCaptain =
       r.registrationType === "team" && r.teamId != null ? r.studentId === r.captainId : null;
     const hasSubmission = r.submissionRegistrationId != null;
 
-    return buildRow([
-      r.registrationId,
-      r.registrationType,
-      r.teamName ?? "",
-      isCaptain == null ? "" : isCaptain ? "true" : "false",
-      name,
-      r.participantEmail,
-      registrationStatusColumn(r),
-      r.internalReviewStatus,
-      hasSubmission ? "true" : "false",
-      r.registeredAt,
-      cabang?.title ?? "",
-      paymentStatusColumn(cabang, r.entryPaid),
-      documentStatusColumn(r.entryHasRequestedDocument, r.entryHoldsDocumentRequest),
-    ]);
+    return {
+      registration_id: r.registrationId,
+      registration_type: r.registrationType,
+      team_name: r.teamName ?? "",
+      is_captain: isCaptain == null ? "" : isCaptain ? "true" : "false",
+      participant_name: name,
+      participant_email: r.participantEmail,
+      registration_status: registrationStatusColumn(r),
+      internal_review_status: r.internalReviewStatus,
+      has_submission: hasSubmission ? "true" : "false",
+      registered_at: r.registeredAt,
+      category_title: cabang?.title ?? "",
+      payment_status: paymentStatusColumn(cabang, r.entryPaid),
+      document_status: documentStatusColumn(
+        r.entryHasRequestedDocument,
+        r.entryHoldsDocumentRequest,
+      ),
+    };
   });
 
-  const csv = CSV_BOM + [header, ...dataRows].join("\n");
+  const csv = CSV_BOM + buildCsvLines(cabang, REGISTRANTS_HEADERS, dataRows).join("\n");
   logger.info("export.registrants", { competitionId, rowCount: dataRows.length });
   return csv;
 };
@@ -213,6 +243,18 @@ export const exportRegistrantsAsCsv = async (
 //
 // Columns: registration_id, category_title, participant_name, file_name, file_size_bytes,
 //          version, submitted_at
+
+const SUBMISSIONS_HEADERS = [
+  "registration_id",
+  "category_title",
+  "participant_name",
+  "file_name",
+  "file_size_bytes",
+  "version",
+  "submitted_at",
+] as const;
+
+type SubmissionsHeader = (typeof SUBMISSIONS_HEADERS)[number];
 
 export const exportSubmissionsAsCsv = async (
   institutionId: string,
@@ -253,29 +295,19 @@ export const exportSubmissionsAsCsv = async (
     )
     .orderBy(competitionSubmissions.submittedAt);
 
-  const header = buildRow([
-    "registration_id",
-    "category_title",
-    "participant_name",
-    "file_name",
-    "file_size_bytes",
-    "version",
-    "submitted_at",
-  ]);
-
-  const dataRows = rows.map((r) =>
-    buildRow([
-      r.registrationId,
-      cabang?.title ?? "",
-      r.participantName ?? r.participantUsername ?? "",
-      r.fileName,
-      r.fileSizeBytes ?? "",
-      r.version,
-      r.submittedAt,
-    ]),
+  const dataRows = rows.map(
+    (r): Record<SubmissionsHeader, CsvCell> => ({
+      registration_id: r.registrationId,
+      category_title: cabang?.title ?? "",
+      participant_name: r.participantName ?? r.participantUsername ?? "",
+      file_name: r.fileName,
+      file_size_bytes: r.fileSizeBytes ?? "",
+      version: r.version,
+      submitted_at: r.submittedAt,
+    }),
   );
 
-  const csv = CSV_BOM + [header, ...dataRows].join("\n");
+  const csv = CSV_BOM + buildCsvLines(cabang, SUBMISSIONS_HEADERS, dataRows).join("\n");
   logger.info("export.submissions", { competitionId, rowCount: dataRows.length });
   return csv;
 };
@@ -286,6 +318,19 @@ export const exportSubmissionsAsCsv = async (
 //          result_notes, result_status, published_at
 //
 // Includes both draft and published results (status column distinguishes them).
+
+const RESULTS_HEADERS = [
+  "registration_id",
+  "category_title",
+  "participant_name",
+  "team_name",
+  "result_label",
+  "result_notes",
+  "result_status",
+  "published_at",
+] as const;
+
+type ResultsHeader = (typeof RESULTS_HEADERS)[number];
 
 export const exportResultsAsCsv = async (
   institutionId: string,
@@ -328,31 +373,20 @@ export const exportResultsAsCsv = async (
     )
     .orderBy(competitionResults.publishedAt);
 
-  const header = buildRow([
-    "registration_id",
-    "category_title",
-    "participant_name",
-    "team_name",
-    "result_label",
-    "result_notes",
-    "result_status",
-    "published_at",
-  ]);
-
-  const dataRows = rows.map((r) =>
-    buildRow([
-      r.registrationId,
-      cabang?.title ?? "",
-      r.participantName ?? r.participantUsername ?? "",
-      r.teamName ?? "",
-      r.resultLabel ?? "",
-      r.resultNotes ?? "",
-      r.resultStatus,
-      r.publishedAt ?? "",
-    ]),
+  const dataRows = rows.map(
+    (r): Record<ResultsHeader, CsvCell> => ({
+      registration_id: r.registrationId,
+      category_title: cabang?.title ?? "",
+      participant_name: r.participantName ?? r.participantUsername ?? "",
+      team_name: r.teamName ?? "",
+      result_label: r.resultLabel ?? "",
+      result_notes: r.resultNotes ?? "",
+      result_status: r.resultStatus,
+      published_at: r.publishedAt ?? "",
+    }),
   );
 
-  const csv = CSV_BOM + [header, ...dataRows].join("\n");
+  const csv = CSV_BOM + buildCsvLines(cabang, RESULTS_HEADERS, dataRows).join("\n");
   logger.info("export.results", { competitionId, rowCount: dataRows.length });
   return csv;
 };

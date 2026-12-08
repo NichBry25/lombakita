@@ -10,12 +10,14 @@ import {
 } from "@/components/institution/competition-editor-parts";
 import { PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON } from "@/lib/competitions/publish-locks";
 import { COMPETITION_TOPIC_OPTIONS, MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
+import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
   forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
   competition_topics_invalid: "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   competition_topics_invalid_value: "Pilih topik dari daftar yang tersedia.",

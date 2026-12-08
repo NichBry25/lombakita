@@ -36,6 +36,8 @@ const PROCEED_TOAST = "Cabang dikonfirmasi tetap berjalan.";
 const CANCEL_TOAST = "Cabang dibatalkan.";
 const CANCEL_LAST_CABANG_TOAST =
   "Cabang dibatalkan. Semua cabang sudah dibatalkan, jadi lomba ikut dibatalkan.";
+const ONLY_CABANG_PROCEED_TOAST = "Lomba dikonfirmasi tetap berjalan.";
+const ONLY_CABANG_CANCEL_TOAST = "Lomba dibatalkan.";
 
 type ParticipationSummaryView = {
   minimumParticipantEntries: number;
@@ -57,7 +59,11 @@ const readCompetitionCancelled = async (response: Response): Promise<boolean> =>
 const successToastFor = (
   decision: ParticipationDecision,
   competitionCancelled: boolean,
+  isOnlyCabang: boolean,
 ): string => {
+  if (isOnlyCabang) {
+    return decision === "proceed" ? ONLY_CABANG_PROCEED_TOAST : ONLY_CABANG_CANCEL_TOAST;
+  }
   if (decision === "proceed") return PROCEED_TOAST;
   return competitionCancelled ? CANCEL_LAST_CABANG_TOAST : CANCEL_TOAST;
 };
@@ -70,6 +76,7 @@ export function CabangParticipationPanel({
   summary,
   canDecide,
   isFrozen,
+  isOnlyCabang,
   expectedUserId,
 }: {
   institutionSlug: string;
@@ -79,6 +86,8 @@ export function CabangParticipationPanel({
   summary: ParticipationSummaryView;
   canDecide: boolean;
   isFrozen: boolean;
+  // The competition holds this one cabang, so every text speaks of the competition.
+  isOnlyCabang: boolean;
   expectedUserId: string;
 }) {
   const router = useRouter();
@@ -105,7 +114,10 @@ export function CabangParticipationPanel({
         };
       }
       const competitionCancelled = await readCompetitionCancelled(response);
-      addToast({ type: "success", message: successToastFor(decision, competitionCancelled) });
+      addToast({
+        type: "success",
+        message: successToastFor(decision, competitionCancelled, isOnlyCabang),
+      });
       router.refresh();
       return { ok: true };
     } catch {
@@ -115,8 +127,10 @@ export function CabangParticipationPanel({
 
   const confirmProceed = () => {
     openModal({
-      title: "Tetap jalankan cabang ini?",
-      body: `Cabang ${categoryTitle} dikonfirmasi tetap berjalan meskipun minimum peserta belum tercapai. Setelah dikonfirmasi, cabang ini tidak dapat dibatalkan karena kekurangan peserta.`,
+      title: isOnlyCabang ? "Tetap jalankan lomba ini?" : "Tetap jalankan cabang ini?",
+      body: isOnlyCabang
+        ? "Lomba ini dikonfirmasi tetap berjalan meskipun minimum peserta belum tercapai. Setelah dikonfirmasi, lomba ini tidak dapat dibatalkan karena kekurangan peserta."
+        : `Cabang ${categoryTitle} dikonfirmasi tetap berjalan meskipun minimum peserta belum tercapai. Setelah dikonfirmasi, cabang ini tidak dapat dibatalkan karena kekurangan peserta.`,
       actions: [
         { label: "Batal" },
         { label: "Tetap jalankan", variant: "primary", onClick: () => requestDecision("proceed") },
@@ -126,8 +140,10 @@ export function CabangParticipationPanel({
 
   const confirmCancel = () => {
     openModal({
-      title: "Batalkan cabang ini?",
-      body: `Minimum peserta cabang ${categoryTitle} belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tetap berjalan. Tindakan ini tidak dapat dibatalkan.`,
+      title: isOnlyCabang ? "Batalkan lomba ini?" : "Batalkan cabang ini?",
+      body: isOnlyCabang
+        ? "Minimum peserta lomba ini belum tercapai. Semua pendaftaran aktif dibatalkan dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan."
+        : `Minimum peserta cabang ${categoryTitle} belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tetap berjalan. Tindakan ini tidak dapat dibatalkan.`,
       alert: true,
       actions: [
         { label: "Kembali" },
@@ -184,8 +200,9 @@ export function CabangParticipationPanel({
       ) : null}
       {!canDecide && summary.state === "decision_due" ? (
         <p className="form-help">
-          Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan
-          cabang.
+          {isOnlyCabang
+            ? "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan lomba."
+            : "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan cabang."}
         </p>
       ) : null}
     </section>

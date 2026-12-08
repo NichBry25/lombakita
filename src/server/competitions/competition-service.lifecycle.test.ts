@@ -16,7 +16,6 @@ const {
   enqueueCompetitionEdited,
   enqueueCompetitionCancelled,
   enqueueCompetitionSearchSync,
-  moveOpenTeamInvitationsToClose,
 } = vi.hoisted(() => ({
   assertCompetitionAccess: vi.fn(),
   hasActiveRegistrationsForCompetition: vi.fn(),
@@ -25,7 +24,6 @@ const {
   enqueueCompetitionEdited: vi.fn(),
   enqueueCompetitionCancelled: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(),
-  moveOpenTeamInvitationsToClose: vi.fn(),
 }));
 
 const {
@@ -50,6 +48,9 @@ vi.mock("@/server/competitions/competition-access", async () => {
     hasActiveRegistrationsForCompetition,
     assertPublicFieldsUnchangedByRemovedHost,
     assertUnpublishNotByRemovedHost,
+    // The contact guard reads rows the queued selects of this file do not hold. Its own db tests
+    // drive it.
+    assertPublishedHostedHasContact: vi.fn(),
   };
 });
 
@@ -64,7 +65,6 @@ vi.mock("@/server/competitions/competition-participation-lock", () => ({
 // The guard reads the host check rows, which these stand-in transactions do not hold. Its own tests
 // drive it against a real database.
 vi.mock("@/server/host-trust/host-check-drafts", () => ({ assertNoPendingHostCheck: vi.fn() }));
-vi.mock("@/server/teams/team-invitation-expiry", () => ({ moveOpenTeamInvitationsToClose }));
 const { disbandEveryTeamOfCompetition, markCompetitionRegistrationsPublicationClosed } = vi.hoisted(
   () => ({
     disbandEveryTeamOfCompetition: vi.fn().mockResolvedValue(undefined),
@@ -130,6 +130,8 @@ const baseCompetition = (overrides: Partial<CompetitionRow> = {}): CompetitionRo
   channel: "hosted",
   mode: "both",
   location: null,
+  locationCity: null,
+  guidebookUrl: null,
   minTeamSize: 1,
   maxTeamSize: 4,
   registrationStartAt: new Date(Date.now() + 5 * DAY),
@@ -174,6 +176,14 @@ const makeSelectQueue = (resultSets: unknown[][]) => {
 };
 
 const FREE_PRICING = { feeAmount: null, feeCurrency: null, paymentWindowDays: 3 };
+
+// The published edit writes inside a transaction, so the stand-in answers the queued selects and the
+// update through the one handle the transaction hands back.
+const withTransaction = (stand: Record<string, unknown>): Database => {
+  const database: Record<string, unknown> = { ...stand };
+  database.transaction = (callback: (transaction: unknown) => unknown) => callback(database);
+  return database as unknown as Database;
+};
 
 /** A db for the published-edit path: pricing first, then the snapshot rows the classifier reads. */
 const publishedEditSelect = (snapshotRows: unknown[], pricing: unknown = FREE_PRICING) =>
@@ -395,10 +405,10 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
       competition: past,
       membershipRole: "institution_owner",
     });
-    const db = {
+    const db = withTransaction({
       select: publishedEditSelect([]),
       update: () => updateChain([updated]),
-    } as unknown as Database;
+    });
 
     const result = await updateCompetitionDraft(
       "u_1",
@@ -415,10 +425,10 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
       competition: baseCompetition({ status: "published" }),
       membershipRole: "institution_owner",
     });
-    const db = {
+    const db = withTransaction({
       select: publishedEditSelect([]),
       update: () => updateChain([updated]),
-    } as unknown as Database;
+    });
 
     const result = await updateCompetitionDraft("u_1", "comp_1", { title: "Judul Baru" }, db);
 
@@ -438,33 +448,16 @@ describe("updateCompetitionDraft — published edit (F6/F17)", () => {
       competition: baseCompetition({ status: "published" }),
       membershipRole: "institution_owner",
     });
-    const db = {
+    const db = withTransaction({
       select: publishedEditSelect([]),
       update: () => updateChain([updated]),
-    } as unknown as Database;
+    });
 
     await updateCompetitionDraft("u_1", "comp_1", { description: "Deskripsi baru" }, db);
     expect(enqueueCompetitionEdited).toHaveBeenCalledOnce();
     expect(enqueueCompetitionEdited).toHaveBeenCalledWith(
       expect.objectContaining({ competitionId: "comp_1", changedFields: ["description"] }),
     );
-  });
-});
-
-describe("updateCompetitionDraft — every open team invite follows a moved close", () => {
-  it("does not touch team invites when an edit keeps the close", async () => {
-    const competition = baseCompetition();
-    const patch = parseCompetitionPatchInput({ description: "Deskripsi baru" });
-    const updated = { ...competition, description: "Deskripsi baru" };
-    const db = {
-      select: publishedEditSelect([]),
-      update: () => updateChain([updated]),
-    } as unknown as Database;
-    assertCompetitionAccess.mockResolvedValue({ competition, membershipRole: "institution_owner" });
-
-    await expect(updateCompetitionDraft("u_1", "comp_1", patch, db)).resolves.toEqual(updated);
-
-    expect(moveOpenTeamInvitationsToClose).not.toHaveBeenCalled();
   });
 });
 
@@ -486,10 +479,10 @@ describe("the classifier's fee rules are reachable from the service", () => {
       competition: published,
       membershipRole: "institution_owner",
     });
-    const db = {
+    const db = withTransaction({
       select: publishedEditSelect([], pricing),
       update: () => updateChain([updated]),
-    } as unknown as Database;
+    });
 
     await updateCompetitionDraft("u_1", "comp_1", { title: "Judul Baru" }, db);
 
@@ -515,10 +508,10 @@ describe("the classifier's fee rules are reachable from the service", () => {
       competition: published,
       membershipRole: "institution_owner",
     });
-    const db = {
+    const db = withTransaction({
       select: publishedEditSelect([], PRICED),
       update: () => updateChain([published]),
-    } as unknown as Database;
+    });
 
     await updateCompetitionDraft("u_1", "comp_1", { title: "Judul Baru" }, db);
 

@@ -37,6 +37,7 @@ import {
   competitionDocumentRequestFiles,
   competitionDocumentRequests,
   competitionRegistrations,
+  competitionContacts,
   competitionParticipantRemovals,
   competitionReports,
   competitionResults,
@@ -160,7 +161,7 @@ import {
   createCompetitionReport,
 } from "@/server/competitions/competition-report-service";
 import { removeParticipant } from "@/server/participants/participant-removal-service";
-import { setCompetitionOrganizerContactForEditor } from "@/server/competitions/competition-organizer-contact-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { changeMemberRole, removeMember } from "@/server/institution-members/member-service";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 import {
@@ -1118,8 +1119,6 @@ const plantPublishedCompetition = async (
       resultAnnouncementAt: new Date(Date.now() + 40 * DAY_MS),
       allowCancellation: true,
       cancellationCutoffDays: 1,
-      organizerContactKind: "whatsapp",
-      organizerContactValue: "628123456789",
       ...(paid ? { feeAmount: 150_000, feeCurrency: "IDR", paymentWindowDays: 3 } : {}),
     })
     .returning({ id: competitions.id });
@@ -1584,6 +1583,75 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           .where(eq(platformOpsAuditLogs.targetUserId, target.id));
         const metadata = audit[0]!.metadata as { soleOwnedInstitutionIds: string[] };
         expect(metadata.soleOwnedInstitutionIds).toEqual([workspace.id]);
+      });
+    });
+
+    it("deletes the contact persons of every hosted competition of a sole-owned workspace and counts them under competition_contacts", async () => {
+      await inRollback(async (tx) => {
+        const operator = await plantPerson(tx, "ops", "operator");
+        const target = await plantPerson(tx, "target", "host");
+        const workspace = await createWorkspace(
+          tx,
+          target,
+          `Kontak Pasti ${uniqueSuffix()}`,
+          "company",
+        );
+        const draftId = randomUUID();
+        await tx.insert(competitions).values({
+          id: draftId,
+          institutionId: workspace.id,
+          slug: `kuis-kontak-${uniqueSuffix()}`,
+          title: "Kuis draf",
+          status: "draft",
+          createdByUserId: target.id,
+        });
+        const published = await plantPublishedCompetition(tx, workspace, false);
+        const bystander = await plantPerson(tx, "bystander", "host");
+        const otherWorkspace = await createWorkspace(
+          tx,
+          bystander,
+          `Kontak Lain ${uniqueSuffix()}`,
+          "company",
+        );
+        const otherPublished = await plantPublishedCompetition(tx, otherWorkspace, false);
+        await tx.insert(competitionContacts).values([
+          { competitionId: draftId, name: "Satu", phone: "6281700000001", roleLabel: "Panitia" },
+          { competitionId: draftId, name: "Dua", phone: "6281700000002", roleLabel: "Panitia" },
+          {
+            competitionId: published.id,
+            name: "Tiga",
+            phone: "6281700000003",
+            roleLabel: "Panitia",
+          },
+          {
+            competitionId: otherPublished.id,
+            name: "Empat",
+            phone: "6281700000004",
+            roleLabel: "Panitia",
+          },
+        ]);
+
+        await deleteAccountOf(tx, operator, target);
+
+        const phonesOf = async (competitionId: string) =>
+          (
+            await tx
+              .select({ phone: competitionContacts.phone })
+              .from(competitionContacts)
+              .where(eq(competitionContacts.competitionId, competitionId))
+          ).map((row) => row.phone);
+        expect({
+          draft: await phonesOf(draftId),
+          published: await phonesOf(published.id),
+          otherWorkspace: await phonesOf(otherPublished.id),
+        }).toEqual({ draft: [], published: [], otherWorkspace: ["6281700000004"] });
+
+        const audit = await tx
+          .select()
+          .from(platformOpsAuditLogs)
+          .where(eq(platformOpsAuditLogs.targetUserId, target.id));
+        const metadata = audit[0]!.metadata as { rowsDeleted: Record<string, number> };
+        expect(metadata.rowsDeleted.competition_contacts).toBe(3);
       });
     });
 
@@ -3739,30 +3807,21 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
   });
 
   describe("a competition's contact", () => {
-    type ContactKind = "whatsapp" | "phone" | "email";
-
-    const setContact = async (
-      tx: Tx,
-      competitionId: string,
-      kind: ContactKind,
-      value: string,
-    ): Promise<void> => {
-      await tx
-        .update(competitions)
-        .set({ organizerContactKind: kind, organizerContactValue: value })
-        .where(eq(competitions.id, competitionId));
+    const setContact = async (tx: Tx, competitionId: string, phone: string): Promise<void> => {
+      await tx.insert(competitionContacts).values({
+        competitionId,
+        name: "Panitia Uji",
+        phone,
+        roleLabel: "Panitia",
+      });
     };
 
-    const readContact = async (tx: Tx, competitionId: string) => {
-      const [row] = await tx
-        .select({
-          kind: competitions.organizerContactKind,
-          value: competitions.organizerContactValue,
-        })
-        .from(competitions)
-        .where(eq(competitions.id, competitionId))
-        .limit(1);
-      return row;
+    const readContactPhones = async (tx: Tx, competitionId: string): Promise<string[]> => {
+      const rows = await tx
+        .select({ phone: competitionContacts.phone })
+        .from(competitionContacts)
+        .where(eq(competitionContacts.competitionId, competitionId));
+      return rows.map((row) => row.phone ?? "");
     };
 
     const runDeletion = (tx: Tx, f: Fixture) =>
@@ -3777,8 +3836,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
       tx: Tx,
       f: Fixture,
       slugPart: string,
-      kind: ContactKind,
-      value: string,
+      phone: string,
     ): Promise<{ institutionId: string; competitionId: string }> => {
       const institutionId = randomUUID();
       await tx.insert(institutions).values({
@@ -3797,9 +3855,8 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         title: `Kompetisi lain ${f.suffix}`,
         status: "published",
         publishedAt: new Date(),
-        organizerContactKind: kind,
-        organizerContactValue: value,
       });
+      await setContact(tx, competitionId, phone);
       return { institutionId, competitionId };
     };
 
@@ -3809,6 +3866,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         .from(platformOpsAuditLogs)
         .where(eq(platformOpsAuditLogs.targetUserId, f.target));
       return audit[0]!.metadata as {
+        rowsDeleted: Record<string, number>;
         rowsScrubbed: Record<string, number>;
         clearedOrganizerContacts: { competitionId: string; institutionId: string }[];
       };
@@ -3844,21 +3902,17 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
         const digits = await signUpWithUniqueNumber(tx, f, (national) => `0${national}`);
-        await setContact(tx, f.competition, "whatsapp", digits);
-        const other = await insertInstitutionWithCompetition(tx, f, "other", "phone", digits);
+        await setContact(tx, f.competition, digits);
+        const other = await insertInstitutionWithCompetition(tx, f, "other", digits);
 
         await runDeletion(tx, f);
 
         const metadata = await readAuditMetadata(tx, f);
         expect({
-          own: await readContact(tx, f.competition),
-          other: await readContact(tx, other.competitionId),
-          competitionsScrubbed: metadata.rowsScrubbed.competitions,
-        }).toEqual({
-          own: { kind: null, value: null },
-          other: { kind: null, value: null },
-          competitionsScrubbed: 2,
-        });
+          own: await readContactPhones(tx, f.competition),
+          other: await readContactPhones(tx, other.competitionId),
+          contactsDeleted: metadata.rowsDeleted.competition_contacts,
+        }).toEqual({ own: [], other: [], contactsDeleted: 2 });
       });
     });
 
@@ -3871,11 +3925,11 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           mobileNumber: "81234567890",
           status: "approved",
         });
-        await setContact(tx, f.competition, "phone", "6281234567890");
+        await setContact(tx, f.competition, "6281234567890");
 
         await runDeletion(tx, f);
 
-        expect(await readContact(tx, f.competition)).toEqual({ kind: null, value: null });
+        expect(await readContactPhones(tx, f.competition)).toEqual([]);
       });
     });
 
@@ -3886,7 +3940,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           tx,
           f,
           "member-only",
-          "whatsapp",
           "628123456789",
         );
         await tx.insert(institutionMemberships).values({
@@ -3899,23 +3952,14 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         await runDeletion(tx, f);
 
-        expect(await readContact(tx, memberOnly.competitionId)).toEqual({
-          kind: null,
-          value: null,
-        });
+        expect(await readContactPhones(tx, memberOnly.competitionId)).toEqual([]);
       });
     });
 
     it("clears the account's own sign-up number on an institution it ran before a demotion", async () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
-        const ran = await insertInstitutionWithCompetition(
-          tx,
-          f,
-          "demoted",
-          "whatsapp",
-          "628123456789",
-        );
+        const ran = await insertInstitutionWithCompetition(tx, f, "demoted", "628123456789");
         const targetMembershipId = randomUUID();
         await tx.insert(institutionMemberships).values([
           {
@@ -3943,20 +3987,14 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         await runDeletion(tx, f);
 
-        expect(await readContact(tx, ran.competitionId)).toEqual({ kind: null, value: null });
+        expect(await readContactPhones(tx, ran.competitionId)).toEqual([]);
       });
     });
 
     it("clears the account's own sign-up number on an institution it left as owner", async () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
-        const left = await insertInstitutionWithCompetition(
-          tx,
-          f,
-          "left",
-          "whatsapp",
-          "628123456789",
-        );
+        const left = await insertInstitutionWithCompetition(tx, f, "left", "628123456789");
         const membershipId = randomUUID();
         await tx.insert(institutionMemberships).values({
           id: membershipId,
@@ -3974,7 +4012,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         await runDeletion(tx, f);
 
-        expect(await readContact(tx, left.competitionId)).toEqual({ kind: null, value: null });
+        expect(await readContactPhones(tx, left.competitionId)).toEqual([]);
       });
     });
 
@@ -3985,7 +4023,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           tx,
           f,
           "revoked-owner",
-          "whatsapp",
           "628123456789",
         );
         await tx.insert(institutionMemberships).values({
@@ -3998,20 +4035,14 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         await runDeletion(tx, f);
 
-        expect(await readContact(tx, revoked.competitionId)).toEqual({ kind: null, value: null });
+        expect(await readContactPhones(tx, revoked.competitionId)).toEqual([]);
       });
     });
 
     it("clears the account's own sign-up number on an institution where only another person's history shows owner or staff", async () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
-        const history = await insertInstitutionWithCompetition(
-          tx,
-          f,
-          "history",
-          "whatsapp",
-          "628123456789",
-        );
+        const history = await insertInstitutionWithCompetition(tx, f, "history", "628123456789");
         const bystanderMembershipId = randomUUID();
         const targetMembershipId = randomUUID();
         await tx.insert(institutionMemberships).values([
@@ -4051,20 +4082,14 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         await runDeletion(tx, f);
 
-        expect(await readContact(tx, history.competitionId)).toEqual({ kind: null, value: null });
+        expect(await readContactPhones(tx, history.competitionId)).toEqual([]);
       });
     });
 
     it("clears the account's own sign-up number on an institution it was removed from and rejoined as a member", async () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
-        const rejoined = await insertInstitutionWithCompetition(
-          tx,
-          f,
-          "rejoined",
-          "whatsapp",
-          "628123456789",
-        );
+        const rejoined = await insertInstitutionWithCompetition(tx, f, "rejoined", "628123456789");
         const targetMembershipId = randomUUID();
         await tx.insert(institutionMemberships).values([
           {
@@ -4096,7 +4121,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         await runDeletion(tx, f);
 
-        expect(await readContact(tx, rejoined.competitionId)).toEqual({ kind: null, value: null });
+        expect(await readContactPhones(tx, rejoined.competitionId)).toEqual([]);
       });
     });
 
@@ -4109,21 +4134,32 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
             .update(recruiterVerificationSubmissions)
             .set({ mobileNumber: "+0812 3456 7890", status })
             .where(eq(recruiterVerificationSubmissions.id, f.recruiterSubmission));
-          const saved = await setCompetitionOrganizerContactForEditor(
-            f.target,
-            f.competition,
-            { kind: "phone", value: "0812 3456 7890" },
+          // The workspace is another account's, so only the sign-up number can reach its contact.
+          const other = await insertInstitutionWithCompetition(tx, f, "kept", "6281111111111");
+          await tx.insert(institutionMemberships).values({
+            id: randomUUID(),
+            institutionId: other.institutionId,
+            userId: f.bystander,
+            membershipRole: "institution_owner",
+            status: "active",
+          });
+          const saved = await replaceCompetitionContactsForEditor(
+            f.bystander,
+            other.competitionId,
+            {
+              contacts: [{ name: "Panitia Uji", phone: "0812 3456 7890", roleLabel: "Panitia" }],
+            },
             tx as unknown as Database,
           );
 
           await runDeletion(tx, f);
 
           expect({
-            saved,
-            afterDeletion: await readContact(tx, f.competition),
+            saved: saved.map((contact) => contact.phone),
+            afterDeletion: await readContactPhones(tx, other.competitionId),
           }).toEqual({
-            saved: { kind: "phone", value: "6281234567890" },
-            afterDeletion: { kind: "phone", value: "6281234567890" },
+            saved: ["6281234567890"],
+            afterDeletion: ["6281234567890"],
           });
         });
       },
@@ -4133,14 +4169,8 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
         const digits = await signUpWithUniqueNumber(tx, f, (national) => `0${national}`);
-        await setContact(tx, f.competition, "whatsapp", digits);
-        const stranger = await insertInstitutionWithCompetition(
-          tx,
-          f,
-          "stranger",
-          "email",
-          f.targetEmail,
-        );
+        await setContact(tx, f.competition, digits);
+        const stranger = await insertInstitutionWithCompetition(tx, f, "stranger", digits);
 
         await runDeletion(tx, f);
 
@@ -4155,56 +4185,35 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
       });
     });
 
-    it("clears a competition contact that is the account's own email, whatever its letter case", async () => {
-      await inRollback(async (tx) => {
-        const f = await buildFixture(tx);
-        await setContact(tx, f.competition, "email", f.targetEmail.toUpperCase());
-
-        await runDeletion(tx, f);
-
-        expect(await readContact(tx, f.competition)).toEqual({ kind: null, value: null });
-      });
-    });
-
     it("keeps a competition contact that is someone else's", async () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
-        await setContact(tx, f.competition, "whatsapp", "6281111111111");
+        const other = await insertInstitutionWithCompetition(tx, f, "kept", "6281111111111");
         const secondDraft = randomUUID();
         await tx.insert(competitions).values({
           id: secondDraft,
-          institutionId: f.institution,
+          institutionId: other.institutionId,
           slug: `deident-second-${f.suffix}`,
           title: `Draf kedua ${f.suffix}`,
-          organizerContactKind: "email",
-          organizerContactValue: "panitia@example.test",
         });
+        await setContact(tx, secondDraft, "6282222222222");
 
         await runDeletion(tx, f);
 
-        expect(await readContact(tx, f.competition)).toEqual({
-          kind: "whatsapp",
-          value: "6281111111111",
-        });
-        expect(await readContact(tx, secondDraft)).toEqual({
-          kind: "email",
-          value: "panitia@example.test",
-        });
+        expect(await readContactPhones(tx, other.competitionId)).toEqual(["6281111111111"]);
+        expect(await readContactPhones(tx, secondDraft)).toEqual(["6282222222222"]);
       });
     });
 
     it("keeps every contact when the run stops before its commit", async () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
-        await setContact(tx, f.competition, "whatsapp", "628123456789");
+        await setContact(tx, f.competition, "628123456789");
         r2.failFrom = `resumes/${f.target}/`;
 
         await expectCode(runDeletion(tx, f), "deidentify_storage_failed", 502);
 
-        expect(await readContact(tx, f.competition)).toEqual({
-          kind: "whatsapp",
-          value: "628123456789",
-        });
+        expect(await readContactPhones(tx, f.competition)).toEqual(["628123456789"]);
       });
     });
 
@@ -4214,13 +4223,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         await inRollback(async (tx) => {
           const f = await buildFixture(tx);
           const digits = await signUpWithUniqueNumber(tx, f, writeNumber);
-          const other = await insertInstitutionWithCompetition(
-            tx,
-            f,
-            "elsewhere",
-            "email",
-            "panitia@example.test",
-          );
+          const other = await insertInstitutionWithCompetition(tx, f, "elsewhere", "6281111111111");
           await tx.insert(institutionMemberships).values({
             id: randomUUID(),
             institutionId: other.institutionId,
@@ -4228,10 +4231,14 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
             membershipRole: "institution_owner",
             status: "active",
           });
-          const saved = await setCompetitionOrganizerContactForEditor(
+          const saved = await replaceCompetitionContactsForEditor(
             f.bystander,
             other.competitionId,
-            { kind: "whatsapp", value: `0${digits.slice(2)}` },
+            {
+              contacts: [
+                { name: "Panitia Uji", phone: `0${digits.slice(2)}`, roleLabel: "Panitia" },
+              ],
+            },
             tx as unknown as Database,
           );
 
@@ -4239,12 +4246,12 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
           const metadata = await readAuditMetadata(tx, f);
           expect({
-            saved,
-            afterDeletion: await readContact(tx, other.competitionId),
+            saved: saved.map((contact) => contact.phone),
+            afterDeletion: await readContactPhones(tx, other.competitionId),
             clearedOrganizerContacts: metadata.clearedOrganizerContacts,
           }).toEqual({
-            saved: { kind: "whatsapp", value: digits },
-            afterDeletion: { kind: null, value: null },
+            saved: [digits],
+            afterDeletion: [],
             clearedOrganizerContacts: [
               { competitionId: other.competitionId, institutionId: other.institutionId },
             ],
@@ -4256,38 +4263,17 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
     it("keeps a contact on another institution that is not the account's sign-up number", async () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
-        const longer = await insertInstitutionWithCompetition(
-          tx,
-          f,
-          "longer",
-          "whatsapp",
-          "6281234567890",
-        );
-        const shorter = await insertInstitutionWithCompetition(
-          tx,
-          f,
-          "shorter",
-          "phone",
-          "62812345678",
-        );
-        const emailHoldingDigits = await insertInstitutionWithCompetition(
-          tx,
-          f,
-          "email-digits",
-          "email",
-          "628123456789",
-        );
+        const longer = await insertInstitutionWithCompetition(tx, f, "longer", "6281234567890");
+        const shorter = await insertInstitutionWithCompetition(tx, f, "shorter", "62812345678");
 
         await runDeletion(tx, f);
 
         expect({
-          longer: await readContact(tx, longer.competitionId),
-          shorter: await readContact(tx, shorter.competitionId),
-          emailHoldingDigits: await readContact(tx, emailHoldingDigits.competitionId),
+          longer: await readContactPhones(tx, longer.competitionId),
+          shorter: await readContactPhones(tx, shorter.competitionId),
         }).toEqual({
-          longer: { kind: "whatsapp", value: "6281234567890" },
-          shorter: { kind: "phone", value: "62812345678" },
-          emailHoldingDigits: { kind: "email", value: "628123456789" },
+          longer: ["6281234567890"],
+          shorter: ["62812345678"],
         });
       });
     });
@@ -4295,13 +4281,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
     it("keeps a contact on an institution the account never belonged to when the run stops before its commit", async () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);
-        const other = await insertInstitutionWithCompetition(
-          tx,
-          f,
-          "uncommitted",
-          "whatsapp",
-          "628123456789",
-        );
+        const other = await insertInstitutionWithCompetition(tx, f, "uncommitted", "628123456789");
         r2.failFrom = `resumes/${f.target}/`;
 
         const refusal = (await rejection(runDeletion(tx, f))) as DeidentificationError;
@@ -4310,12 +4290,12 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect({
           code: refusal.code,
           status: refusal.status,
-          contact: await readContact(tx, other.competitionId),
+          contact: await readContactPhones(tx, other.competitionId),
           accountStatus: target?.status,
         }).toEqual({
           code: "deidentify_storage_failed",
           status: 502,
-          contact: { kind: "whatsapp", value: "628123456789" },
+          contact: ["628123456789"],
           accountStatus: "active",
         });
       });

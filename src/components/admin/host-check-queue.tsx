@@ -24,11 +24,7 @@ import {
 } from "@/lib/competitions/competition-guidelines";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
-import {
-  ORGANIZER_CONTACT_KIND_LABELS,
-  toOrganizerContact,
-  type OrganizerContactKind,
-} from "@/lib/competitions/organizer-contact";
+import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { EmptyValue } from "./empty-value";
@@ -60,14 +56,14 @@ export type HostCheckQueueItem = {
       topics: string[];
       firstWaveAmount: number | null;
     }[];
+    images: { id: string; position: number; previewUrl: string | null }[];
+    contacts: { id: string; name: string; phone: string; roleLabel: string }[];
     location: string | null;
     registrationStartAt: string | null;
     registrationEndAt: string | null;
     eventStartAt: string | null;
     eventEndAt: string | null;
     resultAnnouncementAt: string | null;
-    organizerContactKind: OrganizerContactKind | null;
-    organizerContactValue: string | null;
     institutionName: string | null;
   };
   earlierTurnDowns: { reviewedAt: string | null; guidelineItem: string; note: string | null }[];
@@ -175,12 +171,6 @@ const decisionSuccessMessageOf = (
   return answer.published ? APPROVED_PUBLISHED_MESSAGE : APPROVED_NOT_PUBLISHED_MESSAGE;
 };
 
-const contactTextOf = (draft: HostCheckDraft): string => {
-  const contact = toOrganizerContact(draft.organizerContactKind, draft.organizerContactValue);
-  if (!contact) return "";
-  return `${ORGANIZER_CONTACT_KIND_LABELS[contact.kind]} ${contact.value}`;
-};
-
 const cabangFeeLabelOf = (cabang: HostCheckDraftCabang): string => {
   if (cabang.firstWaveAmount === null) return FREE_LABEL;
   return formatRupiah(cabang.firstWaveAmount, "IDR");
@@ -194,31 +184,18 @@ const cabangModeLabelOf = (cabang: HostCheckDraftCabang): string =>
 const cabangTopicsLabelOf = (cabang: HostCheckDraftCabang): string =>
   cabang.topics.map(getCompetitionTopicLabel).join(", ") || EMPTY_TEXT;
 
-const cabangLineOf = (cabang: HostCheckDraftCabang): string =>
-  [
-    cabangTitleLabelOf(cabang),
-    cabangModeLabelOf(cabang),
-    cabangTopicsLabelOf(cabang),
-    cabangFeeLabelOf(cabang),
-  ].join(" · ");
+// A draft with several cabang names each one. A single cabang is the competition itself, so its
+// title is left out.
+const cabangLineOf = (cabang: HostCheckDraftCabang, namesCabang: boolean): string => {
+  const details = [cabangModeLabelOf(cabang), cabangTopicsLabelOf(cabang), cabangFeeLabelOf(cabang)];
+  return (namesCabang ? [cabangTitleLabelOf(cabang), ...details] : details).join(" · ");
+};
 
-const sameTextIgnoringCase = (first: string, second: string): boolean =>
-  first.trim().toLowerCase() === second.trim().toLowerCase();
-
-// The single cabang of a draft, in the header line. Its title is left out when it only repeats the
-// draft title.
+// The single cabang of a draft, in the header line.
 const singleCabangPartsOf = (draft: HostCheckDraft): string[] => {
   const [cabang] = draft.cabang;
   if (!cabang) return [EMPTY_TEXT];
-  const titleParts = sameTextIgnoringCase(cabang.title, draft.title)
-    ? []
-    : [cabangTitleLabelOf(cabang)];
-  return [
-    ...titleParts,
-    cabangTopicsLabelOf(cabang),
-    cabangModeLabelOf(cabang),
-    cabangFeeLabelOf(cabang),
-  ];
+  return [cabangTopicsLabelOf(cabang), cabangModeLabelOf(cabang), cabangFeeLabelOf(cabang)];
 };
 
 const cabangPartsOf = (draft: HostCheckDraft): string[] => {
@@ -231,10 +208,45 @@ const metaLineOf = (draft: HostCheckDraft): string =>
 
 function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   if (cabang.length === 0) return <EmptyValue />;
+  const namesCabang = cabang.length > 1;
   return (
     <ul className="stack-xs">
       {cabang.map((entry, index) => (
-        <li key={index}>{cabangLineOf(entry)}</li>
+        <li key={index}>{cabangLineOf(entry, namesCabang)}</li>
+      ))}
+    </ul>
+  );
+}
+
+function DraftContacts({ draft }: { draft: HostCheckDraft }) {
+  if (draft.contacts.length === 0) return <EmptyValue />;
+  return (
+    <ul className="stack-xs">
+      {draft.contacts.map((contact) => (
+        <li key={contact.id}>
+          {[contact.name, contact.roleLabel, formatContactPhone(contact.phone)].join(" · ")}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DraftPosters({ draft }: { draft: HostCheckDraft }) {
+  if (draft.images.length === 0) return <EmptyValue />;
+  return (
+    <ul className="repost-image-grid">
+      {draft.images.map((image) => (
+        <li key={image.id} className="repost-image-tile">
+          {image.previewUrl ? (
+            // The address is a short-lived presigned link, so the optimiser cannot cache it.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={image.previewUrl}
+              alt={`Poster ${draft.title} ${image.position + 1}`}
+              loading="lazy"
+            />
+          ) : null}
+        </li>
       ))}
     </ul>
   );
@@ -248,7 +260,7 @@ const hostRowsOf = (item: HostCheckQueueItem) => {
     { label: "Nama", value: textOrEmptyValue(host.fullName) },
     { label: "Nomor ponsel", value: textOrEmptyValue(host.mobileNumber) },
     { label: "Email akun", value: textOrEmptyValue(host.email) },
-    { label: "Kontak penyelenggara", value: textOrEmptyValue(contactTextOf(draft)) },
+    { label: "Kontak panitia", value: <DraftContacts draft={draft} /> },
     { label: "Lokasi", value: textOrEmptyValue(getCompetitionLocationLabel(draft.location)) },
   ];
 };
@@ -349,6 +361,11 @@ function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
         />
       ) : null}
       <ScheduleTimeline steps={scheduleStepsOf(item.draft)} now={now} />
+      <DetailList
+        rows={[{ label: "Poster", value: <DraftPosters draft={item.draft} /> }]}
+        layout="stacked"
+        className="queue-card-facts"
+      />
       {item.earlierTurnDowns.length > 0 ? (
         <EarlierTurnDowns turnDowns={item.earlierTurnDowns} />
       ) : null}

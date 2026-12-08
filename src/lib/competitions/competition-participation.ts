@@ -85,12 +85,21 @@ export const getCompetitionParticipationStateLabel = (
   state: CompetitionParticipationState,
 ): string => PARTICIPATION_STATE_LABELS[state];
 
-export const getCompetitionCancellationReasonLabel = (reason: string | null): string | null => {
+// A competition with one cabang is one competition to everyone, so when its only cabang was
+// cancelled the reason reads as the cabang's own: the minimum was not reached.
+export const getCompetitionCancellationReasonLabel = (
+  reason: string | null,
+  cabangCount?: number,
+): string | null => {
   if (reason === INSUFFICIENT_PARTICIPANTS_REASON) return "Minimum peserta tidak tercapai.";
   if (reason === FRAUD_CANCELLATION_REASON) {
     return "Dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.";
   }
-  if (reason === ALL_CABANG_CANCELLED_REASON) return "Semua cabang lomba dibatalkan.";
+  if (reason === ALL_CABANG_CANCELLED_REASON) {
+    if (cabangCount === 1)
+      return getCompetitionCancellationReasonLabel(INSUFFICIENT_PARTICIPANTS_REASON);
+    return "Semua cabang lomba dibatalkan.";
+  }
   return null;
 };
 

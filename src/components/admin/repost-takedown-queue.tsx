@@ -433,7 +433,9 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
       {content.categories.map((category) => (
         <FormField key={category.id}>
           <FormLabel htmlFor={`repost-category-${category.id}`}>
-            {`Deskripsi cabang: ${category.title}`}
+            {content.categories.length === 1
+              ? "Deskripsi singkat"
+              : `Deskripsi cabang: ${category.title}`}
           </FormLabel>
           <FormTextareaWithLimit
             id={`repost-category-${category.id}`}

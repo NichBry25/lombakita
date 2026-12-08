@@ -148,6 +148,11 @@ type SeedInput = {
   audience: CompetitionAudience[] | null;
 };
 
+// An offline or hybrid competition holds a city, as every one that was published through the editor
+// does.
+const cityOf = (location: CompetitionLocation | null): string | null =>
+  location === "offline" || location === "hybrid" ? "Bandung" : null;
+
 type Seed = {
   ownerId: string;
   institutionSlug: string;
@@ -236,6 +241,7 @@ const seedCompetition = async (tx: Tx, input: SeedInput): Promise<Seed> => {
       minTeamSize: 1,
       maxTeamSize: 1,
       location: input.location,
+      locationCity: cityOf(input.location),
       audience: input.audience,
       status: input.status,
       ...(input.status === "published" ? { publishedAt: new Date(now) } : {}),
@@ -244,10 +250,14 @@ const seedCompetition = async (tx: Tx, input: SeedInput): Promise<Seed> => {
       eventStartAt: new Date(now + 30 * DAY_MS),
       eventEndAt: new Date(now + 31 * DAY_MS),
       resultAnnouncementAt: new Date(now + 40 * DAY_MS),
-      organizerContactKind: "whatsapp",
-      organizerContactValue: "6281234567890",
     })
     .returning({ id: competitions.id });
+  await tx.insert(schema.competitionContacts).values({
+    competitionId: competition!.id,
+    name: "Panitia Uji",
+    phone: "6281234567890",
+    roleLabel: "Panitia",
+  });
   await tx
     .insert(schema.competitionTopics)
     .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
@@ -440,13 +450,20 @@ describe.skipIf(skipWithoutDatabase)("a legacy published competition", () => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, LEGACY);
 
-      const answer = await patchVia(tx, seed.ownerId, seed, { location: "offline" });
+      const answer = await patchVia(tx, seed.ownerId, seed, {
+        location: "offline",
+        locationCity: "Bandung",
+      });
 
       expect({
         status: answer.status,
         stored: (await readStored(tx, seed.competitionId)).location,
         announced: announcedFields(),
-      }).toEqual({ status: 200, stored: "offline", announced: [["location"]] });
+      }).toEqual({
+        status: 200,
+        stored: "offline",
+        announced: [["location", "locationCity"]],
+      });
     });
   });
 
@@ -487,7 +504,10 @@ describe.skipIf(skipWithoutDatabase)("the location of a published competition", 
         audience: ["umum"],
       });
 
-      const answer = await patchVia(tx, seed.ownerId, seed, { location: to });
+      const answer = await patchVia(tx, seed.ownerId, seed, {
+        location: to,
+        ...(cityOf(to) === null ? {} : { locationCity: cityOf(to) }),
+      });
 
       expect({
         status: answer.status,
@@ -504,9 +524,14 @@ describe.skipIf(skipWithoutDatabase)("the location of a published competition", 
   });
 
   it.each([
-    ["online", "hybrid"],
-    ["offline", "hybrid"],
-  ] as const)("saves %s → %s and announces it", async (from, to) => {
+    [
+      "online",
+      "hybrid",
+      { location: "hybrid", locationCity: "Bandung" },
+      ["location", "locationCity"],
+    ],
+    ["offline", "hybrid", { location: "hybrid" }, ["location"]],
+  ] as const)("saves %s → %s and announces it", async (from, to, body, announcedAs) => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, {
         status: "published",
@@ -514,13 +539,13 @@ describe.skipIf(skipWithoutDatabase)("the location of a published competition", 
         audience: ["umum"],
       });
 
-      const answer = await patchVia(tx, seed.ownerId, seed, { location: to });
+      const answer = await patchVia(tx, seed.ownerId, seed, body);
 
       expect({
         status: answer.status,
         stored: (await readStored(tx, seed.competitionId)).location,
         announced: announcedFields(),
-      }).toEqual({ status: 200, stored: to, announced: [["location"]] });
+      }).toEqual({ status: 200, stored: to, announced: [announcedAs] });
     });
   });
 
