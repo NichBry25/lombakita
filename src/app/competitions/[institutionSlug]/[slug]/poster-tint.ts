@@ -42,7 +42,8 @@ export const dominantColorOf = (pixels: Uint8ClampedArray): string | null => {
     const saturation = max === 0 ? 0 : spread / max;
     if (saturation < MIN_SATURATION) continue;
     if (brightness < MIN_BRIGHTNESS || brightness > MAX_BRIGHTNESS_OF_PALE) continue;
-    const bucketIndex = Math.floor(hueOf(red, green, blue, max, spread) * HUE_BUCKETS) % HUE_BUCKETS;
+    const bucketIndex =
+      Math.floor(hueOf(red, green, blue, max, spread) * HUE_BUCKETS) % HUE_BUCKETS;
     const bucket = buckets[bucketIndex]!;
     const weight = saturation * brightness;
     bucket.red += red * weight;

@@ -210,7 +210,10 @@ function HeroPhasePill({ phase, underReview }: { phase: CompetitionPhase; underR
     );
   }
   return (
-    <span className="status-badge detail-hero-phase" data-status={getCompetitionPhaseBadgeStatus(phase)}>
+    <span
+      className="status-badge detail-hero-phase"
+      data-status={getCompetitionPhaseBadgeStatus(phase)}
+    >
       {getCompetitionPhaseLabel(phase)}
     </span>
   );
@@ -346,7 +349,9 @@ const factCellsOf = (
   const minimumEntries = onlyCabang?.minimumParticipantEntries ?? 0;
   const more = [
     teamSizeCellOf(competition, onlyCabang, options.showTeamSize),
-    minimumEntries >= 1 ? { label: "Minimum peserta", value: `${minimumEntries} pendaftaran` } : null,
+    minimumEntries >= 1
+      ? { label: "Minimum peserta", value: `${minimumEntries} pendaftaran` }
+      : null,
     options.showsRegistrantCount ? location : null,
     isPhysicalLocation(competition.location)
       ? { label: "Kota", value: competition.locationCity || NOT_STATED_TEXT }
@@ -702,7 +707,12 @@ export default async function CompetitionDetailPage({
   const nearestClose = hasSeveralCloses ? earliestCloseAhead(competition.cabang, now) : null;
   const linimasaNodes = linimasaNodesOf(competition, nearestClose, now);
   const prizes = onlyCabang ? onlyCabang.prizes : holdsHostedCabang ? [] : competition.prizes;
-  const sideDate = sideDateOf(competition, competition.phase, competitionPhaseDate, hasSeveralCloses);
+  const sideDate = sideDateOf(
+    competition,
+    competition.phase,
+    competitionPhaseDate,
+    hasSeveralCloses,
+  );
   const heroPosters = heroPostersOf(competition);
   const firstImage = competition.images[0];
   const tintSourcePath =

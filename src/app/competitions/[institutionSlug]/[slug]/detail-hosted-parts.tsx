@@ -4,7 +4,10 @@ import { LocalDate } from "@/components/ui/local-date";
 import { daysFromToday } from "@/app/candidate-dashboard/dashboard-dates";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/competition-participation";
-import { resolveResultAnnouncement, type CompetitionPhase } from "@/lib/competitions/competition-phase";
+import {
+  resolveResultAnnouncement,
+  type CompetitionPhase,
+} from "@/lib/competitions/competition-phase";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
 import { DetailPrizeCards } from "./detail-prize-cards";

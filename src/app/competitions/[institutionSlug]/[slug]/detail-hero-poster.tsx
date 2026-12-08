@@ -50,7 +50,12 @@ function PosterViewer({
             label="Poster sebelumnya"
             onClick={showPrevious}
           />
-          <IconButton icon="arrow-right" variant="outline" label="Poster berikutnya" onClick={showNext} />
+          <IconButton
+            icon="arrow-right"
+            variant="outline"
+            label="Poster berikutnya"
+            onClick={showNext}
+          />
         </div>
       ) : null}
     </div>
