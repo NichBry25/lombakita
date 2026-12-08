@@ -19,10 +19,10 @@ import { logger } from "@/lib/logger";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import {
   enqueueCompetitionCancelled,
-  enqueueCompetitionEdited,
   enqueueCompetitionEventStartMoved,
   enqueueCompetitionSearchSync,
 } from "@/server/async/enqueue";
+import { recordCompetitionWideEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
 import {
   CompetitionError,
   findMissingPublishFields,
@@ -330,6 +330,7 @@ const buildFirstCabang = (
     topics: input.topics,
     description: null,
     minimumParticipantEntries: input.minimumParticipantEntries ?? null,
+    groupLink: null,
     resultAnnouncement: dateAndTimeOf(resultAnnouncementAt, true),
   };
 };
@@ -978,6 +979,9 @@ const updatePublishedCompetition = async (
 
   await assertPublishedCabangDatesFitEvent(competition, patch, db);
 
+  // A moved event start has its own immediate notice, so the batched one leaves it out.
+  const genericNoticeFields = classification.notify.filter((field) => field !== "eventStartAt");
+
   const updates: Record<string, unknown> = { updatedAt: sql`now()` };
   applySimplePatchColumns(updates, competition, patch);
   if (teamSizes !== null) {
@@ -999,12 +1003,16 @@ const updatePublishedCompetition = async (
       movedClose === null && movedEventStart === null
         ? await db.transaction(async (tx) => {
             await assertPublishedHostedHasContact(tx, competition);
-            return writePublishedCompetitionUpdates(
+            const rows = await writePublishedCompetitionUpdates(
               tx,
               competition.id,
               competition.updatedAt,
               updates,
             );
+            if (rows.length > 0 && genericNoticeFields.length > 0) {
+              await recordCompetitionWideEditNotices(tx, competition.id, genericNoticeFields);
+            }
+            return rows;
           })
         : await db.transaction(async (tx) => {
             await acquireCompetitionParticipationLock(tx, competition.id);
@@ -1026,6 +1034,9 @@ const updatePublishedCompetition = async (
                 movedEventStart,
               );
             }
+            if (genericNoticeFields.length > 0) {
+              await recordCompetitionWideEditNotices(tx, competition.id, genericNoticeFields);
+            }
             return rows;
           });
     if (!persisted) {
@@ -1046,23 +1057,6 @@ const updatePublishedCompetition = async (
       );
     }
     throw error;
-  }
-
-  // Notify-bucket change → dual-channel fan-out. Fire-and-forget with an epoch idempotency key;
-  // an enqueue failure must not fail the edit (DEC-0076 isolation).
-  // A moved event start has its own notice with the new date, so the generic one leaves it out.
-  const genericNoticeFields = classification.notify.filter((field) => field !== "eventStartAt");
-  if (genericNoticeFields.length > 0) {
-    enqueueCompetitionEdited({
-      competitionId: competition.id,
-      changedFields: genericNoticeFields,
-      epoch: Date.now(),
-    }).catch((err) => {
-      logger.warn("competition.edited.enqueue-failed", {
-        competitionId: competition.id,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
   }
 
   if (movedEventStart !== null) {

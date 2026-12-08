@@ -120,7 +120,8 @@ beforeEach(() => {
   }
 });
 
-const LOCK_SENTENCE = "Hadiah tidak dapat diubah setelah kompetisi terbit.";
+const LOCK_SENTENCE =
+  "Setelah lomba terbit, hadiah hanya bisa ditambah, nominalnya dinaikkan, atau judulnya diperbaiki.";
 const REGISTRATIONS_SENTENCE =
   "Hadiah tidak dapat diubah karena kompetisi ini masih memiliki pendaftar aktif. Hubungi tim Lombakita.";
 const LOCKED_CODE = "competition_prizes_locked_after_publish";
@@ -189,6 +190,7 @@ const seedFirstCabang = async (tx: Tx, competitionId: string): Promise<string> =
       topics: ["hackathon"],
       description: null,
       minimumParticipantEntries: competition!.minimumParticipantEntries,
+      groupLink: null,
       resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
     },
     0,
@@ -559,15 +561,19 @@ describe.skipIf(skipWithoutDatabase)("the prizes read for the editor", () => {
 
       expect({
         draftLocked: draftAnswer.body.locked,
+        draftCorrectionsOnly: draftAnswer.body.correctionsOnly,
         published: published.status,
         publishedLocked: publishedAnswer.body.locked,
+        publishedCorrectionsOnly: publishedAnswer.body.correctionsOnly,
         publishedTitles: (publishedAnswer.body.prizes as Array<{ title: string }>).map(
           (prize) => prize.title,
         ),
       }).toEqual({
         draftLocked: false,
+        draftCorrectionsOnly: false,
         published: 200,
         publishedLocked: true,
+        publishedCorrectionsOnly: true,
         publishedTitles: ["Juara satu", "Juara dua"],
       });
     });

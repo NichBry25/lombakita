@@ -225,6 +225,277 @@ describe("CompetitionPrizesEditor on a draft", () => {
   });
 });
 
+const CORRECTIONS_SENTENCE =
+  "Setelah lomba terbit, hadiah hanya bisa ditambah, nominalnya dinaikkan, atau judulnya diperbaiki.";
+
+const CERTIFICATE_ONLY_PRIZE = {
+  id: "prize_2",
+  rankLabel: null,
+  title: "Sertifikat peserta",
+  cashAmount: null,
+  isCertificate: true,
+  description: null,
+  sortOrder: 1,
+};
+
+const correctionAnswer = (prizes: unknown[]): Response =>
+  okJson({ prizes, locked: true, correctionsOnly: true });
+
+const floorSentenceOf = (amount: number): string =>
+  `Nominal hadiah tidak bisa lebih kecil dari ${formatRupiah(amount, "IDR")}.`.replace(/\s/g, " ");
+
+const amountInputs = (): HTMLInputElement[] =>
+  screen.getAllByLabelText(/^Nominal tunai \(Rp\)/) as HTMLInputElement[];
+
+const typeAmount = (index: number, value: string): void => {
+  fireEvent.change(amountInputs()[index]!, { target: { value } });
+};
+
+const putCallsOf = (fetchMock: ReturnType<typeof stubPrizesRoute>) =>
+  fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT");
+
+// Raises the first amount, adds a prize with a title and an amount, and saves with the answer a
+// server would give.
+const saveRaisedAmountAndAddedPrize = async (fetchMock: ReturnType<typeof stubPrizesRoute>) => {
+  typeAmount(0, "150000");
+  fireEvent.click(screen.getByRole("button", { name: "Tambah hadiah" }));
+  fireEvent.change(screen.getAllByLabelText(/^Nama hadiah/)[1]!, {
+    target: { value: "Juara tiga" },
+  });
+  typeAmount(1, "50000");
+  const result = await saveReportedPart();
+  return { result, putCalls: putCallsOf(fetchMock) };
+};
+
+const SAVE_ANSWER_AFTER_CORRECTION = {
+  prizes: [
+    { ...STORED_PRIZE, cashAmount: "150000.00" },
+    {
+      id: "prize_3",
+      rankLabel: null,
+      title: "Juara tiga",
+      cashAmount: "50000.00",
+      isCertificate: false,
+      description: null,
+      sortOrder: 1,
+    },
+  ],
+};
+
+describe("CompetitionPrizesEditor after publish", () => {
+  it("shows the stored fields read only and the title and the amount editable", async () => {
+    stubPrizesRoute([() => correctionAnswer([STORED_PRIZE])]);
+
+    await mountEditor();
+
+    const rank = await screen.findByLabelText(/^Tingkat/);
+    const certificate = screen.getByLabelText(/^Termasuk sertifikat/) as HTMLInputElement;
+    const description = screen.getByLabelText(/^Deskripsi/) as HTMLTextAreaElement;
+    const title = screen.getByLabelText(/^Nama hadiah/) as HTMLInputElement;
+    const amount = screen.getByLabelText(/^Nominal tunai \(Rp\)/) as HTMLInputElement;
+    expect({
+      rank: [(rank as HTMLInputElement).value, (rank as HTMLInputElement).disabled],
+      certificate: [certificate.checked, certificate.disabled],
+      description: [description.value, description.disabled],
+      title: [title.value, title.disabled],
+      amount: [amount.value, amount.disabled],
+    }).toEqual({
+      rank: ["Juara 1", true],
+      certificate: [true, true],
+      description: ["Diserahkan saat penutupan.", true],
+      title: ["Medali Emas", false],
+      amount: ["100000.00", false],
+    });
+    expect(screen.getByRole("button", { name: "Tambah hadiah" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Hapus hadiah/ })).toBeNull();
+    expect(screen.getByText(CORRECTIONS_SENTENCE)).toBeTruthy();
+    expect(screen.queryByText(LOCK_SENTENCE)).toBeNull();
+  });
+
+  it("shows the floor under an amount typed below the stored amount and blocks the save", async () => {
+    stubPrizesRoute([() => correctionAnswer([STORED_PRIZE])]);
+    await mountEditor();
+    await screen.findByLabelText(/^Nama hadiah/);
+
+    typeAmount(0, "50000");
+    const belowFloor = {
+      message: screen.queryByText(floorSentenceOf(100_000)) !== null,
+      invalid: amountInputs()[0]!.getAttribute("aria-invalid"),
+      blocksSave: lastReportedPart().blocksSave,
+    };
+    typeAmount(0, "100000");
+    const atFloor = {
+      message: screen.queryByText(floorSentenceOf(100_000)) !== null,
+      blocksSave: lastReportedPart().blocksSave,
+    };
+    typeAmount(0, "150000");
+    const aboveFloor = {
+      message: screen.queryByText(floorSentenceOf(100_000)) !== null,
+      isDirty: lastReportedPart().isDirty,
+    };
+
+    expect({ belowFloor, atFloor, aboveFloor }).toEqual({
+      belowFloor: { message: true, invalid: "true", blocksSave: true },
+      atFloor: { message: false, blocksSave: false },
+      aboveFloor: { message: false, isDirty: true },
+    });
+  });
+
+  it("treats an emptied amount of a prize that had one as below its floor", async () => {
+    stubPrizesRoute([() => correctionAnswer([STORED_PRIZE])]);
+    await mountEditor();
+    await screen.findByLabelText(/^Nama hadiah/);
+
+    typeAmount(0, "");
+
+    expect(screen.queryByText(floorSentenceOf(100_000))).not.toBeNull();
+    expect(lastReportedPart().blocksSave).toBe(true);
+  });
+
+  it("gives a prize with no stored amount no floor", async () => {
+    stubPrizesRoute([() => correctionAnswer([CERTIFICATE_ONLY_PRIZE])]);
+    await mountEditor();
+    await screen.findByLabelText(/^Nama hadiah/);
+
+    typeAmount(0, "");
+    const emptied = {
+      message: screen.queryByText(/^Nominal hadiah tidak bisa lebih kecil/) !== null,
+      blocksSave: lastReportedPart().blocksSave,
+    };
+    typeAmount(0, "20000");
+    const typed = {
+      message: screen.queryByText(/^Nominal hadiah tidak bisa lebih kecil/) !== null,
+      blocksSave: lastReportedPart().blocksSave,
+      isDirty: lastReportedPart().isDirty,
+    };
+
+    expect({ emptied, typed }).toEqual({
+      emptied: { message: false, blocksSave: false },
+      typed: { message: false, blocksSave: false, isDirty: true },
+    });
+  });
+
+  it("sends the id and the stored values of each existing prize and the new prize without an id", async () => {
+    const fetchMock = stubPrizesRoute([() => correctionAnswer([STORED_PRIZE])], () =>
+      okJson(SAVE_ANSWER_AFTER_CORRECTION),
+    );
+    await mountEditor();
+    await screen.findByLabelText(/^Nama hadiah/);
+
+    const { result, putCalls } = await saveRaisedAmountAndAddedPrize(fetchMock);
+
+    const [, putInit] = putCalls[0] ?? [];
+    expect({
+      result,
+      putCount: putCalls.length,
+      expectedUser: new Headers(putInit?.headers).get("X-Expected-User-Id"),
+      putBody: JSON.parse(String(putInit?.body)),
+    }).toEqual({
+      result: { ok: true },
+      putCount: 1,
+      expectedUser: "org_1",
+      putBody: {
+        categoryId: "cat_1",
+        prizes: [
+          {
+            id: "prize_1",
+            rankLabel: "Juara 1",
+            title: "Medali Emas",
+            cashAmount: 150000,
+            isCertificate: true,
+            description: "Diserahkan saat penutupan.",
+          },
+          {
+            rankLabel: null,
+            title: "Juara tiga",
+            cashAmount: 50000,
+            isCertificate: false,
+            description: null,
+          },
+        ],
+      },
+    });
+  });
+
+  it("takes the floors and the new ids from the save answer", async () => {
+    const fetchMock = stubPrizesRoute([() => correctionAnswer([STORED_PRIZE])], () =>
+      okJson(SAVE_ANSWER_AFTER_CORRECTION),
+    );
+    await mountEditor();
+    await screen.findByLabelText(/^Nama hadiah/);
+    await saveRaisedAmountAndAddedPrize(fetchMock);
+
+    const getCountAfterSave = getCount(fetchMock);
+    const isDirtyAfterSave = lastReportedPart().isDirty;
+    typeAmount(0, "120000");
+    const firstFloorShown = screen.queryByText(floorSentenceOf(150_000)) !== null;
+    typeAmount(1, "40000");
+    const secondFloorShown = screen.queryByText(floorSentenceOf(50_000)) !== null;
+
+    expect({ getCountAfterSave, isDirtyAfterSave, firstFloorShown, secondFloorShown }).toEqual({
+      getCountAfterSave: 1,
+      isDirtyAfterSave: false,
+      firstFloorShown: true,
+      secondFloorShown: true,
+    });
+  });
+
+  it("offers no remove control and an editable new row", async () => {
+    stubPrizesRoute([() => correctionAnswer([STORED_PRIZE])]);
+    await mountEditor();
+    await screen.findByLabelText(/^Nama hadiah/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah hadiah" }));
+
+    const newRow = {
+      rank: (screen.getAllByLabelText(/^Tingkat/)[1] as HTMLInputElement).disabled,
+      title: (screen.getAllByLabelText(/^Nama hadiah/)[1] as HTMLInputElement).disabled,
+      amount: amountInputs()[1]!.disabled,
+      description: (screen.getAllByLabelText(/^Deskripsi/)[1] as HTMLTextAreaElement).disabled,
+    };
+    expect(newRow).toEqual({ rank: false, title: false, amount: false, description: false });
+    expect(screen.queryByRole("button", { name: /^Hapus hadiah/ })).toBeNull();
+  });
+
+  it("shows the correction sentence for the backstop refusal and stays in correction mode", async () => {
+    const fetchMock = stubPrizesRoute([() => correctionAnswer([STORED_PRIZE])], () =>
+      refusedWith("competition_prizes_locked_after_publish"),
+    );
+    await mountEditor();
+    await screen.findByLabelText(/^Nama hadiah/);
+
+    const result = await saveReportedPart();
+
+    expect(result).toEqual({ ok: false, errorMessage: CORRECTIONS_SENTENCE });
+    expect(getCount(fetchMock)).toBe(2);
+    expect(await screen.findByLabelText(/^Nama hadiah/)).toBeTruthy();
+  });
+});
+
+describe("CompetitionPrizesEditor save of a draft", () => {
+  it("sends no id", async () => {
+    const fetchMock = stubPrizesRoute([() => okJson({ prizes: [STORED_PRIZE], locked: false })]);
+    await mountEditor();
+    await screen.findByLabelText(/^Nama hadiah/);
+
+    await saveReportedPart();
+
+    const [, putInit] = putCallsOf(fetchMock)[0] ?? [];
+    expect(JSON.parse(String(putInit?.body))).toEqual({
+      categoryId: "cat_1",
+      prizes: [
+        {
+          rankLabel: "Juara 1",
+          title: "Medali Emas",
+          cashAmount: 100000,
+          isCertificate: true,
+          description: "Diserahkan saat penutupan.",
+        },
+      ],
+    });
+  });
+});
+
 describe("CompetitionPrizesEditor inside a cabang", () => {
   it("writes and reads the prize list of its cabang", async () => {
     const fetchMock = stubPrizesRoute([() => okJson({ prizes: [], locked: false })]);

@@ -47,6 +47,10 @@ import { processTeamCaptainOfferReceivedJob } from "@/server/async/jobs/team-cap
 import { processRepostNoticeJob } from "@/server/async/jobs/repost-notice";
 import { processSavedListingReminderSweepJob } from "@/server/async/jobs/saved-listing-reminder-sweep";
 import { processSavedListingReminderJob } from "@/server/async/jobs/saved-listing-reminder";
+import { processOrganizerActivityJob } from "@/server/async/jobs/organizer-activity";
+import { processPendingNoticeSweepJob } from "@/server/async/jobs/pending-notice-sweep";
+import { processRegistrantReminderSweepJob } from "@/server/async/jobs/registrant-reminder-sweep";
+import { processRegistrantReminderJob } from "@/server/async/jobs/registrant-reminder";
 
 export type AsyncJobProcessor<Name extends AsyncJobName = AsyncJobName> = (
   job: Job<AsyncJobPayloadByName[Name], void, Name>,
@@ -128,6 +132,10 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(ASYNC_JOB_NAMES.repostNotice, processRepostNoticeJob),
   defineAsyncJob(ASYNC_JOB_NAMES.savedListingReminderSweep, processSavedListingReminderSweepJob),
   defineAsyncJob(ASYNC_JOB_NAMES.savedListingReminder, processSavedListingReminderJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.organizerActivity, processOrganizerActivityJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.pendingNoticeSweep, processPendingNoticeSweepJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.registrantReminderSweep, processRegistrantReminderSweepJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.registrantReminder, processRegistrantReminderJob),
 ] as const;
 
 const getUniqueQueueNames = (): AsyncQueueName[] => {

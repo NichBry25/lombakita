@@ -25,6 +25,7 @@ import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competi
 import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { formatRupiah } from "@/lib/finance/payment-display";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
@@ -163,6 +164,7 @@ const CATEGORIES_FREE = {
       topics: ["hackathon"],
       description: null,
       minimumParticipantEntries: null,
+      groupLink: null,
       resultAnnouncement: { date: "2027-03-27", time: null },
     },
   ] satisfies HostedCategoryResponse[],
@@ -2860,6 +2862,63 @@ describe("InstitutionCompetitionEditShell steps", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(writeKeys(calls)).not.toContain(`PUT ${COMPETITION_URL}/prizes`);
+    });
+
+    it("keeps Simpan off while a prize amount is under its floor and sends nothing", async () => {
+      const storedPrize = {
+        id: "prize_1",
+        rankLabel: "Juara 1",
+        title: "Medali",
+        cashAmount: "100000.00",
+        isCertificate: false,
+        description: null,
+        sortOrder: 0,
+      };
+      const calls = stubFetchRoutes({
+        ...partRoutes(PUBLISHED),
+        [`GET ${COMPETITION_URL}/prizes?categoryId=cat_1`]: [
+          () => okJson({ prizes: [storedPrize], locked: true, correctionsOnly: true }),
+        ],
+        [`PUT ${COMPETITION_URL}/prizes`]: [
+          () => okJson({ prizes: [{ ...storedPrize, cashAmount: "150000.00" }] }),
+        ],
+      });
+      const prizePuts = () => calls.filter(({ key }) => key === `PUT ${COMPETITION_URL}/prizes`);
+      const floorSentence =
+        `Nominal hadiah tidak bisa lebih kecil dari ${formatRupiah(100_000, "IDR")}.`.replace(
+          /\s/g,
+          " ",
+        );
+
+      render(shellWithPartsAt(4));
+      const amount = await screen.findByLabelText(/^Nominal tunai \(Rp\)/);
+      fireEvent.change(amount, { target: { value: "50000" } });
+
+      expect(await screen.findByText(floorSentence)).toBeTruthy();
+      expect(saveButton().hasAttribute("disabled")).toBe(true);
+      fireEvent.click(saveButton());
+      fireEvent.submit(document.querySelector("form")!);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(writeKeys(calls)).not.toContain(`PUT ${COMPETITION_URL}/prizes`);
+
+      fireEvent.change(amount, { target: { value: "150000" } });
+      await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+      fireEvent.click(saveButton());
+
+      await waitFor(() => expect(prizePuts()).toHaveLength(1));
+      expect(prizePuts()[0]!.body).toEqual({
+        categoryId: "cat_1",
+        prizes: [
+          {
+            id: "prize_1",
+            rankLabel: "Juara 1",
+            title: "Medali",
+            cashAmount: 150000,
+            isCertificate: false,
+            description: null,
+          },
+        ],
+      });
     });
 
     it.each([

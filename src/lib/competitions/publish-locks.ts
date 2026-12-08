@@ -36,6 +36,17 @@ export const DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON =
 export const DRAFT_PRIZES_HELD_BY_REGISTRATIONS_REASON =
   "Hadiah tidak dapat diubah karena kompetisi ini masih memiliki pendaftar aktif. Hubungi tim Lombakita.";
 
+export const PRIZE_CORRECTIONS_ONLY_REASON =
+  "Setelah lomba terbit, hadiah hanya bisa ditambah, nominalnya dinaikkan, atau judulnya diperbaiki.";
+
+export const MINIMUM_LOWER_BEFORE_CLOSE_REASON =
+  "Minimum peserta hanya bisa diturunkan, dan hanya sebelum pendaftaran cabang ditutup.";
+
+export const MINIMUM_ONLY_LOWERED_MESSAGE = "Minimum peserta hanya bisa diturunkan.";
+
+export const MINIMUM_CLOSED_MESSAGE =
+  "Minimum peserta tidak bisa diubah setelah pendaftaran cabang ditutup.";
+
 export const COMPETITION_CHANGED_DURING_EDIT_REASON =
   "Kompetisi ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.";
 

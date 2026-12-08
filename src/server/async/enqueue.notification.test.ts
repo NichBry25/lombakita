@@ -24,6 +24,9 @@ import {
   enqueueRegistrationDocumentRequested,
   enqueueRegistrationDocumentsRequested,
   enqueueRepostNotice,
+  enqueueCompetitionEdited,
+  enqueueOrganizerActivity,
+  enqueueRegistrantReminder,
 } from "@/server/async/enqueue";
 
 const makeQueue = () => ({
@@ -309,6 +312,49 @@ describe("enqueueHostTrustRemoved", () => {
   });
 });
 
+describe("enqueueCompetitionEdited", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("enqueueCompetitionEdited keys the job by cabang and the last edit time", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+    const input = {
+      competitionId: "comp_1",
+      categoryId: "cat_1",
+      changedFields: ["description"],
+      epoch: 1700000000000,
+    };
+
+    await enqueueCompetitionEdited(input);
+
+    expect(queue.add).toHaveBeenCalledWith(ASYNC_JOB_NAMES.competitionEdited, input, {
+      jobId: "competition.edited__cat_1__1700000000000",
+    });
+  });
+});
+
+describe("enqueueOrganizerActivity", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("enqueueOrganizerActivity keys the job by cabang, kind and time", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+    const input = {
+      categoryId: "cat_1",
+      activityKind: "registration" as const,
+      count: 3,
+      epoch: 1700000000000,
+    };
+
+    await enqueueOrganizerActivity(input);
+
+    expect(getAsyncQueue).toHaveBeenCalledWith(ASYNC_QUEUE_NAMES.notifications);
+    expect(queue.add).toHaveBeenCalledWith(ASYNC_JOB_NAMES.organizerActivity, input, {
+      jobId: "organizer.activity__cat_1__registration__1700000000000",
+    });
+  });
+});
+
 describe("enqueueCompetitionFreezeNotice", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -575,5 +621,65 @@ describe("enqueueRepostNotice", () => {
 
     expect(first).toBe(`repost.notice__${digest}`);
     expect(again).toBe(first);
+  });
+});
+
+describe("enqueueRegistrantReminder", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const BASE_INPUT = {
+    userId: "u_1",
+    categoryId: "cat_1",
+    reminderKind: "submission_three_days" as const,
+    dueFor: "2090-12-10T10:00:00.000Z",
+    epoch: 1700000000000,
+  };
+
+  const jobIdOf = async (input: typeof BASE_INPUT | Record<string, unknown>): Promise<string> => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+    await enqueueRegistrantReminder(input as typeof BASE_INPUT);
+    const [, , options] = queue.add.mock.calls[0] as unknown as [
+      string,
+      unknown,
+      { jobId: string },
+    ];
+    return options.jobId;
+  };
+
+  it("uses the notifications queue and passes the input as the payload", async () => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+
+    await enqueueRegistrantReminder(BASE_INPUT);
+
+    expect(getAsyncQueue).toHaveBeenCalledWith(ASYNC_QUEUE_NAMES.notifications);
+    expect(queue.add).toHaveBeenCalledWith(
+      ASYNC_JOB_NAMES.registrantReminder,
+      BASE_INPUT,
+      expect.objectContaining({
+        jobId: expect.stringMatching(/^registrant\.reminder__[0-9a-f]{32}$/),
+      }),
+    );
+  });
+
+  it("gives one job id to the same reminder whatever the claim time", async () => {
+    const first = await jobIdOf(BASE_INPUT);
+    const laterClaim = await jobIdOf({ ...BASE_INPUT, epoch: 1700000900000 });
+
+    expect(laterClaim).toBe(first);
+  });
+
+  it("gives another job id when the user, the cabang, the kind or the deadline differs", async () => {
+    const baseId = await jobIdOf(BASE_INPUT);
+    const otherIds = [
+      await jobIdOf({ ...BASE_INPUT, userId: "u_2" }),
+      await jobIdOf({ ...BASE_INPUT, categoryId: "cat_2" }),
+      await jobIdOf({ ...BASE_INPUT, reminderKind: "submission_one_day" }),
+      await jobIdOf({ ...BASE_INPUT, dueFor: "2090-12-10T11:00:00.000Z" }),
+    ];
+
+    expect(otherIds).not.toContain(baseId);
+    expect(new Set(otherIds).size).toBe(4);
   });
 });

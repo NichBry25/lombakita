@@ -10,9 +10,11 @@ import {
   RegistrationError,
   type RegistrationRecord,
 } from "@/server/registrations/registration-core";
+import { LEGAL_DOCUMENT } from "@/config/company";
 import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
+import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
@@ -439,6 +441,7 @@ export const createIndividualRegistration = async (
           registrationType: "individual",
           status: "confirmed",
           registeredAt: mutationAt,
+          legalVersion: LEGAL_DOCUMENT.version,
         })
         .returning(REGISTRATION_COLUMNS);
 
@@ -483,6 +486,11 @@ export const createIndividualRegistration = async (
         registrationId: inserted.id,
         error: err instanceof Error ? err.message : String(err),
       });
+    });
+
+    await recordOrganizerActivityQuietly(db, {
+      registrationId: inserted.id,
+      activityKind: "registration",
     });
 
     return inserted;

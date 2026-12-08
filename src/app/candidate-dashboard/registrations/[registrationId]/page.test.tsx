@@ -17,9 +17,13 @@ const mocks = vi.hoisted(() => ({
   listDocumentRequests: vi.fn(),
   loadPayment: vi.fn(),
   findOpenRemovalReason: vi.fn(),
+  getGroupLink: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+vi.mock("@/server/registrations/group-link-service", () => ({
+  getGroupLinkForRegistration: mocks.getGroupLink,
+}));
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
 vi.mock("@/server/participants/participant-removal-service", () => ({
   findOpenRemovalReason: mocks.findOpenRemovalReason,
@@ -103,6 +107,56 @@ beforeEach(() => {
   mocks.requireRolePage.mockResolvedValue({ user: { id: "user-7" } });
   mocks.listDocumentRequests.mockResolvedValue([]);
   mocks.findOpenRemovalReason.mockResolvedValue(null);
+  mocks.getGroupLink.mockReset();
+  mocks.getGroupLink.mockResolvedValue(null);
+});
+
+describe("the registration-detail page group row", () => {
+  const LINK = "https://chat.whatsapp.com/ABC123";
+
+  it("shows the group row with the link and the words Buka grup", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.getGroupLink.mockResolvedValue(LINK);
+
+    const html = await renderPage();
+
+    expect(html).toContain("Grup peserta");
+    expect(html).toContain("Buka grup");
+    expect(html).toContain(`href="${LINK}"`);
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  it("shows no group row when there is no link", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const html = await renderPage();
+
+    expect(html).not.toContain("Grup peserta");
+    expect(html).not.toContain("Buka grup");
+  });
+
+  it("reads the link for the registration in the address and the signed-in user", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    await renderPage();
+
+    expect(mocks.getGroupLink.mock.calls).toEqual([["reg-1", "user-7"]]);
+  });
+
+  it("keeps the group row while the competition is under review", async () => {
+    mocks.getView.mockResolvedValue(viewOf(true));
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.getGroupLink.mockResolvedValue(LINK);
+
+    const html = await renderPage();
+
+    expect(html).toContain(COMPETITION_UNDER_REVIEW_TITLE);
+    expect(html).toContain("Buka grup");
+  });
 });
 
 describe("the registration-detail page of a participant the host removed", () => {

@@ -22,6 +22,7 @@
 // mode is also in IMMUTABLE_AFTER_PUBLISH, which refuses it before this classifier runs on the edit
 // path. It is blocked here as well, so this function names every field publishing locks.
 
+import { isMinimumLowered as isLowered } from "@/lib/competitions/cabang-minimum-rule";
 import type { CompetitionLocation, CompetitionMode } from "@/server/db/schema";
 
 // The subset of competition fields this classifier reasons about.
@@ -87,9 +88,6 @@ const priceCurrencyOf = (row: ClassifiableCompetition): string | null =>
 
 // Lowered, raised and later hold only when both values are set. A value appearing or disappearing
 // is none of them, so every rule below that allows one direction refuses it.
-const isLowered = (from: number | null, to: number | null): boolean =>
-  from !== null && to !== null && to < from;
-
 const isRaised = (from: number | null, to: number | null): boolean =>
   from !== null && to !== null && to > from;
 

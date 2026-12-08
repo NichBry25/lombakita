@@ -65,9 +65,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 1.9</span>");
-    expect(html).toContain("<span>Berlaku sejak 7 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 7 Desember 2026</span>");
+    expect(html).toContain("<span>Versi 2.0</span>");
+    expect(html).toContain("<span>Berlaku sejak 8 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 8 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isi dari postingan button sends and keeps", () => {
@@ -308,6 +308,22 @@ describe("PrivacyPage", () => {
           "Dokumen dihapus setelah dibaca, atau paling lambat 2 hari setelah diunggah. Setiap " +
           "pembacaan dihitung dalam batas pemakaian yang sama dengan tombol Isi dari postingan.",
       );
+    });
+
+    it("says the winners of a published cabang are public with their rank and team members, and leave with a deleted account", () => {
+      const html = renderPage();
+      const paragraph =
+        "Setelah hasil sebuah cabang diumumkan, nama peserta atau nama tim beserta nama anggota " +
+        "tim yang ditandai penyelenggara sebagai pemenang, beserta peringkatnya, tampil di " +
+        "halaman kompetisi untuk umum. Peringkat lain tidak ditampilkan. Jika akun pemenang " +
+        "dihapus, namanya tidak lagi ditampilkan.";
+      const sectionStart = html.indexOf('id="kontak-penyelenggara"');
+      const sectionEnd = html.indexOf('id="data-penyelenggara-pemeriksaan-centang"');
+      const section = html.slice(sectionStart, sectionEnd);
+
+      expect(html).toContain(paragraph);
+      expect(section).toContain(paragraph);
+      expect(html).not.toContain("nama tim yang ditandai penyelenggara");
     });
 
     it("numbers the policy change clause 14", () => {

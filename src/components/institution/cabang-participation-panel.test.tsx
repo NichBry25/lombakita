@@ -49,9 +49,7 @@ const stubFetchWith = (answer: () => Promise<Response>): FetchCall[] => {
   return calls;
 };
 
-const renderPanel = (
-  overrides: { canDecide?: boolean; isFrozen?: boolean; isOnlyCabang?: boolean } = {},
-) =>
+const renderPanel = (overrides: { isFrozen?: boolean; isOnlyCabang?: boolean } = {}) =>
   render(
     <UIPrimitivesProvider>
       <CabangParticipationPanel
@@ -60,7 +58,6 @@ const renderPanel = (
         categoryId="cat_1"
         categoryTitle="Biologi"
         summary={SUMMARY}
-        canDecide={overrides.canDecide ?? true}
         isFrozen={overrides.isFrozen ?? false}
         isOnlyCabang={overrides.isOnlyCabang ?? false}
         expectedUserId="org_1"
@@ -183,29 +180,9 @@ describe("CabangParticipationPanel", () => {
     fireEvent.click(within(cancelDialog).getByRole("button", { name: "Batalkan" }));
     expect(await screen.findByText("Lomba dibatalkan.")).toBeTruthy();
     expect(screen.queryByText(/Semua cabang sudah dibatalkan/)).toBeNull();
-
-    cleanup();
-    renderPanel({ canDecide: false, isOnlyCabang: true });
-    expect(
-      screen.getByText(
-        "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan lomba.",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByText(/cabang/i)).toBeNull();
   });
 
-  it("tells staff only the owner decides", () => {
-    renderPanel({ canDecide: false });
-
-    expect(screen.queryByRole("button", { name: "Tetap jalankan" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
-    expect(
-      screen.getByText(
-        "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan cabang.",
-      ),
-    ).toBeTruthy();
-
-    cleanup();
+  it("disables both buttons and points at the frozen reason while the competition is frozen", () => {
     renderPanel({ isFrozen: true });
 
     for (const name of ["Tetap jalankan", "Batalkan"]) {
@@ -213,5 +190,20 @@ describe("CabangParticipationPanel", () => {
       expect(button.disabled).toBe(true);
       expect(button.getAttribute("aria-describedby")).toBe("cabang-participation-frozen-reason");
     }
+  });
+
+  it("shows the owner and staff sentence when the server refuses the decision as forbidden", async () => {
+    stubFetchWith(async () => responseOf(403, { error: { code: "forbidden" } }));
+
+    renderPanel();
+    const dialog = await openCancelDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan" }));
+
+    expect(
+      await within(dialog).findByText(
+        "Hanya pemilik dan staf institusi yang dapat memutuskan kelanjutan kompetisi.",
+      ),
+    ).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

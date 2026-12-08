@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   verificationSummary: vi.fn(),
   isHost: vi.fn(),
   hasReported: vi.fn(),
+  winners: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -58,6 +59,9 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
 }));
 vi.mock("@/server/competitions/competition-access", () => ({
   isCompetitionHost: mocks.isHost,
+}));
+vi.mock("@/server/competitions/public-winners-read", () => ({
+  loadPublicWinnerLines: mocks.winners,
 }));
 vi.mock("@/server/competitions/competition-report-service", () => ({
   hasViewerReportedCompetition: mocks.hasReported,
@@ -237,6 +241,15 @@ beforeEach(() => {
   mocks.verificationSummary.mockResolvedValue(null);
   mocks.isHost.mockResolvedValue(false);
   mocks.hasReported.mockResolvedValue(false);
+  mocks.winners.mockResolvedValue({});
+});
+
+describe("the winners of a repost page", () => {
+  it("a repost page does not read the winners", async () => {
+    await renderPage();
+
+    expect(mocks.winners).not.toHaveBeenCalled();
+  });
 });
 
 describe("the cabang lomba of a repost page", () => {

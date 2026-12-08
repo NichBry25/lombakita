@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   verificationSummary: vi.fn(),
   isHost: vi.fn(),
   hasReported: vi.fn(),
+  winners: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -54,6 +55,9 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
 }));
 vi.mock("@/server/competitions/competition-access", () => ({
   isCompetitionHost: mocks.isHost,
+}));
+vi.mock("@/server/competitions/public-winners-read", () => ({
+  loadPublicWinnerLines: mocks.winners,
 }));
 vi.mock("@/server/competitions/competition-report-service", () => ({
   hasViewerReportedCompetition: mocks.hasReported,
@@ -232,6 +236,7 @@ beforeEach(() => {
   mocks.verificationSummary.mockResolvedValue(null);
   mocks.isHost.mockResolvedValue(false);
   mocks.hasReported.mockResolvedValue(false);
+  mocks.winners.mockResolvedValue({});
 });
 
 describe("the registration phase line of a hosted competition's page", () => {
@@ -462,5 +467,71 @@ describe("the city and guidebook link of a hosted competition's page", () => {
       '<a href="https://example.com/panduan.pdf" target="_blank" rel="noopener noreferrer">Buka buku panduan</a>',
     );
     expect(withoutLink).not.toContain("Buka buku panduan");
+  });
+});
+
+describe("the winners of a hosted competition's page", () => {
+  it("shows the winners of a cabang under Pemenang", async () => {
+    mocks.winners.mockResolvedValue({
+      cat_x: [{ kind: "individual", resultLabel: "Juara 1", name: "Sari Putri Wijaya" }],
+    });
+
+    const html = await renderPage(hostedWith([cabangOf({ id: "cat_x" })]));
+
+    expect(html).toContain('<h4 class="section-title">Pemenang</h4>');
+    expect(html).toContain("Juara 1");
+    expect(html).toContain("Sari Putri Wijaya");
+  });
+
+  it("shows a team winner as a team-name button with its members in a hidden list", async () => {
+    mocks.winners.mockResolvedValue({
+      cat_x: [
+        {
+          kind: "team",
+          resultLabel: "Juara 1",
+          teamName: "Tim Garuda",
+          memberNames: ["Sari Putri Wijaya", "Budi"],
+        },
+      ],
+    });
+
+    const html = await renderPage(hostedWith([cabangOf({ id: "cat_x" })]));
+    const buttonStart = html.indexOf('<button type="button" class="ui-table-link"');
+    const teamMarkup = html.slice(buttonStart, html.indexOf("</ul>", buttonStart));
+
+    expect(teamMarkup).toContain('aria-expanded="false"');
+    expect(teamMarkup).toContain("<span>Tim Garuda</span>");
+    expect(teamMarkup).toMatch(/<ul [^>]*hidden=""/);
+    expect(teamMarkup).toContain('aria-label="Anggota tim Tim Garuda"');
+    expect(teamMarkup).toContain("Sari Putri Wijaya");
+    expect(teamMarkup).toContain("Budi");
+  });
+
+  it("shows no winners block for a cabang without lines", async () => {
+    mocks.winners.mockResolvedValue({ cat_other: [] });
+
+    const html = await renderPage(hostedWith([cabangOf({ id: "cat_x" })]));
+
+    expect(html).not.toContain("Pemenang");
+  });
+
+  it("reads the winners once for the competition id, and only for a competition that holds cabang", async () => {
+    await renderPage(hostedWith([cabangOf({ id: "cat_x" })]));
+    expect(mocks.winners).toHaveBeenCalledTimes(1);
+    expect(mocks.winners).toHaveBeenCalledWith("competition-1");
+
+    mocks.winners.mockClear();
+    await renderPage(hostedWith([]));
+    expect(mocks.winners).not.toHaveBeenCalled();
+  });
+
+  it("carries no structured-data block", async () => {
+    mocks.winners.mockResolvedValue({
+      cat_x: [{ kind: "individual", resultLabel: "Juara 1", name: "Sari Putri Wijaya" }],
+    });
+
+    const html = await renderPage(hostedWith([cabangOf({ id: "cat_x" })]));
+
+    expect(html).not.toContain("application/ld+json");
   });
 });

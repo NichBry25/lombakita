@@ -13,10 +13,7 @@ import {
 import { hasPaidCabang, isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
 import { truncateText } from "@/lib/text/truncate";
-import {
-  isInstitutionOwnerBySlug,
-  requireAdminInstitutionBySlug,
-} from "@/server/institution-members/member-service";
+import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import {
   loadHostedCategories,
   resolveRequestedCabang,
@@ -367,9 +364,6 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   const cabangSummary = cabang
     ? await getCabangParticipationSummary(competitionId, cabang.id, db)
     : null;
-  const canDecide = cabang
-    ? await isInstitutionOwnerBySlug(session.user.id, institutionSlug)
-    : false;
 
   return (
     <main className="page-shell app-page participants-page">
@@ -481,7 +475,6 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             canCancel: cabangSummary.canCancel,
             canConfirmProceed: cabangSummary.canConfirmProceed,
           }}
-          canDecide={canDecide}
           isFrozen={Boolean(frozenAt)}
           isOnlyCabang={categories.length === 1}
           expectedUserId={session.user.id}

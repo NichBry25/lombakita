@@ -227,6 +227,62 @@ describe("readHostedCategories", () => {
 
     expect(categories.map((category) => category.id)).toEqual(["cabang_1", null]);
   });
+
+  it("reads the group link trimmed", () => {
+    const [category] = readHostedCategories([rawCabang({ groupLink: "  https://t.me/abc  " })]);
+
+    expect(category!.groupLink).toBe("https://t.me/abc");
+  });
+
+  it("reads an absent, null, empty or blank group link as null", () => {
+    const linkOf = (overrides: Record<string, unknown>) =>
+      readHostedCategories([rawCabang(overrides)])[0]!.groupLink;
+
+    expect({
+      absent: linkOf({}),
+      nulled: linkOf({ groupLink: null }),
+      empty: linkOf({ groupLink: "" }),
+      blank: linkOf({ groupLink: "   " }),
+    }).toEqual({ absent: null, nulled: null, empty: null, blank: null });
+  });
+
+  it("reads a link of 2048 characters and refuses 2049 with the 2048 message", () => {
+    const linkOfLength = (length: number) => `https://${"a".repeat(length - "https://".length)}`;
+
+    const [category] = readHostedCategories([rawCabang({ groupLink: linkOfLength(2048) })]);
+
+    expect(category!.groupLink).toBe(linkOfLength(2048));
+    expect(refusalOf([rawCabang({ groupLink: linkOfLength(2049) })])).toEqual(
+      invalidValue("Tautan grup peserta terlalu panjang. Maksimal 2048 karakter.", [
+        "categories.0.groupLink",
+      ]),
+    );
+  });
+
+  it("refuses a link that is not http or https and a link with a user name or a password, under the key categories.0.groupLink", () => {
+    const refusedLinks = [
+      "javascript:alert(1)",
+      "ftp://chat.example/g",
+      "chat.whatsapp.com/ABC123",
+      "https://user:pass@chat.whatsapp.com/ABC123",
+    ];
+
+    const refusals = refusedLinks.map((groupLink) => refusalOf([rawCabang({ groupLink })]));
+
+    expect(refusals).toEqual(
+      refusedLinks.map(() =>
+        invalidValue("Tautan grup peserta harus diawali http:// atau https://.", [
+          "categories.0.groupLink",
+        ]),
+      ),
+    );
+  });
+
+  it("refuses a group link that is not text with the text message", () => {
+    expect(refusalOf([rawCabang({ groupLink: 5 })])).toEqual(
+      invalidValue("Tautan grup peserta harus berupa teks.", ["categories.0.groupLink"]),
+    );
+  });
 });
 
 describe("findMissingHostedCabangFields", () => {

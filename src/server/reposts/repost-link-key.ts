@@ -43,8 +43,25 @@ export const repostLinkKey = (value: string): string | null => {
   return `${host}${path}${query}${url.hash}`;
 };
 
-/** The link as stored: trimmed, and null when it is not an http or https address. */
+const isControlCodePoint = (codePoint: number): boolean =>
+  codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
+
+const hasWhitespaceOrControlCharacter = (value: string): boolean => {
+  if (/\s/.test(value)) return true;
+  for (const character of value) {
+    if (isControlCodePoint(character.codePointAt(0)!)) return true;
+  }
+  return false;
+};
+
+/**
+ * The link as stored: trimmed, and null when it is not an http or https address or still holds
+ * whitespace or a control character after the trim.
+ */
 export const cleanRepostLink = (value: string): string | null => {
   const url = parseWebUrl(value);
-  return url === null ? null : value.trim();
+  if (url === null) return null;
+
+  const trimmed = value.trim();
+  return hasWhitespaceOrControlCharacter(trimmed) ? null : trimmed;
 };

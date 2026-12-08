@@ -43,6 +43,9 @@ vi.mock("@/server/competitions/competition-access", async () => {
     assertCompetitionNotFrozen: vi.fn().mockResolvedValue(undefined),
   };
 });
+vi.mock("@/server/notifications/organizer-activity-batch", () => ({
+  recordOrganizerActivityQuietly: vi.fn(async () => undefined),
+}));
 
 // "%PDF-" — the leading bytes of a valid PDF, so the record path's signature check passes for the
 // fixtures below, which all use a .pdf filename.

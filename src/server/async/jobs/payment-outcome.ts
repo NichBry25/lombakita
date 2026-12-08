@@ -2,15 +2,16 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/async/jobs/payment-outcome");
 
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb, type Database } from "@/server/db/client";
-import { users } from "@/server/db/schema";
+import { competitionRegistrations, users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type PaymentOutcomePayload } from "@/server/async/contracts";
 import { resolvePaymentGroupMemberUserIds } from "@/server/finance/paid-registration";
 import { resolveMemberUserIdsCancelledByExpiry } from "@/server/finance/payment-expiry-service";
 import { sendPaymentOutcomeEmail } from "@/server/notifications/notification-email";
+import { getGroupLinkForUserInCabang } from "@/server/registrations/group-link-service";
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
@@ -96,6 +97,32 @@ const resolveRecipientUserIds = async (
 };
 
 /**
+ * The group link each recipient may be given, read at delivery. Only a verified payment carries
+ * one, and a recipient who fails the rule at delivery has no entry.
+ */
+const readGroupLinkByRecipient = async (
+  payload: PaymentOutcomePayload,
+  recipientIds: string[],
+  db: Database,
+): Promise<Map<string, string>> => {
+  const linkByRecipient = new Map<string, string>();
+  if (payload.outcome !== "verified") return linkByRecipient;
+
+  const [registration] = await db
+    .select({ categoryId: competitionRegistrations.categoryId })
+    .from(competitionRegistrations)
+    .where(eq(competitionRegistrations.id, payload.registrationId))
+    .limit(1);
+  if (!registration) return linkByRecipient;
+
+  for (const recipientId of recipientIds) {
+    const link = await getGroupLinkForUserInCabang(recipientId, registration.categoryId, db);
+    if (link !== null) linkByRecipient.set(recipientId, link);
+  }
+  return linkByRecipient;
+};
+
+/**
  * Announces a payment's outcome to the people it decides (R13).
  *
  * A team pays once, anchored on the captain's row. A verdict (verified, rejected or voided) decides
@@ -135,10 +162,18 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
     job.data.resubmissionAllowed,
   );
 
+  const linkByRecipient = await readGroupLinkByRecipient(job.data, recipientIds, db);
+
   for (const recipient of recipients) {
+    const groupLink = linkByRecipient.get(recipient.id);
     await writeInboxNotificationSafely(
       db,
-      { userId: recipient.id, type: NOTIFICATION_TYPES.paymentOutcome, title, body },
+      {
+        userId: recipient.id,
+        type: NOTIFICATION_TYPES.paymentOutcome,
+        title,
+        body: groupLink === undefined ? body : `${body} Gabung grup peserta: ${groupLink}`,
+      },
       { event: "payment.outcome", jobId: job.id ?? undefined },
     );
   }
@@ -153,6 +188,7 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
         rejectionReason: job.data.rejectionReason,
         resubmissionAllowed: job.data.resubmissionAllowed,
         amount,
+        groupLink: linkByRecipient.get(recipient.id) ?? null,
       });
     } catch (error) {
       logger.error("notification.failed", {

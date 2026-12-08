@@ -94,11 +94,24 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 1.9 and the effective date as published", () => {
+  it("states version 2.0 and the effective date as published", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain("<span>Versi 1.9</span>");
-    expect(html).toContain("<span>Berlaku sejak 7 Desember 2026</span>");
+    expect(html).toContain("<span>Versi 2.0</span>");
+    expect(html).toContain("<span>Berlaku sejak 8 Desember 2026</span>");
+  });
+
+  it("§4 says a host can mark winners who are named publicly after the results are announced", () => {
+    const html = renderToStaticMarkup(TermsPage());
+    const sentence =
+      "Penyelenggara dapat menandai pemenang yang namanya tampil untuk umum di halaman " +
+      "kompetisi setelah hasil diumumkan.";
+    const sectionStart = html.indexOf('id="peran-penyelenggara-kompetisi"');
+    const sectionEnd = html.indexOf('id="biaya-pendaftaran"');
+    const section = html.slice(sectionStart, sectionEnd);
+
+    expect(html).toContain(sentence);
+    expect(section).toContain(sentence);
   });
 
   it("§4 lets a host remove a participant or a team until the start, with a reason, an undo and a staff log", () => {

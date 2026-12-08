@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { getDb, type Database } from "@/server/db/client";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
+import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import {
   competitionRegistrations,
   competitions,
@@ -217,9 +218,13 @@ const assertTeamCancellationWindowOpen = (
 const loadActiveMemberUserIds = async (
   teamId: string,
   db: DbOrTx,
-): Promise<{ membershipId: string; userId: string }[]> => {
+): Promise<{ membershipId: string; userId: string; legalVersion: string | null }[]> => {
   return db
-    .select({ membershipId: teamMemberships.id, userId: teamMemberships.userId })
+    .select({
+      membershipId: teamMemberships.id,
+      userId: teamMemberships.userId,
+      legalVersion: teamMemberships.legalVersion,
+    })
     .from(teamMemberships)
     .where(and(eq(teamMemberships.teamId, teamId), eq(teamMemberships.status, "active")));
 };
@@ -493,6 +498,7 @@ export const submitTeamRegistration = async (
       }
 
       let registrationUserIds = memberUserIds;
+      let registrationMembers = members;
       if (countsOpenInvitations) {
         // Read under the participation lock, which every accept also takes, so a teammate joining at this
         // moment is either registered here or joins the registered team with their own registration.
@@ -500,11 +506,16 @@ export const submitTeamRegistration = async (
         const openInvitationCount = await countOpenTeamInvitations(tx, teamId, mutationAt);
         assertFreeTeamSeatsWithinSize(lockedMembers.length + openInvitationCount, lockedCabang);
         registrationUserIds = lockedMembers.map((member) => member.userId);
+        registrationMembers = lockedMembers;
       }
 
       await assertFormingTeamSentNoPaymentProof(teamId, competitionId, tx);
       await assertNoCompetitionHostOnTeam(tx, registrationUserIds, competitionId);
       await assertNoMemberRemovedByHost(tx, registrationUserIds, competitionId);
+
+      const legalVersionByUserId = new Map(
+        registrationMembers.map((member) => [member.userId, member.legalVersion] as const),
+      );
 
       const insertedRows = await tx
         .insert(competitionRegistrations)
@@ -517,6 +528,7 @@ export const submitTeamRegistration = async (
             registrationType: "team" as const,
             status: "confirmed" as const,
             registeredAt: mutationAt,
+            legalVersion: legalVersionByUserId.get(userId) ?? null,
           })),
         )
         .returning({
@@ -640,6 +652,14 @@ export const submitTeamRegistration = async (
         registrationId: reg.id,
         error: err instanceof Error ? err.message : String(err),
       });
+    });
+  }
+
+  const [firstRegistration] = submitResult.registrations;
+  if (firstRegistration) {
+    await recordOrganizerActivityQuietly(db, {
+      registrationId: firstRegistration.id,
+      activityKind: "registration",
     });
   }
 

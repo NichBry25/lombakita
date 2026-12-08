@@ -11,7 +11,6 @@ const DB = { name: "the-database" };
 const {
   mockRequireRolePage,
   mockRequireAdminInstitutionBySlug,
-  mockIsInstitutionOwnerBySlug,
   mockGetCompetitionIdentity,
   mockLoadCompetitionPricing,
   mockListCompetitionParticipants,
@@ -29,7 +28,6 @@ const {
   mockBatchDocumentRequestForm: vi.fn(),
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
-  mockIsInstitutionOwnerBySlug: vi.fn(),
   mockGetCompetitionIdentity: vi.fn(),
   mockLoadCompetitionPricing: vi.fn(),
   mockListCompetitionParticipants: vi.fn(),
@@ -49,7 +47,6 @@ vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePag
 vi.mock("@/server/db/client", () => ({ getDb: () => DB }));
 vi.mock("@/server/institution-members/member-service", () => ({
   requireAdminInstitutionBySlug: mockRequireAdminInstitutionBySlug,
-  isInstitutionOwnerBySlug: mockIsInstitutionOwnerBySlug,
 }));
 vi.mock("@/server/competitions/hosted-cabang-store", () => ({
   loadHostedCategories: mockLoadHostedCategories,
@@ -145,7 +142,6 @@ beforeEach(() => {
     title: "Lomba Puisi 2027",
     eventStartAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
   });
-  mockIsInstitutionOwnerBySlug.mockResolvedValue(true);
   mockLoadHostedCategories.mockResolvedValue([]);
   mockResolveRequestedCabang.mockResolvedValue({ kind: "no_cabang" });
   mockGetCabangParticipationSummary.mockResolvedValue(null);
@@ -549,19 +545,14 @@ describe("the organizer participants page per cabang", () => {
       expect.objectContaining({
         categoryId: "cat_2",
         categoryTitle: "Fisika",
-        canDecide: true,
         summary: expect.objectContaining({ state: "decision_due" }),
       }),
     );
+    expect(mockCabangParticipationPanel).toHaveBeenCalledWith(
+      expect.not.objectContaining({ canDecide: expect.anything() }),
+    );
     expect(mockCabangResultsPublishButton).toHaveBeenCalledWith(
       expect.objectContaining({ categoryId: "cat_2" }),
-    );
-
-    mockCabangParticipationPanel.mockClear();
-    mockIsInstitutionOwnerBySlug.mockResolvedValue(false);
-    await renderPage({ cabang: "cat_2" });
-    expect(mockCabangParticipationPanel).toHaveBeenCalledWith(
-      expect.objectContaining({ canDecide: false }),
     );
 
     mockCabangResultsPublishButton.mockClear();

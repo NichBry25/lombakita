@@ -45,6 +45,7 @@ import {
   type PublicCompetitionDetail,
   type PublicCompetitionItem,
 } from "@/server/competitions/competition-public-service";
+import { loadPublicWinnerLines } from "@/server/competitions/public-winners-read";
 import { isSavedCompetition } from "@/server/saved-competitions/saved-competition-service";
 import {
   getMyReview,
@@ -564,6 +565,9 @@ export default async function CompetitionDetailPage({
     competitionPath,
   );
   const holdsHostedCabang = competition.cabang.length > 0;
+  const winnerLinesByCategoryId = holdsHostedCabang
+    ? await loadPublicWinnerLines(competition.id)
+    : {};
   const showsRegistrantCount = holdsHostedCabang
     ? competition.cabang.every((cabang) => (cabang.minimumParticipantEntries ?? 0) === 0)
     : (competition.minimumParticipantEntries ?? 0) === 0;
@@ -809,6 +813,7 @@ export default async function CompetitionDetailPage({
               kind="hosted"
               isLombaClosed={competition.ctaState === "closed"}
               now={new Date()}
+              winnerLinesByCategoryId={winnerLinesByCategoryId}
             />
           ) : null}
 

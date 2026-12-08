@@ -61,8 +61,12 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   enqueueCompetitionEdited: vi.fn(async () => ({})),
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),
 }));
+const batchSpies = vi.hoisted(() => ({
+  recordCabangEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+  recordCompetitionWideEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+vi.mock("@/server/competitions/cabang-edit-notice-batch", () => batchSpies);
 import * as schema from "@/server/db/schema";
-import { enqueueCompetitionEdited } from "@/server/async/enqueue";
 import { CompetitionError } from "@/server/competitions/competition-core";
 
 // Every row this file creates carries this marker in a slug, a username or an email.
@@ -1820,6 +1824,7 @@ const seedCommittedPublishablePricedCompetition = async (status: "draft" | "publ
       topics: ["hackathon"],
       description: null,
       minimumParticipantEntries: null,
+      groupLink: null,
       resultAnnouncement: dateAndTimeOf(new Date(now + 40 * DAY_MS), true),
     },
     0,
@@ -2006,7 +2011,7 @@ describe.skipIf(skipWithoutDatabase)(
       await control.sql`
         update competitions set fee_amount = null, fee_currency = null
         where id = ${fixture.competitionId}`;
-      vi.mocked(enqueueCompetitionEdited).mockClear();
+      batchSpies.recordCompetitionWideEditNotices.mockClear();
       const [barrierPid, racerPid] = await Promise.all([
         backendPidOf(barrier),
         backendPidOf(racerOne),
@@ -2043,12 +2048,12 @@ describe.skipIf(skipWithoutDatabase)(
 
       const outcome = await settled;
       if (!outcome.ok) throw outcome.error;
-      expect(vi.mocked(enqueueCompetitionEdited).mock.calls.map(([job]) => job)).toEqual([
-        expect.objectContaining({
-          competitionId: fixture.competitionId,
-          changedFields: ["paymentWindowDays"],
-        }),
-      ]);
+      expect(
+        batchSpies.recordCompetitionWideEditNotices.mock.calls.map(([, competitionId, fields]) => ({
+          competitionId,
+          fields,
+        })),
+      ).toEqual([{ competitionId: fixture.competitionId, fields: ["paymentWindowDays"] }]);
     });
   },
 );

@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 const {
   mockGetCurrentSession,
   mockIsInstitutionAdminBySlug,
+  mockIsInstitutionOwnerBySlug,
+  mockChargingPanel,
   mockGetPublicInstitution,
   mockRedirect,
   mockLoadVerificationSummary,
@@ -17,6 +19,8 @@ const {
 } = vi.hoisted(() => ({
   mockGetCurrentSession: vi.fn(),
   mockIsInstitutionAdminBySlug: vi.fn(),
+  mockIsInstitutionOwnerBySlug: vi.fn(),
+  mockChargingPanel: vi.fn(),
   mockGetPublicInstitution: vi.fn(),
   mockRedirect: vi.fn(),
   mockLoadVerificationSummary: vi.fn(),
@@ -49,12 +53,16 @@ vi.mock("@/components/institution/institution-public-view", () => ({
   ),
 }));
 vi.mock("@/components/institution/charging-readiness-panel", () => ({
-  ChargingReadinessPanel: () => null,
+  ChargingReadinessPanel: (panelProps: unknown) => {
+    mockChargingPanel(panelProps);
+    return null;
+  },
 }));
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: mockGetCurrentSession }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
 vi.mock("@/server/institution-members/member-service", () => ({
   isInstitutionAdminBySlug: mockIsInstitutionAdminBySlug,
+  isInstitutionOwnerBySlug: mockIsInstitutionOwnerBySlug,
 }));
 vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
@@ -113,13 +121,18 @@ const metadataProps = (slug: string = TYPED_SLUG) => ({
 type RenderPageReads = {
   publicInstitution?: unknown;
   verificationSummary?: unknown;
+  chargingReadiness?: unknown;
 };
+
+const READY_CHARGING = { ready: true, blockers: [] };
+const PAYMENT_BLOCKED_CHARGING = { ready: false, blockers: ["payment_instructions_missing"] };
 
 const renderPage = async (
   userId: string | null,
   {
     publicInstitution = INSTITUTION,
     verificationSummary = UNIVERSITY_VERIFICATION_SUMMARY,
+    chargingReadiness = READY_CHARGING,
   }: RenderPageReads = {},
 ) => {
   mockGetCurrentSession.mockResolvedValue(
@@ -129,9 +142,13 @@ const renderPage = async (
     async (cookieUserId: string, slug: string) =>
       slug === NORMALISED_SLUG && MEMBER_USER_IDS.has(cookieUserId),
   );
+  mockIsInstitutionOwnerBySlug.mockImplementation(
+    async (cookieUserId: string, slug: string) =>
+      slug === NORMALISED_SLUG && cookieUserId === "user_owner",
+  );
   mockGetPublicInstitution.mockResolvedValue(publicInstitution);
   mockLoadVerificationSummary.mockResolvedValue(verificationSummary);
-  mockResolveChargingReadiness.mockResolvedValue({ ready: true, blockers: [] });
+  mockResolveChargingReadiness.mockResolvedValue(chargingReadiness);
   mockListPublicCompetitions.mockResolvedValue({ data: [] });
 
   const element = await InstitutionHubPage(props());
@@ -227,6 +244,64 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
     expect(html).not.toContain(
       "Ruang kerja ini sudah terverifikasi. Lihat jalur centang dan riwayatnya.",
     );
+  });
+
+  it("gives the charging panel viewerIsOwner true for an owner", async () => {
+    await renderPage("user_owner", { chargingReadiness: PAYMENT_BLOCKED_CHARGING });
+
+    expect(mockChargingPanel).toHaveBeenCalledTimes(1);
+    expect(mockChargingPanel).toHaveBeenCalledWith({
+      blockers: ["payment_instructions_missing"],
+      institutionSlug: NORMALISED_SLUG,
+      viewerIsOwner: true,
+    });
+    expect(mockIsInstitutionOwnerBySlug).toHaveBeenCalledWith("user_owner", NORMALISED_SLUG);
+  });
+
+  it("gives the charging panel viewerIsOwner false for a staff member", async () => {
+    await renderPage("user_staff", { chargingReadiness: PAYMENT_BLOCKED_CHARGING });
+
+    expect(mockChargingPanel).toHaveBeenCalledTimes(1);
+    expect(mockChargingPanel).toHaveBeenCalledWith({
+      blockers: ["payment_instructions_missing"],
+      institutionSlug: NORMALISED_SLUG,
+      viewerIsOwner: false,
+    });
+  });
+
+  it("shows the owner the Pengaturan card", async () => {
+    const html = await renderPage("user_owner");
+
+    expect(html).toContain(`href="/institution/${NORMALISED_SLUG}/settings"`);
+    expect(html).toContain("<h2>Pengaturan</h2>");
+  });
+
+  it("hides the Pengaturan card from staff and keeps the other cards", async () => {
+    const html = await renderPage("user_staff");
+
+    expect(html).not.toContain(`href="/institution/${NORMALISED_SLUG}/settings"`);
+    expect(html).not.toContain("Pengaturan");
+    for (const section of ["competitions", "team", "verification", "fees", "audit-log"]) {
+      expect(html).toContain(`href="/institution/${NORMALISED_SLUG}/${section}"`);
+    }
+    expect(html).toContain(
+      `<a href="/institution/${NORMALISED_SLUG}?tampilan=publik">Lihat halaman publik</a>`,
+    );
+  });
+
+  it("asks the owner question once on a management load and renders no panel when charging is ready", async () => {
+    await renderPage("user_owner");
+
+    expect(mockIsInstitutionOwnerBySlug).toHaveBeenCalledTimes(1);
+    expect(mockIsInstitutionOwnerBySlug).toHaveBeenCalledWith("user_owner", NORMALISED_SLUG);
+    expect(mockChargingPanel).not.toHaveBeenCalled();
+  });
+
+  it("asks no owner question for a visitor who does not run the institution", async () => {
+    const html = await renderPage(NON_MEMBER_USER_ID);
+
+    expect(mockIsInstitutionOwnerBySlug).not.toHaveBeenCalled();
+    expect(html).toContain(`PUBLIC_VIEW:${NORMALISED_SLUG}`);
   });
 
   it.each(["ab", "!!!"])("is not found for %o, which is not a usable slug", async (slug) => {

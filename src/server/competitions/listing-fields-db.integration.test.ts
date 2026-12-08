@@ -77,6 +77,13 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
   return { ...actual, ...enqueueSpies };
 });
 
+const batchSpies = vi.hoisted(() => ({
+  recordCabangEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+  recordCompetitionWideEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+
+vi.mock("@/server/competitions/cabang-edit-notice-batch", () => batchSpies);
+
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
   return {
@@ -134,6 +141,9 @@ beforeEach(() => {
   for (const spy of Object.values(enqueueSpies)) {
     spy.mockReset();
     spy.mockResolvedValue({});
+  }
+  for (const spy of Object.values(batchSpies)) {
+    spy.mockClear();
   }
 });
 
@@ -221,6 +231,7 @@ const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> =
       topics: ["hackathon"],
       description: null,
       minimumParticipantEntries: competition!.minimumParticipantEntries,
+      groupLink: null,
       resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
     },
     0,
@@ -400,9 +411,7 @@ const publishVia = async (tx: Tx, seed: Seed): Promise<RouteAnswer> => {
 };
 
 const announcedFields = (): unknown[] =>
-  enqueueSpies.enqueueCompetitionEdited.mock.calls.map(
-    ([input]) => (input as { changedFields: string[] }).changedFields,
-  );
+  batchSpies.recordCompetitionWideEditNotices.mock.calls.map((args) => args[2]);
 
 describe.skipIf(skipWithoutDatabase)("a legacy published competition", () => {
   const LEGACY: SeedInput = { status: "published", location: null, audience: null };

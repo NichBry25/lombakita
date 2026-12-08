@@ -25,13 +25,14 @@ const refuseWith = (code: string) =>
     }),
   );
 
-const renderForm = (initialStatus: "draft" | "published") =>
+const renderForm = (initialStatus: "draft" | "published", initialIsWinner = false) =>
   render(
     <ResultForm
       apiBasePath="/api/v1/institutions/lk-univ/competitions/comp-1/registrations/reg-1/result"
       initialStatus={initialStatus}
       initialLabel="Juara 1"
       initialNotes={null}
+      initialIsWinner={initialIsWinner}
       registrationType="individual"
       teamName={null}
       activeMemberCount={null}
@@ -132,6 +133,7 @@ describe("ResultForm team line", () => {
         initialStatus="draft"
         initialLabel={null}
         initialNotes={null}
+        initialIsWinner={false}
         registrationType="team"
         teamName="Tim Uji"
         activeMemberCount={null}
@@ -141,5 +143,71 @@ describe("ResultForm team line", () => {
     const name = screen.getByText("Tim Uji");
     expect(name.className).toContain("team-name");
     expect(name.parentElement?.textContent).toContain("Tim: Tim Uji");
+  });
+});
+
+describe("ResultForm winner mark", () => {
+  const WINNER_LABEL = "Tampilkan sebagai pemenang di halaman publik";
+  const WINNER_HELP = "Label hasil dan nama pemenang akan tampil untuk umum.";
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  const saveDraftAndReadBody = async (): Promise<unknown> => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan draf" }));
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    const init = fetchSpy.mock.calls[0]?.[1] as { body: string };
+    return JSON.parse(init.body);
+  };
+
+  it("shows the winner checkbox with its help line", () => {
+    renderForm("draft");
+
+    const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: WINNER_LABEL });
+    const help = screen.getByText(WINNER_HELP);
+
+    expect(checkbox.checked).toBe(false);
+    expect(help.id).not.toBe("");
+    expect(checkbox.getAttribute("aria-describedby")).toBe(help.id);
+  });
+
+  it("shows the checkbox checked for a stored winner mark", () => {
+    renderForm("draft", true);
+
+    const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: WINNER_LABEL });
+
+    expect(checkbox.checked).toBe(true);
+  });
+
+  it("sends the mark with the draft", async () => {
+    renderForm("draft");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: WINNER_LABEL }));
+    const body = await saveDraftAndReadBody();
+
+    expect(body).toEqual({ resultLabel: "Juara 1", resultNotes: null, isWinner: true });
+  });
+
+  it("sends false when the box is not ticked", async () => {
+    renderForm("draft");
+
+    const body = await saveDraftAndReadBody();
+
+    expect(body).toEqual({ resultLabel: "Juara 1", resultNotes: null, isWinner: false });
+  });
+
+  it("disables the checkbox on a published result and keeps its state", () => {
+    renderForm("published", true);
+
+    const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: WINNER_LABEL });
+
+    expect(checkbox.disabled).toBe(true);
+    expect(checkbox.checked).toBe(true);
   });
 });

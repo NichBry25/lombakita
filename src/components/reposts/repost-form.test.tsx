@@ -1632,3 +1632,54 @@ describe("a repost with one cabang", () => {
     expect(body.categories[0].title).toBe("Lomba Desain Poster Nasional");
   });
 });
+
+describe("a publish the server refuses as incomplete", () => {
+  const INCOMPLETE_PUBLISH_BODY = {
+    error: {
+      code: "repost_publish_incomplete",
+      message: "Lengkapi isian yang wajib diisi.",
+      details: { fields: ["sourceAccount", "categories.0.title"] },
+    },
+  };
+
+  it("marks each field a refused publish names, shows the banner and moves focus to the first", async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith("/publish")
+        ? new Response(JSON.stringify(INCOMPLETE_PUBLISH_BODY), {
+            status: 400,
+            headers: { "content-type": "application/json" },
+          })
+        : okResponse(),
+    );
+    renderPosterForm({
+      status: "draft",
+      values: {
+        categories: [
+          { ...emptyCategory(""), titleEdited: true },
+          emptyCategory("Cabang Rencana Bisnis"),
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Lengkapi isian yang wajib diisi.")).toBeTruthy();
+      for (const messageId of ["repost-sourceAccount-error", "repost-categories-0-title-error"]) {
+        expect(document.getElementById(messageId)?.textContent).toBe("Wajib diisi.");
+      }
+      for (const inputId of ["repost-sourceAccount", "repost-categories-0-title"]) {
+        expect(document.getElementById(inputId)?.getAttribute("aria-invalid")).toBe("true");
+      }
+      expect(document.activeElement).toBe(document.getElementById("repost-sourceAccount"));
+    });
+    expect(routerPush).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [patchUrl, patchInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(patchUrl).toBe("/api/v1/reposts/repost-1");
+    expect(patchInit.method).toBe("PATCH");
+    const [publishUrl, publishInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(publishUrl).toBe("/api/v1/reposts/repost-1/publish");
+    expect(publishInit.method).toBe("POST");
+  });
+});

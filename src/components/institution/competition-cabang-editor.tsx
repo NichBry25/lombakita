@@ -22,13 +22,34 @@ import {
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
+import { minimumEditMessageOf } from "@/lib/competitions/cabang-minimum-rule";
+import { MINIMUM_CLOSED_MESSAGE } from "@/lib/competitions/publish-locks";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { categoryFieldKey, REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 
-type CategoriesAnswer = { categories: HostedCategoryResponse[]; locked: boolean };
+// An answer without minimumLowerableCategoryIds lists no cabang whose minimum can be lowered.
+type CategoriesAnswer = {
+  categories: HostedCategoryResponse[];
+  locked: boolean;
+  minimumLowerableCategoryIds?: string[];
+};
+
+type MinimumFacts = {
+  storedMinimumById: ReadonlyMap<string, number | null>;
+  lowerableIds: ReadonlySet<string>;
+};
+
+const NO_MINIMUM_FACTS: MinimumFacts = { storedMinimumById: new Map(), lowerableIds: new Set() };
+
+const minimumFactsOf = (answer: CategoriesAnswer): MinimumFacts => ({
+  storedMinimumById: new Map(
+    answer.categories.map((category) => [category.id, category.minimumParticipantEntries]),
+  ),
+  lowerableIds: new Set(answer.minimumLowerableCategoryIds ?? []),
+});
 
 type CabangWording = {
   saveFallback: string;
@@ -50,6 +71,12 @@ const ONLY_CABANG_WORDING: CabangWording = {
   savePrizesFirstLine: "Simpan detail lomba dulu untuk mengisi hadiahnya.",
   loadingLabel: "Memuat detail lomba",
 };
+
+const SEVERAL_CABANG_GROUP_LINK_HELP =
+  "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
+
+const ONLY_CABANG_GROUP_LINK_HELP =
+  "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
 
 const wordingFor = (cabangCount: number): CabangWording =>
   cabangCount === 1 ? ONLY_CABANG_WORDING : SEVERAL_CABANG_WORDING;
@@ -96,7 +123,18 @@ type CabangExtraFieldsProps = {
   locked: boolean;
   isOnlyCabang: boolean;
   savePrizesFirstLine: string;
+  isMinimumLowerable: boolean;
+  minimumMessage: string | null;
   onChange: (patch: Partial<HostedCabangValues>) => void;
+};
+
+const DRAFT_MINIMUM_HELP =
+  "Kosongkan bila tidak ada minimum. Satu peserta individu atau satu tim dihitung satu pendaftaran.";
+
+// A draft edits the minimum freely. A published cabang edits it only while it is lowerable.
+const minimumHelpOf = (locked: boolean, isMinimumLowerable: boolean): string | undefined => {
+  if (!locked) return DRAFT_MINIMUM_HELP;
+  return isMinimumLowerable ? undefined : MINIMUM_CLOSED_MESSAGE;
 };
 
 function CabangExtraFields({
@@ -108,22 +146,29 @@ function CabangExtraFields({
   locked,
   isOnlyCabang,
   savePrizesFirstLine,
+  isMinimumLowerable,
+  minimumMessage,
   onChange,
 }: CabangExtraFieldsProps) {
   const resultKey = categoryFieldKey(position, "resultAnnouncement");
+  const minimumKey = categoryFieldKey(position, "minimumParticipantEntries");
+  const minimumErrors =
+    minimumMessage !== null && !errors[minimumKey]
+      ? { ...errors, [minimumKey]: minimumMessage }
+      : errors;
   return (
     <>
       <div className="form-grid">
         <RepostTextField
-          errorKey={categoryFieldKey(position, "minimumParticipantEntries")}
-          errors={errors}
+          errorKey={minimumKey}
+          errors={minimumErrors}
           label={REPOST_CATEGORY_FIELD_LABELS.minimumParticipantEntries}
           value={cabang.minimumParticipantEntries}
           onChange={(minimumParticipantEntries) => onChange({ minimumParticipantEntries })}
           type="number"
           inputMode="numeric"
-          help="Kosongkan bila tidak ada minimum. Satu peserta individu atau satu tim dihitung satu pendaftaran."
-          disabled={locked}
+          help={minimumHelpOf(locked, isMinimumLowerable)}
+          disabled={locked && !isMinimumLowerable}
         />
         <RepostTextField
           errorKey={resultKey}
@@ -142,6 +187,18 @@ function CabangExtraFields({
           onChange={(resultAnnouncementTime) => onChange({ resultAnnouncementTime })}
           type="time"
           help="Kosongkan bila hanya tanggal yang disebutkan."
+        />
+      </div>
+      <div className="form-grid">
+        <RepostTextField
+          errorKey={categoryFieldKey(position, "groupLink")}
+          errors={errors}
+          label={REPOST_CATEGORY_FIELD_LABELS.groupLink}
+          value={cabang.groupLink}
+          onChange={(groupLink) => onChange({ groupLink })}
+          type="url"
+          inputMode="url"
+          help={isOnlyCabang ? ONLY_CABANG_GROUP_LINK_HELP : SEVERAL_CABANG_GROUP_LINK_HELP}
         />
       </div>
       {cabang.id === null ? (
@@ -173,6 +230,7 @@ export const CompetitionCabangEditor = ({
   const [savedKey, setSavedKey] = useState("");
   const [errors, setErrors] = useState<RepostFieldErrors>({});
   const [locked, setLocked] = useState(false);
+  const [minimumFacts, setMinimumFacts] = useState<MinimumFacts>(NO_MINIMUM_FACTS);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
   const categoriesUrl = `/api/v1/competitions/${competitionId}/categories`;
@@ -190,6 +248,7 @@ export const CompetitionCabangEditor = ({
       setValues(loaded);
       setSavedKey(requestKeyOf(loaded));
       setLocked(answer.locked);
+      setMinimumFacts(minimumFactsOf(answer));
       setHasLoaded(true);
     } catch {
       addToast({ type: "error", message: describePartLoadFailure("cabang") });
@@ -243,6 +302,7 @@ export const CompetitionCabangEditor = ({
       setValues(saved);
       setSavedKey(requestKeyOf(saved));
       setLocked(answer.locked);
+      setMinimumFacts(minimumFactsOf(answer));
       setErrors({});
       return { ok: true };
     } catch {
@@ -250,7 +310,18 @@ export const CompetitionCabangEditor = ({
     }
   };
 
-  useCompetitionEditorPart("cabang", isDirty, saveCabang, wording.partLabel);
+  const isMinimumLowerable = (cabang: HostedCabangValues): boolean =>
+    cabang.id !== null && minimumFacts.lowerableIds.has(cabang.id);
+
+  const minimumMessageOf = (cabang: HostedCabangValues): string | null => {
+    if (!locked || cabang.id === null || !isMinimumLowerable(cabang)) return null;
+    const storedMinimum = minimumFacts.storedMinimumById.get(cabang.id) ?? null;
+    return minimumEditMessageOf(cabang.minimumParticipantEntries, storedMinimum);
+  };
+
+  const blocksSave = values.some((cabang) => minimumMessageOf(cabang) !== null);
+
+  useCompetitionEditorPart("cabang", isDirty, saveCabang, wording.partLabel, blocksSave);
 
   if (isLoading) {
     return (
@@ -291,6 +362,8 @@ export const CompetitionCabangEditor = ({
           locked={locked}
           isOnlyCabang={values.length === 1}
           savePrizesFirstLine={wording.savePrizesFirstLine}
+          isMinimumLowerable={isMinimumLowerable(cabang)}
+          minimumMessage={minimumMessageOf(cabang)}
           onChange={(patch) => changeCabang(position, patch)}
         />
       )}
