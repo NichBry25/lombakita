@@ -12,6 +12,8 @@ const {
   mockGetRegistrationReview,
   mockGetParticipantRemovalPanelData,
   mockOrganiserDocumentRequestPanel,
+  mockGetResultForInstitution,
+  mockResultForm,
 } = vi.hoisted(() => ({
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
@@ -19,6 +21,8 @@ const {
   mockGetRegistrationReview: vi.fn(),
   mockGetParticipantRemovalPanelData: vi.fn(),
   mockOrganiserDocumentRequestPanel: vi.fn(),
+  mockGetResultForInstitution: vi.fn(),
+  mockResultForm: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
@@ -34,7 +38,7 @@ vi.mock("@/server/participants/review-service", () => ({
   getRegistrationReview: mockGetRegistrationReview,
 }));
 vi.mock("@/server/participants/result-service", () => ({
-  getResultForInstitution: vi.fn().mockResolvedValue(null),
+  getResultForInstitution: mockGetResultForInstitution,
 }));
 vi.mock("@/server/participants/submission-file-service", () => ({
   getSubmissionForInstitution: vi.fn().mockResolvedValue(null),
@@ -58,7 +62,12 @@ vi.mock("@/components/registration-documents/organiser-document-request-panel", 
   },
 }));
 vi.mock("./review-form", () => ({ ReviewForm: () => null }));
-vi.mock("./result-form", () => ({ ResultForm: () => null }));
+vi.mock("./result-form", () => ({
+  ResultForm: (props: Record<string, unknown>) => {
+    mockResultForm(props);
+    return null;
+  },
+}));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui")>()),
   PageHeader: () => null,
@@ -106,6 +115,52 @@ beforeEach(() => {
     internalNotes: null,
   });
   mockGetParticipantRemovalPanelData.mockResolvedValue({ kind: "hidden" });
+  mockGetResultForInstitution.mockResolvedValue(null);
+});
+
+const renderPageAndReadResultFormProps = async (): Promise<Record<string, unknown>> => {
+  mockGetCompetitionIdentity.mockResolvedValue({
+    id: "comp-1",
+    title: "Lomba Puisi 2027",
+    status: "published",
+    registrationEndAt: new Date(Date.now() + DAY_MS),
+    eventStartAt: new Date(Date.now() + 2 * DAY_MS),
+  });
+  mockResultForm.mockClear();
+
+  const element = await RegistrationReviewPage({
+    params: Promise.resolve({
+      institutionSlug: "komunitas-pena",
+      competitionSlug: "lomba-puisi",
+      registrationId: "reg-1",
+    }),
+  });
+  renderToStaticMarkup(element);
+
+  return mockResultForm.mock.calls[0]?.[0] as Record<string, unknown>;
+};
+
+describe("the organizer registration page result form", () => {
+  it("gives the result form the stored winner mark", async () => {
+    mockGetResultForInstitution.mockResolvedValue({
+      resultStatus: "draft",
+      resultLabel: "Juara 1",
+      resultNotes: null,
+      isWinner: true,
+    });
+
+    const props = await renderPageAndReadResultFormProps();
+
+    expect(props.initialIsWinner).toBe(true);
+  });
+
+  it("gives the result form false when there is no result", async () => {
+    mockGetResultForInstitution.mockResolvedValue(null);
+
+    const props = await renderPageAndReadResultFormProps();
+
+    expect(props.initialIsWinner).toBe(false);
+  });
 });
 
 describe("the organizer registration page document request panel", () => {

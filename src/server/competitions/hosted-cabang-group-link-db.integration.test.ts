@@ -397,6 +397,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
           { id: biologiId, ...newCabang("Biologi", { groupLink }) },
         ]);
 
+        expect(answer.status).toBe(400);
         expect({
           status: answer.status,
           code: errorOf(answer).code,

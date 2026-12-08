@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CompetitionResultStatus } from "@/server/db/schema";
 import type { ResultErrorCode } from "@/server/participants/result-service";
 import { useToast } from "@/components/ui/primitives";
-import { Button, FormInput, FormLabelText, FormTextarea } from "@/components/ui";
+import { Button, CheckboxField, FormInput, FormLabelText, FormTextarea } from "@/components/ui";
 import { ENTRANT_RESULT_MESSAGE, OWN_RESULT_MESSAGE } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 
@@ -34,6 +34,7 @@ type Props = {
   initialStatus: CompetitionResultStatus;
   initialLabel: string | null;
   initialNotes: string | null;
+  initialIsWinner: boolean;
   registrationType: "individual" | "team";
   teamName: string | null;
   activeMemberCount: number | null;
@@ -46,14 +47,17 @@ export function ResultForm({
   initialStatus,
   initialLabel,
   initialNotes,
+  initialIsWinner,
   registrationType,
   teamName,
   activeMemberCount,
 }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
+  const winnerHelpId = useId();
   const [label, setLabel] = useState<string>(initialLabel ?? "");
   const [notes, setNotes] = useState<string>(initialNotes ?? "");
+  const [isWinner, setIsWinner] = useState<boolean>(initialIsWinner);
   const [status, setStatus] = useState<CompetitionResultStatus>(initialStatus);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -68,6 +72,7 @@ export function ResultForm({
         body: JSON.stringify({
           resultLabel: label.trim() || null,
           resultNotes: notes.trim() || null,
+          isWinner,
         }),
       });
       if (!res.ok) {
@@ -173,6 +178,18 @@ export function ResultForm({
             disabled={status === "published"}
           />
         </label>
+
+        <CheckboxField
+          checked={isWinner}
+          onChange={(e) => setIsWinner(e.target.checked)}
+          disabled={status === "published"}
+          aria-describedby={winnerHelpId}
+        >
+          Tampilkan sebagai pemenang di halaman publik
+        </CheckboxField>
+        <span className="form-help" id={winnerHelpId}>
+          Label hasil dan nama pemenang akan tampil untuk umum.
+        </span>
 
         <div className="record-actions">
           {status === "draft" && (
