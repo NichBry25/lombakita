@@ -717,23 +717,9 @@ svg {
   line-height: 1.3;
 }
 
-/* Candidate dashboard: 40 px from the title row to the summary row and 48 px between parts. */
+/* Candidate dashboard: 48 px between parts at every width. */
 .candidate-dashboard {
   gap: var(--space-12);
-}
-
-.candidate-dashboard > .page-heading {
-  margin-block-end: calc(-1 * var(--space-2));
-}
-
-@media (max-width: 640px) {
-  .candidate-dashboard {
-    gap: var(--space-14);
-  }
-
-  .candidate-dashboard > .page-heading {
-    margin-block-end: calc(-1 * (var(--space-14) - var(--space-12)));
-  }
 }
 
 /* Rincian. */
@@ -8401,9 +8387,16 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-detail-hero);
 }
 
+/* The page keeps three vertical gaps: 48 px between sections, 16 px from a heading to what it
+   heads, and 4 px between the lines of one card. */
+.dashboard-intro {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .dashboard-summary {
   max-width: var(--content-prose);
-  margin: calc(-1 * var(--space-2)) var(--space-0) var(--space-0);
+  margin: var(--space-0);
   color: var(--color-ink-soft);
   font-size: var(--text-lead);
   line-height: var(--leading-body);
@@ -8443,7 +8436,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 /* Tenggat mendatang: a strip of days, one lane per kind of deadline. */
 .deadline-timeline-block {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 .deadline-timeline-nav {

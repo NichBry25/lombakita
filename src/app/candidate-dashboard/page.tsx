@@ -260,22 +260,26 @@ export default async function CandidateDashboardPage() {
 
   return (
     <main className="page-shell app-page candidate-dashboard">
-      <PageHeader
-        title={firstName ? `Halo, ${firstName}.` : "Halo."}
-        className="dashboard-greeting"
-        action={{
-          kind: "icon",
-          control: (
-            <IconButtonLink
-              href="/candidate-dashboard/profile"
-              icon="settings"
-              variant="outline"
-              label="Pengaturan"
-            />
-          ),
-        }}
-      />
-      <DeadlineSummary deadlines={upcomingDeadlines} now={now} />
+      {/* The greeting and its sentence are one block: the sentence sits under the title like a
+          page description. */}
+      <div className="dashboard-intro">
+        <PageHeader
+          title={firstName ? `Halo, ${firstName}.` : "Halo."}
+          className="dashboard-greeting"
+          action={{
+            kind: "icon",
+            control: (
+              <IconButtonLink
+                href="/candidate-dashboard/profile"
+                icon="settings"
+                variant="outline"
+                label="Pengaturan"
+              />
+            ),
+          }}
+        />
+        <DeadlineSummary deadlines={upcomingDeadlines} now={now} />
+      </div>
 
       {upcomingDeadlines.length === 0 ? (
         <PageSection title="Tenggat mendatang">
