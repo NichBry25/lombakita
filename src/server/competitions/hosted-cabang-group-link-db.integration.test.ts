@@ -494,6 +494,76 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
       expect(batchSpies.recordCabangEditNotices).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("a host whose trust was removed cannot change the group link of a published cabang", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId } = await draftWithBiologi(tx, host, STORED_LINK);
+      await publishOk(tx, host, competitionId);
+      const stored = (await getCategories(tx, host, competitionId)).body
+        .categories as StoredCabang[];
+      await tx
+        .update(users)
+        .set({ hostTrustRemovedAt: new Date() })
+        .where(eq(users.id, host.ownerId));
+      batchSpies.recordCabangEditNotices.mockClear();
+
+      for (const groupLink of ["https://t.me/grupbaru", null]) {
+        const answer = await putCategories(tx, host, competitionId, [{ ...stored[0]!, groupLink }]);
+
+        expect({
+          status: answer.status,
+          code: errorOf(answer).code,
+          message: errorOf(answer).message,
+          fields: errorOf(answer).details?.fields,
+          row: await storedLinksOf(tx, competitionId),
+          editNotices: batchSpies.recordCabangEditNotices.mock.calls.length,
+        }).toEqual({
+          status: 403,
+          code: "competition_public_edit_blocked_trust_removed",
+          message:
+            "A host whose trust staff removed cannot change what the public reads on a published competition",
+          fields: ["groupLink"],
+          row: [STORED_LINK],
+          editNotices: 0,
+        });
+      }
+    });
+  });
+
+  it("a link with whitespace or a control character inside it is refused and the stored link stays", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId, biologiId } = await draftWithBiologi(tx, host, STORED_LINK);
+      const refused = [
+        "https://chat.whatsapp.com/ABC123\nIni teks lain",
+        "https://chat.whatsapp.com/ABC 123",
+        "https://chat.whatsapp.com/ABC\t123",
+        "https://chat.whatsapp.com/ABC\u0000123",
+        "https://chat.whatsapp.com/ABC 123",
+      ];
+
+      for (const groupLink of refused) {
+        const answer = await putCategories(tx, host, competitionId, [
+          { id: biologiId, ...newCabang("Biologi", { groupLink }) },
+        ]);
+
+        expect({
+          status: answer.status,
+          code: errorOf(answer).code,
+          message: errorOf(answer).message,
+          fields: errorOf(answer).details?.fields,
+          row: await storedLinksOf(tx, competitionId),
+        }).toEqual({
+          status: 400,
+          code: "competition_invalid_value",
+          message: "Tautan grup peserta harus diawali http:// atau https://.",
+          fields: ["categories.0.groupLink"],
+          row: [STORED_LINK],
+        });
+      }
+    });
+  });
 });
 
 const LINK_BIOLOGI = "https://chat.whatsapp.com/BiologiGroup1";

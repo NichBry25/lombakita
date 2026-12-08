@@ -71,6 +71,39 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
   return { ...actual, ...spiedEnqueues };
 });
 
+// The lock module is wrapped, not replaced: the real lock is taken first, then the call is recorded
+// and the hook runs while the lock is held. A test sets the hook to plant what a sweep that
+// committed in parallel would have written, which a single connection cannot do on its own.
+const lockProbe = vi.hoisted(() => ({
+  hook: null as
+    | null
+    | ((
+        tx: Parameters<
+          typeof import("@/server/registrant-reminders/registrant-reminder-lock").acquireRegistrantReminderLock
+        >[0],
+        competitionId: string,
+        userId: string,
+      ) => Promise<void>),
+  calls: [] as [string, string][],
+}));
+
+vi.mock("@/server/registrant-reminders/registrant-reminder-lock", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/registrant-reminders/registrant-reminder-lock")>();
+  return {
+    ...actual,
+    acquireRegistrantReminderLock: async (
+      tx: Parameters<typeof actual.acquireRegistrantReminderLock>[0],
+      competitionId: string,
+      userId: string,
+    ) => {
+      await actual.acquireRegistrantReminderLock(tx, competitionId, userId);
+      lockProbe.calls.push([competitionId, userId]);
+      await lockProbe.hook?.(tx, competitionId, userId);
+    },
+  };
+});
+
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
   return {
@@ -124,6 +157,8 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  lockProbe.hook = null;
+  lockProbe.calls.length = 0;
   routeState.transaction = null;
   routeState.actorUserId = null;
 });
@@ -976,14 +1011,15 @@ describe.skipIf(skipWithoutDatabase)("the repeat guard and the claim", () => {
     });
   });
 
-  it("a failed enqueue is logged and that reminder is not retried", async () => {
+  it("a failed enqueue leaves no claim row and the next sweep sends the reminder", async () => {
     await inRollback(async (tx) => {
       const { competitionId, biologi } = await publishedBiologiFisika(tx);
       const { candidate } = await registerIn(tx, competitionId, biologi, "a");
       const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+      let queueIsDown = true;
       // Other rows of the database can be due at the same instant, so only this account's call fails.
       enqueueSpy.mockImplementation(async (payload) => {
-        if (payload.userId === candidate.id) throw new Error("redis unavailable");
+        if (queueIsDown && payload.userId === candidate.id) throw new Error("redis unavailable");
         return {} as Awaited<ReturnType<typeof enqueueRegistrantReminder>>;
       });
 
@@ -991,20 +1027,68 @@ describe.skipIf(skipWithoutDatabase)("the repeat guard and the claim", () => {
         await runRegistrantReminderSweep(THREE_DAYS_BEFORE_BIOLOGI, tx);
 
         expect(callsOf(candidate.id, "submission_three_days")).toHaveLength(1);
-        expect(await reminderRowsOf(tx, candidate.id, "submission_three_days")).toHaveLength(1);
+        expect(await reminderRowsOf(tx, candidate.id, "submission_three_days")).toEqual([]);
         expect(warnSpy).toHaveBeenCalledWith(
           "registrant.reminder.enqueue_failed",
           expect.objectContaining({ userId: candidate.id, categoryId: biologi }),
         );
 
-        await runRegistrantReminderSweep(minutes(THREE_DAYS_BEFORE_BIOLOGI, 15), tx);
-        expect(callsOf(candidate.id, "submission_three_days")).toHaveLength(1);
+        queueIsDown = false;
+        const nextSweepAt = minutes(THREE_DAYS_BEFORE_BIOLOGI, 15);
+        await runRegistrantReminderSweep(nextSweepAt, tx);
+
+        const calls = callsOf(candidate.id, "submission_three_days");
+        expect(calls).toHaveLength(2);
+        expect(calls.map((call) => call.dueFor)).toEqual([
+          BIOLOGI_DEADLINE.toISOString(),
+          BIOLOGI_DEADLINE.toISOString(),
+        ]);
+        expect(calls[1]?.epoch).toBe(nextSweepAt.getTime());
+        const rows = await reminderRowsOf(tx, candidate.id, "submission_three_days");
+        expect(rows).toHaveLength(1);
+        expect(rows[0]?.dueFor).toEqual(BIOLOGI_DEADLINE);
+        expect(rows[0]?.sentAt).toEqual(nextSweepAt);
       } finally {
         enqueueSpy.mockImplementation(
           async () => ({}) as Awaited<ReturnType<typeof enqueueRegistrantReminder>>,
         );
         warnSpy.mockRestore();
       }
+    });
+  });
+
+  it("a claim reads the other cabang's send only after it holds the person's lock", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, biologi, fisika } = await publishedBiologiFisika(tx);
+      const { candidate } = await registerIn(tx, competitionId, biologi, "a");
+      await registerIn(tx, competitionId, fisika, "a", candidate);
+      const reminderClock = minutes(EVENT_START, -24 * 60);
+      // Planted: a sweep committing in parallel cannot be run on this harness's single connection,
+      // so its claim for the other cabang is written at the moment the lock is granted.
+      let claimPlanted = false;
+      lockProbe.hook = async (lockedTx, _competitionId, userId) => {
+        if (userId !== candidate.id || claimPlanted) return;
+        claimPlanted = true;
+        await lockedTx.insert(registrantReminders).values({
+          categoryId: fisika,
+          userId: candidate.id,
+          reminderKind: "event_start_one_day",
+          dueFor: EVENT_START,
+          sentAt: minutes(reminderClock, -1),
+        });
+      };
+
+      await runRegistrantReminderSweep(reminderClock, tx);
+
+      const lockCallsOfCandidate = lockProbe.calls.filter(([, userId]) => userId === candidate.id);
+      expect(lockCallsOfCandidate).toEqual([
+        [competitionId, candidate.id],
+        [competitionId, candidate.id],
+      ]);
+      expect(callsOf(candidate.id, "event_start_one_day")).toEqual([]);
+      const rows = await reminderRowsOf(tx, candidate.id, "event_start_one_day");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.categoryId).toBe(fisika);
     });
   });
 });

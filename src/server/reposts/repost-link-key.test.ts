@@ -58,4 +58,28 @@ describe("cleanRepostLink", () => {
   it("refuses what has no key", () => {
     expect(cleanRepostLink("ftp://lomba.example")).toBeNull();
   });
+
+  it("refuses a link that still holds whitespace or a control character after the trim", () => {
+    const refused = [
+      "https://lomba.example/a b",
+      "https://lomba.example/a\nb",
+      "https://lomba.example/a\tb",
+      "https://lomba.example/a\rb",
+      "https://lomba.example/a\u0000b",
+      "https://lomba.example/a\u007fb",
+      "https://lomba.example/a\u0085b",
+      "https://lomba.example/a b",
+      "https://lomba.example/a b",
+      "https://lomba.example\nIni teks lain",
+    ];
+
+    expect(refused.map((value) => cleanRepostLink(value))).toEqual(refused.map(() => null));
+  });
+
+  it("keeps trimming the two ends and keeps encoded spaces", () => {
+    expect(cleanRepostLink("\n  https://lomba.example/Daftar  \t")).toBe(
+      "https://lomba.example/Daftar",
+    );
+    expect(cleanRepostLink("https://lomba.example/a%20b")).toBe("https://lomba.example/a%20b");
+  });
 });

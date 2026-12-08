@@ -338,6 +338,7 @@ const publishCompetition = async (tx: Tx, seed: Seed): Promise<Answer> => {
 
 type ErrorEnvelope = {
   code?: string;
+  message?: string;
   details?: { fields?: string[]; blockedFields?: string[]; failures?: { field: string }[] };
 };
 
@@ -408,6 +409,38 @@ describe.skipIf(skipWithoutDatabase)("the city and guidebook link of a hosted dr
       expect(errorOf(answer).code).toBe("competition_invalid_value");
       expect(errorOf(answer).details?.fields).toEqual(["guidebookUrl"]);
       expect(stored.guidebook_url).toBeNull();
+    });
+  });
+
+  it("a guidebook link with whitespace or a control character inside it is refused", async () => {
+    await inRollback(async (tx) => {
+      const seed = await plantHostedCompetition(tx, {
+        status: "draft",
+        location: "online",
+        city: null,
+      });
+
+      for (const guidebookUrl of [
+        "https://example.com/panduan.pdf\nIni teks lain",
+        "https://example.com/pan duan.pdf",
+      ]) {
+        const answer = await patchCompetition(tx, seed, { guidebookUrl });
+
+        const stored = await storedOf(tx, seed.competitionId);
+        expect({
+          status: answer.status,
+          code: errorOf(answer).code,
+          message: errorOf(answer).message,
+          fields: errorOf(answer).details?.fields,
+          guidebookUrl: stored.guidebook_url,
+        }).toEqual({
+          status: 400,
+          code: "competition_invalid_value",
+          message: "guidebookUrl must be an http or https link up to 2048 characters or null",
+          fields: ["guidebookUrl"],
+          guidebookUrl: null,
+        });
+      }
     });
   });
 

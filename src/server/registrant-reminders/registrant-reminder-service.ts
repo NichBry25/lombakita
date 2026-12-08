@@ -15,12 +15,15 @@ import {
   institutions,
   registrantReminders,
 } from "@/server/db/schema";
+import { acquireRegistrantReminderLock } from "@/server/registrant-reminders/registrant-reminder-lock";
 import {
   CLOSE_LOOKAHEAD_MS,
   PLACE_HOLDING_REGISTRATION_STATUSES,
   REMINDER_VALID_FOR_MS,
   isReminderDue,
 } from "@/server/saved-competitions/saved-listing-reminder-service";
+
+type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 // The lead times and the 09:00 WIB clock of a date-only deadline are those of the saved listing
 // reminders: 72 hours and 24 hours.
@@ -160,7 +163,7 @@ export const selectDueRegistrantReminders = async (
 const hasRecentSend = async (
   reminder: DueRegistrantReminder,
   now: Date,
-  db: Database,
+  db: TransactionClient,
 ): Promise<boolean> => {
   const recentSendCutoff = new Date(now.getTime() - REMINDER_VALID_FOR_MS);
   const sameKindOfSameUser = and(
@@ -187,19 +190,22 @@ const hasRecentSend = async (
   return recentSend !== undefined;
 };
 
-/**
- * Sends nothing when the same kind went to the same person within a day, then writes the reminder's
- * row, and enqueues its notice only when the row was new, so a rerun never sends twice. The row is
- * written first, so a failed enqueue loses this reminder. It is logged and not retried.
- */
-export const claimAndEnqueueRegistrantReminder = async (
+class RegistrantReminderEnqueueError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause));
+  }
+}
+
+const claimAndEnqueueInTransaction = async (
   reminder: DueRegistrantReminder,
   now: Date,
-  db: Database = getDb(),
-): Promise<RegistrantReminderClaimOutcome> => {
-  if (await hasRecentSend(reminder, now, db)) return "sent_recently";
+  tx: TransactionClient,
+): Promise<Exclude<RegistrantReminderClaimOutcome, "enqueue_failed">> => {
+  await acquireRegistrantReminderLock(tx, reminder.competitionId, reminder.userId);
 
-  const claimedRows = await db
+  if (await hasRecentSend(reminder, now, tx)) return "sent_recently";
+
+  const claimedRows = await tx
     .insert(registrantReminders)
     .values({
       categoryId: reminder.categoryId,
@@ -221,13 +227,29 @@ export const claimAndEnqueueRegistrantReminder = async (
       dueFor: reminder.dueFor.toISOString(),
       epoch: now.getTime(),
     });
-    return "enqueued";
   } catch (error) {
+    throw new RegistrantReminderEnqueueError(error);
+  }
+  return "enqueued";
+};
+
+/**
+ * One transaction per reminder, under a lock keyed by competition and person, so two overlapping sweeps cannot both send an event start reminder to a person who holds a place in two cabang. Sends nothing when the same kind went to the same person within a day. The claim row is written before the enqueue and the enqueue runs inside the transaction: a failed enqueue rolls the claim back and the next sweep tries again.
+ */
+export const claimAndEnqueueRegistrantReminder = async (
+  reminder: DueRegistrantReminder,
+  now: Date,
+  db: Database = getDb(),
+): Promise<RegistrantReminderClaimOutcome> => {
+  try {
+    return await db.transaction((tx) => claimAndEnqueueInTransaction(reminder, now, tx));
+  } catch (error) {
+    if (!(error instanceof RegistrantReminderEnqueueError)) throw error;
     logger.warn("registrant.reminder.enqueue_failed", {
       userId: reminder.userId,
       categoryId: reminder.categoryId,
       reminderKind: reminder.reminderKind,
-      error: error instanceof Error ? error.message : String(error),
+      error: error.message,
     });
     return "enqueue_failed";
   }
@@ -243,7 +265,7 @@ export const runRegistrantReminderSweep = async (
   let enqueueFailed = 0;
   for (const reminder of dueReminders) {
     const outcome = await claimAndEnqueueRegistrantReminder(reminder, now, db);
-    if (outcome === "enqueued" || outcome === "enqueue_failed") claimed += 1;
+    if (outcome === "enqueued") claimed += 1;
     if (outcome === "enqueue_failed") enqueueFailed += 1;
   }
 

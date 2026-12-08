@@ -412,7 +412,7 @@ const assertCabangDatesAndMinimum = (
   }
 };
 
-// The names are the competition field names a published edit is judged by today.
+// The names a removed host is held to on a published save. Only title and description of them also reach the edit notice, so a group link change sends none.
 const changedPublicFieldNames = (
   stored: StoredHostedCategory,
   requested: HostedCategoryInput,
@@ -437,6 +437,7 @@ const changedPublicFieldNames = (
   }
   if (!sameList(stored.topics, requested.topics)) changed.push("topics");
   if (!sameList(stored.audience, requested.audience)) changed.push("audience");
+  if (stored.groupLink !== requested.groupLink) changed.push("groupLink");
   return changed;
 };
 

@@ -31,8 +31,8 @@ export const registerRegistrantReminderSchedule = async (): Promise<void> => {
       name: ASYNC_JOB_NAMES.registrantReminderSweep,
       data: { scheduledFor: REGISTRANT_REMINDER_CRON },
       opts: {
-        // One attempt. A reminder is claimed before its notice is enqueued, so a retry of a failed
-        // sweep could not send what the failed run claimed, and the next run is the retry of the rest.
+        // One attempt. A claim whose enqueue fails is rolled back, so the next run sends that
+        // reminder, and a retry of a failed sweep would only repeat what the next run does.
         attempts: 1,
       },
     },
