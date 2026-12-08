@@ -8410,6 +8410,40 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   min-height: var(--control-height-sm);
 }
 
+.ops-payment-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* One blocked competition per group, set apart from the next by a line. */
+.ops-payment-groups {
+  display: grid;
+  gap: var(--space-8);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.ops-payment-group {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ops-payment-group + .ops-payment-group {
+  padding-block-start: var(--space-8);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.ops-payment-group-head {
+  align-items: center;
+}
+
+.ops-payment-group-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .ops-payment-group-title {
   font-size: var(--text-heading-sm);
 }
@@ -9139,6 +9173,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
   .moderation-setting-row {
     flex-wrap: wrap;
+  }
+
+  .ops-payment-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .queue-card-footer:has(.moderation-danger-row) {

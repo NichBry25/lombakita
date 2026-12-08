@@ -399,7 +399,9 @@ describe("de-identifying an account", () => {
       target: { value: "someone_else" },
     });
 
-    expect(within(dialog).getByText(/^Akun @bela_rahma akan dihapus\. Nama, email, profil/)).toBeTruthy();
+    expect(
+      within(dialog).getByText(/^Akun @bela_rahma akan dihapus\. Nama, email, profil/),
+    ).toBeTruthy();
     expect(within(dialog).getByText("bela_rahma")).toBeTruthy();
   });
 });

@@ -664,7 +664,13 @@ function SuspensionStatusPill({ suspendedAt }: { suspendedAt: string | null }) {
   );
 }
 
-function SuspensionReasonLine({ suspendedAt, reason }: { suspendedAt: string | null; reason: string | null }) {
+function SuspensionReasonLine({
+  suspendedAt,
+  reason,
+}: {
+  suspendedAt: string | null;
+  reason: string | null;
+}) {
   if (!suspendedAt) return null;
   return <p className="record-meta">{`Alasan penangguhan: ${reason ?? "tanpa alasan"}`}</p>;
 }

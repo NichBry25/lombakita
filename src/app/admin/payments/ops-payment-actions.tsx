@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   Button,
   DetailList,
+  IconButton,
   EmptyState,
   Feedback,
-  PageSection,
   FormError,
   FormField,
   FormLabel,
@@ -180,84 +180,24 @@ export function OpsPaymentActions({
 
   return (
     <>
-      <PageSection title="Kompetisi tertahan">
-        {competitions.length === 0 ? (
-          <EmptyState
-            kind="queue-clear"
-            size="compact"
-            title="Tidak ada pembayaran yang tertahan"
-            description="Pembayaran yang perlu ditinjau akan muncul di sini."
-          />
-        ) : (
-          <ul className="record-list">
-            {competitions.map((competition) => (
-              <li key={competition.competitionId}>
-                <div className="stack-md">
-                  <div className="section-heading">
-                    <div>
-                      <p>{competition.institutionSlug}</p>
-                      <h3 className="ops-payment-group-title">{competition.title}</h3>
-                    </div>
-                    {/* Both values must be tones the stylesheet defines; `warning` and `neutral` are not
-                      among them, and a badge carrying an undefined tone renders as an uncoloured pill
-                      with no dot rather than failing anywhere a reviewer would see it. */}
-                    <span
-                      className="status-badge"
-                      data-status={competition.status === "published" ? "open" : "closed"}
-                    >
-                      {competition.status === "published" ? "Terbit" : "Tidak terbit"}
-                    </span>
-                  </div>
-
-                  <ul className="record-list">
-                    {competition.proofs.map((proof) => (
-                      <QueueCard
-                        key={proof.proofId}
-                        title={proof.payerDisplayName}
-                        meta={amountLineOf(proof)}
-                        headerAside={<ProofFacts proof={proof} />}
-                        status={
-                          <>
-                            <span
-                              className="status-badge"
-                              data-status={PROOF_STATUS_TONES[proof.status]}
-                            >
-                              {PROOF_STATUS_LABELS[proof.status]}
-                            </span>
-                            {/* WITHHELD, not disabled, on a verified proof. The void CAS accepts
-                              only `pending_review`; a disabled button would advertise an action this
-                              surface cannot perform and send the operator looking for the
-                              permission to enable it. The sentence says what would have to happen
-                              instead. */}
-                            {proof.voidable ? null : (
-                              <p>
-                                Sudah diverifikasi penyelenggara. Pembatalan bukti tidak berlaku
-                                lagi. Koreksi pembayaran yang sudah diverifikasi ditangani terpisah.
-                              </p>
-                            )}
-                          </>
-                        }
-                        actions={
-                          proof.voidable ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openVoid(competition, proof)}
-                            >
-                              Batalkan bukti transfer
-                            </Button>
-                          ) : null
-                        }
-                      />
-                    ))}
-                  </ul>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </PageSection>
+      {competitions.length === 0 ? (
+        <EmptyState
+          kind="queue-clear"
+          size="compact"
+          title="Tidak ada pembayaran yang tertahan"
+          description="Pembayaran yang perlu ditinjau akan muncul di sini."
+        />
+      ) : (
+        <ul className="ops-payment-groups">
+          {competitions.map((competition) => (
+            <BlockedCompetitionGroup
+              key={competition.competitionId}
+              competition={competition}
+              onVoid={(proof) => openVoid(competition, proof)}
+            />
+          ))}
+        </ul>
+      )}
 
       {/* THE SECOND LIST, AND THE ONLY ROUTE TO IT. These proofs hold no competition open, so they
           never appear above, but their payers cannot resubmit, cannot cancel, and have no
@@ -303,6 +243,85 @@ export function OpsPaymentActions({
   );
 }
 
+// One blocked competition and its transfer proofs. Staff can fold the proofs away to scan the
+// competitions; every group starts open.
+function BlockedCompetitionGroup({
+  competition,
+  onVoid,
+}: {
+  competition: OpsCompetitionView;
+  onVoid: (proof: OpsProofView) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(true);
+  const proofListId = `ops-payment-proofs-${competition.competitionId}`;
+  return (
+    <li className="ops-payment-group">
+      <div className="section-heading ops-payment-group-head">
+        <div>
+          <p>{competition.institutionSlug}</p>
+          <h3 className="ops-payment-group-title">{competition.title}</h3>
+        </div>
+        <div className="ops-payment-group-controls">
+          {/* Both values must be tones the stylesheet defines; `warning` and `neutral` are not
+            among them, and a badge carrying an undefined tone renders as an uncoloured pill
+            with no dot rather than failing anywhere a reviewer would see it. */}
+          <span
+            className="status-badge"
+            data-status={competition.status === "published" ? "open" : "closed"}
+          >
+            {competition.status === "published" ? "Terbit" : "Tidak terbit"}
+          </span>
+          <IconButton
+            variant="outline"
+            icon={isOpen ? "chevron-down" : "chevron-right"}
+            label={isOpen ? `Tutup ${competition.title}` : `Buka ${competition.title}`}
+            aria-expanded={isOpen}
+            aria-controls={proofListId}
+            onClick={() => setIsOpen((current) => !current)}
+          />
+        </div>
+      </div>
+      <div id={proofListId} hidden={!isOpen}>
+        <ul className="record-list">
+          {competition.proofs.map((proof) => (
+            <QueueCard
+              key={proof.proofId}
+              title={proof.payerDisplayName}
+              meta={amountLineOf(proof)}
+              headerAside={<ProofFacts proof={proof} />}
+              status={
+                <>
+                  <span className="status-badge" data-status={PROOF_STATUS_TONES[proof.status]}>
+                    {PROOF_STATUS_LABELS[proof.status]}
+                  </span>
+                  {/* WITHHELD, not disabled, on a verified proof. The void CAS accepts
+                    only `pending_review`; a disabled button would advertise an action this
+                    surface cannot perform and send the operator looking for the
+                    permission to enable it. The sentence says what would have to happen
+                    instead. */}
+                  {proof.voidable ? null : (
+                    <p>
+                      Sudah diverifikasi penyelenggara. Pembatalan bukti tidak berlaku lagi. Koreksi
+                      pembayaran yang sudah diverifikasi ditangani terpisah.
+                    </p>
+                  )}
+                </>
+              }
+              actions={
+                proof.voidable ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => onVoid(proof)}>
+                    Batalkan bukti transfer
+                  </Button>
+                ) : null
+              }
+            />
+          ))}
+        </ul>
+      </div>
+    </li>
+  );
+}
+
 type ProofFactsSource = {
   sentByDisplayName: string;
   submittedAt: string;
@@ -310,11 +329,7 @@ type ProofFactsSource = {
 };
 
 // The amount and, from the second try on, which try this is.
-const amountLineOf = (proof: {
-  owedAmount: number;
-  currency: string;
-  attempt: number;
-}): string => {
+const amountLineOf = (proof: { owedAmount: number; currency: string; attempt: number }): string => {
   const amount = formatRupiah(proof.owedAmount, proof.currency);
   if (proof.attempt === 0) return amount;
   return `${amount} · Percobaan ke-${proof.attempt + 1}`;

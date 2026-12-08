@@ -1,4 +1,4 @@
-import { Feedback, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import {
   loadOpsBarredProofs,
   loadOpsBlockedCompetitions,
@@ -38,29 +38,24 @@ export default async function AdminBlockedPaymentsPage() {
 
   return (
     <main className="page-shell app-page admin-page">
-      <PageHeader
-        title="Pembayaran tertahan"
-        titleMark={
-          proofCount > 0 || barredProofs.length > 0 ? (
-            <>
-              {proofCount > 0 ? (
-                <span className="status-badge data-text">{`${proofCount} bukti transfer`}</span>
-              ) : null}
-              {barredProofs.length > 0 ? (
-                <span className="status-badge data-text">{`${barredProofs.length} peserta terhalang`}</span>
-              ) : null}
-            </>
-          ) : null
-        }
-      />
+      <PageHeader title="Pembayaran tertahan" />
 
-      {/* DEC-0130 stated at the top, because the action below is taken by people who will be
-          asked about refunds and it cannot produce one. */}
-      <Feedback tone="warning">
-        Lombakita tidak pernah menampung dana peserta. Setiap transfer masuk langsung ke rekening
-        lembaga penyelenggara. Membatalkan bukti transfer tidak mengembalikan uang peserta dan tidak
-        dapat dibatalkan setelah dijalankan.
-      </Feedback>
+      {/* The counts lead the page: an operator opening it sees at once how much waits. */}
+      <section
+        className="summary-grid ops-payment-summary"
+        aria-label="Ringkasan pembayaran tertahan"
+      >
+        <div className="summary-stat">
+          <span>Bukti transfer tertahan</span>
+          <strong className="data-text">{proofCount}</strong>
+        </div>
+        {barredProofs.length > 0 ? (
+          <div className="summary-stat">
+            <span>Peserta terhalang</span>
+            <strong className="data-text">{barredProofs.length}</strong>
+          </div>
+        ) : null}
+      </section>
 
       <OpsPaymentActions
         competitions={competitions.map((competition) => ({

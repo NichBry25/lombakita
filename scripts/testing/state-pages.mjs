@@ -397,6 +397,14 @@ const moderationEntries = [
   ),
 ];
 
+const foldFirstBlockedCompetition = async (page) => {
+  await page.getByRole("button", { name: /^Tutup / }).first().click();
+};
+
+const blockedPaymentEntries = [
+  entryFor("/admin/payments", "ops", "folded", foldFirstBlockedCompetition),
+];
+
 const validationErrorEntry = (path, as, interact) =>
   entryFor(path, as, "validation-error", interact);
 
@@ -497,4 +505,5 @@ export const STATE_PAGES = [
   ...validationErrorEntries,
   ...institutionFilterEntries,
   ...moderationEntries,
+  ...blockedPaymentEntries,
 ];
