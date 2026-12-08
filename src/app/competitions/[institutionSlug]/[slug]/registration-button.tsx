@@ -10,6 +10,7 @@ export function RegistrationButton({
   isCandidate,
   isSignedIn,
   isCancelled,
+  isUnderReview = false,
   calendarEvent,
 }: {
   ctaState: PublicCompetitionDetail["ctaState"];
@@ -19,6 +20,8 @@ export function RegistrationButton({
   isCandidate: boolean;
   isSignedIn: boolean;
   isCancelled: boolean;
+  // Staff froze the competition: registration is closed only for the review.
+  isUnderReview?: boolean;
   calendarEvent?: CalendarEventProps;
 }) {
   if (isCancelled) {
@@ -31,7 +34,7 @@ export function RegistrationButton({
   if (ctaState === "open" && !isSignedIn) {
     return (
       <ButtonLink href={signInPath} variant="primary" size="lg" fullWidth>
-        Daftar kompetisi
+        Daftar
         <Icon name="arrow-right" size="md" />
       </ButtonLink>
     );
@@ -39,7 +42,7 @@ export function RegistrationButton({
   if (ctaState === "open" && isCandidate) {
     return (
       <ButtonLink href={registrationPath} variant="primary" size="lg" fullWidth>
-        Daftar kompetisi
+        Daftar
         <Icon name="arrow-right" size="md" />
       </ButtonLink>
     );
@@ -48,7 +51,7 @@ export function RegistrationButton({
   if (ctaState === "open" && !isCandidate && candidateRoleOfferPath) {
     return (
       <ButtonLink href={candidateRoleOfferPath} variant="primary" size="lg" fullWidth>
-        Daftar kompetisi
+        Daftar
         <Icon name="arrow-right" size="md" />
       </ButtonLink>
     );
@@ -57,7 +60,7 @@ export function RegistrationButton({
   if (ctaState === "open" && !isCandidate) {
     return (
       <Button disabled size="lg" fullWidth>
-        Daftar kompetisi
+        Daftar
       </Button>
     );
   }
@@ -65,7 +68,7 @@ export function RegistrationButton({
   // "Pendaftaran belum dibuka" sits exactly on the §9 24-character cap. The visible label
   // shortens to "Belum dibuka" so it reads as a status rather than a sentence; the accessible name
   // keeps the full phrase, because someone reaching this control by screen reader has no visual
-  // "Daftar kompetisi" heading above it to supply the missing subject.
+  // heading above it to supply the missing subject.
   if (ctaState === "not_yet_open" && calendarEvent?.eventStartAt) {
     return <AddToCalendarButton {...calendarEvent} />;
   }
@@ -79,8 +82,13 @@ export function RegistrationButton({
   }
 
   return (
-    <Button disabled size="lg" fullWidth>
-      Pendaftaran ditutup
+    <Button
+      disabled
+      size="lg"
+      fullWidth
+      aria-label={isUnderReview ? "Pendaftaran ditutup sementara" : "Pendaftaran ditutup"}
+    >
+      {isUnderReview ? "Ditutup sementara" : "Ditutup"}
     </Button>
   );
 }

@@ -42,6 +42,12 @@ const DATE_FORMATS = {
     withTime: true,
   },
   dayMonth: { options: { day: "numeric", month: "long" }, withTime: false },
+  // "pukul 03.11" on its own, under a date shown large.
+  timeOfDay: {
+    options: { hour: "2-digit", minute: "2-digit" },
+    withTime: true,
+    finish: (text) => `pukul ${text}`,
+  },
   dayMonthShort: { options: { day: "2-digit", month: "short" }, withTime: false },
   dayMonthShortNumeric: { options: { day: "numeric", month: "short" }, withTime: false },
   financeDateTime: {

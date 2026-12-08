@@ -107,11 +107,12 @@ export function DetailActions(props: Props) {
 
   const handleAddToCalendar = () => downloadCalendarFile(props);
 
+  // A fragment: the caller lays these out in one row with its own report control.
   return (
-    <div className="detail-secondary-actions cluster">
+    <>
       <Button
         type="button"
-        variant="outline"
+        variant="link"
         size="sm"
         leadingIcon={<Icon name="link" size="sm" />}
         onClick={handleShare}
@@ -124,11 +125,12 @@ export function DetailActions(props: Props) {
           variant="link"
           size="sm"
           leadingIcon={<Icon name="calendar" size="sm" />}
+          aria-label="Tambahkan ke kalender"
           onClick={handleAddToCalendar}
         >
-          Tambahkan ke kalender
+          Kalender
         </Button>
       ) : null}
-    </div>
+    </>
   );
 }

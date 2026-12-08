@@ -5258,6 +5258,749 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-wrap: pretty;
 }
 
+/* Competition detail, hosted: the poster hero, the facts card, Linimasa, prize cards, reviews and
+   the side card. The repost page keeps the rules above. */
+.detail-alert-strip {
+  padding-block: var(--space-4);
+  background: var(--color-warning-surface);
+}
+
+.competition-detail-hero[data-layout="poster"] {
+  min-height: auto;
+  background:
+    linear-gradient(180deg, transparent, var(--cover-overlay)),
+    var(--brand-palm);
+}
+
+.detail-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--content-detail-rail);
+  align-items: start;
+  gap: var(--detail-gap);
+  padding-block: var(--space-6) var(--space-16);
+}
+
+/* The text stands above the poster's blob wherever the two meet. */
+.detail-hero-text {
+  position: relative;
+  z-index: var(--z-content);
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.detail-hero-text h1 {
+  margin: var(--space-0);
+  color: var(--color-brand-ink);
+  font-size: var(--text-detail-hero);
+  line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+
+.detail-hero-description {
+  max-width: var(--content-prose);
+  margin: var(--space-0);
+  color: var(--brand-mist);
+  font-size: var(--text-body);
+  line-height: var(--leading-prose);
+  white-space: pre-line;
+}
+
+.detail-hero-tags .status-badge {
+  --pill-fill: var(--tone-label-band-fill);
+  --pill-ink: var(--tone-label-band-ink);
+}
+
+.detail-organizer-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--brand-lime);
+  font-weight: 600;
+}
+
+.detail-organizer-unverified {
+  color: var(--brand-mist);
+}
+
+/* The poster sits in front of a large blob in the poster's main colour, which runs off the top and
+   the right of the band. */
+.detail-poster {
+  position: relative;
+  z-index: var(--z-base);
+  isolation: isolate;
+}
+
+.detail-poster-blob {
+  position: absolute;
+  z-index: var(--z-base);
+  inset-block-start: calc(var(--space-16) * -1.5);
+  inset-inline-end: calc(var(--space-16) * -1);
+  width: calc(100% + var(--space-16));
+  aspect-ratio: 1;
+  border-radius: var(--radius-circle);
+  background: var(--poster-tint, var(--cover-accent));
+  transition: background-color var(--duration-card) var(--ease-primary);
+}
+
+.detail-poster-card {
+  position: relative;
+  z-index: var(--z-content);
+  overflow: hidden;
+  margin: var(--space-0);
+  aspect-ratio: 4 / 5;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.detail-poster-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.detail-poster-expand {
+  position: absolute;
+  inset-block-end: var(--space-4);
+  inset-inline-end: var(--space-4);
+}
+
+.detail-poster-count {
+  position: absolute;
+  inset-block-end: var(--space-4);
+  inset-inline-start: var(--space-4);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-meta);
+}
+
+.detail-poster-card[data-empty="true"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--space-4);
+  background: var(--cover-base);
+}
+
+.detail-poster-card[data-empty="true"]::after {
+  position: absolute;
+  inset-block-start: calc(var(--space-12) * -1);
+  inset-inline-end: calc(var(--space-10) * -1);
+  z-index: var(--z-base);
+  width: calc(var(--space-20) * 1.75);
+  height: calc(var(--space-20) * 1.75);
+  border-radius: var(--blob-radius-a);
+  background: var(--cover-accent);
+  content: "";
+}
+
+.detail-poster-empty-mark {
+  position: relative;
+  z-index: var(--z-content);
+  display: grid;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  place-items: center;
+  border-radius: var(--radius-circle);
+  background: var(--color-surface);
+  color: var(--color-accent);
+}
+
+.detail-poster-empty-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+}
+
+/* The poster viewer: the poster as large as the screen allows, the arrows below it. */
+.poster-viewer {
+  display: grid;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--brand-palm-ink);
+  color: var(--color-brand-ink);
+}
+
+.poster-viewer-header,
+.poster-viewer-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+}
+
+.poster-viewer-nav {
+  justify-content: center;
+}
+
+.poster-viewer-title {
+  margin: var(--space-0);
+  font-weight: 600;
+}
+
+.poster-viewer .ui-icon-button {
+  color: var(--color-brand-ink);
+}
+
+.poster-viewer-stage {
+  display: grid;
+  min-height: 0;
+  place-items: center;
+  padding: var(--space-4);
+}
+
+.poster-viewer-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* The page below the hero: every section the same distance apart. */
+.detail-main-hosted {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-12);
+}
+
+.detail-subheading {
+  margin: var(--space-0);
+  color: var(--color-ink);
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.detail-facts {
+  overflow: hidden;
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.detail-facts dl {
+  margin: var(--space-0);
+}
+
+.detail-facts dt {
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+}
+
+.detail-facts dd {
+  margin: var(--space-0);
+}
+
+.detail-facts-main {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.detail-facts-main > div {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.detail-facts-main > div + div {
+  border-inline-start: var(--border-thin) solid var(--color-line);
+}
+
+.detail-facts-main dd,
+.detail-facts-main :is(.detail-fee-free, .detail-fee-amount) {
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-card-title);
+  font-weight: 400;
+  line-height: var(--leading-tight);
+}
+
+.detail-facts-main .detail-rail-note,
+.detail-facts-main .data-text {
+  font-family: var(--font-body);
+  font-size: var(--text-meta);
+  text-align: start;
+}
+
+.detail-facts-more {
+  display: flex;
+  flex-wrap: wrap;
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.detail-facts-more > div {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  white-space: nowrap;
+}
+
+.detail-facts-more > div + div {
+  border-inline-start: var(--border-thin) solid var(--color-line);
+}
+
+.detail-facts-more dd {
+  color: var(--color-ink);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+/* Linimasa: one line of dates, the dot of each on the line. Done dates are filled, the date to act
+   on is tangerine, the next one ringed, the later ones pale. */
+.detail-linimasa-arrows {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.detail-linimasa-track {
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.detail-linimasa-track::-webkit-scrollbar {
+  display: none;
+}
+
+.detail-linimasa {
+  display: flex;
+  min-width: 100%;
+  margin: var(--space-0);
+  padding: var(--space-8) var(--space-0) var(--space-0);
+  list-style: none;
+}
+
+.detail-linimasa-node {
+  position: relative;
+  display: grid;
+  flex: 1 0 7.5rem;
+  justify-items: center;
+  align-content: start;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  scroll-snap-align: start;
+  text-align: center;
+}
+
+.detail-linimasa-node::before {
+  position: absolute;
+  inset-block-start: calc(var(--space-2) - var(--border-thin) / 2);
+  inset-inline: 0;
+  height: var(--border-thin);
+  background: var(--color-line);
+  content: "";
+}
+
+.detail-linimasa-node[data-state="done"]::before {
+  background: var(--brand-palm);
+}
+
+.detail-linimasa-dot {
+  position: relative;
+  z-index: var(--z-content);
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-block-end: var(--space-2);
+  border: var(--border-strong) solid var(--color-ink-faint);
+  border-radius: var(--radius-circle);
+  background: var(--color-bg);
+}
+
+[data-state="done"] > .detail-linimasa-dot {
+  border-color: var(--brand-palm);
+  background: var(--brand-palm);
+}
+
+[data-state="key"] > .detail-linimasa-dot {
+  border-color: var(--brand-tangerine);
+  background: var(--brand-tangerine);
+  box-shadow: 0 0 0 var(--space-1) color-mix(in srgb, var(--brand-tangerine) 25%, transparent);
+}
+
+[data-state="next"] > .detail-linimasa-dot {
+  border-color: var(--brand-palm);
+}
+
+[data-state="late"] > .detail-linimasa-dot {
+  border-color: var(--brand-tangerine);
+}
+
+.detail-linimasa-label,
+.detail-linimasa-meta {
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+}
+
+.detail-linimasa-date {
+  color: var(--color-ink);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+[data-state="ahead"] > .detail-linimasa-date {
+  font-weight: 500;
+}
+
+.detail-linimasa-today {
+  position: relative;
+  flex: 0 0 0;
+  width: 0;
+}
+
+.detail-linimasa-today::before {
+  position: absolute;
+  inset-block-start: calc(var(--space-8) * -1 + var(--space-5));
+  inset-inline-start: 0;
+  height: calc(var(--space-8) - var(--space-5) + var(--space-2));
+  width: var(--border-strong);
+  background: var(--brand-palm);
+  content: "";
+}
+
+.detail-linimasa-today span {
+  position: absolute;
+  inset-block-start: calc(var(--space-8) * -1);
+  inset-inline-start: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--brand-lime);
+  color: var(--brand-palm-ink);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* At either end of the line the pill hangs inward, so it never widens the strip. */
+.detail-linimasa-today:first-child span {
+  transform: none;
+}
+
+.detail-linimasa-today:last-child span {
+  transform: translateX(-100%);
+}
+
+.detail-prize-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.detail-prize-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.detail-prize-rank {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  color: var(--color-ink);
+  font-size: var(--text-meta);
+}
+
+.detail-prize-rank-number {
+  display: grid;
+  width: var(--space-6);
+  height: var(--space-6);
+  place-items: center;
+  border-radius: var(--radius-circle);
+  background: var(--color-accent-bg);
+  color: var(--color-ink);
+  font-size: var(--text-micro);
+}
+
+.detail-prize-value {
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-card-title);
+  font-weight: 400;
+  line-height: var(--leading-tight);
+}
+
+.detail-prize-note {
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+}
+
+.detail-prize-card[data-main="true"] {
+  border-color: var(--brand-palm);
+  background: var(--brand-palm);
+}
+
+.detail-prize-card[data-main="true"] :is(.detail-prize-rank, .detail-prize-value) {
+  color: var(--color-brand-ink);
+}
+
+.detail-prize-card[data-main="true"] .detail-prize-rank-number {
+  background: var(--brand-lime);
+  color: var(--brand-palm-ink);
+}
+
+.detail-prize-card[data-main="true"] .detail-prize-note {
+  color: var(--brand-mist);
+}
+
+.detail-review-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-8);
+}
+
+.detail-review-score {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-1);
+  padding-inline-end: var(--space-8);
+  border-inline-end: var(--border-thin) solid var(--color-line);
+}
+
+.detail-review-score strong {
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-detail-hero);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.detail-review-stars {
+  color: var(--brand-tangerine);
+  letter-spacing: 0.1em;
+}
+
+.detail-review-list ul {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.detail-review-item {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.detail-review-item p {
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+}
+
+.detail-review-more > summary {
+  margin-block: var(--space-4);
+  cursor: pointer;
+}
+
+/* The side card: the date to watch large, the register control, then share, calendar and report
+   in one row along the bottom. */
+.detail-side {
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--space-5));
+  overflow: hidden;
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.detail-side-body {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.detail-side-date {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.detail-side-label,
+.detail-side-day,
+.detail-side-meta {
+  margin: var(--space-0);
+}
+
+.detail-side-label,
+.detail-side-meta {
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+}
+
+.detail-side-day {
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-section-title);
+  line-height: var(--leading-tight);
+}
+
+.detail-side-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.detail-side-meta > * + *::before {
+  margin-inline-end: var(--space-1);
+  color: var(--color-ink-soft);
+  font-weight: 400;
+  content: "·";
+}
+
+.detail-side-countdown {
+  color: var(--color-success-text);
+}
+
+.detail-side-late,
+.detail-rail-note[data-tone="danger"] {
+  color: var(--color-error-text);
+}
+
+.detail-side-footer {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.detail-side-footer > .ui-button {
+  justify-content: center;
+  min-height: var(--touch-target);
+  border-radius: var(--space-0);
+}
+
+.detail-side-footer > * + * {
+  border-inline-start: var(--border-thin) solid var(--color-line);
+}
+
+@media (max-width: 940px) {
+  .detail-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block-end: var(--space-12);
+  }
+
+  .detail-poster {
+    width: min(100%, var(--content-detail-rail));
+  }
+
+  .detail-poster-blob {
+    inset-block-start: calc(var(--space-8) * -1);
+    width: calc(100% + var(--space-8));
+  }
+
+  .detail-side {
+    position: static;
+    grid-row: 1;
+  }
+}
+
+/* On a phone the Linimasa stands upright, one date under the other, and needs no arrows. */
+@media (max-width: 640px) {
+  .detail-poster {
+    width: min(100%, 16rem);
+  }
+
+  .detail-facts-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-facts-main > div + div {
+    border-inline-start: 0;
+    border-block-start: var(--border-thin) solid var(--color-line);
+  }
+
+  .detail-facts-more > div {
+    flex-basis: 100%;
+  }
+
+  .detail-facts-more > div + div {
+    border-inline-start: 0;
+    border-block-start: var(--border-thin) solid var(--color-line);
+  }
+
+  .detail-linimasa-track {
+    overflow: visible;
+  }
+
+  .detail-linimasa {
+    flex-direction: column;
+    padding: var(--space-0);
+  }
+
+  .detail-linimasa-node {
+    flex: none;
+    grid-template-columns: var(--space-4) minmax(0, 1fr);
+    justify-items: start;
+    column-gap: var(--space-4);
+    padding: var(--space-0) var(--space-0) var(--space-4);
+    text-align: start;
+  }
+
+  .detail-linimasa-node > :not(.detail-linimasa-dot) {
+    grid-column: 2;
+  }
+
+  .detail-linimasa-dot {
+    grid-row: 1 / span 6;
+    margin: var(--space-0);
+  }
+
+  .detail-linimasa-node::before {
+    inset-block: 0;
+    inset-inline: calc(var(--space-2) - var(--border-thin) / 2) auto;
+    width: var(--border-thin);
+    height: auto;
+  }
+
+  .detail-linimasa-today {
+    flex: none;
+    width: auto;
+    padding-block-end: var(--space-4);
+  }
+
+  .detail-linimasa-today::before {
+    content: none;
+  }
+
+  .detail-linimasa-today span,
+  .detail-linimasa-today:last-child span {
+    position: static;
+    display: inline-block;
+    transform: none;
+  }
+
+  .detail-review-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-review-score {
+    padding-inline-end: var(--space-0);
+    border-inline-end: 0;
+  }
+}
+
 /* A field with its own button at its right, such as an email and the button that sends its code. */
 .field-with-action {
   display: grid;

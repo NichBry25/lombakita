@@ -21,9 +21,11 @@ export type IconName =
   | "door-open"
   | "download"
   | "edit"
+  | "expand"
   | "eye"
   | "eye-off"
   | "file"
+  | "image"
   | "inbox"
   | "info"
   | "link"
@@ -198,6 +200,15 @@ function IconPaths({ name }: { name: IconName }) {
       );
     case "edit":
       return <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />;
+    case "expand":
+      return (
+        <>
+          <path d="M15 3h6v6" />
+          <path d="M9 21H3v-6" />
+          <path d="m21 3-7 7" />
+          <path d="m3 21 7-7" />
+        </>
+      );
     case "eye":
       return (
         <>
@@ -212,6 +223,14 @@ function IconPaths({ name }: { name: IconName }) {
           <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
           <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
           <path d="m2 2 20 20" />
+        </>
+      );
+    case "image":
+      return (
+        <>
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <circle cx="9" cy="9" r="2" />
+          <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
         </>
       );
     case "inbox":

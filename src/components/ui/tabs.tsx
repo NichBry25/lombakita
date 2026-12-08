@@ -11,6 +11,7 @@ export function Tabs({
   selectedId,
   queryKey,
   onSelect,
+  keepsHiddenPanels = false,
 }: {
   label: string;
   tabs: readonly TabItem[];
@@ -18,6 +19,8 @@ export function Tabs({
   queryKey: string;
   // For a page that shows something outside the panels that follows the open tab.
   onSelect?: (id: string) => void;
+  // For a public page: every panel stays in the page, hidden, so search engines read all of them.
+  keepsHiddenPanels?: boolean;
 }) {
   const baseId = useId();
   const router = useRouter();
@@ -93,7 +96,7 @@ export function Tabs({
             tabIndex={0}
             hidden={!isSelected}
           >
-            {isSelected ? tab.panel : null}
+            {isSelected || keepsHiddenPanels ? tab.panel : null}
           </div>
         );
       })}

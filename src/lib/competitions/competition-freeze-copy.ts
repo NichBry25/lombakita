@@ -7,9 +7,6 @@ export const COMPETITION_UNDER_REVIEW_TITLE = "Sedang diperiksa";
 export const COMPETITION_UNDER_REVIEW_BODY =
   "Staf Lombakita sedang memeriksa kompetisi ini. Pendaftaran baru ditutup sementara. Jangan transfer dulu sampai pemeriksaan selesai.";
 
-export const REGISTRATION_CLOSED_FOR_REVIEW_NOTE =
-  "Pendaftaran ditutup sementara selama pemeriksaan.";
-
 export const REGISTRATION_PAUSED_NOTE = "Pendaftaran belum dibuka kembali.";
 
 export const PAYMENT_PAUSED_FOR_REVIEW_MESSAGE =

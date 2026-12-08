@@ -3,15 +3,8 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
-import {
-  ButtonLink,
-  DetailList,
-  Fact,
-  Feedback,
-  Icon,
-  IconButtonLink,
-  LinkPendingSlot,
-} from "@/components/ui";
+import type { ReactNode } from "react";
+import { ButtonLink, Feedback, Icon, IconButtonLink, LinkPendingSlot } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { sessionHasRole } from "@/lib/access/roles";
@@ -28,13 +21,11 @@ import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/compet
 import {
   COMPETITION_UNDER_REVIEW_BODY,
   COMPETITION_UNDER_REVIEW_TITLE,
-  REGISTRATION_CLOSED_FOR_REVIEW_NOTE,
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
 import {
   getCompetitionPhaseBadgeStatus,
   getCompetitionPhaseLabel,
-  isAwaitingResultsPhase,
   resolveResultAnnouncement,
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
@@ -61,9 +52,21 @@ import {
   isTakenDownRepostAt,
 } from "@/server/reposts/repost-public-read";
 import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
-import { PrizeList } from "./prize-list";
-import { CategoriesPart, NOT_STATED_TEXT } from "./repost-category-section";
-import { ImagesSection } from "./competition-images-section";
+import { FeeValue, NOT_STATED_TEXT } from "./repost-category-section";
+import { DetailHeroPoster, type HeroPoster } from "./detail-hero-poster";
+import { DetailLinimasa } from "./detail-linimasa";
+import { DetailPrizeCards } from "./detail-prize-cards";
+import { DetailReviews } from "./detail-reviews";
+import {
+  CabangLombaTabs,
+  DetailFacts,
+  KetentuanSection,
+  linimasaNodesOf,
+  SideCardDate,
+  sideDateOf,
+  singleCabangKetentuanRows,
+  type FactCell,
+} from "./detail-hosted-parts";
 import { ExternalLink, RepostDetail } from "./repost-detail";
 import { RepostRemoved } from "./repost-removed";
 import { RegisterStickyBar } from "./register-sticky-bar";
@@ -198,92 +201,187 @@ function getCompetitionPhaseDate(
   return competition.resultAnnouncementAt ?? competition.eventEndAt;
 }
 
-function PhaseDateLead({
-  phase,
-  hasSeveralCloses,
-}: {
-  phase: CompetitionPhase;
-  hasSeveralCloses: boolean;
-}) {
-  if (!isRegistrationOpenPhase(phase)) return <>: </>;
-  if (hasSeveralCloses) return <>, cabang terdekat ditutup </>;
-  return <> sampai </>;
-}
-
-function CompetitionPhaseSummary({
-  phase,
-  phaseDate,
-  hasSeveralCloses,
-}: {
-  phase: CompetitionPhase;
-  phaseDate: Date | string | null;
-  hasSeveralCloses: boolean;
-}) {
+function HeroPhasePill({ phase, underReview }: { phase: CompetitionPhase; underReview: boolean }) {
+  if (underReview) {
+    return (
+      <span className="status-badge detail-hero-phase" data-status="overdue">
+        {COMPETITION_UNDER_REVIEW_TITLE}
+      </span>
+    );
+  }
   return (
-    <div className="detail-phase-summary" data-status={getCompetitionPhaseBadgeStatus(phase)}>
-      <p className="detail-phase-title">
-        {getCompetitionPhaseLabel(phase)}
-        {phaseDate ? (
-          <>
-            <PhaseDateLead phase={phase} hasSeveralCloses={hasSeveralCloses} />
-            <LocalDate value={phaseDate} format="longDate" />
-          </>
-        ) : (
-          ""
-        )}
-      </p>
-    </div>
+    <span className="status-badge detail-hero-phase" data-status={getCompetitionPhaseBadgeStatus(phase)}>
+      {getCompetitionPhaseLabel(phase)}
+    </span>
   );
 }
 
-// The results block on the CTA rail. It exists so a participant whose competition has finished can
-// see whether an outcome is still owed and when it was promised, rather than being left with a
-// page that simply stops. Deliberately neutral: it reports that results have not been announced,
-// never how late they are.
-function ResultAnnouncementSummary({
-  phase,
-  resultAnnouncementAt,
-  eventEndAt,
+function OrganizerVerificationMark({ isVerified }: { isVerified: boolean }) {
+  if (!isVerified) {
+    return <span className="detail-organizer-unverified">· Belum terverifikasi</span>;
+  }
+  return (
+    <span className="detail-organizer-verified">
+      <Icon name="check" size="sm" aria-hidden="true" />
+      Terverifikasi
+    </span>
+  );
+}
+
+type ReviewEligibility = Awaited<ReturnType<typeof resolveReviewEligibility>> | null;
+
+// What this viewer can do about reviewing, said once under the reviews.
+function ReviewNotice({
+  eligibility,
+  canReview,
+  isCandidate,
+  isHost,
+  isSignedIn,
+  signInPath,
 }: {
-  phase: CompetitionPhase;
-  resultAnnouncementAt: Date | string | null;
-  eventEndAt: Date | string | null;
+  eligibility: ReviewEligibility;
+  canReview: boolean;
+  isCandidate: boolean;
+  isHost: boolean;
+  isSignedIn: boolean;
+  signInPath: string;
 }) {
-  if (phase === "results_announced") {
+  if (canReview) return null;
+  if (eligibility === "not_open_yet") {
+    return <p className="record-meta">Ulasan dibuka setelah hasil diumumkan.</p>;
+  }
+  if (eligibility === "competition_cancelled") {
+    return <p className="record-meta">Kompetisi ini dibatalkan, jadi tidak menerima ulasan.</p>;
+  }
+  if (isCandidate && !isHost) {
+    return <p className="record-meta">Daftar dan ikuti kompetisi ini untuk memberi ulasan.</p>;
+  }
+  if (!isSignedIn) {
     return (
-      <div className="stack-xs">
-        <p>Hasil</p>
-        <p className="detail-deadline data-text">Sudah diumumkan</p>
-      </div>
+      <p className="record-meta">
+        <Link href={signInPath}>Masuk</Link> sebagai kandidat untuk memberi ulasan.
+      </p>
     );
   }
+  return null;
+}
 
-  if (!isAwaitingResultsPhase(phase)) return null;
+// The posters that can be shown, the first on the hero card. One whose address could not be
+// signed is left out.
+const heroPostersOf = (competition: PublicCompetitionDetail): HeroPoster[] =>
+  competition.images.flatMap((image) =>
+    image.previewUrl ? [{ id: image.id, url: image.previewUrl, number: image.position + 1 }] : [],
+  );
 
-  const announcement = resolveResultAnnouncement({ resultAnnouncementAt, eventEndAt });
+type CabangView = PublicCompetitionDetail["cabang"][number];
 
-  // A date the organizer typed is a commitment; one inferred from the event end is only an
-  // estimate, and must not be presented as something they promised.
-  const heading = announcement.source === "declared" ? "Pengumuman hasil" : "Perkiraan hasil";
+// A cabang with several price waves, or a price per person or per team, lists its waves under the
+// price so none of them is lost.
+const showsFeeWaves = (cabang: CabangView): boolean =>
+  cabang.feeState === "stated" && (cabang.feeWaves.length > 1 || Boolean(cabang.feeBasis));
 
+function FeeFact({
+  competition,
+  onlyCabang,
+}: {
+  competition: PublicCompetitionDetail;
+  onlyCabang: CabangView | null;
+}) {
   return (
     <div className="stack-xs">
-      <p>{heading}</p>
-      <p className="detail-deadline data-text">
-        {announcement.at ? (
-          <LocalDate value={announcement.at} format="longDateTime" />
-        ) : (
-          "Belum dijadwalkan"
-        )}
-      </p>
-      {phase === "results_overdue" ? (
-        <p className="form-help">
-          Hasil belum diumumkan. Kunjungi profil penyelenggara bila Anda membutuhkan kepastian.
-        </p>
+      {competition.cabangFeeFacts !== null ? (
+        <CabangFeeDisplay facts={competition.cabangFeeFacts} />
+      ) : (
+        <FeeDisplay feeAmount={competition.feeAmount} feeCurrency={competition.feeCurrency} />
+      )}
+      {onlyCabang && showsFeeWaves(onlyCabang) ? (
+        <FeeValue category={onlyCabang} kind="hosted" />
       ) : null}
     </div>
   );
 }
+
+const moneyText = (amount: number | null): string =>
+  amount === null ? NOT_STATED_TEXT : `Rp ${amount.toLocaleString("id-ID")}`;
+
+const teamSizeCellOf = (
+  competition: PublicCompetitionDetail,
+  onlyCabang: CabangView | null,
+  showTeamSize: boolean,
+): FactCell | null => {
+  if (onlyCabang) {
+    const isTeam = onlyCabang.mode === "team" || onlyCabang.mode === "both";
+    if (!isTeam) return null;
+    const text = formatTeamSizeText(onlyCabang.minTeamSize, onlyCabang.maxTeamSize);
+    return { label: "Ukuran tim", value: text || NOT_STATED_TEXT };
+  }
+  if (!showTeamSize) return null;
+  return {
+    label: "Ukuran tim",
+    value: formatTeamSizeText(competition.minTeamSize, competition.maxTeamSize),
+  };
+};
+
+/** The facts card: fee, prize total and registrants large, the smaller facts below them. */
+const factCellsOf = (
+  competition: PublicCompetitionDetail,
+  onlyCabang: CabangView | null,
+  options: { showsRegistrantCount: boolean; showTeamSize: boolean; locationText: string },
+): { main: FactCell[]; more: FactCell[] } => {
+  const location: FactCell = { label: "Lokasi", value: options.locationText };
+  const prizeTotal = competition.prizePoolTotal ?? onlyCabang?.prizeTotalAmount ?? null;
+  const main: FactCell[] = [
+    {
+      label: "Biaya pendaftaran",
+      value: <FeeFact competition={competition} onlyCabang={onlyCabang} />,
+    },
+    { label: "Total hadiah", value: moneyText(prizeTotal) },
+    options.showsRegistrantCount
+      ? {
+          label: "Terdaftar",
+          value: `${competition.registrantCount.toLocaleString("id-ID")} peserta`,
+        }
+      : location,
+  ];
+  const minimumEntries = onlyCabang?.minimumParticipantEntries ?? 0;
+  const more = [
+    teamSizeCellOf(competition, onlyCabang, options.showTeamSize),
+    minimumEntries >= 1 ? { label: "Minimum peserta", value: `${minimumEntries} pendaftaran` } : null,
+    options.showsRegistrantCount ? location : null,
+    isPhysicalLocation(competition.location)
+      ? { label: "Kota", value: competition.locationCity || NOT_STATED_TEXT }
+      : null,
+  ].filter((cell): cell is FactCell => cell !== null);
+  return { main, more };
+};
+
+/** Ketentuan: who may join, the eligibility note, the description, the guidebook and contacts. */
+const ketentuanRowsOf = (
+  competition: PublicCompetitionDetail,
+  onlyCabang: CabangView | null,
+  holdsHostedCabang: boolean,
+  audienceText: string,
+): { label: string; value: ReactNode }[] => {
+  const rows: { label: string; value: ReactNode }[] = [];
+  if (onlyCabang) rows.push(...singleCabangKetentuanRows(onlyCabang));
+  if (!holdsHostedCabang) rows.push({ label: "Peserta", value: audienceText });
+  if (competition.eligibilityNote) {
+    rows.push({ label: "Kelayakan", value: competition.eligibilityNote });
+  }
+  if (onlyCabang) {
+    rows.push({ label: "Deskripsi", value: onlyCabang.description || NOT_STATED_TEXT });
+  }
+  if (competition.guidebookUrl) {
+    rows.push({
+      label: "Buku panduan",
+      value: <ExternalLink href={competition.guidebookUrl}>Buka buku panduan</ExternalLink>,
+    });
+  }
+  if (competition.contacts.length > 0) {
+    rows.push({ label: "Kontak", value: <ContactPersons contacts={competition.contacts} /> });
+  }
+  return rows;
+};
 
 function CompetitionRail({ heading, items }: { heading: string; items: PublicCompetitionItem[] }) {
   if (items.length === 0) return null;
@@ -599,22 +697,59 @@ export default async function CompetitionDetailPage({
     .filter((c) => !organizerRailIds.has(c.id))
     .slice(0, 3);
 
+  const now = new Date();
+  const onlyCabang = competition.cabang.length === 1 ? (competition.cabang[0] ?? null) : null;
+  const nearestClose = hasSeveralCloses ? earliestCloseAhead(competition.cabang, now) : null;
+  const linimasaNodes = linimasaNodesOf(competition, nearestClose, now);
+  const prizes = onlyCabang ? onlyCabang.prizes : holdsHostedCabang ? [] : competition.prizes;
+  const sideDate = sideDateOf(competition, competition.phase, competitionPhaseDate, hasSeveralCloses);
+  const heroPosters = heroPostersOf(competition);
+  const firstImage = competition.images[0];
+  const tintSourcePath =
+    heroPosters.length > 0 && firstImage ? shareImagePathOf(competition.id, firstImage.id) : null;
+  const factCells = factCellsOf(competition, onlyCabang, {
+    showsRegistrantCount,
+    showTeamSize: showTeamSize && !holdsHostedCabang,
+    locationText,
+  });
+  const ketentuanRows = ketentuanRowsOf(competition, onlyCabang, holdsHostedCabang, audienceText);
+
   return (
     <main>
-      <section className="brand-band competition-detail-hero" data-topic={firstTopic ?? "other"}>
-        <div className="content-shell competition-detail-hero-inner">
-          <IconButtonLink
-            href="/competitions"
-            icon="arrow-left"
-            variant="plain"
-            size="back"
-            label="Kembali ke Kompetisi"
-          />
+      {competition.underReview ? (
+        <div className="detail-alert-strip">
+          <div className="content-shell">
+            <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
+              <p>{COMPETITION_UNDER_REVIEW_BODY}</p>
+              <p>
+                <Link href="/panduan#pemeriksaan">Apa yang terjadi selama pemeriksaan</Link>
+              </p>
+            </Feedback>
+          </div>
+        </div>
+      ) : null}
 
-          <div className="detail-hero-content stack-md">
+      <section
+        className="brand-band competition-detail-hero"
+        data-topic={firstTopic ?? "other"}
+        data-layout="poster"
+      >
+        <div className="content-shell detail-hero-grid">
+          <div className="detail-hero-text">
+            <IconButtonLink
+              href="/competitions"
+              icon="arrow-left"
+              variant="plain"
+              size="back"
+              label="Kembali ke Kompetisi"
+            />
+            <HeroPhasePill phase={competition.phase} underReview={competition.underReview} />
             <h1>{competition.title}</h1>
+            {competition.description ? (
+              <p className="detail-hero-description">{competition.description}</p>
+            ) : null}
 
-            <div className="cluster">
+            <div className="cluster detail-hero-tags">
               {competition.topics.map((topic) => (
                 <span className="status-badge" key={topic}>
                   {getCompetitionTopicLabel(topic)}
@@ -647,13 +782,19 @@ export default async function CompetitionDetailPage({
                   <LinkPendingSlot />
                 </Link>
               </span>
+              <OrganizerVerificationMark isVerified={organizerIsVerified} />
             </div>
           </div>
+          <DetailHeroPoster
+            title={competition.title}
+            posters={heroPosters}
+            tintSourcePath={tintSourcePath}
+          />
         </div>
       </section>
 
-      <div className="page-shell detail-layout">
-        <article className="detail-main stack-lg">
+      <div className="page-shell detail-layout detail-layout-hosted">
+        <article className="detail-main detail-main-hosted">
           {competition.cancelledAt ? (
             <section
               className="feedback stack-xs"
@@ -678,312 +819,63 @@ export default async function CompetitionDetailPage({
             </section>
           ) : null}
 
-          {competition.underReview ? (
-            <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
-              <p>{COMPETITION_UNDER_REVIEW_BODY}</p>
-              <p>
-                <Link href="/panduan#pemeriksaan">Apa yang terjadi selama pemeriksaan</Link>
-              </p>
-            </Feedback>
+          <DetailFacts main={factCells.main} more={factCells.more} />
+
+          {linimasaNodes.length > 0 ? (
+            <DetailLinimasa nodes={linimasaNodes} nowIso={now.toISOString()} />
           ) : null}
 
-          {competition.images.length > 0 ? (
-            <ImagesSection images={competition.images} title={competition.title} />
-          ) : null}
-
-          {competition.description ? (
-            <section className="stack-md">
-              <div className="stack-xs">
-                <h2 className="section-title">Gambaran umum</h2>
-              </div>
-              <p className="detail-description">{competition.description}</p>
-            </section>
-          ) : null}
-
-          {competition.rounds.length > 0 ? (
-            <section className="stack-md">
-              <div className="stack-xs">
-                <h2 className="section-title">Tahapan &amp; linimasa</h2>
-              </div>
-              <div className="detail-timeline">
-                {competition.rounds.map((round, index) => (
-                  <div className="detail-timeline-item" key={`${round.title}-${index}`}>
-                    <span className="detail-timeline-node" aria-hidden="true" />
-                    <div className="stack-xs">
-                      <div className="cluster">
-                        <strong>{round.title}</strong>
-                        {round.platformLabel ? (
-                          <span className="status-badge">{round.platformLabel}</span>
-                        ) : null}
-                      </div>
-                      {round.startsAt || round.endsAt ? (
-                        <span className="data-text">
-                          {round.startsAt ? (
-                            <LocalDate value={round.startsAt} format="longDateTime" />
-                          ) : (
-                            "—"
-                          )}
-                          {round.endsAt ? (
-                            <>
-                              {" "}
-                              – <LocalDate value={round.endsAt} format="longDateTime" />
-                            </>
-                          ) : (
-                            ""
-                          )}
-                        </span>
-                      ) : null}
-                      {round.description ? <p className="muted-copy">{round.description}</p> : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-          {competition.rounds.length === 0 ? (
-            <section className="stack-md">
-              <div className="stack-xs">
-                <h2 className="section-title">Tanggal penting</h2>
-              </div>
-              <div className="detail-timeline">
-                <div className="detail-timeline-item">
-                  <span className="detail-timeline-node" aria-hidden="true" />
-                  <div>
-                    <span>Pendaftaran dibuka</span>
-                    <strong>
-                      {competition.registrationStartAt ? (
-                        <LocalDate value={competition.registrationStartAt} format="longDateTime" />
-                      ) : (
-                        "—"
-                      )}
-                    </strong>
-                  </div>
-                </div>
-                <div className="detail-timeline-item" data-key-date="true">
-                  <span className="detail-timeline-node" aria-hidden="true" />
-                  <div>
-                    <span>Batas pendaftaran</span>
-                    <strong>
-                      {competition.registrationEndAt ? (
-                        <LocalDate value={competition.registrationEndAt} format="longDateTime" />
-                      ) : (
-                        "—"
-                      )}
-                    </strong>
-                  </div>
-                </div>
-                <div className="detail-timeline-item">
-                  <span className="detail-timeline-node" aria-hidden="true" />
-                  <div>
-                    <span>Mulai kompetisi</span>
-                    <strong>
-                      {competition.eventStartAt ? (
-                        <LocalDate value={competition.eventStartAt} format="longDate" />
-                      ) : (
-                        "—"
-                      )}
-                    </strong>
-                  </div>
-                </div>
-                <div className="detail-timeline-item">
-                  <span className="detail-timeline-node" aria-hidden="true" />
-                  <div>
-                    <span>Akhir kompetisi</span>
-                    <strong>
-                      {competition.eventEndAt ? (
-                        <LocalDate value={competition.eventEndAt} format="longDate" />
-                      ) : (
-                        "—"
-                      )}
-                    </strong>
-                  </div>
-                </div>
-              </div>
-            </section>
-          ) : null}
-
-          {holdsHostedCabang ? (
-            <CategoriesPart
-              categories={competition.cabang}
-              kind="hosted"
-              isLombaClosed={competition.ctaState === "closed"}
-              now={new Date()}
-            />
-          ) : null}
-
-          {competition.prizes.length > 0 && !holdsHostedCabang ? (
-            <section className="stack-md">
-              <div className="stack-xs">
-                <h2 className="section-title">Hadiah</h2>
-                {competition.prizePoolTotal ? (
-                  <p className="detail-prize-total data-text">
-                    Total hadiah senilai Rp {competition.prizePoolTotal.toLocaleString("id-ID")}
-                  </p>
-                ) : null}
-              </div>
-              <PrizeList prizes={competition.prizes} />
-            </section>
-          ) : null}
-
-          <Fact icon="pin" label="Lokasi" value={locationText} />
-          {isPhysicalLocation(competition.location) ? (
-            <Fact icon="pin" label="Kota" value={competition.locationCity || NOT_STATED_TEXT} />
-          ) : null}
-          {competition.guidebookUrl ? (
-            <Fact
-              icon="link"
-              label="Buku panduan"
-              value={<ExternalLink href={competition.guidebookUrl}>Buka buku panduan</ExternalLink>}
-            />
-          ) : null}
-          {holdsHostedCabang ? null : <Fact icon="users" label="Untuk" value={audienceText} />}
-
-          {showTeamSize && !holdsHostedCabang ? (
-            <Fact
-              icon="users"
-              label="Ukuran tim"
-              value={formatTeamSizeText(competition.minTeamSize, competition.maxTeamSize)}
-            />
-          ) : null}
-
-          {competition.contacts.length > 0 ? (
-            <DetailList
-              rows={[
-                { label: "Kontak", value: <ContactPersons contacts={competition.contacts} /> },
-              ]}
-            />
-          ) : null}
-
-          {competition.eligibilityNote ? (
-            <section className="stack-md">
-              <div className="stack-xs">
-                <h2 className="section-title">Kelayakan</h2>
-              </div>
-              <p className="detail-description">{competition.eligibilityNote}</p>
-            </section>
-          ) : null}
-
-          <section className="stack-md">
-            <div className="stack-xs">
-              <h2 className="section-title">Ulasan</h2>
-              {reviewSummary.count > 0 ? (
-                <p className="data-text">
-                  ★ {reviewSummary.average?.toFixed(1)} · {reviewSummary.count} ulasan
-                </p>
-              ) : (
-                <p className="muted-copy">Belum ada ulasan.</p>
-              )}
-            </div>
-
-            {canReview ? (
-              <CompetitionReviewForm
-                competitionId={competition.id}
-                expectedUserId={session!.user.id}
-                initialReview={myReview ? { rating: myReview.rating, body: myReview.body } : null}
-              />
-            ) : reviewEligibility === "not_open_yet" ? (
-              <p className="muted-copy">Ulasan dibuka setelah hasil diumumkan.</p>
-            ) : reviewEligibility === "competition_cancelled" ? (
-              <p className="muted-copy">Kompetisi ini dibatalkan, jadi tidak menerima ulasan.</p>
-            ) : isCandidate && !isHostOfCompetition ? (
-              <p className="muted-copy">Daftar dan ikuti kompetisi ini untuk memberi ulasan.</p>
-            ) : !session?.user ? (
-              <p className="detail-rail-note">
-                <Link href={signInPath}>Masuk</Link> sebagai kandidat untuk memberi ulasan.
-              </p>
-            ) : null}
-
-            {reviews.length > 0 ? (
-              <ul className="detail-review-list stack-sm">
-                {reviews.map((review, index) => (
-                  <li key={`${review.authorName}-${index}`} className="detail-review-item stack-xs">
-                    <div className="cluster">
-                      <strong aria-label={`${review.rating} dari 5 bintang`}>
-                        {"★".repeat(review.rating)}
-                        {"☆".repeat(5 - review.rating)}
-                      </strong>
-                      <span className="muted-copy">{review.authorName}</span>
-                    </div>
-                    {review.body ? <p>{review.body}</p> : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </section>
-
-          <section
-            className="detail-verification-panel"
-            data-verified={organizerIsVerified ? "true" : "false"}
-            aria-labelledby="organizer-verification-title"
-          >
-            <span className="detail-verification-icon" aria-hidden="true">
-              <Icon name={organizerIsVerified ? "check" : "info"} size="md" />
-            </span>
-            <div className="stack-xs">
-              <h2 id="organizer-verification-title">
-                {organizerIsVerified ? "Institusi terverifikasi" : "Belum terverifikasi"}
+          {prizes.length > 0 ? (
+            <section className="stack-md" aria-labelledby="prizes-heading">
+              <h2 id="prizes-heading" className="section-title">
+                Hadiah
               </h2>
-              <p>
-                {organizerIsVerified
-                  ? "Identitas institusi ini telah ditinjau oleh tim Lombakita."
-                  : "Institusi ini belum memperoleh verifikasi dari tim Lombakita."}
-              </p>
-            </div>
-          </section>
+              <DetailPrizeCards prizes={prizes} />
+            </section>
+          ) : null}
+
+          {competition.cabang.length > 1 ? (
+            <CabangLombaTabs
+              cabang={competition.cabang}
+              isLombaClosed={competition.ctaState === "closed"}
+              now={now}
+            />
+          ) : null}
+
+          <KetentuanSection rows={ketentuanRows} />
+
+          <DetailReviews
+            summary={reviewSummary}
+            reviews={reviews}
+            form={
+              canReview ? (
+                <CompetitionReviewForm
+                  competitionId={competition.id}
+                  expectedUserId={session!.user.id}
+                  initialReview={myReview ? { rating: myReview.rating, body: myReview.body } : null}
+                />
+              ) : null
+            }
+            notice={
+              <ReviewNotice
+                eligibility={reviewEligibility}
+                canReview={canReview}
+                isCandidate={isCandidate}
+                isHost={isHostOfCompetition}
+                isSignedIn={Boolean(session?.user)}
+                signInPath={signInPath}
+              />
+            }
+          />
         </article>
 
-        <aside className="glass-focus detail-cta-rail" aria-label="Ringkasan pendaftaran">
-          <div className="detail-rail-summary">
-            <CompetitionPhaseSummary
-              phase={competition.phase}
-              phaseDate={competitionPhaseDate}
-              hasSeveralCloses={hasSeveralCloses}
+        <aside className="detail-side" aria-label="Ringkasan pendaftaran">
+          <div className="detail-side-body">
+            <SideCardDate
+              date={sideDate}
+              now={now}
+              isLate={competition.phase === "results_overdue"}
             />
-            <div className="stack-xs">
-              <p>Batas pendaftaran</p>
-              <p className="detail-deadline data-text">
-                {competition.registrationEndAt ? (
-                  <LocalDate value={competition.registrationEndAt} format="longDateTime" />
-                ) : (
-                  "—"
-                )}
-              </p>
-            </div>
-            <ResultAnnouncementSummary
-              phase={competition.phase}
-              resultAnnouncementAt={competition.resultAnnouncementAt}
-              eventEndAt={competition.eventEndAt}
-            />
-            {showsRegistrantCount ? (
-              <div className="stack-xs">
-                <p>Terdaftar</p>
-                <p className="detail-deadline data-text">
-                  {competition.registrantCount.toLocaleString("id-ID")} peserta
-                </p>
-              </div>
-            ) : null}
-            {competition.prizePoolTotal ? (
-              <div className="stack-xs">
-                <p>Total hadiah</p>
-                <p className="detail-deadline data-text">
-                  Rp {competition.prizePoolTotal.toLocaleString("id-ID")}
-                </p>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="detail-rail-divider" />
-
-          <div className="stack-xs">
-            <p>Biaya pendaftaran</p>
-            {competition.cabangFeeFacts !== null ? (
-              <CabangFeeDisplay facts={competition.cabangFeeFacts} />
-            ) : (
-              <FeeDisplay feeAmount={competition.feeAmount} feeCurrency={competition.feeCurrency} />
-            )}
-          </div>
-          <div className="detail-rail-actions">
             <div className="detail-primary-actions" id="register-actions">
               {isHostOfCompetition ? (
                 <p className="detail-rail-note">{COMPETITION_HOST_CANNOT_JOIN_MESSAGE}</p>
@@ -996,6 +888,7 @@ export default async function CompetitionDetailPage({
                   isCandidate={isCandidate}
                   isSignedIn={Boolean(session?.user)}
                   isCancelled={competition.cancelledAt !== null}
+                  isUnderReview={competition.underReview}
                   calendarEvent={calendarEvent}
                 />
               )}
@@ -1007,34 +900,25 @@ export default async function CompetitionDetailPage({
                 />
               ) : null}
             </div>
-            {competition.underReview ? (
-              <p className="detail-rail-note">{REGISTRATION_CLOSED_FOR_REVIEW_NOTE}</p>
-            ) : competition.registrationPaused ? (
+            {competition.registrationPaused && !competition.underReview ? (
               <p className="detail-rail-note">{REGISTRATION_PAUSED_NOTE}</p>
             ) : null}
-            {organizerIsVerified ? (
-              <div className="pf-badges">
-                <span className="status-badge" data-status="verified">
-                  <Icon name="check" size="sm" aria-hidden="true" />
-                  Institusi Terverifikasi
-                </span>
-              </div>
+            {competition.phase === "results_overdue" ? (
+              <p className="detail-rail-note" data-tone="danger">
+                Kunjungi profil penyelenggara bila Anda membutuhkan kepastian.
+              </p>
             ) : null}
             {!session?.user ? (
               <p className="detail-rail-note">
-                <Link href={signInPath}>Masuk</Link> sebagai kandidat untuk mendaftar.
+                <Link href={signInPath}>Masuk</Link> sebagai kandidat untuk mendaftar dan menyimpan
+                kompetisi ini.
               </p>
             ) : null}
             {session?.user && !isHostOfCompetition && !isCandidate && roleOfferPath === null ? (
               <p className="detail-rail-note">Hanya akun kandidat yang dapat mendaftar.</p>
             ) : null}
-
-            {!session?.user ? (
-              <p className="detail-rail-note">
-                <Link href={signInPath}>Masuk</Link> untuk menyimpan kompetisi ini.
-              </p>
-            ) : null}
-
+          </div>
+          <div className="detail-side-footer">
             <DetailActions {...calendarEvent} />
             {!session?.user ? (
               <ButtonLink
@@ -1071,6 +955,7 @@ export default async function CompetitionDetailPage({
               isCandidate={isCandidate}
               isSignedIn={Boolean(session?.user)}
               isCancelled={competition.cancelledAt !== null}
+              isUnderReview={competition.underReview}
               calendarEvent={calendarEvent}
             />
           </RegisterStickyBar>

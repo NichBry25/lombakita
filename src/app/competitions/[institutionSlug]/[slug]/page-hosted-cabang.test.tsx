@@ -9,6 +9,7 @@ import { formatRupiah } from "@/lib/finance/payment-display";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicPrizeView, RepostCategoryView } from "@/server/reposts/repost-public-read";
 import { formatCalendarDate } from "./repost-category-section";
+import { linimasaNodesOf } from "./detail-hosted-parts";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -29,6 +30,10 @@ vi.mock("next/navigation", () => ({
   permanentRedirect: () => {
     throw new Error("NEXT_REDIRECT");
   },
+  // The cabang tabs keep the open tab in the address.
+  useRouter: () => ({ replace: () => undefined }),
+  usePathname: () => "/competitions/acme/lomba-uji",
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: mocks.session }));
 vi.mock("@/server/competitions/competition-public-service", () => ({
@@ -213,13 +218,18 @@ const renderPage = async (competition: PublicCompetitionDetail): Promise<string>
   return renderToStaticMarkup(element);
 };
 
-// The html from the heading of one cabang to the heading of the next, or to the end of the section.
-const blockOf = (html: string, title: string): string => {
-  const start = html.indexOf(`<h3 class="section-title">${title}</h3>`);
-  const next = html.indexOf('<h3 class="section-title">', start + 1);
-  const sectionEnd = html.indexOf("</section>", start);
-  const end = next === -1 ? sectionEnd : Math.min(next, sectionEnd);
-  return html.slice(start, end);
+// The html of one cabang's tab panel. Every panel is in the page, the closed ones hidden.
+const panelOf = (html: string, title: string): string => {
+  const panels = html.split('role="tabpanel"').slice(1);
+  const titles = [...html.matchAll(/role="tab"[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
+  return panels[titles.indexOf(title)] ?? "";
+};
+
+// The html of one section of the page, from its opening tag to its close.
+const sectionOf = (html: string, marker: string): string => {
+  const start = html.indexOf(marker);
+  if (start === -1) return "";
+  return html.slice(start, html.indexOf("</section>", start));
 };
 
 const row = (label: string, value: string): string => `<dt>${label}</dt><dd>${value}</dd>`;
@@ -235,9 +245,11 @@ beforeEach(() => {
 });
 
 describe("the registration phase line of a hosted competition's page", () => {
-  const phaseLineOf = (html: string): string => {
-    const match = /<p class="detail-phase-title">([\s\S]*?)<\/p>/.exec(html);
-    return (match?.[1] ?? "").replace(/<[^>]+>/g, "");
+  // The side card's lead: what the date is, then the day.
+  const sideDateOf = (html: string): string => {
+    const label = /<p class="detail-side-label">([^<]*)<\/p>/.exec(html)?.[1] ?? "";
+    const day = /<p class="detail-side-day">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
+    return `${label}: ${day.replace(/<[^>]+>/g, "")}`;
   };
 
   const closing = (iso: string) => new Date(iso);
@@ -259,7 +271,7 @@ describe("the registration phase line of a hosted competition's page", () => {
       hostedWith([late, early], { registrationEndAt: late.registrationEndAt }),
     );
 
-    expect(phaseLineOf(html)).toBe("Pendaftaran dibuka, cabang terdekat ditutup 10 Februari 2027");
+    expect(sideDateOf(html)).toBe("Cabang terdekat ditutup: 10 Feb 2027");
   });
 
   it("names the close of the only cabang", async () => {
@@ -269,28 +281,28 @@ describe("the registration phase line of a hosted competition's page", () => {
       hostedWith([only], { registrationEndAt: only.registrationEndAt }),
     );
 
-    expect(phaseLineOf(html)).toBe("Pendaftaran dibuka sampai 15 Februari 2027");
+    expect(sideDateOf(html)).toBe("Batas pendaftaran: 15 Feb 2027");
   });
 });
 
 describe("the cabang lomba of a hosted competition's page", () => {
-  it("shows several cabang under Cabang lomba with each one's facts", async () => {
+  it("shows several cabang under Cabang lomba, one tab each with its facts", async () => {
     const html = await renderPage(hostedWith([BIOLOGI, FISIKA]));
 
-    expect(html).toContain('<h2 class="section-title">Cabang lomba</h2>');
-    expect(html).toContain('<h3 class="section-title">Biologi</h3>');
-    expect(html).toContain('<h3 class="section-title">Fisika</h3>');
+    expect(html).toContain('<h2 id="cabang-heading" class="section-title">Cabang lomba</h2>');
+    expect(html).toMatch(/role="tab"[^>]*>Biologi<\/button>/);
+    expect(html).toMatch(/role="tab"[^>]*>Fisika<\/button>/);
 
-    const biologi = blockOf(html, "Biologi");
+    const biologi = panelOf(html, "Biologi");
     expect(biologi).toContain("<dt>Pengumuman hasil</dt>");
     expect(biologi).toContain(row("Minimum peserta", "5 pendaftaran"));
     expect(biologi).toContain(row("Total hadiah", formatRupiah(5000000, "IDR")));
     expect(biologi).toContain(row("Hadiah juara 1", formatRupiah(3000000, "IDR")));
     expect(biologi).toMatch(
-      /<h4 class="section-title">Hadiah<\/h4>[\s\S]*Medali emas[\s\S]*Medali perak/,
+      /<h3 class="detail-subheading">Hadiah<\/h3>[\s\S]*Medali emas[\s\S]*Medali perak/,
     );
 
-    const fisika = blockOf(html, "Fisika");
+    const fisika = panelOf(html, "Fisika");
     expect(fisika).toContain(
       `${formatRupiah(50000, "IDR")} sampai ${formatCalendarDate("2027-02-08")}`,
     );
@@ -308,18 +320,18 @@ describe("the cabang lomba of a hosted competition's page", () => {
 
     const html = await renderPage(hostedWith([BIOLOGI, cancelledFisika]));
 
-    expect(html).toContain(
-      '<div class="cluster"><h3 class="section-title">Fisika</h3><span class="status-badge" data-status="closed">Dibatalkan</span></div>',
-    );
-    expect(blockOf(html, "Fisika")).toContain(row("Pembatalan", "Minimum peserta tidak tercapai."));
+    const fisika = panelOf(html, "Fisika");
+    expect(fisika).toContain('<span class="status-badge" data-status="closed">Dibatalkan</span>');
+    expect(fisika).toContain(row("Pembatalan", "Minimum peserta tidak tercapai."));
   });
 
-  it("shows the only cabang under Detail lomba with no cabang heading", async () => {
+  it("shows the only cabang's facts across the page, with no cabang heading or tabs", async () => {
     const html = await renderPage(hostedWith([cabangOf({ id: "cat_bio", title: "Biologi" })]));
 
-    expect(html).toContain('<h2 class="section-title">Detail lomba</h2>');
-    expect(html).not.toContain('<h2 class="section-title">Cabang lomba</h2>');
-    expect(html).not.toContain('<h3 class="section-title">Biologi</h3>');
+    expect(html).not.toContain("Cabang lomba");
+    expect(html).not.toContain('role="tablist"');
+    expect(html).not.toContain(">Biologi<");
+    expect(sectionOf(html, 'aria-labelledby="ketentuan-heading"')).toContain("<dt>Deskripsi</dt>");
   });
 
   it("leaves the prize section, audience and team size to the cabang", async () => {
@@ -341,11 +353,12 @@ describe("the cabang lomba of a hosted competition's page", () => {
       }),
     );
 
-    expect(html).not.toContain('<h2 class="section-title">Hadiah</h2>');
+    const facts = sectionOf(html, 'class="detail-facts"');
+    expect(html).not.toContain('id="prizes-heading"');
     expect(html).not.toContain("Piala umum");
-    expect(html).not.toContain('<span class="ui-fact-label">Untuk</span>');
-    expect(html).not.toContain('<span class="ui-fact-label">Ukuran tim</span>');
-    expect(html).toContain('<span class="ui-fact-label">Lokasi</span>');
+    expect(html).not.toContain('id="ketentuan-heading"');
+    expect(facts).not.toContain("<dt>Ukuran tim</dt>");
+    expect(facts).toContain("<dt>Lokasi</dt>");
   });
 
   it("shows the cabang fee and the registrant count in the summary", async () => {
@@ -446,9 +459,8 @@ describe("the city and guidebook link of a hosted competition's page", () => {
     );
     const online = await renderPage(hostedWith([BIOLOGI], { location: "online" }));
 
-    expect(offline).toContain('<span class="ui-fact-label">Kota</span>');
-    expect(offline).toContain('<span class="ui-fact-value">Bandung</span>');
-    expect(online).not.toContain('<span class="ui-fact-label">Kota</span>');
+    expect(offline).toContain(row("Kota", "Bandung"));
+    expect(online).not.toContain("<dt>Kota</dt>");
   });
 
   it("shows Buka buku panduan linking to the stored link, and no row without one", async () => {
@@ -457,10 +469,131 @@ describe("the city and guidebook link of a hosted competition's page", () => {
     );
     const withoutLink = await renderPage(hostedWith([BIOLOGI], { guidebookUrl: null }));
 
-    expect(withLink).toContain('<span class="ui-fact-label">Buku panduan</span>');
+    expect(withLink).toContain("<dt>Buku panduan</dt>");
     expect(withLink).toContain(
       '<a href="https://example.com/panduan.pdf" target="_blank" rel="noopener noreferrer">Buka buku panduan</a>',
     );
     expect(withoutLink).not.toContain("Buka buku panduan");
+  });
+});
+
+describe("the Linimasa of a hosted competition with one cabang", () => {
+  const NOW = new Date("2027-02-01T03:00:00.000Z");
+
+  it("puts every date in date order, the undated round last, the close to act on marked", () => {
+    const only = cabangOf({
+      registrationEndAt: new Date("2027-02-10T16:59:00.000Z"),
+      registrationEndHasTime: true,
+      submissionDeadlineAt: new Date("2027-03-01T16:59:00.000Z"),
+      submissionDeadlineHasTime: true,
+      resultAnnouncementAt: new Date("2027-03-10T03:00:00.000Z"),
+    });
+    const competition = hostedWith([only], {
+      registrationStartAt: new Date("2027-01-20T03:00:00.000Z"),
+      rounds: [
+        {
+          title: "Babak final",
+          description: null,
+          startsAt: new Date("2027-02-20T03:00:00.000Z"),
+          endsAt: new Date("2027-02-22T03:00:00.000Z"),
+          platformLabel: "Offline",
+        },
+        {
+          title: "Babak tanpa tanggal",
+          description: null,
+          startsAt: null,
+          endsAt: null,
+          platformLabel: null,
+        },
+        {
+          title: "Babak penyisihan",
+          description: "Seleksi daring.",
+          startsAt: new Date("2027-02-12T03:00:00.000Z"),
+          endsAt: null,
+          platformLabel: "Online",
+        },
+      ],
+    });
+
+    const nodes = linimasaNodesOf(competition, null, NOW);
+
+    expect(nodes.map((node) => node.label)).toEqual([
+      "Pendaftaran dibuka",
+      "Batas pendaftaran",
+      "Babak penyisihan",
+      "Babak final",
+      "Batas karya",
+      "Pengumuman hasil",
+      "Babak tanpa tanggal",
+    ]);
+    expect(nodes.filter((node) => node.isKeyDate).map((node) => node.label)).toEqual([
+      "Batas pendaftaran",
+    ]);
+    expect(nodes.find((node) => node.label === "Babak final")?.endsAt).toBe(
+      "2027-02-22T03:00:00.000Z",
+    );
+  });
+
+  it("names the soonest close when several cabang close on different days", () => {
+    const nearest = new Date("2027-02-05T16:59:00.000Z");
+    const competition = hostedWith([BIOLOGI, FISIKA]);
+
+    const close = linimasaNodesOf(competition, nearest, NOW).find(
+      (node) => node.key === "registration-close",
+    );
+
+    expect(close?.label).toBe("Cabang terdekat ditutup");
+    expect(close?.at).toBe(nearest.toISOString());
+  });
+});
+
+describe("the prizes and the reviews of a hosted competition's page", () => {
+  it("shows a cash prize by its amount, with its name and its certificate below", async () => {
+    const html = await renderPage(
+      hostedWith([
+        cabangOf({
+          prizes: [
+            {
+              rankLabel: "Juara 1",
+              title: "Uang tunai",
+              description: "Hadiah utama.",
+              cashAmount: "5000000.00",
+              isCertificate: true,
+            },
+            {
+              rankLabel: "Juara 2",
+              title: "Sertifikat",
+              description: null,
+              cashAmount: null,
+              isCertificate: true,
+            },
+          ],
+        }),
+      ]),
+    );
+
+    expect(html).toContain('<strong class="detail-prize-value">Rp 5.000.000</strong>');
+    expect(html).toContain('<p class="detail-prize-note">+ sertifikat · Hadiah utama.</p>');
+    expect(html).toContain('<strong class="detail-prize-value">Sertifikat</strong>');
+  });
+
+  it("shows the three newest reviews and folds the rest under Lihat semua ulasan", async () => {
+    mocks.reviewSummary.mockResolvedValue({ count: 5, average: 4.4 });
+    mocks.reviews.mockResolvedValue(
+      [5, 4, 5, 4, 4].map((rating, index) => ({
+        rating,
+        body: `Ulasan ${index + 1}`,
+        authorName: `Peserta ${index + 1}`,
+        createdAt: new Date("2027-01-01T00:00:00.000Z"),
+      })),
+    );
+
+    const html = await renderPage(hostedWith([BIOLOGI]));
+    const [shown, folded] = html.split('<details class="detail-review-more">');
+
+    expect(html).toContain('<strong class="data-text">4.4</strong>');
+    expect(shown?.match(/class="detail-review-item"/g)).toHaveLength(3);
+    expect(folded).toContain("Lihat semua ulasan (5)");
+    expect(folded?.match(/class="detail-review-item"/g)).toHaveLength(2);
   });
 });

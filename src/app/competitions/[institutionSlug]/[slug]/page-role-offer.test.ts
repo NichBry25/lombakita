@@ -235,7 +235,7 @@ const HOST_NOTE =
   "Anda pemilik atau staf penyelenggara kompetisi ini, jadi tidak dapat ikut mendaftar.";
 
 const registerSurfaceIn = (html: string) => ({
-  registerControls: html.split("Daftar kompetisi").length - 1,
+  registerControls: html.split(/>Daftar</).length - 1,
   rolePageLinks: html.split("/auth/verify-role").length - 1,
   registrationLinks: html.split('/lomba-1/registration"').length - 1,
   stickyBars: html.split("register-sticky-bar").length - 1,
@@ -331,17 +331,15 @@ describe("the review section of the competition page for a candidate", () => {
 });
 
 describe("the competition page's location and audience lines", () => {
-  const factValue = (html: string, label: string): string | null =>
-    html.match(
-      new RegExp(`ui-fact-label">${label}</span><span class="ui-fact-value">([^<]*)<`),
-    )?.[1] ?? null;
+  const rowValue = (html: string, label: string): string | null =>
+    html.match(new RegExp(`<dt>${label}</dt><dd>([^<]*)<`))?.[1] ?? null;
 
   it("says Belum diisi for a competition with neither", async () => {
     const html = await renderPageFor("candidate", ["candidate"]);
 
-    expect({ lokasi: factValue(html, "Lokasi"), untuk: factValue(html, "Untuk") }).toEqual({
+    expect({ lokasi: rowValue(html, "Lokasi"), peserta: rowValue(html, "Peserta") }).toEqual({
       lokasi: "Belum diisi",
-      untuk: "Belum diisi",
+      peserta: "Belum diisi",
     });
   });
 
@@ -354,16 +352,16 @@ describe("the competition page's location and audience lines", () => {
 
     const html = await renderPageFor("candidate", ["candidate"]);
 
-    expect({ lokasi: factValue(html, "Lokasi"), untuk: factValue(html, "Untuk") }).toEqual({
+    expect({ lokasi: rowValue(html, "Lokasi"), peserta: rowValue(html, "Peserta") }).toEqual({
       lokasi: "Hybrid",
-      untuk: "Umum, Mahasiswa, SD",
+      peserta: "Umum, Mahasiswa, SD",
     });
   });
 
-  it("keeps the audience line in the details, before the register rail", async () => {
+  it("keeps the audience line in the details, before the side card", async () => {
     const html = await renderPageFor("candidate", ["candidate"]);
 
-    expect(html.indexOf('ui-fact-label">Untuk')).toBeGreaterThan(-1);
-    expect(html.indexOf('ui-fact-label">Untuk')).toBeLessThan(html.indexOf("detail-cta-rail"));
+    expect(html.indexOf("<dt>Peserta</dt>")).toBeGreaterThan(-1);
+    expect(html.indexOf("<dt>Peserta</dt>")).toBeLessThan(html.indexOf('class="detail-side"'));
   });
 });

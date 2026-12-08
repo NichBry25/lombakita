@@ -46,7 +46,7 @@ function FeeWaveLine({ wave, basisText }: { wave: RepostFeeWaveView; basisText: 
   );
 }
 
-function FeeValue({ category, kind }: { category: RepostCategoryView; kind: CategoryKind }) {
+export function FeeValue({ category, kind }: { category: RepostCategoryView; kind: CategoryKind }) {
   if (category.feeState === "free") return <>Gratis</>;
   if (category.feeState !== "stated") return <>{NOT_STATED_TEXT}</>;
   const basisText = category.feeBasis ? FEE_BASIS_TEXT[category.feeBasis] : null;
@@ -65,7 +65,7 @@ function FeeValue({ category, kind }: { category: RepostCategoryView; kind: Cate
 const hasPassed = (at: Date | null, now: Date): boolean =>
   at !== null && at.getTime() < now.getTime();
 
-function buildCategoryRows(
+export function buildCategoryRows(
   category: RepostCategoryView,
   closeBadge: ReactNode,
   kind: CategoryKind,
@@ -135,7 +135,7 @@ function buildCategoryRows(
   return rows;
 }
 
-function CancelledBadge() {
+export function CancelledBadge() {
   return (
     <span className="status-badge" data-status="closed">
       {getCompetitionParticipationStateLabel("cancelled")}
@@ -159,6 +159,16 @@ function CategoryHeading({
   );
 }
 
+// A cabang whose registration closed while the competition still takes registrations elsewhere.
+export function cabangCloseBadgeOf(
+  category: RepostCategoryView,
+  isLombaClosed: boolean,
+  now: Date,
+): ReactNode {
+  const closedWhileLombaOpen = hasPassed(category.registrationEndAt, now) && !isLombaClosed;
+  return closedWhileLombaOpen ? <span className="status-badge">Pendaftaran ditutup</span> : null;
+}
+
 /**
  * One cabang lomba of a repost or of a hosted competition. With a heading it is one block of
  * several. Without one, its fields stand alone because the competition has a single cabang.
@@ -176,10 +186,7 @@ export function RepostCategorySection({
   now: Date;
   kind?: CategoryKind;
 }) {
-  const closedWhileLombaOpen = hasPassed(category.registrationEndAt, now) && !isLombaClosed;
-  const closeBadge = closedWhileLombaOpen ? (
-    <span className="status-badge">Pendaftaran ditutup</span>
-  ) : null;
+  const closeBadge = cabangCloseBadgeOf(category, isLombaClosed, now);
   const isHosted = kind === "hosted";
   const isCancelledHosted = isHosted && category.cancelledAt !== null;
   return (
