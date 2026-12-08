@@ -6107,27 +6107,45 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-2);
 }
 
-.result-row {
-  align-items: center;
+/* Hasil kompetisi: one card per result, the logo and the competition on the left, the result at
+   the right past a line. */
+.ui-link-card-leading {
+  flex: none;
 }
 
-.result-mark {
+.result-row .ui-link-card-trailing {
+  align-self: stretch;
+  padding-inline-start: var(--space-6);
+  border-inline-start: var(--border-thin) solid var(--color-line);
+}
+
+.result-row-outcome {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.result-row-icon {
   display: inline-grid;
-  width: var(--touch-target);
-  height: var(--touch-target);
+  width: var(--control-height-lg);
+  height: var(--control-height-lg);
   flex: none;
   place-items: center;
   border-radius: var(--radius-circle);
   background: var(--color-brand-surface);
   color: var(--brand-lime);
-  font-family: var(--font-data);
-  font-weight: 700;
+}
+
+.result-row-text {
+  display: grid;
 }
 
 .result-label {
-  color: var(--color-accent);
+  color: var(--color-ink);
   font-family: var(--font-display);
-  font-size: var(--text-card-title);
+  font-size: var(--text-heading-sm);
+  line-height: 1.2;
 }
 
 /* Hasil: the result large on the left, the organiser's note as a quote on the right. */
@@ -10067,6 +10085,38 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
   .document-table-status {
     text-align: start;
+  }
+
+  /* A result card on a phone: the logo, the competition and the arrow on one line, the result
+     under them past a line. */
+  .ui-link-card.result-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .result-row .ui-link-card-leading {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .result-row .ui-link-card-main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .result-row .ui-link-card-chevron {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .result-row .ui-link-card-trailing {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-block-start: var(--space-4);
+    padding-inline-start: var(--space-0);
+    border-inline-start: 0;
+    border-block-start: var(--border-thin) solid var(--color-line);
   }
 
   /* The counts stay at the right of the title's last word on a phone too. */

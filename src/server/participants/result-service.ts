@@ -951,6 +951,8 @@ export type CandidatePublishedResultSummary = {
   resultLabel: string;
   resultNotes: string | null;
   publishedAt: Date;
+  // A private storage key of the organising institution's logo, for display.
+  institutionLogoR2Key: string | null;
 };
 
 /**
@@ -971,6 +973,7 @@ export const listCandidatePublishedResults = async (
       resultLabel: competitionResults.resultLabel,
       resultNotes: competitionResults.resultNotes,
       publishedAt: competitionResults.publishedAt,
+      institutionLogoR2Key: institutions.logoR2Key,
     })
     .from(competitionRegistrations)
     .innerJoin(
@@ -999,5 +1002,6 @@ export const listCandidatePublishedResults = async (
       resultLabel: r.resultLabel!,
       resultNotes: r.resultNotes,
       publishedAt: r.publishedAt!,
+      institutionLogoR2Key: r.institutionLogoR2Key,
     }));
 };

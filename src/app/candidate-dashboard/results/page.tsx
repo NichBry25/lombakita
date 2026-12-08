@@ -1,8 +1,16 @@
-import Link from "next/link";
-import { EmptyState, PageHeader } from "@/components/ui";
+import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
+import { EmptyState, Icon, LinkCard, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 import { listCandidatePublishedResults } from "@/server/participants/result-service";
+
+// Each institution's logo key becomes one signed address, shared by every row that shows it.
+const resolveLogoUrls = async (keys: (string | null)[]): Promise<Map<string, string | null>> => {
+  const uniqueKeys = [...new Set(keys.filter((key): key is string => key !== null))];
+  const urls = await Promise.all(uniqueKeys.map((key) => resolveInstitutionMediaUrl(key)));
+  return new Map(uniqueKeys.map((key, index) => [key, urls[index] ?? null]));
+};
 
 export default async function CandidateResultsPage() {
   const session = await requireRolePage("candidate", {
@@ -11,6 +19,7 @@ export default async function CandidateResultsPage() {
   });
 
   const results = await listCandidatePublishedResults(session.user.id);
+  const logoUrls = await resolveLogoUrls(results.map((result) => result.institutionLogoR2Key));
 
   return (
     <main className="page-shell app-page candidate-results-page">
@@ -29,23 +38,37 @@ export default async function CandidateResultsPage() {
       ) : (
         <ul className="record-list">
           {results.map((result) => (
-            <li key={result.registrationId} className="record-row result-row">
-              <span className="result-mark" aria-hidden="true">
-                #
-              </span>
-              <div className="record-row-main">
-                <Link
-                  href={`/candidate-dashboard/results/${result.registrationId}`}
-                  className="record-row-title"
-                >
-                  {result.competitionTitle}
-                </Link>
-                <span className="record-meta data-text">
-                  <LocalDate value={result.publishedAt} format="longDate" />
+            <LinkCard
+              key={result.registrationId}
+              as="li"
+              className="result-row"
+              href={`/candidate-dashboard/results/${result.registrationId}`}
+              title={result.competitionTitle}
+              leading={
+                <InstitutionLogoTile
+                  logoUrl={
+                    result.institutionLogoR2Key === null
+                      ? null
+                      : (logoUrls.get(result.institutionLogoR2Key) ?? null)
+                  }
+                />
+              }
+              trailing={
+                <span className="result-row-outcome">
+                  <span className="result-row-icon" aria-hidden="true">
+                    <Icon name="trophy" />
+                  </span>
+                  <span className="result-row-text">
+                    <span className="record-meta">Hasil</span>
+                    <span className="result-label">{result.resultLabel}</span>
+                  </span>
                 </span>
-              </div>
-              <span className="result-label">{result.resultLabel}</span>
-            </li>
+              }
+            >
+              <span className="record-meta data-text">
+                <LocalDate value={result.publishedAt} format="longDate" />
+              </span>
+            </LinkCard>
           ))}
         </ul>
       )}
