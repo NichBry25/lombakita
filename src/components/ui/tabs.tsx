@@ -10,11 +10,14 @@ export function Tabs({
   tabs,
   selectedId,
   queryKey,
+  onSelect,
 }: {
   label: string;
   tabs: readonly TabItem[];
   selectedId: string;
   queryKey: string;
+  // For a page that shows something outside the panels that follows the open tab.
+  onSelect?: (id: string) => void;
 }) {
   const baseId = useId();
   const router = useRouter();
@@ -25,6 +28,7 @@ export function Tabs({
 
   const select = (tab: TabItem) => {
     setCurrentId(tab.id);
+    onSelect?.(tab.id);
     const params = new URLSearchParams(searchParams.toString());
     params.set(queryKey, tab.id);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });

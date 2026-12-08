@@ -1,9 +1,10 @@
 import { ModerationConsole } from "./moderation-console";
+import { moderationTabIdOf } from "./moderation-tabs";
 import { PageHeader } from "@/components/ui";
 import { requireRolePage } from "@/server/auth/page-guard";
 
 export default async function AdminModerationPage(props: {
-  searchParams?: Promise<{ email?: string }>;
+  searchParams?: Promise<{ email?: string; cari?: string }>;
 }) {
   await requireRolePage("platform_ops", { callbackPath: "/admin/moderation" });
 
@@ -14,7 +15,10 @@ export default async function AdminModerationPage(props: {
         title="Moderasi & dukungan"
         description="Cari pengguna atau institusi untuk menangguhkan, memulihkan, dan menambah catatan internal. Cari kompetisi untuk membaca log penghapusan pesertanya."
       />
-      <ModerationConsole initialEmail={searchParams?.email} />
+      <ModerationConsole
+        initialEmail={searchParams?.email}
+        initialTabId={moderationTabIdOf(searchParams?.cari)}
+      />
     </main>
   );
 }

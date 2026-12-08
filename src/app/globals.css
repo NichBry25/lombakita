@@ -8411,76 +8411,123 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .moderation-console {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--grid-gap);
+  gap: var(--space-6);
 }
 
-.moderation-panel {
-  align-content: start;
+.moderation-search-card {
+  display: grid;
 }
 
-.moderation-lookup-form,
-.moderation-note-form,
-.moderation-note-edit,
-.moderation-action-form {
+.moderation-search-form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.moderation-search-row,
+.moderation-inline-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: var(--space-2);
-}
-
-.moderation-lookup-form .form-label {
-  grid-column: 1 / -1;
-}
-
-/* .stack-sm stretches its grid items; the destructive fill keeps its own width there for the
- * same reason .remove-row-button does (globals.css:5622). */
-.moderation-deidentify-form > .ui-button {
-  justify-self: start;
-}
-
-.moderation-result {
-  display: grid;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border: var(--border-thin) solid var(--color-line-soft);
-  border-radius: var(--radius-input);
-  background: var(--color-inset);
-  font-size: var(--text-body-sm);
 }
 
-.moderation-status-row {
-  display: flex;
+.moderation-search-row:has(> .form-field) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+/* The magnifier sits inside the field at the start, like the lock of a read-only field at the end. */
+.moderation-search-input {
+  position: relative;
+  display: block;
+}
+
+.moderation-search-input .form-input {
+  padding-inline-start: calc(var(--space-4) + var(--space-5) + var(--space-2));
+}
+
+.moderation-search-icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--space-4);
+  width: var(--space-5);
+  height: var(--space-5);
+  margin-block: auto;
+  color: var(--color-ink-soft);
+  pointer-events: none;
+}
+
+.moderation-meta {
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  color: var(--color-ink-soft);
+  gap: var(--space-2) var(--space-3);
 }
 
-.moderation-notes-panel {
+.moderation-columns {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.moderation-column {
+  display: grid;
+  min-width: 0;
+  align-content: start;
   gap: var(--space-3);
+}
+
+.moderation-column-heading {
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+.moderation-column > p,
+.moderation-setting-text > p {
+  margin: var(--space-0);
+}
+
+/* A control below the suspension form, set apart by one line. */
+.moderation-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-block-start: var(--space-2);
   padding-block-start: var(--space-4);
-  border-top: var(--border-thin) dashed var(--color-line);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.moderation-setting-text {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.moderation-setting-title {
+  color: var(--color-ink);
+  font-weight: 600;
 }
 
 .moderation-note-list {
   display: grid;
-  gap: var(--space-2);
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
 }
 
 .moderation-note-row {
-  padding: var(--space-3);
-  border: var(--border-thin) solid var(--color-line-soft);
-  border-radius: var(--radius-input);
-  background: var(--color-surface);
+  padding-block: var(--space-3);
+  border-block-start: var(--border-thin) solid var(--color-line-soft);
 }
 
-.moderation-note-row .form-input {
-  border-radius: calc(var(--radius-input) - var(--space-3));
+.moderation-note-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .moderation-note-content {
@@ -8671,7 +8718,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     grid-column: 1 / -1;
   }
 
-  .moderation-console {
+  .moderation-columns {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -9062,18 +9109,21 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     text-align: center;
   }
 
-  .moderation-lookup-form,
-  .moderation-note-form,
-  .moderation-note-edit,
-  .moderation-action-form {
+  .moderation-search-row,
+  .moderation-search-row:has(> .form-field),
+  .moderation-inline-form,
+  .moderation-note-edit {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .moderation-lookup-form .ui-button,
-  .moderation-note-form .ui-button,
-  .moderation-note-edit .ui-button,
-  .moderation-action-form .ui-button {
+  .moderation-search-row .ui-button,
+  .moderation-inline-form .ui-button,
+  .moderation-note-edit .ui-button {
     width: 100%;
+  }
+
+  .moderation-setting-row {
+    flex-wrap: wrap;
   }
 
   .team-member-row,

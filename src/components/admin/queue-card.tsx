@@ -12,9 +12,12 @@ type QueueCardProps = {
   // The body between the header and the footer.
   main?: ReactNode;
   // The left of the footer: the status pill and its line.
-  status: ReactNode;
-  // The right of the footer: the decision buttons, the primary one last.
-  actions: ReactNode;
+  status?: ReactNode;
+  // The right of the footer: the decision buttons, the primary one last. With neither status nor
+  // actions the card has no footer.
+  actions?: ReactNode;
+  // A queue draws its cards as list items. A card that stands alone is a section.
+  as?: "li" | "section";
 };
 
 /** Kartu antrean: one queue entry as a header, a body and a footer bar with the decision. */
@@ -26,9 +29,11 @@ export function QueueCard({
   main,
   status,
   actions,
+  as = "li",
 }: QueueCardProps) {
+  const hasFooter = Boolean(status) || Boolean(actions);
   return (
-    <Card as="li" className="queue-card">
+    <Card as={as} className="queue-card">
       <header className="queue-card-header">
         <div className="queue-card-title-block">
           <h2 className="queue-card-title">{title}</h2>
@@ -38,10 +43,12 @@ export function QueueCard({
         {headerAside ? <div className="queue-card-header-aside">{headerAside}</div> : null}
       </header>
       {main ? <div className="queue-card-main">{main}</div> : null}
-      <footer className="queue-card-footer">
-        <div className="queue-card-status">{status}</div>
-        <div className="queue-card-actions">{actions}</div>
-      </footer>
+      {hasFooter ? (
+        <footer className="queue-card-footer">
+          <div className="queue-card-status">{status}</div>
+          <div className="queue-card-actions">{actions}</div>
+        </footer>
+      ) : null}
     </Card>
   );
 }

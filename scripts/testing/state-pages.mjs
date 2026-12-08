@@ -383,6 +383,20 @@ const institutionFilterEntries = [
   entryFor("/admin/institutions", "ops", "filtered-verified", filterInstitutionsByVerified),
 ];
 
+const openDeidentifyModal = async (page) => {
+  await page.getByRole("button", { name: "Hapus data akun" }).click();
+  await page.getByRole("alertdialog").waitFor();
+};
+
+const moderationEntries = [
+  entryFor(
+    "/admin/moderation?email=seed.cand.a@seed.lombakita.local",
+    "ops",
+    "delete-modal",
+    openDeidentifyModal,
+  ),
+];
+
 const validationErrorEntry = (path, as, interact) =>
   entryFor(path, as, "validation-error", interact);
 
@@ -482,4 +496,5 @@ export const STATE_PAGES = [
   ...emptyEntries,
   ...validationErrorEntries,
   ...institutionFilterEntries,
+  ...moderationEntries,
 ];
