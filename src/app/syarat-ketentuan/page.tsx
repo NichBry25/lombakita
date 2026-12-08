@@ -184,6 +184,10 @@ export default function TermsPage() {
             tercantum meminta tim Lombakita menghapusnya.
           </p>
           <p>
+            Penyelenggara dapat menandai pemenang yang namanya tampil untuk umum di halaman
+            kompetisi setelah hasil diumumkan.
+          </p>
+          <p>
             Penyelenggara dapat menghapus seorang peserta atau seluruh tim dari kompetisinya sampai
             acara dimulai, dengan alasan yang ditampilkan kepada peserta tersebut. Peserta yang
             dihapus tidak dapat mendaftar lagi pada kompetisi itu dan tidak dapat memberi ulasan.
