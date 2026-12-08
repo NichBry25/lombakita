@@ -182,12 +182,11 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
           />
-          <Button size="sm" loading={busy} onClick={() => void save()}>
+          <Button loading={busy} onClick={() => void save()}>
             Simpan
           </Button>
           <Button
             variant="outline"
-            size="sm"
             onClick={() => {
               setEditing(false);
               setEditText(note.note);
@@ -303,7 +302,6 @@ function RecruiterTierAction({ account, onDone }: { account: UserResult; onDone:
 
   return (
     <Button
-      size="sm"
       onClick={() =>
         openModal({
           title: "Naikkan tingkat rekruter?",
@@ -394,7 +392,6 @@ function HostTrustRemovalAction({ account, onDone }: { account: UserResult; onDo
   return (
     <Button
       variant="outline"
-      size="sm"
       onClick={() =>
         openModal({
           title: `Cabut status tepercaya @${account.username}?`,
@@ -494,7 +491,6 @@ function DeidentifyAction({ account, onDone }: { account: UserResult; onDone: ()
   return (
     <Button
       variant="outline"
-      size="sm"
       aria-label="Hapus data akun"
       onClick={() =>
         openModal({
@@ -1020,7 +1016,7 @@ function UserResultCard({
       }
       status={
         canDelete ? (
-          <div className="moderation-setting-text">
+          <div className="moderation-setting-text moderation-danger-row">
             <p className="moderation-setting-title">Hapus data akun</p>
             <p className="record-meta">Perlu konfirmasi nama pengguna dan alasan permintaan.</p>
           </div>
