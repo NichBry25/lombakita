@@ -351,6 +351,10 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # The type-check stage of next build outgrows the default V8 heap of about 2 GB on the
+          # runner; 4 GB keeps it clear without raising the limit of any other step.
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Start the app
         run: |
