@@ -1,4 +1,4 @@
-import { EmptyState, PageHeader } from "@/components/ui";
+import { EmptyState, FormActionBar, IconButtonLink, PageHeader } from "@/components/ui";
 import { Table, type TableColumn, type TableRowData } from "@/components/ui/table";
 import { PageSection } from "@/components/ui/card";
 import { LocalDate } from "@/components/ui/local-date";
@@ -89,6 +89,16 @@ export default async function AdminFeeRulesPage() {
           <Table label="Aturan tersimpan" columns={RULE_COLUMNS} rows={ruleRows} />
         )}
       </PageSection>
+
+      <FormActionBar>
+        <IconButtonLink
+          href="/admin"
+          variant="plain"
+          size="back"
+          icon="arrow-left"
+          label="Kembali ke Panel Platform Operations"
+        />
+      </FormActionBar>
     </main>
   );
 }
