@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
-  Card,
+  DetailList,
   EmptyState,
   Feedback,
   PageSection,
@@ -19,6 +19,7 @@ import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_LABELS, PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { QueueCard } from "@/components/admin/queue-card";
 
 const OPS_PAYMENT_ERROR_COPY: Partial<Record<string, string>> = {
   ops_reason_required: "Alasan wajib diisi.",
@@ -195,7 +196,7 @@ export function OpsPaymentActions({
                   <div className="section-heading">
                     <div>
                       <p>{competition.institutionSlug}</p>
-                      <h3>{competition.title}</h3>
+                      <h3 className="ops-payment-group-title">{competition.title}</h3>
                     </div>
                     {/* Both values must be tones the stylesheet defines; `warning` and `neutral` are not
                       among them, and a badge carrying an undefined tone renders as an uncoloured pill
@@ -210,68 +211,45 @@ export function OpsPaymentActions({
 
                   <ul className="record-list">
                     {competition.proofs.map((proof) => (
-                      <li key={proof.proofId}>
-                        <Card className="stack-sm">
-                          <div className="section-heading">
-                            <div>
-                              <h4>{proof.payerDisplayName}</h4>
-                              <p className="muted-copy">
-                                {formatRupiah(proof.owedAmount, proof.currency)}
-                                {proof.attempt > 0 ? ` · Percobaan ke-${proof.attempt + 1}` : ""}
-                              </p>
-                            </div>
+                      <QueueCard
+                        key={proof.proofId}
+                        title={proof.payerDisplayName}
+                        meta={amountLineOf(proof)}
+                        headerAside={<ProofFacts proof={proof} />}
+                        status={
+                          <>
                             <span
                               className="status-badge"
                               data-status={PROOF_STATUS_TONES[proof.status]}
                             >
                               {PROOF_STATUS_LABELS[proof.status]}
                             </span>
-                          </div>
-
-                          <dl className="detail-grid">
-                            <div>
-                              <dt>Dikirim oleh</dt>
-                              <dd>{proof.sentByDisplayName}</dd>
-                            </div>
-                            <div>
-                              <dt>Dikirim</dt>
-                              <dd>
-                                <LocalDate value={proof.submittedAt} format="financeDateTime" />
-                              </dd>
-                            </div>
-                            {proof.dueAt ? (
-                              <div>
-                                <dt>Batas waktu</dt>
-                                <dd>
-                                  <LocalDate value={proof.dueAt} format="financeDateTime" />
-                                </dd>
-                              </div>
-                            ) : null}
-                          </dl>
-
-                          {/* WITHHELD, not disabled, on a verified proof. The void CAS accepts only
-                            `pending_review`; a disabled button would advertise an action this surface
-                            cannot perform and send the operator looking for the permission to enable
-                            it. The sentence below says what would have to happen instead. */}
-                          {proof.voidable ? (
-                            <div className="record-actions">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => openVoid(competition, proof)}
-                              >
-                                Batalkan bukti transfer
-                              </Button>
-                            </div>
-                          ) : (
-                            <p className="muted-copy">
-                              Sudah diverifikasi penyelenggara. Pembatalan bukti tidak berlaku lagi.
-                              Koreksi pembayaran yang sudah diverifikasi ditangani terpisah.
-                            </p>
-                          )}
-                        </Card>
-                      </li>
+                            {/* WITHHELD, not disabled, on a verified proof. The void CAS accepts
+                              only `pending_review`; a disabled button would advertise an action this
+                              surface cannot perform and send the operator looking for the
+                              permission to enable it. The sentence says what would have to happen
+                              instead. */}
+                            {proof.voidable ? null : (
+                              <p>
+                                Sudah diverifikasi penyelenggara. Pembatalan bukti tidak berlaku
+                                lagi. Koreksi pembayaran yang sudah diverifikasi ditangani terpisah.
+                              </p>
+                            )}
+                          </>
+                        }
+                        actions={
+                          proof.voidable ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openVoid(competition, proof)}
+                            >
+                              Batalkan bukti transfer
+                            </Button>
+                          ) : null
+                        }
+                      />
                     ))}
                   </ul>
                 </div>
@@ -294,64 +272,66 @@ export function OpsPaymentActions({
           </p>
           <ul className="record-list">
             {barredProofs.map((proof) => (
-              <li key={proof.proofId}>
-                <Card className="stack-sm">
-                  <div className="section-heading">
-                    <div>
-                      <p>{proof.institutionSlug}</p>
-                      <h3>{proof.payerDisplayName}</h3>
-                      <p className="muted-copy">
-                        {`${formatRupiah(proof.owedAmount, proof.currency)} · ${proof.competitionTitle}`}
-                        {proof.attempt > 0 ? ` · Percobaan ke-${proof.attempt + 1}` : ""}
-                      </p>
-                    </div>
-                  </div>
-
-                  <dl className="detail-grid">
-                    <div>
-                      <dt>Dikirim oleh</dt>
-                      <dd>{proof.sentByDisplayName}</dd>
-                    </div>
-                    <div>
-                      <dt>Dikirim</dt>
-                      <dd>
-                        <LocalDate value={proof.submittedAt} format="financeDateTime" />
-                      </dd>
-                    </div>
-                    {proof.dueAt ? (
-                      <div>
-                        <dt>Batas waktu</dt>
-                        <dd>
-                          <LocalDate value={proof.dueAt} format="financeDateTime" />
-                        </dd>
-                      </div>
-                    ) : null}
-                  </dl>
-
-                  {proof.rejectionReason ? (
+              <QueueCard
+                key={proof.proofId}
+                title={proof.payerDisplayName}
+                meta={`${proof.institutionSlug} · ${amountLineOf(proof)} · ${proof.competitionTitle}`}
+                headerAside={<ProofFacts proof={proof} />}
+                main={
+                  proof.rejectionReason ? (
                     <Feedback tone="error">
                       {`Alasan penyelenggara: ${asSentence(proof.rejectionReason)}`}
                     </Feedback>
-                  ) : null}
-
-                  <div className="record-actions">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openBarredVoid(proof)}
-                    >
-                      Batalkan bukti transfer
-                    </Button>
-                  </div>
-                </Card>
-              </li>
+                  ) : null
+                }
+                actions={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openBarredVoid(proof)}
+                  >
+                    Batalkan bukti transfer
+                  </Button>
+                }
+              />
             ))}
           </ul>
         </section>
       )}
     </>
   );
+}
+
+type ProofFactsSource = {
+  sentByDisplayName: string;
+  submittedAt: string;
+  dueAt: string | null;
+};
+
+// The amount and, from the second try on, which try this is.
+const amountLineOf = (proof: {
+  owedAmount: number;
+  currency: string;
+  attempt: number;
+}): string => {
+  const amount = formatRupiah(proof.owedAmount, proof.currency);
+  if (proof.attempt === 0) return amount;
+  return `${amount} · Percobaan ke-${proof.attempt + 1}`;
+};
+
+function ProofFacts({ proof }: { proof: ProofFactsSource }) {
+  const rows = [
+    { label: "Dikirim oleh", value: proof.sentByDisplayName },
+    { label: "Dikirim", value: <LocalDate value={proof.submittedAt} format="shortDateTime" /> },
+  ];
+  if (proof.dueAt) {
+    rows.push({
+      label: "Batas waktu",
+      value: <LocalDate value={proof.dueAt} format="shortDateTime" />,
+    });
+  }
+  return <DetailList rows={rows} layout="stacked" className="queue-card-facts queue-card-pairs" />;
 }
 
 /**

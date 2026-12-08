@@ -8410,6 +8410,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   min-height: var(--control-height-sm);
 }
 
+.ops-payment-group-title {
+  font-size: var(--text-heading-sm);
+}
+
 .moderation-console {
   display: grid;
   gap: var(--space-6);
