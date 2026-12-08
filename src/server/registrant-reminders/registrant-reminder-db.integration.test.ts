@@ -1080,15 +1080,19 @@ describe.skipIf(skipWithoutDatabase)("the repeat guard and the claim", () => {
 
       await runRegistrantReminderSweep(reminderClock, tx);
 
-      const lockCallsOfCandidate = lockProbe.calls.filter(([, userId]) => userId === candidate.id);
-      expect(lockCallsOfCandidate).toEqual([
-        [competitionId, candidate.id],
-        [competitionId, candidate.id],
-      ]);
-      expect(callsOf(candidate.id, "event_start_one_day")).toEqual([]);
       const rows = await reminderRowsOf(tx, candidate.id, "event_start_one_day");
-      expect(rows).toHaveLength(1);
-      expect(rows[0]?.categoryId).toBe(fisika);
+      expect({
+        lockCalls: lockProbe.calls.filter(([, userId]) => userId === candidate.id),
+        enqueued: callsOf(candidate.id, "event_start_one_day"),
+        storedCabang: rows.map((row) => row.categoryId),
+      }).toEqual({
+        lockCalls: [
+          [competitionId, candidate.id],
+          [competitionId, candidate.id],
+        ],
+        enqueued: [],
+        storedCabang: [fisika],
+      });
     });
   });
 });
