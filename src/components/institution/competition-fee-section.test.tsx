@@ -120,7 +120,7 @@ const PAID = {
 
 const LOCKED_PAID = { ...PAID, priceLocked: true };
 
-const WINDOW_LABEL = /^Batas waktu pembayaran \(hari\)(?: \* \(wajib\)| \(opsional\))?$/;
+const WINDOW_LABEL = /^Batas waktu pembayaran(?: \* \(wajib\)| \(opsional\))?$/;
 
 const feeReports = () => reportPart.mock.calls.filter(([key]) => key === "fee");
 

@@ -9258,6 +9258,150 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 }
 
+/* A number field with its unit inside at the right. */
+.form-input-unit-wrap {
+  position: relative;
+  display: block;
+}
+
+.form-input-unit-wrap .form-input {
+  padding-inline-end: var(--edit-unit-room);
+}
+
+.form-input-unit {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-4);
+  display: flex;
+  align-items: center;
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+  pointer-events: none;
+}
+
+.fee-window-field,
+.cancellation-cutoff-field {
+  max-width: var(--edit-unit-field-width);
+}
+
+/* Step 5: each step as label and value rows split by thin lines. */
+.edit-summary-rows {
+  display: grid;
+  margin: var(--space-0);
+}
+
+.edit-summary-rows > div {
+  display: grid;
+  grid-template-columns: var(--edit-summary-term-width) minmax(0, 1fr);
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.edit-summary-rows > div:first-child {
+  padding-block-start: var(--space-0);
+  border-block-start: 0;
+}
+
+.edit-summary-rows > div:last-child {
+  padding-block-end: var(--space-0);
+}
+
+.edit-summary-rows dt {
+  color: var(--color-ink-soft);
+  font-size: var(--text-body);
+}
+
+.edit-summary-rows dd {
+  margin: var(--space-0);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.summary-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink-soft);
+}
+
+.summary-missing[data-required="true"] {
+  color: var(--color-warning-text);
+}
+
+.summary-missing[data-required="true"]::before {
+  content: "";
+  width: var(--bar-note-dot);
+  height: var(--bar-note-dot);
+  border-radius: var(--radius-circle);
+  background: var(--bar-note-dot-fill);
+}
+
+/* Pedoman kompetisi folds behind its count, the count at the right of the heading. */
+.guidelines-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  list-style: none;
+  cursor: pointer;
+}
+
+.guidelines-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.guidelines-fold-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+.guidelines-fold-count::after {
+  content: "";
+  width: var(--space-2);
+  height: var(--space-2);
+  border-block-end: var(--border-strong) solid currentColor;
+  border-inline-end: var(--border-strong) solid currentColor;
+  transform: translateY(-25%) rotate(45deg);
+}
+
+.guidelines-fold[open] .guidelines-fold-count::after {
+  transform: translateY(25%) rotate(-135deg);
+}
+
+.guidelines-fold[open] > summary {
+  margin-block-end: var(--space-4);
+}
+
+@media (max-width: 640px) {
+  .edit-summary-rows > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}
+
+/* In the editor's card column the notice keeps the column's own gap. */
+.competition-edit-content > .publish-reasons-notice {
+  margin-block: var(--space-0);
+}
+
+.publish-reasons-list a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.competition-form-page .muted-copy a {
+  color: var(--color-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 /* The left list stays in view while the cards scroll. */
 .competition-edit-nav {
   position: sticky;

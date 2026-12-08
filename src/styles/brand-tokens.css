@@ -498,6 +498,9 @@
   --edit-linimasa-dot: 1.5rem;
   --edit-linimasa-stage-dot: 1rem;
   --edit-linimasa-date-width: 18.75rem;
+  --edit-unit-room: 13rem;
+  --edit-unit-field-width: 27rem;
+  --edit-summary-term-width: 13.75rem;
   --edit-bar-shadow: 0 -12px 24px -16px rgba(20, 69, 61, 0.18);
   --header-mark-height: 0.1875rem;
   --header-mark-drop: 0.5625rem;

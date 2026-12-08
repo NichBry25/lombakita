@@ -18,6 +18,7 @@ export {
   FormHelp,
   FormInput,
   FormInputWithLimit,
+  FormInputWithUnit,
   FormLabel,
   FormLabelText,
   FormSelect,

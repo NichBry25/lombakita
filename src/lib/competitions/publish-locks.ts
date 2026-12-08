@@ -23,6 +23,10 @@ export const PUBLISH_LOCK_REASONS = {
 export const MINIMUM_PARTICIPANTS_LOCK_REASON =
   "Minimum peserta tidak dapat diubah setelah kompetisi terbit.";
 export const CABANG_LIST_LOCK_REASON = "Daftar cabang terkunci setelah terbit";
+// One line for the whole cancellation card, which joins the allowCancellation and
+// cancellationCutoffDays locks.
+export const CANCELLATION_SECTION_LOCK_REASON =
+  "Setelah terbit, izin pembatalan tidak dapat dicabut dan batasnya hanya dapat dikurangi.";
 
 export type PublishLockedField = keyof typeof PUBLISH_LOCK_REASONS;
 

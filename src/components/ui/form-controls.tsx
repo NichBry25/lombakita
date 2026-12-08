@@ -200,6 +200,20 @@ export function FormInputWithLimit({
   );
 }
 
+type FormInputWithUnitProps = ComponentProps<"input"> & { unit: string };
+
+/** A number field whose unit sits inside it at the right, so the label stays short. */
+export function FormInputWithUnit({ unit, className, ...inputProps }: FormInputWithUnitProps) {
+  return (
+    <span className="form-input-unit-wrap">
+      <input {...inputProps} className={joinClassNames("form-input", className)} />
+      <span className="form-input-unit" aria-hidden="true">
+        {unit}
+      </span>
+    </span>
+  );
+}
+
 type FormTextareaWithLimitProps = Omit<
   TextareaHTMLAttributes<HTMLTextAreaElement>,
   "maxLength" | "value"

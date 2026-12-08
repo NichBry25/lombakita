@@ -7,7 +7,10 @@ import { CompetitionRequiredDocumentsEditor } from "@/components/institution/com
 import { CompetitionEligibilityEditor } from "@/components/institution/competition-eligibility-editor";
 import { CompetitionFeeSection } from "@/components/institution/competition-fee-section";
 import { CompetitionContactsEditor } from "@/components/institution/competition-contacts-editor";
-import type { CompetitionStep } from "@/components/institution/competition-steps";
+import {
+  getCompetitionStepHref,
+  type CompetitionStep,
+} from "@/components/institution/competition-steps";
 import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { CompetitionError } from "@/server/competitions/competition-core";
@@ -101,7 +104,11 @@ export default async function InstitutionCompetitionEditPage({ params, searchPar
         ),
         4: (
           <div id="biaya-pendaftaran">
-            <CompetitionFeeSection competitionId={competitionId} expectedUserId={session.user.id} />
+            <CompetitionFeeSection
+              competitionId={competitionId}
+              expectedUserId={session.user.id}
+              cabangStepHref={getCompetitionStepHref(institutionSlug, competitionSlug, 2)}
+            />
           </div>
         ),
       }}

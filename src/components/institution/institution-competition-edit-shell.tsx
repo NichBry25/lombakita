@@ -23,6 +23,8 @@ import {
   FormError,
   FormInput,
   FormInputWithLimit,
+  FormInputWithUnit,
+  FormLabel,
   FormLabelText,
   FormTextarea,
   Icon,
@@ -39,7 +41,7 @@ import {
   CompetitionImageSection,
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
-import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
+import { CompetitionGuidelinesCard } from "@/components/institution/competition-guidelines-card";
 import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
 import { useModal, useToast } from "@/components/ui/primitives";
@@ -72,6 +74,7 @@ import {
   getCompetitionResumeStep,
   getCompetitionStepHref,
   getCompetitionStepsWithMissingFields,
+  stepOfMissingField,
   type CompetitionStep,
 } from "@/components/institution/competition-steps";
 import {
@@ -119,6 +122,7 @@ import {
   type EditClassificationSnapshot,
 } from "@/server/competitions/edit-classification";
 import {
+  CANCELLATION_SECTION_LOCK_REASON,
   CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
   COMPETITION_CHANGED_DURING_EDIT_REASON,
   isPublishLockedField,
@@ -308,6 +312,43 @@ const getTimelineFieldError = (
 const UNSAVED_PUBLISH_REASON = "Simpan perubahan sebelum menerbitkan kompetisi.";
 const missingFieldsPublishReason = (fieldLabels: string[]): string =>
   `Lengkapi bidang wajib sebelum menerbitkan: ${fieldLabels.join(", ")}.`;
+// The card each missing field sits in, for the step 5 notice's links.
+const MISSING_FIELD_SECTION_IDS: Record<string, string> = {
+  Judul: "informasi-utama",
+  Deskripsi: "informasi-utama",
+  Lokasi: "lokasi",
+  "Pendaftaran mulai": "tahapan",
+  "Acara mulai": "tahapan",
+  "Acara berakhir": "tahapan",
+};
+
+// "A", "A dan B", "A, B, dan C".
+const separatorBefore = (index: number, count: number): string => {
+  if (index === 0) return "";
+  if (index < count - 1) return ", ";
+  return count === 2 ? " dan " : ", dan ";
+};
+
+/** "Lengkapi Lokasi, Acara mulai, dan Acara berakhir." with each field a link to its card. */
+const MissingFieldsLine = ({
+  fieldLabels,
+  hrefOf,
+}: {
+  fieldLabels: string[];
+  hrefOf: (fieldLabel: string) => string;
+}) => (
+  <>
+    {"Lengkapi "}
+    {fieldLabels.map((label, index) => (
+      <Fragment key={label}>
+        {separatorBefore(index, fieldLabels.length)}
+        <Link href={hrefOf(label)}>{label}</Link>
+      </Fragment>
+    ))}
+    .
+  </>
+);
+
 const outOfOrderScheduleSentence = (message: string): string =>
   `Perbaiki urutan jadwal: ${message}`;
 
@@ -472,17 +513,27 @@ type SectionStep = (typeof SECTION_STEPS)[number];
 
 type SummaryRow = { term: string; value: string; isLongText?: boolean };
 
-const orEmptyMark = (value: string): string => (value === "" ? "—" : value);
+// The summary rows a draft cannot be published without. An empty one is marked in orange.
+const REQUIRED_SUMMARY_TERMS = new Set([
+  "Judul",
+  "Deskripsi",
+  "Lokasi",
+  "Kota",
+  "Pendaftaran mulai",
+  "Acara mulai",
+  "Acara berakhir",
+  "Batas pembatalan",
+]);
 
 // The detail page's date format prints UTC, which is off by hours in WIB, so step 5 shows the
 // form's own value in the browser's time zone instead.
-const formatDateTimeInputValue = (value: string): string => orEmptyMark(value.replace("T", " "));
+const formatDateTimeInputValue = (value: string): string => value.replace("T", " ");
 
 const getBasicInfoRows = (values: FormSnapshot): SummaryRow[] => [
-  { term: "Judul", value: orEmptyMark(values.title) },
-  { term: "Deskripsi", value: orEmptyMark(values.description.trim()), isLongText: true },
-  { term: "Slug", value: orEmptyMark(values.slug) },
-  { term: "Buku panduan", value: orEmptyMark(values.guidebookUrl.trim()) },
+  { term: "Judul", value: values.title },
+  { term: "Deskripsi", value: values.description.trim(), isLongText: true },
+  { term: "Slug", value: values.slug },
+  { term: "Buku panduan", value: values.guidebookUrl.trim() },
 ];
 
 const getParticipantRows = (
@@ -491,11 +542,11 @@ const getParticipantRows = (
 ): SummaryRow[] => {
   const rows: SummaryRow[] = [];
   if (cabangTitles.length !== 1) {
-    rows.push({ term: "Cabang lomba", value: orEmptyMark(cabangTitles.join(", ")) });
+    rows.push({ term: "Cabang lomba", value: cabangTitles.join(", ") });
   }
-  rows.push({ term: "Lokasi", value: orEmptyMark(getCompetitionLocationLabel(values.location)) });
+  rows.push({ term: "Lokasi", value: getCompetitionLocationLabel(values.location) });
   if (isPhysicalLocation(toLocationOrNull(values.location))) {
-    rows.push({ term: "Kota", value: orEmptyMark(values.locationCity.trim()) });
+    rows.push({ term: "Kota", value: values.locationCity.trim() });
   }
   return rows;
 };
@@ -511,7 +562,7 @@ const getCancellationRows = (values: FormSnapshot): SummaryRow[] => {
     return [{ term: "Pembatalan oleh peserta", value: "Tidak diizinkan" }];
   }
   const cutoff =
-    values.cutoffDays.trim() === "" ? "—" : `${values.cutoffDays} hari sebelum acara mulai`;
+    values.cutoffDays.trim() === "" ? "" : `${values.cutoffDays} hari sebelum acara mulai`;
   return [
     { term: "Pembatalan oleh peserta", value: "Diizinkan" },
     { term: "Batas pembatalan", value: cutoff },
@@ -568,6 +619,14 @@ const ClampedSummaryText = ({ text }: { text: string }) => {
   );
 };
 
+function SummaryMissing({ term }: { term: string }) {
+  return (
+    <span className="summary-missing" data-required={REQUIRED_SUMMARY_TERMS.has(term) || undefined}>
+      Belum diisi
+    </span>
+  );
+}
+
 const StepSummarySection = ({
   step,
   rows,
@@ -577,11 +636,9 @@ const StepSummarySection = ({
   rows: SummaryRow[];
   editHref: string;
 }) => (
-  <section className="content-section">
+  <section className="content-section" aria-labelledby={`summary-heading-${step}`}>
     <div className="section-heading">
-      <div>
-        <h2>{COMPETITION_STEP_TITLES[step]}</h2>
-      </div>
+      <h2 id={`summary-heading-${step}`}>{COMPETITION_STEP_TITLES[step]}</h2>
       <IconButtonLink
         href={editHref}
         icon="edit"
@@ -589,20 +646,21 @@ const StepSummarySection = ({
         variant="outline"
       />
     </div>
-    <dl className="management-detail-grid">
-      {rows.map((row) =>
-        row.isLongText ? (
-          <div key={row.term} className="management-detail-wide">
-            <dt>{row.term}</dt>
+    <dl className="edit-summary-rows">
+      {rows.map((row) => (
+        <div key={row.term}>
+          <dt>{row.term}</dt>
+          {row.value === "" ? (
+            <dd>
+              <SummaryMissing term={row.term} />
+            </dd>
+          ) : row.isLongText ? (
             <ClampedSummaryText text={row.value} />
-          </div>
-        ) : (
-          <div key={row.term}>
-            <dt>{row.term}</dt>
+          ) : (
             <dd className="data-text">{row.value}</dd>
-          </div>
-        ),
-      )}
+          )}
+        </div>
+      ))}
     </dl>
   </section>
 );
@@ -1484,6 +1542,7 @@ export const InstitutionCompetitionEditShell = ({
   const cancellationRightIsLocked = isPublished && savedSnapshot?.allowCancellation === true;
   const savedCutoffDays =
     cancellationRightIsLocked && savedSnapshot ? cutoffOrNull(savedSnapshot.cutoffDays) : null;
+  const cutoffLockIsBroken = brokenPublishLocks.includes("cancellationCutoffDays");
   const showsStep = (blockStep: CompetitionStep) => activeStep === null || activeStep === blockStep;
   const showsContactEditor =
     contactEditor !== undefined &&
@@ -1950,7 +2009,20 @@ export const InstitutionCompetitionEditShell = ({
               <ul className="publish-reasons-list">
                 {publishReasons.map((reason) => (
                   <li key={reason.key}>
-                    {reason.text}
+                    {reason.key === "missing-fields" ? (
+                      <MissingFieldsLine
+                        fieldLabels={missingPublishFields}
+                        hrefOf={(label) =>
+                          `${getCompetitionStepHref(
+                            institutionSlug,
+                            savedCompetitionSlug,
+                            stepOfMissingField(label),
+                          )}#${MISSING_FIELD_SECTION_IDS[label] ?? ""}`
+                        }
+                      />
+                    ) : (
+                      reason.text
+                    )}
                     {reason.link ? (
                       <>
                         {" "}
@@ -2120,37 +2192,40 @@ export const InstitutionCompetitionEditShell = ({
                     >
                       Izinkan peserta membatalkan pendaftaran sendiri
                     </CheckboxField>
+                    {allowCancellation ? (
+                      <div className="form-field cancellation-cutoff-field">
+                        <FormLabel htmlFor="cancellation-cutoff" required>
+                          Batas pembatalan
+                        </FormLabel>
+                        <FormInputWithUnit
+                          id="cancellation-cutoff"
+                          unit="hari sebelum acara mulai"
+                          type="number"
+                          value={cutoffDays}
+                          onChange={(e) => setCutoffDays(e.target.value)}
+                          min={0}
+                          max={savedCutoffDays ?? undefined}
+                          aria-invalid={cutoffLockIsBroken ? true : undefined}
+                          aria-describedby={describedByIds(
+                            cancellationRightIsLocked ? "allow-cancellation-lock" : null,
+                            cutoffLockIsBroken ? "cancellation-cutoff-lock" : null,
+                          )}
+                        />
+                        {cutoffLockIsBroken ? (
+                          <PublishLockLine
+                            id="cancellation-cutoff-lock"
+                            field="cancellationCutoffDays"
+                            brokenLocks={brokenPublishLocks}
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
                     {cancellationRightIsLocked ? (
-                      <p className="form-help" id="allow-cancellation-lock">
-                        {PUBLISH_LOCK_REASONS.allowCancellation}
+                      <p className="form-lock-line" id="allow-cancellation-lock">
+                        <Icon name="lock" size="sm" aria-hidden="true" />
+                        {CANCELLATION_SECTION_LOCK_REASON}
                       </p>
                     ) : null}
-                    <label className="form-field">
-                      <FormLabelText required={allowCancellation} optional={!allowCancellation}>
-                        Batas pembatalan (hari sebelum acara mulai)
-                      </FormLabelText>
-                      <FormInput
-                        type="number"
-                        value={cutoffDays}
-                        onChange={(e) => setCutoffDays(e.target.value)}
-                        min={0}
-                        max={savedCutoffDays ?? undefined}
-                        disabled={!allowCancellation}
-                        aria-invalid={
-                          brokenPublishLocks.includes("cancellationCutoffDays") ? true : undefined
-                        }
-                        aria-describedby={
-                          cancellationRightIsLocked ? "cancellation-cutoff-lock" : undefined
-                        }
-                      />
-                      {cancellationRightIsLocked ? (
-                        <PublishLockLine
-                          id="cancellation-cutoff-lock"
-                          field="cancellationCutoffDays"
-                          brokenLocks={brokenPublishLocks}
-                        />
-                      ) : null}
-                    </label>
                   </fieldset>
                 ) : null}
               </fieldset>
@@ -2192,7 +2267,7 @@ export const InstitutionCompetitionEditShell = ({
                 </div>
               ) : null}
               <div id="pedoman-kompetisi">
-                <CompetitionGuidelinesPanel />
+                <CompetitionGuidelinesCard />
               </div>
             </>
           ) : null}

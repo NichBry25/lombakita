@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Feedback, FormInput, FormLabel, Skeleton } from "@/components/ui";
+import Link from "next/link";
+import { Feedback, FormInputWithUnit, FormLabel, InfoHint, Skeleton } from "@/components/ui";
 import {
   describePartLoadFailure,
   useCompetitionEditorPart,
@@ -109,33 +110,46 @@ function WindowOnlyFeeFields({
   note: string;
 }) {
   return (
-    <section className="content-section">
-      <div className="section-heading">
-        <div>
-          <h2>Biaya pendaftaran</h2>
-        </div>
-      </div>
-
-      <div className="stack-md">
-        <div className="form-field">
+    <section className="content-section" aria-labelledby="fee-heading">
+      <span className="form-label-row">
+        <h2 id="fee-heading" className="section-title">
+          Biaya pendaftaran
+        </h2>
+        <InfoHint text={note} />
+      </span>
+      <div className="form-field fee-window-field">
+        <span className="form-label-row">
           <FormLabel htmlFor="fee-window" required>
-            Batas waktu pembayaran (hari)
+            Batas waktu pembayaran
           </FormLabel>
-          <FormInput
-            id="fee-window"
-            inputMode="numeric"
-            value={windowDays}
-            maxLength={3}
-            onChange={(event) => onWindowDaysChange(event.target.value.replace(/[^0-9]/g, ""))}
-          />
-          <p className="form-help">
-            Peserta yang belum membayar setelah batas ini kehilangan pendaftarannya.
-          </p>
-        </div>
-
-        <Feedback tone="info">{note}</Feedback>
+          <InfoHint text="Peserta yang belum membayar setelah batas ini kehilangan pendaftarannya." />
+        </span>
+        <FormInputWithUnit
+          id="fee-window"
+          unit="hari"
+          inputMode="numeric"
+          value={windowDays}
+          maxLength={3}
+          onChange={(event) => onWindowDaysChange(event.target.value.replace(/[^0-9]/g, ""))}
+        />
       </div>
     </section>
+  );
+}
+
+// The free line names the step where each cabang sets its price, as a link when the page gives one.
+function FreeFeeLine({ line, cabangStepHref }: { line: string; cabangStepHref?: string }) {
+  const place = "Detail dan peserta";
+  const [before, after] = line.split(place);
+  if (cabangStepHref === undefined || after === undefined) {
+    return <p className="muted-copy">{line}</p>;
+  }
+  return (
+    <p className="muted-copy">
+      {before}
+      <Link href={cabangStepHref}>{place}</Link>
+      {after}
+    </p>
   );
 }
 
@@ -148,9 +162,12 @@ const readFailureOf = async (response: Response): Promise<LoadFailure> => {
 export function CompetitionFeeSection({
   competitionId,
   expectedUserId,
+  cabangStepHref,
 }: {
   competitionId: string;
   expectedUserId: string;
+  // Where each cabang sets its price, linked from the line of a free competition.
+  cabangStepHref?: string;
 }) {
   const [state, setState] = useState<FeeState | null>(null);
   const [windowDays, setWindowDays] = useState("");
@@ -259,7 +276,10 @@ export function CompetitionFeeSection({
             <h2>Biaya pendaftaran</h2>
           </div>
         </div>
-        <p className="muted-copy">{isOnlyCabang ? ONLY_CABANG_FREE_LINE : ALL_CABANG_FREE_LINE}</p>
+        <FreeFeeLine
+          line={isOnlyCabang ? ONLY_CABANG_FREE_LINE : ALL_CABANG_FREE_LINE}
+          cabangStepHref={cabangStepHref}
+        />
       </section>
     );
   }

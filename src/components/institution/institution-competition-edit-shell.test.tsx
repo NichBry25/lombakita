@@ -34,6 +34,7 @@ import { CompetitionEligibilityEditor } from "./competition-eligibility-editor";
 import { CompetitionFeeSection } from "./competition-fee-section";
 import { CompetitionPrizesEditor } from "./competition-prizes-editor";
 import { CompetitionRoundsEditor } from "./competition-rounds-editor";
+import { CANCELLATION_SECTION_LOCK_REASON } from "@/lib/competitions/publish-locks";
 import { CompetitionTopicsEditor } from "./competition-topics-editor";
 
 const { mockPush, mockReplace } = vi.hoisted(() => ({
@@ -284,14 +285,9 @@ describe("InstitutionCompetitionEditShell save body", () => {
       name: "Izinkan peserta membatalkan pendaftaran sendiri",
     });
     fireEvent.click(cancellationCheckbox);
-    fireEvent.change(
-      screen.getByLabelText(
-        /^Batas pembatalan \(hari sebelum acara mulai\)(?: \* \(wajib\)| \(opsional\))?$/,
-      ),
-      {
-        target: { value: "3" },
-      },
-    );
+    fireEvent.change(screen.getByLabelText(/^Batas pembatalan(?: \* \(wajib\)| \(opsional\))?$/), {
+      target: { value: "3" },
+    });
     fireEvent.click(cancellationCheckbox);
     fireEvent.click(saveButton());
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3));
@@ -461,7 +457,6 @@ describe("InstitutionCompetitionEditShell after publish", () => {
     okJson({ competition: PUBLISHED_TEAM_AWAITING_DATE_CHECK, publishReadiness: READY });
   const START_REASON =
     "Setelah kompetisi terbit, tanggal mulai acara hanya dapat diundur, selama acara belum dimulai.";
-  const CANCEL_REASON = "Setelah kompetisi terbit, izin pembatalan tidak dapat dicabut.";
   const CUTOFF_REASON = "Setelah kompetisi terbit, batas pembatalan hanya dapat dikurangi.";
   const toLocalInput = (date: Date): string => {
     const local = new Date(date);
@@ -682,11 +677,12 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       loweredSaveDisabled,
     }).toEqual({
       checkboxDisabled: true,
-      cancelReason: CANCEL_REASON,
+      cancelReason: CANCELLATION_SECTION_LOCK_REASON,
       cutoffReason: CUTOFF_REASON,
       raisedLine: "alert",
       raisedSaveDisabled: false,
-      loweredLine: null,
+      // The card's one lock line covers a cutoff the server would take, so no line stays under it.
+      loweredLine: undefined,
       loweredSaveDisabled: false,
     });
   });
@@ -971,7 +967,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
     2: [],
     // The Linimasa holds the dates, one open at a time, outside the main form.
     3: [],
-    4: ["Batas pembatalan (hari sebelum acara mulai)"],
+    // Batas pembatalan shows once participants may cancel.
+    4: [],
   } as const;
   const STEP_CHILD_TEXT = {
     1: "Sub-editor langkah 1",
@@ -1036,9 +1033,9 @@ describe("InstitutionCompetitionEditShell steps", () => {
   };
   const sectionNav = () => screen.getByRole("navigation", { name: "Bagian kompetisi" });
   const summaryTerms = () =>
-    [...document.querySelectorAll(".management-detail-grid dt")].map((term) => term.textContent);
+    [...document.querySelectorAll(".edit-summary-rows dt")].map((term) => term.textContent);
   const summaryValue = (term: string) => {
-    const terms = [...document.querySelectorAll(".management-detail-grid dt")].filter(
+    const terms = [...document.querySelectorAll(".edit-summary-rows dt")].filter(
       (element) => element.textContent === term,
     );
     expect(terms, term).toHaveLength(1);
@@ -1178,6 +1175,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       STEP_TITLES[2],
       STEP_TITLES[3],
       STEP_TITLES[4],
+      "Pedoman kompetisi",
     ]);
     expect(fieldLabels()).toEqual([]);
     for (const text of [...Object.values(STEP_CHILD_TEXT), ALL_CHILDREN_TEXT]) {
@@ -1199,7 +1197,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     render(shellAt(5));
 
-    const heading = await screen.findByRole("heading", { level: 3, name: "Pedoman kompetisi" });
+    const heading = await screen.findByRole("heading", { level: 2, name: "Pedoman kompetisi" });
     const panel = heading.closest("section") as HTMLElement;
     const items = within(panel)
       .getAllByRole("listitem")
@@ -1217,7 +1215,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(5));
 
     expect(await screen.findByText("Draf belum bisa diterbitkan.")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 3, name: "Pedoman kompetisi" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Pedoman kompetisi" })).toBeTruthy();
   });
 
   describe("the step 5 notice and review bar", () => {
@@ -1240,7 +1238,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       await screen.findByText("Draf belum bisa diterbitkan.");
       expect(barNote()).toBe("1 isian wajib belum diisi");
       expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
-      expect(reasonLines()).toEqual(["Lengkapi bidang wajib sebelum menerbitkan: Lokasi."]);
+      expect(reasonLines()).toEqual(["Lengkapi Lokasi."]);
     });
 
     it("lists each reason on its own line and says only that it cannot be published when more than fields block it", async () => {
@@ -1264,10 +1262,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       await screen.findByText("Draf belum bisa diterbitkan.");
       expect(barNote()).toBe("Belum bisa diterbitkan");
       expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
-      expect(reasonLines()).toEqual([
-        `${UNVERIFIED_REASON} Ajukan verifikasi`,
-        "Lengkapi bidang wajib sebelum menerbitkan: Lokasi.",
-      ]);
+      expect(reasonLines()).toEqual([`${UNVERIFIED_REASON} Ajukan verifikasi`, "Lengkapi Lokasi."]);
       expect(screen.getByRole("link", { name: "Ajukan verifikasi" }).getAttribute("href")).toBe(
         "/institution/institusi-contoh/verification",
       );
@@ -1550,7 +1545,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(summaryTerms().indexOf("Kota")).toBe(summaryTerms().indexOf("Lokasi") + 1);
   });
 
-  it("shows the whole description on a row of its own", async () => {
+  it("shows the whole description in its row", async () => {
     const competition = { ...COMPETITION, description: "Baris satu\nBaris dua" };
     stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
 
@@ -1558,11 +1553,6 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     await screen.findByRole("button", { name: "Terbitkan" });
     expect(summaryValue("Deskripsi")).toBe("Baris satu\nBaris dua");
-    expect(
-      screen
-        .getByText("Deskripsi", { selector: "dt" })
-        .parentElement?.classList.contains("management-detail-wide"),
-    ).toBe(true);
     expect(screen.queryByRole("button", { name: "Lihat selengkapnya" })).toBeNull();
   });
 
@@ -1597,14 +1587,18 @@ describe("InstitutionCompetitionEditShell steps", () => {
     }
   });
 
-  it("shows a dash and no button for an empty description", async () => {
+  it("marks an empty required description as not filled, with no button", async () => {
     const competition = { ...COMPETITION, description: "" };
     stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
 
     render(shellAt(5));
 
     await screen.findByRole("link", { name: "Keluar" });
-    expect(summaryValue("Deskripsi")).toBe("—");
+    expect(summaryValue("Deskripsi")).toBe("Belum diisi");
+    const descriptionValue = screen
+      .getByText("Deskripsi", { selector: "dt" })
+      .nextElementSibling?.querySelector(".summary-missing");
+    expect(descriptionValue?.getAttribute("data-required")).toBe("true");
     expect(screen.queryByRole("button", { name: "Lihat selengkapnya" })).toBeNull();
   });
 
@@ -2006,9 +2000,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     const changeFeeWindow = async () => {
       fireEvent.change(
-        await screen.findByLabelText(
-          /^Batas waktu pembayaran \(hari\)(?: \* \(wajib\)| \(opsional\))?$/,
-        ),
+        await screen.findByLabelText(/^Batas waktu pembayaran(?: \* \(wajib\)| \(opsional\))?$/),
         {
           target: { value: "5" },
         },
@@ -2094,7 +2086,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         expect(mockPush).not.toHaveBeenCalled();
         expect(screen.queryByText("Perubahan tersimpan.")).toBeNull();
         expect(inputValue("Nama hadiah")).toBe("Medali");
-        expect(inputValue("Batas waktu pembayaran (hari)")).toBe("5");
+        expect(inputValue("Batas waktu pembayaran")).toBe("5");
         expectStepBarIdle();
         const patchIndex = calls.findIndex(({ key }) => key === `PATCH ${COMPETITION_URL}`);
         expect(patchIndex).toBeGreaterThanOrEqual(0);
@@ -2162,7 +2154,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       await screen.findByRole("button", { name: "Lanjut" });
       const windowInput = await screen.findByLabelText(
-        /^Batas waktu pembayaran \(hari\)(?: \* \(wajib\)| \(opsional\))?$/,
+        /^Batas waktu pembayaran(?: \* \(wajib\)| \(opsional\))?$/,
       );
       expect(screen.queryByRole("checkbox", { name: "Pendaftaran berbayar" })).toBeNull();
       expect(
@@ -3537,7 +3529,7 @@ describe("the Pedoman kompetisi panel", () => {
 
     mount();
 
-    const heading = await screen.findByRole("heading", { level: 3, name: "Pedoman kompetisi" });
+    const heading = await screen.findByRole("heading", { level: 2, name: "Pedoman kompetisi" });
     const panel = heading.closest("section") as HTMLElement;
     expect(
       within(panel).getByRole("link", { name: "Baca panduan lengkap" }).getAttribute("href"),

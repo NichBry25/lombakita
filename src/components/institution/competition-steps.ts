@@ -25,7 +25,7 @@ const STEP_BY_MISSING_FIELD_LABEL: Record<string, CompetitionStep> = {
   "Acara berakhir": 3,
 };
 
-const stepOfMissingField = (label: string): CompetitionStep => {
+export const stepOfMissingField = (label: string): CompetitionStep => {
   const step = STEP_BY_MISSING_FIELD_LABEL[label];
   if (step === undefined) {
     throw new Error(`No competition step holds the missing field "${label}"`);
