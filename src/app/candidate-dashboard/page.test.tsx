@@ -362,7 +362,7 @@ describe("Step 8 — Empty states", () => {
     expect(html).toContain("Belum ada kompetisi yang disimpan");
   });
 
-  it("shows Jelajahi kompetisi once and hides Lihat semua while every section is empty", async () => {
+  it("offers no Jelajahi kompetisi link and hides Lihat semua while every section is empty", async () => {
     setupValidCandidate();
     mockListIndividual.mockResolvedValue([]);
     mockListTeam.mockResolvedValue([]);
@@ -370,7 +370,7 @@ describe("Step 8 — Empty states", () => {
 
     const html = renderToStaticMarkup(await CandidateDashboardPage());
 
-    expect(html.split("Jelajahi kompetisi")).toHaveLength(2);
+    expect(html).not.toContain("Jelajahi kompetisi");
     expect(html).not.toContain("Lihat semua");
   });
 });

@@ -171,12 +171,9 @@ function KindFilterBar({
 export function RegistrationTable({
   rows,
   nowIso,
-  showsExploreLink,
 }: {
   rows: DashboardRegistrationRow[];
   nowIso: string;
-  // The page offers the competitions list once, under the first empty section.
-  showsExploreLink: boolean;
 }) {
   const now = new Date(nowIso);
   const [filter, setFilter] = useState<KindFilter>("all");
@@ -255,6 +252,7 @@ export function RegistrationTable({
           onPageChange={setPage}
         />
         <SelectField
+          className="registration-table-page-size"
           label="Baris per halaman"
           options={PAGE_SIZE_OPTIONS.map((size) => ({
             value: String(size),
@@ -286,9 +284,6 @@ export function RegistrationTable({
           size="compact"
           title="Belum ada pendaftaran"
           description="Kompetisi yang kamu ikuti, sendiri atau bersama tim, akan muncul di sini."
-          action={
-            showsExploreLink ? { label: "Jelajahi kompetisi", href: "/competitions" } : undefined
-          }
         />
       ) : pageRows.length === 0 ? (
         // Every registration of this filter is cancelled and hidden: the bar still offers them.

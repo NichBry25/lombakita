@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { SecondRoleBanner } from "@/components/auth/second-role-banner";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   ButtonLink,
   Card,
   EmptyState,
+  Icon,
   IconButtonLink,
   PageHeader,
   PageSection,
@@ -12,7 +12,6 @@ import {
 import { LocalDate } from "@/components/ui/local-date";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
-import { getUnverifiedRoles } from "@/server/auth/role-verification";
 import {
   listCandidateIndividualRegistrations,
   listCandidateTeamRegistrations,
@@ -226,10 +225,6 @@ export default async function CandidateDashboardPage() {
   });
   const now = new Date();
 
-  // Onboarding state, not authorization: drives whether the second-role banner is offered.
-  const unverified = await getUnverifiedRoles(session.user.id);
-  const showRecruiterBanner = unverified.includes("recruiter");
-
   const [individualRegs, teamRegs, savedResult, profile] = await Promise.all([
     listCandidateIndividualRegistrations(session.user.id),
     listCandidateTeamRegistrations(session.user.id),
@@ -263,15 +258,6 @@ export default async function CandidateDashboardPage() {
   }));
   const firstName = firstNameOf(profile?.fullName ?? session.user.name);
 
-  // The link to the competitions list appears once, under the first section that is empty.
-  const emptySectionsFromTop = [
-    upcomingDeadlines.length === 0 ? "deadlines" : null,
-    registrationRows.length === 0 ? "registrations" : null,
-    savedResult.data.length === 0 ? "saved" : null,
-  ].filter((section) => section !== null);
-  const sectionWithExploreLink = emptySectionsFromTop[0];
-  const exploreAction = { label: "Jelajahi kompetisi", href: "/competitions" };
-
   return (
     <main className="page-shell app-page candidate-dashboard">
       <PageHeader
@@ -291,10 +277,6 @@ export default async function CandidateDashboardPage() {
       />
       <DeadlineSummary deadlines={upcomingDeadlines} now={now} />
 
-      {showRecruiterBanner ? (
-        <SecondRoleBanner unverifiedRole="recruiter" userId={session.user.id} />
-      ) : null}
-
       {upcomingDeadlines.length === 0 ? (
         <PageSection title="Tenggat mendatang">
           <EmptyState
@@ -302,18 +284,13 @@ export default async function CandidateDashboardPage() {
             size="compact"
             title="Tidak ada tenggat mendatang"
             description="Daftar kompetisi untuk melihat tenggatnya di sini."
-            action={sectionWithExploreLink === "deadlines" ? exploreAction : undefined}
           />
         </PageSection>
       ) : (
         <DeadlineTimeline deadlines={timelineDeadlines} nowIso={now.toISOString()} />
       )}
 
-      <RegistrationTable
-        rows={registrationRows}
-        nowIso={now.toISOString()}
-        showsExploreLink={sectionWithExploreLink === "registrations"}
-      />
+      <RegistrationTable rows={registrationRows} nowIso={now.toISOString()} />
 
       <PageSection
         title="Tersimpan"
@@ -321,6 +298,7 @@ export default async function CandidateDashboardPage() {
           savedResult.data.length > 0 ? (
             <ButtonLink href="/saved" variant="link" size="sm">
               Lihat semua
+              <Icon name="chevron-right" size="sm" />
             </ButtonLink>
           ) : null
         }
@@ -331,7 +309,6 @@ export default async function CandidateDashboardPage() {
             size="compact"
             title="Belum ada kompetisi yang disimpan"
             description="Simpan peluang dari halaman detail untuk membacanya kembali di sini."
-            action={sectionWithExploreLink === "saved" ? exploreAction : undefined}
           />
         ) : (
           <>

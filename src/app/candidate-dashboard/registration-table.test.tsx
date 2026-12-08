@@ -28,7 +28,7 @@ const rowFixture = (overrides: Partial<DashboardRegistrationRow>): DashboardRegi
 });
 
 const renderTable = (rows: DashboardRegistrationRow[]) =>
-  render(<RegistrationTable rows={rows} nowIso={NOW} showsExploreLink={false} />);
+  render(<RegistrationTable rows={rows} nowIso={NOW} />);
 
 const titlesInOrder = (): string[] =>
   Array.from(document.querySelectorAll(".registration-table-title")).map(

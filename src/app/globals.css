@@ -8724,6 +8724,32 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   white-space: nowrap;
 }
 
+/* The rows-per-page choice is quiet text with a small chevron, not a full field. Its press area
+   stays 44 px. */
+.registration-table-page-size {
+  width: auto;
+}
+
+.registration-table-page-size .select-field-trigger {
+  width: auto;
+  min-height: var(--touch-target);
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.registration-table-page-size .select-field-trigger:hover {
+  color: var(--color-ink);
+}
+
+.registration-table-page-size .select-field-chevron {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
 .registration-table-none {
   margin: var(--space-0);
   padding: var(--space-5);
