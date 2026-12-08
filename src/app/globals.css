@@ -8504,6 +8504,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   border-block-start: var(--border-thin) solid var(--color-line);
 }
 
+.upload-row[data-no-lead-icon] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .upload-row-text {
   display: grid;
   gap: var(--space-1);
@@ -9988,6 +9992,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
   .upload-row {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .upload-row[data-no-lead-icon] {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .upload-row-actions {

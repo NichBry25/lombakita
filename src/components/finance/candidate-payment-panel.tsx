@@ -319,8 +319,9 @@ export function CandidatePaymentPanel({
         disabled={!selectedFile}
         loading={uploadBusy}
         onClick={() => void uploadProof()}
+        aria-label="Kirim bukti transfer"
       >
-        Kirim bukti transfer
+        Kirim
       </Button>
     </div>
   ) : payment.competitionUnderReview && showsTransferHold ? (
@@ -381,8 +382,7 @@ export function CandidatePaymentPanel({
       <PaymentStateNotice payment={payment} />
 
       {uploadable ? (
-        <div className="upload-row">
-          <Icon name="upload" size="sm" aria-hidden="true" />
+        <div className="upload-row" data-no-lead-icon>
           <div className="upload-row-text">
             <FormLabel htmlFor={inputId} required>
               {payment.canResubmitProof ? "Unggah bukti transfer baru" : "Unggah bukti transfer"}
@@ -400,7 +400,7 @@ export function CandidatePaymentPanel({
               onClick={() => fileInputRef.current?.click()}
               leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
             >
-              Pilih berkas
+              Unggah
             </Button>
           </div>
           <input
