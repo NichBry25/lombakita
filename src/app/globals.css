@@ -6130,38 +6130,77 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-card-title);
 }
 
+/* Hasil: the result large on the left, the organiser's note as a quote on the right. */
 .result-hero {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-5);
-  padding: var(--space-7);
+  padding: var(--space-12) var(--space-10) calc(var(--space-12) + var(--space-8));
   border-radius: var(--radius-feature);
+}
+
+.result-hero[data-has-notes] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.result-hero-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
 }
 
 .result-hero-icon {
   display: inline-grid;
-  width: calc(var(--touch-target) * 2);
-  height: calc(var(--touch-target) * 2);
+  flex: none;
+  width: calc(var(--touch-target) * 3);
+  height: calc(var(--touch-target) * 3);
   overflow: hidden;
   place-items: center;
-  border-radius: var(--blob-radius-a);
+  border-radius: var(--radius-circle);
   background: var(--overlay-highlight);
   color: var(--brand-lime);
+}
+
+.result-hero-caption {
+  margin: var(--space-0);
+  color: var(--brand-mist);
+  font-weight: 600;
 }
 
 .result-hero-label {
   margin: var(--space-0);
   color: var(--color-brand-ink);
   font-family: var(--font-display);
-  font-size: var(--text-detail-hero);
-  line-height: var(--leading-heading);
+  font-size: calc(var(--text-hero) * 1.4);
+  line-height: 1;
+}
+
+.result-hero-rank {
+  color: var(--brand-lime);
+}
+
+.result-hero-notes {
+  display: grid;
+  align-content: center;
+  gap: var(--space-2);
+  margin-block: calc(-1 * var(--space-12)) calc(-1 * (var(--space-12) + var(--space-8)));
+  padding: var(--space-12) var(--space-0) calc(var(--space-12) + var(--space-8)) var(--space-10);
+  border-inline-start: var(--border-thin) solid var(--overlay-highlight);
+}
+
+.result-hero-quote {
+  color: var(--brand-peach);
+  font-family: var(--font-display);
+  font-size: var(--text-hero);
+  line-height: 1;
 }
 
 .result-notes {
   margin: var(--space-0);
-  color: var(--color-ink-soft);
-  line-height: var(--leading-prose);
+  color: var(--color-brand-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-section-title);
+  line-height: var(--leading-heading);
 }
 
 .submission-shell,
@@ -8390,6 +8429,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   margin-inline-end: auto;
 }
 
+/* With a square before the title, the link under the header starts under the title, not under the
+   square. */
+.page-heading:has(.page-heading-lead) .page-heading-text-action {
+  padding-inline-start: calc(var(--control-height-lg) + var(--space-5) - var(--space-2-5));
+}
+
 /* Kartu langkah: one numbered step of a page. The body indents to the title, and the bar under it
    holds a note about the step or its action. */
 .step-card {
@@ -10052,8 +10097,27 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     width: 100%;
   }
 
-  .result-hero {
+  .result-hero,
+  .result-hero[data-has-notes] {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-6) calc(var(--space-10) + var(--space-6));
+  }
+
+  .result-hero-main {
+    gap: var(--space-5);
+  }
+
+  .result-hero-icon {
+    width: calc(var(--touch-target) * 2);
+    height: calc(var(--touch-target) * 2);
+  }
+
+  .result-hero-notes {
+    margin-block: var(--space-0);
+    padding: var(--space-6) var(--space-0) var(--space-0);
+    border-inline-start: 0;
+    border-block-start: var(--border-thin) solid var(--overlay-highlight);
   }
 
   .auth-form-actions .ui-button,
