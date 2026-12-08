@@ -70,20 +70,23 @@ type Call = { url: string; init: RequestInit | undefined };
 // Serves the categories GET, the categories PUT and every prize GET by URL.
 const stubRoutes = (
   categories: HostedCategoryResponse[],
-  options: { locked?: boolean; putAnswer?: () => Response } = {},
+  options: {
+    locked?: boolean;
+    putAnswer?: () => Response;
+    minimumLowerableCategoryIds?: string[];
+  } = {},
 ) => {
   const calls: Call[] = [];
   const locked = options.locked ?? false;
+  const minimumLowerableCategoryIds = options.minimumLowerableCategoryIds;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, init });
       if (url.includes("/prizes")) return jsonAnswer({ prizes: [], locked: false });
-      if (init?.method === "PUT") {
-        return options.putAnswer ? options.putAnswer() : jsonAnswer({ categories, locked });
-      }
-      return jsonAnswer({ categories, locked });
+      if (init?.method === "PUT" && options.putAnswer) return options.putAnswer();
+      return jsonAnswer({ categories, locked, minimumLowerableCategoryIds });
     }),
   );
   return calls;
@@ -295,6 +298,139 @@ describe("the hosted cabang editor", () => {
       addWave: true,
       minimum: true,
       title: false,
+    });
+  });
+
+  describe("the minimum of a published cabang", () => {
+    const ONLY_LOWERED = "Minimum peserta hanya bisa diturunkan.";
+    const CLOSED_LINE = "Minimum peserta tidak bisa diubah setelah pendaftaran cabang ditutup.";
+    const DRAFT_HELP =
+      "Kosongkan bila tidak ada minimum. Satu peserta individu atau satu tim dihitung satu pendaftaran.";
+
+    const minimumInput = (number: number) =>
+      cabangCard(number).getByLabelText(/^Minimum peserta/) as HTMLInputElement;
+
+    const typeMinimum = (number: number, value: string): void => {
+      fireEvent.change(minimumInput(number), { target: { value } });
+    };
+
+    const loweringMessageShown = (number: number): boolean =>
+      cabangCard(number).queryByText(ONLY_LOWERED) !== null;
+
+    it("keeps the minimum of an open cabang editable and the other one disabled with the closing line", async () => {
+      stubRoutes(TWO_CABANG, { locked: true, minimumLowerableCategoryIds: ["cat_1"] });
+      await mountEditor();
+
+      expect({
+        biologiDisabled: minimumInput(1).disabled,
+        fisikaDisabled: minimumInput(2).disabled,
+        closingLineInFisika: cabangCard(2).queryByText(CLOSED_LINE) !== null,
+        closingLineInBiologi: cabangCard(1).queryByText(CLOSED_LINE) !== null,
+      }).toEqual({
+        biologiDisabled: false,
+        fisikaDisabled: true,
+        closingLineInFisika: true,
+        closingLineInBiologi: false,
+      });
+    });
+
+    it("shows the lowering message and blocks the save for a raised, emptied or first minimum", async () => {
+      stubRoutes(TWO_CABANG, { locked: true, minimumLowerableCategoryIds: ["cat_1"] });
+      await mountEditor();
+
+      typeMinimum(1, "6");
+      const raised = { message: loweringMessageShown(1), blocksSave: cabangPart().blocksSave };
+      typeMinimum(1, "5");
+      const unchanged = { message: loweringMessageShown(1), blocksSave: cabangPart().blocksSave };
+      typeMinimum(1, "4");
+      const lowered = {
+        message: loweringMessageShown(1),
+        blocksSave: cabangPart().blocksSave,
+        isDirty: cabangPart().isDirty,
+      };
+      typeMinimum(1, "");
+      const emptied = { message: loweringMessageShown(1), blocksSave: cabangPart().blocksSave };
+
+      cleanup();
+      reportedParts.clear();
+      stubRoutes([{ ...BIOLOGI, minimumParticipantEntries: null }, FISIKA], {
+        locked: true,
+        minimumLowerableCategoryIds: ["cat_1"],
+      });
+      await mountEditor();
+      typeMinimum(1, "2");
+      const first = { message: loweringMessageShown(1), blocksSave: cabangPart().blocksSave };
+
+      expect({ raised, unchanged, lowered, emptied, first }).toEqual({
+        raised: { message: true, blocksSave: true },
+        unchanged: { message: false, blocksSave: false },
+        lowered: { message: false, blocksSave: false, isDirty: true },
+        emptied: { message: true, blocksSave: true },
+        first: { message: true, blocksSave: true },
+      });
+    });
+
+    it("sends a lowered minimum", async () => {
+      const calls = stubRoutes(TWO_CABANG, {
+        locked: true,
+        minimumLowerableCategoryIds: ["cat_1"],
+        putAnswer: () =>
+          jsonAnswer({
+            categories: [{ ...BIOLOGI, minimumParticipantEntries: 4 }, FISIKA],
+            locked: true,
+            minimumLowerableCategoryIds: ["cat_1"],
+          }),
+      });
+      await mountEditor();
+
+      typeMinimum(1, "4");
+      const result = await saveCabangPart();
+
+      const [put] = putCalls(calls);
+      const body = JSON.parse(String(put?.init?.body)) as {
+        categories: Array<{ minimumParticipantEntries: number | null }>;
+      };
+      expect({
+        result,
+        minimums: body.categories.map((category) => category.minimumParticipantEntries),
+      }).toEqual({ result: { ok: true }, minimums: [4, 5] });
+    });
+
+    it("takes the stored minimum from the save answer", async () => {
+      stubRoutes(TWO_CABANG, {
+        locked: true,
+        minimumLowerableCategoryIds: ["cat_1"],
+        putAnswer: () =>
+          jsonAnswer({
+            categories: [{ ...BIOLOGI, minimumParticipantEntries: 4 }, FISIKA],
+            locked: true,
+            minimumLowerableCategoryIds: ["cat_1"],
+          }),
+      });
+      await mountEditor();
+      typeMinimum(1, "4");
+      await saveCabangPart();
+
+      typeMinimum(1, "5");
+      const raised = loweringMessageShown(1);
+      typeMinimum(1, "3");
+      const lowered = loweringMessageShown(1);
+
+      expect({ raised, lowered }).toEqual({ raised: true, lowered: false });
+    });
+
+    it("does not mark a draft", async () => {
+      stubRoutes(TWO_CABANG, { locked: false });
+      await mountEditor();
+
+      typeMinimum(1, "9");
+
+      expect({
+        disabled: minimumInput(1).disabled,
+        help: cabangCard(1).queryByText(DRAFT_HELP) !== null,
+        message: loweringMessageShown(1),
+        blocksSave: cabangPart().blocksSave,
+      }).toEqual({ disabled: false, help: true, message: false, blocksSave: false });
     });
   });
 

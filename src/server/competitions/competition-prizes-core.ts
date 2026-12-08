@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 
-// Validation for the prizes child collection. A save is a FULL replacement of one cabang's
-// prize list. Cash amounts are descriptive only (no disbursement in MVP). sort_order is assigned
-// from array order, never trusted from the client.
+// Validation for the prizes child collection. A draft save is a full replacement of one cabang's
+// prize list and ignores any id. A published save is matched by id: an entry with an id is a stored
+// prize and an entry without one is an addition. Cash amounts are descriptive only (no disbursement
+// in MVP). sort_order is assigned from array order, never trusted from the client.
 
 const MAX_PRIZES = 20;
 const MAX_RANK_LABEL_LENGTH = 80;
@@ -11,6 +12,7 @@ const MAX_DESCRIPTION_LENGTH = 1000;
 const MAX_CASH_AMOUNT = 1_000_000_000_000; // 1e12 — matches numeric(12,2) headroom
 
 export type CompetitionPrizeInput = {
+  id?: string;
   rankLabel: string | null;
   title: string;
   description: string | null;
@@ -77,6 +79,14 @@ const parseBool = (field: string, value: unknown): boolean => {
   return value;
 };
 
+const parseOptionalId = (value: unknown): string | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") return fail("id", "id must be a string or null");
+  const trimmed = value.trim();
+  if (trimmed === "") return fail("id", "id must be a string or null");
+  return trimmed;
+};
+
 /** The cabang a prize save names, or null when the body names none. Whether it exists is the service's question. */
 export const readCompetitionPrizesCategoryId = (payload: unknown): string | null => {
   if (!isRecord(payload)) return null;
@@ -121,7 +131,9 @@ export const parseCompetitionPrizesInput = (payload: unknown): CompetitionPrizeI
     if (cashAmount === null && !isCertificate) {
       return fail("prizes", "each prize must include a cash amount or be a certificate");
     }
+    const id = parseOptionalId(raw.id);
     return {
+      ...(id === undefined ? {} : { id }),
       rankLabel: parseOptionalText("rankLabel", raw.rankLabel, MAX_RANK_LABEL_LENGTH),
       title: parseRequiredText("title", raw.title, MAX_TITLE_LENGTH),
       description,

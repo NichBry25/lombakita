@@ -1420,7 +1420,7 @@ describe.skipIf(skipWithoutDatabase)("a published cabang follows today's edit ru
     ...change,
   });
 
-  it("refuses a changed mode and a changed minimum as immutable", async () => {
+  it("refuses a changed mode and a raised minimum as immutable", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
       const { competitionId, biologi, fisika } = await publishedWithTwoCabang(tx, host);
@@ -1444,7 +1444,7 @@ describe.skipIf(skipWithoutDatabase)("a published cabang follows today's edit ru
         status: 422,
         code: "competition_field_immutable",
         message:
-          "Cannot modify immutable field(s) on a published competition: minimumParticipantEntries",
+          "Minimum peserta hanya bisa diturunkan, dan hanya sebelum pendaftaran cabang ditutup.",
         fields: ["categories.1.minimumParticipantEntries"],
       });
     });

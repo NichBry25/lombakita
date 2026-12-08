@@ -838,8 +838,9 @@ export const parseCompetitionPatchInput = (
 export const IMMUTABLE_AFTER_PUBLISH: readonly string[] = ["mode", "minimumParticipantEntries"];
 
 // The public fields of a published competition that a person whose host trust staff removed may not
-// change through the competition edit. The prizes and the price are fixed for every editor once the
-// competition is published, the eligibility note, the audience, the topics and the rounds are held by
+// change through the competition edit. The price is fixed for every editor once the competition is
+// published, a prize correction and a lowered cabang minimum are held for such a host by their own
+// writes, the eligibility note, the audience, the topics and the rounds are held by
 // their own writes, and the payment window and the contacts stay editable to run the event. The
 // poster images are held by the image writes, which pass "images" to the same refusal.
 export const PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL: readonly string[] = [

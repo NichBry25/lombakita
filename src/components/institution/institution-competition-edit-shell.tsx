@@ -743,6 +743,9 @@ export const InstitutionCompetitionEditShell = ({
   const partsHaveUnsavedChanges = orderedPartKeys(editorParts).some(
     (key) => editorParts[key]?.isDirty === true,
   );
+  const partsBlockSave = orderedPartKeys(editorParts).some(
+    (key) => editorParts[key]?.blocksSave === true,
+  );
   // Step 5 holds only the contact part, and Terbitkan is what saves it, so a contact waiting
   // there neither blocks publishing nor asks before leaving.
   const publishSavesParts = activeStep === COMPETITION_STEP_COUNT;
@@ -1252,7 +1255,7 @@ export const InstitutionCompetitionEditShell = ({
 
   const onSaveSection = async (event?: React.FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || partsBlockSave) return;
     setInvalidFieldsMessage("");
     const savedValues = await saveCurrentStep();
     if (!savedValues) reportFieldsInError();
@@ -1731,7 +1734,7 @@ export const InstitutionCompetitionEditShell = ({
             type="button"
             onClick={() => onSaveSection()}
             loading={isSubmitting}
-            disabled={isFrozen}
+            disabled={isFrozen || partsBlockSave}
             aria-describedby={isFrozen ? "competition-frozen-note" : undefined}
             leadingIcon={<Icon name="save" />}
           >

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   CheckboxField,
   Feedback,
+  FormError,
   FormInput,
   FormLabel,
   FormTextarea,
@@ -17,7 +18,10 @@ import {
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
 import {
+  COMPETITION_CHANGED_DURING_EDIT_REASON,
   DRAFT_PRIZES_HELD_BY_REGISTRATIONS_REASON,
+  PRIZE_CORRECTIONS_ONLY_REASON,
+  PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
   PUBLISH_LOCK_REASONS,
 } from "@/lib/competitions/publish-locks";
 import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
@@ -35,36 +39,65 @@ const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   [PRIZES_LOCKED_CODE]: PUBLISH_LOCK_REASONS.prizes,
   competition_prizes_held_by_registrations: DRAFT_PRIZES_HELD_BY_REGISTRATIONS_REASON,
   competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
+  competition_changed_during_edit: COMPETITION_CHANGED_DURING_EDIT_REASON,
+  competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
 };
 
 const SAVE_FALLBACK = "Gagal menyimpan hadiah. Coba lagi.";
 
+// id and storedCashAmount are null for a prize that is not stored yet.
 type PrizeRow = {
+  id: string | null;
   rankLabel: string;
   title: string;
   cashAmount: string;
+  storedCashAmount: number | null;
   isCertificate: boolean;
   description: string;
 };
 
+type StoredPrize = {
+  id?: string;
+  rankLabel: string | null;
+  title: string;
+  cashAmount: string | null;
+  isCertificate: boolean;
+  description: string | null;
+};
+
 type PrizesResponse = {
-  prizes: Array<{
-    rankLabel: string | null;
-    title: string;
-    cashAmount: string | null;
-    isCertificate: boolean;
-    description: string | null;
-  }>;
+  prizes: StoredPrize[];
   locked?: boolean;
+  correctionsOnly?: boolean;
 };
 
 const emptyRow = (): PrizeRow => ({
+  id: null,
   rankLabel: "",
   title: "",
   cashAmount: "",
+  storedCashAmount: null,
   isCertificate: false,
   description: "",
 });
+
+const rowOfStoredPrize = (prize: StoredPrize): PrizeRow => ({
+  id: prize.id ?? null,
+  rankLabel: prize.rankLabel ?? "",
+  title: prize.title,
+  cashAmount: prize.cashAmount ?? "",
+  storedCashAmount: prize.cashAmount === null ? null : Number(prize.cashAmount),
+  isCertificate: prize.isCertificate,
+  description: prize.description ?? "",
+});
+
+// A stored amount only rises, so the amount of a stored prize may not fall below it or be emptied.
+const floorMessageOf = (row: PrizeRow): string | null => {
+  if (row.id === null || row.storedCashAmount === null) return null;
+  const typedAmount = row.cashAmount.trim();
+  if (typedAmount !== "" && Number(typedAmount) >= row.storedCashAmount) return null;
+  return `Nominal hadiah tidak bisa lebih kecil dari ${formatRupiah(row.storedCashAmount, "IDR")}.`;
+};
 
 const isBlankPrize = (row: PrizeRow): boolean =>
   !row.isCertificate &&
@@ -127,6 +160,7 @@ export const CompetitionPrizesEditor = ({
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
+  const [isCorrectionsOnly, setIsCorrectionsOnly] = useState(false);
 
   const loadPrizes = useCallback(async () => {
     setIsLoading(true);
@@ -142,17 +176,12 @@ export const CompetitionPrizesEditor = ({
         addToast({ type: "error", message: "Gagal memuat hadiah." });
         return;
       }
-      const { prizes, locked } = (await response.json()) as PrizesResponse;
-      const loadedRows = prizes.map((prize) => ({
-        rankLabel: prize.rankLabel ?? "",
-        title: prize.title,
-        cashAmount: prize.cashAmount ?? "",
-        isCertificate: prize.isCertificate,
-        description: prize.description ?? "",
-      }));
+      const { prizes, locked, correctionsOnly } = (await response.json()) as PrizesResponse;
+      const loadedRows = prizes.map(rowOfStoredPrize);
       setRows(loadedRows);
       setSavedRows(loadedRows);
       setIsLocked(locked !== false);
+      setIsCorrectionsOnly(correctionsOnly === true);
       setHasLoaded(true);
     } catch {
       addToast({ type: "error", message: "Gagal memuat hadiah." });
@@ -187,12 +216,16 @@ export const CompetitionPrizesEditor = ({
       };
     }
     const prizes = sentRows.map((row) => ({
+      ...(isCorrectionsOnly && row.id !== null ? { id: row.id } : {}),
       rankLabel: row.rankLabel.trim() || null,
       title: row.title.trim(),
       cashAmount: row.cashAmount.trim() ? Number(row.cashAmount) : null,
       isCertificate: row.isCertificate,
       description: row.description.trim() || null,
     }));
+    const lockedMessage = isCorrectionsOnly
+      ? PRIZE_CORRECTIONS_ONLY_REASON
+      : PUBLISH_LOCK_REASONS.prizes;
 
     try {
       const response = await sessionFetch(
@@ -207,7 +240,21 @@ export const CompetitionPrizesEditor = ({
       if (!response.ok) {
         const code = await readErrorCode(response);
         if (code === PRIZES_LOCKED_CODE) await loadPrizes();
-        return { ok: false, errorMessage: errorMessageFor(code, SAVE_ERROR_COPY, SAVE_FALLBACK) };
+        const copy = { ...SAVE_ERROR_COPY, [PRIZES_LOCKED_CODE]: lockedMessage };
+        return { ok: false, errorMessage: errorMessageFor(code, copy, SAVE_FALLBACK) };
+      }
+      if (isCorrectionsOnly) {
+        const answer = (await response.json().catch(() => null)) as {
+          prizes?: StoredPrize[];
+        } | null;
+        if (Array.isArray(answer?.prizes)) {
+          const savedPrizeRows = answer.prizes.map(rowOfStoredPrize);
+          setRows(savedPrizeRows);
+          setSavedRows(savedPrizeRows);
+        } else {
+          await loadPrizes();
+        }
+        return { ok: true };
       }
       setRows(sentRows);
       setSavedRows(sentRows);
@@ -218,30 +265,33 @@ export const CompetitionPrizesEditor = ({
     }
   };
 
+  const hasFloorViolation = rows.some((row) => floorMessageOf(row) !== null);
+
   useCompetitionEditorPart(
     `prizes:${categoryId}`,
     isDirty,
     savePrizes,
     isOnlyCabang ? "Hadiah" : `Hadiah cabang ${categoryTitle}`,
+    isCorrectionsOnly && hasFloorViolation,
   );
+
+  const isReadOnlyList = isLocked && !isCorrectionsOnly;
+  const sectionHelp = isCorrectionsOnly
+    ? PRIZE_CORRECTIONS_ONLY_REASON
+    : "Tambahkan hadiah kompetisi. Nominal tunai hanya ditampilkan, karena pembayaran belum aktif.";
 
   return (
     <section className="stack-md">
       <div className="stack-xs">
         <h4 className="section-title">Hadiah</h4>
-        {hasLoaded && isLocked ? null : (
-          <p className="form-help">
-            Tambahkan hadiah kompetisi. Nominal tunai hanya ditampilkan, karena pembayaran belum
-            aktif.
-          </p>
-        )}
+        {hasLoaded && isReadOnlyList ? null : <p className="form-help">{sectionHelp}</p>}
       </div>
 
       {isLoading ? (
         <p className="muted-copy">Memuat hadiah…</p>
       ) : !hasLoaded ? (
         <Feedback tone="error">{describePartLoadFailure("prizes")}</Feedback>
-      ) : isLocked ? (
+      ) : isReadOnlyList ? (
         <div className="stack-md">
           {savedRows.length > 0 ? (
             <ReadOnlyPrizeList prizes={savedRows} />
@@ -252,76 +302,89 @@ export const CompetitionPrizesEditor = ({
         </div>
       ) : (
         <div className="stack-md">
-          {rows.map((row, index) => (
-            <Panel key={index} className="stack-sm">
-              <div className="form-field">
-                <FormLabel htmlFor={`prize-rank-${categoryId}-${index}`} optional>
-                  Tingkat (mis. Juara 1)
-                </FormLabel>
-                <FormInput
-                  id={`prize-rank-${categoryId}-${index}`}
-                  value={row.rankLabel}
-                  maxLength={80}
-                  onChange={(event) => updateRow(index, { rankLabel: event.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <FormLabel htmlFor={`prize-title-${categoryId}-${index}`} required>
-                  Nama hadiah
-                </FormLabel>
-                <FormInput
-                  id={`prize-title-${categoryId}-${index}`}
-                  value={row.title}
-                  maxLength={160}
-                  onChange={(event) => updateRow(index, { title: event.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <FormLabel
-                  htmlFor={`prize-cash-${categoryId}-${index}`}
-                  required={!row.isCertificate}
-                  optional={row.isCertificate}
-                >
-                  Nominal tunai (Rp)
-                </FormLabel>
-                <FormInput
-                  id={`prize-cash-${categoryId}-${index}`}
-                  type="number"
-                  min={0}
-                  value={row.cashAmount}
-                  onChange={(event) => updateRow(index, { cashAmount: event.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <CheckboxField
-                  id={`prize-cert-${categoryId}-${index}`}
-                  checked={row.isCertificate}
-                  onChange={(event) => updateRow(index, { isCertificate: event.target.checked })}
-                >
-                  Termasuk sertifikat
-                </CheckboxField>
-              </div>
-              <div className="form-field">
-                <FormLabel htmlFor={`prize-desc-${categoryId}-${index}`} optional>
-                  Deskripsi
-                </FormLabel>
-                <FormTextarea
-                  id={`prize-desc-${categoryId}-${index}`}
-                  rows={2}
-                  value={row.description}
-                  maxLength={1000}
-                  onChange={(event) => updateRow(index, { description: event.target.value })}
-                />
-              </div>
-              <IconButton
-                icon="trash"
-                label={`Hapus hadiah ${index + 1}`}
-                variant="outline"
-                className="remove-row-button"
-                onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
-              />
-            </Panel>
-          ))}
+          {rows.map((row, index) => {
+            const isStoredPrizeInCorrection = isCorrectionsOnly && row.id !== null;
+            const floorMessage = isCorrectionsOnly ? floorMessageOf(row) : null;
+            const floorMessageId = `prize-cash-${categoryId}-${index}-error`;
+            return (
+              <Panel key={index} className="stack-sm">
+                <div className="form-field">
+                  <FormLabel htmlFor={`prize-rank-${categoryId}-${index}`} optional>
+                    Tingkat (mis. Juara 1)
+                  </FormLabel>
+                  <FormInput
+                    id={`prize-rank-${categoryId}-${index}`}
+                    value={row.rankLabel}
+                    maxLength={80}
+                    disabled={isStoredPrizeInCorrection}
+                    onChange={(event) => updateRow(index, { rankLabel: event.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <FormLabel htmlFor={`prize-title-${categoryId}-${index}`} required>
+                    Nama hadiah
+                  </FormLabel>
+                  <FormInput
+                    id={`prize-title-${categoryId}-${index}`}
+                    value={row.title}
+                    maxLength={160}
+                    onChange={(event) => updateRow(index, { title: event.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <FormLabel
+                    htmlFor={`prize-cash-${categoryId}-${index}`}
+                    required={!row.isCertificate}
+                    optional={row.isCertificate}
+                  >
+                    Nominal tunai (Rp)
+                  </FormLabel>
+                  <FormInput
+                    id={`prize-cash-${categoryId}-${index}`}
+                    type="number"
+                    min={0}
+                    value={row.cashAmount}
+                    aria-invalid={floorMessage ? true : undefined}
+                    aria-describedby={floorMessage ? floorMessageId : undefined}
+                    onChange={(event) => updateRow(index, { cashAmount: event.target.value })}
+                  />
+                  {floorMessage ? <FormError id={floorMessageId}>{floorMessage}</FormError> : null}
+                </div>
+                <div className="form-field">
+                  <CheckboxField
+                    id={`prize-cert-${categoryId}-${index}`}
+                    checked={row.isCertificate}
+                    disabled={isStoredPrizeInCorrection}
+                    onChange={(event) => updateRow(index, { isCertificate: event.target.checked })}
+                  >
+                    Termasuk sertifikat
+                  </CheckboxField>
+                </div>
+                <div className="form-field">
+                  <FormLabel htmlFor={`prize-desc-${categoryId}-${index}`} optional>
+                    Deskripsi
+                  </FormLabel>
+                  <FormTextarea
+                    id={`prize-desc-${categoryId}-${index}`}
+                    rows={2}
+                    value={row.description}
+                    maxLength={1000}
+                    disabled={isStoredPrizeInCorrection}
+                    onChange={(event) => updateRow(index, { description: event.target.value })}
+                  />
+                </div>
+                {isCorrectionsOnly ? null : (
+                  <IconButton
+                    icon="trash"
+                    label={`Hapus hadiah ${index + 1}`}
+                    variant="outline"
+                    className="remove-row-button"
+                    onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+                  />
+                )}
+              </Panel>
+            );
+          })}
 
           <div className="cluster">
             <IconButton

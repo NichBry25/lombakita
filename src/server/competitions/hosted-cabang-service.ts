@@ -8,8 +8,10 @@ import {
   CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
   COMPETITION_CHANGED_DURING_EDIT_REASON,
   DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
+  MINIMUM_LOWER_BEFORE_CLOSE_REASON,
   PUBLISH_LOCK_REASONS,
 } from "@/lib/competitions/publish-locks";
+import { isMinimumLowered, isMinimumOpenToLowering } from "@/lib/competitions/cabang-minimum-rule";
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
@@ -90,6 +92,7 @@ export type HostedCategoryResponse = {
 export type HostedCategoriesForEditor = {
   categories: HostedCategoryResponse[];
   locked: boolean;
+  minimumLowerableCategoryIds: string[];
 };
 
 type KeptCabang = { index: number; stored: StoredHostedCategory; requested: HostedCategoryInput };
@@ -165,7 +168,27 @@ const toCategoryResponse = (category: StoredHostedCategory): HostedCategoryRespo
   resultAnnouncement: category.resultAnnouncement,
 });
 
-/** Owner and staff read of the cabang list. The list is locked once the competition is not a draft. */
+const lowerableMinimumCategoryIds = (
+  categories: readonly StoredHostedCategory[],
+  cancelledOrConfirmedIds: ReadonlySet<string>,
+  at: Date,
+): string[] =>
+  categories
+    .filter((category) =>
+      isMinimumOpenToLowering(
+        {
+          closeAt: instantOf(category.registrationEnd),
+          isCancelledOrConfirmed: cancelledOrConfirmedIds.has(category.id),
+        },
+        at,
+      ),
+    )
+    .map((category) => category.id);
+
+/**
+ * Owner and staff read of the cabang list. The list is locked once the competition is not a draft.
+ * The ids of the cabang whose minimum can still be lowered are listed for a published competition.
+ */
 export const getHostedCategoriesForEditor = async (
   actorUserId: string,
   competitionId: string,
@@ -173,7 +196,19 @@ export const getHostedCategoriesForEditor = async (
 ): Promise<HostedCategoriesForEditor> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   const categories = await loadHostedCategories(db, competition.id);
-  return { categories: categories.map(toCategoryResponse), locked: competition.status !== "draft" };
+  const minimumLowerableCategoryIds =
+    competition.status === "published"
+      ? lowerableMinimumCategoryIds(
+          categories,
+          await listCancelledOrConfirmedCabangIds(db, competition.id),
+          new Date(),
+        )
+      : [];
+  return {
+    categories: categories.map(toCategoryResponse),
+    locked: competition.status !== "draft",
+    minimumLowerableCategoryIds,
+  };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -213,7 +248,7 @@ const buildSavePlan = (
 // The competition row is updated under the judged status, so a publish that commits between the
 // read and this write matches nothing, and the row lock holds every later writer until commit. The
 // row that comes back is the one every later check reads.
-const holdCompetitionRow = async (
+export const holdCompetitionRow = async (
   tx: Database,
   competitionId: string,
   judgedStatus: CompetitionRow["status"],
@@ -397,10 +432,18 @@ const changedPublicFieldNames = (
   }
   if (stored.minTeamSize !== requested.minTeamSize) changed.push("minTeamSize");
   if (stored.maxTeamSize !== requested.maxTeamSize) changed.push("maxTeamSize");
+  if (stored.minimumParticipantEntries !== requested.minimumParticipantEntries) {
+    changed.push("minimumParticipantEntries");
+  }
   if (!sameList(stored.topics, requested.topics)) changed.push("topics");
   if (!sameList(stored.audience, requested.audience)) changed.push("audience");
   return changed;
 };
+
+// The cabang minimum has its own rule, assertMinimumOnlyLoweredBeforeClose.
+const CABANG_IMMUTABLE_AFTER_PUBLISH = IMMUTABLE_AFTER_PUBLISH.filter(
+  (field) => field !== "minimumParticipantEntries",
+);
 
 const assertImmutableFieldsUnchanged = (
   stored: StoredHostedCategory,
@@ -409,7 +452,7 @@ const assertImmutableFieldsUnchanged = (
 ): void => {
   const storedValues: Record<string, unknown> = { ...stored };
   const requestedValues: Record<string, unknown> = { ...requested };
-  const changed = IMMUTABLE_AFTER_PUBLISH.filter(
+  const changed = CABANG_IMMUTABLE_AFTER_PUBLISH.filter(
     (field) => storedValues[field] !== requestedValues[field],
   );
   if (changed.length === 0) return;
@@ -529,6 +572,34 @@ const assertCancelledOrConfirmedCabangKeepsClose = (
   );
 };
 
+// A minimum only goes down, and only while its cabang is open for registration. The clock is read
+// here, after the participation lock, so a close that passed while the save waited is seen.
+const assertMinimumOnlyLoweredBeforeClose = (
+  entry: KeptCabang,
+  cancelledOrConfirmedIds: ReadonlySet<string>,
+): void => {
+  const { stored, requested, index } = entry;
+  if (stored.minimumParticipantEntries === requested.minimumParticipantEntries) return;
+  const isOpen = isMinimumOpenToLowering(
+    {
+      closeAt: instantOf(stored.registrationEnd),
+      isCancelledOrConfirmed: cancelledOrConfirmedIds.has(stored.id),
+    },
+    new Date(),
+  );
+  const isLowered = isMinimumLowered(
+    stored.minimumParticipantEntries,
+    requested.minimumParticipantEntries,
+  );
+  if (isOpen && isLowered) return;
+  throw new CompetitionError(
+    "competition_field_immutable",
+    422,
+    MINIMUM_LOWER_BEFORE_CLOSE_REASON,
+    { fields: [categoryFieldKey(index, "minimumParticipantEntries")] },
+  );
+};
+
 type CabangNotice = { categoryId: string; changedFields: string[] };
 
 // A cabang is judged with the competition's own title and description on both sides, so its own
@@ -538,6 +609,12 @@ const noticeFieldsOfCabang = (entry: KeptCabang, classifierNames: readonly strin
   const ownNames = changedPublicFieldNames(entry.stored, entry.requested);
   for (const name of ["title", "description"]) {
     if (ownNames.includes(name) && !names.includes(name)) names.push(name);
+  }
+  if (
+    entry.stored.minimumParticipantEntries !== entry.requested.minimumParticipantEntries &&
+    !names.includes("minimumParticipantEntries")
+  ) {
+    names.push("minimumParticipantEntries");
   }
   return names;
 };
@@ -558,6 +635,7 @@ const judgePublishedEdits = async (
     const changedNames = changedPublicFieldNames(stored, requested);
     await assertPublicFieldsUnchangedByRemovedHost(context.actorUserId, changedNames, context.tx);
     assertImmutableFieldsUnchanged(stored, requested, index);
+    assertMinimumOnlyLoweredBeforeClose(entry, cancelledOrConfirmedIds);
     assertCancelledOrConfirmedCabangKeepsClose(entry, cancelledOrConfirmedIds);
     const classification = await classifyPublishedCabangEdit(context, pricing, entry);
     assertEditNotBlocked(classification, index);
