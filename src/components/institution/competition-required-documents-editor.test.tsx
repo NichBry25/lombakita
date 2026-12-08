@@ -39,7 +39,7 @@ const renderEditor = (reportPart: ReportCompetitionEditorPart = vi.fn()) =>
   );
 
 describe("CompetitionRequiredDocumentsEditor", () => {
-  it("shows the heading and the hint", async () => {
+  it("shows the heading and its hint", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => okJson(storedDocuments(false))),
@@ -47,15 +47,9 @@ describe("CompetitionRequiredDocumentsEditor", () => {
 
     renderEditor();
 
+    expect(await screen.findByRole("heading", { name: "Dokumen peserta" })).toBeTruthy();
     expect(
-      await screen.findByRole("heading", {
-        name: "Dokumen apa saja yang Anda perlukan dari peserta?",
-      }),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Opsional. Paling banyak 10 dokumen. Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus.",
-      ),
+      screen.getByText("Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus."),
     ).toBeTruthy();
   });
 
@@ -164,7 +158,8 @@ describe("CompetitionRequiredDocumentsEditor", () => {
       name: "Tambah dokumen",
     })) as HTMLButtonElement;
     expect(addButton.disabled).toBe(true);
-    expect(screen.getByText("Paling banyak 10 dokumen.")).toBeTruthy();
+    expect(screen.getByText("10/10")).toBeTruthy();
+    expect(addButton.getAttribute("data-tooltip")).toBe("Paling banyak 10 dokumen");
   });
 
   it("says the list cannot change once the event started", async () => {

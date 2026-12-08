@@ -19,6 +19,11 @@ export const PUBLISH_LOCK_REASONS = {
   prizes: "Hadiah tidak dapat diubah setelah kompetisi terbit.",
 } as const;
 
+// The cabang list carries these locks itself: the server keeps the whole list as published.
+export const MINIMUM_PARTICIPANTS_LOCK_REASON =
+  "Minimum peserta tidak dapat diubah setelah kompetisi terbit.";
+export const CABANG_LIST_LOCK_REASON = "Daftar cabang terkunci setelah terbit";
+
 export type PublishLockedField = keyof typeof PUBLISH_LOCK_REASONS;
 
 export const isPublishLockedField = (field: string): field is PublishLockedField =>

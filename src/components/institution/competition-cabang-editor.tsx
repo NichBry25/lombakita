@@ -16,15 +16,10 @@ import {
   type HostedCabangValues,
 } from "@/components/institution/competition-cabang-values";
 import { CompetitionPrizesEditor } from "@/components/institution/competition-prizes-editor";
-import { RepostCategoriesSection } from "@/components/reposts/repost-categories-section";
-import {
-  RepostTextField,
-  type RepostFieldErrors,
-} from "@/components/reposts/repost-field-controls";
+import { HostedCabangSection } from "@/components/institution/competition-cabang-section";
+import { type RepostFieldErrors } from "@/components/reposts/repost-field-controls";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
-import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
-import { categoryFieldKey, REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 
@@ -87,75 +82,31 @@ const valuesWithShownKeys = (
   });
 };
 
-type CabangExtraFieldsProps = {
+type CabangPrizesProps = {
   competitionId: string;
   expectedUserId: string;
   cabang: HostedCabangValues;
-  position: number;
-  errors: RepostFieldErrors;
-  locked: boolean;
   isOnlyCabang: boolean;
   savePrizesFirstLine: string;
-  onChange: (patch: Partial<HostedCabangValues>) => void;
 };
 
-function CabangExtraFields({
+// A cabang gets prizes once it is stored, because a prize belongs to a stored cabang.
+function CabangPrizes({
   competitionId,
   expectedUserId,
   cabang,
-  position,
-  errors,
-  locked,
   isOnlyCabang,
   savePrizesFirstLine,
-  onChange,
-}: CabangExtraFieldsProps) {
-  const resultKey = categoryFieldKey(position, "resultAnnouncement");
+}: CabangPrizesProps) {
+  if (cabang.id === null) return <p className="form-help">{savePrizesFirstLine}</p>;
   return (
-    <>
-      <div className="form-grid">
-        <RepostTextField
-          errorKey={categoryFieldKey(position, "minimumParticipantEntries")}
-          errors={errors}
-          label={REPOST_CATEGORY_FIELD_LABELS.minimumParticipantEntries}
-          value={cabang.minimumParticipantEntries}
-          onChange={(minimumParticipantEntries) => onChange({ minimumParticipantEntries })}
-          type="number"
-          inputMode="numeric"
-          help="Kosongkan bila tidak ada minimum. Satu peserta individu atau satu tim dihitung satu pendaftaran."
-          disabled={locked}
-        />
-        <RepostTextField
-          errorKey={resultKey}
-          errors={errors}
-          label={REPOST_CATEGORY_FIELD_LABELS.resultAnnouncement}
-          value={cabang.resultAnnouncementDate}
-          onChange={(resultAnnouncementDate) => onChange({ resultAnnouncementDate })}
-          type="date"
-          required
-        />
-        <RepostTextField
-          errorKey={`${resultKey}-time`}
-          errors={errors}
-          label="Jam pengumuman"
-          value={cabang.resultAnnouncementTime}
-          onChange={(resultAnnouncementTime) => onChange({ resultAnnouncementTime })}
-          type="time"
-          help="Kosongkan bila hanya tanggal yang disebutkan."
-        />
-      </div>
-      {cabang.id === null ? (
-        <p className="form-help">{savePrizesFirstLine}</p>
-      ) : (
-        <CompetitionPrizesEditor
-          competitionId={competitionId}
-          expectedUserId={expectedUserId}
-          categoryId={cabang.id}
-          categoryTitle={cabang.title}
-          isOnlyCabang={isOnlyCabang}
-        />
-      )}
-    </>
+    <CompetitionPrizesEditor
+      competitionId={competitionId}
+      expectedUserId={expectedUserId}
+      categoryId={cabang.id}
+      categoryTitle={cabang.title}
+      isOnlyCabang={isOnlyCabang}
+    />
   );
 }
 
@@ -168,7 +119,6 @@ export const CompetitionCabangEditor = ({
 }) => {
   const { addToast } = useToast();
   const competitionTitle = useContext(CompetitionTitleContext);
-  const [today] = useState(() => formatWibDateStamp(new Date()));
   const [values, setValues] = useState<HostedCabangValues[]>([]);
   const [savedKey, setSavedKey] = useState("");
   const [errors, setErrors] = useState<RepostFieldErrors>({});
@@ -272,26 +222,20 @@ export const CompetitionCabangEditor = ({
   }
 
   return (
-    <RepostCategoriesSection
-      kind="hosted"
-      locked={locked}
-      today={today}
-      categories={values}
+    <HostedCabangSection
+      cabang={values}
       errors={errors}
-      newCategory={emptyHostedCabang}
-      onStructureChange={changeStructure}
-      onCategoryChange={changeCabang}
-      extraFieldsOf={(cabang, position) => (
-        <CabangExtraFields
+      locked={locked}
+      onCabangChange={changeCabang}
+      onAdd={() => changeStructure([...values, emptyHostedCabang()])}
+      onRemove={(position) => changeStructure(values.filter((_, at) => at !== position))}
+      prizesOf={(cabang) => (
+        <CabangPrizes
           competitionId={competitionId}
           expectedUserId={expectedUserId}
           cabang={cabang}
-          position={position}
-          errors={errors}
-          locked={locked}
           isOnlyCabang={values.length === 1}
           savePrizesFirstLine={wording.savePrizesFirstLine}
-          onChange={(patch) => changeCabang(position, patch)}
         />
       )}
     />

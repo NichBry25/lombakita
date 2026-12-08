@@ -1993,31 +1993,36 @@ export const InstitutionCompetitionEditShell = ({
 
                 {showsStep(2) ? (
                   <section className="content-section" id="lokasi">
-                    <div className="section-heading">
-                      <div>
-                        <h2>Lokasi</h2>
-                      </div>
-                    </div>
-                    <div className="form-field">
-                      <FormLabelText id="competition-location-label" required={isDraft}>
+                    <div className="section-heading location-heading">
+                      <h2 id="competition-location-label">
                         Lokasi
-                      </FormLabelText>
-                      <SelectField
-                        label="Lokasi"
-                        id="competition-location"
-                        value={competitionLocation}
-                        required={isDraft}
-                        placeholder="Pilih"
-                        options={[...COMPETITION_LOCATION_OPTIONS]}
-                        onChange={setCompetitionLocation}
-                      />
-                      {isPublished ? (
-                        <PublishLockLine
-                          id="location-lock"
-                          field="location"
-                          brokenLocks={brokenPublishLocks}
+                        {isDraft ? (
+                          <>
+                            <span className="form-label-marker" aria-hidden="true">
+                              {" *"}
+                            </span>
+                            <span className="sr-only"> (wajib)</span>
+                          </>
+                        ) : null}
+                      </h2>
+                      <div className="location-select">
+                        <SelectField
+                          label="Lokasi"
+                          id="competition-location"
+                          value={competitionLocation}
+                          required={isDraft}
+                          placeholder="Pilih lokasi"
+                          options={[...COMPETITION_LOCATION_OPTIONS]}
+                          onChange={setCompetitionLocation}
                         />
-                      ) : null}
+                        {isPublished ? (
+                          <PublishLockLine
+                            id="location-lock"
+                            field="location"
+                            brokenLocks={brokenPublishLocks}
+                          />
+                        ) : null}
+                      </div>
                     </div>
                     {showsCityField ? (
                       <label className="form-field">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Feedback, FormLabel, FormTextarea } from "@/components/ui";
+import { Feedback, FormTextarea, InfoHint } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
   describePartLoadFailure,
@@ -100,32 +100,31 @@ export const CompetitionEligibilityEditor = ({
   useCompetitionEditorPart("eligibility", isDirty, saveNote);
 
   return (
-    <section className="content-section stack-md">
-      <div className="stack-xs">
-        <h2 className="section-title">Kelayakan</h2>
-        <p className="form-help">
-          Informasi kelayakan bersifat deskriptif dan tidak membatasi siapa pun untuk mendaftar.
-        </p>
-      </div>
+    <section className="content-section stack-md" aria-labelledby="competition-eligibility-heading">
+      <span className="form-label-row">
+        <h2 id="competition-eligibility-heading" className="section-title">
+          Kelayakan
+        </h2>
+        <InfoHint text="Bersifat deskriptif dan tidak membatasi siapa pun untuk mendaftar." />
+      </span>
 
       {isLoading ? (
         <p className="muted-copy">Memuat…</p>
       ) : !hasLoaded ? (
         <Feedback tone="error">{describePartLoadFailure("eligibility")}</Feedback>
       ) : (
-        <div className="stack-md">
-          <div className="form-field">
-            <FormLabel htmlFor="competition-eligibility-note" optional>
-              Catatan kelayakan
-            </FormLabel>
-            <FormTextarea
-              id="competition-eligibility-note"
-              rows={4}
-              value={note}
-              maxLength={2000}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          </div>
+        <div className="form-field">
+          <label className="sr-only" htmlFor="competition-eligibility-note">
+            Catatan kelayakan
+          </label>
+          <FormTextarea
+            id="competition-eligibility-note"
+            rows={4}
+            value={note}
+            maxLength={2000}
+            placeholder="Contoh: diutamakan untuk siswa SMA/SMK."
+            onChange={(event) => setNote(event.target.value)}
+          />
         </div>
       )}
     </section>

@@ -16,7 +16,9 @@ export function Tabs({
   label: string;
   tabs: readonly TabItem[];
   selectedId: string;
-  queryKey: string;
+  // The search parameter that keeps the open tab in the address. Absent: the tab is not kept, as in
+  // a form whose tabs are parts of one thing being edited.
+  queryKey?: string;
   // For a page that shows something outside the panels that follows the open tab.
   onSelect?: (id: string) => void;
   // For a public page: every panel stays in the page, hidden, so search engines read all of them.
@@ -27,11 +29,18 @@ export function Tabs({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [currentId, setCurrentId] = useState(selectedId);
+  // A page may open a tab itself, as when a save fails on a field in another tab.
+  const [followedSelectedId, setFollowedSelectedId] = useState(selectedId);
+  if (selectedId !== followedSelectedId) {
+    setFollowedSelectedId(selectedId);
+    setCurrentId(selectedId);
+  }
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const select = (tab: TabItem) => {
     setCurrentId(tab.id);
     onSelect?.(tab.id);
+    if (queryKey === undefined) return;
     const params = new URLSearchParams(searchParams.toString());
     params.set(queryKey, tab.id);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });

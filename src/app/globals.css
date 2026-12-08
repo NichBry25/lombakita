@@ -8485,6 +8485,493 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   pointer-events: none;
 }
 
+/* The Lokasi card holds its select on the heading's line. */
+.location-heading {
+  align-items: flex-start;
+}
+
+.section-heading h2 .form-label-marker {
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  vertical-align: super;
+}
+
+.location-select {
+  display: grid;
+  width: min(100%, var(--edit-location-width));
+  gap: var(--space-2);
+}
+
+.cabang-card-heading {
+  align-items: center;
+}
+
+.cabang-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The round number before a cabang, a prize or a document. */
+.edit-number-mark {
+  display: inline-grid;
+  flex: none;
+  width: var(--edit-step-mark);
+  height: var(--edit-step-mark);
+  place-items: center;
+  border-radius: var(--radius-circle);
+  background: var(--brand-palm);
+  color: var(--brand-lime);
+  font-family: var(--font-display);
+  font-size: var(--text-meta);
+}
+
+.cabang-panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cabang-panel-title {
+  flex: 1;
+  margin: var(--space-0);
+  font-family: var(--font-display);
+  font-size: var(--text-heading-sm);
+}
+
+/* A cabang's groups: the name at the left, the fields at the right, a thin line between groups. */
+.cabang-rows {
+  display: grid;
+}
+
+.cabang-row {
+  display: grid;
+  grid-template-columns: var(--edit-row-label-width) minmax(0, 1fr);
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.cabang-row:first-child {
+  padding-block-start: var(--space-0);
+  border-block-start: 0;
+}
+
+.cabang-row:last-child {
+  padding-block-end: var(--space-0);
+}
+
+.cabang-row-label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-block-start: var(--space-2);
+}
+
+.cabang-row-title {
+  color: var(--color-ink);
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.cabang-row-fields {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.cabang-schedule {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.cabang-schedule-head,
+.cabang-schedule-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--edit-date-width) var(--edit-time-width);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cabang-schedule-head {
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+}
+
+.cabang-schedule-time-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.cabang-schedule-label {
+  color: var(--color-ink);
+  font-size: var(--text-body);
+}
+
+.cabang-schedule-errors {
+  grid-column: 1 / -1;
+}
+
+.cabang-schedule-errors:empty {
+  display: none;
+}
+
+.cabang-topic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* Gratis or Berbayar: two options in one rounded control. */
+.segmented-choice {
+  display: inline-flex;
+  width: fit-content;
+  padding: var(--space-1);
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+}
+
+.segmented-choice-option {
+  display: inline-flex;
+  min-height: var(--touch-target);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-0) var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented-choice-option[aria-checked="true"] {
+  background: var(--brand-palm);
+  color: var(--brand-paper);
+}
+
+.segmented-choice-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.segmented-choice-option:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--border-strong);
+}
+
+/* Topik: the picked topics as chips inside one field, the list of topics under it. */
+.topic-picker {
+  position: relative;
+}
+
+.topic-picker-field {
+  display: flex;
+  min-height: var(--touch-target);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-1-5);
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-input);
+  background: var(--color-surface);
+}
+
+.topic-picker-field:focus-within {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--border-thin);
+}
+
+.topic-picker-field[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 var(--border-strong) var(--color-error-text);
+}
+
+.topic-picker-entry {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.topic-picker-chips {
+  display: contents;
+  list-style: none;
+}
+
+.topic-picker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--brand-palm);
+  color: var(--brand-paper);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+.topic-picker-order {
+  display: inline-grid;
+  width: var(--space-5);
+  height: var(--space-5);
+  place-items: center;
+  border-radius: var(--radius-circle);
+  background: var(--brand-lime);
+  color: var(--brand-palm);
+  font-size: var(--text-micro);
+}
+
+.topic-picker-remove {
+  display: inline-grid;
+  width: var(--space-6);
+  height: var(--space-6);
+  place-items: center;
+  padding: var(--space-0);
+  border: 0;
+  border-radius: var(--radius-circle);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.topic-picker-search {
+  min-width: var(--edit-topic-search-width);
+  flex: 1;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font: inherit;
+  outline: none;
+}
+
+.topic-picker-toggle {
+  display: inline-grid;
+  width: var(--space-8);
+  height: var(--space-8);
+  place-items: center;
+  padding: var(--space-0);
+  border: 0;
+  background: none;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+
+.topic-picker[data-open="true"] .topic-picker-toggle .ui-icon {
+  transform: rotate(180deg);
+}
+
+.topic-picker-list {
+  position: absolute;
+  z-index: var(--z-dropdown);
+  inset-inline: 0;
+  inset-block-start: calc(100% + var(--space-2));
+  display: grid;
+  max-height: var(--edit-topic-list-height);
+  overflow-y: auto;
+  margin: var(--space-0);
+  padding: var(--space-2);
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-input);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  list-style: none;
+}
+
+.topic-picker-list[hidden] {
+  display: none;
+}
+
+.topic-picker-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-menu-row);
+  color: var(--color-ink);
+  font-size: var(--text-body-sm);
+  cursor: pointer;
+}
+
+.topic-picker-option[data-active="true"],
+.topic-picker-option:hover {
+  background: var(--color-inset);
+}
+
+.topic-picker-option[aria-disabled="true"] {
+  color: var(--color-ink-faint);
+  cursor: not-allowed;
+}
+
+.topic-picker-check {
+  display: inline-grid;
+  width: var(--space-5);
+  height: var(--space-5);
+  flex: none;
+  place-items: center;
+  border: var(--border-strong) solid var(--color-line);
+  border-radius: var(--space-1-5);
+  color: var(--brand-paper);
+}
+
+.topic-picker-option[aria-selected="true"] .topic-picker-check {
+  border-color: var(--brand-palm);
+  background: var(--brand-palm);
+}
+
+.topic-picker-empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+/* Prizes and documents: a number, the fields, then the bin. */
+.edit-prize-entry,
+.edit-document-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.edit-prize-entry > .edit-number-mark,
+.edit-document-entry > .edit-number-mark {
+  margin-block-start: var(--space-8);
+}
+
+.edit-prize-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.edit-prize-certificate {
+  align-self: end;
+}
+
+.edit-prize-description {
+  grid-column: 1 / -1;
+}
+
+.edit-prize-entry > .remove-row-button {
+  margin-block-start: var(--space-6);
+}
+
+.edit-prize-list,
+.edit-document-list {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.edit-document-list {
+  gap: var(--space-4);
+}
+
+.edit-prize-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.edit-prize-row:first-child {
+  padding-block-start: var(--space-0);
+  border-block-start: 0;
+}
+
+.edit-prize-name {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.edit-prize-name strong {
+  color: var(--color-ink);
+  font-size: var(--text-body);
+}
+
+.edit-prize-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink);
+}
+
+.edit-document-fields {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.edit-document-fields > .ui-button {
+  justify-self: start;
+}
+
+.edit-document-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.edit-document-line:has(> :nth-child(3)) {
+  grid-template-columns: minmax(0, 1fr) var(--edit-scope-width) auto;
+}
+
+@media (max-width: 640px) {
+  .location-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .location-select {
+    width: 100%;
+  }
+
+  .cabang-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .cabang-row-label {
+    padding-block-start: var(--space-0);
+  }
+
+  .cabang-schedule-head {
+    display: none;
+  }
+
+  .cabang-schedule-line {
+    grid-template-columns: minmax(0, 1fr) var(--edit-time-width);
+  }
+
+  .cabang-schedule-label {
+    grid-column: 1 / -1;
+  }
+
+  .edit-prize-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .edit-document-line,
+  .edit-document-line:has(> :nth-child(3)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .edit-document-line > .form-field:nth-child(2) {
+    grid-row: 2;
+  }
+}
+
 /* The left list stays in view while the cards scroll. */
 .competition-edit-nav {
   position: sticky;
@@ -8545,11 +9032,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* The line that joins the numbered steps, green between steps already done. */
-.competition-edit-nav[data-kind="steps"] li {
+.competition-edit-nav[data-kind="steps"] > ol > li {
   position: relative;
 }
 
-.competition-edit-nav[data-kind="steps"] li:not(:last-child)::before {
+.competition-edit-nav[data-kind="steps"] > ol > li:not(:last-child)::before {
   content: "";
   position: absolute;
   inset-block: var(--edit-step-mark) calc(-1 * var(--space-4));
@@ -8558,7 +9045,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--color-line);
 }
 
-.competition-edit-nav[data-kind="steps"] li[data-state="done"]::before {
+.competition-edit-nav[data-kind="steps"] > ol > li[data-state="done"]::before {
   background: var(--brand-palm);
 }
 

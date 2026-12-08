@@ -7,8 +7,9 @@ import {
   FormInput,
   FormLabel,
   FormTextarea,
+  Icon,
   IconButton,
-  Panel,
+  Skeleton,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
@@ -84,27 +85,33 @@ const prizeRowsEqual = (a: PrizeRow[], b: PrizeRow[]): boolean =>
     );
   });
 
+const cashOf = (prize: PrizeRow): number | null => {
+  const amount = parseFloat(prize.cashAmount);
+  return amount > 0 ? amount : null;
+};
+
+// One row per prize after publishing: its rank, its name over its note, the cash at the right.
 const ReadOnlyPrizeList = ({ prizes }: { prizes: PrizeRow[] }) => (
-  <ul className="detail-prize-list stack-sm">
-    {prizes.map((prize, index) => (
-      <li
-        key={`${prize.title}-${index}`}
-        className="detail-prize-item stack-xs"
-        data-main={index === 0 ? "true" : undefined}
-      >
-        {prize.rankLabel ? <p>{prize.rankLabel}</p> : null}
-        <div className="cluster">
-          <strong>{prize.title}</strong>
-          {prize.cashAmount && parseFloat(prize.cashAmount) > 0 ? (
-            <span className="status-badge">
-              {formatRupiah(parseFloat(prize.cashAmount), "IDR")}
-            </span>
-          ) : null}
-          {prize.isCertificate ? <span className="status-badge">Sertifikat</span> : null}
-        </div>
-        {prize.description ? <p className="muted-copy">{prize.description}</p> : null}
-      </li>
-    ))}
+  <ul className="edit-prize-list">
+    {prizes.map((prize, index) => {
+      const cash = cashOf(prize);
+      return (
+        <li key={`${prize.title}-${index}`} className="edit-prize-row">
+          <span className="edit-number-mark" aria-hidden="true">
+            {index + 1}
+          </span>
+          <span className="edit-prize-name">
+            <strong>{prize.title}</strong>
+            {prize.rankLabel ? <span>{prize.rankLabel}</span> : null}
+            {prize.description ? <span>{prize.description}</span> : null}
+          </span>
+          <span className="edit-prize-value">
+            {cash !== null ? <strong>{formatRupiah(cash, "IDR")}</strong> : null}
+            {prize.isCertificate ? <span className="status-badge">Sertifikat</span> : null}
+          </span>
+        </li>
+      );
+    })}
   </ul>
 );
 
@@ -225,115 +232,117 @@ export const CompetitionPrizesEditor = ({
     isOnlyCabang ? "Hadiah" : `Hadiah cabang ${categoryTitle}`,
   );
 
-  return (
-    <section className="stack-md">
-      <div className="stack-xs">
-        <h4 className="section-title">Hadiah</h4>
-        {hasLoaded && isLocked ? null : (
-          <p className="form-help">
-            Tambahkan hadiah kompetisi. Nominal tunai hanya ditampilkan, karena pembayaran belum
-            aktif.
-          </p>
-        )}
-      </div>
-
-      {isLoading ? (
+  // The Hadiah row of the cabang names the section and its hint, so this part draws only the
+  // prizes.
+  if (isLoading) {
+    return (
+      <div className="stack-sm" aria-label="Memuat hadiah">
+        <Skeleton variant="block" />
         <p className="muted-copy">Memuat hadiah…</p>
-      ) : !hasLoaded ? (
-        <Feedback tone="error">{describePartLoadFailure("prizes")}</Feedback>
-      ) : isLocked ? (
-        <div className="stack-md">
-          {savedRows.length > 0 ? (
-            <ReadOnlyPrizeList prizes={savedRows} />
-          ) : (
-            <p className="muted-copy">Belum ada hadiah.</p>
-          )}
-          <Feedback tone="info">{PUBLISH_LOCK_REASONS.prizes}</Feedback>
-        </div>
-      ) : (
-        <div className="stack-md">
-          {rows.map((row, index) => (
-            <Panel key={index} className="stack-sm">
-              <div className="form-field">
-                <FormLabel htmlFor={`prize-rank-${categoryId}-${index}`} optional>
-                  Tingkat (mis. Juara 1)
-                </FormLabel>
-                <FormInput
-                  id={`prize-rank-${categoryId}-${index}`}
-                  value={row.rankLabel}
-                  maxLength={80}
-                  onChange={(event) => updateRow(index, { rankLabel: event.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <FormLabel htmlFor={`prize-title-${categoryId}-${index}`} required>
-                  Nama hadiah
-                </FormLabel>
-                <FormInput
-                  id={`prize-title-${categoryId}-${index}`}
-                  value={row.title}
-                  maxLength={160}
-                  onChange={(event) => updateRow(index, { title: event.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <FormLabel
-                  htmlFor={`prize-cash-${categoryId}-${index}`}
-                  required={!row.isCertificate}
-                  optional={row.isCertificate}
-                >
-                  Nominal tunai (Rp)
-                </FormLabel>
-                <FormInput
-                  id={`prize-cash-${categoryId}-${index}`}
-                  type="number"
-                  min={0}
-                  value={row.cashAmount}
-                  onChange={(event) => updateRow(index, { cashAmount: event.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <CheckboxField
-                  id={`prize-cert-${categoryId}-${index}`}
-                  checked={row.isCertificate}
-                  onChange={(event) => updateRow(index, { isCertificate: event.target.checked })}
-                >
-                  Termasuk sertifikat
-                </CheckboxField>
-              </div>
-              <div className="form-field">
-                <FormLabel htmlFor={`prize-desc-${categoryId}-${index}`} optional>
-                  Deskripsi
-                </FormLabel>
-                <FormTextarea
-                  id={`prize-desc-${categoryId}-${index}`}
-                  rows={2}
-                  value={row.description}
-                  maxLength={1000}
-                  onChange={(event) => updateRow(index, { description: event.target.value })}
-                />
-              </div>
-              <IconButton
-                icon="trash"
-                label={`Hapus hadiah ${index + 1}`}
-                variant="outline"
-                className="remove-row-button"
-                onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+      </div>
+    );
+  }
+  if (!hasLoaded) {
+    return <Feedback tone="error">{describePartLoadFailure("prizes")}</Feedback>;
+  }
+  if (isLocked) {
+    return (
+      <div className="stack-sm">
+        {savedRows.length > 0 ? (
+          <ReadOnlyPrizeList prizes={savedRows} />
+        ) : (
+          <p className="muted-copy">Belum ada hadiah.</p>
+        )}
+        <p className="form-lock-line">
+          <Icon name="lock" size="sm" aria-hidden="true" />
+          {PUBLISH_LOCK_REASONS.prizes}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="stack-md">
+      {rows.map((row, index) => (
+        <div key={index} className="edit-prize-entry">
+          <span className="edit-number-mark" aria-hidden="true">
+            {index + 1}
+          </span>
+          <div className="edit-prize-fields">
+            <div className="form-field">
+              <FormLabel htmlFor={`prize-rank-${categoryId}-${index}`}>
+                Tingkat (mis. Juara 1)
+              </FormLabel>
+              <FormInput
+                id={`prize-rank-${categoryId}-${index}`}
+                value={row.rankLabel}
+                maxLength={80}
+                onChange={(event) => updateRow(index, { rankLabel: event.target.value })}
               />
-            </Panel>
-          ))}
-
-          <div className="cluster">
-            <IconButton
-              type="button"
-              variant="outline"
-              icon="plus"
-              label="Tambah hadiah"
-              onClick={() => setRows((prev) => [...prev, emptyRow()])}
-            />
+            </div>
+            <div className="form-field">
+              <FormLabel htmlFor={`prize-title-${categoryId}-${index}`} required>
+                Nama hadiah
+              </FormLabel>
+              <FormInput
+                id={`prize-title-${categoryId}-${index}`}
+                value={row.title}
+                maxLength={160}
+                onChange={(event) => updateRow(index, { title: event.target.value })}
+              />
+            </div>
+            <div className="form-field">
+              <FormLabel
+                htmlFor={`prize-cash-${categoryId}-${index}`}
+                required={!row.isCertificate}
+              >
+                Nominal tunai (Rp)
+              </FormLabel>
+              <FormInput
+                id={`prize-cash-${categoryId}-${index}`}
+                type="number"
+                min={0}
+                value={row.cashAmount}
+                onChange={(event) => updateRow(index, { cashAmount: event.target.value })}
+              />
+            </div>
+            <div className="form-field edit-prize-certificate">
+              <CheckboxField
+                id={`prize-cert-${categoryId}-${index}`}
+                checked={row.isCertificate}
+                onChange={(event) => updateRow(index, { isCertificate: event.target.checked })}
+              >
+                Termasuk sertifikat
+              </CheckboxField>
+            </div>
+            <div className="form-field edit-prize-description">
+              <FormLabel htmlFor={`prize-desc-${categoryId}-${index}`}>Deskripsi</FormLabel>
+              <FormTextarea
+                id={`prize-desc-${categoryId}-${index}`}
+                rows={2}
+                value={row.description}
+                maxLength={1000}
+                onChange={(event) => updateRow(index, { description: event.target.value })}
+              />
+            </div>
           </div>
+          <IconButton
+            icon="trash"
+            label={`Hapus hadiah ${index + 1}`}
+            variant="outline"
+            className="remove-row-button"
+            onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+          />
         </div>
-      )}
-    </section>
+      ))}
+      <div className="cluster">
+        <IconButton
+          type="button"
+          variant="outline"
+          icon="plus"
+          label="Tambah hadiah"
+          onClick={() => setRows((prev) => [...prev, emptyRow()])}
+        />
+      </div>
+    </div>
   );
 };

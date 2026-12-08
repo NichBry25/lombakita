@@ -929,7 +929,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
   ];
   const STEP_FIELD_LABELS = {
     1: ["Judul", "Deskripsi", "Slug", "Tautan buku panduan"],
-    2: ["Lokasi"],
+    // Lokasi names its card, and its select sits on the heading's line.
+    2: [],
     3: ["Pendaftaran mulai", "Acara mulai", "Acara berakhir"],
     4: ["Batas pembatalan (hari sebelum acara mulai)"],
   } as const;
@@ -974,10 +975,12 @@ describe("InstitutionCompetitionEditShell steps", () => {
     document
       .querySelector(".competition-edit-sub-line")
       ?.textContent?.replace(/ · \* wajib diisi$/, "");
-  const sectionHeadings = () =>
-    screen.queryAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
   const withoutMarker = (labelText: string | null) =>
     labelText?.replace(/ \* \(wajib\)$| \(opsional\)$/, "") ?? null;
+  const sectionHeadings = () =>
+    screen
+      .queryAllByRole("heading", { level: 2 })
+      .map((heading) => withoutMarker(heading.textContent));
   const fieldLabels = () =>
     [...document.querySelectorAll(".competition-edit-form .form-label")].map((label) =>
       withoutMarker(label.textContent),

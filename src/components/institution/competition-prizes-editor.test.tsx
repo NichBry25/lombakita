@@ -5,7 +5,7 @@
 // way to attempt one, and that a refusal that still arrives is explained on screen.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { CompetitionPrizesEditor } from "./competition-prizes-editor";
@@ -19,7 +19,6 @@ import {
 const LOCK_SENTENCE = "Hadiah tidak dapat diubah setelah kompetisi terbit.";
 const REGISTRATIONS_SENTENCE =
   "Hadiah tidak dapat diubah karena kompetisi ini masih memiliki pendaftar aktif. Hubungi tim Lombakita.";
-const HELP_TEXT = /^Tambahkan hadiah kompetisi\./;
 
 const STORED_PRIZE = {
   id: "prize_1",
@@ -75,7 +74,7 @@ const mountEditor = async (isOnlyCabang = false) => {
       </CompetitionEditorPartsContext.Provider>
     </UIPrimitivesProvider>,
   );
-  await screen.findByRole("heading", { name: "Hadiah" });
+  await waitFor(() => expect(screen.queryByText("Memuat hadiah…")).toBeNull());
   await act(async () => {});
 };
 
@@ -129,7 +128,6 @@ describe("CompetitionPrizesEditor on a locked competition", () => {
     expect(screen.queryByRole("button", { name: "Tambah hadiah" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Hapus hadiah/ })).toBeNull();
     expect(screen.queryByLabelText(/^Nama hadiah/)).toBeNull();
-    expect(screen.queryByText(HELP_TEXT)).toBeNull();
   });
 
   it("shows nothing for a field a prize leaves empty", async () => {
@@ -177,14 +175,13 @@ describe("CompetitionPrizesEditor on a locked competition", () => {
 });
 
 describe("CompetitionPrizesEditor on a draft", () => {
-  it("offers the inputs, the add control and the help text", async () => {
+  it("offers the inputs and the add control", async () => {
     stubPrizesRoute([() => okJson({ prizes: [STORED_PRIZE], locked: false })]);
 
     await mountEditor();
 
     expect(await screen.findByRole("button", { name: "Tambah hadiah" })).toBeTruthy();
     expect(screen.getByLabelText(/^Nama hadiah/)).toBeTruthy();
-    expect(screen.getByText(HELP_TEXT)).toBeTruthy();
     expect(screen.queryByText(LOCK_SENTENCE)).toBeNull();
   });
 

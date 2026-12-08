@@ -159,7 +159,7 @@ function CloseFields(props: CardFieldsProps) {
   );
 }
 
-function AudiencePicker({ position, category, errors, onChange }: CardFieldsProps) {
+export function AudiencePicker({ position, category, errors, onChange }: CardFieldsProps) {
   const errorKey = keyOf(position, "audience");
   const toggle = (audience: string) => {
     const next = category.audience.includes(audience)
@@ -301,7 +301,7 @@ function FeeWaveRow({
   );
 }
 
-function FeeWaveList({ position, category, errors, onChange, locked }: LockableFieldsProps) {
+export function FeeWaveList({ position, category, errors, onChange, locked }: LockableFieldsProps) {
   const wavesKey = keyOf(position, "feeWaves");
   const setWave = (index: number, patch: Partial<RepostFeeWaveValues>) => {
     onChange({
