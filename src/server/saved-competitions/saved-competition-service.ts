@@ -45,6 +45,8 @@ export type SavedCompetitionItem = {
   registrationEndAt: Date | null;
   savedAt: Date;
   savedStatus: SavedCompetitionStatus;
+  // A private storage key. A page that shows the logo turns it into a signed address.
+  institutionLogoR2Key: string | null;
 };
 
 export type SavedCompetitionsResult = {
@@ -81,6 +83,7 @@ const SAVED_COLUMNS = {
   institutionSlug: institutions.slug,
   institutionDisplayName: channelValueSql<string>(institutions.displayName, repostOrganizerLineSql),
   institutionSuspendedAt: institutions.suspendedAt,
+  institutionLogoR2Key: institutions.logoR2Key,
   savedAt: competitionSaves.savedAt,
 } as const;
 
@@ -185,6 +188,7 @@ export const listSavedCompetitions = async (
     mode: row.mode,
     registrationEndAt: row.registrationEndAt,
     savedAt: row.savedAt,
+    institutionLogoR2Key: row.institutionLogoR2Key,
     savedStatus:
       row.status === "published" && row.institutionSuspendedAt === null
         ? "available"

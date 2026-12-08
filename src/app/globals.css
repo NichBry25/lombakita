@@ -8395,6 +8395,398 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* The counts beside the title, larger than a status pill so staff see at once how much waits. */
+/* Candidate dashboard. A greeting with the deadline sentence, the deadline strip, one table of
+   registrations and the saved cards. */
+.dashboard-greeting h1 {
+  font-size: var(--text-detail-hero);
+}
+
+.dashboard-summary {
+  max-width: var(--content-prose);
+  margin: calc(-1 * var(--space-2)) var(--space-0) var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-lead);
+  line-height: var(--leading-body);
+}
+
+.dashboard-summary strong {
+  color: var(--color-ink);
+}
+
+.dashboard-summary-when {
+  padding: var(--space-0) var(--space-1-5);
+  border-radius: var(--radius-control);
+  background: var(--color-accent-bg);
+  color: var(--color-ink);
+}
+
+/* The square that holds an institution's logo, or the trophy when it has none. */
+.institution-logo-tile {
+  display: inline-grid;
+  flex: none;
+  width: var(--control-height-lg);
+  height: var(--control-height-lg);
+  overflow: hidden;
+  place-items: center;
+  border-radius: var(--radius-input);
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+}
+
+.institution-logo-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--color-surface);
+}
+
+/* Tenggat mendatang: a strip of days, one lane per kind of deadline. */
+.deadline-timeline-block {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.deadline-timeline-nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.deadline-timeline-nav p {
+  margin: var(--space-0);
+}
+
+.deadline-timeline-nav strong {
+  color: var(--color-ink);
+}
+
+.deadline-timeline {
+  --lane-label: calc(var(--touch-target) * 3);
+  --row-height: var(--space-12);
+
+  display: grid;
+  min-width: calc(var(--content-form) + var(--space-12));
+  grid-template-columns: var(--lane-label) minmax(0, 1fr);
+  grid-template-rows: var(--space-10) auto auto auto;
+  padding: var(--space-5) var(--space-6) var(--space-4);
+  border-radius: var(--radius-feature);
+}
+
+.deadline-timeline-lane {
+  display: contents;
+}
+
+.deadline-timeline-lane > * {
+  grid-row: var(--lane-row);
+  border-block-start: var(--border-thin) dashed var(--overlay-highlight);
+}
+
+.deadline-timeline-lane-label {
+  grid-column: 1;
+  padding-block: var(--space-4);
+  color: var(--brand-mist);
+  font-size: var(--text-body-sm);
+}
+
+.deadline-timeline-track {
+  position: relative;
+  grid-column: 2;
+  height: calc(var(--rows) * var(--row-height) + var(--space-4));
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.deadline-timeline-item {
+  position: absolute;
+  top: calc(var(--space-2) + var(--row) * var(--row-height));
+  left: calc((var(--day-index) + 0.5) / var(--window-days) * 100%);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  transform: translateX(calc(-1 * var(--space-2)));
+}
+
+/* A pill on the right half hangs to the left of its dot. */
+.deadline-timeline-item[data-side="start"] {
+  flex-direction: row-reverse;
+  transform: translateX(calc(-100% + var(--space-2)));
+}
+
+.deadline-timeline-dot {
+  box-sizing: border-box;
+  width: var(--space-4);
+  height: var(--space-4);
+  flex: none;
+  border: var(--border-strong) solid var(--brand-tangerine);
+  border-radius: var(--radius-circle);
+  background: var(--brand-paper);
+}
+
+.deadline-timeline-item[data-kind="event_starts"] .deadline-timeline-dot {
+  border-color: var(--brand-lime);
+  background: var(--brand-palm);
+}
+
+.deadline-timeline-pill {
+  display: inline-flex;
+  height: var(--space-9);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-0) var(--space-2) var(--space-0) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--brand-peach);
+  color: var(--brand-terracotta);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.deadline-timeline-item[data-kind="event_starts"] .deadline-timeline-pill {
+  background: var(--brand-paper);
+  color: var(--brand-palm);
+}
+
+.deadline-timeline-countdown {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+  font-family: var(--font-data);
+  font-size: var(--text-meta);
+}
+
+/* Today: a lime line across both lanes, with its date at the top. */
+.deadline-timeline-today {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 1 / 4;
+  pointer-events: none;
+}
+
+.deadline-timeline-today::before {
+  position: absolute;
+  top: var(--space-5);
+  bottom: 0;
+  left: calc((var(--day-index) + 0.5) / var(--window-days) * 100%);
+  width: var(--border-strong);
+  background: var(--brand-lime);
+  content: "";
+}
+
+.deadline-timeline-today span {
+  position: absolute;
+  top: 0;
+  left: calc((var(--day-index) + 0.5) / var(--window-days) * 100%);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--brand-lime);
+  color: var(--brand-palm);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.deadline-timeline-axis {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 4;
+  grid-template-columns: var(--lane-label) repeat(var(--window-days), minmax(0, 1fr));
+  margin: var(--space-0);
+  padding: var(--space-3) var(--space-0) var(--space-0);
+  border-block-start: var(--border-thin) solid var(--overlay-highlight);
+  list-style: none;
+  text-align: center;
+}
+
+.deadline-timeline-axis li {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--brand-paper);
+  font-size: var(--text-body-sm);
+}
+
+.deadline-timeline-axis li[data-weekend] {
+  color: var(--brand-peach);
+}
+
+.deadline-timeline-axis abbr {
+  color: var(--brand-mist);
+  font-size: var(--text-meta);
+  text-decoration: none;
+}
+
+/* Pendaftaranmu */
+.registration-table {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.registration-table-heading {
+  align-items: center;
+}
+
+/* A row of toggles that picks one filter. The picked one is filled. */
+.segmented-filter {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-inset);
+}
+
+.segmented-filter button {
+  display: inline-flex;
+  min-height: var(--control-height-sm);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-0) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented-filter button span {
+  color: var(--color-ink-soft);
+  font-weight: 500;
+}
+
+.segmented-filter button[aria-pressed="true"] {
+  background: var(--brand-palm);
+  color: var(--brand-paper);
+}
+
+.segmented-filter button[aria-pressed="true"] span {
+  color: var(--brand-lime);
+}
+
+.registration-table-competition {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.registration-table-name,
+.registration-table-stack {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.registration-table-title {
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-link-card-title);
+  font-weight: 400;
+}
+
+.registration-table-countdown,
+.saved-card-countdown {
+  color: var(--color-ink-soft);
+  font-family: var(--font-data);
+  font-size: var(--text-meta);
+}
+
+.registration-table-countdown[data-near],
+.saved-card-countdown[data-near] {
+  color: var(--brand-terracotta);
+  font-weight: 700;
+}
+
+.ui-table-footer {
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.registration-table-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+}
+
+.registration-table-footer > :last-child {
+  justify-self: end;
+}
+
+.registration-table-paging {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+
+.registration-table-none {
+  margin: var(--space-0);
+  padding: var(--space-5);
+  color: var(--color-ink-soft);
+}
+
+/* The sortable header: dark text and an arrow that points the way the dates run. */
+.ui-table-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ui-table-sort-arrow {
+  transform: rotate(-90deg);
+}
+
+.ui-table-sort[data-direction="descending"] .ui-table-sort-arrow {
+  transform: rotate(90deg);
+}
+
+/* Tersimpan */
+.saved-card-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--grid-gap);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.saved-card {
+  display: flex;
+  height: 100%;
+  align-items: flex-start;
+  gap: var(--space-4);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.saved-card-link:hover {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+}
+
+.saved-card-text {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.saved-card-title {
+  font-family: var(--font-display);
+  font-size: var(--text-link-card-title);
+}
+
 .ops-payment-count {
   --pill-pad-start: var(--space-4);
 
@@ -9151,6 +9543,36 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
   .moderation-setting-row {
     flex-wrap: wrap;
+  }
+
+  .deadline-timeline-scroll {
+    overflow-x: auto;
+  }
+
+  /* A registration card on a phone: the name on its own line, the facts, then the two links. */
+  .registration-table .ui-table-frame[data-stacked="true"] td[data-kind="name"] {
+    flex-basis: 100%;
+  }
+
+  .registration-table .ui-table-frame[data-stacked="true"] td[data-kind="control"] {
+    order: 3;
+  }
+
+  .registration-table-heading {
+    flex-wrap: wrap;
+  }
+
+  .registration-table-footer {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .registration-table-paging {
+    flex-wrap: wrap;
+  }
+
+  .saved-card-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   /* The counts stay at the right of the title's last word on a phone too. */

@@ -41,6 +41,9 @@ vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
   listSavedCompetitions: mockListSaved,
 }));
 vi.mock("@/components/auth/second-role-banner", () => ({ SecondRoleBanner: () => null }));
+vi.mock("@/server/candidate/candidate-profile-service", () => ({
+  getCandidateProfile: vi.fn().mockResolvedValue({ fullName: "Bela Rahma" }),
+}));
 
 import CandidateDashboardPage from "@/app/candidate-dashboard/page";
 
@@ -179,7 +182,7 @@ describe("Step 9 & 10 — Session guard redirects", () => {
 describe("Content rendering — individual registrations", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("Step 1 — renders confirmed individual registration with title and Terdaftar status", async () => {
+  it("Step 1 — renders a confirmed individual registration with its title and no status column", async () => {
     setupValidCandidate();
     mockListIndividual.mockResolvedValue([confirmedIndReg]);
     mockListTeam.mockResolvedValue([]);
@@ -188,10 +191,10 @@ describe("Content rendering — individual registrations", () => {
     const html = renderToStaticMarkup(await CandidateDashboardPage());
 
     expect(html).toContain("Hackathon Nasional 2026");
-    expect(html).toContain("Terdaftar");
+    expect(html).not.toContain("Terdaftar");
   });
 
-  it("Step 2 — renders cancelled individual registration with Dibatalkan status (not hidden)", async () => {
+  it("Step 2 — keeps a cancelled registration behind the cancelled toggle", async () => {
     setupValidCandidate();
     mockListIndividual.mockResolvedValue([confirmedIndReg, cancelledIndReg]);
     mockListTeam.mockResolvedValue([]);
@@ -199,9 +202,8 @@ describe("Content rendering — individual registrations", () => {
 
     const html = renderToStaticMarkup(await CandidateDashboardPage());
 
-    expect(html).toContain("Kompetisi Lama");
-    expect(html).toContain("Dibatalkan");
-    // Confirmed row still present alongside cancelled
+    expect(html).not.toContain("Kompetisi Lama");
+    expect(html).toContain("Tampilkan 1 pendaftaran yang dibatalkan");
     expect(html).toContain("Hackathon Nasional 2026");
   });
 });
@@ -265,7 +267,7 @@ describe("Content rendering — registrations by cabang", () => {
       { ...confirmedIndReg, categoryId: "cat_1", cabangTitle: "Biologi" },
     ]);
 
-    expect(html).toContain('<span class="record-meta">Biologi · ');
+    expect(html).toContain('<span class="record-meta">Biologi</span>');
     expect(html).toContain('href="/competitions/ui/hackathon-2026/registration/?cabang=cat_1"');
   });
 
@@ -275,12 +277,12 @@ describe("Content rendering — registrations by cabang", () => {
         ...confirmedIndReg,
         categoryId: "cat_1",
         cabangTitle: "Biologi",
-        registrationEndAt: new Date("2099-12-01T00:00:00.000Z"),
+        registrationEndAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
       },
     ]);
 
     expect(html).toContain(
-      '<span class="record-row-title">Hackathon Nasional 2026 · Biologi</span>',
+      '<span class="deadline-timeline-title">Hackathon Nasional 2026 · Biologi</span>',
     );
   });
 
@@ -298,7 +300,7 @@ describe("Content rendering — registrations by cabang", () => {
 describe("Saved competitions preview", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("Step 6 — calls listSavedCompetitions with { limit: 5 } (not { pageSize: 5 })", async () => {
+  it("Step 6 — reads up to 50 saved competitions to find the ones that close soonest", async () => {
     setupValidCandidate();
     mockListIndividual.mockResolvedValue([]);
     mockListTeam.mockResolvedValue([]);
@@ -309,7 +311,7 @@ describe("Saved competitions preview", () => {
 
     await CandidateDashboardPage();
 
-    expect(mockListSaved).toHaveBeenCalledWith("u_candidate", { limit: 5 });
+    expect(mockListSaved).toHaveBeenCalledWith("u_candidate", { limit: 50 });
   });
 
   it("renders unavailable saved item as plain text (no broken link)", async () => {
@@ -347,7 +349,7 @@ describe("Saved competitions preview", () => {
 describe("Step 8 — Empty states", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("renders all four empty state messages when all services return no data", async () => {
+  it("renders the three empty state messages when all services return no data", async () => {
     setupValidCandidate();
     mockListIndividual.mockResolvedValue([]);
     mockListTeam.mockResolvedValue([]);
@@ -356,8 +358,7 @@ describe("Step 8 — Empty states", () => {
     const html = renderToStaticMarkup(await CandidateDashboardPage());
 
     expect(html).toContain("Tidak ada tenggat mendatang");
-    expect(html).toContain("Belum ada pendaftaran individu");
-    expect(html).toContain("Belum ada pendaftaran tim");
+    expect(html).toContain("Belum ada pendaftaran");
     expect(html).toContain("Belum ada kompetisi yang disimpan");
   });
 
@@ -438,7 +439,7 @@ describe("Step 11 — Link hrefs", () => {
       const titleLinkEnd = html.indexOf("</a>", titleLinkStart);
       const titleLinkMarkup = html.slice(titleLinkStart, titleLinkEnd);
       expect(titleLinkMarkup).not.toContain("Kirim karya");
-      expect(html.indexOf("Kirim karya")).toBeGreaterThan(titleLinkEnd);
+      expect(html).toContain("Kirim karya");
     });
 
     it("says Lihat karya once the submission window has closed", async () => {
@@ -460,7 +461,9 @@ describe("Step 11 — Link hrefs", () => {
       expect(html).not.toContain("Kirim karya");
     });
 
-    it("says Lihat karya for a cancelled registration even inside the window", async () => {
+    // The cancelled row itself sits behind the toggle; registration-table.test.tsx opens it and
+    // reads its Lihat karya.
+    it("offers no Kirim karya for a cancelled registration even inside the window", async () => {
       setupValidCandidate();
       mockListIndividual.mockResolvedValue([
         { ...confirmedIndReg, ...openWindow, registrationStatus: "cancelled" as const },
@@ -470,8 +473,8 @@ describe("Step 11 — Link hrefs", () => {
 
       const html = renderToStaticMarkup(await CandidateDashboardPage());
 
-      expect(html).toContain("Lihat karya");
       expect(html).not.toContain("Kirim karya");
+      expect(html).toContain("Tampilkan 1 pendaftaran yang dibatalkan");
     });
   });
 

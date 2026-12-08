@@ -46,6 +46,8 @@ export type TableColumn = {
   align?: "center";
   // The text of the column never wraps, so the table scrolls sideways instead of breaking it.
   nowrap?: boolean;
+  // The rows are ordered by this column. Its header is a button that flips the direction.
+  sort?: { direction: "ascending" | "descending"; onToggle: () => void };
 };
 
 export type TableRowData = {
@@ -69,6 +71,8 @@ type TableProps = {
   stacked?: boolean;
   // A table inside a detail band: no frame, no header fill.
   flat?: boolean;
+  // A bar inside the frame under the rows, such as the pagination of the rows.
+  footer?: ReactNode;
 };
 
 type RowControl = {
@@ -248,7 +252,31 @@ function TableRowView({ columns, row }: { columns: readonly TableColumn[]; row: 
  * decides alignment, row height, the scroll cues and the phone layout. The scroll area is a
  * focusable region named after the table.
  */
-export function Table({ label, columns, rows, stacked = false, flat = false }: TableProps) {
+function SortableHeader({
+  column,
+}: {
+  column: TableColumn & { sort: NonNullable<TableColumn["sort"]> };
+}) {
+  return (
+    <button
+      type="button"
+      className="ui-table-sort"
+      data-direction={column.sort.direction}
+      onClick={column.sort.onToggle}
+    >
+      {column.header}
+      <Icon name="arrow-right" size="sm" className="ui-table-sort-arrow" />
+    </button>
+  );
+}
+
+function HeaderContent({ column }: { column: TableColumn }) {
+  if (column.hideHeader) return <span className="sr-only">{column.header}</span>;
+  if (column.sort) return <SortableHeader column={{ ...column, sort: column.sort }} />;
+  return <>{column.header}</>;
+}
+
+export function Table({ label, columns, rows, stacked = false, flat = false, footer }: TableProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const updateEdgeCues = useScrollEdgeCues(frameRef, regionRef, columns);
@@ -267,9 +295,10 @@ export function Table({ label, columns, rows, stacked = false, flat = false }: T
               scope="col"
               data-kind={column.kind ?? "text"}
               style={pinnedCellStyle(column, columnIndex)}
+              aria-sort={column.sort?.direction}
               {...columnAttributes(column)}
             >
-              {column.hideHeader ? <span className="sr-only">{column.header}</span> : column.header}
+              <HeaderContent column={column} />
             </th>
           ))}
         </tr>
@@ -296,6 +325,7 @@ export function Table({ label, columns, rows, stacked = false, flat = false }: T
       >
         {table}
       </div>
+      {footer ? <div className="ui-table-footer">{footer}</div> : null}
     </div>
   );
 }

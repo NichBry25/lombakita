@@ -42,6 +42,8 @@ export type IndividualRegistrationSummary = {
   eventEndAt: Date | null;
   submissionClosesAt: Date | null;
   institutionSlug: string;
+  // A private storage key. A page that shows the logo turns it into a signed address.
+  institutionLogoR2Key: string | null;
 };
 
 export type TeamRegistrationSummary = IndividualRegistrationSummary & {
@@ -68,6 +70,7 @@ const INDIVIDUAL_COLUMNS = {
   eventEndAt: competitions.eventEndAt,
   submissionClosesAt: registrationSubmissionClosesAtSql(),
   institutionSlug: institutions.slug,
+  institutionLogoR2Key: institutions.logoR2Key,
 } as const;
 
 const TEAM_COLUMNS = {
@@ -87,6 +90,7 @@ const TEAM_COLUMNS = {
   eventEndAt: competitions.eventEndAt,
   submissionClosesAt: registrationSubmissionClosesAtSql(),
   institutionSlug: institutions.slug,
+  institutionLogoR2Key: institutions.logoR2Key,
   teamId: competitionRegistrations.teamId,
   teamName: teams.name,
   teamStatus: teams.status,
@@ -159,6 +163,7 @@ export const listCandidateTeamRegistrations = async (
     eventEndAt: row.eventEndAt,
     submissionClosesAt: row.submissionClosesAt,
     institutionSlug: row.institutionSlug,
+    institutionLogoR2Key: row.institutionLogoR2Key,
     teamId: row.teamId as string,
     teamName: row.teamName,
     teamStatus: row.teamStatus,

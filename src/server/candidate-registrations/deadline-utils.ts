@@ -21,10 +21,11 @@ type RegistrationWithDates = {
 // - Excludes dates that are not strictly in the future relative to `now`.
 // - Carries the cabang title of the registration, null for a competition of one cabang.
 // - De-duplicates by label + date value (same date from two registrations → one entry).
-// - Returns the nearest 3 deadlines sorted ascending.
+// - Returns the nearest `limit` deadlines sorted ascending, 3 unless the caller asks for more.
 export const deriveUpcomingDeadlines = (
   registrations: RegistrationWithDates[],
   now: Date = new Date(),
+  limit = 3,
 ): UpcomingDeadline[] => {
   const candidates: UpcomingDeadline[] = [];
   const seen = new Set<string>();
@@ -49,5 +50,5 @@ export const deriveUpcomingDeadlines = (
     add("event_starts", reg.eventStartAt);
   }
 
-  return candidates.sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, 3);
+  return candidates.sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, limit);
 };
