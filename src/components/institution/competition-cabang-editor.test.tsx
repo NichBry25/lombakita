@@ -13,6 +13,12 @@ import {
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import { CompetitionCabangEditor } from "./competition-cabang-editor";
 
+const SEVERAL_CABANG_GROUP_LINK_HELP =
+  "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
+
+const ONLY_CABANG_GROUP_LINK_HELP =
+  "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
+
 const COMPETITION_ID = "comp_1";
 const CATEGORIES_URL = `/api/v1/competitions/${COMPETITION_ID}/categories`;
 
@@ -34,6 +40,7 @@ const BIOLOGI: HostedCategoryResponse = {
   topics: ["essay"],
   description: null,
   minimumParticipantEntries: 5,
+  groupLink: null,
   resultAnnouncement: { date: "2027-03-27", time: null },
 };
 
@@ -306,6 +313,94 @@ describe("the hosted cabang editor", () => {
     expect(cabangPart().label).toBe("Cabang lomba");
     expect(reportedParts.has("cabang")).toBe(true);
   });
+
+  it("shows the group link field with the several-cabang help under each cabang", async () => {
+    stubRoutes(TWO_CABANG);
+    await mountEditor();
+
+    const inputs = screen.getAllByLabelText(/^Tautan grup peserta/) as HTMLInputElement[];
+    expect(inputs.map((input) => input.type)).toEqual(["url", "url"]);
+    expect(screen.getAllByText(SEVERAL_CABANG_GROUP_LINK_HELP)).toHaveLength(2);
+  });
+
+  it("shows the stored link in the field", async () => {
+    stubRoutes([{ ...BIOLOGI, groupLink: "https://t.me/stored" }, FISIKA]);
+    await mountEditor();
+
+    const first = cabangCard(1).getByLabelText(/^Tautan grup peserta/) as HTMLInputElement;
+    const second = cabangCard(2).getByLabelText(/^Tautan grup peserta/) as HTMLInputElement;
+    expect({ first: first.value, second: second.value }).toEqual({
+      first: "https://t.me/stored",
+      second: "",
+    });
+  });
+
+  it("sends the typed link through the categories PUT", async () => {
+    const calls = stubRoutes(TWO_CABANG);
+    await mountEditor();
+
+    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup peserta/), {
+      target: { value: "https://t.me/abc" },
+    });
+    const result = await saveCabangPart();
+
+    const [put] = putCalls(calls);
+    const body = JSON.parse(String(put?.init?.body)) as {
+      categories: Array<{ groupLink: string | null }>;
+    };
+    expect({
+      result,
+      first: body.categories[0]?.groupLink,
+      second: body.categories[1]?.groupLink,
+    }).toEqual({ result: { ok: true }, first: "https://t.me/abc", second: null });
+  });
+
+  it("keeps the field editable on a published competition", async () => {
+    const calls = stubRoutes(TWO_CABANG, { locked: true });
+    await mountEditor();
+
+    const input = cabangCard(1).getByLabelText(/^Tautan grup peserta/) as HTMLInputElement;
+    const wasDisabled = input.disabled;
+    fireEvent.change(input, { target: { value: "https://t.me/abc" } });
+    await saveCabangPart();
+
+    const [put] = putCalls(calls);
+    const body = JSON.parse(String(put?.init?.body)) as {
+      categories: Array<{ groupLink: string | null }>;
+    };
+    expect({ wasDisabled, sent: body.categories[0]?.groupLink }).toEqual({
+      wasDisabled: false,
+      sent: "https://t.me/abc",
+    });
+  });
+
+  it("marks the group link field with the message of a refusal", async () => {
+    const message = "Tautan grup peserta harus diawali http:// atau https://.";
+    stubRoutes(TWO_CABANG, {
+      putAnswer: () =>
+        jsonAnswer(
+          {
+            error: {
+              code: "competition_invalid_value",
+              message,
+              details: { fields: ["categories.0.groupLink"] },
+            },
+          },
+          400,
+        ),
+    });
+    await mountEditor();
+
+    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup peserta/), {
+      target: { value: "chat.example/g" },
+    });
+    const result = await saveCabangPart();
+
+    const field = cabangCard(1).getByLabelText(/^Tautan grup peserta/);
+    expect(result).toEqual({ ok: false, errorMessage: message });
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(cabangCard(1).getByText(message)).toBeTruthy();
+  });
 });
 
 describe("the hosted cabang editor with one cabang", () => {
@@ -386,5 +481,13 @@ describe("the hosted cabang editor with one cabang", () => {
     expect((cabangCard(2).getByLabelText(/^Nama cabang/) as HTMLInputElement).value).toBe("");
     expect(cabangCard(1).getByLabelText(/^Deskripsi cabang/)).toBeTruthy();
     expect(cabangPart().label).toBe("Cabang lomba");
+  });
+
+  it("shows the one-cabang help", async () => {
+    stubRoutes([BIOLOGI]);
+    await mountEditor("user_owner", "Detail lomba");
+
+    expect(screen.getAllByText(ONLY_CABANG_GROUP_LINK_HELP)).toHaveLength(1);
+    expect(screen.queryByText(SEVERAL_CABANG_GROUP_LINK_HELP)).toBeNull();
   });
 });

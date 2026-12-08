@@ -18,6 +18,7 @@ import {
 import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import {
   readDateAndTime,
+  readLink,
   readWholeNumber,
   type Body,
   type DateAndTime,
@@ -33,6 +34,7 @@ import { RepostError } from "@/server/reposts/repost-error";
 export type HostedCategoryInput = RepostCategoryInput & {
   id: string | null;
   minimumParticipantEntries: number | null;
+  groupLink: string | null;
   resultAnnouncement: DateAndTime | null;
 };
 
@@ -126,6 +128,10 @@ const readHostedCategory = (raw: unknown, index: number): HostedCategoryInput =>
     key: categoryFieldKey(index, "minimumParticipantEntries"),
     label: REPOST_CATEGORY_FIELD_LABELS.minimumParticipantEntries,
   };
+  const groupLinkRef: FieldRef = {
+    key: categoryFieldKey(index, "groupLink"),
+    label: REPOST_CATEGORY_FIELD_LABELS.groupLink,
+  };
   const resultRef: FieldRef = {
     key: categoryFieldKey(index, "resultAnnouncement"),
     label: REPOST_CATEGORY_FIELD_LABELS.resultAnnouncement,
@@ -144,6 +150,7 @@ const readHostedCategory = (raw: unknown, index: number): HostedCategoryInput =>
       minimumRef,
       MAX_MINIMUM_PARTICIPANT_ENTRIES,
     ),
+    groupLink: readLink(source, "groupLink", groupLinkRef),
     resultAnnouncement: readDateAndTime(source, "resultAnnouncement", resultRef),
   };
 };

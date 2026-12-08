@@ -110,7 +110,7 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   ),
   allowed(
     SCAFFOLDING,
-    "the account's own record of a reminder it was sent for a registration. Classified as the account's own scaffolding by the controller and not put to the owner",
+    "the account's own record of a reminder it was sent for a registration",
     "registrant_reminders",
     "user_id",
   ),

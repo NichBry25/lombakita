@@ -180,6 +180,7 @@ const seedCabangOf = async (tx: Tx, competitionId: string, row: Row): Promise<vo
       topics: [],
       description: null,
       minimumParticipantEntries: null,
+      groupLink: null,
       resultAnnouncement: null,
     },
     0,

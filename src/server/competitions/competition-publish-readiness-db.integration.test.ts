@@ -405,6 +405,7 @@ const seedCompetition = async (
       topics: input.validChecklist && input.withTopic ? ["hackathon"] : [],
       description: null,
       minimumParticipantEntries: null,
+      groupLink: null,
       resultAnnouncement: dateAndTimeOf(dates?.resultAnnouncementAt ?? null, true),
     },
     0,

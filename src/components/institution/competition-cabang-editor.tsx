@@ -51,6 +51,12 @@ const ONLY_CABANG_WORDING: CabangWording = {
   loadingLabel: "Memuat detail lomba",
 };
 
+const SEVERAL_CABANG_GROUP_LINK_HELP =
+  "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
+
+const ONLY_CABANG_GROUP_LINK_HELP =
+  "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
+
 const wordingFor = (cabangCount: number): CabangWording =>
   cabangCount === 1 ? ONLY_CABANG_WORDING : SEVERAL_CABANG_WORDING;
 
@@ -142,6 +148,18 @@ function CabangExtraFields({
           onChange={(resultAnnouncementTime) => onChange({ resultAnnouncementTime })}
           type="time"
           help="Kosongkan bila hanya tanggal yang disebutkan."
+        />
+      </div>
+      <div className="form-grid">
+        <RepostTextField
+          errorKey={categoryFieldKey(position, "groupLink")}
+          errors={errors}
+          label={REPOST_CATEGORY_FIELD_LABELS.groupLink}
+          value={cabang.groupLink}
+          onChange={(groupLink) => onChange({ groupLink })}
+          type="url"
+          inputMode="url"
+          help={isOnlyCabang ? ONLY_CABANG_GROUP_LINK_HELP : SEVERAL_CABANG_GROUP_LINK_HELP}
         />
       </div>
       {cabang.id === null ? (

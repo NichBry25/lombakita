@@ -48,7 +48,7 @@ import { enqueueSubmissionReceived } from "@/server/async/enqueue";
 
 // ── Access resolution ───────────────────────────────────────────────────────
 
-type AccessRegistration = {
+export type AccessRegistration = {
   id: string;
   competitionId: string;
   registrationType: "individual" | "team";
@@ -131,7 +131,7 @@ const loadRegistrationWithCompetition = async (
 // The submission access boundary. Individual: the registering candidate only. Team: ANY active
 // team member (not just the captain). Returns a boolean — callers map false to a 404 with no
 // info leak.
-const canAccessRegistration = async (
+export const canAccessRegistration = async (
   registration: AccessRegistration,
   userId: string,
   db: Database,

@@ -82,6 +82,7 @@ export type HostedCategoryResponse = {
   topics: HostedCategoryInput["topics"];
   description: string | null;
   minimumParticipantEntries: number | null;
+  groupLink: string | null;
   resultAnnouncement: DateAndTime | null;
 };
 
@@ -159,6 +160,7 @@ const toCategoryResponse = (category: StoredHostedCategory): HostedCategoryRespo
   topics: category.topics,
   description: category.description,
   minimumParticipantEntries: category.minimumParticipantEntries,
+  groupLink: category.groupLink,
   resultAnnouncement: category.resultAnnouncement,
 });
 

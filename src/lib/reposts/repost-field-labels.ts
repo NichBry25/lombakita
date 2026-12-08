@@ -38,6 +38,7 @@ export const REPOST_CATEGORY_FIELD_LABELS = {
   topics: "Topik",
   description: "Deskripsi cabang",
   minimumParticipantEntries: "Minimum peserta",
+  groupLink: "Tautan grup peserta",
   resultAnnouncement: "Tanggal pengumuman hasil",
 } as const;
 

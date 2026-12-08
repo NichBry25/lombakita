@@ -127,6 +127,7 @@ const seedFirstCabang = async (tx: Tx, competitionId: string): Promise<void> => 
       topics: [],
       description: null,
       minimumParticipantEntries: competition!.minimumParticipantEntries,
+      groupLink: null,
       resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
     },
     0,

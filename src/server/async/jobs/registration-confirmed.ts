@@ -9,6 +9,7 @@ import { competitions, competitionRegistrations, userProfiles, users } from "@/s
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type RegistrationConfirmedPayload } from "@/server/async/contracts";
 import { sendRegistrationConfirmedEmail } from "@/server/notifications/notification-email";
+import { getGroupLinkForUserInCabang } from "@/server/registrations/group-link-service";
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 
@@ -38,7 +39,10 @@ export const processRegistrationConfirmedJob = async (
       .where(eq(competitions.id, competitionId))
       .limit(1),
     db
-      .select({ registeredAt: competitionRegistrations.registeredAt })
+      .select({
+        registeredAt: competitionRegistrations.registeredAt,
+        categoryId: competitionRegistrations.categoryId,
+      })
       .from(competitionRegistrations)
       .where(eq(competitionRegistrations.id, registrationId))
       .limit(1),
@@ -65,6 +69,13 @@ export const processRegistrationConfirmedJob = async (
   }
 
   const registeredAt = registration?.[0]?.registeredAt ?? new Date();
+  const categoryId = registration?.[0]?.categoryId;
+
+  // Read at delivery, so a link changed or withdrawn since the registration is the one that counts.
+  // A failed read throws before any row is written and BullMQ retries the job.
+  const groupLink =
+    categoryId === undefined ? null : await getGroupLinkForUserInCabang(studentId, categoryId, db);
+  const confirmedBody = `Pendaftaranmu untuk kompetisi "${competition.title}" telah dikonfirmasi.`;
 
   // Dual-channel (DEC-0076): write the in-app notification row FIRST, in its own isolated
   // try/catch (the helper swallows failure, warns notification.inbox.failed, never rethrows).
@@ -76,7 +87,8 @@ export const processRegistrationConfirmedJob = async (
       userId: studentId,
       type: NOTIFICATION_TYPES.registrationConfirmed,
       title: "Pendaftaran dikonfirmasi",
-      body: `Pendaftaranmu untuk kompetisi "${competition.title}" telah dikonfirmasi.`,
+      body:
+        groupLink === null ? confirmedBody : `${confirmedBody} Gabung grup peserta: ${groupLink}`,
     },
     { event: "registration.confirmed", jobId: job.id ?? undefined },
   );
@@ -88,6 +100,7 @@ export const processRegistrationConfirmedJob = async (
       competitionTitle: competition.title,
       registrationType,
       registeredAt,
+      groupLink,
     });
   } catch (error) {
     logger.error("notification.failed", {

@@ -107,6 +107,36 @@ describe("sendRegistrationConfirmedEmail", () => {
 
     serverEnv.resendApiKey = "re_test_key";
   });
+
+  const sendWith = (extra: { groupLink?: string | null }) =>
+    sendRegistrationConfirmedEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_1",
+      competitionTitle: "Lomba Teknologi 2026",
+      registrationType: "individual",
+      registeredAt: new Date("2026-06-01T10:00:00Z"),
+      ...extra,
+    });
+
+  it("the registration confirmation email carries the group link line when given", async () => {
+    await sendWith({ groupLink: "https://chat.whatsapp.com/ABC123" });
+
+    const call = sendEmailMock.mock.calls[0]![0] as { text: string };
+    expect(call.text.split("\n")).toContain(
+      "Gabung grup peserta: https://chat.whatsapp.com/ABC123",
+    );
+  });
+
+  it("the registration confirmation email has no group line when the link is absent or null", async () => {
+    await sendWith({});
+    await sendWith({ groupLink: null });
+
+    const [absent, nulled] = sendEmailMock.mock.calls.map(
+      (call) => (call[0] as Record<string, string>).text,
+    );
+    expect(absent).not.toContain("Gabung grup peserta");
+    expect(nulled).toBe(absent);
+  });
 });
 
 describe("sendRegistrationCancelledEmail", () => {
@@ -306,6 +336,42 @@ describe("sendPaymentOutcomeEmail", () => {
     expect(call.text).toContain("tidak dilakukan oleh penyelenggara");
     // No amount either: an expiry is not a statement about money that moved.
     expect(call.text).not.toContain("ditolak");
+  });
+
+  it("the verified payment email carries the group link line when given", async () => {
+    await sendPaymentOutcomeEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_1",
+      competitionTitle: "Seed Coding League",
+      outcome: "verified",
+      rejectionReason: null,
+      resubmissionAllowed: null,
+      amount: "Rp 150.000",
+      groupLink: "https://discord.gg/ekonomi1",
+    });
+
+    const call = sendEmailMock.mock.calls[0]![0] as { text: string };
+    expect(call.text.split("\n")).toContain("Gabung grup peserta: https://discord.gg/ekonomi1");
+  });
+
+  it("the verified payment email has no group line when the link is absent or null", async () => {
+    await send("verified");
+    await sendPaymentOutcomeEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_1",
+      competitionTitle: "Seed Coding League",
+      outcome: "verified",
+      rejectionReason: null,
+      resubmissionAllowed: null,
+      amount: "Rp 150.000",
+      groupLink: null,
+    });
+
+    const [absent, nulled] = sendEmailMock.mock.calls.map(
+      (call) => (call[0] as Record<string, string>).text,
+    );
+    expect(absent).not.toContain("Gabung grup peserta");
+    expect(nulled).toBe(absent);
   });
 });
 

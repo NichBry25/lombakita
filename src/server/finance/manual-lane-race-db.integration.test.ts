@@ -1820,6 +1820,7 @@ const seedCommittedPublishablePricedCompetition = async (status: "draft" | "publ
       topics: ["hackathon"],
       description: null,
       minimumParticipantEntries: null,
+      groupLink: null,
       resultAnnouncement: dateAndTimeOf(new Date(now + 40 * DAY_MS), true),
     },
     0,

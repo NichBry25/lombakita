@@ -1863,6 +1863,7 @@ const seedRaceDraft = async (): Promise<{
       topics: ["hackathon"],
       description: null,
       minimumParticipantEntries: null,
+      groupLink: null,
       resultAnnouncement: dateAndTimeOf(timeline.resultAnnouncementAt, true),
     },
     0,
