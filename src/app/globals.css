@@ -5331,6 +5331,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-section-title);
 }
 
+.auth-entry-header[data-align="center"] {
+  justify-items: center;
+  text-align: center;
+}
+
 .auth-entry-header > p:last-child,
 .auth-intro-copy {
   margin: var(--space-0);

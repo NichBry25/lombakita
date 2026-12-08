@@ -4,7 +4,7 @@ import { ButtonLink, Icon } from "@/components/ui";
 export default function VerifyRequestPage() {
   return (
     <AuthPageFrame>
-      <div className="auth-state stack-md">
+      <div className="auth-state auth-state-centered stack-md">
         <span className="auth-state-icon" aria-hidden="true">
           <Icon name="inbox" size="lg" />
         </span>

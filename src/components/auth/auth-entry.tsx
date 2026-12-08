@@ -581,7 +581,7 @@ export const AuthEntry = ({
           onClick={backToChoose}
         />
       ) : null}
-      <header className="auth-entry-header">
+      <header className="auth-entry-header" data-align="center">
         <h1>Masuk atau daftar</h1>
       </header>
 

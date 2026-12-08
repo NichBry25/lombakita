@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Feedback, FormInput, FormLabel } from "@/components/ui";
+import { Button, Feedback, FormInput, FormLabel, IconButton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import {
@@ -77,26 +77,13 @@ const readRefusal = async (response: Response): Promise<Refusal | undefined> => 
 // The code route normalizes an address the same way before it keys the resend wait on it.
 const normalizedAddress = (typed: string): string => typed.trim().toLowerCase();
 
-// The send button names the next send: the first one, the wait before a resend, or the resend.
-function SendCodeLabel({
-  hasSent,
-  secondsUntilResend,
-}: {
-  hasSent: boolean;
-  secondsUntilResend: number;
-}) {
-  if (!hasSent) {
-    return <>Kirim kode</>;
-  }
-  if (secondsUntilResend > 0) {
-    return (
-      <>
-        Kirim ulang dalam <span className="data-text">{secondsUntilResend}</span> detik
-      </>
-    );
-  }
-  return <>Kirim ulang kode</>;
-}
+// The send button is an icon, so its name says the next send: the first one, the wait before a
+// resend, or the resend. The name is also its tooltip.
+const sendCodeLabelOf = (hasSent: boolean, secondsUntilResend: number): string => {
+  if (!hasSent) return "Kirim kode";
+  if (secondsUntilResend > 0) return `Kirim ulang dalam ${secondsUntilResend} detik`;
+  return "Kirim ulang kode";
+};
 
 type OrganizationEmailFieldProps = {
   expectedUserId: string;
@@ -242,14 +229,14 @@ export function OrganizationEmailField({
             placeholder="nama@kampus.ac.id"
             aria-describedby={showsHelp ? "organization-email-help" : undefined}
           />
-          <Button
+          <IconButton
             type="submit"
+            icon="send"
             variant="outline"
+            label={sendCodeLabelOf(typedAddressWasSent, secondsUntilResend)}
             loading={pendingAction === "send"}
             disabled={secondsUntilResend > 0 || pendingAction === "confirm"}
-          >
-            <SendCodeLabel hasSent={typedAddressWasSent} secondsUntilResend={secondsUntilResend} />
-          </Button>
+          />
         </div>
         {showsHelp ? (
           <p id="organization-email-help" className="form-help">

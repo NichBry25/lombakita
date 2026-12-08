@@ -109,7 +109,7 @@ export function ForgotPasswordForm({ initialEmail }: ForgotPasswordFormProps) {
 
   return (
     <form onSubmit={onSubmit} className="auth-form stack-md">
-      <header className="auth-entry-header">
+      <header className="auth-entry-header" data-align="center">
         <h1>Atur ulang password</h1>
       </header>
 
