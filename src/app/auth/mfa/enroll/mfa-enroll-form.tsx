@@ -213,8 +213,7 @@ export function MfaEnrollForm({
       </header>
       <p>
         Buka aplikasi autentikator (Google Authenticator, Authy, 1Password, atau sejenisnya), lalu
-        daftarkan akun ini dengan salah satu cara di bawah, pilih yang mana saja, keduanya
-        mendaftarkan kunci yang sama.
+        daftarkan akun ini dengan salah satu cara di bawah.
       </p>
 
       {lockoutSeconds === null ? null : (

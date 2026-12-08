@@ -52,10 +52,7 @@ export default async function VerifyRolePage(props: {
 
   if (!isVerifiableRole(asParam)) {
     return (
-      <AuthPageFrame
-        title="Pilih peran Anda"
-        description="Satu akun dapat menjadi kandidat sekaligus penyelenggara."
-      >
+      <AuthPageFrame>
         <div className="auth-state stack-md">
           <span className="auth-state-icon" data-tone="error" aria-hidden="true">
             !
@@ -88,10 +85,7 @@ export default async function VerifyRolePage(props: {
     role === "recruiter" ? await readRegisteredContact(session.user.id) : null;
 
   return (
-    <AuthPageFrame
-      title="Lengkapi data untuk membuka akses"
-      description="Satu akun dapat menjadi kandidat sekaligus penyelenggara."
-    >
+    <AuthPageFrame>
       <div className="stack-md">
         <header className="auth-entry-header">
           <h1>{ROLE_HEADLINE[role]}</h1>

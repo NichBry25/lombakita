@@ -8,10 +8,7 @@ export default async function ForgotPasswordPage(props: {
   const initialEmail = typeof searchParams?.email === "string" ? searchParams.email : "";
 
   return (
-    <AuthPageFrame
-      title="Atur ulang password Anda"
-      description="Masukkan email akun Anda. Kami akan mengirim tautan untuk membuat password baru."
-    >
+    <AuthPageFrame>
       <ForgotPasswordForm initialEmail={initialEmail} />
     </AuthPageFrame>
   );

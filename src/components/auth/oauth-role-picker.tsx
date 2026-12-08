@@ -120,10 +120,7 @@ export const OAuthRolePicker = ({ carrier, email, name }: OAuthRolePickerProps) 
   };
 
   return (
-    <AuthPageFrame
-      title="Lengkapi data untuk memulai"
-      description="Satu akun untuk ikut kompetisi. Anda bisa mulai menyelenggarakan kompetisi kapan saja dari akun yang sama."
-    >
+    <AuthPageFrame>
       <div className="auth-entry">
         <header className="auth-entry-header">
           <h1>Selesaikan pendaftaran dengan Google</h1>

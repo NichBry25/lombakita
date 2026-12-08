@@ -5272,78 +5272,28 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-wrap: pretty;
 }
 
-/* Auth and onboarding */
+/* A field with its own button at its right, such as an email and the button that sends its code. */
+.field-with-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Auth and onboarding. One column centred on the page background, with no box around it. */
 .auth-page {
   display: grid;
   width: min(100%, var(--content-max));
   min-height: calc(100vh - var(--header-height));
-  grid-template-columns: minmax(0, 1fr) minmax(var(--content-auth-min), var(--content-form));
-  align-items: stretch;
-  gap: var(--space-8);
+  grid-template-columns: minmax(0, var(--content-form));
+  align-content: center;
+  justify-content: center;
   margin-inline: auto;
   padding: var(--space-8) var(--page-padding) var(--space-12);
 }
 
-.auth-context-panel,
 .auth-card {
-  border-radius: var(--radius-feature);
-}
-
-.auth-context-panel {
-  display: flex;
-  min-height: calc(var(--control-height-lg) * 8);
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-8);
-  padding: var(--space-10);
-}
-
-.auth-context-panel > div:first-child {
-  max-width: var(--content-narrow);
-}
-
-.auth-context-panel h2 {
-  font-size: var(--text-page-title);
-}
-
-.auth-context-panel p {
-  margin: var(--space-0);
-  color: var(--brand-mist);
-  font-size: var(--text-lead);
-}
-
-.auth-context-mark {
-  display: grid;
-  width: calc(var(--touch-target) + var(--space-3));
-  height: calc(var(--touch-target) + var(--space-3));
-  place-items: center;
-  border-radius: var(--blob-radius-a);
-  background: var(--overlay-highlight);
-  color: var(--brand-lime);
-}
-
-.auth-context-note {
-  display: flex;
-  max-width: var(--content-narrow);
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding-block-start: var(--space-5);
-  border-top: var(--border-thin) solid var(--overlay-highlight);
-  color: var(--brand-mist);
-  font-size: var(--text-meta);
-}
-
-.auth-context-note .ui-icon {
-  margin-block-start: var(--space-1);
-  color: var(--brand-lime);
-}
-
-.auth-card {
-  align-self: center;
-  padding: var(--space-8);
-  border: var(--border-thin) solid var(--color-line);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-md);
+  min-width: 0;
 }
 
 .auth-entry {
@@ -5434,6 +5384,15 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   outline-offset: var(--border-strong);
 }
 
+/* The method card stands on the page with no ring. Hover darkens its fill. */
+.auth-method-button {
+  box-shadow: none;
+}
+
+.auth-method-button:hover:not(:disabled) {
+  background: var(--color-hover-surface);
+}
+
 .choice-card:hover:not(:disabled),
 .choice-card[aria-checked="true"] {
   box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
@@ -5508,7 +5467,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   grid-template-columns: var(--touch-target) minmax(0, 1fr) var(--space-4);
   align-items: center;
   gap: var(--space-3);
-  box-shadow: inset 0 0 0 1.5px var(--color-ink);
 }
 
 .auth-method-button-chevron {
@@ -5528,6 +5486,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-family: var(--font-data);
   font-size: var(--text-body);
   font-weight: 500;
+}
+
+/* Google's mark keeps its own colours, so it sits on the surface and not on the accent fill. */
+.auth-provider-mark[data-provider="google"] {
+  background: var(--color-surface);
 }
 
 .auth-form-actions {
@@ -5572,6 +5535,22 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   border-color: var(--color-error-border);
   background: var(--color-error-surface);
   color: var(--color-error-text);
+}
+
+/* An error state that stands alone, centred like the suspended account page: the mark, the
+   title, the line and the button on one axis. */
+.auth-state-centered {
+  justify-items: center;
+  text-align: center;
+}
+
+.auth-state-centered h1 {
+  font-size: var(--text-page-title);
+}
+
+.auth-state-centered .auth-state-icon {
+  width: calc(var(--touch-target) + var(--space-5));
+  height: calc(var(--touch-target) + var(--space-5));
 }
 
 .auth-email-emphasis {
@@ -8657,13 +8636,18 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 /* A secondary route within a method, subordinate to the thing above it. Holds the 44px target as a
    block, since it is a full-width line of text rather than a word inside a sentence. */
+/* It opens the authenticator app, so it is drawn as a link and not as a note. */
 .mfa-method-link {
   display: flex;
   min-height: var(--touch-target);
   align-items: center;
-  color: var(--color-ink-soft);
-  font-size: var(--text-meta);
+  color: var(--color-ink);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
   line-height: var(--leading-body);
+  text-decoration: underline;
+  text-decoration-thickness: var(--border-strong);
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
 }
 
 /* A text link standing in for a button whose label is a sentence, not a label (§9's own escape
@@ -8774,14 +8758,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
   .moderation-columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .auth-page {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .auth-context-panel {
-    min-height: 0;
   }
 
   .detail-layout {
@@ -9110,17 +9086,9 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 
   .auth-page {
-    gap: var(--space-4);
-    padding: var(--space-4) var(--page-padding-mobile) var(--space-8);
-  }
-
-  .auth-context-panel,
-  .auth-card {
-    padding: var(--space-6);
-  }
-
-  .auth-context-note {
-    display: none;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    padding: var(--space-8) var(--page-padding-mobile) var(--space-8);
   }
 
   .auth-form-actions,

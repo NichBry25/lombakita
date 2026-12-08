@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { signIn } from "next-auth/react";
 import {
   Button,
@@ -588,8 +589,8 @@ export const AuthEntry = ({
         <div className="auth-method-list">
           {googleEnabled ? (
             <button type="button" onClick={startGoogle} className="auth-method-button">
-              <span className="auth-provider-mark" aria-hidden="true">
-                G
+              <span className="auth-provider-mark" data-provider="google" aria-hidden="true">
+                <Image src="/brand/google-g.svg" alt="" width={20} height={20} />
               </span>
               <span>
                 <strong>Lanjut dengan Google</strong>

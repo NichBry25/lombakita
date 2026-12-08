@@ -76,10 +76,7 @@ export default async function LoginPage(props: {
 
     if (!claims) {
       return (
-        <AuthPageFrame
-          title="Daftar ulang dengan Google"
-          description="Tautan pendaftaran Google bersifat terbatas dan tidak dapat digunakan setelah kedaluwarsa."
-        >
+        <AuthPageFrame>
           <div className="auth-state stack-md">
             <span className="auth-state-icon" data-tone="error" aria-hidden="true">
               !
@@ -118,10 +115,7 @@ export default async function LoginPage(props: {
   const callbackUrl = checkedReturn || (searchParams?.invite ? "/inbox" : undefined);
 
   return (
-    <AuthPageFrame
-      title="Satu akun untuk ikut dan menyelenggarakan kompetisi"
-      description="Kami akan menuntun langkah berikutnya."
-    >
+    <AuthPageFrame>
       <div className="stack-md">
         <AuthEntry
           googleEnabled={isGoogleAuthConfigured}

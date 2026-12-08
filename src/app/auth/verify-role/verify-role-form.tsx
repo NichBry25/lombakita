@@ -180,18 +180,15 @@ export function VerifyRoleForm({
         <OrganizationEmailField
           expectedUserId={expectedUserId}
           onConfirmed={() => setOrganizationEmailConfirmed(true)}
+          showsHelp={false}
         />
 
-        {organizationEmailConfirmed ? null : (
-          <p className="form-help">
-            Tanpa email organisasi yang terkonfirmasi, kompetisi pertama Anda diperiksa staf dulu
-            sebelum tayang, kecuali email akun Anda sudah memakai domain organisasi. Perkiraan 1x24
-            jam pada hari kerja.
-          </p>
-        )}
-
+        {/* Once the organisation email is confirmed, only the link still applies. */}
         <p className="form-help">
-          <Link href="/panduan#tepercaya">Cara kerja status tepercaya</Link>
+          {organizationEmailConfirmed
+            ? null
+            : "Pakai email dengan domain organisasi agar kompetisi Anda langsung tayang tanpa menunggu pemeriksaan staf. Jika tidak menggunakan email organisasi yang terkonfirmasi, kompetisi pertama Anda akan diperiksa staf terlebih dahulu sebelum tayang. "}
+          Baca <Link href="/panduan#tepercaya">cara kerja status tepercaya</Link>.
         </p>
 
         <Button

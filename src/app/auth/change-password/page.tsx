@@ -20,10 +20,7 @@ export default async function ChangePasswordPage() {
   const hasPassword = await accountHasPassword(session.user.id);
 
   return (
-    <AuthPageFrame
-      title="Ubah password Anda"
-      description="Setelah password diubah, Anda keluar dari semua perangkat dan perlu masuk lagi."
-    >
+    <AuthPageFrame>
       {hasPassword ? (
         <ChangePasswordForm expectedUserId={session.user.id} />
       ) : (

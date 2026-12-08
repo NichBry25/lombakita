@@ -3,10 +3,7 @@ import { ButtonLink, Icon } from "@/components/ui";
 
 export default function VerifyRequestPage() {
   return (
-    <AuthPageFrame
-      title="Satu langkah lagi sebelum akun aktif"
-      description="Tautan verifikasi dikirim ke alamat yang digunakan saat pendaftaran."
-    >
+    <AuthPageFrame>
       <div className="auth-state stack-md">
         <span className="auth-state-icon" aria-hidden="true">
           <Icon name="inbox" size="lg" />

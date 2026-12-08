@@ -102,11 +102,15 @@ type OrganizationEmailFieldProps = {
   expectedUserId: string;
   // Called after a confirm, with whether that confirm made the account trusted.
   onConfirmed?: (hostTrusted: boolean) => void;
+  // The page that explains organisation emails in its own words beside the field leaves this
+  // help line out.
+  showsHelp?: boolean;
 };
 
 export function OrganizationEmailField({
   expectedUserId,
   onConfirmed,
+  showsHelp = true,
 }: OrganizationEmailFieldProps) {
   const { addToast } = useToast();
   const [email, setEmail] = useState("");
@@ -223,11 +227,11 @@ export function OrganizationEmailField({
 
   return (
     <div className="stack-md">
-      <form onSubmit={onSubmitEmail} className="stack-sm">
-        <div className="form-field">
-          <FormLabel htmlFor="organization-email" optional>
-            Email organisasi
-          </FormLabel>
+      <form onSubmit={onSubmitEmail} className="form-field">
+        <FormLabel htmlFor="organization-email" optional>
+          Email organisasi
+        </FormLabel>
+        <div className="field-with-action">
           <FormInput
             id="organization-email"
             name="organizationEmail"
@@ -236,30 +240,31 @@ export function OrganizationEmailField({
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="nama@kampus.ac.id"
-            aria-describedby="organization-email-help"
+            aria-describedby={showsHelp ? "organization-email-help" : undefined}
           />
+          <Button
+            type="submit"
+            variant="outline"
+            loading={pendingAction === "send"}
+            disabled={secondsUntilResend > 0 || pendingAction === "confirm"}
+          >
+            <SendCodeLabel hasSent={typedAddressWasSent} secondsUntilResend={secondsUntilResend} />
+          </Button>
+        </div>
+        {showsHelp ? (
           <p id="organization-email-help" className="form-help">
             Pakai email dengan domain organisasi Anda, misalnya nama@kampus.ac.id. Setelah kodenya
             cocok, kompetisi Anda langsung tayang tanpa menunggu pemeriksaan staf.
           </p>
-        </div>
-        <Button
-          type="submit"
-          variant="outline"
-          size="sm"
-          loading={pendingAction === "send"}
-          disabled={secondsUntilResend > 0 || pendingAction === "confirm"}
-        >
-          <SendCodeLabel hasSent={typedAddressWasSent} secondsUntilResend={secondsUntilResend} />
-        </Button>
+        ) : null}
       </form>
 
       {sentTo !== null ? (
-        <form onSubmit={onSubmitCode} className="stack-sm">
-          <div className="form-field">
-            <FormLabel htmlFor="organization-email-code" required>
-              Kode 6 angka
-            </FormLabel>
+        <form onSubmit={onSubmitCode} className="form-field">
+          <FormLabel htmlFor="organization-email-code" required>
+            Kode 6 angka
+          </FormLabel>
+          <div className="field-with-action">
             <FormInput
               ref={codeInputRef}
               id="organization-email-code"
@@ -274,19 +279,18 @@ export function OrganizationEmailField({
               onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
               aria-describedby="organization-email-code-help"
             />
-            <p id="organization-email-code-help" className="form-help">
-              Kode dikirim ke {sentTo} dan berlaku 10 menit.
-            </p>
+            <Button
+              type="submit"
+              variant="outline"
+              loading={pendingAction === "confirm"}
+              disabled={pendingAction === "send"}
+            >
+              Cocokkan kode
+            </Button>
           </div>
-          <Button
-            type="submit"
-            variant="outline"
-            size="sm"
-            loading={pendingAction === "confirm"}
-            disabled={pendingAction === "send"}
-          >
-            Cocokkan kode
-          </Button>
+          <p id="organization-email-code-help" className="form-help">
+            Kode dikirim ke {sentTo} dan berlaku 10 menit.
+          </p>
         </form>
       ) : null}
     </div>

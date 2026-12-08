@@ -172,7 +172,7 @@ describe("the role page return address", () => {
     const html = await renderPage({ callbackUrl: RETURN_PATH });
 
     expect(html).toContain('href="/competitions/acme/lomba-1"');
-    expect(html).toContain("Satu akun dapat menjadi kandidat sekaligus penyelenggara.");
+    expect(html).not.toContain("auth-context-panel");
   });
 });
 
@@ -183,7 +183,7 @@ describe("the role page words", () => {
     const html = await renderPage({ as: "candidate" });
 
     expect(html).toContain("<h1>Daftar sebagai kandidat</h1>");
-    expect(html).toContain("Satu akun dapat menjadi kandidat sekaligus penyelenggara.");
+    expect(html).not.toContain("auth-context-panel");
   });
 
   it("titles the host step Mulai menyelenggarakan kompetisi and calls no one rekruter", async () => {
