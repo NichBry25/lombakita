@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
-import { IconButton } from "@/components/ui";
+import { Fragment } from "react";
+import { IconButton, useScrollArrows } from "@/components/ui";
 
 export type LinimasaNode = {
   key: string;
@@ -28,9 +28,17 @@ const dayMonthYear = new Intl.DateTimeFormat("id-ID", {
   year: "numeric",
   timeZone: WIB,
 });
-const dayMonth = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: WIB });
+const dayMonth = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  timeZone: WIB,
+});
 const dayOnly = new Intl.DateTimeFormat("id-ID", { day: "numeric", timeZone: WIB });
-const monthYear = new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric", timeZone: WIB });
+const monthYear = new Intl.DateTimeFormat("id-ID", {
+  month: "short",
+  year: "numeric",
+  timeZone: WIB,
+});
 const clock = new Intl.DateTimeFormat("id-ID", {
   hour: "2-digit",
   minute: "2-digit",
@@ -68,41 +76,6 @@ const statesOf = (nodes: LinimasaNode[], now: number): NodeState[] => {
   });
 };
 
-function useScrollArrows() {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [canGoBack, setCanGoBack] = useState(false);
-  const [canGoOn, setCanGoOn] = useState(false);
-
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-    const readEdges = () => {
-      setCanGoBack(track.scrollLeft > 1);
-      setCanGoOn(track.scrollLeft + track.clientWidth < track.scrollWidth - 1);
-    };
-    // The strip opens on the last date before today, so today is in view with its past beside it.
-    const today = track.querySelector<HTMLElement>(".detail-linimasa-today");
-    const lastPassed = today?.previousElementSibling;
-    if (lastPassed instanceof HTMLElement) track.scrollLeft = lastPassed.offsetLeft;
-    readEdges();
-    track.addEventListener("scroll", readEdges, { passive: true });
-    const observer = new ResizeObserver(readEdges);
-    observer.observe(track);
-    return () => {
-      track.removeEventListener("scroll", readEdges);
-      observer.disconnect();
-    };
-  }, []);
-
-  const shift = (direction: 1 | -1) => {
-    const track = trackRef.current;
-    if (!track) return;
-    track.scrollBy({ left: direction * track.clientWidth * 0.75, behavior: "smooth" });
-  };
-
-  return { trackRef, canGoBack, canGoOn, shift };
-}
-
 function TodayMarker({ now }: { now: Date }) {
   return (
     <li className="detail-linimasa-today" aria-hidden="true">
@@ -138,7 +111,10 @@ export function DetailLinimasa({ nodes, nowIso }: { nodes: LinimasaNode[]; nowIs
     (node) => node.at === null || Date.parse(node.at) > now.getTime(),
   );
   const markerBefore = todayIndex === -1 ? nodes.length : todayIndex;
-  const { trackRef, canGoBack, canGoOn, shift } = useScrollArrows();
+  // The strip opens on the last date before today, so today is in view with its past beside it.
+  const { trackRef, canGoBack, canGoOn, shift } = useScrollArrows<HTMLDivElement>(
+    (track) => track.querySelector(".detail-linimasa-today")?.previousElementSibling,
+  );
   const showsArrows = canGoBack || canGoOn;
 
   return (

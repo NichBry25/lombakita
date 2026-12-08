@@ -1,5 +1,13 @@
 "use client";
-import { createContext, useContext, useEffect } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 
 export const COMPETITION_EDITOR_PART_ORDER = [
   "cabang",
@@ -52,6 +60,40 @@ export const CompetitionEditorPartsContext = createContext<ReportCompetitionEdit
 // cabang under this title, because the cabang's own name is not shown.
 export const CompetitionTitleContext = createContext("");
 
+/** A date of the competition itself that the Linimasa edits, as the shell's form holds it. */
+export type ScheduleMainPoint = {
+  key: "registrationStart" | "eventStart" | "eventEnd";
+  label: string;
+  // A datetime-local value, empty while the date is not set.
+  value: string;
+  onChange: (value: string) => void;
+  required: boolean;
+  min?: string;
+  max?: string;
+  // The out-of-order sentence for this date, or null.
+  error: string | null;
+  isInvalid: boolean;
+  // The line a published competition shows under the date, with its id for the field to point at.
+  lockLine: ReactNode;
+  lockLineId: string | null;
+};
+
+/** A date each cabang sets for itself, shown on the Linimasa and changed on the cabang. */
+export type ScheduleCabangDate = { cabangTitle: string; date: string; time: string | null };
+
+export type CompetitionSchedule = {
+  mainPoints: ScheduleMainPoint[];
+  registrationCloses: ScheduleCabangDate[];
+  resultAnnouncements: ScheduleCabangDate[];
+  // Where the cabang dates are changed.
+  cabangStepHref: string;
+  // A draft offers the suggested stages while a gap holds none.
+  offersSuggestedStages: boolean;
+};
+
+// The shell's dates for the Linimasa, which the stages part draws in one card with its own stages.
+export const CompetitionScheduleContext = createContext<CompetitionSchedule | null>(null);
+
 const useReportCompetitionEditorPart = (): ReportCompetitionEditorPart => {
   const reportPart = useContext(CompetitionEditorPartsContext);
   if (reportPart === null) {
@@ -67,10 +109,17 @@ export const useCompetitionEditorPart = (
   label?: string,
 ) => {
   const reportPart = useReportCompetitionEditorPart();
+  // A part draws a new save on every render. The shell gets one that calls the latest, so a part
+  // redrawn by the shell's own state does not report itself again and redraw the shell in turn.
+  const latestSaveRef = useRef(save);
+  useLayoutEffect(() => {
+    latestSaveRef.current = save;
+  });
+  const saveLatest = useCallback(() => latestSaveRef.current(), []);
   useEffect(() => {
-    reportPart(key, { isDirty, save, label });
+    reportPart(key, { isDirty, save: saveLatest, label });
     return () => reportPart(key, null);
-  }, [reportPart, key, isDirty, save, label]);
+  }, [reportPart, key, isDirty, saveLatest, label]);
 };
 
 // The cabang list saves before the prizes of any cabang, because a prize names its cabang.

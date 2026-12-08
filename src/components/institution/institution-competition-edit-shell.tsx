@@ -47,11 +47,14 @@ import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-co
 import {
   COMPETITION_EDITOR_PART_LABELS,
   CompetitionEditorPartsContext,
+  CompetitionScheduleContext,
   CompetitionTitleContext,
   describePartLoadFailure,
   orderedPartKeys,
   type CompetitionEditorPart,
   type CompetitionEditorPartBaseKey,
+  type CompetitionSchedule,
+  type ScheduleMainPoint,
   type CompetitionEditorPartKey,
   type ReportCompetitionEditorPart,
 } from "@/components/institution/competition-editor-parts";
@@ -186,6 +189,8 @@ type StoredCabang = {
   title: string;
   position: number;
   feeWaves: PaidCabangWave[];
+  registrationEnd: HostedCategoryResponse["registrationEnd"];
+  resultAnnouncement: HostedCategoryResponse["resultAnnouncement"];
 };
 
 type MainFieldsSaveOutcome =
@@ -451,6 +456,8 @@ const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] |
         amount: wave.amount,
         endDate: wave.endsOn,
       })),
+      registrationEnd: cabang.registrationEnd,
+      resultAnnouncement: cabang.resultAnnouncement,
     }));
   } catch {
     return null;
@@ -722,12 +729,13 @@ export const InstitutionCompetitionEditShell = ({
   // A save that stops on fields in error says how many, in a line only screen readers get, and
   // moves focus to the first of them. The focus waits for the render that enables the form again,
   // because a field of a disabled fieldset cannot take focus.
-  const editFormRef = useRef<HTMLFormElement>(null);
+  // The fields of the step, in the form and in the parts: the Linimasa draws the main dates.
+  const stepFieldsRef = useRef<HTMLDivElement>(null);
   const [invalidFieldsMessage, setInvalidFieldsMessage] = useState("");
   const [errorFocusRequest, setErrorFocusRequest] = useState(0);
   useEffect(() => {
     if (errorFocusRequest === 0) return;
-    focusFirstInvalidField(editFormRef.current);
+    focusFirstInvalidField(stepFieldsRef.current);
   }, [errorFocusRequest]);
 
   // Every step change drops what was typed and not saved, so a value left on another step is never
@@ -969,10 +977,12 @@ export const InstitutionCompetitionEditShell = ({
     setIsLoading(false);
   }, [competitionId, addToast]);
 
-  // Reads the cabang of a draft wherever the publish control shows, after each competition read and
-  // again when a step change brings that control on screen.
+  // Reads the cabang wherever the publish control shows, and on the Jadwal step whose Linimasa shows
+  // each cabang's dates, after each competition read and again when a step change brings either on
+  // screen.
+  const readsStoredCabang = showsPublishControl || activeStep === 3;
   useEffect(() => {
-    if (!showsPublishControl) return;
+    if (!readsStoredCabang) return;
     let isCurrent = true;
     void readStoredCabang(competitionId).then((read) => {
       if (!isCurrent) return;
@@ -985,7 +995,7 @@ export const InstitutionCompetitionEditShell = ({
     return () => {
       isCurrent = false;
     };
-  }, [showsPublishControl, competitionId, competitionReadCount, addToast]);
+  }, [readsStoredCabang, competitionId, competitionReadCount, addToast]);
 
   const endThrownReload = () => {
     addToast({ type: "error", message: REFUSAL_FALLBACK.load });
@@ -1238,7 +1248,7 @@ export const InstitutionCompetitionEditShell = ({
   };
 
   const reportFieldsInError = () => {
-    const fieldCount = findInvalidFields(editFormRef.current).length;
+    const fieldCount = findInvalidFields(stepFieldsRef.current).length;
     if (fieldCount === 0) return;
     setInvalidFieldsMessage(`Periksa ${fieldCount} isian`);
     setErrorFocusRequest((request) => request + 1);
@@ -1616,14 +1626,7 @@ export const InstitutionCompetitionEditShell = ({
       { id: "kelayakan", label: "Kelayakan", isMissing: false },
       { id: "dokumen-peserta", label: "Dokumen peserta", isMissing: false },
     ],
-    3: [
-      {
-        id: "jadwal-kompetisi",
-        label: "Jadwal kompetisi",
-        isMissing: stepsWithMissingFields.has(3),
-      },
-      { id: "tahapan", label: "Tahapan", isMissing: false },
-    ],
+    3: [{ id: "tahapan", label: "Linimasa", isMissing: stepsWithMissingFields.has(3) }],
     4: [
       { id: "pembatalan", label: "Pembatalan", isMissing: false },
       { id: "biaya-pendaftaran", label: "Biaya pendaftaran", isMissing: false },
@@ -1832,6 +1835,67 @@ export const InstitutionCompetitionEditShell = ({
     </FormActionBar>
   );
 
+  // The three dates of the competition itself, which the Linimasa of the stages part edits.
+  const scheduleMainPoints: ScheduleMainPoint[] = [
+    {
+      key: "registrationStart",
+      label: "Pendaftaran mulai",
+      value: regStart,
+      onChange: setRegStart,
+      required: true,
+      error: null,
+      isInvalid: false,
+      lockLine: null,
+      lockLineId: null,
+    },
+    {
+      key: "eventStart",
+      label: "Acara mulai",
+      value: evtStart,
+      onChange: setEvtStart,
+      required: true,
+      min: eventStartFloor || undefined,
+      max: evtEnd || undefined,
+      error: eventStartError,
+      isInvalid: Boolean(eventStartError) || brokenPublishLocks.includes("eventStartAt"),
+      lockLine: isPublished ? (
+        <PublishLockLine
+          id="event-start-lock"
+          field="eventStartAt"
+          brokenLocks={brokenPublishLocks}
+        />
+      ) : null,
+      lockLineId: isPublished ? "event-start-lock" : null,
+    },
+    {
+      key: "eventEnd",
+      label: "Acara berakhir",
+      value: evtEnd,
+      onChange: setEvtEnd,
+      required: true,
+      min: evtStart || undefined,
+      error: eventEndError,
+      isInvalid: Boolean(eventEndError) || brokenPublishLocks.includes("eventEndAt"),
+      lockLine: isPublished ? (
+        <PublishLockLine id="event-end-lock" field="eventEndAt" brokenLocks={brokenPublishLocks} />
+      ) : null,
+      lockLineId: isPublished ? "event-end-lock" : null,
+    },
+  ];
+  const cabangInOrder = [...storedCabang].sort((first, second) => first.position - second.position);
+  const cabangDatesOf = (pick: (cabang: StoredCabang) => StoredCabang["registrationEnd"]) =>
+    cabangInOrder.flatMap((cabang) => {
+      const dateAndTime = pick(cabang);
+      return dateAndTime ? [{ cabangTitle: cabang.title, ...dateAndTime }] : [];
+    });
+  const schedule: CompetitionSchedule = {
+    mainPoints: scheduleMainPoints,
+    registrationCloses: cabangDatesOf((cabang) => cabang.registrationEnd),
+    resultAnnouncements: cabangDatesOf((cabang) => cabang.resultAnnouncement),
+    cabangStepHref: getCompetitionStepHref(institutionSlug, savedCompetitionSlug, 2),
+    offersSuggestedStages: isDraft,
+  };
+
   // Steps 1 to 3 hold required fields. A published competition says what a save does, and a frozen
   // one has its notice instead.
   const headerSubLine = isDraftStep ? (
@@ -1862,7 +1926,7 @@ export const InstitutionCompetitionEditShell = ({
       />
       <div className="competition-edit-layout">
         {editNav}
-        <div className="competition-edit-content">
+        <div className="competition-edit-content" ref={stepFieldsRef}>
           {isFrozen ? (
             <Feedback tone="warning" id="competition-frozen-note">
               {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
@@ -1918,7 +1982,6 @@ export const InstitutionCompetitionEditShell = ({
 
           {!isEditable || activeStep === 5 ? null : (
             <form
-              ref={editFormRef}
               onSubmit={isDraftStep ? onStepFormSubmit : onSaveSection}
               className="competition-edit-form"
             >
@@ -2039,86 +2102,6 @@ export const InstitutionCompetitionEditShell = ({
                   </section>
                 ) : null}
 
-                {showsStep(3) ? (
-                  <section className="content-section" id="jadwal-kompetisi">
-                    <div className="section-heading">
-                      <div>
-                        <h2>Jadwal kompetisi</h2>
-                      </div>
-                    </div>
-                    <div className="form-grid">
-                      <label className="form-field">
-                        <FormLabelText required>Pendaftaran mulai</FormLabelText>
-                        <FormInput
-                          type="datetime-local"
-                          value={regStart}
-                          onChange={(e) => setRegStart(e.target.value)}
-                          required
-                        />
-                      </label>
-                      <label className="form-field">
-                        <FormLabelText required>Acara mulai</FormLabelText>
-                        <FormInput
-                          type="datetime-local"
-                          value={evtStart}
-                          onChange={(e) => setEvtStart(e.target.value)}
-                          min={eventStartFloor || undefined}
-                          max={evtEnd || undefined}
-                          required
-                          aria-invalid={
-                            eventStartError || brokenPublishLocks.includes("eventStartAt")
-                              ? true
-                              : undefined
-                          }
-                          aria-describedby={describedByIds(
-                            isPublished ? "event-start-lock" : null,
-                            eventStartError ? "event-start-timeline-error" : null,
-                          )}
-                        />
-                        {eventStartError ? (
-                          <FormError id="event-start-timeline-error">{eventStartError}</FormError>
-                        ) : null}
-                        {isPublished ? (
-                          <PublishLockLine
-                            id="event-start-lock"
-                            field="eventStartAt"
-                            brokenLocks={brokenPublishLocks}
-                          />
-                        ) : null}
-                      </label>
-                      <label className="form-field">
-                        <FormLabelText required>Acara berakhir</FormLabelText>
-                        <FormInput
-                          type="datetime-local"
-                          value={evtEnd}
-                          onChange={(e) => setEvtEnd(e.target.value)}
-                          min={evtStart || undefined}
-                          required
-                          aria-invalid={
-                            eventEndError || brokenPublishLocks.includes("eventEndAt")
-                              ? true
-                              : undefined
-                          }
-                          aria-describedby={describedByIds(
-                            isPublished ? "event-end-lock" : null,
-                            eventEndError ? "event-end-timeline-error" : null,
-                          )}
-                        />
-                        {eventEndError ? (
-                          <FormError id="event-end-timeline-error">{eventEndError}</FormError>
-                        ) : null}
-                        {isPublished ? (
-                          <PublishLockLine
-                            id="event-end-lock"
-                            field="eventEndAt"
-                            brokenLocks={brokenPublishLocks}
-                          />
-                        ) : null}
-                      </label>
-                    </div>
-                  </section>
-                ) : null}
-
                 {showsStep(4) ? (
                   <fieldset className="content-section competition-policy-fieldset" id="pembatalan">
                     <legend className="sr-only">Kebijakan pembatalan peserta</legend>
@@ -2181,17 +2164,19 @@ export const InstitutionCompetitionEditShell = ({
           ) : null}
 
           <CompetitionEditorPartsContext.Provider value={reportEditorPart}>
-            <CompetitionTitleContext.Provider value={title}>
-              {editorPartsNode === null || editorPartsNode === undefined ? null : (
-                <fieldset
-                  className="competition-editor-parts"
-                  role="none"
-                  disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
-                >
-                  <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
-                </fieldset>
-              )}
-            </CompetitionTitleContext.Provider>
+            <CompetitionScheduleContext.Provider value={schedule}>
+              <CompetitionTitleContext.Provider value={title}>
+                {editorPartsNode === null || editorPartsNode === undefined ? null : (
+                  <fieldset
+                    className="competition-editor-parts"
+                    role="none"
+                    disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
+                  >
+                    <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
+                  </fieldset>
+                )}
+              </CompetitionTitleContext.Provider>
+            </CompetitionScheduleContext.Provider>
           </CompetitionEditorPartsContext.Provider>
 
           {isDraft && (activeStep === null || activeStep === COMPETITION_STEP_COUNT) ? (

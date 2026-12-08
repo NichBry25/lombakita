@@ -65,3 +65,4 @@ export { PageHeader } from "./page-header";
 export { StepIndicator } from "./step-indicator";
 export { StepCard, StepCardNote } from "./step-card";
 export { InfoHint } from "./info-hint";
+export { useScrollArrows } from "./use-scroll-arrows";

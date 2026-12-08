@@ -170,10 +170,12 @@ const CATEGORIES_FREE = {
 };
 
 const CATEGORIES_URL = "/api/v1/competitions/comp_1/categories";
+const ROUNDS_URL = "/api/v1/competitions/comp_1/rounds";
 
 // Answers in the order the shell asks, and records what it asked, so a test that drifts out of
 // sequence fails loudly instead of silently reading the wrong response. The stored cabang the shell
-// reads beside its own reads are answered outside the queue and the calls list.
+// reads beside its own reads, and the stages of the Linimasa, are answered outside the queue and the
+// calls list.
 const stubFetchSequence = (
   responses: Array<() => Response>,
   categories: unknown = CATEGORIES_FREE,
@@ -185,6 +187,7 @@ const stubFetchSequence = (
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === CATEGORIES_URL && init?.method === undefined) return okJson(categories);
+      if (String(input) === ROUNDS_URL && init?.method === undefined) return okJson({ rounds: [] });
       calls.push(`${init?.method ?? "GET"} ${String(input)}`);
       const next = queue.shift();
       if (!next) throw new Error(`unexpected request: ${calls[calls.length - 1]}`);
@@ -208,6 +211,41 @@ const mount = () =>
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
   );
+
+// The single page with the stages part, whose Linimasa holds the dates.
+const mountWithLinimasa = () =>
+  render(
+    <UIPrimitivesProvider>
+      <PageTransitionProvider>
+        <InstitutionCompetitionEditShell
+          institutionSlug="institusi-contoh"
+          competitionId="comp_1"
+          expectedUserId="org_1"
+          initialPublishReadiness={BLOCKED}
+        >
+          <CompetitionRoundsEditor competitionId="comp_1" expectedUserId="org_1" />
+        </InstitutionCompetitionEditShell>
+      </PageTransitionProvider>
+    </UIPrimitivesProvider>,
+  );
+
+// A draft's Linimasa offers suggested stages in its gaps, and a published one a "+".
+const ADD_STAGE_NAME = /^Tambah tahapan$|tambahkan sebagai tahapan$/;
+const addStageButton = async (): Promise<HTMLElement> => {
+  const [first] = await screen.findAllByRole("button", { name: ADD_STAGE_NAME });
+  if (!first) throw new Error("the Linimasa offers no way to add a stage");
+  return first;
+};
+// A stage's fields show once its point on the line is chosen.
+const openStage = async (title: string) => {
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${title}`) }));
+};
+
+// The Linimasa shows the fields of one date at a time, so a date is opened before its field is read.
+const openDateField = async (label: string): Promise<HTMLInputElement> => {
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${label}`) }));
+  return screen.getByLabelText(new RegExp(`^${label}`)) as HTMLInputElement;
+};
 
 const publishButton = () => screen.getByRole("button", { name: "Terbitkan" });
 const saveButton = () => screen.getByRole("button", { name: "Simpan" });
@@ -574,10 +612,10 @@ describe("InstitutionCompetitionEditShell after publish", () => {
   it("moves focus to the first field in error and says how many when Simpan is pressed with one", async () => {
     const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
     stubFetchSequence([loadPublishedTeam]);
-    mount();
+    mountWithLinimasa();
     await screen.findByRole("button", { name: "Simpan" });
 
-    const eventStart = screen.getByLabelText(/^Acara mulai/);
+    const eventStart = await openDateField("Acara mulai");
     fireEvent.change(eventStart, {
       target: {
         value: toLocalInput(new Date(new Date(PUBLISHED_TEAM.eventStartAt).getTime() - DAY)),
@@ -590,16 +628,16 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       status: document.querySelector('p.sr-only[role="status"]')?.textContent,
       scrolledTo: scrollIntoView.mock.contexts[0],
       requests: vi.mocked(fetch).mock.calls.length,
-    }).toEqual({ status: "Periksa 1 isian", scrolledTo: eventStart, requests: 1 });
+    }).toEqual({ status: "Periksa 1 isian", scrolledTo: eventStart, requests: 2 });
     scrollIntoView.mockRestore();
   });
 
   it("holds back an earlier event start of a published competition and says why", async () => {
     stubFetchSequence([loadPublishedTeam]);
-    mount();
+    mountWithLinimasa();
     await screen.findByRole("button", { name: "Simpan" });
 
-    fireEvent.change(screen.getByLabelText(/^Acara mulai/), {
+    fireEvent.change(await openDateField("Acara mulai"), {
       target: {
         value: toLocalInput(new Date(new Date(PUBLISHED_TEAM.eventStartAt).getTime() - 5 * DAY)),
       },
@@ -610,7 +648,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       text: document.getElementById("event-start-lock")?.textContent,
       saveDisabled: saveButton().hasAttribute("disabled"),
       requests: vi.mocked(fetch).mock.calls.length,
-    }).toEqual({ line: "alert", text: START_REASON, saveDisabled: false, requests: 1 });
+    }).toEqual({ line: "alert", text: START_REASON, saveDisabled: false, requests: 2 });
   });
 
   it("locks the right to cancel of a published competition that allows it, and holds back a larger cutoff", async () => {
@@ -679,10 +717,10 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       resultAnnouncementAt: new Date(now + 10 * DAY).toISOString(),
     };
     stubFetchSequence([() => okJson({ competition: started, publishReadiness: READY })]);
-    mount();
+    mountWithLinimasa();
     await screen.findByRole("button", { name: "Simpan" });
 
-    fireEvent.change(screen.getByLabelText(/^Acara berakhir/), {
+    fireEvent.change(await openDateField("Acara berakhir"), {
       target: { value: toLocalInput(new Date(now + DAY)) },
     });
 
@@ -695,7 +733,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       line: "alert",
       text: "Setelah acara dimulai, tanggal berakhir acara hanya dapat diundur.",
       saveDisabled: false,
-      requests: 1,
+      requests: 2,
     });
   });
 
@@ -918,20 +956,21 @@ describe("InstitutionCompetitionEditShell steps", () => {
   const SECTION_HEADINGS_BY_STEP = {
     1: ["Informasi utama"],
     2: ["Lokasi"],
-    3: ["Jadwal kompetisi"],
+    3: ["Linimasa"],
     4: ["Kebijakan pembatalan peserta"],
   } as const;
   const ALL_SECTION_HEADINGS = [
     "Lokasi",
     "Informasi utama",
-    "Jadwal kompetisi",
+    "Linimasa",
     "Kebijakan pembatalan peserta",
   ];
   const STEP_FIELD_LABELS = {
     1: ["Judul", "Deskripsi", "Slug", "Tautan buku panduan"],
     // Lokasi names its card, and its select sits on the heading's line.
     2: [],
-    3: ["Pendaftaran mulai", "Acara mulai", "Acara berakhir"],
+    // The Linimasa holds the dates, one open at a time, outside the main form.
+    3: [],
     4: ["Batas pembatalan (hari sebelum acara mulai)"],
   } as const;
   const STEP_CHILD_TEXT = {
@@ -960,11 +999,17 @@ describe("InstitutionCompetitionEditShell steps", () => {
           stepChildren={{
             1: <p>{STEP_CHILD_TEXT[1]}</p>,
             2: <p>{STEP_CHILD_TEXT[2]}</p>,
-            3: <p>{STEP_CHILD_TEXT[3]}</p>,
+            3: (
+              <>
+                <p>{STEP_CHILD_TEXT[3]}</p>
+                <CompetitionRoundsEditor competitionId="comp_1" expectedUserId="org_1" />
+              </>
+            ),
             4: <p>{STEP_CHILD_TEXT[4]}</p>,
           }}
         >
           <p>{ALL_CHILDREN_TEXT}</p>
+          <CompetitionRoundsEditor competitionId="comp_1" expectedUserId="org_1" />
         </InstitutionCompetitionEditShell>
       </PageTransitionProvider>
     </UIPrimitivesProvider>
@@ -1096,7 +1141,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(3));
 
     const next = await screen.findByRole("button", { name: "Lanjut" });
-    const eventEnd = screen.getByLabelText(/Acara berakhir/);
+    const eventEnd = await openDateField("Acara berakhir");
     fireEvent.change(eventEnd, {
       target: {
         value: toLocalInput(new Date(new Date(COMPETITION.eventStartAt).getTime() - DAY)),
@@ -1370,7 +1415,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await screen.findByRole("button", { name: "Lanjut" });
     const later = new Date(COMPETITION.eventEndAt);
     later.setDate(later.getDate() + 3);
-    fireEvent.change(screen.getByLabelText(/Acara berakhir/), {
+    fireEvent.change(await openDateField("Acara berakhir"), {
       target: { value: toLocalInput(later) },
     });
 
@@ -1691,10 +1736,10 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(3));
 
     await screen.findByRole("button", { name: "Lanjut" });
-    const eventStart = screen.getByLabelText(/^Acara mulai/) as HTMLInputElement;
-    const registrationStart = screen.getByLabelText(/^Pendaftaran mulai/) as HTMLInputElement;
+    const registrationStart = (await openDateField("Pendaftaran mulai")).value;
+    const eventStartFloor = (await openDateField("Acara mulai")).min;
 
-    expect(eventStart.min).toBe(registrationStart.value);
+    expect(eventStartFloor).toBe(registrationStart);
   });
 
   it("runs Lanjut when a step form is submitted", async () => {
@@ -1751,7 +1796,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     await screen.findByRole("button", { name: "Lanjut" });
     expect(labelsOf(["Pendaftaran berakhir", "Pengumuman hasil"])).toEqual([null, null]);
-    expect(fieldLabels()).toEqual(["Pendaftaran mulai", "Acara mulai", "Acara berakhir"]);
+    expect(screen.getByRole("heading", { level: 2, name: "Linimasa" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
     await waitFor(() => expect(patchBodies()).toHaveLength(1));
@@ -2171,7 +2216,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(3));
 
-      fireEvent.click(await screen.findByRole("button", { name: "Tambah tahapan" }));
+      fireEvent.click(await addStageButton());
       fireEvent.change(screen.getByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/), {
         target: { value: "Penyisihan" },
       });
@@ -2190,7 +2235,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(3));
 
-      await screen.findByRole("button", { name: "Tambah tahapan" });
+      await addStageButton();
       clickPreviousStepArrow();
 
       expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=2`);
@@ -2463,16 +2508,25 @@ describe("InstitutionCompetitionEditShell steps", () => {
       {
         row: "a round with only a description",
         step: 3 as const,
-        addRow: "Tambah tahapan",
-        type: () =>
+        addRow: ADD_STAGE_NAME,
+        // A suggested stage comes with its name, so the name is cleared first.
+        type: () => {
+          fireEvent.change(
+            screen.getByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/),
+            { target: { value: "" } },
+          );
           fireEvent.change(screen.getByLabelText(/^Deskripsi(?: \* \(wajib\)| \(opsional\))?$/), {
             target: { value: "Babak awal" },
-          }),
+          });
+        },
         typedIsKept: () => inputValue("Deskripsi") === "Babak awal",
-        clear: () =>
+        // A stage added in a gap starts halfway between its neighbours, so its start is cleared too.
+        clear: () => {
           fireEvent.change(screen.getByLabelText(/^Deskripsi(?: \* \(wajib\)| \(opsional\))?$/), {
             target: { value: "" },
-          }),
+          });
+          fireEvent.change(screen.getByLabelText(/^Mulai$/), { target: { value: "" } });
+        },
         refusal: `Tahapan & linimasa belum tersimpan. ${ROUND_TITLE_REASON}`,
         partWrite: `PUT ${COMPETITION_URL}/rounds`,
         blankBody: { rounds: [] },
@@ -2484,7 +2538,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
         render(shellWithPartsAt(step));
 
-        fireEvent.click(await screen.findByRole("button", { name: addRow }));
+        const [addControl] = await screen.findAllByRole("button", { name: addRow });
+        fireEvent.click(addControl!);
         type();
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
@@ -2765,18 +2820,19 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(3));
 
-      const [storedTitle] = await screen.findAllByLabelText(
-        /^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/,
-      );
-      fireEvent.click(screen.getByRole("button", { name: "Tambah tahapan" }));
-      fireEvent.change(storedTitle!, { target: { value: "Penyisihan Daring" } });
+      // A stage added in a gap starts halfway between its neighbours, so its start is cleared to
+      // leave it blank.
+      fireEvent.click(await addStageButton());
+      fireEvent.change(screen.getByLabelText(/^Mulai$/), { target: { value: "" } });
+      await openStage("Penyisihan");
+      fireEvent.change(screen.getByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/), {
+        target: { value: "Penyisihan Daring" },
+      });
       fireEvent.click(saveButton());
 
       expect(await screen.findByText("Perubahan tersimpan.")).toBeTruthy();
-      const blankTitles = screen
-        .queryAllByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/)
-        .filter((input) => (input as HTMLInputElement).value === "");
-      expect(blankTitles).toEqual([]);
+      expect(screen.queryByRole("button", { name: /^Tahapan baru/ })).toBeNull();
+      await openStage("Penyisihan Daring");
       expect(
         (
           screen.getAllByLabelText(
@@ -2906,7 +2962,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           eventEnd.setSeconds(0, 0);
           const localEventEnd = new Date(eventEnd);
           localEventEnd.setMinutes(localEventEnd.getMinutes() - localEventEnd.getTimezoneOffset());
-          fireEvent.change(screen.getByLabelText(/Acara berakhir/), {
+          fireEvent.change(await openDateField("Acara berakhir"), {
             target: { value: localEventEnd.toISOString().slice(0, 16) },
           });
         }
@@ -3004,6 +3060,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(3));
 
+      await openStage("Penyisihan");
+
       fireEvent.change(
         await screen.findByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/),
         {
@@ -3054,6 +3112,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
       });
 
       render(shellWithPartsAt(3));
+
+      await openStage("Penyisihan");
 
       fireEvent.change(
         await screen.findByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/),
@@ -3159,6 +3219,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           refusedKey: `PUT ${COMPETITION_URL}/rounds`,
           routes: { [`GET ${COMPETITION_URL}/rounds`]: [() => okJson({ rounds: [storedRound] })] },
           change: async () => {
+            await openStage("Penyisihan");
             fireEvent.change(
               await screen.findByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/),
               { target: { value: "Penyisihan Daring" } },

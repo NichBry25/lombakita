@@ -493,6 +493,11 @@
   --edit-topic-search-width: 6rem;
   --edit-topic-list-height: 16rem;
   --edit-scope-width: 13rem;
+  --edit-linimasa-point-width: 5.25rem;
+  --edit-linimasa-gap-width: 2.75rem;
+  --edit-linimasa-dot: 1.5rem;
+  --edit-linimasa-stage-dot: 1rem;
+  --edit-linimasa-date-width: 18.75rem;
   --edit-bar-shadow: 0 -12px 24px -16px rgba(20, 69, 61, 0.18);
   --header-mark-height: 0.1875rem;
   --header-mark-drop: 0.5625rem;
