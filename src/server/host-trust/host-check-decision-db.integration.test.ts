@@ -144,6 +144,8 @@ import {
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import { setCompetitionPrizesForEditor } from "@/server/competitions/competition-prizes-service";
+import { setCompetitionRequiredDocumentsForEditor } from "@/server/competitions/competition-required-documents-service";
 import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
@@ -1464,6 +1466,8 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
               roleLabel: "Panitia",
             },
           ],
+          prizes: [],
+          requiredDocuments: [],
           location: "online",
           registrationStartAt: expect.any(Date),
           registrationEndAt: expect.any(Date),
@@ -1487,6 +1491,60 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
           .filter((entry) => [hostA, hostB].includes(entry.host.userId))
           .map((entry) => entry.id),
       ).toEqual([checkA]);
+    });
+  });
+
+  it("shows staff the prizes and the documents the draft asks, as the editor saved them", async () => {
+    await inRollback(async (tx) => {
+      const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, host);
+      const draft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
+      const [cabang] = await loadHostedCategories(tx, draft);
+      await setCompetitionPrizesForEditor(
+        host,
+        draft,
+        {
+          categoryId: cabang!.id,
+          prizes: [
+            {
+              rankLabel: "Juara 1",
+              title: "Uang pembinaan",
+              cashAmount: 1500000,
+              isCertificate: true,
+            },
+          ],
+        },
+        tx,
+      );
+      await setCompetitionRequiredDocumentsForEditor(
+        host,
+        draft,
+        { documents: [{ title: "Kartu pelajar", note: "Masih berlaku", scope: "each_member" }] },
+        tx,
+      );
+      const pressed = await pressOn(tx, host, workspace, draft);
+      expect(pressed.status).toBe(202);
+
+      const entry = (await listHostChecks(tx)).find((check) => check.host.userId === host);
+
+      expect({
+        prizes: entry?.draft.prizes,
+        requiredDocuments: entry?.draft.requiredDocuments,
+      }).toEqual({
+        prizes: [
+          {
+            cabangTitle: FIRST_TITLE,
+            rankLabel: "Juara 1",
+            title: "Uang pembinaan",
+            cashAmount: 1500000,
+            isCertificate: true,
+            description: null,
+          },
+        ],
+        requiredDocuments: [
+          { title: "Kartu pelajar", note: "Masih berlaku", scope: "each_member" },
+        ],
+      });
     });
   });
 

@@ -36,12 +36,16 @@ import {
 import { getDb, type Database } from "@/server/db/client";
 import type { CarriedFeeConsent } from "@/server/competitions/paid-consent-terms";
 import {
+  competitionCategories,
+  competitionPrizes,
+  competitionRequiredDocuments,
   competitions,
   hostCheckFeeConsents,
   institutions,
   platformOpsAuditLogs,
   recruiterVerificationSubmissions,
   users,
+  type CompetitionDocumentScope,
   type CompetitionMode,
   type CompetitionTopic,
 } from "@/server/db/schema";
@@ -88,6 +92,25 @@ export type HostCheckDraftCabang = {
   firstWaveAmount: number | null;
 };
 
+// A prize of the draft as staff check it against the guidelines: the cabang it belongs to, null
+// for a prize of the whole competition, and what the organiser says will be given.
+export type HostCheckDraftPrize = {
+  cabangTitle: string | null;
+  rankLabel: string | null;
+  title: string;
+  cashAmount: number | null;
+  isCertificate: boolean;
+  description: string | null;
+};
+
+// A document the draft asks each entrant or team for, which staff check against the data
+// guideline.
+export type HostCheckDraftDocument = {
+  title: string;
+  note: string | null;
+  scope: CompetitionDocumentScope;
+};
+
 type HostCheckDraftFields = Pick<
   typeof competitions.$inferSelect,
   | "title"
@@ -102,6 +125,8 @@ type HostCheckDraftFields = Pick<
   cabang: HostCheckDraftCabang[];
   images: CompetitionImageView[];
   contacts: CompetitionContactView[];
+  prizes: HostCheckDraftPrize[];
+  requiredDocuments: HostCheckDraftDocument[];
 };
 
 // One open host check as the staff queue shows it: the person, the draft and the earlier turn-downs.
@@ -287,6 +312,62 @@ const readDraftImagesByCompetition = async (
   return imagesByCompetition;
 };
 
+const groupByCompetition = <T>(rows: (T & { competitionId: string })[]): Map<string, T[]> => {
+  const grouped = new Map<string, T[]>();
+  for (const { competitionId, ...entry } of rows) {
+    const list = grouped.get(competitionId) ?? [];
+    list.push(entry as T);
+    grouped.set(competitionId, list);
+  }
+  return grouped;
+};
+
+// The prizes of each draft, cabang by cabang in position order, then by their own order.
+const readDraftPrizesByCompetition = async (
+  db: Database,
+  competitionIds: string[],
+): Promise<Map<string, HostCheckDraftPrize[]>> => {
+  if (competitionIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      competitionId: competitionPrizes.competitionId,
+      cabangTitle: competitionCategories.title,
+      rankLabel: competitionPrizes.rankLabel,
+      title: competitionPrizes.title,
+      cashAmount: competitionPrizes.cashAmount,
+      isCertificate: competitionPrizes.isCertificate,
+      description: competitionPrizes.description,
+    })
+    .from(competitionPrizes)
+    .leftJoin(competitionCategories, eq(competitionCategories.id, competitionPrizes.categoryId))
+    .where(inArray(competitionPrizes.competitionId, [...new Set(competitionIds)]))
+    .orderBy(asc(competitionCategories.position), asc(competitionPrizes.sortOrder));
+  return groupByCompetition(
+    rows.map((row) => ({
+      ...row,
+      cashAmount: row.cashAmount === null ? null : Number(row.cashAmount),
+    })),
+  );
+};
+
+const readDraftDocumentsByCompetition = async (
+  db: Database,
+  competitionIds: string[],
+): Promise<Map<string, HostCheckDraftDocument[]>> => {
+  if (competitionIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      competitionId: competitionRequiredDocuments.competitionId,
+      title: competitionRequiredDocuments.title,
+      note: competitionRequiredDocuments.note,
+      scope: competitionRequiredDocuments.scope,
+    })
+    .from(competitionRequiredDocuments)
+    .where(inArray(competitionRequiredDocuments.competitionId, [...new Set(competitionIds)]))
+    .orderBy(asc(competitionRequiredDocuments.position));
+  return groupByCompetition(rows);
+};
+
 const readDraftContactsByCompetition = async (
   db: Database,
   competitionIds: string[],
@@ -303,6 +384,8 @@ const toHostCheckQueueEntry = (
   cabang: HostCheckDraftCabang[],
   images: CompetitionImageView[],
   contacts: CompetitionContactView[],
+  prizes: HostCheckDraftPrize[],
+  requiredDocuments: HostCheckDraftDocument[],
   earlierTurnDowns: HostCheckTurnDown[],
   trustRemovalReason: string | null,
   removedHostMatch: RemovedHostMatch | null,
@@ -327,6 +410,8 @@ const toHostCheckQueueEntry = (
     cabang,
     images,
     contacts,
+    prizes,
+    requiredDocuments,
     location: row.location,
     registrationStartAt: row.registrationStartAt,
     registrationEndAt: row.registrationEndAt,
@@ -358,12 +443,22 @@ export const listHostChecks = async (db: Database = getDb()): Promise<HostCheckQ
     db,
     rows.map((row) => row.competitionId),
   );
+  const prizesByCompetition = await readDraftPrizesByCompetition(
+    db,
+    rows.map((row) => row.competitionId),
+  );
+  const documentsByCompetition = await readDraftDocumentsByCompetition(
+    db,
+    rows.map((row) => row.competitionId),
+  );
   return rows.map((row) =>
     toHostCheckQueueEntry(
       row,
       cabangByCompetition.get(row.competitionId) ?? [],
       imagesByCompetition.get(row.competitionId) ?? [],
       contactsByCompetition.get(row.competitionId) ?? [],
+      prizesByCompetition.get(row.competitionId) ?? [],
+      documentsByCompetition.get(row.competitionId) ?? [],
       turnDownsByHost.get(row.userId) ?? [],
       removalReasonsByHost.get(row.userId) ?? null,
       removedHostMatchesByHost.get(row.userId) ?? null,

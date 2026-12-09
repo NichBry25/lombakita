@@ -10,6 +10,7 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { HostCheckQueue, type HostCheckQueueItem } from "./host-check-queue";
+import { formatRupiah } from "@/lib/finance/payment-display";
 
 const QUEUE_URL = "/api/platform-ops/host-checks";
 const CHECK_URL = "/api/platform-ops/host-checks/check_1";
@@ -39,6 +40,8 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
       { id: "contact_1", name: "Budi Santoso", phone: "6281234567890", roleLabel: "Ketua panitia" },
       { id: "contact_2", name: "Sari Dewi", phone: "6281298765432", roleLabel: "Sekretaris" },
     ],
+    prizes: [],
+    requiredDocuments: [],
     location: "online",
     registrationStartAt: "2026-12-01T03:00:00.000Z",
     registrationEndAt: "2026-12-10T03:00:00.000Z",
@@ -333,6 +336,69 @@ describe("what the queue shows", () => {
     expect(screen.getByAltText("Poster Lomba Esai Nasional 2").getAttribute("src")).toBe(
       "https://r2.test/two.png",
     );
+  });
+
+  it("shows the prizes and the documents asked from entrants, with the cabang and the team scope", async () => {
+    await showQueue([
+      itemFixture({
+        draft: {
+          ...itemFixture().draft,
+          cabang: [
+            { title: "Esai Umum", mode: "team", topics: ["essay"], firstWaveAmount: null },
+            { title: "Esai Pelajar", mode: "individual", topics: ["essay"], firstWaveAmount: null },
+          ],
+          prizes: [
+            {
+              cabangTitle: "Esai Umum",
+              rankLabel: "Juara 1",
+              title: "Uang pembinaan",
+              cashAmount: 5000000,
+              isCertificate: true,
+              description: null,
+            },
+            {
+              cabangTitle: "Esai Pelajar",
+              rankLabel: null,
+              title: "Sertifikat peserta",
+              cashAmount: null,
+              isCertificate: true,
+              description: "Untuk semua peserta",
+            },
+          ],
+          requiredDocuments: [
+            { title: "Kartu pelajar", note: null, scope: "each_member" },
+            { title: "Surat tugas", note: "Ditandatangani kepala sekolah", scope: "once_per_team" },
+          ],
+        },
+      }),
+    ]);
+
+    const linesOf = (label: string) =>
+      [
+        ...(screen
+          .getByText(label, { selector: "dt" })
+          .nextElementSibling?.querySelectorAll("li") ?? []),
+      ].map((line) => line.textContent);
+
+    expect({ prizes: linesOf("Hadiah"), documents: linesOf("Dokumen peserta") }).toEqual({
+      prizes: [
+        `Esai Umum · Juara 1 · Uang pembinaan · ${formatRupiah(5000000, "IDR")} dan Sertifikat`,
+        "Esai Pelajar · Sertifikat peserta · Sertifikat · Untuk semua peserta",
+      ],
+      documents: [
+        "Kartu pelajar · Setiap anggota tim",
+        "Surat tugas · Satu kali per tim · Ditandatangani kepala sekolah",
+      ],
+    });
+  });
+
+  it("shows a dash for a draft with no prizes and no documents", async () => {
+    await showQueue([itemFixture()]);
+
+    expect({ prizes: factOf("Hadiah"), documents: factOf("Dokumen peserta") }).toEqual({
+      prizes: "-Belum diisi",
+      documents: "-Belum diisi",
+    });
   });
 
   it("shows a dash for a draft with no poster", async () => {

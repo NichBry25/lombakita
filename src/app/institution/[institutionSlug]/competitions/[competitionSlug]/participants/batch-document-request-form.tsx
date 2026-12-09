@@ -17,6 +17,10 @@ import {
   DOCUMENT_ASKING_PAUSED_NOTICE,
   resolveDocumentRequestErrorMessage,
 } from "@/lib/registration-documents/document-request-error-copy";
+import {
+  DOCUMENT_SCOPE_OPTIONS,
+  type DocumentScope,
+} from "@/lib/competitions/document-scope-labels";
 
 export type BatchTarget = {
   registrationId: string;
@@ -24,12 +28,9 @@ export type BatchTarget = {
   isTeam: boolean;
 };
 
-type TeamScope = "each_member" | "once_per_team";
+type TeamScope = DocumentScope;
 
-const TEAM_SCOPE_OPTIONS: Array<{ value: TeamScope; label: string }> = [
-  { value: "each_member", label: "Setiap anggota tim" },
-  { value: "once_per_team", label: "Satu kali per tim" },
-];
+const TEAM_SCOPE_OPTIONS = DOCUMENT_SCOPE_OPTIONS;
 
 const defaultDeadlineValue = (): string => {
   const date = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);

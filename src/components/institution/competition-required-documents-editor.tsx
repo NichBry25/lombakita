@@ -22,6 +22,10 @@ import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
+import {
+  DOCUMENT_SCOPE_OPTIONS,
+  type DocumentScope,
+} from "@/lib/competitions/document-scope-labels";
 
 const MAX_DOCUMENTS = 10;
 
@@ -43,12 +47,7 @@ const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
 
 const SAVE_FALLBACK = "Gagal menyimpan daftar dokumen. Coba lagi.";
 
-type DocumentScope = "each_member" | "once_per_team";
-
-const SCOPE_OPTIONS: Array<{ value: DocumentScope; label: string }> = [
-  { value: "each_member", label: "Setiap anggota tim" },
-  { value: "once_per_team", label: "Satu kali per tim" },
-];
+const SCOPE_OPTIONS = DOCUMENT_SCOPE_OPTIONS;
 
 type DocumentRow = {
   id: string | null;

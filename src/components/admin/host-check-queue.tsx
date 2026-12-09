@@ -27,6 +27,10 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import {
+  DOCUMENT_SCOPE_LABELS,
+  type DocumentScope,
+} from "@/lib/competitions/document-scope-labels";
 import { EmptyValue } from "./empty-value";
 import { QueueCard } from "./queue-card";
 import { ScheduleTimeline } from "./schedule-timeline";
@@ -58,6 +62,15 @@ export type HostCheckQueueItem = {
     }[];
     images: { id: string; position: number; previewUrl: string | null }[];
     contacts: { id: string; name: string; phone: string; roleLabel: string }[];
+    prizes: {
+      cabangTitle: string | null;
+      rankLabel: string | null;
+      title: string;
+      cashAmount: number | null;
+      isCertificate: boolean;
+      description: string | null;
+    }[];
+    requiredDocuments: { title: string; note: string | null; scope: DocumentScope }[];
     location: string | null;
     registrationStartAt: string | null;
     registrationEndAt: string | null;
@@ -235,6 +248,59 @@ function DraftContacts({ draft }: { draft: HostCheckDraft }) {
   );
 }
 
+type HostCheckDraftPrize = HostCheckDraft["prizes"][number];
+
+// A prize in the words staff check against the guideline: its rank, its name, what it gives.
+const prizeLineOf = (prize: HostCheckDraftPrize, showsCabang: boolean): string => {
+  const given = [
+    prize.cashAmount === null ? null : formatRupiah(prize.cashAmount, "IDR"),
+    prize.isCertificate ? "Sertifikat" : null,
+  ].filter((part) => part !== null);
+  const parts = [
+    showsCabang ? prize.cabangTitle : null,
+    prize.rankLabel,
+    prize.title,
+    given.join(" dan ") || null,
+    prize.description,
+  ];
+  return parts.filter((part) => part !== null && part !== "").join(" · ");
+};
+
+function DraftPrizes({ draft }: { draft: HostCheckDraft }) {
+  if (draft.prizes.length === 0) return <EmptyValue />;
+  const showsCabang = draft.cabang.length > 1;
+  return (
+    <ul className="stack-xs">
+      {draft.prizes.map((prize, index) => (
+        <li key={index}>{prizeLineOf(prize, showsCabang)}</li>
+      ))}
+    </ul>
+  );
+}
+
+// The documents asked from entrants, with from whom on a team when the draft takes teams.
+function DraftDocuments({ draft }: { draft: HostCheckDraft }) {
+  if (draft.requiredDocuments.length === 0) return <EmptyValue />;
+  const takesTeams = draft.cabang.some(
+    (cabang) => cabang.mode === "team" || cabang.mode === "both",
+  );
+  return (
+    <ul className="stack-xs">
+      {draft.requiredDocuments.map((document, index) => (
+        <li key={index}>
+          {[
+            document.title,
+            takesTeams ? DOCUMENT_SCOPE_LABELS[document.scope] : null,
+            document.note,
+          ]
+            .filter((part) => part !== null && part !== "")
+            .join(" · ")}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function DraftPosters({ draft }: { draft: HostCheckDraft }) {
   if (draft.images.length === 0) return <EmptyValue />;
   return (
@@ -365,6 +431,14 @@ function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
         />
       ) : null}
       <ScheduleTimeline steps={scheduleStepsOf(item.draft)} now={now} />
+      <DetailList
+        rows={[
+          { label: "Hadiah", value: <DraftPrizes draft={item.draft} /> },
+          { label: "Dokumen peserta", value: <DraftDocuments draft={item.draft} /> },
+        ]}
+        layout="stacked"
+        className="queue-card-facts queue-card-facts-wide"
+      />
       <DetailList
         rows={[{ label: "Poster", value: <DraftPosters draft={item.draft} /> }]}
         layout="stacked"

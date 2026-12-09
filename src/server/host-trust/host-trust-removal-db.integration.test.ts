@@ -1245,19 +1245,24 @@ const HELD_REFUSAL_CODE = "competition_public_edit_blocked_trust_removed";
 const WITHDRAWAL_REFUSAL_CODE = "competition_unpublish_blocked_trust_removed";
 const PAYMENT_REFUSAL_CODE = "payment_instructions_blocked_trust_removed";
 const SECOND_TITLE = "Lomba Poster Digital";
+// A stage sits between the registration close (day 14) and the event end (day 31) of the draft.
+const ROUNDS_ANCHOR = Date.now();
+const HOUR = 60 * 60 * 1000;
+const roundMoment = (days: number, hours = 0): string =>
+  new Date(ROUNDS_ANCHOR + days * DAY + hours * HOUR).toISOString();
 const ROUND_ONE = {
   title: "Penyisihan",
   description: "Unggah esai pertama.",
   platformLabel: "Zoom",
-  startsAt: "2030-03-01T02:00:00.000Z",
-  endsAt: "2030-03-02T02:00:00.000Z",
+  startsAt: roundMoment(16),
+  endsAt: roundMoment(17),
 };
 const ROUND_TWO = {
   title: "Final",
   description: "Presentasi di depan juri.",
   platformLabel: "Google Meet",
-  startsAt: "2030-03-05T02:00:00.000Z",
-  endsAt: "2030-03-06T02:00:00.000Z",
+  startsAt: roundMoment(20),
+  endsAt: roundMoment(21),
 };
 const BANK_ACCOUNT = {
   bankName: "Bank Mandiri",
@@ -1618,9 +1623,9 @@ describe.skipIf(skipWithoutDatabase)(
       },
       {
         change: "start",
-        rounds: [{ ...ROUND_ONE, startsAt: "2030-03-01T03:00:00.000Z" }, ROUND_TWO],
+        rounds: [{ ...ROUND_ONE, startsAt: roundMoment(16, 1) }, ROUND_TWO],
       },
-      { change: "end", rounds: [{ ...ROUND_ONE, endsAt: "2030-03-03T02:00:00.000Z" }, ROUND_TWO] },
+      { change: "end", rounds: [{ ...ROUND_ONE, endsAt: roundMoment(18) }, ROUND_TWO] },
       { change: "order", rounds: [ROUND_TWO, ROUND_ONE] },
     ];
 
