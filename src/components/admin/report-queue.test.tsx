@@ -1156,3 +1156,29 @@ describe("the press and the load", () => {
     expect(toastOf(QUEUE_LOAD_NETWORK_MESSAGE)?.getAttribute("data-toast-type")).toBe("error");
   });
 });
+
+describe("one list of the report queue on its own page", () => {
+  it("reads only its list by page, shows only that list, and reads the next page from the pager", async () => {
+    decisionResponse = () => jsonResponse({ reportQueue: EMPTY_QUEUE, total: 21 });
+    render(
+      <UIPrimitivesProvider>
+        <ReportQueue section="frozen" />
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("heading", { level: 2, name: "Sedang dibekukan" });
+    const shownLists = ["Laporan baru", "Sedang dibekukan"].filter(
+      (name) => screen.queryByRole("heading", { level: 2, name }) !== null,
+    );
+
+    const pager = screen.getByRole("navigation", { name: "Halaman antrean laporan" });
+    fireEvent.click(within(pager).getByRole("button", { name: "Selanjutnya" }));
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url)).toContain(`${QUEUE_URL}?section=frozen&page=2`),
+    );
+    expect({ shownLists, firstRead: sent[0]?.url }).toEqual({
+      shownLists: ["Sedang dibekukan"],
+      firstRead: `${QUEUE_URL}?section=frozen&page=1`,
+    });
+  });
+});

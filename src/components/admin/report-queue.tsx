@@ -13,6 +13,7 @@ import {
   FormLabel,
   FormTextareaWithLimit,
   Icon,
+  Pagination,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -31,6 +32,7 @@ import { QueueCard } from "./queue-card";
 import { deadlineLabelOf, waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { RepostTakedownNoteForm } from "./repost-takedown-queue";
 import { WaitingBadge } from "./waiting-badge";
+import { queuePageCountOf } from "@/lib/pagination/queue-page";
 
 // One report as the queue route answers it. JSON carries the dates as ISO strings.
 export type ReportQueueReport = {
@@ -85,7 +87,10 @@ export type ReportQueueItems = { groups: ReportQueueGroup[]; frozen: ReportQueue
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: ReportQueueItems; loadedAt: Date };
+  // url is the read the entries came from, so a page still on its way is not taken for this one.
+  | { status: "ready"; items: ReportQueueItems; total: number; url: string; loadedAt: Date };
+
+type ReportQueuePage = { items: ReportQueueItems; total: number };
 
 type DecisionRequest = {
   url: string;
@@ -205,9 +210,9 @@ const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
   label: text,
 }));
 
-const queueStateOf = (items: ReportQueueItems | null): QueueState => {
-  if (items === null) return { status: "failed" };
-  return { status: "ready", items, loadedAt: new Date() };
+const queueStateOf = (loaded: ReportQueuePage | null, url: string): QueueState => {
+  if (loaded === null) return { status: "failed" };
+  return { status: "ready", ...loaded, url, loadedAt: new Date() };
 };
 
 const decisionRefusalOf = async (response: Response, fallback: string): Promise<string> => {
@@ -735,36 +740,45 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
+  const [page, setPage] = useState(1);
+  const queueUrl =
+    section === undefined
+      ? QUEUE_URL
+      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
 
-  const fetchReportQueue = useCallback(async (): Promise<ReportQueueItems | null> => {
+  // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
+  const fetchReportQueue = useCallback(async (): Promise<ReportQueuePage | null> => {
     try {
-      const response = await fetch(QUEUE_URL);
+      const response = await fetch(queueUrl);
       if (!response.ok) {
         addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
         return null;
       }
-      const payload = (await response.json()) as { reportQueue: ReportQueueItems };
-      return payload.reportQueue;
+      const payload = (await response.json()) as {
+        reportQueue: ReportQueueItems;
+        total?: number;
+      };
+      return { items: payload.reportQueue, total: payload.total ?? 0 };
     } catch {
       addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
       return null;
     }
-  }, [addToast]);
+  }, [addToast, queueUrl]);
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchReportQueue()));
-  }, [fetchReportQueue]);
+    setQueue(queueStateOf(await fetchReportQueue(), queueUrl));
+  }, [fetchReportQueue, queueUrl]);
 
   useEffect(() => {
     let active = true;
-    void fetchReportQueue().then((items) => {
-      if (active) setQueue(queueStateOf(items));
+    void fetchReportQueue().then((loaded) => {
+      if (active) setQueue(queueStateOf(loaded, queueUrl));
     });
     return () => {
       active = false;
     };
-  }, [fetchReportQueue]);
+  }, [fetchReportQueue, queueUrl]);
 
   const sendDecision = useCallback(
     async (decision: DecisionRequest): Promise<ModalOutcome> => {
@@ -921,7 +935,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
     });
   };
 
-  if (queue.status === "loading") {
+  if (queue.status === "loading" || (queue.status === "ready" && queue.url !== queueUrl)) {
     return (
       <div
         className="content-section stack-sm"
@@ -949,6 +963,12 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
 
   const { groups, frozen } = queue.items;
   const now = queue.loadedAt;
+  // A decision can empty the last page of a list, so the list steps back to the page before it.
+  const shownCount = section === undefined ? 1 : queue.items[section].length;
+  if (shownCount === 0 && page > 1) {
+    setPage(page - 1);
+    return null;
+  }
   // Without a section the queue shows every list, as a test of one card needs it.
   const shows = (list: ReportQueueSection): boolean => section === undefined || section === list;
 
@@ -989,6 +1009,14 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
           ))}
         </ReportSection>
       ) : null}
+      {section === undefined ? null : (
+        <Pagination
+          page={page}
+          totalPages={queuePageCountOf(queue.total)}
+          label="Halaman antrean laporan"
+          onPageChange={setPage}
+        />
+      )}
     </div>
   );
 }
