@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { queuePageCountOf } from "@/lib/pagination/queue-page";
 import {
   EmptyState,
+  Pagination,
   Skeleton,
   Table,
   TableNameLink,
@@ -27,7 +29,9 @@ export type HostTrustWatchItem = {
 type WatchState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: HostTrustWatchItem[] };
+  | { status: "ready"; items: HostTrustWatchItem[]; total: number };
+
+type WatchPage = { items: HostTrustWatchItem[]; total: number };
 
 const WATCH_URL = "/api/platform-ops/host-trust-watch";
 const MODERATION_URL = "/admin/moderation";
@@ -53,21 +57,24 @@ const WATCH_COLUMNS: readonly TableColumn[] = [
   { key: "moderation", header: MODERATION_LINK_LABEL, kind: "control", hideHeader: true },
 ];
 
-// Reads the watch, or answers null when the route refuses or the connection fails.
-const fetchWatchList = async (): Promise<HostTrustWatchItem[] | null> => {
+// Reads one page of the watch, or answers null when the route refuses or the connection fails.
+const fetchWatchList = async (page: number): Promise<WatchPage | null> => {
   try {
-    const response = await fetch(WATCH_URL);
+    const response = await fetch(`${WATCH_URL}?page=${page}`);
     if (!response.ok) return null;
-    const payload = (await response.json()) as { watchList: HostTrustWatchItem[] };
-    return payload.watchList;
+    const payload = (await response.json()) as {
+      watchList: HostTrustWatchItem[];
+      total?: number;
+    };
+    return { items: payload.watchList, total: payload.total ?? payload.watchList.length };
   } catch {
     return null;
   }
 };
 
-const watchStateOf = (items: HostTrustWatchItem[] | null): WatchState => {
-  if (items === null) return { status: "failed" };
-  return { status: "ready", items };
+const watchStateOf = (loaded: WatchPage | null): WatchState => {
+  if (loaded === null) return { status: "failed" };
+  return { status: "ready", ...loaded };
 };
 
 // The moderation console opens an account from its sign-in email, and staff act on it there.
@@ -94,7 +101,15 @@ const watchRowOf = (item: HostTrustWatchItem): TableRowData => ({
   },
 });
 
-function WatchListBody({ state }: { state: WatchState }) {
+function WatchListBody({
+  state,
+  page,
+  onPageChange,
+}: {
+  state: WatchState;
+  page: number;
+  onPageChange: (page: number) => void;
+}) {
   if (state.status === "loading") {
     return (
       <div className="stack-sm" role="status" aria-busy="true" aria-label={WATCH_LOADING_LABEL}>
@@ -125,12 +140,20 @@ function WatchListBody({ state }: { state: WatchState }) {
     );
   }
   return (
-    <Table
-      label={WATCH_HEADING}
-      columns={WATCH_COLUMNS}
-      rows={state.items.map(watchRowOf)}
-      stacked
-    />
+    <div className="stack-md">
+      <Table
+        label={WATCH_HEADING}
+        columns={WATCH_COLUMNS}
+        rows={state.items.map(watchRowOf)}
+        stacked
+      />
+      <Pagination
+        page={page}
+        totalPages={queuePageCountOf(state.total)}
+        label="Halaman pantauan domain"
+        onPageChange={onPageChange}
+      />
+    </div>
   );
 }
 
@@ -140,18 +163,19 @@ function WatchListBody({ state }: { state: WatchState }) {
 export function HostTrustWatchList() {
   const { addToast } = useToast();
   const [state, setState] = useState<WatchState>({ status: "loading" });
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     let active = true;
-    void fetchWatchList().then((items) => {
+    void fetchWatchList(page).then((loaded) => {
       if (!active) return;
-      if (items === null) addToast({ type: "error", message: WATCH_FAILED_MESSAGE });
-      setState(watchStateOf(items));
+      if (loaded === null) addToast({ type: "error", message: WATCH_FAILED_MESSAGE });
+      setState(watchStateOf(loaded));
     });
     return () => {
       active = false;
     };
-  }, [addToast]);
+  }, [addToast, page]);
 
   return (
     <section className="content-section">
@@ -161,7 +185,7 @@ export function HostTrustWatchList() {
           <p className="muted-copy">{WATCH_DESCRIPTION}</p>
         </div>
       </div>
-      <WatchListBody state={state} />
+      <WatchListBody state={state} page={page} onPageChange={setPage} />
     </section>
   );
 }

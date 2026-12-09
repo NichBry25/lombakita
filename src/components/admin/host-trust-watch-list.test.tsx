@@ -8,7 +8,7 @@ import { render, screen, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { HostTrustWatchList, type HostTrustWatchItem } from "./host-trust-watch-list";
 
-const WATCH_URL = "/api/platform-ops/host-trust-watch";
+const WATCH_URL = "/api/platform-ops/host-trust-watch?page=1";
 const MODERATION_URL = "/admin/moderation";
 const WATCH_DESCRIPTION =
   "Akun yang menjadi tepercaya lewat domain organisasi yang dalam 90 hari terakhir memiliki penyelenggara yang status tepercayanya dicabut. Akun ini tetap langsung tayang. Periksa bila perlu.";
