@@ -11,7 +11,7 @@ import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { HostCheckQueue, type HostCheckQueueItem } from "./host-check-queue";
 
-const QUEUE_URL = "/api/platform-ops/host-checks";
+const QUEUE_URL = "/api/platform-ops/host-checks?page=1";
 const CHECK_URL = "/api/platform-ops/host-checks/check_1";
 const KONTAK_TEXT = "Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta.";
 
@@ -895,5 +895,19 @@ describe("the approval pop-up and the loading queue", () => {
 
     const loading = screen.getByRole("status", { name: "Memuat pemeriksaan penyelenggara" });
     expect(loading.getAttribute("aria-busy")).toBe("true");
+  });
+});
+
+describe("the pages of the queue", () => {
+  it("shows the pager when more checks are open than one page holds, and reads the next page", async () => {
+    queueResponses = [() => jsonResponse({ hostChecks: [itemFixture()], total: 21 })];
+    await showQueue([itemFixture()]);
+
+    const pager = screen.getByRole("navigation", { name: "Halaman pemeriksaan penyelenggara" });
+    fireEvent.click(within(pager).getByRole("button", { name: "Selanjutnya" }));
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url)).toContain("/api/platform-ops/host-checks?page=2"),
+    );
   });
 });

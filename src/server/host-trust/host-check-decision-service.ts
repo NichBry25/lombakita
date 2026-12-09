@@ -34,6 +34,7 @@ import {
   type StoredHostedCategory,
 } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
+import { sliceToQueuePage } from "@/lib/pagination/queue-page";
 import type { CarriedFeeConsent } from "@/server/competitions/paid-consent-terms";
 import {
   competitionCategories,
@@ -425,8 +426,11 @@ const toHostCheckQueueEntry = (
 });
 
 // The staff host check queue. It only reads, so the route's role gate is its access check.
-export const listHostChecks = async (db: Database = getDb()): Promise<HostCheckQueueEntry[]> => {
-  const rows = await readOpenHostChecksOnLiveDrafts(db);
+// Each open check with its host and its draft. The reads per check run only for the checks given.
+const toHostCheckQueueEntries = async (
+  db: Database,
+  rows: OpenHostCheckQueueRow[],
+): Promise<HostCheckQueueEntry[]> => {
   const hostIds = rows.map((row) => row.userId);
   const turnDownsByHost = await readEarlierTurnDownsByHost(db, hostIds);
   const removalReasonsByHost = await readTrustRemovalReasonsByHost(db, hostIds);
@@ -464,6 +468,21 @@ export const listHostChecks = async (db: Database = getDb()): Promise<HostCheckQ
       removedHostMatchesByHost.get(row.userId) ?? null,
     ),
   );
+};
+
+export const listHostChecks = async (db: Database = getDb()): Promise<HostCheckQueueEntry[]> =>
+  toHostCheckQueueEntries(db, await readOpenHostChecksOnLiveDrafts(db));
+
+/** One page of the staff host check queue, oldest first, and how many checks are open. */
+export const listHostChecksPage = async (
+  page: number,
+  db: Database = getDb(),
+): Promise<{ hostChecks: HostCheckQueueEntry[]; total: number }> => {
+  const { entries: rowsOnPage, total } = sliceToQueuePage(
+    await readOpenHostChecksOnLiveDrafts(db),
+    page,
+  );
+  return { hostChecks: await toHostCheckQueueEntries(db, rowsOnPage), total };
 };
 
 const HOST_CHECK_CLOSED_WITHOUT_DRAFT_EVENT = "host_check.closed_without_draft";

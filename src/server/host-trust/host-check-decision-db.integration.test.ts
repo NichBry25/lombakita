@@ -151,6 +151,7 @@ import { resolveCompetitionPublishReadiness } from "@/server/competitions/compet
 import {
   decideHostCheck,
   listHostChecks,
+  listHostChecksPage,
   publishApprovedDraftAsHost,
 } from "./host-check-decision-service";
 import {
@@ -1491,6 +1492,25 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
           .filter((entry) => [hostA, hostB].includes(entry.host.userId))
           .map((entry) => entry.id),
       ).toEqual([checkA]);
+    });
+  });
+
+  it("reads one page of the queue in the order of the whole queue, with the count of open checks", async () => {
+    await inRollback(async (tx) => {
+      const hostA = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      await openCheckBy(tx, hostA, FIRST_TITLE);
+      const hostB = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+      await openCheckBy(tx, hostB, SECOND_TITLE);
+
+      const whole = (await listHostChecks(tx)).map((entry) => entry.id);
+      const firstPage = await listHostChecksPage(1, tx);
+      const pageAfterLast = await listHostChecksPage(Math.ceil(whole.length / 20) + 1, tx);
+
+      expect({
+        firstPage: firstPage.hostChecks.map((entry) => entry.id),
+        total: firstPage.total,
+        pageAfterLast: pageAfterLast.hostChecks,
+      }).toEqual({ firstPage: whole.slice(0, 20), total: whole.length, pageAfterLast: [] });
     });
   });
 

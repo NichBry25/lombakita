@@ -11,6 +11,7 @@ import {
   FormLabel,
   FormTextareaWithLimit,
   Icon,
+  Pagination,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -27,6 +28,7 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { queuePageCountOf } from "@/lib/pagination/queue-page";
 import {
   DOCUMENT_SCOPE_LABELS,
   type DocumentScope,
@@ -94,7 +96,9 @@ type EarlierTurnDown = HostCheckQueueItem["earlierTurnDowns"][number];
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: HostCheckQueueItem[]; loadedAt: Date };
+  | { status: "ready"; items: HostCheckQueueItem[]; total: number; loadedAt: Date };
+
+type HostCheckPage = { items: HostCheckQueueItem[]; total: number };
 
 type HostCheckDecisionBody =
   | { decision: "approve" }
@@ -161,9 +165,9 @@ const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
 
 // The moment is taken here, when the answer arrives, so the waiting days and the timeline of every
 // card agree and a render stays pure.
-const queueStateOf = (items: HostCheckQueueItem[] | null): QueueState => {
-  if (items === null) return { status: "failed" };
-  return { status: "ready", items, loadedAt: new Date() };
+const queueStateOf = (loaded: HostCheckPage | null): QueueState => {
+  if (loaded === null) return { status: "failed" };
+  return { status: "ready", ...loaded, loadedAt: new Date() };
 };
 
 const decisionRefusalOf = async (response: Response, fallback: string): Promise<string> => {
@@ -594,23 +598,27 @@ export function HostCheckQueue() {
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
+  const [page, setPage] = useState(1);
 
-  // Reads the queue, or answers null after a toast. It sets no state, so the mount effect and
-  // the reload can both await it.
-  const fetchHostChecks = useCallback(async (): Promise<HostCheckQueueItem[] | null> => {
+  // Reads one page of the queue, or answers null after a toast. It sets no state, so the mount
+  // effect and the reload can both await it.
+  const fetchHostChecks = useCallback(async (): Promise<HostCheckPage | null> => {
     try {
-      const response = await fetch(QUEUE_URL);
+      const response = await fetch(`${QUEUE_URL}?page=${page}`);
       if (!response.ok) {
         addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
         return null;
       }
-      const payload = (await response.json()) as { hostChecks: HostCheckQueueItem[] };
-      return payload.hostChecks;
+      const payload = (await response.json()) as {
+        hostChecks: HostCheckQueueItem[];
+        total?: number;
+      };
+      return { items: payload.hostChecks, total: payload.total ?? payload.hostChecks.length };
     } catch {
       addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
       return null;
     }
-  }, [addToast]);
+  }, [addToast, page]);
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
@@ -619,8 +627,8 @@ export function HostCheckQueue() {
 
   useEffect(() => {
     let active = true;
-    void fetchHostChecks().then((items) => {
-      if (active) setQueue(queueStateOf(items));
+    void fetchHostChecks().then((loaded) => {
+      if (active) setQueue(queueStateOf(loaded));
     });
     return () => {
       active = false;
@@ -711,6 +719,12 @@ export function HostCheckQueue() {
     );
   }
 
+  // A decision can empty the last page, so the queue steps back to the page before it.
+  if (queue.items.length === 0 && page > 1) {
+    setPage(page - 1);
+    return null;
+  }
+
   if (queue.items.length === 0) {
     return (
       <EmptyState
@@ -722,16 +736,24 @@ export function HostCheckQueue() {
   }
 
   return (
-    <ul className="stack-md">
-      {queue.items.map((item) => (
-        <HostCheckCard
-          key={item.id}
-          item={item}
-          now={queue.loadedAt}
-          onApprove={() => confirmApprove(item)}
-          onTurnDown={() => openTurnDown(item)}
-        />
-      ))}
-    </ul>
+    <div className="stack-md">
+      <ul className="stack-md">
+        {queue.items.map((item) => (
+          <HostCheckCard
+            key={item.id}
+            item={item}
+            now={queue.loadedAt}
+            onApprove={() => confirmApprove(item)}
+            onTurnDown={() => openTurnDown(item)}
+          />
+        ))}
+      </ul>
+      <Pagination
+        page={page}
+        totalPages={queuePageCountOf(queue.total)}
+        label="Halaman pemeriksaan penyelenggara"
+        onPageChange={setPage}
+      />
+    </div>
   );
 }
