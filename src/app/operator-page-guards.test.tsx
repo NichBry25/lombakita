@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   feeRules: vi.fn(),
   blocked: vi.fn(),
   barred: vi.fn(),
+  blockedCount: vi.fn(),
+  barredCount: vi.fn(),
   payments: vi.fn(),
   detail: vi.fn(),
   ledger: vi.fn(),
@@ -26,12 +28,16 @@ vi.mock("@/components/ui", () => ({
   Tabs: () => null,
   FormActionBar: () => null,
   IconButtonLink: () => null,
+  Pagination: () => null,
 }));
 vi.mock("@/server/db/client", () => ({ getDb: mocks.getDb }));
 vi.mock("@/server/finance/fee-rule-service", () => ({ listFeeRules: mocks.feeRules }));
 vi.mock("@/server/finance/ops-payment-review", () => ({
   loadOpsBlockedCompetitions: mocks.blocked,
   loadOpsBarredProofs: mocks.barred,
+  countOpsBlockedCompetitions: mocks.blockedCount,
+  countOpsBarredProofs: mocks.barredCount,
+  OPS_LIST_PAGE_SIZE: 20,
 }));
 vi.mock("@/server/finance/dispute-view", () => ({
   loadDisputePayments: mocks.payments,
@@ -41,6 +47,7 @@ vi.mock("@/server/finance/dispute-view", () => ({
 vi.mock("./admin/featured/featured-row-form", () => ({ FeaturedRowForm: () => null }));
 vi.mock("./admin/fee-rules/fee-rule-form", () => ({ FeeRuleForm: () => null }));
 vi.mock("./admin/payments/ops-payment-actions", () => ({ OpsPaymentActions: () => null }));
+vi.mock("./admin/payments/ops-payment-search", () => ({ OpsPaymentSearch: () => null }));
 vi.mock("./admin/moderation/moderation-console", () => ({ ModerationConsole: () => null }));
 vi.mock("@/components/admin/host-check-queue", () => ({ HostCheckQueue: () => null }));
 vi.mock("@/components/admin/host-trust-watch-list", () => ({ HostTrustWatchList: () => null }));
@@ -102,7 +109,8 @@ const CASES = [
     path: "/admin/payments",
     role: "platform_ops",
     readers: [mocks.blocked, mocks.barred],
-    run: async () => (await import("./admin/payments/page")).default(),
+    run: async () =>
+      (await import("./admin/payments/page")).default({ searchParams: Promise.resolve({}) }),
   },
   {
     path: "/finance",
@@ -140,6 +148,8 @@ beforeEach(() => {
   ]) {
     reader.mockResolvedValue([]);
   }
+  mocks.blockedCount.mockResolvedValue({ competitions: 0, proofs: 0 });
+  mocks.barredCount.mockResolvedValue(0);
   const query = {
     select: vi.fn(),
     from: vi.fn(),

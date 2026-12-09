@@ -16,6 +16,7 @@ import {
   Pagination,
   SearchSuggest,
   SelectField,
+  useFetchedSuggestions,
   Skeleton,
   Table,
   TableClamp,
@@ -50,8 +51,6 @@ const SORT_OPTIONS = [
   { value: "name", label: "Nama (A–Z)" },
 ];
 
-const SUGGESTION_WAIT_MS = 200;
-
 const listParamsOf = (
   page: number,
   statusFilter: string,
@@ -70,38 +69,13 @@ const searchedForText = (search: InstitutionSearch): string | null => {
   return search.kind === "text" ? search.query : search.name;
 };
 
-// The institutions whose name or slug holds what is typed, read after a short pause in typing.
-const useInstitutionSuggestions = (typed: string, statusFilter: string): SearchSuggestion[] => {
-  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
-  useEffect(() => {
-    const query = typed.trim();
-    if (query.length < 2) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      const params = listParamsOf(1, statusFilter, "name", { kind: "text", query });
-      try {
-        const res = await fetch(`/api/admin/institutions?${params}`, { signal: controller.signal });
-        if (!res.ok) return;
-        const data: ListResponse = await res.json();
-        setSuggestions(
-          data.institutions.map((row) => ({
-            id: row.slug,
-            kind: "Institusi",
-            label: row.displayName,
-            detail: row.slug,
-          })),
-        );
-      } catch {
-        // A suggestion that fails to load leaves the typed search to Enter or Cari.
-      }
-    }, SUGGESTION_WAIT_MS);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [typed, statusFilter]);
-  return suggestions;
-};
+const institutionSuggestionsOf = (body: unknown): SearchSuggestion[] =>
+  (body as ListResponse).institutions.map((row) => ({
+    id: row.slug,
+    kind: "Institusi",
+    label: row.displayName,
+    detail: row.slug,
+  }));
 
 const REJECT_FALLBACK = "Institusi gagal ditolak. Coba lagi.";
 const REVOKE_FALLBACK = "Verifikasi gagal dicabut. Coba lagi.";
@@ -460,7 +434,12 @@ export default function AdminInstitutionsPage() {
   const [sort, setSort] = useState("newest");
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState<InstitutionSearch>({ kind: "all" });
-  const suggestions = useInstitutionSuggestions(typed, statusFilter);
+  const { suggestions, isLoading: suggestionsLoading } = useFetchedSuggestions(
+    typed,
+    (query) =>
+      `/api/admin/institutions?${listParamsOf(1, statusFilter, "name", { kind: "text", query })}`,
+    institutionSuggestionsOf,
+  );
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   // Rows each carry their own controls, so the key records which row-action is running.
@@ -696,6 +675,7 @@ export default function AdminInstitutionsPage() {
           value={typed}
           onValueChange={setTyped}
           suggestions={suggestions}
+          suggestionsLoading={suggestionsLoading}
           onSearch={(query) => {
             setSearch(query === "" ? { kind: "all" } : { kind: "text", query });
             setPage(1);

@@ -32,6 +32,7 @@ export function SearchSuggest({
   onPick,
   onClear,
   searching = false,
+  suggestionsLoading = false,
 }: {
   label: string;
   placeholder?: string;
@@ -42,6 +43,8 @@ export function SearchSuggest({
   onPick: (suggestion: SearchSuggestion) => void;
   onClear: () => void;
   searching?: boolean;
+  // True while the suggestions for the latest typed words are still being read.
+  suggestionsLoading?: boolean;
 }) {
   const inputId = useId();
   const listId = useId();
@@ -167,7 +170,7 @@ export function SearchSuggest({
             ))}
             {shown.length === 0 ? (
               <li className="search-suggest-empty" role="presentation">
-                Tidak ada yang cocok.
+                {suggestionsLoading ? "Mencari…" : "Tidak ada yang cocok."}
               </li>
             ) : null}
           </ul>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -85,9 +85,16 @@ export type OpsBarredProofView = {
 export function OpsPaymentActions({
   competitions,
   barredProofs,
+  searchedFor = null,
+  blockedPager = null,
+  barredPager = null,
 }: {
   competitions: OpsCompetitionView[];
   barredProofs: OpsBarredProofView[];
+  // The words the lists were narrowed to, or null when they show everything.
+  searchedFor?: string | null;
+  blockedPager?: ReactNode;
+  barredPager?: ReactNode;
 }) {
   const router = useRouter();
   const { addToast } = useToast();
@@ -180,24 +187,36 @@ export function OpsPaymentActions({
 
   return (
     <>
-      {competitions.length === 0 ? (
+      {competitions.length === 0 && searchedFor !== null ? (
+        <EmptyState
+          kind="no-match"
+          size="compact"
+          title="Tidak ada kompetisi tertahan yang cocok"
+          description={`Tidak ada pembayaran tertahan untuk “${searchedFor}”.`}
+        />
+      ) : null}
+      {competitions.length === 0 && searchedFor === null ? (
         <EmptyState
           kind="queue-clear"
           size="compact"
           title="Tidak ada pembayaran yang tertahan"
           description="Pembayaran yang perlu ditinjau akan muncul di sini."
         />
-      ) : (
-        <ul className="ops-payment-groups">
-          {competitions.map((competition) => (
-            <BlockedCompetitionGroup
-              key={competition.competitionId}
-              competition={competition}
-              onVoid={(proof) => openVoid(competition, proof)}
-            />
-          ))}
-        </ul>
-      )}
+      ) : null}
+      {competitions.length > 0 ? (
+        <>
+          <ul className="ops-payment-groups">
+            {competitions.map((competition) => (
+              <BlockedCompetitionGroup
+                key={competition.competitionId}
+                competition={competition}
+                onVoid={(proof) => openVoid(competition, proof)}
+              />
+            ))}
+          </ul>
+          {blockedPager}
+        </>
+      ) : null}
 
       {/* THE SECOND LIST, AND THE ONLY ROUTE TO IT. These proofs hold no competition open, so they
           never appear above, but their payers cannot resubmit, cannot cancel, and have no
@@ -237,6 +256,7 @@ export function OpsPaymentActions({
               />
             ))}
           </ul>
+          {barredPager}
         </section>
       )}
     </>

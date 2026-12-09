@@ -2,9 +2,23 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/finance/ops-payment-review");
 
-import { and, desc, eq, gt, inArray, ne } from "drizzle-orm";
+import {
+  and,
+  countDistinct,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  max,
+  ne,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
+import { containsPattern } from "@/server/db/like-pattern";
+import { fieldsMatchQuery, searchWordsOf } from "@/lib/text/search-match";
 import { paymentOwedAmountSql } from "@/server/finance/payment-owed-amount";
 import {
   candidateProfiles,
@@ -82,6 +96,42 @@ export type OpsBarredProof = {
   institutionSlug: string;
 };
 
+// One page of a list, narrowed to the rows whose competition, institution or payer holds every
+// typed word.
+export type OpsListView = { query?: string; page?: number };
+
+export const OPS_LIST_PAGE_SIZE = 20;
+
+const offsetOf = (view: OpsListView): number =>
+  (Math.max(1, view.page ?? 1) - 1) * OPS_LIST_PAGE_SIZE;
+
+// The words an operator types for a support request: the competition, its institution and the payer.
+const proofSearchCondition = (query: string | undefined): SQL | undefined => {
+  const haystack = sql`lower(concat_ws(' ', ${competitions.title}, ${institutions.displayName}, replace(${institutions.slug}, '-', ' '), ${candidateProfiles.fullName}, ${users.username}))`;
+  const conditions = searchWordsOf(query ?? "").map(
+    (word) => sql`${haystack} LIKE ${containsPattern(word)}`,
+  );
+  return conditions.length > 0 ? and(...conditions) : undefined;
+};
+
+const blockedProofCondition = (view: OpsListView): SQL | undefined =>
+  and(
+    inArray(financeManualPaymentProofs.status, [...IN_FLIGHT_PROOF_STATUSES]),
+    // The same `gross_amount > 0` the block carries. A zero-priced payment cannot strand
+    // anybody, so it never raises the block and must not appear as though it had.
+    gt(financePayments.grossAmount, 0),
+    proofSearchCondition(view.query),
+  );
+
+const barredProofCondition = (view: OpsListView): SQL | undefined =>
+  and(
+    eq(financeManualPaymentProofs.status, "rejected"),
+    eq(financeManualPaymentProofs.resubmissionAllowed, false),
+    ne(competitionRegistrations.status, "cancelled"),
+    gt(financePayments.grossAmount, 0),
+    proofSearchCondition(view.query),
+  );
+
 export type OpsBlockedCompetition = {
   competitionId: string;
   title: string;
@@ -102,9 +152,55 @@ export type OpsBlockedCompetition = {
  * Grouped by competition because an operator resolving a competition's transfers needs to see all
  * of them together: the competition can be withdrawn only once none of them is in flight.
  */
+// The competitions of one page, the one with the newest held transfer first.
+const selectBlockedCompetitionIdsOnPage = async (
+  db: Database,
+  view: OpsListView,
+): Promise<string[]> => {
+  const newestProofAt = max(financeManualPaymentProofs.submittedAt);
+  const rows = await db
+    .select({ id: competitions.id, newestProofAt })
+    .from(financeManualPaymentProofs)
+    .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
+    .innerJoin(competitions, eq(competitions.id, financeManualPaymentProofs.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .innerJoin(users, eq(users.id, financePayments.payerUserId))
+    .leftJoin(candidateProfiles, eq(candidateProfiles.userId, financePayments.payerUserId))
+    .where(blockedProofCondition(view))
+    .groupBy(competitions.id)
+    .orderBy(desc(newestProofAt), competitions.id)
+    .limit(OPS_LIST_PAGE_SIZE)
+    .offset(offsetOf(view));
+  return rows.map((row) => row.id);
+};
+
+/** How many competitions and held transfers the blocked list holds, for its pages and its badge. */
+export const countOpsBlockedCompetitions = async (
+  view: OpsListView = {},
+  db: Database = getDb(),
+): Promise<{ competitions: number; proofs: number }> => {
+  const [row] = await db
+    .select({ competitions: countDistinct(competitions.id), proofs: count() })
+    .from(financeManualPaymentProofs)
+    .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
+    .innerJoin(competitions, eq(competitions.id, financeManualPaymentProofs.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .innerJoin(users, eq(users.id, financePayments.payerUserId))
+    .leftJoin(candidateProfiles, eq(candidateProfiles.userId, financePayments.payerUserId))
+    .where(blockedProofCondition(view));
+  return { competitions: row?.competitions ?? 0, proofs: row?.proofs ?? 0 };
+};
+
+/**
+ * One page of the competitions held open by an in-flight transfer. A competition the search
+ * finds keeps every one of its held transfers, because it can be withdrawn only once none is left.
+ */
 export const loadOpsBlockedCompetitions = async (
   db: Database = getDb(),
+  view: OpsListView = {},
 ): Promise<OpsBlockedCompetition[]> => {
+  const competitionIdsOnPage = await selectBlockedCompetitionIdsOnPage(db, view);
+  if (competitionIdsOnPage.length === 0) return [];
   const senderUser = alias(users, "proof_sender_user");
   const senderProfile = alias(candidateProfiles, "proof_sender_profile");
 
@@ -139,10 +235,8 @@ export const loadOpsBlockedCompetitions = async (
     .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
     .where(
       and(
-        inArray(financeManualPaymentProofs.status, [...IN_FLIGHT_PROOF_STATUSES]),
-        // The same `gross_amount > 0` the block carries. A zero-priced payment cannot strand
-        // anybody, so it never raises the block and must not appear as though it had.
-        gt(financePayments.grossAmount, 0),
+        blockedProofCondition({}),
+        inArray(financeManualPaymentProofs.competitionId, competitionIdsOnPage),
       ),
     )
     .orderBy(desc(financeManualPaymentProofs.submittedAt));
@@ -201,7 +295,10 @@ export const loadOpsBlockedCompetitions = async (
  * lane is shut, a resubmission would be refused anyway, and offering the void there would be a
  * control that resolves nothing.
  */
-export const loadOpsBarredProofs = async (db: Database = getDb()): Promise<OpsBarredProof[]> => {
+export const loadOpsBarredProofs = async (
+  db: Database = getDb(),
+  view: OpsListView = {},
+): Promise<OpsBarredProof[]> => {
   const senderUser = alias(users, "proof_sender_user");
   const senderProfile = alias(candidateProfiles, "proof_sender_profile");
 
@@ -234,15 +331,10 @@ export const loadOpsBarredProofs = async (db: Database = getDb()): Promise<OpsBa
     .leftJoin(candidateProfiles, eq(candidateProfiles.userId, financePayments.payerUserId))
     .innerJoin(senderUser, eq(senderUser.id, financeManualPaymentProofs.submittedByUserId))
     .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
-    .where(
-      and(
-        eq(financeManualPaymentProofs.status, "rejected"),
-        eq(financeManualPaymentProofs.resubmissionAllowed, false),
-        ne(competitionRegistrations.status, "cancelled"),
-        gt(financePayments.grossAmount, 0),
-      ),
-    )
-    .orderBy(desc(financeManualPaymentProofs.submittedAt));
+    .where(barredProofCondition(view))
+    .orderBy(desc(financeManualPaymentProofs.submittedAt), financeManualPaymentProofs.id)
+    .limit(OPS_LIST_PAGE_SIZE)
+    .offset(offsetOf(view));
 
   return rows.map((row) => ({
     proofId: row.proofId,
@@ -258,4 +350,82 @@ export const loadOpsBarredProofs = async (db: Database = getDb()): Promise<OpsBa
     competitionTitle: row.competitionTitle,
     institutionSlug: row.institutionSlug,
   }));
+};
+
+/** How many barred payers the list holds, for its pages and its badge. */
+export const countOpsBarredProofs = async (
+  view: OpsListView = {},
+  db: Database = getDb(),
+): Promise<number> => {
+  const [row] = await db
+    .select({ proofs: count() })
+    .from(financeManualPaymentProofs)
+    .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, financePayments.competitionRegistrationId),
+    )
+    .innerJoin(competitions, eq(competitions.id, financeManualPaymentProofs.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .innerJoin(users, eq(users.id, financePayments.payerUserId))
+    .leftJoin(candidateProfiles, eq(candidateProfiles.userId, financePayments.payerUserId))
+    .where(barredProofCondition(view));
+  return row?.proofs ?? 0;
+};
+
+export type OpsPaymentSearchSuggestion = {
+  kind: "Kompetisi" | "Peserta";
+  label: string;
+  detail: string;
+};
+
+const SUGGESTION_LIMIT = 8;
+
+/**
+ * What the search on the held payments page offers while an operator types: the competitions and
+ * the payers of both lists whose words match, each once.
+ */
+export const suggestOpsPaymentSearches = async (
+  query: string,
+  db: Database = getDb(),
+): Promise<OpsPaymentSearchSuggestion[]> => {
+  const view = { query, page: 1 };
+  const [blocked, barred] = await Promise.all([
+    loadOpsBlockedCompetitions(db, view),
+    loadOpsBarredProofs(db, view),
+  ]);
+  const candidates: OpsPaymentSearchSuggestion[] = [
+    ...blocked.map((entry) => ({
+      kind: "Kompetisi" as const,
+      label: entry.title,
+      detail: entry.institutionSlug,
+    })),
+    ...barred.map((proof) => ({
+      kind: "Kompetisi" as const,
+      label: proof.competitionTitle,
+      detail: proof.institutionSlug,
+    })),
+    ...blocked.flatMap((entry) =>
+      entry.proofs.map((proof) => ({
+        kind: "Peserta" as const,
+        label: proof.payerDisplayName,
+        detail: entry.title,
+      })),
+    ),
+    ...barred.map((proof) => ({
+      kind: "Peserta" as const,
+      label: proof.payerDisplayName,
+      detail: proof.competitionTitle,
+    })),
+  ];
+  const seen = new Set<string>();
+  return candidates
+    .filter((candidate) => fieldsMatchQuery([candidate.label, candidate.detail], query))
+    .filter((candidate) => {
+      const key = `${candidate.kind}:${candidate.label}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, SUGGESTION_LIMIT);
 };
