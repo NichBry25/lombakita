@@ -624,7 +624,8 @@ export function HostCheckQueue() {
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchHostChecks(), queueUrl));
+    const loaded = await fetchHostChecks();
+    setQueue(queueStateOf(loaded, queueUrl));
   }, [fetchHostChecks, queueUrl]);
 
   useEffect(() => {

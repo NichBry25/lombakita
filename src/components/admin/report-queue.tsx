@@ -767,8 +767,9 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchReportQueue(), queueUrl));
-  }, [fetchReportQueue, queueUrl]);
+    const loaded = await fetchReportQueue();
+    setQueue(queueStateOf(loaded, queueUrl));
+  }, [fetchReportQueue, queueUrl, setQueue]);
 
   useEffect(() => {
     let active = true;

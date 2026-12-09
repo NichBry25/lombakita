@@ -783,7 +783,8 @@ export function TickQueue({ section }: { section?: TickQueueSection } = {}) {
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchTickQueue(), queueUrl));
+    const loaded = await fetchTickQueue();
+    setQueue(queueStateOf(loaded, queueUrl));
   }, [fetchTickQueue, queueUrl]);
 
   useEffect(() => {
