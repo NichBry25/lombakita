@@ -19,7 +19,8 @@ export type CompetitionRoundInput = {
 
 type CompetitionRoundsErrorCode =
   | "competition_rounds_invalid_payload"
-  | "competition_rounds_invalid_value";
+  | "competition_rounds_invalid_value"
+  | "competition_rounds_outside_schedule";
 
 export class CompetitionRoundsInputError extends Error {
   constructor(
@@ -113,6 +114,36 @@ export const parseCompetitionRoundsInput = (payload: unknown): CompetitionRoundI
       ),
     };
   });
+};
+
+// Where a stage may sit: from the first cabang close to the end of the event. A bound that is not
+// set yet limits nothing, and an undated stage sits nowhere.
+export type RoundScheduleWindow = { registrationCloseAt: Date | null; eventEndAt: Date | null };
+
+const isOutsideWindow = (moment: Date | null, window: RoundScheduleWindow): boolean => {
+  if (moment === null) return false;
+  const time = moment.getTime();
+  if (window.registrationCloseAt && time < window.registrationCloseAt.getTime()) return true;
+  return window.eventEndAt !== null && time > window.eventEndAt.getTime();
+};
+
+const fieldsOutsideWindow = (round: CompetitionRoundInput, window: RoundScheduleWindow) =>
+  (["startsAt", "endsAt"] as const).filter((field) => isOutsideWindow(round[field], window));
+
+// Ruled 7A: a stage is dated between Pendaftaran tutup and Acara berakhir.
+export const assertRoundsWithinSchedule = (
+  rounds: CompetitionRoundInput[],
+  window: RoundScheduleWindow,
+): void => {
+  const fields = rounds.flatMap((round, index) =>
+    fieldsOutsideWindow(round, window).map((field) => `rounds.${index}.${field}`),
+  );
+  if (fields.length === 0) return;
+  throw new CompetitionRoundsInputError(
+    "competition_rounds_outside_schedule",
+    "Every stage date must fall between the registration close and the event end",
+    { fields },
+  );
 };
 
 export const toCompetitionRoundsErrorResponse = (

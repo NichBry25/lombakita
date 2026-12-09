@@ -2,9 +2,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/competition-rounds-service");
 
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull, min } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
-import { competitionRounds } from "@/server/db/schema";
+import { competitionCategories, competitionRounds } from "@/server/db/schema";
 import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
@@ -16,8 +16,10 @@ import {
 } from "@/server/competitions/competition-access";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
+  assertRoundsWithinSchedule,
   parseCompetitionRoundsInput,
   type CompetitionRoundInput,
+  type RoundScheduleWindow,
 } from "@/server/competitions/competition-rounds-core";
 
 export type CompetitionRoundRecord = {
@@ -74,6 +76,27 @@ const assertRoundsUnchangedByRemovedHost = async (
   await assertPublicFieldsUnchangedByRemovedHost(actorUserId, changedFields, db);
 };
 
+// Pendaftaran tutup on the Linimasa is the first close of a cabang still running. A competition
+// without cabang closes at its own registration end.
+const readRoundScheduleWindow = async (
+  competition: CompetitionRow,
+  db: Database,
+): Promise<RoundScheduleWindow> => {
+  const [firstClose] = await db
+    .select({ at: min(competitionCategories.registrationEndAt) })
+    .from(competitionCategories)
+    .where(
+      and(
+        eq(competitionCategories.competitionId, competition.id),
+        isNull(competitionCategories.cancelledAt),
+      ),
+    );
+  return {
+    registrationCloseAt: firstClose?.at ?? competition.registrationEndAt,
+    eventEndAt: competition.eventEndAt,
+  };
+};
+
 // Owner/staff read for the authoring surface.
 export const getCompetitionRoundsForEditor = async (
   actorUserId: string,
@@ -95,6 +118,7 @@ export const setCompetitionRoundsForEditor = async (
   assertCompetitionIsHosted(competition, competitionNotHostedError);
   assertCompetitionNotFrozenForOrganizer(competition);
   const rounds: CompetitionRoundInput[] = parseCompetitionRoundsInput(payload);
+  assertRoundsWithinSchedule(rounds, await readRoundScheduleWindow(competition, db));
   await assertRoundsUnchangedByRemovedHost(actorUserId, competition, rounds, db);
 
   await db.transaction(async (tx) => {

@@ -27,6 +27,8 @@ const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   competition_rounds_invalid_value:
     "Periksa data tahapan lalu coba lagi. Tanggal selesai tidak boleh sebelum tanggal mulai.",
+  competition_rounds_outside_schedule:
+    "Periksa tanggal tahapan. Setiap tahapan harus berada di antara Pendaftaran tutup dan Acara berakhir.",
   competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
 };
 
