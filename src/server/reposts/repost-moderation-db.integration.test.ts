@@ -914,8 +914,23 @@ describeDb("the takedown request of a repost (real database)", () => {
       if (!relabelledRow) throw new Error("No contact row");
       await seedStaff(tx);
 
-      const queue = await reply(await queueRoute());
+      const queue = await reply(
+        await queueRoute(
+          new Request("https://lombakita.test/api/platform-ops/reposts/takedown-requests"),
+        ),
+      );
       const queued = queue.body.queue.requests.find((request) => request.id === requested.body.id);
+      const requestsPage = await reply(
+        await queueRoute(
+          new Request(
+            "https://lombakita.test/api/platform-ops/reposts/takedown-requests?section=requests&page=1",
+          ),
+        ),
+      );
+      expect(requestsPage.body).toEqual({
+        queue: { requests: queue.body.queue.requests.slice(0, 20), takenDown: [] },
+        total: queue.body.queue.requests.length,
+      });
       const decided = await decide(requested.body.id, {
         action: "remove_contact",
         note: null,
@@ -1332,7 +1347,11 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       const downRequest = await requestTakedown(downId);
       await decide(downRequest.body.id, { action: "take_down", note: STAFF_NOTE });
 
-      const queue = await reply(await queueRoute());
+      const queue = await reply(
+        await queueRoute(
+          new Request("https://lombakita.test/api/platform-ops/reposts/takedown-requests"),
+        ),
+      );
 
       expect(queue.status).toBe(200);
       const listed = queue.body.queue.requests.filter(

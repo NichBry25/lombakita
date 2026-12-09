@@ -1,15 +1,26 @@
 import { NextResponse } from "next/server";
+import { queuePageOf } from "@/lib/pagination/queue-page";
 import { requireSessionRole } from "@/server/auth/session";
-import { listClaimQueue } from "@/server/reposts/repost-claim-staff-service";
+import {
+  isClaimQueueSection,
+  listClaimQueue,
+  listClaimQueueSection,
+} from "@/server/reposts/repost-claim-staff-service";
 import { toRepostRouteErrorResponse } from "@/server/reposts/repost-route";
 
-// GET: the claims that wait on staff and the disputed ones. platform_ops only. It reads only and
-// acts on no account, so it carries no Rule 16 guard.
-export async function GET(): Promise<Response> {
+// GET: the claims that wait on staff and the disputed ones, or with ?section= one page of the claims
+// of one status and how many there are. platform_ops only. It reads only and acts on no account, so
+// it carries no Rule 16 guard.
+export async function GET(request: Request): Promise<Response> {
   try {
     const session = await requireSessionRole(["platform_ops"]);
-    const claims = await listClaimQueue(session.user.id);
-    return NextResponse.json({ claims });
+    const { searchParams } = new URL(request.url);
+    const section = searchParams.get("section");
+    if (!isClaimQueueSection(section)) {
+      return NextResponse.json({ claims: await listClaimQueue(session.user.id) });
+    }
+    const page = queuePageOf(searchParams.get("page"));
+    return NextResponse.json(await listClaimQueueSection(session.user.id, section, page));
   } catch (error) {
     return toRepostRouteErrorResponse(error);
   }

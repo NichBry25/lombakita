@@ -75,6 +75,7 @@ import {
   writeRepostInput,
 } from "@/server/reposts/repost-write-steps";
 import { generatePresignedGetUrl, isR2Available } from "@/server/storage/r2.client";
+import { sliceToQueuePage } from "@/lib/pagination/queue-page";
 
 export const CLAIM_STAFF_AUDIT_EVENTS = {
   approved: "platform_ops_repost_claim_approved",
@@ -852,6 +853,40 @@ const toClaimQueueItem = async (
     overturnContent: isDisputed ? await readOverturnContent(tx, row) : null,
   };
 };
+
+export type ClaimQueueSection = "pending" | "disputed";
+
+export const isClaimQueueSection = (value: unknown): value is ClaimQueueSection =>
+  value === "pending" || value === "disputed";
+
+/**
+ * One page of the claims of one status, oldest first, and how many claims have that status. The
+ * reads per claim run only for the page.
+ */
+export const listClaimQueueSection = (
+  actorUserId: string,
+  section: ClaimQueueSection,
+  page: number,
+  db: Database = getDb(),
+): Promise<{ claims: ClaimQueueItem[]; total: number }> =>
+  db.transaction(async (tx) => {
+    await resolvePlatformOpsActor(tx, actorUserId);
+    const rowsOfStatus = (await selectOpenClaims(tx)).filter((row) => row.status === section);
+    const { entries: rows, total } = sliceToQueuePage(rowsOfStatus, page);
+    const approvedClaims = await readApprovedClaimsByCompetition(
+      tx,
+      rows.filter((row) => row.status === "disputed").map((row) => row.competitionId),
+    );
+    const sourceChangeTimes = await readSourceChangeTimesAfterPublish(
+      tx,
+      rows.map((row) => row.competitionId),
+    );
+    const claims: ClaimQueueItem[] = [];
+    for (const row of rows) {
+      claims.push(await toClaimQueueItem(tx, row, approvedClaims, sourceChangeTimes));
+    }
+    return { claims, total };
+  });
 
 /** The claims that wait on staff and the disputed ones, oldest first. */
 export const listClaimQueue = (

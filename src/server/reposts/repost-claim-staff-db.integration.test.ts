@@ -1415,13 +1415,36 @@ describeDb("the documents of a claim (real database)", () => {
       const waiting = await fileWaitingMove(tx, manualId, "pemohon");
       const candidate = await seedUser(tx, "bukan_staf");
       actAs(candidate);
-      const refused = await reply(await claimQueueRoute());
+      const refused = await reply(
+        await claimQueueRoute(
+          new Request("https://lombakita.test/api/platform-ops/reposts/claims"),
+        ),
+      );
       const staff = await seedStaff(tx);
       actAs(staff, "platform_ops");
 
-      const queue = await reply(await claimQueueRoute());
+      const queue = await reply(
+        await claimQueueRoute(
+          new Request("https://lombakita.test/api/platform-ops/reposts/claims"),
+        ),
+      );
+      const pendingPage = await reply(
+        await claimQueueRoute(
+          new Request(
+            "https://lombakita.test/api/platform-ops/reposts/claims?section=pending&page=1",
+          ),
+        ),
+      );
 
       expect(refused.status).toBe(403);
+      expect(pendingPage.body).toEqual({
+        claims: (queue.body as { claims: { status: string }[] }).claims
+          .filter((claim) => claim.status === "pending")
+          .slice(0, 20),
+        total: (queue.body as { claims: { status: string }[] }).claims.filter(
+          (claim) => claim.status === "pending",
+        ).length,
+      });
       expect(queue.status).toBe(200);
       const byId = new Map(queue.body.claims.map((claim) => [claim.id, claim]));
       expect(byId.get(waiting.claimId)?.status).toBe("pending");
@@ -1471,7 +1494,11 @@ describeDb("the documents of a claim (real database)", () => {
       const staff = await seedStaff(tx);
       actAs(staff, "platform_ops");
 
-      const queue = await reply(await claimQueueRoute());
+      const queue = await reply(
+        await claimQueueRoute(
+          new Request("https://lombakita.test/api/platform-ops/reposts/claims"),
+        ),
+      );
 
       expect(sourceEdit.status).toBe(200);
       expect(websiteEdit.status).toBe(200);

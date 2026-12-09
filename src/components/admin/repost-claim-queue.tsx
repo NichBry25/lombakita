@@ -11,6 +11,7 @@ import {
   FormInput,
   FormLabel,
   FormTextareaWithLimit,
+  Pagination,
   Skeleton,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -24,6 +25,7 @@ import {
 import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { queuePageCountOf } from "@/lib/pagination/queue-page";
 
 // The queue as its route answers it. JSON carries the dates as ISO strings.
 type ClaimMethod = "organization_email" | "instagram_bio" | "staff_check";
@@ -67,7 +69,10 @@ type OverturnContent = NonNullable<ClaimQueueItem["overturnContent"]>;
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; claims: ClaimQueueItem[] };
+  // url is the read the claims came from, so a page still on its way is not taken for this one.
+  | { status: "ready"; claims: ClaimQueueItem[]; total: number; url: string };
+
+type ClaimQueuePage = { claims: ClaimQueueItem[]; total: number };
 
 type DecisionRequest = {
   claimId: string;
@@ -165,9 +170,9 @@ const CLAIM_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   repost_storage_unavailable: "Penyimpanan dokumen sedang tidak tersedia. Coba lagi nanti.",
 };
 
-const queueStateOf = (claims: ClaimQueueItem[] | null): QueueState => {
-  if (claims === null) return { status: "failed" };
-  return { status: "ready", claims };
+const queueStateOf = (loaded: ClaimQueuePage | null, url: string): QueueState => {
+  if (loaded === null) return { status: "failed" };
+  return { status: "ready", ...loaded, url };
 };
 
 const refusalOf = (response: Response, fallback: string): Promise<string> =>
@@ -543,36 +548,43 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingKey, setOpeningKey] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const queueUrl =
+    section === undefined
+      ? QUEUE_URL
+      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
 
-  const fetchQueue = useCallback(async (): Promise<ClaimQueueItem[] | null> => {
+  // Reads the claims, one page of one status when a section is shown, or answers null after a toast.
+  const fetchQueue = useCallback(async (): Promise<ClaimQueuePage | null> => {
     try {
-      const response = await fetch(QUEUE_URL);
+      const response = await fetch(queueUrl);
       if (!response.ok) {
         addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
         return null;
       }
-      const payload = (await response.json()) as { claims: ClaimQueueItem[] };
-      return payload.claims;
+      const payload = (await response.json()) as { claims: ClaimQueueItem[]; total?: number };
+      return { claims: payload.claims, total: payload.total ?? 0 };
     } catch {
       addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
       return null;
     }
-  }, [addToast]);
+  }, [addToast, queueUrl]);
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchQueue()));
-  }, [fetchQueue]);
+    const loaded = await fetchQueue();
+    setQueue(queueStateOf(loaded, queueUrl));
+  }, [fetchQueue, queueUrl, setQueue]);
 
   useEffect(() => {
     let active = true;
-    void fetchQueue().then((claims) => {
-      if (active) setQueue(queueStateOf(claims));
+    void fetchQueue().then((loaded) => {
+      if (active) setQueue(queueStateOf(loaded, queueUrl));
     });
     return () => {
       active = false;
     };
-  }, [fetchQueue]);
+  }, [fetchQueue, queueUrl]);
 
   const sendDecision = useCallback(
     async (decision: DecisionRequest): Promise<ModalOutcome> => {
@@ -726,7 +738,7 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
     });
   };
 
-  if (queue.status === "loading") {
+  if (queue.status === "loading" || (queue.status === "ready" && queue.url !== queueUrl)) {
     return (
       <div
         className="content-section stack-sm"
@@ -754,6 +766,11 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
 
   const pending = queue.claims.filter((claim) => claim.status === "pending");
   const disputed = queue.claims.filter((claim) => claim.status === "disputed");
+  // A decision can empty the last page of a list, so the list steps back to the page before it.
+  if (section !== undefined && queue.claims.length === 0 && page > 1) {
+    setPage(page - 1);
+    return null;
+  }
   // Without a section the queue shows every list, as a test of one card needs it.
   const shows = (list: RepostClaimQueueSection): boolean =>
     section === undefined || section === list;
@@ -792,6 +809,14 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
           {disputed.map(renderCard)}
         </QueueSection>
       ) : null}
+      {section === undefined ? null : (
+        <Pagination
+          page={page}
+          totalPages={queuePageCountOf(queue.total)}
+          label="Halaman antrean klaim"
+          onPageChange={setPage}
+        />
+      )}
     </div>
   );
 }
