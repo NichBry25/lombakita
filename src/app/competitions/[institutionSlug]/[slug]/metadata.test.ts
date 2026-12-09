@@ -27,6 +27,12 @@ vi.mock("@/server/reposts/repost-public-read", () => ({
   findRedirectTarget: vi.fn(),
 }));
 
+const loadPublicWinnerLines = vi.fn();
+
+vi.mock("@/server/competitions/public-winners-read", () => ({
+  loadPublicWinnerLines: (competitionId: string) => loadPublicWinnerLines(competitionId),
+}));
+
 import { generateMetadata } from "./page";
 
 const params = (institutionSlug: string, slug: string) =>
@@ -49,6 +55,8 @@ beforeEach(() => {
   isTakenDownRepostAt.mockResolvedValue(false);
   getPublicRepostDetail.mockReset();
   getPublicRepostDetail.mockResolvedValue({ organizerLine: "Himpunan Uji", images: [] });
+  loadPublicWinnerLines.mockReset();
+  loadPublicWinnerLines.mockResolvedValue({});
 });
 
 describe("competition detail metadata", () => {
@@ -229,6 +237,19 @@ describe("competition detail metadata", () => {
 
     expect(metadata.title).toBe("Info lomba sudah diturunkan · Lombakita");
     expect(metadata.robots).toEqual({ index: false, follow: false });
+  });
+
+  it("the metadata of a hosted competition never reads the winners and holds no winner name", async () => {
+    loadPublicWinnerLines.mockResolvedValue({
+      cat_x: [{ kind: "individual", resultLabel: "Juara 1", name: "Sari Putri Wijaya" }],
+    });
+    getPublicCompetitionDetail.mockResolvedValue(competition({ channel: "hosted" }));
+
+    const metadata = await generateMetadata({ params: params("seed-academy", "seed-open") });
+
+    expect(metadata.title).toBeTruthy();
+    expect(loadPublicWinnerLines).not.toHaveBeenCalled();
+    expect(JSON.stringify(metadata)).not.toContain("Sari Putri Wijaya");
   });
 
   it("reads the competition named by the URL", async () => {

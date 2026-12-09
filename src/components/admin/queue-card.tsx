@@ -27,11 +27,11 @@ export function QueueCard({
   titleNote,
   headerAside,
   main,
-  status,
+  status: statusSlot,
   actions,
   as = "li",
 }: QueueCardProps) {
-  const hasFooter = Boolean(status) || Boolean(actions);
+  const hasFooter = Boolean(statusSlot) || Boolean(actions);
   return (
     <Card as={as} className="queue-card">
       <header className="queue-card-header">
@@ -45,7 +45,7 @@ export function QueueCard({
       {main ? <div className="queue-card-main">{main}</div> : null}
       {hasFooter ? (
         <footer className="queue-card-footer">
-          <div className="queue-card-status">{status}</div>
+          <div className="queue-card-status">{statusSlot}</div>
           <div className="queue-card-actions">{actions}</div>
         </footer>
       ) : null}

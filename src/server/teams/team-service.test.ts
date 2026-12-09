@@ -69,6 +69,9 @@ vi.mock("@/server/competitions/hosted-cabang-store", async () => {
     ),
   };
 });
+vi.mock("@/server/notifications/organizer-activity-batch", () => ({
+  recordOrganizerActivityQuietly: vi.fn(async () => undefined),
+}));
 
 import {
   acceptTeamInvitationForUser,

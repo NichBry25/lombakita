@@ -5,12 +5,22 @@ assertServerOnly("server/async/jobs/competition-edited");
 import { and, eq, ne } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
-import { competitions, competitionRegistrations, users } from "@/server/db/schema";
+import {
+  competitionCategories,
+  competitionRegistrations,
+  competitions,
+  users,
+} from "@/server/db/schema";
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type CompetitionEditedPayload } from "@/server/async/contracts";
 import { sendCompetitionEditedEmail } from "@/server/notifications/notification-email";
-import { summarizeChangeCategories } from "@/server/notifications/competition-change-summary";
+import {
+  buildCabangEditNoticeBody,
+  summarizeChangeCategories,
+} from "@/server/notifications/competition-change-summary";
+import { hasInboxNoticeSince } from "@/server/notifications/inbox-duplicate-check";
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
+import { repostCategoryCountSql } from "@/server/reposts/repost-public-sql";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 
 export type CompetitionEditedJob = Job<
@@ -19,29 +29,46 @@ export type CompetitionEditedJob = Job<
   typeof ASYNC_JOB_NAMES.competitionEdited
 >;
 
-// Fan-out worker for "competition edited". Re-derives every non-cancelled registration
-// on the competition AT JOB-RUN TIME (never a stale enqueue-site list) and notifies each
-// participant. Dual-channel (DEC-0076): in-app notification row written first (isolated/swallowed),
-// then Resend email. Both delivery paths are isolated: a failure in either never blocks the other
-// and the worker never rethrows. The copy names broad change categories (schedule / fees / rules /
+// Fan-out worker for one cabang's batch of edits. Re-derives every non-cancelled registration
+// of that cabang AT JOB-RUN TIME (never a stale enqueue-site list) and notifies each participant.
+// Dual-channel (DEC-0076): in-app notification row written first (isolated/swallowed), then Resend
+// email. Both delivery paths are isolated: a failure in either never blocks the other and the
+// worker never rethrows. A run that repeats skips every recipient that already holds the notice,
+// so it never repeats a sent row. The copy names broad change categories (schedule / fees / rules /
 // etc), never the old/new field values — the listing page is the source of truth.
 export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Promise<void> => {
-  const { competitionId, changedFields } = job.data;
+  const { competitionId, categoryId, changedFields, epoch } = job.data;
+
+  if (typeof categoryId !== "string" || categoryId === "") {
+    logger.warn("notification.failed", {
+      event: "competition.edited",
+      reason: "category_missing",
+      jobId: job.id,
+      competitionId,
+    });
+    return;
+  }
 
   const db = getDb();
 
-  const [competition] = await db
-    .select({ title: competitions.title })
+  const [facts] = await db
+    .select({
+      title: competitions.title,
+      cabangTitle: competitionCategories.title,
+      cabangCount: repostCategoryCountSql,
+    })
     .from(competitions)
-    .where(eq(competitions.id, competitionId))
+    .innerJoin(competitionCategories, eq(competitionCategories.competitionId, competitions.id))
+    .where(and(eq(competitions.id, competitionId), eq(competitionCategories.id, categoryId)))
     .limit(1);
 
-  if (!competition) {
+  if (!facts) {
     logger.warn("notification.failed", {
       event: "competition.edited",
-      reason: "competition_not_found",
+      reason: "competition_category_not_found",
       jobId: job.id,
       competitionId,
+      categoryId,
     });
     return;
   }
@@ -53,6 +80,7 @@ export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Pr
     .where(
       and(
         eq(competitionRegistrations.competitionId, competitionId),
+        eq(competitionRegistrations.categoryId, categoryId),
         ne(competitionRegistrations.status, "cancelled"),
       ),
     );
@@ -68,19 +96,29 @@ export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Pr
   }
 
   const categories = summarizeChangeCategories(changedFields ?? []);
-  const categoryText = categories.length > 0 ? categories.join(", ") : "detail";
+  const title = "Kompetisi diperbarui";
+  const body = buildCabangEditNoticeBody({
+    competitionTitle: facts.title,
+    cabangTitle: facts.cabangCount >= 2 ? facts.cabangTitle : null,
+    changedFields: changedFields ?? [],
+  });
+  const since = new Date(epoch);
 
   for (const recipient of recipients) {
+    const alreadyNotified = await hasInboxNoticeSince(db, {
+      userId: recipient.userId,
+      type: NOTIFICATION_TYPES.competitionEdited,
+      title,
+      body,
+      since,
+    });
+    if (alreadyNotified) continue;
+
     // In-app notification row written FIRST (isolated/swallowed), so it lands regardless of the
     // email outcome.
     await writeInboxNotificationSafely(
       db,
-      {
-        userId: recipient.userId,
-        type: NOTIFICATION_TYPES.competitionEdited,
-        title: "Kompetisi diperbarui",
-        body: `"${competition.title}" yang kamu daftarkan diperbarui oleh penyelenggara. Bagian yang berubah: ${categoryText}.`,
-      },
+      { userId: recipient.userId, type: NOTIFICATION_TYPES.competitionEdited, title, body },
       { event: "competition.edited", jobId: job.id ?? undefined },
     );
 
@@ -89,7 +127,7 @@ export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Pr
       await sendCompetitionEditedEmail({
         toEmail: recipient.email,
         recipientId: recipient.userId,
-        competitionTitle: competition.title,
+        competitionTitle: facts.title,
         changeCategories: categories,
       });
     } catch (error) {

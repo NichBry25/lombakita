@@ -9,6 +9,7 @@ import {
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
+import type { PublicWinnerLine } from "@/server/competitions/public-winners-read";
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
 import { DetailPrizeCards } from "./detail-prize-cards";
 import type { LinimasaNode } from "./detail-linimasa";
@@ -17,6 +18,7 @@ import {
   cabangCloseBadgeOf,
   CancelledBadge,
   NOT_STATED_TEXT,
+  WinnerList,
 } from "./repost-category-section";
 
 type Detail = PublicCompetitionDetail;
@@ -183,10 +185,12 @@ function CabangPanel({
   cabang,
   isLombaClosed,
   now,
+  winners,
 }: {
   cabang: RepostCategoryView;
   isLombaClosed: boolean;
   now: Date;
+  winners: PublicWinnerLine[];
 }) {
   const closeBadge = cabangCloseBadgeOf(cabang, isLombaClosed, now);
   return (
@@ -199,6 +203,12 @@ function CabangPanel({
           <DetailPrizeCards prizes={cabang.prizes} />
         </div>
       ) : null}
+      {winners.length > 0 ? (
+        <div className="stack-sm">
+          <h3 className="detail-subheading">Pemenang</h3>
+          <WinnerList winners={winners} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -208,10 +218,12 @@ export function CabangLombaTabs({
   cabang,
   isLombaClosed,
   now,
+  winnerLinesByCategoryId,
 }: {
   cabang: RepostCategoryView[];
   isLombaClosed: boolean;
   now: Date;
+  winnerLinesByCategoryId: Record<string, PublicWinnerLine[]>;
 }) {
   const [first] = cabang;
   if (!first) return null;
@@ -228,7 +240,14 @@ export function CabangLombaTabs({
         tabs={cabang.map((entry) => ({
           id: entry.id,
           label: entry.title,
-          panel: <CabangPanel cabang={entry} isLombaClosed={isLombaClosed} now={now} />,
+          panel: (
+            <CabangPanel
+              cabang={entry}
+              isLombaClosed={isLombaClosed}
+              now={now}
+              winners={winnerLinesByCategoryId[entry.id] ?? []}
+            />
+          ),
         }))}
       />
     </section>

@@ -30,12 +30,16 @@ const resolveNotificationDelivery = (kind: string, toEmail: string): EmailDelive
   return resolveEmailDelivery({ kind, to: toEmail });
 };
 
+const groupLinkLines = (groupLink: string | null | undefined): string[] =>
+  typeof groupLink === "string" ? [`Gabung grup peserta: ${groupLink}`] : [];
+
 export const sendRegistrationConfirmedEmail = async (options: {
   toEmail: string;
   recipientId: string;
   competitionTitle: string;
   registrationType: "individual" | "team";
   registeredAt: Date;
+  groupLink?: string | null;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("registration_confirmed", options.toEmail);
 
@@ -57,6 +61,7 @@ export const sendRegistrationConfirmedEmail = async (options: {
       "",
       `Jenis pendaftaran: ${typeLabel}`,
       `Tanggal daftar: ${dateFormatted}`,
+      ...groupLinkLines(options.groupLink),
       "",
       `Pantau perkembangan kompetisi kamu di ${resolveBaseUrl()}.`,
     ].join("\n"),
@@ -619,6 +624,43 @@ export const sendSavedListingReminderEmail = async (options: {
   });
 };
 
+// The reminder of a registered cabang's deadline or event start: the given subject, the body and the
+// public page of the competition.
+export const sendRegistrantReminderEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  subject: string;
+  body: string;
+  institutionSlug: string;
+  competitionSlug: string;
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("registrant_reminder", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+  const linkLine = `Lihat lombanya di ${resolveBaseUrl()}/competitions/${options.institutionSlug}/${options.competitionSlug}.`;
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: options.subject,
+    text: [options.body, "", linkLine].join("\n"),
+  });
+
+  if (error) {
+    throwEmailSendFailure("registrant_reminder", error);
+  }
+
+  logger.info("notification.sent", {
+    event: "registrant.reminder",
+    recipientId: options.recipientId,
+  });
+};
+
 // The notice of a staff freeze or lift: the notice's title as subject, its body and the page of its
 // audience. The organizer is sent to the competition's workspace page, the participants to their
 // dashboard.
@@ -932,6 +974,7 @@ export const sendPaymentOutcomeEmail = async (options: {
   rejectionReason: string | null;
   resubmissionAllowed: boolean | null;
   amount: string;
+  groupLink?: string | null;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("payment_outcome", options.toEmail);
 
@@ -951,6 +994,7 @@ export const sendPaymentOutcomeEmail = async (options: {
     subject,
     text: [
       ...body,
+      ...groupLinkLines(options.groupLink),
       "",
       `Buka pendaftaran Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
     ].join("\n"),

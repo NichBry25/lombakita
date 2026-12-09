@@ -9,13 +9,17 @@ import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
   assertCompetitionNotFrozen,
+  assertPublicFieldsUnchangedByRemovedHost,
   assertPublishedHostedHasContact,
   competitionFrozenError,
   competitionNotHostedError,
   hasActiveRegistrationsForCompetition,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { recordCabangEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
+import { planPrizeCorrections } from "@/server/competitions/competition-prize-corrections";
 import { CATEGORY_NOT_FOUND_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
+import { holdCompetitionRow } from "@/server/competitions/hosted-cabang-service";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
@@ -25,6 +29,7 @@ import {
 } from "@/server/competitions/competition-prizes-core";
 import {
   DRAFT_PRIZES_HELD_BY_REGISTRATIONS_REASON,
+  PRIZE_CORRECTIONS_ONLY_REASON,
   PUBLISH_LOCK_REASONS,
 } from "@/lib/competitions/publish-locks";
 
@@ -93,10 +98,11 @@ const requireCategoryOfCompetition = async (
 export type CompetitionPrizesForEditor = {
   prizes: CompetitionPrizeRecord[];
   locked: boolean;
+  correctionsOnly: boolean;
 };
 
 // Owner/staff read of one cabang's prizes for the authoring surface. The prizes are locked once the
-// competition is not a draft.
+// competition is not a draft, and a published competition still takes corrections.
 export const getCompetitionPrizesForEditor = async (
   actorUserId: string,
   competitionId: string,
@@ -107,7 +113,11 @@ export const getCompetitionPrizesForEditor = async (
   assertCompetitionIsHosted(competition, competitionNotHostedError);
   const categoryId = await requireCategoryOfCompetition(competition.id, requestedCategoryId, db);
   const prizes = await selectPrizesByCategory(competition.id, categoryId, db);
-  return { prizes, locked: competition.status !== "draft" };
+  return {
+    prizes,
+    locked: competition.status !== "draft",
+    correctionsOnly: competition.status === "published",
+  };
 };
 
 // The only status guard of a prize save. It writes the competitions row only while it is a draft,
@@ -143,8 +153,61 @@ const assertNoActiveRegistrations = async (competitionId: string, db: Database):
   }
 };
 
-// Full replacement of one cabang's prize list on a draft competition. sort_order is assigned from
-// array order. The cabang is named by categoryId in the payload.
+// A published prize list is never replaced, so a prize keeps its id and a registrant-visible prize
+// cannot be dropped by a save.
+const correctPublishedPrizes = async (
+  tx: Database,
+  actorUserId: string,
+  competitionId: string,
+  categoryId: string,
+  requested: readonly CompetitionPrizeInput[],
+): Promise<void> => {
+  await holdCompetitionRow(tx, competitionId, "published");
+  const stored = await selectPrizesByCategory(competitionId, categoryId, tx);
+  const plan = planPrizeCorrections(stored, requested);
+  if (plan === null) {
+    throw new CompetitionError(
+      "competition_prizes_locked_after_publish",
+      409,
+      PRIZE_CORRECTIONS_ONLY_REASON,
+    );
+  }
+  if (plan.updates.length === 0 && plan.additions.length === 0) return;
+
+  await assertPublicFieldsUnchangedByRemovedHost(actorUserId, ["prizes"], tx);
+  for (const update of plan.updates) {
+    await tx
+      .update(competitionPrizes)
+      .set({ title: update.title, cashAmount: update.cashAmount, updatedAt: sql`now()` })
+      .where(
+        and(
+          eq(competitionPrizes.id, update.id),
+          eq(competitionPrizes.competitionId, competitionId),
+          eq(competitionPrizes.categoryId, categoryId),
+        ),
+      );
+  }
+  if (plan.additions.length > 0) {
+    const highestSortOrder = Math.max(-1, ...stored.map((prize) => prize.sortOrder));
+    await tx.insert(competitionPrizes).values(
+      plan.additions.map((prize, position) => ({
+        competitionId,
+        categoryId,
+        sortOrder: highestSortOrder + 1 + position,
+        rankLabel: prize.rankLabel,
+        title: prize.title,
+        description: prize.description,
+        cashAmount: prize.cashAmount,
+        isCertificate: prize.isCertificate,
+      })),
+    );
+  }
+  await recordCabangEditNotices(tx, { competitionId, categoryId, changedFields: ["prizes"] });
+};
+
+// Full replacement of one cabang's prize list on a draft competition, and a guarded in-place
+// correction on a published one. sort_order is assigned from array order on a draft. The cabang is
+// named by categoryId in the payload.
 export const setCompetitionPrizesForEditor = async (
   actorUserId: string,
   competitionId: string,
@@ -167,6 +230,10 @@ export const setCompetitionPrizesForEditor = async (
       requestedCategoryId,
       tx,
     );
+    if (competition.status === "published") {
+      await correctPublishedPrizes(tx, actorUserId, competition.id, ownCategoryId, prizes);
+      return ownCategoryId;
+    }
     await assertDraftAndHoldCompetitionRow(competition.id, tx);
     await assertNoActiveRegistrations(competition.id, tx);
     await tx

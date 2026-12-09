@@ -76,6 +76,7 @@ export type ResultInstitutionView = {
   resultStatus: CompetitionResultStatus;
   resultLabel: string | null;
   resultNotes: string | null;
+  isWinner: boolean;
   publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -96,6 +97,7 @@ export type ResultCandidateView = {
 export type ResultDraftInput = {
   resultLabel?: string | null;
   resultNotes?: string | null;
+  isWinner?: boolean;
 };
 
 type DbOrTx = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -110,7 +112,7 @@ export const parseResultDraftInput = (payload: unknown): ResultDraftInput => {
     throw new ResultError("result_invalid_payload", 400, "Request body must be a JSON object");
   }
 
-  const allowedKeys = new Set(["resultLabel", "resultNotes"]);
+  const allowedKeys = new Set(["resultLabel", "resultNotes", "isWinner"]);
   const unknownKeys = Object.keys(payload).filter((key) => !allowedKeys.has(key));
   if (unknownKeys.length > 0) {
     throw new ResultError(
@@ -142,6 +144,14 @@ export const parseResultDraftInput = (payload: unknown): ResultDraftInput => {
     } else {
       throw new ResultError("result_invalid_payload", 400, "resultNotes must be a string or null");
     }
+  }
+
+  if ("isWinner" in payload) {
+    const raw = payload.isWinner;
+    if (typeof raw !== "boolean") {
+      throw new ResultError("result_invalid_payload", 400, "isWinner must be true or false");
+    }
+    input.isWinner = raw;
   }
 
   return input;
@@ -378,6 +388,7 @@ export const getResultForInstitution = async (
       resultStatus: competitionResults.resultStatus,
       resultLabel: competitionResults.resultLabel,
       resultNotes: competitionResults.resultNotes,
+      isWinner: competitionResults.isWinner,
       publishedAt: competitionResults.publishedAt,
       createdAt: competitionResults.createdAt,
       updatedAt: competitionResults.updatedAt,
@@ -393,6 +404,7 @@ export const getResultForInstitution = async (
     resultStatus: "draft",
     resultLabel: null,
     resultNotes: null,
+    isWinner: false,
     publishedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -459,6 +471,7 @@ export const upsertResultDraft = async (
         resultStatus: "draft",
         resultLabel: input.resultLabel ?? null,
         resultNotes: input.resultNotes ?? null,
+        isWinner: input.isWinner ?? false,
         createdAt: now,
         updatedAt: now,
       })
@@ -467,6 +480,7 @@ export const upsertResultDraft = async (
         set: {
           resultLabel: input.resultLabel ?? null,
           resultNotes: input.resultNotes ?? null,
+          isWinner: input.isWinner ?? false,
           updatedAt: now,
         },
       })
@@ -476,11 +490,14 @@ export const upsertResultDraft = async (
   });
 };
 
+const keepFirstPublishedAt = (now: Date) =>
+  sql`COALESCE(${competitionResults.firstPublishedAt}, ${now.toISOString()}::timestamptz)`;
+
 const publishTeamResultRows = async (
   tx: DbOrTx,
   competitionId: string,
   teamId: string,
-  draft: { resultLabel: string | null; resultNotes: string | null },
+  draft: { resultLabel: string | null; resultNotes: string | null; isWinner: boolean },
   now: Date,
 ) => {
   // Fetch the team's registrations that are not cancelled, then upsert a published result row
@@ -507,7 +524,9 @@ const publishTeamResultRows = async (
         resultStatus: "published" as const,
         resultLabel: draft.resultLabel,
         resultNotes: draft.resultNotes,
+        isWinner: draft.isWinner,
         publishedAt: now,
+        firstPublishedAt: now,
         createdAt: now,
         updatedAt: now,
       })),
@@ -518,7 +537,9 @@ const publishTeamResultRows = async (
         resultStatus: "published" as const,
         resultLabel: draft.resultLabel,
         resultNotes: draft.resultNotes,
+        isWinner: draft.isWinner,
         publishedAt: now,
+        firstPublishedAt: sql`COALESCE(${competitionResults.firstPublishedAt}, excluded.first_published_at)`,
         updatedAt: now,
       },
     })
@@ -603,6 +624,7 @@ export const publishResult = async (
       .select({
         resultLabel: competitionResults.resultLabel,
         resultNotes: competitionResults.resultNotes,
+        isWinner: competitionResults.isWinner,
       })
       .from(competitionResults)
       .where(eq(competitionResults.registrationId, registrationId))
@@ -622,7 +644,12 @@ export const publishResult = async (
     } else {
       rows = await tx
         .update(competitionResults)
-        .set({ resultStatus: "published", publishedAt: now, updatedAt: now })
+        .set({
+          resultStatus: "published",
+          publishedAt: now,
+          firstPublishedAt: keepFirstPublishedAt(now),
+          updatedAt: now,
+        })
         .where(
           and(
             eq(competitionResults.registrationId, registrationId),
@@ -664,6 +691,7 @@ type CabangDraft = {
   registrationId: string;
   resultLabel: string | null;
   resultNotes: string | null;
+  isWinner: boolean;
   updatedAt: Date;
   teamId: string | null;
   registrationType: CompetitionRegistrationType;
@@ -747,6 +775,7 @@ export const publishCabangResults = async (
         registrationId: competitionResults.registrationId,
         resultLabel: competitionResults.resultLabel,
         resultNotes: competitionResults.resultNotes,
+        isWinner: competitionResults.isWinner,
         updatedAt: competitionResults.updatedAt,
         teamId: competitionRegistrations.teamId,
         registrationType: competitionRegistrations.registrationType,
@@ -776,7 +805,12 @@ export const publishCabangResults = async (
       if (entry.teamId === null) {
         await tx
           .update(competitionResults)
-          .set({ resultStatus: "published", publishedAt: now, updatedAt: now })
+          .set({
+            resultStatus: "published",
+            publishedAt: now,
+            firstPublishedAt: keepFirstPublishedAt(now),
+            updatedAt: now,
+          })
           .where(
             and(
               eq(competitionResults.registrationId, entry.registrationId),

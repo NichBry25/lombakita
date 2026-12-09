@@ -1,0 +1,46 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/async/registrant-reminder-scheduler");
+
+import { logger } from "@/lib/logger";
+import { ASYNC_JOB_NAMES, ASYNC_QUEUE_NAMES } from "@/server/async/contracts";
+import { getAsyncQueue } from "@/server/async/queue";
+import { TEAM_CLOSE_CHECK_TIMEZONE } from "@/server/async/team-close-check-scheduler";
+
+// Identity of the recurring schedule. BullMQ keys the schedule by this id, so re-registering with
+// the same id REPLACES the existing schedule rather than adding a second one, which is what makes
+// it safe to call on every worker boot, and what stops a redeploy from doubling the run rate.
+export const REGISTRANT_REMINDER_SCHEDULER_ID = "registrant-reminder-sweep";
+
+// A quarter of an hour, so a reminder is sent within 15 minutes of its time.
+export const REGISTRANT_REMINDER_CRON = "0,15,30,45 * * * *";
+export const REGISTRANT_REMINDER_TIMEZONE = TEAM_CLOSE_CHECK_TIMEZONE;
+
+/**
+ * Registers (or re-registers) the registrant reminder sweep, from the worker runtime for the reason
+ * the team close check is. Missed occurrences are not backfilled: a reminder stays due for 24 hours,
+ * so the next run collects it.
+ */
+export const registerRegistrantReminderSchedule = async (): Promise<void> => {
+  const queue = getAsyncQueue(ASYNC_QUEUE_NAMES.infrastructure);
+
+  await queue.upsertJobScheduler(
+    REGISTRANT_REMINDER_SCHEDULER_ID,
+    { pattern: REGISTRANT_REMINDER_CRON, tz: REGISTRANT_REMINDER_TIMEZONE },
+    {
+      name: ASYNC_JOB_NAMES.registrantReminderSweep,
+      data: { scheduledFor: REGISTRANT_REMINDER_CRON },
+      opts: {
+        // One attempt. A claim whose enqueue fails is rolled back, so the next run sends that
+        // reminder, and a retry of a failed sweep would only repeat what the next run does.
+        attempts: 1,
+      },
+    },
+  );
+
+  logger.info("registrant.reminder.schedule_registered", {
+    schedulerId: REGISTRANT_REMINDER_SCHEDULER_ID,
+    pattern: REGISTRANT_REMINDER_CRON,
+    timezone: REGISTRANT_REMINDER_TIMEZONE,
+  });
+};

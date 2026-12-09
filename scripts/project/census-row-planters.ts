@@ -821,6 +821,17 @@ const repostProbes: Probe[] = [
     }),
     (_id, row) => ({ user_id: String(row.user_id), competition_id: String(row.competition_id) }),
   ),
+  userColumnProbe(
+    "registrant_reminders",
+    (fx) => ({
+      user_id: fx.subject,
+      category_id: fx.cabang,
+      reminder_kind: "submission_three_days",
+      due_for: EXPIRES_AT,
+      sent_at: EXPIRES_AT,
+    }),
+    (_id, row) => ({ user_id: String(row.user_id), category_id: String(row.category_id) }),
+  ),
 ];
 
 export const ALL_PROBES: Probe[] = [

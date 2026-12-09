@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { SubmissionShell } from "@/components/submissions/submission-shell";
 import { CandidateDocumentRequestPanel } from "@/components/registration-documents/candidate-document-request-panel";
 import { CandidatePaymentPanel } from "@/components/finance/candidate-payment-panel";
-import { Feedback, PageHeader } from "@/components/ui";
+import { ButtonLink, DetailList, Feedback, PageHeader, Panel } from "@/components/ui";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   COMPETITION_UNDER_REVIEW_BODY,
@@ -10,6 +10,7 @@ import {
 } from "@/lib/competitions/competition-freeze-copy";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getSubmissionViewForRegistration } from "@/server/submissions/submission-service";
+import { getGroupLinkForRegistration } from "@/server/registrations/group-link-service";
 import { listDocumentRequestsForRegistration } from "@/server/registration-documents/registration-document-service";
 import { loadCandidatePaymentView } from "@/server/finance/candidate-payment-view";
 import { getDb } from "@/server/db/client";
@@ -34,6 +35,8 @@ export default async function SubmissionPage({
   if (!view) {
     notFound();
   }
+
+  const groupLink = await getGroupLinkForRegistration(registrationId, session.user.id);
 
   const documentRequests = await listDocumentRequestsForRegistration(
     session.user.id,
@@ -113,6 +116,29 @@ export default async function SubmissionPage({
           }}
         />
       ) : null}
+
+      {groupLink === null ? null : (
+        <Panel as="section" className="stack-sm">
+          <DetailList
+            rows={[
+              {
+                label: "Grup peserta",
+                value: (
+                  <ButtonLink
+                    variant="link"
+                    size="sm"
+                    href={groupLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Buka grup
+                  </ButtonLink>
+                ),
+              },
+            ]}
+          />
+        </Panel>
+      )}
 
       {/* Rendered above the submission form: a document request is time-bound and the submission
           window usually is not, so the thing with a deadline goes first. It gates nothing. */}

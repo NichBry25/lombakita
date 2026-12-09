@@ -57,6 +57,9 @@ vi.mock("@/server/competitions/competition-access", async () => {
     assertCompetitionHasOrganizerContact,
   };
 });
+vi.mock("@/server/competitions/cabang-edit-notice-batch", () => ({
+  recordCompetitionWideEditNotices: vi.fn(async () => undefined),
+}));
 
 import type { Database } from "@/server/db/client";
 import { competitions } from "@/server/db/schema";

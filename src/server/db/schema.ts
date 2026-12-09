@@ -940,6 +940,18 @@ export const savedListingDeadlineKindEnum = pgEnum("saved_listing_deadline_kind"
   "submission_deadline",
 ]);
 
+export const registrantReminderKindEnum = pgEnum("registrant_reminder_kind", [
+  "submission_three_days",
+  "submission_one_day",
+  "event_start_one_day",
+]);
+
+export const organizerActivityKindEnum = pgEnum("organizer_activity_kind", [
+  "registration",
+  "document",
+  "submission",
+]);
+
 // Competition domain model.
 // Slug uniqueness is institution-scoped — UNIQUE (institution_id, slug). Two institutions may
 // reuse the same human-readable slug (e.g. "hackathon-2026") without collision.
@@ -1601,6 +1613,8 @@ export const competitionCategories = pgTable(
     prizeFirstAmount: bigint("prize_first_amount", { mode: "number" }),
     // A written summary of the cabang, never a caption copy.
     description: text("description"),
+    // Never part of a public view: the public mapper names its fields one by one.
+    groupLink: text("group_link"),
     minimumParticipantEntries: integer("minimum_participant_entries"),
     participationConfirmedAt: timestamp("participation_confirmed_at", {
       mode: "date",
@@ -1909,6 +1923,8 @@ export const competitionRegistrations = pgTable(
     // Set when an unpublish ends the publication this row was made in. Such a row refuses nothing
     // once the competition is published again.
     publicationClosedAt: timestamp("publication_closed_at", { mode: "date", withTimezone: true }),
+    // The LEGAL_DOCUMENT version of the code that wrote the row. NULL when older code wrote it.
+    legalVersion: text("legal_version"),
     // Institution-internal review — not candidate-visible.
     internalReviewStatus: competitionRegistrationReviewStatusEnum("internal_review_status")
       .notNull()
@@ -2248,6 +2264,9 @@ export const teamMemberships = pgTable(
     role: teamMembershipRoleEnum("role").notNull(),
     status: teamMembershipStatusEnum("status").notNull().default("active"),
     joinedAt: timestamp("joined_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    // The LEGAL_DOCUMENT version of the code that wrote the membership. A team submit copies it to the
+    // member's registration row, so the version is the member's own and never the captain's.
+    legalVersion: text("legal_version"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -2490,6 +2509,9 @@ export const competitionResults = pgTable(
     resultLabel: text("result_label"),
     resultNotes: text("result_notes"),
     publishedAt: timestamp("published_at", { mode: "date", withTimezone: true }),
+    isWinner: boolean("is_winner").notNull().default(false),
+    // Set on the first publish and kept through unpublish and republish.
+    firstPublishedAt: timestamp("first_published_at", { mode: "date", withTimezone: true }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
@@ -2507,6 +2529,83 @@ export const competitionResults = pgTable(
 );
 
 export type CompetitionResultRecord = typeof competitionResults.$inferSelect;
+
+// due_for is the time the reminder was sent for, so a moved deadline arms it again. sent_at lets a
+// sweep skip a kind sent a short while ago.
+export const registrantReminders = pgTable(
+  "registrant_reminders",
+  {
+    categoryId: text("category_id").notNull(),
+    userId: text("user_id").notNull(),
+    reminderKind: registrantReminderKindEnum("reminder_kind").notNull(),
+    dueFor: timestamp("due_for", { mode: "date", withTimezone: true }).notNull(),
+    sentAt: timestamp("sent_at", { mode: "date", withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "registrant_reminders_pk",
+      columns: [table.categoryId, table.userId, table.reminderKind, table.dueFor],
+    }),
+    foreignKey({
+      columns: [table.categoryId],
+      foreignColumns: [competitionCategories.id],
+      name: "registrant_reminders_category_id_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.userId],
+      foreignColumns: [users.id],
+      name: "registrant_reminders_user_id_fk",
+    }).onDelete("cascade"),
+    index("registrant_reminders_user_id_idx").on(table.userId),
+  ],
+);
+
+// One row per cabang holds the edits waiting to be announced. first_at is the first edit of the
+// batch, so continued editing cannot hold a batch back for ever.
+export const pendingCabangEditNotices = pgTable(
+  "pending_cabang_edit_notices",
+  {
+    categoryId: text("category_id").notNull(),
+    competitionId: text("competition_id").notNull(),
+    changedFields: text("changed_fields").array().notNull(),
+    firstAt: timestamp("first_at", { mode: "date", withTimezone: true }).notNull(),
+    lastEditAt: timestamp("last_edit_at", { mode: "date", withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "pending_cabang_edit_notices_pk",
+      columns: [table.categoryId],
+    }),
+    foreignKey({
+      columns: [table.competitionId, table.categoryId],
+      foreignColumns: [competitionCategories.competitionId, competitionCategories.id],
+      name: "pending_cabang_edit_notices_cabang_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
+// One row per cabang and kind counts the activity waiting to be announced to the organizer.
+export const pendingOrganizerActivity = pgTable(
+  "pending_organizer_activity",
+  {
+    categoryId: text("category_id").notNull(),
+    activityKind: organizerActivityKindEnum("activity_kind").notNull(),
+    count: integer("count").notNull(),
+    firstAt: timestamp("first_at", { mode: "date", withTimezone: true }).notNull(),
+    lastAt: timestamp("last_at", { mode: "date", withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "pending_organizer_activity_pk",
+      columns: [table.categoryId, table.activityKind],
+    }),
+    foreignKey({
+      columns: [table.categoryId],
+      foreignColumns: [competitionCategories.id],
+      name: "pending_organizer_activity_category_id_fk",
+    }).onDelete("cascade"),
+  ],
+);
 
 // In-app notification storage (the dual-channel half of DEC-0076: every
 // participant-facing event fires a Resend email AND writes a row here). This PostgreSQL table

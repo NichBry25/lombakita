@@ -43,6 +43,8 @@ export type CompetitionEditorPart = {
   isDirty: boolean;
   // The words a failure names the part with, when they differ from the label of its key.
   label?: string;
+  // True while what is on screen cannot be saved; the shell keeps Simpan off and the field's own message says why.
+  blocksSave?: boolean;
   // Sends what is on screen. Never throws and shows no toast, because the shell reports the outcome.
   save: () => Promise<CompetitionPartSaveResult>;
 };
@@ -107,6 +109,7 @@ export const useCompetitionEditorPart = (
   isDirty: boolean,
   save: () => Promise<CompetitionPartSaveResult>,
   label?: string,
+  blocksSave = false,
 ) => {
   const reportPart = useReportCompetitionEditorPart();
   // A part draws a new save on every render. The shell gets one that calls the latest, so a part
@@ -117,9 +120,9 @@ export const useCompetitionEditorPart = (
   });
   const saveLatest = useCallback(() => latestSaveRef.current(), []);
   useEffect(() => {
-    reportPart(key, { isDirty, save: saveLatest, label });
+    reportPart(key, { isDirty, save: saveLatest, label, blocksSave });
     return () => reportPart(key, null);
-  }, [reportPart, key, isDirty, saveLatest, label]);
+  }, [reportPart, key, isDirty, saveLatest, label, blocksSave]);
 };
 
 // The cabang list saves before the prizes of any cabang, because a prize names its cabang.

@@ -157,6 +157,8 @@ jobs:
           APP_BASE_URL: https://vercel-build.invalid
           AUTH_URL: https://vercel-build.invalid
           NEXTAUTH_URL: https://vercel-build.invalid
+          # The same heap as the CI build step; see ci.yml.
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Deploy prebuilt output
         id: deploy
@@ -284,6 +286,9 @@ jobs:
 
       - name: Build (prebuilt output)
         run: vercel build --prod
+        env:
+          # The same heap as the CI build step; see ci.yml.
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Deploy prebuilt output
         run: vercel deploy --prebuilt --prod

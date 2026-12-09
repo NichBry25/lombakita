@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { ChargingReadinessPanel } from "./charging-readiness-panel";
+
+const SLUG = "institusi-contoh";
+const STAFF_LINE = "Pemilik institusi mengisi informasi pembayaran di Pengaturan.";
+
+afterEach(cleanup);
+
+describe("ChargingReadinessPanel", () => {
+  it("shows the owner the link to the settings page", () => {
+    render(
+      <ChargingReadinessPanel
+        blockers={["payment_instructions_missing"]}
+        institutionSlug={SLUG}
+        viewerIsOwner
+      />,
+    );
+
+    const link = screen.getByRole("link", { name: "Isi informasi pembayaran" });
+    expect(link.getAttribute("href")).toBe(`/institution/${SLUG}/settings`);
+    expect(screen.queryByText(STAFF_LINE)).toBeNull();
+  });
+
+  it("shows staff the line without a link", () => {
+    render(
+      <ChargingReadinessPanel
+        blockers={["payment_instructions_missing"]}
+        institutionSlug={SLUG}
+        viewerIsOwner={false}
+      />,
+    );
+
+    expect(screen.getByText(STAFF_LINE)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Isi informasi pembayaran" })).toBeNull();
+    for (const link of screen.queryAllByRole("link")) {
+      expect(link.getAttribute("href")?.endsWith("/settings")).toBe(false);
+    }
+  });
+
+  it("keeps the verification link and the Lombakita line for both roles", () => {
+    render(
+      <ChargingReadinessPanel
+        blockers={["institution_unverified", "fee_rule_not_in_force"]}
+        institutionSlug={SLUG}
+        viewerIsOwner={false}
+      />,
+    );
+
+    const link = screen.getByRole("link", { name: "Ajukan verifikasi" });
+    expect(link.getAttribute("href")).toBe(`/institution/${SLUG}/verification`);
+    expect(screen.getByText("Hubungi tim Lombakita. Ini bukan pengaturan Anda.")).toBeTruthy();
+    expect(screen.queryByText(STAFF_LINE)).toBeNull();
+  });
+
+  it("renders nothing without a blocker", () => {
+    const { container } = render(
+      <ChargingReadinessPanel blockers={[]} institutionSlug={SLUG} viewerIsOwner />,
+    );
+
+    expect(container.innerHTML).toBe("");
+  });
+});

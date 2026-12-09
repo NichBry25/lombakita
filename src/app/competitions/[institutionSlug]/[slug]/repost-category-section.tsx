@@ -10,9 +10,11 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatWib } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import type { PublicWinnerLine } from "@/server/competitions/public-winners-read";
 import type { RepostCategoryView, RepostFeeWaveView } from "@/server/reposts/repost-public-read";
 import { PrizeList } from "./prize-list";
 import { formatTeamSizeText } from "./team-size-utils";
+import { WinnerTeamMembers } from "./winner-team-members";
 
 export const NOT_STATED_TEXT = "Tidak disebut";
 
@@ -169,6 +171,31 @@ export function cabangCloseBadgeOf(
   return closedWhileLombaOpen ? <span className="status-badge">Pendaftaran ditutup</span> : null;
 }
 
+function WinnerLineItem({ line }: { line: PublicWinnerLine }) {
+  return (
+    <li className="cluster">
+      <strong>{line.resultLabel}</strong>
+      {" · "}
+      {line.kind === "individual" ? (
+        line.name
+      ) : (
+        <WinnerTeamMembers teamName={line.teamName} memberNames={line.memberNames} />
+      )}
+    </li>
+  );
+}
+
+/** The winners of one cabang, in the order their results rank them. */
+export function WinnerList({ winners }: { winners: PublicWinnerLine[] }) {
+  return (
+    <ul className="stack-xs">
+      {winners.map((line, index) => (
+        <WinnerLineItem key={index} line={line} />
+      ))}
+    </ul>
+  );
+}
+
 /**
  * One cabang lomba of a repost or of a hosted competition. With a heading it is one block of
  * several. Without one, its fields stand alone because the competition has a single cabang.
@@ -179,12 +206,14 @@ export function RepostCategorySection({
   isLombaClosed,
   now,
   kind = "repost",
+  winners = [],
 }: {
   category: RepostCategoryView;
   heading: string | null;
   isLombaClosed: boolean;
   now: Date;
   kind?: CategoryKind;
+  winners?: PublicWinnerLine[];
 }) {
   const closeBadge = cabangCloseBadgeOf(category, isLombaClosed, now);
   const isHosted = kind === "hosted";
@@ -203,6 +232,12 @@ export function RepostCategorySection({
           <PrizeList prizes={category.prizes} />
         </div>
       ) : null}
+      {isHosted && winners.length > 0 ? (
+        <div className="stack-sm">
+          <h4 className="section-title">Pemenang</h4>
+          <WinnerList winners={winners} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -212,11 +247,13 @@ export function CategoriesPart({
   isLombaClosed,
   now,
   kind = "repost",
+  winnerLinesByCategoryId = {},
 }: {
   categories: RepostCategoryView[];
   isLombaClosed: boolean;
   now: Date;
   kind?: CategoryKind;
+  winnerLinesByCategoryId?: Record<string, PublicWinnerLine[]>;
 }) {
   const [only] = categories;
   if (categories.length === 1 && only) {
@@ -229,6 +266,7 @@ export function CategoriesPart({
           isLombaClosed={isLombaClosed}
           now={now}
           kind={kind}
+          winners={winnerLinesByCategoryId[only.id] ?? []}
         />
       </section>
     );
@@ -244,6 +282,7 @@ export function CategoriesPart({
           isLombaClosed={isLombaClosed}
           now={now}
           kind={kind}
+          winners={winnerLinesByCategoryId[category.id] ?? []}
         />
       ))}
     </section>

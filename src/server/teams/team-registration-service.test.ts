@@ -70,6 +70,9 @@ vi.mock("@/server/competitions/hosted-cabang-store", async () => {
     ),
   };
 });
+vi.mock("@/server/notifications/organizer-activity-batch", () => ({
+  recordOrganizerActivityQuietly: vi.fn(async () => undefined),
+}));
 
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { cancelTeamRegistration, submitTeamRegistration } from "./team-registration-service";

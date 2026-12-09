@@ -200,6 +200,7 @@ const seedCompetition = async (
         topics: ["essay"],
         description: null,
         minimumParticipantEntries: null,
+        groupLink: null,
         resultAnnouncement: { date: "2027-03-20", time: null },
       },
       0,

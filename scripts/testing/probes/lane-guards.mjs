@@ -103,13 +103,12 @@ const CABANG_SAVE_CHECKS = ["    await assertNoPendingHostCheck(tx, competition.
   "\n",
 );
 
-const CABANG_SAVE_CLASSIFICATION = [
-  "    const changedFields = await saveInTransaction(context, requested);",
-  "",
-].join("\n");
+const CABANG_SAVE_CLASSIFICATION = ["    await saveInTransaction(context, requested);", ""].join(
+  "\n",
+);
 
 const CABANG_SAVE_CLASSIFICATION_THEN_LOCK = [
-  "    const changedFields = await saveInTransaction(context, requested);",
+  "    await saveInTransaction(context, requested);",
   "    // probe: the participation lock is taken after the cabang save read the transfers",
   "    await acquireCompetitionParticipationLock(tx, competition.id);",
   "",

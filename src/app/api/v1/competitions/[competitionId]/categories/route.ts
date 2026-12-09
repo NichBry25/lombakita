@@ -62,11 +62,11 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
-    const { categories, locked } = await getHostedCategoriesForEditor(
+    const { categories, locked, minimumLowerableCategoryIds } = await getHostedCategoriesForEditor(
       session.user.id,
       competitionId,
     );
-    return NextResponse.json({ categories, locked });
+    return NextResponse.json({ categories, locked, minimumLowerableCategoryIds });
   } catch (error) {
     return refuse(error);
   }
@@ -78,12 +78,12 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
     assertSessionMatchesExpectedUser(request, session);
     const { competitionId } = await context.params;
     const body: unknown = await request.json().catch(() => null);
-    const { categories, locked } = await setHostedCategoriesForEditor(
+    const { categories, locked, minimumLowerableCategoryIds } = await setHostedCategoriesForEditor(
       session.user.id,
       competitionId,
       body,
     );
-    return NextResponse.json({ categories, locked });
+    return NextResponse.json({ categories, locked, minimumLowerableCategoryIds });
   } catch (error) {
     return refuse(error);
   }

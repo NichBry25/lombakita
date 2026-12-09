@@ -8,11 +8,14 @@ import {
   CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
   COMPETITION_CHANGED_DURING_EDIT_REASON,
   DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
+  MINIMUM_LOWER_BEFORE_CLOSE_REASON,
   PUBLISH_LOCK_REASONS,
 } from "@/lib/competitions/publish-locks";
+import { isMinimumLowered, isMinimumOpenToLowering } from "@/lib/competitions/cabang-minimum-rule";
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
-import { enqueueCompetitionEdited, enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { recordCabangEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
 import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
@@ -82,12 +85,14 @@ export type HostedCategoryResponse = {
   topics: HostedCategoryInput["topics"];
   description: string | null;
   minimumParticipantEntries: number | null;
+  groupLink: string | null;
   resultAnnouncement: DateAndTime | null;
 };
 
 export type HostedCategoriesForEditor = {
   categories: HostedCategoryResponse[];
   locked: boolean;
+  minimumLowerableCategoryIds: string[];
 };
 
 type KeptCabang = { index: number; stored: StoredHostedCategory; requested: HostedCategoryInput };
@@ -159,10 +164,31 @@ const toCategoryResponse = (category: StoredHostedCategory): HostedCategoryRespo
   topics: category.topics,
   description: category.description,
   minimumParticipantEntries: category.minimumParticipantEntries,
+  groupLink: category.groupLink,
   resultAnnouncement: category.resultAnnouncement,
 });
 
-/** Owner and staff read of the cabang list. The list is locked once the competition is not a draft. */
+const lowerableMinimumCategoryIds = (
+  categories: readonly StoredHostedCategory[],
+  cancelledOrConfirmedIds: ReadonlySet<string>,
+  at: Date,
+): string[] =>
+  categories
+    .filter((category) =>
+      isMinimumOpenToLowering(
+        {
+          closeAt: instantOf(category.registrationEnd),
+          isCancelledOrConfirmed: cancelledOrConfirmedIds.has(category.id),
+        },
+        at,
+      ),
+    )
+    .map((category) => category.id);
+
+/**
+ * Owner and staff read of the cabang list. The list is locked once the competition is not a draft.
+ * The ids of the cabang whose minimum can still be lowered are listed for a published competition.
+ */
 export const getHostedCategoriesForEditor = async (
   actorUserId: string,
   competitionId: string,
@@ -170,7 +196,19 @@ export const getHostedCategoriesForEditor = async (
 ): Promise<HostedCategoriesForEditor> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   const categories = await loadHostedCategories(db, competition.id);
-  return { categories: categories.map(toCategoryResponse), locked: competition.status !== "draft" };
+  const minimumLowerableCategoryIds =
+    competition.status === "published"
+      ? lowerableMinimumCategoryIds(
+          categories,
+          await listCancelledOrConfirmedCabangIds(db, competition.id),
+          new Date(),
+        )
+      : [];
+  return {
+    categories: categories.map(toCategoryResponse),
+    locked: competition.status !== "draft",
+    minimumLowerableCategoryIds,
+  };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -210,7 +248,7 @@ const buildSavePlan = (
 // The competition row is updated under the judged status, so a publish that commits between the
 // read and this write matches nothing, and the row lock holds every later writer until commit. The
 // row that comes back is the one every later check reads.
-const holdCompetitionRow = async (
+export const holdCompetitionRow = async (
   tx: Database,
   competitionId: string,
   judgedStatus: CompetitionRow["status"],
@@ -374,7 +412,7 @@ const assertCabangDatesAndMinimum = (
   }
 };
 
-// The names are the competition field names a published edit is judged by today.
+// The names a removed host is held to on a published save. Only title and description of them also reach the edit notice, so a group link change sends none.
 const changedPublicFieldNames = (
   stored: StoredHostedCategory,
   requested: HostedCategoryInput,
@@ -394,10 +432,19 @@ const changedPublicFieldNames = (
   }
   if (stored.minTeamSize !== requested.minTeamSize) changed.push("minTeamSize");
   if (stored.maxTeamSize !== requested.maxTeamSize) changed.push("maxTeamSize");
+  if (stored.minimumParticipantEntries !== requested.minimumParticipantEntries) {
+    changed.push("minimumParticipantEntries");
+  }
   if (!sameList(stored.topics, requested.topics)) changed.push("topics");
   if (!sameList(stored.audience, requested.audience)) changed.push("audience");
+  if (stored.groupLink !== requested.groupLink) changed.push("groupLink");
   return changed;
 };
+
+// The cabang minimum has its own rule, assertMinimumOnlyLoweredBeforeClose.
+const CABANG_IMMUTABLE_AFTER_PUBLISH = IMMUTABLE_AFTER_PUBLISH.filter(
+  (field) => field !== "minimumParticipantEntries",
+);
 
 const assertImmutableFieldsUnchanged = (
   stored: StoredHostedCategory,
@@ -406,7 +453,7 @@ const assertImmutableFieldsUnchanged = (
 ): void => {
   const storedValues: Record<string, unknown> = { ...stored };
   const requestedValues: Record<string, unknown> = { ...requested };
-  const changed = IMMUTABLE_AFTER_PUBLISH.filter(
+  const changed = CABANG_IMMUTABLE_AFTER_PUBLISH.filter(
     (field) => storedValues[field] !== requestedValues[field],
   );
   if (changed.length === 0) return;
@@ -526,26 +573,78 @@ const assertCancelledOrConfirmedCabangKeepsClose = (
   );
 };
 
-const judgePublishedEdits = async (context: SaveContext, plan: SavePlan): Promise<string[]> => {
+// A minimum only goes down, and only while its cabang is open for registration. The clock is read
+// here, after the participation lock, so a close that passed while the save waited is seen.
+const assertMinimumOnlyLoweredBeforeClose = (
+  entry: KeptCabang,
+  cancelledOrConfirmedIds: ReadonlySet<string>,
+): void => {
+  const { stored, requested, index } = entry;
+  if (stored.minimumParticipantEntries === requested.minimumParticipantEntries) return;
+  const isOpen = isMinimumOpenToLowering(
+    {
+      closeAt: instantOf(stored.registrationEnd),
+      isCancelledOrConfirmed: cancelledOrConfirmedIds.has(stored.id),
+    },
+    new Date(),
+  );
+  const isLowered = isMinimumLowered(
+    stored.minimumParticipantEntries,
+    requested.minimumParticipantEntries,
+  );
+  if (isOpen && isLowered) return;
+  throw new CompetitionError(
+    "competition_field_immutable",
+    422,
+    MINIMUM_LOWER_BEFORE_CLOSE_REASON,
+    { fields: [categoryFieldKey(index, "minimumParticipantEntries")] },
+  );
+};
+
+type CabangNotice = { categoryId: string; changedFields: string[] };
+
+// A cabang is judged with the competition's own title and description on both sides, so its own
+// title and description edits are added here from the comparison that already names them.
+const noticeFieldsOfCabang = (entry: KeptCabang, classifierNames: readonly string[]): string[] => {
+  const names = [...classifierNames];
+  const ownNames = changedPublicFieldNames(entry.stored, entry.requested);
+  for (const name of ["title", "description"]) {
+    if (ownNames.includes(name) && !names.includes(name)) names.push(name);
+  }
+  if (
+    entry.stored.minimumParticipantEntries !== entry.requested.minimumParticipantEntries &&
+    !names.includes("minimumParticipantEntries")
+  ) {
+    names.push("minimumParticipantEntries");
+  }
+  return names;
+};
+
+const judgePublishedEdits = async (
+  context: SaveContext,
+  plan: SavePlan,
+): Promise<CabangNotice[]> => {
   const pricing = await loadCompetitionPricing(context.competition.id, context.tx);
   const cancelledOrConfirmedIds = await listCancelledOrConfirmedCabangIds(
     context.tx,
     context.competition.id,
   );
   const newlyMissing = failuresOfNewlyMissingFields(plan);
-  const notify = new Set<string>();
+  const notices: CabangNotice[] = [];
   for (const [keptPosition, entry] of plan.kept.entries()) {
     const { stored, requested, index } = entry;
     const changedNames = changedPublicFieldNames(stored, requested);
     await assertPublicFieldsUnchangedByRemovedHost(context.actorUserId, changedNames, context.tx);
     assertImmutableFieldsUnchanged(stored, requested, index);
+    assertMinimumOnlyLoweredBeforeClose(entry, cancelledOrConfirmedIds);
     assertCancelledOrConfirmedCabangKeepsClose(entry, cancelledOrConfirmedIds);
     const classification = await classifyPublishedCabangEdit(context, pricing, entry);
     assertEditNotBlocked(classification, index);
     assertNoRequiredFieldCleared(newlyMissing, keptPosition, index);
-    classification.notify.forEach((field) => notify.add(field));
+    const changedFields = noticeFieldsOfCabang(entry, classification.notify);
+    if (changedFields.length > 0) notices.push({ categoryId: stored.id, changedFields });
   }
-  return [...notify];
+  return notices;
 };
 
 const lowestFreePosition = (taken: ReadonlySet<number>): number => {
@@ -627,18 +726,18 @@ const moveOpenTeamInvitationsOfMovedCabang = async (
 const saveInTransaction = async (
   context: SaveContext,
   requested: readonly HostedCategoryInput[],
-): Promise<string[]> => {
+): Promise<void> => {
   const { tx, competition } = context;
   const isDraft = competition.status === "draft";
   const stored = await loadHostedCategories(tx, competition.id);
   const plan = buildSavePlan(stored, requested);
 
-  let notify: string[] = [];
+  const notices: CabangNotice[] = [];
   if (isDraft) {
     await assertDroppedCabangUnreferenced(tx, competition.id, plan.dropped);
   } else {
     assertPublishedListAndFeesUnchanged(plan);
-    notify = await judgePublishedEdits(context, plan);
+    notices.push(...(await judgePublishedEdits(context, plan)));
   }
 
   const changedWaveKeys = keysOfChangedWaves(plan);
@@ -656,22 +755,20 @@ const saveInTransaction = async (
   await writeCabangChanges(tx, competition.id, plan, isDraft);
   await syncCompetitionWithLatestCabang(context);
   await moveOpenTeamInvitationsOfMovedCabang(tx, competition.id, plan, context.now);
-  return notify;
+  for (const notice of notices) {
+    await recordCabangEditNotices(
+      tx,
+      {
+        competitionId: competition.id,
+        categoryId: notice.categoryId,
+        changedFields: notice.changedFields,
+      },
+      context.now,
+    );
+  }
 };
 
-const announceEditedCabang = (competitionId: string, notify: readonly string[]): void => {
-  if (notify.length > 0) {
-    enqueueCompetitionEdited({
-      competitionId,
-      changedFields: [...notify],
-      epoch: Date.now(),
-    }).catch((error) => {
-      logger.warn("competition.edited.enqueue-failed", {
-        competitionId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
-  }
+const requestSearchSyncOfEditedCabang = (competitionId: string): void => {
   enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
     logger.error("competition.search-sync.enqueue-failed", {
       competitionId,
@@ -713,7 +810,7 @@ export const setHostedCategoriesForEditor = async (
     );
   }
 
-  const { judgedStatus, notify } = await db.transaction(async (tx) => {
+  const judgedStatus = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
     await assertNoPendingHostCheck(tx, competition.id);
     await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
@@ -725,11 +822,11 @@ export const setHostedCategoriesForEditor = async (
       competition: heldCompetition,
       now,
     };
-    const changedFields = await saveInTransaction(context, requested);
-    return { judgedStatus: heldCompetition.status, notify: changedFields };
+    await saveInTransaction(context, requested);
+    return heldCompetition.status;
   });
 
-  if (judgedStatus === "published") announceEditedCabang(competition.id, notify);
+  if (judgedStatus === "published") requestSearchSyncOfEditedCabang(competition.id);
 
   return getHostedCategoriesForEditor(actorUserId, competition.id, db);
 };

@@ -136,7 +136,6 @@ const stubFetchSequence = (responses: Array<() => Response>) => {
 const mount = (
   institutionSlug = "institusi-contoh",
   freezeNotice: OrganizerFreezeNoticeView | null = null,
-  canDecideParticipation = true,
 ) =>
   render(
     <UIPrimitivesProvider>
@@ -146,7 +145,6 @@ const mount = (
           competitionId="comp_1"
           expectedUserId="org_1"
           initialPublishReadiness={BLOCKED}
-          canDecideParticipation={canDecideParticipation}
           freezeNotice={freezeNotice}
         />
       </PageTransitionProvider>
@@ -1046,7 +1044,7 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
   it("a staff member sees the fee consent on a paid draft", async () => {
     stubPaidDraft();
 
-    mount("institusi-contoh", null, false);
+    mount("institusi-contoh", null);
 
     const consent = await screen.findByRole("checkbox", { name: CONSENT_LABEL });
     expect(consent).toBeTruthy();
@@ -1058,8 +1056,8 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     await waitFor(() => expect(publish.disabled).toBe(false));
   });
 
-  it("staff sees no participation decision buttons", async () => {
-    const STAFF_ONLY_NOTE =
+  it("shows the participation decision buttons and no owner-only sentence", async () => {
+    const OWNER_ONLY_NOTE =
       "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan kompetisi.";
     const loadDecisionDue = () =>
       okJson({
@@ -1073,18 +1071,10 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
       });
 
     stubFetchSequence([loadDecisionDue]);
-    mount("institusi-contoh", null, true);
+    mount("institusi-contoh", null);
 
     expect(await screen.findByRole("button", { name: "Tetap jalankan" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
-    expect(screen.queryByText(STAFF_ONLY_NOTE)).toBeNull();
-    cleanup();
-
-    stubFetchSequence([loadDecisionDue]);
-    mount("institusi-contoh", null, false);
-
-    expect(await screen.findByText(STAFF_ONLY_NOTE)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Tetap jalankan" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
+    expect(screen.queryByText(OWNER_ONLY_NOTE)).toBeNull();
   });
 });

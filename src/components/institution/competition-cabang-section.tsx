@@ -23,7 +23,7 @@ import { emptyFeeWave, modeHasTeamSize } from "@/components/reposts/repost-form-
 import { COMPETITION_MODE_OPTIONS } from "@/lib/competitions/modes";
 import {
   CABANG_LIST_LOCK_REASON,
-  MINIMUM_PARTICIPANTS_LOCK_REASON,
+  MINIMUM_CLOSED_MESSAGE,
   PUBLISH_LOCK_REASONS,
 } from "@/lib/competitions/publish-locks";
 import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
@@ -37,14 +37,23 @@ const MINIMUM_HINT =
   "Kosongkan bila tidak ada minimum. Satu individu atau satu tim dihitung satu pendaftaran.";
 const TOPIC_HINT = "Topik pertama tampil sebagai label utama.";
 const PRIZE_HINT = "Nominal tunai hanya ditampilkan, karena pembayaran belum aktif.";
+const SEVERAL_CABANG_GROUP_LINK_HINT =
+  "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
+const ONLY_CABANG_GROUP_LINK_HINT =
+  "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
 
 type CabangChange = (patch: Partial<HostedCabangValues>) => void;
+
+// A published cabang may still lower its minimum while the server lists it as lowerable. The
+// message says why the typed minimum cannot be saved, and is null when it can.
+export type CabangMinimumState = { isLowerable: boolean; message: string | null };
 
 type CabangFieldsProps = {
   cabang: HostedCabangValues;
   position: number;
   errors: RepostFieldErrors;
   locked: boolean;
+  minimum: CabangMinimumState;
   onChange: CabangChange;
 };
 
@@ -259,20 +268,28 @@ function NumberField({
 
 /** Peserta: who may join, alone or as a team, and the fewest entries the cabang needs. */
 function ParticipantFields(props: CabangFieldsProps) {
-  const { cabang, position, errors, locked, onChange } = props;
+  const { cabang, position, errors, locked, minimum, onChange } = props;
   const modeKey = keyOf(position, "mode");
+  const minimumKey = keyOf(position, "minimumParticipantEntries");
+  const minimumErrors =
+    minimum.message !== null && !errors[minimumKey]
+      ? { ...errors, [minimumKey]: minimum.message }
+      : errors;
+  const isMinimumClosed = locked && !minimum.isLowerable;
   const modeLockId = `${fieldIdOf(modeKey)}-lock`;
+  const modeLabel = REPOST_CATEGORY_FIELD_LABELS.mode;
+  const modeLockReason = PUBLISH_LOCK_REASONS.mode;
   return (
     <div className="stack-md">
       <AudiencePicker position={position} category={cabang} errors={errors} onChange={onChange} />
       <div className="form-grid">
         <div className="form-field">
           <span className="form-label" id={`${fieldIdOf(modeKey)}-label`}>
-            {REPOST_CATEGORY_FIELD_LABELS.mode}
+            {modeLabel}
           </span>
           <SelectField
             id={fieldIdOf(modeKey)}
-            label={REPOST_CATEGORY_FIELD_LABELS.mode}
+            label={modeLabel}
             placeholder="Pilih"
             options={[...COMPETITION_MODE_OPTIONS]}
             value={cabang.mode}
@@ -286,17 +303,17 @@ function ParticipantFields(props: CabangFieldsProps) {
             }
           />
           <FieldError errorKey={modeKey} errors={errors} />
-          {locked ? <LockLine id={modeLockId}>{PUBLISH_LOCK_REASONS.mode}</LockLine> : null}
+          {locked ? <LockLine id={modeLockId}>{modeLockReason}</LockLine> : null}
         </div>
         <NumberField
-          errorKey={keyOf(position, "minimumParticipantEntries")}
-          errors={errors}
+          errorKey={minimumKey}
+          errors={minimumErrors}
           label={REPOST_CATEGORY_FIELD_LABELS.minimumParticipantEntries}
           value={cabang.minimumParticipantEntries}
           onChange={(minimumParticipantEntries) => onChange({ minimumParticipantEntries })}
-          disabled={locked}
+          disabled={isMinimumClosed}
           hint={MINIMUM_HINT}
-          lockReason={locked ? MINIMUM_PARTICIPANTS_LOCK_REASON : undefined}
+          lockReason={isMinimumClosed ? MINIMUM_CLOSED_MESSAGE : undefined}
         />
         {modeHasTeamSize(cabang.mode) ? (
           <>
@@ -388,11 +405,13 @@ function CabangFields({
   position,
   errors,
   locked,
+  minimum,
   onChange,
   showsName,
   prizes,
 }: CabangFieldsProps & { showsName: boolean; prizes: ReactNode }) {
-  const fieldProps = { cabang, position, errors, locked, onChange };
+  const fieldProps = { cabang, position, errors, locked, minimum, onChange };
+  const groupLinkKey = keyOf(position, "groupLink");
   const titleKey = keyOf(position, "title");
   const topicKey = keyOf(position, "topics");
   const topicLabelId = `${fieldIdOf(topicKey)}-label`;
@@ -421,6 +440,23 @@ function CabangFields({
       </CabangRow>
       <CabangRow label="Peserta">
         <ParticipantFields {...fieldProps} />
+      </CabangRow>
+      <CabangRow
+        label={REPOST_CATEGORY_FIELD_LABELS.groupLink}
+        labelFor={fieldIdOf(groupLinkKey)}
+        hint={showsName ? SEVERAL_CABANG_GROUP_LINK_HINT : ONLY_CABANG_GROUP_LINK_HINT}
+      >
+        <FormInput
+          id={fieldIdOf(groupLinkKey)}
+          type="url"
+          inputMode="url"
+          placeholder="https://"
+          value={cabang.groupLink}
+          onChange={(event) => onChange({ groupLink: event.target.value })}
+          aria-invalid={errors[groupLinkKey] ? true : undefined}
+          aria-describedby={describedByOf(groupLinkKey, errors)}
+        />
+        <FieldError errorKey={groupLinkKey} errors={errors} />
       </CabangRow>
       <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.feeState} labelId={feeLabelId} required>
         <FeeFields {...fieldProps} labelId={feeLabelId} />
@@ -486,10 +522,12 @@ export function HostedCabangSection({
   onAdd,
   onRemove,
   prizesOf,
+  minimumOf,
 }: {
   cabang: HostedCabangValues[];
   errors: RepostFieldErrors;
   locked: boolean;
+  minimumOf: (cabang: HostedCabangValues) => CabangMinimumState;
   onCabangChange: (position: number, patch: Partial<HostedCabangValues>) => void;
   onAdd: () => void;
   onRemove: (position: number) => void;
@@ -524,6 +562,7 @@ export function HostedCabangSection({
       position={position}
       errors={errors}
       locked={locked}
+      minimum={minimumOf(entry)}
       onChange={(patch) => onCabangChange(position, patch)}
       showsName={!isOnlyCabang}
       prizes={prizesOf(entry, position)}

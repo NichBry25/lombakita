@@ -50,6 +50,7 @@ import {
   enqueueRegistrationDocumentReviewed,
   enqueueRegistrationDocumentsRequested,
 } from "@/server/async/enqueue";
+import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import {
   allowedSourceStatesForVerdict,
   candidateMayModifyFiles,
@@ -1651,6 +1652,11 @@ export const finalizeRequestDocumentUpload = async (
       }
       throw error;
     });
+
+  await recordOrganizerActivityQuietly(db, {
+    registrationId: request.registrationId,
+    activityKind: "document",
+  });
 
   await sweepOrphanedRequestObjects(
     request.competitionId,

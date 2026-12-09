@@ -112,7 +112,7 @@ export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
 export const canAddCategory = (values: RepostFormValues): boolean =>
   values.categories.length < MAX_REPOST_CATEGORIES;
 
-const textOrNull = (value: string): string | null => {
+export const textOrNull = (value: string): string | null => {
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
 };

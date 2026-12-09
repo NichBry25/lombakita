@@ -39,7 +39,7 @@ import {
   toClassifiable,
   type CompetitionPricing,
 } from "@/server/competitions/competition-service";
-import { enqueueCompetitionEdited } from "@/server/async/enqueue";
+import { recordCompetitionWideEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
 import {
   COMPETITION_CHANGED_DURING_EDIT_REASON,
   DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
@@ -176,7 +176,7 @@ export const setCompetitionFee = async (
   // advisory lock is the same one every other path that reasons about the participation set takes:
   // registration, team registration, participation changes, results, unpublish, the operator's
   // cancellation, and a proof upload or refile.
-  const { lockedStatus, notify } = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
     await assertNoPendingHostCheck(tx, competitionId);
     await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
@@ -212,7 +212,10 @@ export const setCompetitionFee = async (
       // Clearing a fee needs none of the gates below. They exist to stop money being taken; none
       // of them has anything to say about stopping.
       await writeFee(competitionId, null, null, input.paymentWindowDays, status, tx);
-      return { lockedStatus: status, notify: announcedFields };
+      if (status === "published" && announcedFields.length > 0) {
+        await recordCompetitionWideEditNotices(tx, competitionId, announcedFields);
+      }
+      return;
     }
 
     if (await hostedCompetitionHoldsCabang(tx, competitionId)) {
@@ -263,13 +266,10 @@ export const setCompetitionFee = async (
 
     await writeFee(competitionId, feeAmount, currency, input.paymentWindowDays, status, tx);
 
-    return { lockedStatus: status, notify: announcedFields };
+    if (status === "published" && announcedFields.length > 0) {
+      await recordCompetitionWideEditNotices(tx, competitionId, announcedFields);
+    }
   });
-
-  // AFTER COMMIT, matching every other path in this lane: a notification for a price change that
-  // was rolled back is a message about something that did not happen. It announces from the status
-  // the write was judged under, because a publish can land between the first read and the lock.
-  await notifyFeeEdit(competitionId, lockedStatus, notify);
 };
 
 // THE WINDOW-ONLY WRITE PATH. An owner or staff member may move the payment window of a fee that
@@ -296,7 +296,7 @@ export const setCompetitionPaymentWindow = async (
     );
   }
 
-  const notify = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
     await assertNoPendingHostCheck(tx, competitionId);
     await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
@@ -327,10 +327,10 @@ export const setCompetitionPaymentWindow = async (
 
     await writePaymentWindow(competitionId, paymentWindowDays, tx);
 
-    return classification.notify;
+    if (competition.status === "published" && classification.notify.length > 0) {
+      await recordCompetitionWideEditNotices(tx, competitionId, classification.notify);
+    }
   });
-
-  await notifyFeeEdit(competitionId, competition.status, notify);
 };
 
 /**
@@ -393,30 +393,6 @@ const assertDraftPriceMayChange = async (
       { fields: changedFields },
     );
   }
-};
-
-/**
- * Fans out the participant-facing notice for a price change, on a PUBLISHED competition only.
- *
- * A draft has no registrations to notify, and classifying its first price as a change would
- * announce an edit to nobody about a competition that has never been visible. Fire-and-forget for
- * the same reason the ordinary edit path is: an enqueue failure must not fail the price change that
- * has already been written.
- */
-const notifyFeeEdit = async (
-  competitionId: string,
-  status: string,
-  changedFields: string[],
-): Promise<void> => {
-  if (status !== "published" || changedFields.length === 0) return;
-
-  enqueueCompetitionEdited({
-    competitionId,
-    changedFields,
-    epoch: Date.now(),
-  }).catch(() => {
-    // Swallowed deliberately; the price is already persisted and the enqueue is best-effort.
-  });
 };
 
 // Writes the price only onto the status it was judged under, so a publish that commits after the

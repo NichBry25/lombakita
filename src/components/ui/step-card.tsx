@@ -22,7 +22,7 @@ export function StepCard({
   title,
   headingId,
   description,
-  status,
+  status: statusSlot,
   children,
   footer,
   footerTone = "neutral",
@@ -38,7 +38,7 @@ export function StepCard({
             <h2 id={headingId}>{title}</h2>
             {description ? <p className="step-card-description">{description}</p> : null}
           </div>
-          {status ? <div className="step-card-status">{status}</div> : null}
+          {statusSlot ? <div className="step-card-status">{statusSlot}</div> : null}
         </header>
         {children ? <div className="step-card-content">{children}</div> : null}
       </div>

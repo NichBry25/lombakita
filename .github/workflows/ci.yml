@@ -17,9 +17,9 @@ jobs:
   checks:
     name: lint, typecheck, test
     runs-on: ubuntu-26.04
-    # Twenty was set before this job ran the guard probes, which spend most of their time invoking
-    # vitest once per probe.
-    timeout-minutes: 40
+    # The full test suite and the guard probes, which invoke vitest once per probe, together run
+    # close to 40 minutes on the runner.
+    timeout-minutes: 60
 
     # DEC-0142. Every database-backed suite in this repo is written so that deleting
     # its guard makes it FAIL — which was worth nothing, because none of them ever RAN here:
@@ -351,6 +351,10 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # The type-check stage of next build outgrows the default V8 heap of about 2 GB on the
+          # runner; 4 GB keeps it clear without raising the limit of any other step.
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Start the app
         run: |

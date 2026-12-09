@@ -250,7 +250,7 @@ export const cancelCompetitionForInsufficientParticipation = async (
   db: Database = getDb(),
   now?: Date,
 ): Promise<CompetitionParticipationDecisionResult> => {
-  await assertCompetitionAccess(actorUserId, competitionId, "admin", db);
+  await assertCompetitionAccess(actorUserId, competitionId, "member", db);
 
   const result = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
@@ -326,7 +326,7 @@ export const confirmCompetitionWillProceed = async (
   db: Database = getDb(),
   now?: Date,
 ): Promise<CompetitionParticipationDecisionResult> => {
-  await assertCompetitionAccess(actorUserId, competitionId, "admin", db);
+  await assertCompetitionAccess(actorUserId, competitionId, "member", db);
 
   const competition = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
@@ -559,7 +559,7 @@ export const cancelCabangForInsufficientParticipation = async (
   db: Database = getDb(),
   now?: Date,
 ): Promise<CabangParticipationDecisionResult> => {
-  await assertCompetitionAccess(actorUserId, competitionId, "admin", db);
+  await assertCompetitionAccess(actorUserId, competitionId, "member", db);
 
   const result = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
@@ -663,7 +663,7 @@ export const confirmCabangWillProceed = async (
   db: Database = getDb(),
   now?: Date,
 ): Promise<CabangParticipationDecisionResult> => {
-  await assertCompetitionAccess(actorUserId, competitionId, "admin", db);
+  await assertCompetitionAccess(actorUserId, competitionId, "member", db);
 
   const category = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);

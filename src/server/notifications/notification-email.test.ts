@@ -37,6 +37,7 @@ import {
   sendHostTrustRemovedEmail,
   sendRepostNoticeEmail,
   sendCompetitionFreezeNoticeEmail,
+  sendRegistrantReminderEmail,
 } from "@/server/notifications/notification-email";
 
 describe("sendRegistrationConfirmedEmail", () => {
@@ -106,6 +107,36 @@ describe("sendRegistrationConfirmedEmail", () => {
     ).rejects.toThrow("not fully configured");
 
     serverEnv.resendApiKey = "re_test_key";
+  });
+
+  const sendWith = (extra: { groupLink?: string | null }) =>
+    sendRegistrationConfirmedEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_1",
+      competitionTitle: "Lomba Teknologi 2026",
+      registrationType: "individual",
+      registeredAt: new Date("2026-06-01T10:00:00Z"),
+      ...extra,
+    });
+
+  it("the registration confirmation email carries the group link line when given", async () => {
+    await sendWith({ groupLink: "https://chat.whatsapp.com/ABC123" });
+
+    const call = sendEmailMock.mock.calls[0]![0] as { text: string };
+    expect(call.text.split("\n")).toContain(
+      "Gabung grup peserta: https://chat.whatsapp.com/ABC123",
+    );
+  });
+
+  it("the registration confirmation email has no group line when the link is absent or null", async () => {
+    await sendWith({});
+    await sendWith({ groupLink: null });
+
+    const [absent, nulled] = sendEmailMock.mock.calls.map(
+      (call) => (call[0] as Record<string, string>).text,
+    );
+    expect(absent).not.toContain("Gabung grup peserta");
+    expect(nulled).toBe(absent);
   });
 });
 
@@ -306,6 +337,42 @@ describe("sendPaymentOutcomeEmail", () => {
     expect(call.text).toContain("tidak dilakukan oleh penyelenggara");
     // No amount either: an expiry is not a statement about money that moved.
     expect(call.text).not.toContain("ditolak");
+  });
+
+  it("the verified payment email carries the group link line when given", async () => {
+    await sendPaymentOutcomeEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_1",
+      competitionTitle: "Seed Coding League",
+      outcome: "verified",
+      rejectionReason: null,
+      resubmissionAllowed: null,
+      amount: "Rp 150.000",
+      groupLink: "https://discord.gg/ekonomi1",
+    });
+
+    const call = sendEmailMock.mock.calls[0]![0] as { text: string };
+    expect(call.text.split("\n")).toContain("Gabung grup peserta: https://discord.gg/ekonomi1");
+  });
+
+  it("the verified payment email has no group line when the link is absent or null", async () => {
+    await send("verified");
+    await sendPaymentOutcomeEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_1",
+      competitionTitle: "Seed Coding League",
+      outcome: "verified",
+      rejectionReason: null,
+      resubmissionAllowed: null,
+      amount: "Rp 150.000",
+      groupLink: null,
+    });
+
+    const [absent, nulled] = sendEmailMock.mock.calls.map(
+      (call) => (call[0] as Record<string, string>).text,
+    );
+    expect(absent).not.toContain("Gabung grup peserta");
+    expect(nulled).toBe(absent);
   });
 });
 
@@ -544,5 +611,45 @@ describe("recruiter verification notices", () => {
     expect(participantsCall.text).toBe(
       "Isi pemberitahuan.\n\nLihat pendaftaranmu di https://lombakita.local/candidate-dashboard.",
     );
+  });
+});
+
+describe("sendRegistrantReminderEmail", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sendEmailMock.mockResolvedValue({ data: { id: "email_1" }, error: null });
+  });
+
+  const reminder = {
+    toEmail: "delivered@resend.dev",
+    recipientId: "user_1",
+    subject: "Lomba dimulai besok · Lomba Teknologi 2026",
+    body: "Lomba Teknologi 2026: 10 Desember 2090 pukul 17.00.",
+    institutionSlug: "inst-a",
+    competitionSlug: "lomba-teknologi",
+  };
+
+  it("sends the given subject, the body and the public page of the competition", async () => {
+    await sendRegistrantReminderEmail(reminder);
+
+    expect(sendEmailMock).toHaveBeenCalledOnce();
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(call.to).toBe("delivered@resend.dev");
+    expect(call.from).toBe("noreply@seed.lombakita.local");
+    expect(call.subject).toBe(reminder.subject);
+    expect(call.text).toBe(
+      [
+        reminder.body,
+        "",
+        "Lihat lombanya di https://lombakita.local/competitions/inst-a/lomba-teknologi.",
+      ].join("\n"),
+    );
+  });
+
+  it("throws on a Resend error", async () => {
+    sendEmailMock.mockResolvedValue({ data: null, error: { message: "rate_limit" } });
+
+    await expect(sendRegistrantReminderEmail(reminder)).rejects.toThrow("rate_limit");
   });
 });

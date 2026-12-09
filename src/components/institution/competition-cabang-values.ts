@@ -6,6 +6,7 @@ import {
   amountOrNull,
   dateAndTimeOrNull,
   emptyCategory,
+  textOrNull,
   toCategoryRequest,
   type RepostCategoryValues,
 } from "@/components/reposts/repost-form-values";
@@ -14,6 +15,7 @@ import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang
 export type HostedCabangValues = RepostCategoryValues & {
   id: string | null;
   minimumParticipantEntries: string;
+  groupLink: string;
   resultAnnouncementDate: string;
   resultAnnouncementTime: string;
 };
@@ -30,6 +32,7 @@ export const fromHostedCategoryResponse = (
   id: response.id,
   minimumParticipantEntries:
     response.minimumParticipantEntries === null ? "" : String(response.minimumParticipantEntries),
+  groupLink: response.groupLink ?? "",
   resultAnnouncementDate: response.resultAnnouncement?.date ?? "",
   resultAnnouncementTime: response.resultAnnouncement?.time ?? "",
 });
@@ -38,6 +41,7 @@ export const emptyHostedCabang = (): HostedCabangValues => ({
   ...emptyCategory(),
   id: null,
   minimumParticipantEntries: "",
+  groupLink: "",
   resultAnnouncementDate: "",
   resultAnnouncementTime: "",
 });
@@ -49,6 +53,7 @@ export const toHostedCategoriesRequestBody = (
     ...toCategoryRequest(value),
     id: value.id,
     minimumParticipantEntries: amountOrNull(value.minimumParticipantEntries),
+    groupLink: textOrNull(value.groupLink),
     resultAnnouncement: dateAndTimeOrNull(
       value.resultAnnouncementDate,
       value.resultAnnouncementTime,

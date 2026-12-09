@@ -188,6 +188,7 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // competition_categories
   "competition_categories.title",
   "competition_categories.description",
+  "competition_categories.group_link",
   // competition_contacts
   "competition_contacts.name",
   "competition_contacts.phone",
@@ -568,6 +569,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   {
     column: "competition_registrations.cancellation_reason",
     reason: "the machine-readable cancellation token (`institution_cancelled`)",
+  },
+  {
+    column: "competition_registrations.legal_version",
+    reason: "the LEGAL_DOCUMENT version the serving code wrote; nothing a person typed reaches it",
   },
   // competition_reports
   {
@@ -1046,6 +1051,24 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "organization_email_challenges.user_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  // pending_cabang_edit_notices
+  {
+    column: "pending_cabang_edit_notices.category_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "pending_cabang_edit_notices.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "pending_cabang_edit_notices.changed_fields",
+    reason: "field names the server writes from a fixed list; nothing a person typed reaches it",
+  },
+  // pending_organizer_activity
+  {
+    column: "pending_organizer_activity.category_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // platform_ops_audit_logs
   {
     column: "platform_ops_audit_logs.id",
@@ -1157,6 +1180,15 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "recruiter_verification_submissions.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  // registrant_reminders
+  {
+    column: "registrant_reminders.category_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "registrant_reminders.user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // repost_claims
   {
     column: "repost_claims.id",
@@ -1250,6 +1282,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   {
     column: "team_memberships.user_id",
     reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "team_memberships.legal_version",
+    reason: "the LEGAL_DOCUMENT version the serving code wrote; nothing a person typed reaches it",
   },
   // teams
   { column: "teams.id", reason: "an app-minted id; nothing a person typed reaches it" },
@@ -2036,6 +2072,7 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     "profile_skills",
     "profile_social_links",
     "recruiter_verification_documents",
+    "registrant_reminders",
     "saved_listing_reminders",
     "sessions",
     "team_memberships",
@@ -2299,6 +2336,20 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "survivor still carries the person: `description` and `about` are free text, the contact " +
       "columns are theirs, and `slug` shares one namespace with usernames. Every institution " +
       "stores its own `display_name`, and the row that survives keeps it",
+  },
+  {
+    store: "pending_cabang_edit_notices",
+    survival: "detached",
+    reason:
+      "child of `competition_categories`, which survives; it holds field names the server writes " +
+      "and two dates, and no text a person typed",
+  },
+  {
+    store: "pending_organizer_activity",
+    survival: "detached",
+    reason:
+      "child of `competition_categories`, which survives; it holds an activity kind, a count and " +
+      "two dates, and no text",
   },
   {
     store: "recruiter_verification_submissions",

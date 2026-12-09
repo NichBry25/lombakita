@@ -75,6 +75,20 @@ const loadRecipients = async (
   return row ? [row] : [];
 };
 
+const isRepublish = (row: { publishedAt: Date | null; firstPublishedAt: Date | null }): boolean => {
+  const { publishedAt, firstPublishedAt } = row;
+  if (!(publishedAt instanceof Date) || !(firstPublishedAt instanceof Date)) return false;
+  return firstPublishedAt.getTime() < publishedAt.getTime();
+};
+
+const noticeFor = (
+  competitionTitle: string,
+  republish: boolean,
+): { title: string; body: string } =>
+  republish
+    ? { title: "Hasil diperbarui", body: `Hasil kompetisi "${competitionTitle}" diperbarui.` }
+    : { title: "Hasil diumumkan", body: `Hasil kompetisi "${competitionTitle}" telah diumumkan.` };
+
 export const processResultPublishedJob = async (job: ResultPublishedJob): Promise<void> => {
   const { registrationId, competitionId, teamId } = job.data;
 
@@ -93,7 +107,11 @@ export const processResultPublishedJob = async (job: ResultPublishedJob): Promis
   // Verify at least one published result row exists for the given registrationId
   // before dispatching — guards against a publish being immediately unpublished.
   const [result] = await db
-    .select({ id: competitionResults.id })
+    .select({
+      id: competitionResults.id,
+      publishedAt: competitionResults.publishedAt,
+      firstPublishedAt: competitionResults.firstPublishedAt,
+    })
     .from(competitionResults)
     .where(
       and(
@@ -115,6 +133,8 @@ export const processResultPublishedJob = async (job: ResultPublishedJob): Promis
     return;
   }
 
+  const notice = noticeFor(competition.title, isRepublish(result));
+
   const errors: string[] = [];
   for (const recipient of recipients) {
     // Dual-channel (DEC-0076): one in-app notification row per confirmed recipient, written FIRST.
@@ -126,8 +146,8 @@ export const processResultPublishedJob = async (job: ResultPublishedJob): Promis
       {
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.resultPublished,
-        title: "Hasil diumumkan",
-        body: `Hasil kompetisi "${competition.title}" telah diumumkan.`,
+        title: notice.title,
+        body: notice.body,
       },
       { event: "result.published", jobId: job.id ?? undefined },
     );

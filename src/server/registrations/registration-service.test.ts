@@ -59,6 +59,9 @@ vi.mock("@/server/competitions/hosted-cabang-store", async () => {
     loadEntryCabang: vi.fn(async () => cabangAnswers.shift() ?? null),
   };
 });
+vi.mock("@/server/notifications/organizer-activity-batch", () => ({
+  recordOrganizerActivityQuietly: vi.fn(async () => undefined),
+}));
 
 import {
   cancelRegistration,

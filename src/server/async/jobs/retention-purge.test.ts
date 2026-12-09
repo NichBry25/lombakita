@@ -9,6 +9,7 @@ const {
   mockGetDb,
   mockPurgeRecords,
   mockPurgeChallenges,
+  mockPurgeRegistrantReminders,
   mockEraseRequesterEmails,
   mockPurgeReadingDocuments,
 } = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ const {
   mockGetDb: vi.fn(),
   mockPurgeRecords: vi.fn(),
   mockPurgeChallenges: vi.fn(),
+  mockPurgeRegistrantReminders: vi.fn(),
   mockEraseRequesterEmails: vi.fn(),
   mockPurgeReadingDocuments: vi.fn(),
 }));
@@ -37,6 +39,9 @@ vi.mock("@/server/host-trust/removed-host-identity", () => ({
 }));
 vi.mock("@/server/host-trust/organization-email-challenge-purge", () => ({
   purgeOrganizationEmailChallengesOlderThanADay: mockPurgeChallenges,
+}));
+vi.mock("@/server/registrant-reminders/registrant-reminder-purge", () => ({
+  purgeRegistrantRemindersDueMoreThanSevenDaysAgo: mockPurgeRegistrantReminders,
 }));
 vi.mock("@/server/reposts/repost-takedown-email-erase", () => ({
   eraseDecidedTakedownRequesterEmails: mockEraseRequesterEmails,
@@ -58,6 +63,7 @@ beforeEach(() => {
   mockGetDb.mockReturnValue(JOB_DB);
   mockPurgeRecords.mockResolvedValue(0);
   mockPurgeChallenges.mockResolvedValue(0);
+  mockPurgeRegistrantReminders.mockResolvedValue(0);
   mockEraseRequesterEmails.mockResolvedValue(0);
   mockPurgeReadingDocuments.mockResolvedValue(0);
 });
@@ -165,6 +171,35 @@ describe("processRetentionPurgeJob", () => {
       "retention.purge.organization_email_challenges_failed",
       { error: "challenges_down" },
     );
+  });
+
+  it("purges the registrant reminders on the job's database before the storage check", async () => {
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeRegistrantReminders).toHaveBeenCalledExactlyOnceWith(JOB_DB);
+    const purgeOrder = mockPurgeRegistrantReminders.mock.invocationCallOrder[0] ?? Infinity;
+    const storageCheckOrder = mockIsR2Available.mock.invocationCallOrder[0] ?? 0;
+    expect(purgeOrder).toBeLessThan(storageCheckOrder);
+  });
+
+  it("purges the registrant reminders when storage is unavailable", async () => {
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeRegistrantReminders).toHaveBeenCalledExactlyOnceWith(JOB_DB);
+    expect(mockListDocumentsDue).not.toHaveBeenCalled();
+  });
+
+  it("still runs the other purges when the registrant reminder purge fails, logs it and does not rethrow", async () => {
+    mockPurgeRegistrantReminders.mockRejectedValue(new Error("reminders_down"));
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(mockListDocumentsDue).toHaveBeenCalledOnce();
+    expect(logger.error).toHaveBeenCalledWith("retention.purge.registrant_reminders_failed", {
+      error: "reminders_down",
+    });
   });
 
   it("erases the takedown request emails on the job's database with the current time before the storage check, and logs the count", async () => {

@@ -25,12 +25,12 @@ export async function GET(
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
     const categoryId = new URL(request.url).searchParams.get("categoryId");
-    const { prizes, locked } = await getCompetitionPrizesForEditor(
+    const { prizes, locked, correctionsOnly } = await getCompetitionPrizesForEditor(
       session.user.id,
       competitionId,
       categoryId,
     );
-    return NextResponse.json({ prizes, locked });
+    return NextResponse.json({ prizes, locked, correctionsOnly });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
     if (error instanceof CompetitionPrizesInputError) {

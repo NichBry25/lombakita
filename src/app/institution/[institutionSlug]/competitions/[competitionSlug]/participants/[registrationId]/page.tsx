@@ -156,6 +156,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
         initialStatus={resultCtx?.resultStatus ?? "draft"}
         initialLabel={resultCtx?.resultLabel ?? null}
         initialNotes={resultCtx?.resultNotes ?? null}
+        initialIsWinner={resultCtx?.isWinner ?? false}
         registrationType={review.registrationType}
         teamName={review.teamName}
         activeMemberCount={review.activeMemberCount}

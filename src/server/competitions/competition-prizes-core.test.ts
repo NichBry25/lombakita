@@ -82,4 +82,41 @@ describe("parseCompetitionPrizesInput", () => {
   it("allows an empty prize list", () => {
     expect(parseCompetitionPrizesInput({ prizes: [] })).toEqual([]);
   });
+
+  it("returns the id of a prize that carries one", () => {
+    const prizes = parseCompetitionPrizesInput({
+      prizes: [{ id: " p1 ", title: "Juara satu", cashAmount: 100, isCertificate: false }],
+    });
+    expect(prizes[0]!.id).toBe("p1");
+  });
+
+  it("leaves the id key out when none is sent", () => {
+    const [withoutId, withNullId] = parseCompetitionPrizesInput({
+      prizes: [
+        { title: "Satu", cashAmount: 100, isCertificate: false },
+        { id: null, title: "Dua", cashAmount: 100, isCertificate: false },
+      ],
+    });
+    expect(withoutId).toEqual({
+      rankLabel: null,
+      title: "Satu",
+      description: null,
+      cashAmount: "100.00",
+      isCertificate: false,
+    });
+    expect("id" in withNullId!).toBe(false);
+  });
+
+  it("refuses an id that is not a string", () => {
+    expect(() =>
+      parseCompetitionPrizesInput({
+        prizes: [{ id: 7, title: "Satu", cashAmount: 100, isCertificate: false }],
+      }),
+    ).toThrow(CompetitionPrizesInputError);
+    expect(() =>
+      parseCompetitionPrizesInput({
+        prizes: [{ id: 7, title: "Satu", cashAmount: 100, isCertificate: false }],
+      }),
+    ).toThrow("id must be a string or null");
+  });
 });

@@ -370,6 +370,12 @@ export default function PrivacyPage() {
             akun itu, dihapus dari setiap kompetisi yang memakainya.
           </p>
           <p>
+            Setelah hasil sebuah cabang diumumkan, nama peserta atau nama tim beserta nama anggota
+            tim yang ditandai penyelenggara sebagai pemenang, beserta peringkatnya, tampil di
+            halaman kompetisi untuk umum. Peringkat lain tidak ditampilkan. Jika akun pemenang
+            dihapus, namanya tidak lagi ditampilkan.
+          </p>
+          <p>
             Saat penyelenggara memakai tombol Isi dari poster atau buku panduan, gambar poster
             kompetisinya, dokumen yang diunggahnya, dan teks halaman situs yang ditautkannya dikirim
             ke Anthropic untuk dibaca. Lombakita tidak menyimpan teks situs tersebut. Dokumen

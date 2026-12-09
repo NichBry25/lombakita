@@ -21,11 +21,15 @@ const CHANGE_CATEGORY_BY_FIELD: Record<string, string> = {
   allowCancellation: "kebijakan pembatalan",
   cancellationCutoffDays: "kebijakan pembatalan",
   description: "deskripsi",
+  minimumParticipantEntries: "minimum peserta",
+  prizes: "hadiah",
+  locationCity: "kota",
+  resultAnnouncementAt: "tanggal hasil",
 };
 
 // Returns the de-duplicated list of change categories for the given changed field names, preserving
 // first-seen order. Unknown fields fall back to "lainnya".
-export const summarizeChangeCategories = (fields: string[]): string[] => {
+export const summarizeChangeCategories = (fields: readonly string[]): string[] => {
   const categories: string[] = [];
   for (const field of fields) {
     const category = CHANGE_CATEGORY_BY_FIELD[field] ?? "lainnya";
@@ -34,4 +38,15 @@ export const summarizeChangeCategories = (fields: string[]): string[] => {
     }
   }
   return categories;
+};
+
+export const buildCabangEditNoticeBody = (input: {
+  competitionTitle: string;
+  cabangTitle: string | null;
+  changedFields: readonly string[];
+}): string => {
+  const categories = summarizeChangeCategories(input.changedFields);
+  const categoryText = categories.length > 0 ? categories.join(", ") : "detail";
+  const cabangPart = input.cabangTitle === null ? "" : ` · ${input.cabangTitle}`;
+  return `"${input.competitionTitle}"${cabangPart} diperbarui oleh penyelenggara. Bagian yang berubah: ${categoryText}.`;
 };

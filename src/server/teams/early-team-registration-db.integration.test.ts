@@ -266,6 +266,7 @@ const seedCompetition = async (
       topics: ["hackathon"],
       description: null,
       minimumParticipantEntries: null,
+      groupLink: null,
       resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
     },
     0,

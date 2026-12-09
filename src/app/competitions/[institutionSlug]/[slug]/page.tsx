@@ -36,6 +36,7 @@ import {
   type PublicCompetitionDetail,
   type PublicCompetitionItem,
 } from "@/server/competitions/competition-public-service";
+import { loadPublicWinnerLines } from "@/server/competitions/public-winners-read";
 import { isSavedCompetition } from "@/server/saved-competitions/saved-competition-service";
 import {
   getMyReview,
@@ -52,7 +53,7 @@ import {
   isTakenDownRepostAt,
 } from "@/server/reposts/repost-public-read";
 import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
-import { FeeValue, NOT_STATED_TEXT } from "./repost-category-section";
+import { FeeValue, NOT_STATED_TEXT, WinnerList } from "./repost-category-section";
 import { DetailHeroPoster, type HeroPoster } from "./detail-hero-poster";
 import { DetailLinimasa } from "./detail-linimasa";
 import { DetailPrizeCards } from "./detail-prize-cards";
@@ -667,6 +668,9 @@ export default async function CompetitionDetailPage({
     competitionPath,
   );
   const holdsHostedCabang = competition.cabang.length > 0;
+  const winnerLinesByCategoryId = holdsHostedCabang
+    ? await loadPublicWinnerLines(competition.id)
+    : {};
   const showsRegistrantCount = holdsHostedCabang
     ? competition.cabang.every((cabang) => (cabang.minimumParticipantEntries ?? 0) === 0)
     : (competition.minimumParticipantEntries ?? 0) === 0;
@@ -704,6 +708,7 @@ export default async function CompetitionDetailPage({
 
   const now = new Date();
   const onlyCabang = competition.cabang.length === 1 ? (competition.cabang[0] ?? null) : null;
+  const onlyCabangWinners = onlyCabang ? (winnerLinesByCategoryId[onlyCabang.id] ?? []) : [];
   const nearestClose = hasSeveralCloses ? earliestCloseAhead(competition.cabang, now) : null;
   const linimasaNodes = linimasaNodesOf(competition, nearestClose, now);
   const prizes = onlyCabang ? onlyCabang.prizes : holdsHostedCabang ? [] : competition.prizes;
@@ -844,11 +849,21 @@ export default async function CompetitionDetailPage({
             </section>
           ) : null}
 
+          {onlyCabangWinners.length > 0 ? (
+            <section className="stack-md" aria-labelledby="winners-heading">
+              <h2 id="winners-heading" className="section-title">
+                Pemenang
+              </h2>
+              <WinnerList winners={onlyCabangWinners} />
+            </section>
+          ) : null}
+
           {competition.cabang.length > 1 ? (
             <CabangLombaTabs
               cabang={competition.cabang}
               isLombaClosed={competition.ctaState === "closed"}
               now={now}
+              winnerLinesByCategoryId={winnerLinesByCategoryId}
             />
           ) : null}
 

@@ -3,7 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Icon, PageHeader } from "@/components/ui";
 import { InstitutionPublicView } from "@/components/institution/institution-public-view";
-import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
+import {
+  isInstitutionAdminBySlug,
+  isInstitutionOwnerBySlug,
+} from "@/server/institution-members/member-service";
 import { getCurrentSession } from "@/server/auth/session";
 import { resolveChargingReadiness } from "@/server/finance/charging-readiness";
 import { ChargingReadinessPanel } from "@/components/institution/charging-readiness-panel";
@@ -127,6 +130,9 @@ export default async function InstitutionHubPage({
 
   await requireRolePage("recruiter", { callbackPath: base });
 
+  const viewerUserId = session?.user?.id;
+  const viewerIsOwner = viewerUserId ? await isInstitutionOwnerBySlug(viewerUserId, slug) : false;
+
   const verificationSummary = await loadInstitutionVerificationSummaryBySlug(slug);
   const isVerified = verificationSummary?.verificationStatus === "verified";
 
@@ -149,12 +155,16 @@ export default async function InstitutionHubPage({
       description: "Kelola anggota, peran, dan undangan pengelola.",
       icon: "users" as const,
     },
-    {
-      href: `${base}/settings`,
-      label: "Pengaturan",
-      description: "Perbarui identitas institusi dan profil penyelenggara.",
-      icon: "building" as const,
-    },
+    ...(viewerIsOwner
+      ? [
+          {
+            href: `${base}/settings`,
+            label: "Pengaturan",
+            description: "Perbarui identitas institusi dan profil penyelenggara.",
+            icon: "building" as const,
+          },
+        ]
+      : []),
     {
       href: `${base}/verification`,
       label: "Verifikasi ruang kerja",
@@ -191,7 +201,11 @@ export default async function InstitutionHubPage({
         }}
       />
       {chargingReadiness && !chargingReadiness.ready ? (
-        <ChargingReadinessPanel blockers={chargingReadiness.blockers} institutionSlug={slug} />
+        <ChargingReadinessPanel
+          blockers={chargingReadiness.blockers}
+          institutionSlug={slug}
+          viewerIsOwner={viewerIsOwner}
+        />
       ) : null}
 
       <nav aria-label="Fitur institusi">

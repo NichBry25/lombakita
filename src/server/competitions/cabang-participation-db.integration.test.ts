@@ -308,6 +308,23 @@ const seedCandidate = async (tx: Database, label: string): Promise<Candidate> =>
   return { id: user!.id, email };
 };
 
+// An active membership of the host's institution, planted: no production path in this file adds one.
+const seedHostMember = async (
+  tx: Database,
+  host: Host,
+  label: string,
+  membershipRole: "institution_staff" | "institution_member",
+): Promise<Candidate> => {
+  const candidate = await seedCandidate(tx, label);
+  await tx.insert(institutionMemberships).values({
+    institutionId: host.institutionId,
+    userId: candidate.id,
+    membershipRole,
+    status: "active",
+  });
+  return candidate;
+};
+
 // ── Routes ───────────────────────────────────────────────────────────────────────────────────
 
 type Answer = { status: number; body: Record<string, unknown> };
@@ -1579,21 +1596,15 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
     });
   });
 
-  it("P14 refuses a cabang decision to anyone but the host's owner", async () => {
+  it("P14 refuses a cabang decision to an institution member and to a stranger", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFourCabang(tx, await seedHost(tx));
       const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
       await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
       const stranger = await seedCandidate(tx, "stranger");
-      const staff = await seedCandidate(tx, "staff");
-      await tx.insert(institutionMemberships).values({
-        institutionId: fixture.host.institutionId,
-        userId: staff.id,
-        membershipRole: "institution_staff",
-        status: "active",
-      });
+      const member = await seedHostMember(tx, fixture.host, "member", "institution_member");
 
-      for (const caller of [stranger, staff]) {
+      for (const caller of [stranger, member]) {
         const error = await cancelCabangAt(
           tx,
           caller.id,
@@ -1607,6 +1618,7 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
         expect(error).toBeInstanceOf(AccessError);
         expect((error as AccessError).status).toBe(403);
         expect((error as AccessError).code).toBe("forbidden");
+        expect((error as AccessError).message).toBe("Institution owner/staff access required");
       }
 
       expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toBeNull();
@@ -1614,7 +1626,7 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
     });
   });
 
-  it("staff stays refused the participation decisions", async () => {
+  it("an institution member is refused the four participation decisions", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFourCabang(tx, await seedHost(tx));
       const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
@@ -1624,19 +1636,13 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
         .update(competitions)
         .set({ minimumParticipantEntries: 3 })
         .where(eq(competitions.id, fixture.competitionId));
-      const staff = await seedCandidate(tx, "staff");
-      await tx.insert(institutionMemberships).values({
-        institutionId: fixture.host.institutionId,
-        userId: staff.id,
-        membershipRole: "institution_staff",
-        status: "active",
-      });
+      const member = await seedHostMember(tx, fixture.host, "member", "institution_member");
       const decisions = [
         () =>
-          cancelCompetitionForInsufficientParticipation(staff.id, fixture.competitionId, tx, T16),
-        () => confirmCompetitionWillProceed(staff.id, fixture.competitionId, tx, T16),
-        () => cancelCabangAt(tx, staff.id, fixture.competitionId, fixture.biologi, T11),
-        () => confirmCabangAt(tx, staff.id, fixture.competitionId, fixture.biologi, T11),
+          cancelCompetitionForInsufficientParticipation(member.id, fixture.competitionId, tx, T16),
+        () => confirmCompetitionWillProceed(member.id, fixture.competitionId, tx, T16),
+        () => cancelCabangAt(tx, member.id, fixture.competitionId, fixture.biologi, T11),
+        () => confirmCabangAt(tx, member.id, fixture.competitionId, fixture.biologi, T11),
       ];
 
       for (const decide of decisions) {
@@ -1660,7 +1666,7 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
       });
       expect((await registrationRowOf(tx, a.registrationId)).status).toBe("confirmed");
 
-      // The paired positive: the owner's call on the same rows is not refused, so the staff
+      // The paired positive: the owner's call on the same rows is not refused, so the member
       // refusals above cannot be passing because the competition or the cabang did not qualify.
       const confirmedCompetition = await confirmCompetitionWillProceed(
         fixture.host.ownerId,
@@ -1680,26 +1686,152 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
     });
   });
 
-  it("P15 the decision route checks the owner before it reads the cabang", async () => {
+  it("staff cancels a cabang for too few entries", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      const b = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      const staff = await seedHostMember(tx, fixture.host, "staff", "institution_staff");
+      clearEnqueueSpies();
+
+      const result = await cancelCabangAt(
+        tx,
+        staff.id,
+        fixture.competitionId,
+        fixture.biologi,
+        T11,
+      );
+
+      expect(result.category.cancelledAt).toEqual(T11);
+      expect(result.cancelledRegistrationCount).toBe(2);
+      expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toEqual(T11);
+      expect((await registrationRowOf(tx, a.registrationId)).status).toBe("cancelled");
+      expect((await registrationRowOf(tx, b.registrationId)).status).toBe("cancelled");
+      expect(enqueueSpies.enqueueCompetitionCategoryCancelled).toHaveBeenCalledTimes(1);
+      expect(enqueueSpies.enqueueCompetitionCategoryCancelled).toHaveBeenCalledWith(
+        expect.objectContaining({
+          competitionId: fixture.competitionId,
+          categoryId: fixture.biologi,
+        }),
+      );
+      expect((await competitionRowOf(tx, fixture.competitionId)).cancelledAt).toBeNull();
+    });
+  });
+
+  it("staff confirms a cabang will proceed", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      const b = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      const staff = await seedHostMember(tx, fixture.host, "staff", "institution_staff");
+
+      const result = await confirmCabangAt(
+        tx,
+        staff.id,
+        fixture.competitionId,
+        fixture.biologi,
+        T11,
+      );
+
+      expect(result.category.participationConfirmedAt).toEqual(T11);
+      expect(await cabangRowOf(tx, fixture.biologi)).toMatchObject({
+        cancelledAt: null,
+        participationConfirmedAt: T11,
+      });
+      expect((await registrationRowOf(tx, a.registrationId)).status).toBe("confirmed");
+      expect((await registrationRowOf(tx, b.registrationId)).status).toBe("confirmed");
+    });
+  });
+
+  it("staff cancels a competition for too few entries", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      const registrationsMade = 2;
+      // The competition's own minimum is planted: the cabang save does not write one.
+      await tx
+        .update(competitions)
+        .set({ minimumParticipantEntries: 3 })
+        .where(eq(competitions.id, fixture.competitionId));
+      const staff = await seedHostMember(tx, fixture.host, "staff", "institution_staff");
+      clearEnqueueSpies();
+
+      const result = await cancelCompetitionForInsufficientParticipation(
+        staff.id,
+        fixture.competitionId,
+        tx,
+        T16,
+      );
+
+      expect((await competitionRowOf(tx, fixture.competitionId)).cancelledAt).toEqual(T16);
+      const registrationStatuses = await tx
+        .select({ status: competitionRegistrations.status })
+        .from(competitionRegistrations)
+        .where(eq(competitionRegistrations.competitionId, fixture.competitionId));
+      expect(registrationStatuses).toHaveLength(registrationsMade);
+      for (const row of registrationStatuses) expect(row.status).toBe("cancelled");
+      expect(result.cancelledRegistrationCount).toBe(registrationsMade);
+      expect(enqueueSpies.enqueueCompetitionCancelled).toHaveBeenCalledTimes(1);
+      expect(enqueueSpies.enqueueCompetitionCancelled).toHaveBeenCalledWith(
+        expect.objectContaining({ competitionId: fixture.competitionId }),
+      );
+    });
+  });
+
+  it("staff confirms a competition will proceed", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+      await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+      // The competition's own minimum is planted: the cabang save does not write one.
+      await tx
+        .update(competitions)
+        .set({ minimumParticipantEntries: 3 })
+        .where(eq(competitions.id, fixture.competitionId));
+      const staff = await seedHostMember(tx, fixture.host, "staff", "institution_staff");
+
+      await confirmCompetitionWillProceed(staff.id, fixture.competitionId, tx, T16);
+
+      expect(await competitionRowOf(tx, fixture.competitionId)).toMatchObject({
+        participationConfirmedAt: T16,
+        cancelledAt: null,
+      });
+      expect((await registrationRowOf(tx, a.registrationId)).status).toBe("confirmed");
+    });
+  });
+
+  it("P15 the decision route checks access before it reads the cabang and lets staff through", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFourCabang(tx, await seedHost(tx));
       const other = await publishedSecondHostCompetition(tx);
-      const staff = await seedCandidate(tx, "staff");
-      await tx.insert(institutionMemberships).values({
-        institutionId: fixture.host.institutionId,
-        userId: staff.id,
-        membershipRole: "institution_staff",
-        status: "active",
-      });
+      const staff = await seedHostMember(tx, fixture.host, "staff", "institution_staff");
+      const member = await seedHostMember(tx, fixture.host, "member", "institution_member");
       const stranger = await seedCandidate(tx, "stranger");
       const errorOfAnswer = (answer: Answer) =>
         answer.body.error as { code?: string; message?: string } | undefined;
+      const foreignCabangBody = { decision: "cancel", categoryId: other.biologi };
+      clearEnqueueSpies();
 
+      const memberWithForeignCabang = await decideViaRoute(
+        tx,
+        fixture.host,
+        fixture.competitionId,
+        foreignCabangBody,
+        member.id,
+      );
+      const strangerWithForeignCabang = await decideViaRoute(
+        tx,
+        fixture.host,
+        fixture.competitionId,
+        foreignCabangBody,
+        stranger.id,
+      );
       const staffWithForeignCabang = await decideViaRoute(
         tx,
         fixture.host,
         fixture.competitionId,
-        { decision: "cancel", categoryId: other.biologi },
+        foreignCabangBody,
         staff.id,
       );
       const staffWithNoCabang = await decideViaRoute(
@@ -1709,31 +1841,57 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
         { decision: "cancel" },
         staff.id,
       );
-      const strangerWithForeignCabang = await decideViaRoute(
-        tx,
-        fixture.host,
-        fixture.competitionId,
-        { decision: "cancel", categoryId: other.biologi },
-        stranger.id,
-      );
 
-      expect([staffWithForeignCabang, staffWithNoCabang, strangerWithForeignCabang]).toEqual([
-        expect.objectContaining({ status: 403 }),
-        expect.objectContaining({ status: 403 }),
-        expect.objectContaining({ status: 403 }),
-      ]);
-      expect(
-        [staffWithForeignCabang, staffWithNoCabang, strangerWithForeignCabang].map((answer) => ({
-          code: errorOfAnswer(answer)?.code,
-          message: errorOfAnswer(answer)?.message,
-        })),
-      ).toEqual([
-        { code: "forbidden", message: "institution_owner access required" },
-        { code: "forbidden", message: "institution_owner access required" },
-        { code: "forbidden", message: "Institution owner/staff access required" },
-      ]);
+      for (const refused of [memberWithForeignCabang, strangerWithForeignCabang]) {
+        expect(refused.status).toBe(403);
+        expect(errorOfAnswer(refused)).toEqual({
+          code: "forbidden",
+          message: "Institution owner/staff access required",
+        });
+      }
+      expect(staffWithForeignCabang.status).toBe(404);
+      expect(errorOfAnswer(staffWithForeignCabang)).toEqual({
+        code: "competition_category_not_found",
+        message: CABANG_NOT_FOUND_MESSAGE,
+      });
+      expect(staffWithNoCabang.status).toBe(400);
+      expect(errorOfAnswer(staffWithNoCabang)).toEqual({
+        code: "competition_invalid_payload",
+        message: "categoryId is required for a competition with more than one cabang",
+      });
       expect((await cabangRowOf(tx, fixture.biologi)).cancelledAt).toBeNull();
       expect((await cabangRowOf(tx, other.biologi)).cancelledAt).toBeNull();
+      expect(enqueueSpies.enqueueCompetitionCategoryCancelled).not.toHaveBeenCalled();
+      expect(enqueueSpies.enqueueCompetitionCancelled).not.toHaveBeenCalled();
+    });
+  });
+
+  it("a staff member passes the access check on the route and is refused only by the timing", async () => {
+    await inRollback(async (tx) => {
+      const other = await publishedSecondHostCompetition(tx);
+      const entrant = await registerIndividualAtT5(tx, other.competitionId, other.biologi, "a");
+      const staff = await seedHostMember(tx, other.host, "staff", "institution_staff");
+      clearEnqueueSpies();
+
+      const answer = await decideViaRoute(
+        tx,
+        other.host,
+        other.competitionId,
+        { decision: "cancel" },
+        staff.id,
+      );
+
+      // The route reads the real clock and the close is still ahead, so the answer is the
+      // decision-unavailable refusal: access passed and only the timing refused. The row of the
+      // competition cannot hold a cancellation before its own close, so no stand-in moves it.
+      expect(answer.status).toBe(409);
+      expect(answer.body.error).toEqual({
+        code: DECISION_UNAVAILABLE,
+        message: NOT_YET_MESSAGE,
+      });
+      expect((await registrationRowOf(tx, entrant.registrationId)).status).toBe("confirmed");
+      expect((await cabangRowOf(tx, other.biologi)).cancelledAt).toBeNull();
+      expect(enqueueSpies.enqueueCompetitionCancelled).not.toHaveBeenCalled();
     });
   });
 

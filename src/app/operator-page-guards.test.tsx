@@ -24,6 +24,8 @@ vi.mock("@/components/ui", () => ({
   Icon: () => null,
   Card: () => null,
   Tabs: () => null,
+  FormActionBar: () => null,
+  IconButtonLink: () => null,
 }));
 vi.mock("@/server/db/client", () => ({ getDb: mocks.getDb }));
 vi.mock("@/server/finance/fee-rule-service", () => ({ listFeeRules: mocks.feeRules }));

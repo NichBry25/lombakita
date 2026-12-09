@@ -9,12 +9,15 @@ import {
   type AsyncJobName,
   type AsyncJobPayloadByName,
   type CompetitionCategoryCancelledPayload,
+  type CompetitionEditedPayload,
   type CompetitionFreezeNoticePayload,
   type InstitutionTickNoticePayload,
+  type OrganizerActivityPayload,
   type PaymentOutcomePayload,
   type ParticipantRemovalUndonePayload,
   type ParticipantRemovedPayload,
   type PaymentProofSubmittedPayload,
+  type RegistrantReminderPayload,
   type RepostNoticePayload,
   type SavedListingReminderPayload,
   type TeamCancelledBelowMinimumPayload,
@@ -184,21 +187,37 @@ export const enqueueSubmissionReceived = async (input: {
   });
 };
 
-// Competition edited fan-out. Idempotency key includes the edit epoch (DEC-0081):
-// job id `competition.edited__{competitionId}__{epoch}`. Each genuine edit (distinct epoch) is a
-// fresh job that fires; a true same-epoch double-enqueue dedups. The worker re-derives recipients
-// from current DB state. Fire-and-forget — callers must catch errors.
-export const enqueueCompetitionEdited = async (input: {
-  competitionId: string;
-  changedFields: string[];
-  epoch: number;
-}): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.competitionEdited>> => {
+// Competition edited fan-out. One cabang's batch is one job, keyed by the cabang and the time of the
+// batch's last edit (DEC-0081): job id `competition.edited__{categoryId}__{epoch}`. A true
+// same-epoch double-enqueue dedups. The worker re-derives recipients from current DB state.
+// Fire-and-forget — callers must catch errors.
+export const enqueueCompetitionEdited = async (
+  input: CompetitionEditedPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.competitionEdited>> => {
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.competitionEdited,
-    idempotencyKey: `${input.competitionId}__${input.epoch}`,
+    idempotencyKey: `${input.categoryId}__${input.epoch}`,
     payload: {
       competitionId: input.competitionId,
+      categoryId: input.categoryId,
       changedFields: input.changedFields,
+      epoch: input.epoch,
+    },
+  });
+};
+
+// Idempotency key: the cabang, the kind and the time of the count's last activity, so one claimed
+// count is one job. Callers must catch errors.
+export const enqueueOrganizerActivity = async (
+  input: OrganizerActivityPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.organizerActivity>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.organizerActivity,
+    idempotencyKey: `${input.categoryId}__${input.activityKind}__${input.epoch}`,
+    payload: {
+      categoryId: input.categoryId,
+      activityKind: input.activityKind,
+      count: input.count,
       epoch: input.epoch,
     },
   });
@@ -661,6 +680,21 @@ export const enqueueSavedListingReminder = async (
   const digest = createHash("sha256").update(keyParts.join(":")).digest("hex").slice(0, 32);
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.savedListingReminder,
+    idempotencyKey: digest,
+    payload: { ...input },
+  });
+};
+
+// Keyed by the registrant, the cabang, the kind and the deadline. Those are two UUIDs and two more
+// parts, which exceed the job id length limit of sanitizeIdempotencyKey, so a digest of them keeps
+// every part in the key. Fire-and-forget from the sweep; callers must catch errors.
+export const enqueueRegistrantReminder = async (
+  input: RegistrantReminderPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.registrantReminder>> => {
+  const keyParts = [input.userId, input.categoryId, input.reminderKind, input.dueFor];
+  const digest = createHash("sha256").update(keyParts.join(":")).digest("hex").slice(0, 32);
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.registrantReminder,
     idempotencyKey: digest,
     payload: { ...input },
   });

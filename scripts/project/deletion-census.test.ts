@@ -258,7 +258,7 @@ describe("the rulings cover the derived population", () => {
       survivingPersonalColumns().map((entry) => `${entry.table}: ${entry.columns.join(", ")}`),
     ).toEqual([
       "competition_address_redirects: old_competition_slug, old_institution_slug",
-      "competition_categories: description, title",
+      "competition_categories: description, group_link, title",
       "competition_contacts: name, phone, role_label",
       "competition_document_request_files: original_file_name, r2_key",
       "competition_document_requests: instructions, review_note, title",
@@ -308,6 +308,8 @@ describe("the rulings cover the derived population", () => {
       "finance_fee_rules",
       "infrastructure_probe",
       "institution_memberships",
+      "pending_cabang_edit_notices",
+      "pending_organizer_activity",
       "team_captain_offers",
       // Two tables that BLOCK the deletion while holding no classified personal column of their
       // own: `finance_payments` and `finance_fee_disclosure_acknowledgements` name a user through
@@ -442,6 +444,9 @@ describe("the rendered enumeration", () => {
         "institution_memberships",
         "mfa_factors",
         "mfa_recovery_codes",
+        "pending_cabang_edit_notices",
+        "pending_organizer_activity",
+        "registrant_reminders",
         "saved_listing_reminders",
         "team_captain_offers",
         "team_memberships",

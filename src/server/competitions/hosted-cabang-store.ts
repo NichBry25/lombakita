@@ -41,6 +41,7 @@ const toHostedCategoryValues = (
 ) => ({
   ...toCategoryValues(competitionId, category, position),
   minimumParticipantEntries: category.minimumParticipantEntries,
+  groupLink: category.groupLink,
   resultAnnouncementAt: toResultAnnouncementAt(category),
 });
 
@@ -87,6 +88,7 @@ export const loadHostedCategoriesOfCompetitions = async (
       id: row.id,
       position: row.position,
       minimumParticipantEntries: row.minimumParticipantEntries,
+      groupLink: row.groupLink,
       resultAnnouncement: dateAndTimeOf(
         row.resultAnnouncementAt,
         row.resultAnnouncementAt !== null,

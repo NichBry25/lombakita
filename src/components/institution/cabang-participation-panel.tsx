@@ -18,7 +18,7 @@ const INVALID_PAYLOAD_MESSAGE =
 
 export const PARTICIPATION_DECISION_REFUSAL_COPY: Partial<Record<string, string>> = {
   competition_not_found: "Kompetisi tidak ditemukan.",
-  forbidden: "Hanya pemilik institusi yang dapat memutuskan kelanjutan kompetisi.",
+  forbidden: "Hanya pemilik dan staf institusi yang dapat memutuskan kelanjutan kompetisi.",
   competition_already_cancelled: "Kompetisi ini sudah dibatalkan.",
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_invalid_payload: INVALID_PAYLOAD_MESSAGE,
@@ -74,7 +74,6 @@ export function CabangParticipationPanel({
   categoryId,
   categoryTitle,
   summary,
-  canDecide,
   isFrozen,
   isOnlyCabang,
   expectedUserId,
@@ -84,7 +83,6 @@ export function CabangParticipationPanel({
   categoryId: string;
   categoryTitle: string;
   summary: ParticipationSummaryView;
-  canDecide: boolean;
   isFrozen: boolean;
   // The competition holds this one cabang, so every text speaks of the competition.
   isOnlyCabang: boolean;
@@ -169,7 +167,7 @@ export function CabangParticipationPanel({
       <p className="form-help">
         Satu peserta individu atau satu tim dihitung sebagai satu pendaftaran.
       </p>
-      {canDecide && canAct ? (
+      {canAct ? (
         <div className="record-actions">
           {summary.canConfirmProceed ? (
             <Button
@@ -193,16 +191,9 @@ export function CabangParticipationPanel({
           ) : null}
         </div>
       ) : null}
-      {isFrozen && canDecide && canAct ? (
+      {isFrozen && canAct ? (
         <p className="form-field-aside" id={FROZEN_REASON_ID}>
           {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
-        </p>
-      ) : null}
-      {!canDecide && summary.state === "decision_due" ? (
-        <p className="form-help">
-          {isOnlyCabang
-            ? "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan lomba."
-            : "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan cabang."}
         </p>
       ) : null}
     </section>
