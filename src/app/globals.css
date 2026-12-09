@@ -10136,6 +10136,31 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   outline-offset: var(--border-strong);
 }
 
+/* Tabs that are pages: the current one carries the same underline as a selected tab, and the row
+   of a tab's sections sits under the page row in smaller type. */
+.ui-tablinks {
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.ui-tablinks .ui-tab {
+  text-decoration: none;
+}
+
+.ui-tablinks .ui-tab[aria-current="page"] {
+  border-block-end-color: var(--color-action);
+  color: var(--color-ink);
+}
+
+.ui-tablinks[data-level="section"] {
+  gap: var(--space-5);
+}
+
+.ui-tablinks[data-level="section"] .ui-tab {
+  font-size: var(--text-body-sm);
+}
+
 @media (max-width: 640px) {
   .ui-tablist {
     overflow-x: auto;

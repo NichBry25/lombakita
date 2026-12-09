@@ -745,7 +745,10 @@ function TickSection({
 
 // The staff Centang queue: tick requests, name checks and running name proofs, each decided
 // through its own route.
-export function TickQueue() {
+// The three lists of the Centang queue, each on its own page.
+export type TickQueueSection = "requests" | "nameChecks" | "runningProofs";
+
+export function TickQueue({ section }: { section?: TickQueueSection } = {}) {
   const { addToast } = useToast();
   const { openModal, closeModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
@@ -945,42 +948,50 @@ export function TickQueue() {
 
   const { requests, nameChecks, runningProofs } = queue.items;
   const now = queue.loadedAt;
+  // Without a section the queue shows every list, as a test of one card needs it.
+  const shows = (list: TickQueueSection): boolean => section === undefined || section === list;
 
   return (
     <div className="stack-md">
-      <TickSection title="Permintaan centang" isEmpty={requests.length === 0}>
-        {requests.map((item) => (
-          <TickRequestCard
-            key={item.submissionId}
-            item={item}
-            now={now}
-            isOpeningReview={openingReviewId === item.submissionId}
-            onReview={() => void openReview(item.submissionId)}
-          />
-        ))}
-      </TickSection>
-      <TickSection title="Pemeriksaan nama" isEmpty={nameChecks.length === 0}>
-        {nameChecks.map((item) => (
-          <TickNameCheckCard
-            key={item.institutionId}
-            item={item}
-            now={now}
-            onRevoke={() => openRevoke(item.institutionId)}
-            onRequireProof={() => openRequireProof(item.institutionId)}
-            onNameOk={() => openNameOk(item.institutionId, false)}
-          />
-        ))}
-      </TickSection>
-      <TickSection title="Bukti nama berjalan" isEmpty={runningProofs.length === 0}>
-        {runningProofs.map((item) => (
-          <TickProofCard
-            key={item.institutionId}
-            item={item}
-            onRevoke={() => openRevoke(item.institutionId)}
-            onNameOk={() => openNameOk(item.institutionId, true)}
-          />
-        ))}
-      </TickSection>
+      {shows("requests") ? (
+        <TickSection title="Permintaan centang" isEmpty={requests.length === 0}>
+          {requests.map((item) => (
+            <TickRequestCard
+              key={item.submissionId}
+              item={item}
+              now={now}
+              isOpeningReview={openingReviewId === item.submissionId}
+              onReview={() => void openReview(item.submissionId)}
+            />
+          ))}
+        </TickSection>
+      ) : null}
+      {shows("nameChecks") ? (
+        <TickSection title="Pemeriksaan nama" isEmpty={nameChecks.length === 0}>
+          {nameChecks.map((item) => (
+            <TickNameCheckCard
+              key={item.institutionId}
+              item={item}
+              now={now}
+              onRevoke={() => openRevoke(item.institutionId)}
+              onRequireProof={() => openRequireProof(item.institutionId)}
+              onNameOk={() => openNameOk(item.institutionId, false)}
+            />
+          ))}
+        </TickSection>
+      ) : null}
+      {shows("runningProofs") ? (
+        <TickSection title="Bukti nama berjalan" isEmpty={runningProofs.length === 0}>
+          {runningProofs.map((item) => (
+            <TickProofCard
+              key={item.institutionId}
+              item={item}
+              onRevoke={() => openRevoke(item.institutionId)}
+              onNameOk={() => openNameOk(item.institutionId, true)}
+            />
+          ))}
+        </TickSection>
+      ) : null}
     </div>
   );
 }

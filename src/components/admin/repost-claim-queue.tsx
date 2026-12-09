@@ -535,7 +535,10 @@ function QueueSection({
 
 // The staff Klaim tab: the claims that wait on staff and the disputed ones, each decided through its
 // own route.
-export function RepostClaimQueue() {
+// The two lists of the Klaim queue, each on its own page.
+export type RepostClaimQueueSection = "pending" | "disputed";
+
+export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSection } = {}) {
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
@@ -751,6 +754,9 @@ export function RepostClaimQueue() {
 
   const pending = queue.claims.filter((claim) => claim.status === "pending");
   const disputed = queue.claims.filter((claim) => claim.status === "disputed");
+  // Without a section the queue shows every list, as a test of one card needs it.
+  const shows = (list: RepostClaimQueueSection): boolean =>
+    section === undefined || section === list;
   const renderCard = (claim: ClaimQueueItem) => (
     <ClaimCard
       key={claim.id}
@@ -768,20 +774,24 @@ export function RepostClaimQueue() {
 
   return (
     <div className="stack-md">
-      <QueueSection
-        title={PENDING_HEADING}
-        emptySentence={NO_PENDING_MESSAGE}
-        isEmpty={pending.length === 0}
-      >
-        {pending.map(renderCard)}
-      </QueueSection>
-      <QueueSection
-        title={DISPUTED_HEADING}
-        emptySentence={NO_DISPUTED_MESSAGE}
-        isEmpty={disputed.length === 0}
-      >
-        {disputed.map(renderCard)}
-      </QueueSection>
+      {shows("pending") ? (
+        <QueueSection
+          title={PENDING_HEADING}
+          emptySentence={NO_PENDING_MESSAGE}
+          isEmpty={pending.length === 0}
+        >
+          {pending.map(renderCard)}
+        </QueueSection>
+      ) : null}
+      {shows("disputed") ? (
+        <QueueSection
+          title={DISPUTED_HEADING}
+          emptySentence={NO_DISPUTED_MESSAGE}
+          isEmpty={disputed.length === 0}
+        >
+          {disputed.map(renderCard)}
+        </QueueSection>
+      ) : null}
     </div>
   );
 }

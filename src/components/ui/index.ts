@@ -64,6 +64,8 @@ export { RangeSlider } from "./range-slider";
 export type { RangeSliderValue } from "./range-slider";
 export { EmptyState } from "./empty-state";
 export { Tabs } from "./tabs";
+export { TabLinks } from "./tab-links";
+export type { TabLink } from "./tab-links";
 export type { TabItem } from "./tabs";
 export { Pagination } from "./pagination";
 export { PageHeader } from "./page-header";

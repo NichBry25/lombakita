@@ -728,7 +728,10 @@ function ReportSection({
 
 // The staff Laporan queue: open reports grouped by competition and the frozen competitions, each
 // decided through its own route.
-export function ReportQueue() {
+// The two lists of the Laporan queue, each on its own page.
+export type ReportQueueSection = "groups" | "frozen";
+
+export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) {
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
@@ -946,40 +949,46 @@ export function ReportQueue() {
 
   const { groups, frozen } = queue.items;
   const now = queue.loadedAt;
+  // Without a section the queue shows every list, as a test of one card needs it.
+  const shows = (list: ReportQueueSection): boolean => section === undefined || section === list;
 
   return (
     <div className="stack-md">
-      <ReportSection
-        title={NEW_REPORTS_HEADING}
-        emptySentence={NO_REPORTS_MESSAGE}
-        isEmpty={groups.length === 0}
-      >
-        {groups.map((group) => (
-          <ReportGroupCard
-            key={group.competitionId}
-            group={group}
-            now={now}
-            onClose={() => openClose(group)}
-            onFreeze={() => openFreeze(group)}
-            onTakeDownRepost={() => openRepostTakedown(group)}
-          />
-        ))}
-      </ReportSection>
-      <ReportSection
-        title={FROZEN_HEADING}
-        emptySentence={NO_FROZEN_MESSAGE}
-        isEmpty={frozen.length === 0}
-      >
-        {frozen.map((item) => (
-          <FrozenCompetitionCard
-            key={item.competitionId}
-            item={item}
-            now={now}
-            onLift={() => openLift(item)}
-            onFraudCancel={() => openFraudCancel(item)}
-          />
-        ))}
-      </ReportSection>
+      {shows("groups") ? (
+        <ReportSection
+          title={NEW_REPORTS_HEADING}
+          emptySentence={NO_REPORTS_MESSAGE}
+          isEmpty={groups.length === 0}
+        >
+          {groups.map((group) => (
+            <ReportGroupCard
+              key={group.competitionId}
+              group={group}
+              now={now}
+              onClose={() => openClose(group)}
+              onFreeze={() => openFreeze(group)}
+              onTakeDownRepost={() => openRepostTakedown(group)}
+            />
+          ))}
+        </ReportSection>
+      ) : null}
+      {shows("frozen") ? (
+        <ReportSection
+          title={FROZEN_HEADING}
+          emptySentence={NO_FROZEN_MESSAGE}
+          isEmpty={frozen.length === 0}
+        >
+          {frozen.map((item) => (
+            <FrozenCompetitionCard
+              key={item.competitionId}
+              item={item}
+              now={now}
+              onLift={() => openLift(item)}
+              onFraudCancel={() => openFraudCancel(item)}
+            />
+          ))}
+        </ReportSection>
+      ) : null}
     </div>
   );
 }

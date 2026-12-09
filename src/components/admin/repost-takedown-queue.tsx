@@ -611,7 +611,10 @@ const repostUrlOf = (competitionId: string, route: string): string =>
 
 // The staff Penurunan tab: open takedown requests and the reposts that are taken down, each decided
 // through its own route.
-export function RepostTakedownQueue() {
+// The two lists of the Penurunan queue, each on its own page.
+export type RepostTakedownQueueSection = "requests" | "takenDown";
+
+export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueueSection } = {}) {
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
@@ -804,38 +807,45 @@ export function RepostTakedownQueue() {
   }
 
   const { requests, takenDown } = queue.items;
+  // Without a section the queue shows every list, as a test of one card needs it.
+  const shows = (list: RepostTakedownQueueSection): boolean =>
+    section === undefined || section === list;
 
   return (
     <div className="stack-md">
-      <QueueSection
-        title={REQUESTS_HEADING}
-        emptySentence={NO_REQUESTS_MESSAGE}
-        isEmpty={requests.length === 0}
-      >
-        {requests.map((request) => (
-          <RequestCard
-            key={request.id}
-            request={request}
-            onTakeDown={() => openTakeDown(request)}
-            onRemoveContact={() => openRemoveContact(request)}
-            onDismiss={() => openDismiss(request)}
-          />
-        ))}
-      </QueueSection>
-      <QueueSection
-        title={TAKEN_DOWN_HEADING}
-        emptySentence={NO_TAKEN_DOWN_MESSAGE}
-        isEmpty={takenDown.length === 0}
-      >
-        {takenDown.map((repost) => (
-          <TakenDownCard
-            key={repost.competitionId}
-            repost={repost}
-            onReleaseLinks={() => openReleaseLinks(repost)}
-            onRestore={() => openRestore(repost)}
-          />
-        ))}
-      </QueueSection>
+      {shows("requests") ? (
+        <QueueSection
+          title={REQUESTS_HEADING}
+          emptySentence={NO_REQUESTS_MESSAGE}
+          isEmpty={requests.length === 0}
+        >
+          {requests.map((request) => (
+            <RequestCard
+              key={request.id}
+              request={request}
+              onTakeDown={() => openTakeDown(request)}
+              onRemoveContact={() => openRemoveContact(request)}
+              onDismiss={() => openDismiss(request)}
+            />
+          ))}
+        </QueueSection>
+      ) : null}
+      {shows("takenDown") ? (
+        <QueueSection
+          title={TAKEN_DOWN_HEADING}
+          emptySentence={NO_TAKEN_DOWN_MESSAGE}
+          isEmpty={takenDown.length === 0}
+        >
+          {takenDown.map((repost) => (
+            <TakenDownCard
+              key={repost.competitionId}
+              repost={repost}
+              onReleaseLinks={() => openReleaseLinks(repost)}
+              onRestore={() => openRestore(repost)}
+            />
+          ))}
+        </QueueSection>
+      ) : null}
     </div>
   );
 }
