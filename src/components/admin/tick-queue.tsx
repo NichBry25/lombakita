@@ -15,6 +15,7 @@ import {
   Icon,
   IconButton,
   IconButtonLink,
+  Pagination,
   Skeleton,
   Table,
   focusFirstInvalidField,
@@ -37,6 +38,7 @@ import { DOCUMENT_TYPE_LABELS } from "@/server/institution-verification/verifica
 import { QueueCard } from "./queue-card";
 import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { WaitingBadge } from "./waiting-badge";
+import { queuePageCountOf } from "@/lib/pagination/queue-page";
 
 // The tick queue as its route answers it. JSON carries the dates as ISO strings.
 export type TickQueueClosureItem = { cause: "staff" | "automatic"; closedInstitutionId: string };
@@ -124,7 +126,10 @@ type SubmissionDetail = {
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: TickQueueItems; loadedAt: Date };
+  // url is the read the entries came from, so a page still on its way is not taken for this one.
+  | { status: "ready"; items: TickQueueItems; total: number; url: string; loadedAt: Date };
+
+type TickQueuePage = { items: TickQueueItems; total: number };
 
 type DecisionRequest = {
   url: string;
@@ -196,9 +201,9 @@ const DOCUMENT_COLUMNS: readonly TableColumn[] = [
 
 // The moment is taken here, when the answer arrives, so the waiting days of every card agree and a
 // render stays pure.
-const queueStateOf = (items: TickQueueItems | null): QueueState => {
-  if (items === null) return { status: "failed" };
-  return { status: "ready", items, loadedAt: new Date() };
+const queueStateOf = (loaded: TickQueuePage | null, url: string): QueueState => {
+  if (loaded === null) return { status: "failed" };
+  return { status: "ready", ...loaded, url, loadedAt: new Date() };
 };
 
 // The one place a refusal of any decision of this queue becomes the operator's words.
@@ -753,38 +758,43 @@ export function TickQueue({ section }: { section?: TickQueueSection } = {}) {
   const { openModal, closeModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingReviewId, setOpeningReviewId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const queueUrl =
+    section === undefined
+      ? QUEUE_URL
+      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
 
-  // Reads the queue, or answers null after a toast. It sets no state, so the mount effect and the
-  // reload can both await it.
-  const fetchTickQueue = useCallback(async (): Promise<TickQueueItems | null> => {
+  // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
+  // It sets no state, so the mount effect and the reload can both await it.
+  const fetchTickQueue = useCallback(async (): Promise<TickQueuePage | null> => {
     try {
-      const response = await fetch(QUEUE_URL);
+      const response = await fetch(queueUrl);
       if (!response.ok) {
         addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
         return null;
       }
-      const payload = (await response.json()) as { tickQueue: TickQueueItems };
-      return payload.tickQueue;
+      const payload = (await response.json()) as { tickQueue: TickQueueItems; total?: number };
+      return { items: payload.tickQueue, total: payload.total ?? 0 };
     } catch {
       addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
       return null;
     }
-  }, [addToast]);
+  }, [addToast, queueUrl]);
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchTickQueue()));
-  }, [fetchTickQueue]);
+    setQueue(queueStateOf(await fetchTickQueue(), queueUrl));
+  }, [fetchTickQueue, queueUrl]);
 
   useEffect(() => {
     let active = true;
-    void fetchTickQueue().then((items) => {
-      if (active) setQueue(queueStateOf(items));
+    void fetchTickQueue().then((loaded) => {
+      if (active) setQueue(queueStateOf(loaded, queueUrl));
     });
     return () => {
       active = false;
     };
-  }, [fetchTickQueue]);
+  }, [fetchTickQueue, queueUrl]);
 
   const openReview = async (submissionId: string) => {
     setOpeningReviewId(submissionId);
@@ -920,7 +930,7 @@ export function TickQueue({ section }: { section?: TickQueueSection } = {}) {
     });
   };
 
-  if (queue.status === "loading") {
+  if (queue.status === "loading" || (queue.status === "ready" && queue.url !== queueUrl)) {
     return (
       <div
         className="content-section stack-sm"
@@ -948,6 +958,12 @@ export function TickQueue({ section }: { section?: TickQueueSection } = {}) {
 
   const { requests, nameChecks, runningProofs } = queue.items;
   const now = queue.loadedAt;
+  // A decision can empty the last page of a list, so the list steps back to the page before it.
+  const shownCount = section === undefined ? 1 : queue.items[section].length;
+  if (shownCount === 0 && page > 1) {
+    setPage(page - 1);
+    return null;
+  }
   // Without a section the queue shows every list, as a test of one card needs it.
   const shows = (list: TickQueueSection): boolean => section === undefined || section === list;
 
@@ -992,6 +1008,14 @@ export function TickQueue({ section }: { section?: TickQueueSection } = {}) {
           ))}
         </TickSection>
       ) : null}
+      {section === undefined ? null : (
+        <Pagination
+          page={page}
+          totalPages={queuePageCountOf(queue.total)}
+          label="Halaman antrean centang"
+          onPageChange={setPage}
+        />
+      )}
     </div>
   );
 }

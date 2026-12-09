@@ -1,16 +1,27 @@
 import { NextResponse } from "next/server";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
-import { listTickQueue } from "@/server/institution-verification/name-check-service";
+import { queuePageOf } from "@/lib/pagination/queue-page";
+import {
+  isTickQueueSection,
+  listTickQueue,
+  listTickQueueSection,
+} from "@/server/institution-verification/name-check-service";
 
-// GET: the staff Centang queue, pending tick requests, name checks due and running name proofs.
+// GET: the staff Centang queue, pending tick requests, name checks due and running name proofs, or
+// with ?section= one page of one of those lists and how many it holds.
 // platform_ops only, with the MFA the role gate enforces. It reads only and acts on no account, so it
 // carries no Rule 16 guard.
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
   try {
     await requireSessionRole(["platform_ops"]);
-    const tickQueue = await listTickQueue();
-    return NextResponse.json({ tickQueue });
+    const { searchParams } = new URL(request.url);
+    const section = searchParams.get("section");
+    if (!isTickQueueSection(section)) {
+      return NextResponse.json({ tickQueue: await listTickQueue() });
+    }
+    const page = queuePageOf(searchParams.get("page"));
+    return NextResponse.json(await listTickQueueSection(section, page));
   } catch (error) {
     return toAccessDeniedResponse(error);
   }

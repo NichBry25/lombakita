@@ -956,3 +956,38 @@ describe("every refusal of the decision routes", () => {
     expect(queueReads()).toHaveLength(1);
   });
 });
+
+describe("one list of the queue on its own page", () => {
+  it("reads only its list by page, shows only that list, and reads the next page from the pager", async () => {
+    queue = queueOf();
+    answerRequest = (request) =>
+      request.url.startsWith(`${QUEUE_URL}?section=runningProofs`)
+        ? jsonResponse({ tickQueue: queueOf({ runningProofs: [proofFixture()] }), total: 21 })
+        : jsonResponse({});
+    render(
+      <UIPrimitivesProvider>
+        <TickQueue section="runningProofs" />
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("heading", { level: 2, name: "Bukti nama berjalan" });
+
+    const sectionNames = ["Permintaan centang", "Pemeriksaan nama", "Bukti nama berjalan"];
+    const headings = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent)
+      .filter((name) => sectionNames.includes(name ?? ""));
+
+    const pager = screen.getByRole("navigation", { name: "Halaman antrean centang" });
+    fireEvent.click(within(pager).getByRole("button", { name: "Selanjutnya" }));
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url)).toContain(
+        `${QUEUE_URL}?section=runningProofs&page=2`,
+      ),
+    );
+    expect({ headings, firstRead: sent[0]?.url }).toEqual({
+      headings: ["Bukti nama berjalan"],
+      firstRead: `${QUEUE_URL}?section=runningProofs&page=1`,
+    });
+  });
+});

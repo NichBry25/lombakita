@@ -96,7 +96,8 @@ type EarlierTurnDown = HostCheckQueueItem["earlierTurnDowns"][number];
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: HostCheckQueueItem[]; total: number; loadedAt: Date };
+  // url is the read the checks came from, so a page still on its way is not taken for this one.
+  | { status: "ready"; items: HostCheckQueueItem[]; total: number; url: string; loadedAt: Date };
 
 type HostCheckPage = { items: HostCheckQueueItem[]; total: number };
 
@@ -165,9 +166,9 @@ const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
 
 // The moment is taken here, when the answer arrives, so the waiting days and the timeline of every
 // card agree and a render stays pure.
-const queueStateOf = (loaded: HostCheckPage | null): QueueState => {
+const queueStateOf = (loaded: HostCheckPage | null, url: string): QueueState => {
   if (loaded === null) return { status: "failed" };
-  return { status: "ready", ...loaded, loadedAt: new Date() };
+  return { status: "ready", ...loaded, url, loadedAt: new Date() };
 };
 
 const decisionRefusalOf = async (response: Response, fallback: string): Promise<string> => {
@@ -599,12 +600,13 @@ export function HostCheckQueue() {
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [page, setPage] = useState(1);
+  const queueUrl = `${QUEUE_URL}?page=${page}`;
 
   // Reads one page of the queue, or answers null after a toast. It sets no state, so the mount
   // effect and the reload can both await it.
   const fetchHostChecks = useCallback(async (): Promise<HostCheckPage | null> => {
     try {
-      const response = await fetch(`${QUEUE_URL}?page=${page}`);
+      const response = await fetch(queueUrl);
       if (!response.ok) {
         addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
         return null;
@@ -618,22 +620,22 @@ export function HostCheckQueue() {
       addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
       return null;
     }
-  }, [addToast, page]);
+  }, [addToast, queueUrl]);
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchHostChecks()));
-  }, [fetchHostChecks]);
+    setQueue(queueStateOf(await fetchHostChecks(), queueUrl));
+  }, [fetchHostChecks, queueUrl]);
 
   useEffect(() => {
     let active = true;
     void fetchHostChecks().then((loaded) => {
-      if (active) setQueue(queueStateOf(loaded));
+      if (active) setQueue(queueStateOf(loaded, queueUrl));
     });
     return () => {
       active = false;
     };
-  }, [fetchHostChecks]);
+  }, [fetchHostChecks, queueUrl]);
 
   // The pop-up shows the waiting and a refusal, so this reports an outcome and toasts only the
   // success.
@@ -693,7 +695,7 @@ export function HostCheckQueue() {
     });
   };
 
-  if (queue.status === "loading") {
+  if (queue.status === "loading" || (queue.status === "ready" && queue.url !== queueUrl)) {
     return (
       <div
         className="content-section stack-sm"

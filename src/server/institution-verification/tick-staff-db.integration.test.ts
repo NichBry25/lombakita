@@ -142,7 +142,7 @@ import {
   HostIdentityKeyError,
 } from "@/server/host-trust/removed-host-identity";
 import { enqueueInstitutionTickNotice } from "@/server/async/enqueue";
-import { decideNameCheck, listTickQueue } from "./name-check-service";
+import { decideNameCheck, listTickQueue, listTickQueueSection } from "./name-check-service";
 import { reviewVerificationSubmission, SubmissionError } from "./submission-service";
 import { tickByOrganizationDomain } from "./tick-service";
 import { verifyInstitution } from "./verification-service";
@@ -1288,3 +1288,28 @@ describe.skipIf(skipWithoutDatabase)(
     }, 60_000);
   },
 );
+
+describe.skipIf(skipWithoutDatabase)("one page of one list of the Centang queue", () => {
+  it("holds the first 20 entries of that list in the queue's order, its count, and no other list", async () => {
+    await inRollback(async (tx) => {
+      const whole = await listTickQueue(tx);
+
+      for (const section of ["requests", "nameChecks", "runningProofs"] as const) {
+        const page = await listTickQueueSection(section, 1, tx);
+        const others = (["requests", "nameChecks", "runningProofs"] as const).filter(
+          (other) => other !== section,
+        );
+
+        expect({
+          entries: page.tickQueue[section],
+          total: page.total,
+          others: others.map((other) => page.tickQueue[other]),
+        }).toEqual({
+          entries: whole[section].slice(0, 20),
+          total: whole[section].length,
+          others: [[], []],
+        });
+      }
+    });
+  });
+});
