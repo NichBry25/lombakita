@@ -125,8 +125,15 @@ function useReturnFocusAfterClose(isOpen: boolean) {
 }
 
 export function Modal() {
-  const { config, closeModal, runTask, isPending, failureMessage, mainActionLabel } =
-    useModalState();
+  const {
+    config,
+    closeModal,
+    runTask,
+    isPending,
+    failureMessage,
+    mainActionLabel,
+    mainActionDisabled,
+  } = useModalState();
   const titleId = useId();
   const bodyId = useId();
 
@@ -264,6 +271,7 @@ export function Modal() {
       keepFocusWhileLoading
       data-modal-focus="main"
       fullWidth={layout === "stack"}
+      disabled={mainActionDisabled}
       {...(config.formId
         ? { type: "submit" as const, form: config.formId, onClick: stopSubmitWhilePending }
         : { onClick: runMainAction })}

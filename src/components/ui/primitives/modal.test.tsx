@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { render, screen, act, waitFor, fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SelectField } from "@/components/ui/select-field";
 import { MAIN_CONTENT_ID } from "../main-content-id";
-import { ModalProvider, useModal, useModalTask, type ModalConfig } from "./modal-context";
+import {
+  ModalProvider,
+  useModal,
+  useModalMainActionDisabled,
+  useModalTask,
+  type ModalConfig,
+} from "./modal-context";
 import { Modal } from "./modal";
 
 // Renders the provider + the Modal surface, and exposes openModal to the test via a trigger button
@@ -422,6 +428,43 @@ describe("Modal — footer, focus and waiting", () => {
     expect(document.activeElement).toBe(main);
     expect(main.getAttribute("aria-disabled")).toBeNull();
     expect(main.getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("keeps the main button off while the form says so, and a new pop-up starts with it on", () => {
+    function ConfirmForm({ ready }: { ready: boolean }) {
+      const setMainActionDisabled = useModalMainActionDisabled();
+      useEffect(() => {
+        setMainActionDisabled(!ready);
+      }, [ready, setMainActionDisabled]);
+      return <form id="konfirmasi-form" />;
+    }
+    const formPopUp = (ready: boolean): ModalConfig => ({
+      title: "Konfirmasi",
+      body: <ConfirmForm ready={ready} />,
+      wide: true,
+      formId: "konfirmasi-form",
+      actions: [{ label: "Batal" }, { label: "Hapus", variant: "primary" }],
+    });
+    const { openModal } = renderModal();
+
+    act(() => openModal(formPopUp(false)));
+    const offWhileNotReady = (screen.getByRole("button", { name: "Hapus" }) as HTMLButtonElement)
+      .disabled;
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    act(() =>
+      openModal({
+        title: "Informasi",
+        body: "Body",
+        actions: [{ label: "Mengerti", variant: "primary" }],
+      }),
+    );
+    const offInNextPopUp = (screen.getByRole("button", { name: "Mengerti" }) as HTMLButtonElement)
+      .disabled;
+
+    expect({ offWhileNotReady, offInNextPopUp }).toEqual({
+      offWhileNotReady: true,
+      offInNextPopUp: false,
+    });
   });
 
   it("ignores a second press of the submit button while the form's task runs", async () => {

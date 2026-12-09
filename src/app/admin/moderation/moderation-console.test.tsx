@@ -275,6 +275,22 @@ const confirmDeidentify = async () => {
   });
 };
 
+describe("the search cards", () => {
+  it("runs the user lookup when the email form is submitted with Enter", async () => {
+    lookedUpUser = userFixture();
+    renderConsole();
+    const emailField = within(showUserPanel()).getByLabelText(
+      /^Email(?: \* \(wajib\)| \(opsional\))?$/,
+    );
+    fireEvent.change(emailField, { target: { value: lookedUpUser.email } });
+
+    fireEvent.submit(emailField.closest("form") as HTMLFormElement);
+
+    await screen.findByText(lookedUpUser.name as string);
+    expect(emailField.closest("form")?.getAttribute("role")).toBe("search");
+  });
+});
+
 describe("what the user panel offers", () => {
   it("offers both actions on a recruiter below the target tier", async () => {
     // The positive. Every absence asserted below is worthless without it, since they would all pass
@@ -389,6 +405,28 @@ describe("de-identifying an account", () => {
     expect(toastOf("Data akun dihapus. 7 berkas dihapus.")?.getAttribute("data-toast-type")).toBe(
       "success",
     );
+  });
+
+  it("keeps Hapus data akun off until the typed username matches exactly", async () => {
+    await lookUp(userFixture());
+
+    const dialog = openDeidentifyDialog();
+    const confirmField = within(dialog).getByLabelText(
+      /^Ketik nama pengguna akun untuk konfirmasi/,
+    );
+    const mainButton = () =>
+      within(dialog).getByRole("button", { name: "Hapus data akun" }) as HTMLButtonElement;
+    const offAtStart = mainButton().disabled;
+    fireEvent.change(confirmField, { target: { value: "Bela_rahma" } });
+    const offOnCaseMismatch = mainButton().disabled;
+    fireEvent.change(confirmField, { target: { value: "bela_rahma" } });
+    const offOnMatch = mainButton().disabled;
+
+    expect({ offAtStart, offOnCaseMismatch, offOnMatch }).toEqual({
+      offAtStart: true,
+      offOnCaseMismatch: true,
+      offOnMatch: false,
+    });
   });
 
   it("names the looked-up account in the confirmation, whatever was typed", async () => {

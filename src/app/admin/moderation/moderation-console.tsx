@@ -20,7 +20,13 @@ import {
   IconButton,
   Tabs,
 } from "@/components/ui";
-import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import {
+  useModal,
+  useModalMainActionDisabled,
+  useModalTask,
+  useToast,
+  type ModalOutcome,
+} from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { CompetitionRemovalLog } from "@/components/admin/competition-removal-log";
 import { QueueCard } from "@/components/admin/queue-card";
@@ -420,11 +426,18 @@ function DeidentifyForm({
   onSubmit: (confirmUsername: string, reason: string) => Promise<ModalOutcome>;
 }) {
   const runModalTask = useModalTask();
+  const setMainActionDisabled = useModalMainActionDisabled();
   const [confirmUsername, setConfirmUsername] = useState("");
   const [reason, setReason] = useState("");
+  const isConfirmed = confirmUsername === account.username;
+
+  useEffect(() => {
+    setMainActionDisabled(!isConfirmed);
+  }, [isConfirmed, setMainActionDisabled]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!isConfirmed) return;
     void runModalTask(() => onSubmit(confirmUsername, reason));
   };
 
@@ -808,11 +821,24 @@ function SearchInput(props: ComponentProps<typeof FormInput>) {
   );
 }
 
-function SearchButton({ searching, onSearch }: { searching: boolean; onSearch: () => void }) {
+function SearchButton({ searching }: { searching: boolean }) {
   return (
-    <Button loading={searching} onClick={onSearch}>
+    <Button type="submit" loading={searching}>
       Cari
     </Button>
+  );
+}
+
+// A search card is a form, so Enter in any of its fields runs the search as Cari does.
+function SearchForm({ onSearch, children }: { onSearch: () => void; children: ReactNode }) {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onSearch();
+  };
+  return (
+    <form role="search" noValidate className="moderation-search-form" onSubmit={submit}>
+      {children}
+    </form>
   );
 }
 
@@ -826,7 +852,7 @@ function UserSearchForm({
   search: SearchState<UserResult>;
 }) {
   return (
-    <div className="moderation-search-form">
+    <SearchForm onSearch={() => void search.lookup()}>
       <FormLabel htmlFor="user-lookup-email" required>
         Email
       </FormLabel>
@@ -837,9 +863,9 @@ function UserSearchForm({
           onChange={(e) => onEmailChange(e.target.value)}
           placeholder="user@example.com"
         />
-        <SearchButton searching={search.searching} onSearch={() => void search.lookup()} />
+        <SearchButton searching={search.searching} />
       </div>
-    </div>
+    </SearchForm>
   );
 }
 
@@ -853,7 +879,7 @@ function InstitutionSearchForm({
   search: SearchState<InstitutionResult>;
 }) {
   return (
-    <div className="moderation-search-form">
+    <SearchForm onSearch={() => void search.lookup()}>
       <FormLabel htmlFor="institution-lookup-slug" required>
         Slug / Nama
       </FormLabel>
@@ -865,9 +891,9 @@ function InstitutionSearchForm({
           placeholder="nama-institusi atau Nama Institusi"
           aria-label="Cari institusi berdasarkan slug atau nama"
         />
-        <SearchButton searching={search.searching} onSearch={() => void search.lookup()} />
+        <SearchButton searching={search.searching} />
       </div>
-    </div>
+    </SearchForm>
   );
 }
 
@@ -885,7 +911,7 @@ function CompetitionSearchForm({
   search: SearchState<CompetitionResult>;
 }) {
   return (
-    <div className="moderation-search-form">
+    <SearchForm onSearch={() => void search.lookup()}>
       <div className="moderation-search-row">
         <FormField>
           <FormLabel htmlFor="competition-lookup-institution" required>
@@ -911,9 +937,9 @@ function CompetitionSearchForm({
             aria-label="Cari kompetisi berdasarkan slug kompetisi"
           />
         </FormField>
-        <SearchButton searching={search.searching} onSearch={() => void search.lookup()} />
+        <SearchButton searching={search.searching} />
       </div>
-    </div>
+    </SearchForm>
   );
 }
 
