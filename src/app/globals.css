@@ -8964,7 +8964,39 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-body-sm);
 }
 
-/* The line under a search: how many rows it kept, and the way back to all of them. */
+/* A staff list's search beside its sort and filter. Narrower, the sort and filter go first, so the
+   suggestions open over the list and the select menus open over the search field. */
+.admin-list-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+
+.admin-list-controls > .search-suggest {
+  flex: 1 1 var(--admin-search-min);
+  min-width: 0;
+}
+
+.admin-list-controls > .admin-filter-toolbar {
+  flex: none;
+}
+
+@media (max-width: 940px) {
+  .admin-list-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .admin-list-controls > .admin-filter-toolbar {
+    order: -1;
+  }
+
+  .admin-list-controls > .search-suggest {
+    flex: none;
+  }
+}
+
+/* The line under a search: how many rows it kept, and the way back to every row. */
 .search-result-line {
   display: flex;
   flex-wrap: wrap;

@@ -13,6 +13,9 @@ export async function GET(request: Request): Promise<Response> {
     const result = await listInstitutionsForPlatformOps({
       actorRole: session.user.role,
       statusFilter,
+      query: searchParams.get("q") ?? undefined,
+      slug: searchParams.get("slug") ?? undefined,
+      sort: searchParams.get("sort") ?? undefined,
       page: Number.isNaN(page) ? 1 : page,
     });
 

@@ -11,7 +11,7 @@ import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { VERIFICATION_REFUSAL_COPY } from "@/lib/institutions/verification-refusal-copy";
 import AdminInstitutionsPage from "./page";
 
-const LIST_URL = "/api/admin/institutions?page=1";
+const LIST_URL = "/api/admin/institutions?page=1&sort=newest";
 const IDENTITY_URL = "/api/platform-ops/institutions/inst_1/identity";
 
 type TickPath = "domain" | "instagram" | "documents" | "staff" | null;
@@ -54,7 +54,7 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     method: init?.method ?? "GET",
     body: rawBody === null ? null : JSON.parse(rawBody),
   });
-  if (url === LIST_URL) {
+  if (url.startsWith("/api/admin/institutions?")) {
     return jsonResponse({ institutions: rows, total: rows.length, page: 1 });
   }
   return answerIdentity();
@@ -321,5 +321,38 @@ describe("the rename dialog", () => {
       expect(failureOf(dialog)).toBe(NETWORK_ERROR_MESSAGE);
     });
     expect(listReads()).toHaveLength(1);
+  });
+});
+
+describe("the search and the order of the list", () => {
+  const listUrls = () =>
+    sent.map((request) => request.url).filter((url) => url.startsWith("/api/admin/institutions?"));
+  const field = () => screen.getByRole("combobox", { name: "Cari institusi" });
+
+  it("asks the route for the typed words, for a picked institution by its slug, and in the chosen order", async () => {
+    await showPage([rowFixture()]);
+
+    fireEvent.change(field(), { target: { value: "komunitas lama" } });
+    fireEvent.submit(field().closest("form") as HTMLFormElement);
+    await waitFor(() =>
+      expect(listUrls()).toContain("/api/admin/institutions?page=1&sort=newest&q=komunitas+lama"),
+    );
+    fireEvent.focus(field());
+    const suggestion = await screen.findByRole("option", { name: /Komunitas Lama/ });
+    fireEvent.click(suggestion);
+    await waitFor(() =>
+      expect(listUrls()).toContain(
+        "/api/admin/institutions?page=1&sort=newest&slug=komunitas-lama",
+      ),
+    );
+    fireEvent.click(document.getElementById("institution-sort") as HTMLElement);
+    fireEvent.click(screen.getByRole("option", { name: "Nama (A–Z)" }));
+
+    await waitFor(() =>
+      expect(listUrls()).toContain("/api/admin/institutions?page=1&sort=name&slug=komunitas-lama"),
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "1 institusi untuk “Komunitas Lama”Tampilkan semua",
+    );
   });
 });

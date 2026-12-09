@@ -1,4 +1,6 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { searchWordsOf } from "@/lib/text/search-match";
+import { containsPattern } from "@/server/db/like-pattern";
 import { AccessError } from "@/server/auth/access-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -68,6 +70,25 @@ export type VerifyResult = {
 
 const PAGE_SIZE = 20;
 
+export type InstitutionListSort = "newest" | "name";
+
+const isInstitutionListSort = (value: unknown): value is InstitutionListSort =>
+  value === "newest" || value === "name";
+
+// Each typed word appears in the name or the slug, so "indonesia" finds universitas-indonesia.
+const nameOrSlugMatches = (query: string): SQL | undefined => {
+  const haystack = sql`lower(${institutions.displayName} || ' ' || replace(${institutions.slug}, '-', ' '))`;
+  const conditions = searchWordsOf(query).map(
+    (word) => sql`${haystack} LIKE ${containsPattern(word)}`,
+  );
+  return conditions.length > 0 ? and(...conditions) : undefined;
+};
+
+const orderOf = (sort: InstitutionListSort) =>
+  sort === "name"
+    ? [asc(sql`lower(${institutions.displayName})`), asc(institutions.slug)]
+    : [desc(institutions.createdAt), asc(institutions.slug)];
+
 const requirePlatformOps = (actorRole: string): void => {
   if (actorRole !== "platform_ops") {
     throw new AccessError("forbidden", 403, "platform_ops access required");
@@ -77,6 +98,10 @@ const requirePlatformOps = (actorRole: string): void => {
 export const listInstitutionsForPlatformOps = async (options: {
   actorRole: string;
   statusFilter?: string;
+  // Words to find in the name or the slug, or one institution by its exact slug.
+  query?: string;
+  slug?: string;
+  sort?: string;
   page?: number;
   db?: Database;
 }): Promise<{ institutions: InstitutionListItem[]; total: number; page: number }> => {
@@ -90,7 +115,14 @@ export const listInstitutionsForPlatformOps = async (options: {
     typeof options.statusFilter === "string" && isVerificationStatus(options.statusFilter)
       ? eq(institutions.verificationStatus, options.statusFilter)
       : undefined;
-  const statusWhere = and(eq(institutions.isHouseWorkspace, false), statusFilter);
+  const slugFilter = options.slug ? eq(institutions.slug, options.slug) : undefined;
+  const statusWhere = and(
+    eq(institutions.isHouseWorkspace, false),
+    statusFilter,
+    slugFilter,
+    nameOrSlugMatches(options.query ?? ""),
+  );
+  const sort = isInstitutionListSort(options.sort) ? options.sort : "newest";
 
   const rows = await db
     .select({
@@ -118,7 +150,7 @@ export const listInstitutionsForPlatformOps = async (options: {
     })
     .from(institutions)
     .where(statusWhere)
-    .orderBy(desc(institutions.createdAt))
+    .orderBy(...orderOf(sort))
     .limit(PAGE_SIZE)
     .offset(offset);
 

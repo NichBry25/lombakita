@@ -14,12 +14,14 @@ import {
   IconButton,
   PageHeader,
   Pagination,
+  SearchSuggest,
   SelectField,
   Skeleton,
   Table,
   TableClamp,
   TableExpandToggle,
   focusFirstInvalidField,
+  type SearchSuggestion,
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
@@ -35,6 +37,71 @@ import { INSTITUTION_VERIFICATION_STATUS_LABELS } from "@/lib/institutions/verif
 type VerificationStatus = "pending_verification" | "under_review" | "verified" | "rejected";
 
 type TickPath = "domain" | "instagram" | "documents" | "staff";
+
+// What the list is narrowed to: every institution, the ones whose name or slug holds the typed
+// words, or the one institution picked from the suggestions.
+type InstitutionSearch =
+  | { kind: "all" }
+  | { kind: "text"; query: string }
+  | { kind: "institution"; slug: string; name: string };
+
+const SORT_OPTIONS = [
+  { value: "newest", label: "Terbaru bergabung" },
+  { value: "name", label: "Nama (A–Z)" },
+];
+
+const SUGGESTION_WAIT_MS = 200;
+
+const listParamsOf = (
+  page: number,
+  statusFilter: string,
+  sort: string,
+  search: InstitutionSearch,
+): URLSearchParams => {
+  const params = new URLSearchParams({ page: String(page), sort });
+  if (statusFilter) params.set("status", statusFilter);
+  if (search.kind === "text") params.set("q", search.query);
+  if (search.kind === "institution") params.set("slug", search.slug);
+  return params;
+};
+
+const searchedForText = (search: InstitutionSearch): string | null => {
+  if (search.kind === "all") return null;
+  return search.kind === "text" ? search.query : search.name;
+};
+
+// The institutions whose name or slug holds what is typed, read after a short pause in typing.
+const useInstitutionSuggestions = (typed: string, statusFilter: string): SearchSuggestion[] => {
+  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
+  useEffect(() => {
+    const query = typed.trim();
+    if (query.length < 2) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const params = listParamsOf(1, statusFilter, "name", { kind: "text", query });
+      try {
+        const res = await fetch(`/api/admin/institutions?${params}`, { signal: controller.signal });
+        if (!res.ok) return;
+        const data: ListResponse = await res.json();
+        setSuggestions(
+          data.institutions.map((row) => ({
+            id: row.slug,
+            kind: "Institusi",
+            label: row.displayName,
+            detail: row.slug,
+          })),
+        );
+      } catch {
+        // A suggestion that fails to load leaves the typed search to Enter or Cari.
+      }
+    }, SUGGESTION_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [typed, statusFilter]);
+  return suggestions;
+};
 
 const REJECT_FALLBACK = "Institusi gagal ditolak. Coba lagi.";
 const REVOKE_FALLBACK = "Verifikasi gagal dicabut. Coba lagi.";
@@ -390,16 +457,25 @@ export default function AdminInstitutionsPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [sort, setSort] = useState("newest");
+  const [typed, setTyped] = useState("");
+  const [search, setSearch] = useState<InstitutionSearch>({ kind: "all" });
+  const suggestions = useInstitutionSuggestions(typed, statusFilter);
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   // Rows each carry their own controls, so the key records which row-action is running.
   const [pendingRowAction, setPendingRowAction] = useState<string | null>(null);
 
+  const showAllInstitutions = () => {
+    setTyped("");
+    setSearch({ kind: "all" });
+    setPage(1);
+  };
+
   const fetchInstitutions = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ page: String(page) });
-      if (statusFilter) params.set("status", statusFilter);
+      const params = listParamsOf(page, statusFilter, sort, search);
       const res = await fetch(`/api/admin/institutions?${params}`);
       if (res.status === 403) {
         addToast({
@@ -420,7 +496,7 @@ export default function AdminInstitutionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, addToast]);
+  }, [page, statusFilter, sort, search, addToast]);
 
   useEffect(() => {
     void fetchInstitutions();
@@ -604,6 +680,7 @@ export default function AdminInstitutionsPage() {
   const institutionRows = rows.map(buildInstitutionRow);
 
   const totalPages = Math.ceil(total / 20);
+  const searchedFor = searchedForText(search);
 
   return (
     <main className="page-shell app-page admin-page">
@@ -612,25 +689,55 @@ export default function AdminInstitutionsPage() {
         description="Kelola transisi status dan jejak audit institusi terdaftar."
       />
 
-      {/* Filter */}
-      <div className="admin-filter-toolbar glass-chrome">
-        <FormLabel htmlFor="institution-status-filter">Filter</FormLabel>
-        <SelectField
-          id="institution-status-filter"
-          label="Filter"
-          value={statusFilter}
-          onChange={(value) => {
-            setStatusFilter(value);
+      <div className="admin-list-controls">
+        <SearchSuggest
+          label="Cari institusi"
+          placeholder="Nama atau slug institusi"
+          value={typed}
+          onValueChange={setTyped}
+          suggestions={suggestions}
+          onSearch={(query) => {
+            setSearch(query === "" ? { kind: "all" } : { kind: "text", query });
             setPage(1);
           }}
-          options={[
-            { value: "", label: "Semua Institusi" },
-            { value: "pending_verification", label: shortStatusLabel("pending_verification") },
-            { value: "under_review", label: shortStatusLabel("under_review") },
-            { value: "verified", label: shortStatusLabel("verified") },
-            { value: "rejected", label: shortStatusLabel("rejected") },
-          ]}
+          onPick={(suggestion) => {
+            setTyped(suggestion.label);
+            setSearch({ kind: "institution", slug: suggestion.id, name: suggestion.label });
+            setPage(1);
+          }}
+          onClear={showAllInstitutions}
         />
+
+        <div className="admin-filter-toolbar glass-chrome">
+          <FormLabel htmlFor="institution-sort">Urutkan</FormLabel>
+          <SelectField
+            id="institution-sort"
+            label="Urutkan"
+            value={sort}
+            onChange={(value) => {
+              setSort(value);
+              setPage(1);
+            }}
+            options={SORT_OPTIONS}
+          />
+          <FormLabel htmlFor="institution-status-filter">Filter</FormLabel>
+          <SelectField
+            id="institution-status-filter"
+            label="Filter"
+            value={statusFilter}
+            onChange={(value) => {
+              setStatusFilter(value);
+              setPage(1);
+            }}
+            options={[
+              { value: "", label: "Semua Institusi" },
+              { value: "pending_verification", label: shortStatusLabel("pending_verification") },
+              { value: "under_review", label: shortStatusLabel("under_review") },
+              { value: "verified", label: shortStatusLabel("verified") },
+              { value: "rejected", label: shortStatusLabel("rejected") },
+            ]}
+          />
+        </div>
       </div>
 
       {loading && (
@@ -641,7 +748,16 @@ export default function AdminInstitutionsPage() {
         </div>
       )}
 
-      {!loading && rows.length === 0 && statusFilter === "" && (
+      {searchedFor === null || loading ? null : (
+        <p className="search-result-line" role="status">
+          {`${total} institusi untuk “${searchedFor}”`}
+          <Button variant="link" size="sm" onClick={showAllInstitutions}>
+            Tampilkan semua
+          </Button>
+        </p>
+      )}
+
+      {!loading && rows.length === 0 && statusFilter === "" && searchedFor === null && (
         <EmptyState
           kind="nothing-yet"
           title="Belum ada institusi"
@@ -649,16 +765,16 @@ export default function AdminInstitutionsPage() {
         />
       )}
 
-      {!loading && rows.length === 0 && statusFilter !== "" && (
+      {!loading && rows.length === 0 && (statusFilter !== "" || searchedFor !== null) && (
         <EmptyState
           kind="no-match"
           title="Belum ada institusi yang cocok"
-          description="Ubah filter status untuk melihat kelompok institusi lainnya."
+          description="Ubah pencarian atau filter status untuk melihat institusi lainnya."
           action={{
-            label: "Bersihkan filter",
+            label: "Bersihkan pencarian dan filter",
             onSelect: () => {
               setStatusFilter("");
-              setPage(1);
+              showAllInstitutions();
             },
           }}
         />
