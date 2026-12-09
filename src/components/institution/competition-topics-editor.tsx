@@ -9,7 +9,13 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Feedback, Icon, TagChoiceChip, optionMatchesQuery } from "@/components/ui";
+import {
+  Feedback,
+  Icon,
+  TagChoiceChip,
+  nextActiveIndex,
+  optionMatchesQuery,
+} from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
   describePartLoadFailure,
@@ -119,13 +125,6 @@ export const TopicCheckboxes = ({
 
 // Arrow keys move through the shown options, Enter toggles the active one, Escape closes the list,
 // and Backspace in an empty search drops the last chip.
-const nextActiveIndex = (key: string, current: number, count: number): number | null => {
-  if (count === 0) return null;
-  if (key === "ArrowDown") return (current + 1) % count;
-  if (key === "ArrowUp") return (current - 1 + count) % count;
-  return null;
-};
-
 /**
  * The topic field of a cabang: the picked topics as numbered chips inside one field, and a list
  * under it that narrows as the organiser types. The first chip is the main label, and removing a

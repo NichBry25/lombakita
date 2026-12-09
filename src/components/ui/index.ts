@@ -55,6 +55,9 @@ export {
 } from "./page-skeletons";
 export { PageTransitionProvider, usePageTransition } from "./page-transition";
 export { FilterDropdown, optionMatchesQuery } from "./filter-dropdown";
+export { nextActiveIndex } from "./list-keys";
+export { SearchSuggest } from "./search-suggest";
+export type { SearchSuggestion } from "./search-suggest";
 export type { FilterOption } from "./filter-dropdown";
 export { RangeSlider } from "./range-slider";
 export type { RangeSliderValue } from "./range-slider";

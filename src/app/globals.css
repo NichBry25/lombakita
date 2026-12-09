@@ -8858,6 +8858,122 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-body-sm);
 }
 
+/* A search field that suggests matches under it while typing: the magnifier at the start, a clear
+   button at the end, and Cari beside it. */
+.search-suggest {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.search-suggest-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.search-suggest-field {
+  position: relative;
+  display: block;
+}
+
+.search-suggest-input.form-input {
+  padding-inline: calc(var(--space-4) + var(--space-5) + var(--space-2));
+}
+
+.search-suggest-icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--space-4);
+  width: var(--space-5);
+  height: var(--space-5);
+  margin-block: auto;
+  color: var(--color-ink-soft);
+  pointer-events: none;
+}
+
+.search-suggest-clear {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-1);
+  margin-block: auto;
+}
+
+.search-suggest-list {
+  position: absolute;
+  z-index: var(--z-dropdown);
+  inset-inline: 0;
+  inset-block-start: calc(100% + var(--space-2));
+  display: grid;
+  max-height: var(--edit-topic-list-height);
+  overflow-y: auto;
+  margin: var(--space-0);
+  padding: var(--space-2);
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-input);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  list-style: none;
+}
+
+.search-suggest-list[hidden] {
+  display: none;
+}
+
+.search-suggest-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-menu-row);
+  color: var(--color-ink);
+  font-size: var(--text-body-sm);
+  cursor: pointer;
+}
+
+.search-suggest-option[data-active="true"],
+.search-suggest-option:hover {
+  background: var(--color-inset);
+}
+
+.search-suggest-kind {
+  flex: none;
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+  font-weight: 600;
+}
+
+.search-suggest-text {
+  display: grid;
+  min-width: 0;
+}
+
+.search-suggest-label {
+  overflow-wrap: anywhere;
+}
+
+.search-suggest-detail {
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+  overflow-wrap: anywhere;
+}
+
+.search-suggest-empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+/* The line under a search: how many rows it kept, and the way back to all of them. */
+.search-result-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
 /* Prizes and documents: a number, the fields, then the bin. */
 .edit-prize-entry,
 .edit-document-entry {

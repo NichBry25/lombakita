@@ -1,22 +1,9 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/server/db/client";
 import { competitions, institutions } from "@/server/db/schema";
-import { FeaturedRowForm } from "./featured-row-form";
-import {
-  EmptyState,
-  PageHeader,
-  Table,
-  type TableColumn,
-  type TableRowData,
-} from "@/components/ui";
+import { FeaturedCompetitionsTable } from "./featured-competitions-table";
+import { EmptyState, PageHeader } from "@/components/ui";
 import { requireRolePage } from "@/server/auth/page-guard";
-
-const FEATURED_COLUMNS: readonly TableColumn[] = [
-  { key: "title", header: "Judul", kind: "name" },
-  { key: "institution", header: "Institusi", kind: "text" },
-  { key: "order", header: "Urutan", kind: "number" },
-  { key: "actions", header: "Tindakan", kind: "control", hideHeader: true },
-];
 
 export default async function AdminFeaturedPage() {
   await requireRolePage("platform_ops", { callbackPath: "/admin/featured" });
@@ -30,6 +17,7 @@ export default async function AdminFeaturedPage() {
       isFeatured: competitions.isFeatured,
       featuredOrder: competitions.featuredOrder,
       institutionSlug: institutions.slug,
+      institutionName: institutions.displayName,
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
@@ -39,22 +27,6 @@ export default async function AdminFeaturedPage() {
       competitions.featuredOrder,
       desc(competitions.createdAt),
     );
-
-  const featuredRows: TableRowData[] = rows.map((row) => ({
-    key: row.id,
-    cells: {
-      title: row.title,
-      institution: row.institutionSlug,
-      order: row.featuredOrder,
-      actions: (
-        <FeaturedRowForm
-          competitionId={row.id}
-          initialIsFeatured={row.isFeatured}
-          initialFeaturedOrder={row.featuredOrder}
-        />
-      ),
-    },
-  }));
 
   return (
     <main className="page-shell app-page admin-page">
@@ -76,9 +48,7 @@ export default async function AdminFeaturedPage() {
         />
       )}
 
-      {rows.length > 0 && (
-        <Table label="Kompetisi unggulan" columns={FEATURED_COLUMNS} rows={featuredRows} stacked />
-      )}
+      {rows.length > 0 && <FeaturedCompetitionsTable rows={rows} />}
     </main>
   );
 }
