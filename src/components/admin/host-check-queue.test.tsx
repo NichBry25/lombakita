@@ -10,7 +10,6 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { HostCheckQueue, type HostCheckQueueItem } from "./host-check-queue";
-import { formatRupiah } from "@/lib/finance/payment-display";
 
 const QUEUE_URL = "/api/platform-ops/host-checks";
 const CHECK_URL = "/api/platform-ops/host-checks/check_1";
