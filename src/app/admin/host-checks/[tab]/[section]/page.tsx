@@ -8,7 +8,7 @@ import { RepostTakedownQueue } from "@/components/admin/repost-takedown-queue";
 import { TickQueue } from "@/components/admin/tick-queue";
 import { PageHeader, TabLinks } from "@/components/ui";
 import { requireRolePage } from "@/server/auth/page-guard";
-import { HOST_CHECKS_PATH, QUEUE_TABS, queueTabOf, sectionHrefOf } from "../../queue-sections";
+import { QUEUE_TABS, queueTabOf, sectionHrefOf } from "../../queue-sections";
 
 const QUEUE_TITLE = "Antrean pemeriksaan";
 const QUEUE_DESCRIPTION = "Periksa penyelenggara baru, centang ruang kerja, dan laporan kompetisi.";
@@ -46,10 +46,8 @@ const SECTION_VIEWS: Record<string, Record<string, ReactNode>> = {
 export default async function AdminHostChecksSectionPage(props: {
   params: Promise<{ tab: string; section: string }>;
 }) {
+  await requireRolePage("platform_ops", { callbackPath: "/admin/host-checks" });
   const { tab: tabId, section: sectionId } = await props.params;
-  await requireRolePage("platform_ops", {
-    callbackPath: `${HOST_CHECKS_PATH}/${tabId}/${sectionId}`,
-  });
   const tab = queueTabOf(tabId);
   const section = tab?.sections.find((entry) => entry.id === sectionId);
   const view = SECTION_VIEWS[tabId]?.[sectionId];

@@ -133,20 +133,27 @@ describe("the .prose-list class", () => {
 // in its row, so it spans both columns. The rule is scoped to `.participant-summary` and lives in
 // the same media query that sets the two columns.
 describe("the participant summary tablet layout", () => {
-  const mediaBlock = (query: string): string | null => {
-    const open = CSS.indexOf(`@media ${query} {`);
-    if (open === -1) return null;
+  const blockFrom = (open: number): string => {
     let depth = 0;
     for (let i = CSS.indexOf("{", open); i < CSS.length; i += 1) {
       if (CSS[i] === "{") depth += 1;
       if (CSS[i] === "}") depth -= 1;
       if (depth === 0) return CSS.slice(open, i + 1);
     }
-    return null;
+    return CSS.slice(open);
+  };
+  // globals.css holds several blocks with the same query, so every one of them is read.
+  const mediaBlocks = (query: string): string | null => {
+    const opener = `@media ${query} {`;
+    const blocks: string[] = [];
+    for (let open = CSS.indexOf(opener); open !== -1; open = CSS.indexOf(opener, open + 1)) {
+      blocks.push(blockFrom(open));
+    }
+    return blocks.length === 0 ? null : blocks.join("\n");
   };
 
   it("spans the last tile across both columns, inside the two-column query", () => {
-    const block = mediaBlock("(max-width: 940px)");
+    const block = mediaBlocks("(max-width: 940px)");
 
     expect(block, "no (max-width: 940px) media query in globals.css").not.toBeNull();
     expect(block).toMatch(
