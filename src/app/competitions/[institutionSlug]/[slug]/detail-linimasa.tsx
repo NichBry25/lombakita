@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
-import { IconButton, useScrollArrows } from "@/components/ui";
+import { ScrollArrowsTrack } from "@/components/ui";
 
 export type LinimasaNode = {
   key: string;
@@ -111,38 +111,17 @@ export function DetailLinimasa({ nodes, nowIso }: { nodes: LinimasaNode[]; nowIs
     (node) => node.at === null || Date.parse(node.at) > now.getTime(),
   );
   const markerBefore = todayIndex === -1 ? nodes.length : todayIndex;
-  // The strip opens on the last date before today, so today is in view with its past beside it.
-  const { trackRef, canGoBack, canGoOn, shift } = useScrollArrows<HTMLDivElement>(
-    (track) => track.querySelector(".detail-linimasa-today")?.previousElementSibling,
-  );
-  const showsArrows = canGoBack || canGoOn;
-
   return (
     <section className="stack-md" aria-labelledby="linimasa-heading">
-      <div className="section-heading">
-        <h2 id="linimasa-heading" className="section-title">
-          Linimasa
-        </h2>
-        {showsArrows ? (
-          <div className="detail-linimasa-arrows">
-            <IconButton
-              icon="arrow-left"
-              variant="outline"
-              label="Tanggal sebelumnya"
-              disabled={!canGoBack}
-              onClick={() => shift(-1)}
-            />
-            <IconButton
-              icon="arrow-right"
-              variant="outline"
-              label="Tanggal berikutnya"
-              disabled={!canGoOn}
-              onClick={() => shift(1)}
-            />
-          </div>
-        ) : null}
-      </div>
-      <div className="detail-linimasa-track" ref={trackRef}>
+      <h2 id="linimasa-heading" className="section-title">
+        Linimasa
+      </h2>
+      {/* The strip opens on the last date before today, so today is in view with its past beside it. */}
+      <ScrollArrowsTrack
+        className="detail-linimasa-frame"
+        trackClassName="detail-linimasa-track"
+        startSelector=".detail-linimasa-today"
+      >
         <ol className="detail-linimasa">
           {nodes.map((node, index) => (
             <Fragment key={node.key}>
@@ -152,7 +131,7 @@ export function DetailLinimasa({ nodes, nowIso }: { nodes: LinimasaNode[]; nowIs
           ))}
           {markerBefore === nodes.length ? <TodayMarker now={now} /> : null}
         </ol>
-      </div>
+      </ScrollArrowsTrack>
     </section>
   );
 }

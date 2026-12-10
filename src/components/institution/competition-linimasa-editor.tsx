@@ -6,9 +6,10 @@ import {
   FormInput,
   FormLabel,
   FormTextarea,
+  Icon,
   IconButton,
   InfoHint,
-  useScrollArrows,
+  ScrollArrowsTrack,
 } from "@/components/ui";
 import type {
   CompetitionSchedule,
@@ -293,22 +294,22 @@ function PointButton({
   );
 }
 
+// Every gap on the line is the same dashed dot with a plus. A suggested stage carries its name under it.
 function GapButton({ suggestion, onAdd }: { suggestion: string | null; onAdd: () => void }) {
-  if (suggestion !== null) {
-    return (
-      <button type="button" className="linimasa-edit-suggestion" onClick={onAdd}>
-        <span className="linimasa-edit-dot" aria-hidden="true">
-          +
-        </span>
-        <span className="linimasa-edit-label">{suggestion}</span>
-        <span className="sr-only">, tambahkan sebagai tahapan</span>
-      </button>
-    );
-  }
   return (
-    <span className="linimasa-edit-gap">
-      <IconButton variant="outline" icon="plus" label="Tambah tahapan" onClick={onAdd} />
-    </span>
+    <button type="button" className="linimasa-edit-suggestion" onClick={onAdd}>
+      <span className="linimasa-edit-dot" aria-hidden="true">
+        <Icon name="plus" size="sm" />
+      </span>
+      {suggestion === null ? (
+        <span className="sr-only">Tambah tahapan</span>
+      ) : (
+        <>
+          <span className="linimasa-edit-label">{suggestion}</span>
+          <span className="sr-only">, tambahkan sebagai tahapan</span>
+        </>
+      )}
+    </button>
   );
 }
 
@@ -550,11 +551,6 @@ export function LinimasaEditorCard({
     points.find((point) => point.key === defaultSelectionOf(points, nowMoment)) ??
     null;
   const headingId = "linimasa-panel-heading";
-  // The line opens on today, with the dates just behind it in view.
-  const { trackRef, canGoBack, canGoOn, shift } = useScrollArrows<HTMLDivElement>(
-    (track) => track.querySelector(".linimasa-edit-today")?.previousElementSibling,
-  );
-  const showsArrows = canGoBack || canGoOn;
 
   const addStage = (gap: StageGap, title: string) => {
     const stage: StageRow = {
@@ -606,26 +602,13 @@ export function LinimasaEditorCard({
           </h2>
           <InfoHint text={LINIMASA_HINT} />
         </span>
-        {showsArrows ? (
-          <span className="detail-linimasa-arrows">
-            <IconButton
-              icon="arrow-left"
-              variant="outline"
-              label="Tanggal sebelumnya"
-              disabled={!canGoBack}
-              onClick={() => shift(-1)}
-            />
-            <IconButton
-              icon="arrow-right"
-              variant="outline"
-              label="Tanggal berikutnya"
-              disabled={!canGoOn}
-              onClick={() => shift(1)}
-            />
-          </span>
-        ) : null}
       </div>
-      <div className="linimasa-edit-track" ref={trackRef}>
+      {/* The line opens on today, with the dates just behind it in view. */}
+      <ScrollArrowsTrack
+        className="linimasa-edit-frame"
+        trackClassName="linimasa-edit-track"
+        startSelector=".linimasa-edit-today"
+      >
         <ol className="linimasa-edit-line">
           {entries.map((entry, index) => (
             <Fragment key={entry.key}>
@@ -652,7 +635,7 @@ export function LinimasaEditorCard({
             </Fragment>
           ))}
         </ol>
-      </div>
+      </ScrollArrowsTrack>
       {stageStatus}
       {selected ? <div className="linimasa-edit-panel">{panelOf(selected)}</div> : null}
     </section>
