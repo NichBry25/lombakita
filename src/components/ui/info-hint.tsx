@@ -13,11 +13,14 @@ export function InfoHint({
   text,
   label = "Info",
   id,
+  tone = "info",
 }: {
   text: string;
   label?: string;
   // The bubble's id, for a field whose aria-describedby points at the reason in it.
   id?: string;
+  // "warning" draws an orange ⚠ for a note about something the action replaces or loses.
+  tone?: "info" | "warning";
 }) {
   const generatedId = useId();
   const bubbleId = id ?? generatedId;
@@ -45,6 +48,7 @@ export function InfoHint({
     <span
       ref={wrapperRef}
       className="info-hint"
+      data-tone={tone}
       data-open={isOpen ? "true" : undefined}
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") setIsOpen(true);
@@ -64,7 +68,7 @@ export function InfoHint({
         onBlur={() => setIsOpen(false)}
         onClick={() => setIsOpen(true)}
       >
-        <Icon name="info" size="sm" />
+        <Icon name={tone === "warning" ? "alert-triangle" : "info"} size="sm" />
       </button>
       <span role="tooltip" id={bubbleId} className="info-hint-bubble">
         {text}

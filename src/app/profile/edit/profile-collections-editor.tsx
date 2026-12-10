@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useId, useRef, useState } from "react";
-import { Button, CheckboxField, IconButton, PageSection, Panel } from "@/components/ui";
+import { Button, CheckboxField, Icon, IconButton, type IconName } from "@/components/ui";
 import { FormField, FormInput, FormLabel, FormTextarea, SelectField } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { ownerFetch, PROFILE_FILE_REMOVE_FALLBACK, uploadProfileFile } from "./profile-file-upload";
@@ -185,48 +185,53 @@ function SectionShell({
   onAdd?: () => void;
   children: React.ReactNode;
 }) {
+  const headingId = useId();
   return (
-    <PageSection
-      title={title}
-      action={
-        addLabel && onAdd ? (
-          <IconButton icon="plus" variant="outline" label={addLabel} onClick={onAdd} />
-        ) : null
-      }
-    >
+    <section className="page-card pf-editor-section" aria-labelledby={headingId}>
+      <div className="page-card-head">
+        <h2 id={headingId}>{title}</h2>
+        {addLabel && onAdd ? (
+          <span className="page-card-head-action">
+            <IconButton icon="plus" variant="outline" label={addLabel} onClick={onAdd} />
+          </span>
+        ) : null}
+      </div>
       {children}
-    </PageSection>
+    </section>
   );
 }
 
-// One entry of a repeating section: a Panel on the page, with the entry's number and its delete in
-// the header row. The number counts from 1 in the order the entries are shown.
+// One entry of a repeating section: a hairline row with the section's icon, the entry, and its
+// delete at the far end. The entry's number is kept for screen readers only.
 function EntryPanel({
   heading,
+  icon,
   onDelete,
   deleteLabel,
   children,
 }: {
   heading: string;
+  icon: IconName;
   onDelete?: () => void;
   deleteLabel?: string;
   children: React.ReactNode;
 }) {
   return (
-    <Panel as="li" className="pf-entry-panel">
-      <div className="pf-entry-panel-header">
-        <p className="pf-entry-panel-heading">{heading}</p>
-        {onDelete && deleteLabel ? (
-          <IconButton icon="trash" label={deleteLabel} variant="outline" onClick={onDelete} />
-        ) : null}
-      </div>
-      {children}
-    </Panel>
+    <li className="pf-entry-row">
+      <span className="sr-only">{heading}</span>
+      <span className="file-row-tile" aria-hidden="true">
+        <Icon name={icon} />
+      </span>
+      <div className="pf-entry-row-body">{children}</div>
+      {onDelete && deleteLabel ? (
+        <IconButton icon="trash" label={deleteLabel} variant="outline" onClick={onDelete} />
+      ) : null}
+    </li>
   );
 }
 
 // A summary of an entry that is not being edited, with its Edit control. An optional `footer`
-// renders below it (used by certifications for their file control).
+// sits just before that control (used by certifications for their file control).
 function EntrySummary({
   title,
   subtitle,
@@ -241,35 +246,25 @@ function EntrySummary({
   footer?: React.ReactNode;
 }) {
   return (
-    <>
-      <div className="pf-editor-item-main">
-        <div>
-          <p className="pf-entry-title">{title}</p>
-          {subtitle ? <p className="pf-entry-sub">{subtitle}</p> : null}
-        </div>
-        <div className="pf-editor-actions">
-          <IconButton
-            icon="edit"
-            label={`Ubah ${entityLabel}`}
-            variant="outline"
-            onClick={onEdit}
-          />
-        </div>
+    <div className="pf-editor-item-main">
+      <div className="pf-entry-text">
+        <p className="pf-entry-title">{title}</p>
+        {subtitle ? <p className="pf-entry-sub">{subtitle}</p> : null}
       </div>
       {footer}
-    </>
+      <IconButton icon="edit" label={`Ubah ${entityLabel}`} variant="outline" onClick={onEdit} />
+    </div>
   );
 }
 
-// The empty entry that the section's "+" opens. It has no delete: Batal in its form closes it.
+// The empty entry that the section's "+" opens, under a hairline. It has no delete: Batal in its
+// form closes it.
 function NewEntryPanel({ heading, children }: { heading: string; children: React.ReactNode }) {
   return (
-    <Panel className="pf-entry-panel">
-      <div className="pf-entry-panel-header">
-        <p className="pf-entry-panel-heading">{heading}</p>
-      </div>
+    <div className="pf-entry-new">
+      <p className="pf-entry-panel-heading">{heading}</p>
       <FocusFirstFieldOnMount>{children}</FocusFirstFieldOnMount>
-    </Panel>
+    </div>
   );
 }
 
@@ -452,6 +447,7 @@ function ExperienceEditor({
           <EntryPanel
             key={entry.id}
             heading={`Pengalaman ${index + 1}`}
+            icon="briefcase"
             onDelete={() => c.confirmRemove(entry.id, entry.title, "pengalaman")}
             deleteLabel={`Hapus pengalaman ${entry.title}`}
           >
@@ -625,6 +621,7 @@ function EducationEditor({
           <EntryPanel
             key={entry.id}
             heading={`Pendidikan ${index + 1}`}
+            icon="graduation-cap"
             onDelete={() => c.confirmRemove(entry.id, entry.school, "pendidikan")}
             deleteLabel={`Hapus pendidikan ${entry.school}`}
           >
@@ -691,7 +688,9 @@ function SkillEditor({
       <ul className="pf-tags pf-tags-editable">
         {c.items.map((entry) => (
           <li key={entry.id} className="pf-tag">
-            {entry.name}
+            <span className="pf-tag-text" title={entry.name}>
+              {entry.name}
+            </span>
             <button
               type="button"
               className="pf-tag-remove"
@@ -703,7 +702,7 @@ function SkillEditor({
           </li>
         ))}
       </ul>
-      <div className="pf-editor-inline">
+      <div className="field-with-action pf-skill-add">
         <FormInput
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -923,7 +922,7 @@ function CertFileControl({
       ) : (
         <span className="pf-entry-meta">Belum ada berkas</span>
       )}
-      <div className="pf-editor-form-actions">
+      <div className="pf-cert-file-actions">
         <input
           ref={inputRef}
           type="file"
@@ -931,18 +930,27 @@ function CertFileControl({
           className="pf-visually-hidden"
           onChange={(e) => onFile(e.target.files?.[0])}
         />
-        <button
+        <Button
           type="button"
-          className="pf-editor-edit"
+          variant="link"
+          size="sm"
           disabled={busy}
+          leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
           onClick={() => inputRef.current?.click()}
         >
           {fileName ? "Ganti berkas" : "Unggah berkas"}
-        </button>
+        </Button>
         {fileName && (
-          <button type="button" className="pf-editor-remove" disabled={busy} onClick={onRemove}>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="danger-link"
+            disabled={busy}
+            onClick={onRemove}
+          >
             Hapus berkas
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -972,6 +980,7 @@ function CertificationEditor({
           <EntryPanel
             key={entry.id}
             heading={`Sertifikasi ${index + 1}`}
+            icon="award"
             onDelete={() => c.confirmRemove(entry.id, entry.name, "sertifikasi")}
             deleteLabel={`Hapus sertifikasi ${entry.name}`}
           >
@@ -1098,6 +1107,7 @@ function SocialLinkEditor({
           <EntryPanel
             key={entry.id}
             heading={`Tautan ${index + 1}`}
+            icon="link"
             onDelete={() => c.confirmRemove(entry.id, PLATFORM_LABELS[entry.platform], "tautan")}
             deleteLabel={`Hapus tautan ${PLATFORM_LABELS[entry.platform]}`}
           >

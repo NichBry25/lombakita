@@ -14,7 +14,7 @@ export default async function ProfileEditPage() {
   const profile = await getOwnerProfile(session.user.id);
 
   return (
-    <main className="page-shell app-page profile-edit-page">
+    <main className="page-shell app-page card-stack-page profile-edit-page">
       <PageHeader
         title="Edit profil"
         description="Perbarui identitas publik dan detail peran Anda. Bidang yang terkunci membutuhkan verifikasi peran terkait."

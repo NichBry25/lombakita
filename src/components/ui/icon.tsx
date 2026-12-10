@@ -8,7 +8,9 @@ export type IconName =
   | "arrow-right"
   | "arrow-up-down"
   | "arrow-up-right"
+  | "award"
   | "bookmark"
+  | "briefcase"
   | "building"
   | "calendar"
   | "check"
@@ -27,6 +29,7 @@ export type IconName =
   | "eye-off"
   | "file"
   | "globe"
+  | "graduation-cap"
   | "image"
   | "inbox"
   | "info"
@@ -112,6 +115,20 @@ function IconPaths({ name }: { name: IconName }) {
     case "bookmark":
       return (
         <path d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-3.75L6 21Z" />
+      );
+    case "award":
+      return (
+        <>
+          <circle cx="12" cy="9" r="6" />
+          <path d="m8.5 14-1.5 7 5-3 5 3-1.5-7" />
+        </>
+      );
+    case "briefcase":
+      return (
+        <>
+          <rect x="3" y="7" width="18" height="13" rx="2" />
+          <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18" />
+        </>
       );
     case "building":
       return (
@@ -243,6 +260,13 @@ function IconPaths({ name }: { name: IconName }) {
           <rect x="3" y="3" width="18" height="18" rx="2" />
           <circle cx="9" cy="9" r="2" />
           <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+        </>
+      );
+    case "graduation-cap":
+      return (
+        <>
+          <path d="m2 9 10-5 10 5-10 5Z" />
+          <path d="M6 11v5c2 2 10 2 12 0v-5M22 9v6" />
         </>
       );
     case "globe":

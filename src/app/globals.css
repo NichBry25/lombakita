@@ -7350,7 +7350,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 .profile-edit-page {
-  max-width: var(--content-form);
+  max-width: var(--content-prose);
 }
 
 .profile-edit-field[data-locked="true"] {
@@ -7711,14 +7711,21 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-3);
 }
 
+/* A certificate's file state inside its row, just before the row's buttons. */
 .pf-cert-file {
+  display: grid;
+  justify-items: end;
+}
+
+.pf-cert-file-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-block-start: var(--space-2);
-  border-block-start: 1px solid var(--color-line-soft);
+  justify-content: flex-end;
+}
+
+.pf-cert-file-actions .ui-button[data-variant="link"] {
+  min-height: var(--control-height-sm);
+  padding-inline: var(--space-1) var(--space-0);
 }
 
 .pf-visually-hidden {
@@ -9459,6 +9466,187 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 }
 
+/* The profile editor: cards, the photo over the cover's lower edge, and hairline entry rows. */
+.profile-edit,
+.profile-edit-form {
+  gap: var(--space-4);
+}
+
+/* Zero-minimum tracks: a long unbroken skill name must not widen the cards past the column. */
+.profile-edit,
+.profile-edit-form,
+.pf-editor,
+.profile-edit-page .page-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pf-editor:has(> .pf-editor-section) {
+  gap: var(--space-4);
+}
+
+.pf-identity-media {
+  display: grid;
+}
+
+.pf-media-cover {
+  position: relative;
+  display: block;
+}
+
+.pf-media-cover .pf-media-banner {
+  border-radius: var(--radius-input);
+}
+
+.pf-media-icon-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.pf-media-icon-actions .ui-icon-button {
+  background: var(--color-surface);
+}
+
+.pf-media-cover > .pf-media-icon-actions {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+}
+
+.pf-identity-media-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-6);
+  margin-block-start: calc(-1 * var(--space-12));
+  padding-inline-start: var(--space-4);
+}
+
+.pf-media-photo {
+  position: relative;
+  display: block;
+}
+
+.pf-media-photo .pf-media-avatar {
+  inline-size: 6rem;
+  block-size: 6rem;
+}
+
+.pf-media-photo > .pf-media-icon-actions {
+  position: absolute;
+  inset-block-end: calc(-1 * var(--space-1));
+  inset-inline-end: calc(-1 * var(--space-3));
+}
+
+.pf-identity-media-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  margin: var(--space-0);
+  padding-block-end: var(--space-1);
+}
+
+.pf-identity-media-labels > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pf-field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.heading-with-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pf-resume-row {
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.pf-resume-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pf-resume-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.pf-editor-section .pf-editor-list {
+  gap: var(--space-0);
+}
+
+.pf-entry-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.pf-entry-row:last-child {
+  padding-block-end: var(--space-0);
+}
+
+.pf-entry-row-body {
+  flex: 1;
+  min-width: var(--space-0);
+}
+
+.pf-entry-text {
+  display: grid;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: var(--space-0);
+}
+
+.pf-entry-row .pf-editor-item-main {
+  gap: var(--space-4);
+}
+
+.pf-entry-new {
+  display: grid;
+  gap: var(--space-4);
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.pf-tag {
+  max-width: 100%;
+  padding-inline-end: var(--space-0);
+}
+
+.pf-tag-text {
+  min-width: var(--space-0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-skill-add > .form-input {
+  border-radius: var(--radius-pill);
+}
+
+@media (max-width: 40rem) {
+  .pf-field-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-entry-row .pf-editor-item-main {
+    flex-wrap: wrap;
+  }
+}
+
 /* A published result: the heading with its status, then the label, the note and the cancel button in one row. */
 .result-block-head {
   display: flex;
@@ -11171,6 +11359,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .info-hint-button:hover,
 .info-hint[data-open="true"] .info-hint-button {
   color: var(--color-ink);
+}
+
+.info-hint[data-tone="warning"] .info-hint-button {
+  color: var(--color-warning-border);
 }
 
 .info-hint-bubble {

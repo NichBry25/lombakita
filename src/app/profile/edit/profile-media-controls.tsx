@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, CheckboxField, Feedback, Icon, IconButton } from "@/components/ui";
+import { Button, CheckboxField, Icon, IconButton, InfoHint } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { CroppedImageUpload } from "@/components/media/cropped-image-upload";
 import { AVATAR_FRAME, BANNER_FRAME } from "@/lib/media/image-frames";
@@ -23,6 +23,13 @@ import {
 const PROFILE_UPLOAD_BASE = "/api/v1/users/me/profile";
 const RESUME_ACCEPT = `${RESUME_PDF_MIME_TYPE},${RESUME_DOCX_MIME_TYPE},.pdf,.docx`;
 
+export const AVATAR_HINT = "JPG, PNG, atau WebP · maks 5 MB";
+export const BANNER_HINT = `JPG, PNG, atau WebP · maks 8 MB · dipotong ke ${BANNER_FRAME.outputWidth}×${BANNER_FRAME.outputHeight}`;
+const RESUME_OVERWRITE_NOTE =
+  "Membaca CV mengganti bagian profil yang ditemukan di dalamnya: pendidikan, pengalaman, keahlian, sertifikasi, ringkasan diri, dan tautan. Unggah CV lebih dulu, lalu sunting profil Anda.";
+const RESUME_PRIVACY_NOTE =
+  "CV akan tampil publik di profilmu. Hapus nomor telepon dan alamat jika tidak ingin terlihat.";
+
 function formatBytes(bytes: number | null): string {
   if (!bytes) return "";
   const mb = bytes / (1024 * 1024);
@@ -39,10 +46,11 @@ export function AvatarUpload({
   currentUrl: string | null;
 }) {
   return (
-    <div className="pf-media">
+    <div className="pf-media pf-media-photo">
       <CroppedImageUpload
         expectedUserId={expectedUserId}
         currentUrl={currentUrl}
+        controls="icons"
         copy={{
           frame: AVATAR_FRAME,
           shape: "blob",
@@ -50,11 +58,11 @@ export function AvatarUpload({
           basePath: `${PROFILE_UPLOAD_BASE}/uploads/avatar`,
           modalTitle: "Sesuaikan foto profil",
           saveLabel: "Simpan foto",
-          uploadLabel: "Foto",
+          uploadLabel: "Ganti foto",
           removeLabel: "Hapus foto profil",
           uploadedMessage: "Foto profil diperbarui.",
           removedMessage: "Foto profil dihapus.",
-          hint: "JPG, PNG, atau WebP · maks 5 MB",
+          hint: AVATAR_HINT,
         }}
         preview={
           <span className="pf-media-avatar">
@@ -81,10 +89,11 @@ export function BannerUpload({
   currentUrl: string | null;
 }) {
   return (
-    <div className="pf-media pf-media-stacked">
+    <div className="pf-media pf-media-cover">
       <CroppedImageUpload
         expectedUserId={expectedUserId}
         currentUrl={currentUrl}
+        controls="icons"
         copy={{
           frame: BANNER_FRAME,
           shape: "rect",
@@ -92,11 +101,11 @@ export function BannerUpload({
           basePath: `${PROFILE_UPLOAD_BASE}/uploads/banner`,
           modalTitle: "Sesuaikan sampul profil",
           saveLabel: "Simpan sampul",
-          uploadLabel: "Sampul",
+          uploadLabel: "Ganti sampul",
           removeLabel: "Hapus sampul profil",
           uploadedMessage: "Sampul profil diperbarui.",
           removedMessage: "Sampul profil dihapus.",
-          hint: `JPG, PNG, atau WebP · maks 8 MB · dipotong ke ${BANNER_FRAME.outputWidth}×${BANNER_FRAME.outputHeight}`,
+          hint: BANNER_HINT,
         }}
         preview={
           <span className="pf-media-banner">
@@ -192,72 +201,75 @@ export function ResumeSection({
   };
 
   return (
-    <section className="content-section">
-      <div className="section-heading">
-        <div>
-          <h2>Resume</h2>
-        </div>
+    <section className="page-card">
+      <div className="page-card-head">
+        <h2 className="heading-with-hint">
+          Resume
+          <InfoHint
+            text={RESUME_OVERWRITE_NOTE}
+            label="Peringatan tentang membaca CV"
+            tone="warning"
+          />
+        </h2>
       </div>
 
-      <Feedback tone="warning">
-        <p>
-          Membaca CV mengganti bagian profil yang ditemukan di dalamnya: pendidikan, pengalaman,
-          keahlian, sertifikasi, ringkasan diri, dan tautan. Unggah CV lebih dulu, lalu sunting
-          profil Anda.
-        </p>
-        <p>
-          CV akan tampil publik di profilmu. Hapus nomor telepon dan alamat jika tidak ingin
-          terlihat.
-        </p>
-      </Feedback>
-
       {resume ? (
-        <div className="pf-resume">
-          <div className="pf-resume-file">
-            <Icon name="inbox" size="sm" aria-hidden="true" />
-            <div>
-              <p className="pf-entry-title">{resume.fileName}</p>
-              <p className="pf-entry-meta">{formatBytes(resume.sizeBytes)}</p>
+        <>
+          <div className="file-row pf-resume-row">
+            <span className="file-row-tile" aria-hidden="true">
+              <Icon name="file" />
+            </span>
+            <div className="file-row-text">
+              <p className="file-row-name">
+                <span>{resume.fileName}</span>
+                {resume.downloadUrl ? (
+                  <a
+                    className="ui-button"
+                    data-variant="link"
+                    data-size="sm"
+                    href={resume.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Icon name="eye" size="sm" aria-hidden="true" />
+                    <span>Lihat</span>
+                  </a>
+                ) : null}
+              </p>
+              <span className="record-meta">{formatBytes(resume.sizeBytes)}</span>
             </div>
-            {resume.downloadUrl && (
-              <a
-                className="pf-website"
-                href={resume.downloadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+            <div className="pf-resume-actions">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => inputRef.current?.click()}
+                leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
               >
-                Lihat
-              </a>
-            )}
+                Resume
+              </Button>
+              <IconButton
+                icon="trash"
+                label="Hapus resume"
+                variant="outline"
+                disabled={busy}
+                onClick={onRemove}
+              />
+            </div>
           </div>
-          <CheckboxField
-            className="pf-editor-check"
-            checked={resume.isPublic}
-            disabled={busy}
-            onChange={(e) => onToggleVisibility(e.target.checked)}
-          >
-            Tampilkan resume di profil publik
-          </CheckboxField>
-          <div className="pf-editor-form-actions">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
+          <div className="pf-resume-check">
+            <CheckboxField
+              className="pf-editor-check"
+              checked={resume.isPublic}
               disabled={busy}
-              onClick={() => inputRef.current?.click()}
-              leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
+              onChange={(e) => onToggleVisibility(e.target.checked)}
             >
-              Resume
-            </Button>
-            <IconButton
-              icon="trash"
-              label="Hapus resume"
-              variant="outline"
-              disabled={busy}
-              onClick={onRemove}
-            />
+              Tampilkan resume di profil publik
+            </CheckboxField>
+            <InfoHint text={RESUME_PRIVACY_NOTE} label="Info tentang resume publik" />
           </div>
-        </div>
+        </>
       ) : (
         <div className="pf-media-actions">
           <Button
