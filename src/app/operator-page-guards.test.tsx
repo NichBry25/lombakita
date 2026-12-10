@@ -21,6 +21,7 @@ vi.mock("next/navigation", () => ({ notFound: mocks.notFound, redirect: mocks.re
 vi.mock("next/link", () => ({ default: () => null }));
 vi.mock("@/components/ui", () => ({
   PageHeader: () => null,
+  TileHeader: () => null,
   Feedback: () => null,
   EmptyState: () => null,
   Icon: () => null,

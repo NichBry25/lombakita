@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { Icon, Spinner } from "@/components/ui";
+import { Icon, Spinner, TileHeader } from "@/components/ui";
 import {
   COMPETITION_STEP_COUNT,
   COMPETITION_STEP_TITLES,
@@ -22,7 +22,7 @@ export type EditStepLink = {
 // --------------------------------------------------------------------------------- Header
 
 /** The square before the title, drawn in the colour of the competition's first topic. */
-function CompetitionTopicTile({ topic }: { topic: string | null }) {
+export function CompetitionTopicTile({ topic }: { topic: string | null }) {
   return (
     <span className="competition-edit-tile" data-topic={topic ?? "other"} aria-hidden="true">
       <span className="competition-edit-tile-stripes" />
@@ -47,16 +47,12 @@ export function CompetitionEditHeader({
   subLine: ReactNode;
 }) {
   return (
-    <header className="competition-edit-header">
-      <CompetitionTopicTile topic={topic} />
-      <div className="competition-edit-header-text">
-        <h1>
-          {title}
-          {statusPill ? <span className="competition-edit-header-pill">{statusPill}</span> : null}
-        </h1>
-        {subLine ? <p className="competition-edit-sub-line">{subLine}</p> : null}
-      </div>
-    </header>
+    <TileHeader
+      tile={<CompetitionTopicTile topic={topic} />}
+      title={title}
+      mark={statusPill}
+      subLine={subLine}
+    />
   );
 }
 

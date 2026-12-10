@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { Card, Feedback, PageHeader } from "@/components/ui";
+import { Feedback, TileHeader } from "@/components/ui";
+import { MotifTile } from "@/components/brand/motif-tile";
 import { LocalDate } from "@/components/ui/local-date";
 import { loadDisputeLedgerState, loadDisputePaymentDetail } from "@/server/finance/dispute-view";
 import { PAYMENT_LEDGER_STATUS_LABELS, formatRupiah } from "@/lib/finance/payment-display";
@@ -36,11 +37,16 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
 
   const ledger = await loadDisputeLedgerState(paymentId);
 
+  // The sender is named only when someone other than the payer in the title sent the proof.
+  const sentBySomeoneElse =
+    detail.sentByDisplayName !== null && detail.sentByDisplayName !== detail.payerDisplayName;
+
   return (
-    <main className="page-shell app-page admin-page">
-      <PageHeader
-        description={detail.competitionTitle}
+    <main className="page-shell app-page admin-page card-stack-page finance-payment-detail-page">
+      <TileHeader
+        tile={<MotifTile seedText="Rincian pembayaran" />}
         title={detail.payerDisplayName}
+        subLine={detail.competitionTitle}
         backHref="/finance/payments"
         backName="Sengketa pembayaran"
       />
@@ -50,124 +56,135 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
         atas bukti transfer sepenuhnya milik penyelenggara.
       </Feedback>
 
-      <div className="stack-md">
-        <h2>Pembayaran</h2>
-        <dl className="detail-grid">
-          <div>
-            <dt>Lembaga</dt>
-            <dd className="data-text">{detail.institutionSlug}</dd>
-          </div>
-          {detail.sentByDisplayName ? (
-            <div>
-              <dt>Dikirim oleh</dt>
-              <dd>{detail.sentByDisplayName}</dd>
-            </div>
-          ) : null}
+      <section className="page-card">
+        <div className="page-card-head">
+          <h2>Pembayaran</h2>
+        </div>
+        <dl className="stat-columns">
           <div>
             <dt>Jumlah</dt>
-            <dd className="data-text">{formatRupiah(detail.owedAmount, detail.currency)}</dd>
+            <dd>{formatRupiah(detail.owedAmount, detail.currency)}</dd>
+          </div>
+          <div>
+            <dt>Tercatat diterima</dt>
+            <dd>{formatRupiah(ledger.netRecordedAmount, ledger.currency ?? detail.currency)}</dd>
           </div>
           <div>
             <dt>Status buku besar</dt>
             {/* FOLDED from the append-only event stream, never read from a column. There is no
                 status column to read (DEC-0133). This is what the ledger actually says happened,
                 which is the figure a billing dispute turns on. */}
-            <dd className="data-text">{PAYMENT_LEDGER_STATUS_LABELS[ledger.status]}</dd>
+            <dd>{PAYMENT_LEDGER_STATUS_LABELS[ledger.status]}</dd>
           </div>
+        </dl>
+        <dl className="stat-columns stat-columns-plain payment-detail-facts">
           <div>
-            <dt>Tercatat diterima</dt>
-            <dd className="data-text">
-              {formatRupiah(ledger.netRecordedAmount, ledger.currency ?? detail.currency)}
-            </dd>
+            <dt>Lembaga</dt>
+            <dd className="data-text">{detail.institutionSlug}</dd>
           </div>
           {detail.dueAt ? (
             <div>
               <dt>Batas waktu</dt>
               <dd>
-                <LocalDate value={detail.dueAt} format="financeDateTime" />
+                <ShortDateWithTime value={detail.dueAt} />
               </dd>
             </div>
           ) : null}
+          {sentBySomeoneElse ? (
+            <div>
+              <dt>Dikirim oleh</dt>
+              <dd>{detail.sentByDisplayName}</dd>
+            </div>
+          ) : null}
         </dl>
-      </div>
+      </section>
 
       {detail.proofId === null ? (
         <Feedback tone="warning">
           Peserta ini belum pernah mengirim bukti transfer untuk pembayaran tersebut.
         </Feedback>
       ) : (
-        <div className="stack-md">
-          <div className="section-heading">
-            <div>
-              <h2>Bukti transfer terkini</h2>
-              <p className="muted-copy">
-                {detail.originalFileName}
-                {detail.fileSizeBytes ? ` · ${formatFileSize(detail.fileSizeBytes)}` : ""}
-              </p>
-            </div>
+        <section className="page-card">
+          <div className="page-card-head">
+            <h2>Bukti transfer terkini</h2>
             {detail.proofStatus ? (
-              <span className="status-badge" data-status={PROOF_STATUS_TONES[detail.proofStatus]}>
-                {PROOF_STATUS_LABELS[detail.proofStatus]}
+              <span className="page-card-head-action">
+                <span className="status-badge" data-status={PROOF_STATUS_TONES[detail.proofStatus]}>
+                  {PROOF_STATUS_LABELS[detail.proofStatus]}
+                </span>
               </span>
             ) : null}
           </div>
-
+          <p className="proof-file-line">
+            <span>{detail.originalFileName}</span>
+            {detail.fileSizeBytes ? (
+              <span className="proof-file-size">{formatFileSize(detail.fileSizeBytes)}</span>
+            ) : null}
+            <DisputeProofFileButton proofId={detail.proofId} />
+          </p>
           {detail.rejectionReason ? (
             <Feedback tone="error">{`Alasan tercatat: ${detail.rejectionReason}`}</Feedback>
           ) : null}
-
-          <DisputeProofFileButton proofId={detail.proofId} />
-        </div>
+        </section>
       )}
 
-      <div className="stack-md">
-        <h2>Riwayat percobaan</h2>
+      <section className="page-card">
+        <div className="page-card-head">
+          <h2>Riwayat percobaan</h2>
+        </div>
         {detail.history.length === 0 ? (
           <p className="muted-copy">
             Belum ada percobaan yang ditutup. Bukti transfer di atas masih percobaan pertama.
           </p>
         ) : (
-          <ol className="record-list">
+          <ol className="attempt-rows">
             {detail.history.map((attempt) => (
               <li key={attempt.attemptNumber}>
-                <Card className="stack-sm">
-                  <div className="section-heading">
-                    <div>
-                      <h3>{`Percobaan ke-${attempt.attemptNumber + 1}`}</h3>
-                      <p className="muted-copy">
-                        {attempt.originalFileName} · {formatFileSize(attempt.fileSizeBytes)}
-                      </p>
-                    </div>
-                    <span
-                      className="status-badge"
-                      data-status={PROOF_STATUS_TONES[attempt.verdict]}
-                    >
-                      {PROOF_STATUS_LABELS[attempt.verdict]}
-                    </span>
+                <div className="attempt-row-head">
+                  <div>
+                    <h3>{`Percobaan ke-${attempt.attemptNumber + 1}`}</h3>
+                    <p className="muted-copy">
+                      {attempt.originalFileName} · {formatFileSize(attempt.fileSizeBytes)}
+                    </p>
                   </div>
-                  <dl className="detail-grid">
-                    <div>
-                      <dt>Dikirim</dt>
-                      <dd>
-                        <LocalDate value={attempt.submittedAt} format="financeDateTime" />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Diputus</dt>
-                      <dd>
-                        <LocalDate value={attempt.reviewedAt} format="financeDateTime" />
-                      </dd>
-                    </div>
-                  </dl>
+                  <span className="status-badge" data-status={PROOF_STATUS_TONES[attempt.verdict]}>
+                    {PROOF_STATUS_LABELS[attempt.verdict]}
+                  </span>
+                </div>
+                <dl className="attempt-row-facts">
+                  <div>
+                    <dt>Dikirim</dt>
+                    <dd>
+                      <ShortDateWithTime value={attempt.submittedAt} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Diputus</dt>
+                    <dd>
+                      <ShortDateWithTime value={attempt.reviewedAt} />
+                    </dd>
+                  </div>
                   {attempt.verdictReason ? (
-                    <p className="muted-copy">{`Alasan: ${attempt.verdictReason}`}</p>
+                    <div>
+                      <dt>Alasan</dt>
+                      <dd>{attempt.verdictReason}</dd>
+                    </div>
                   ) : null}
-                </Card>
+                </dl>
               </li>
             ))}
           </ol>
         )}
-      </div>
+      </section>
     </main>
+  );
+}
+
+// "30 Sep 2026 pukul 19.46", as the competition detail page writes a date and its time.
+function ShortDateWithTime({ value }: { value: Date | string }) {
+  return (
+    <>
+      <LocalDate value={value} format="shortDate" /> <LocalDate value={value} format="timeOfDay" />
+    </>
   );
 }

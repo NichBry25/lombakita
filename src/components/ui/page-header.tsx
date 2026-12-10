@@ -23,7 +23,7 @@ type PageHeaderProps = {
   className?: string;
 };
 
-function getBackLabel(backName: string | undefined): string {
+export function getBackLabel(backName: string | undefined): string {
   return backName ? `Kembali ke ${backName}` : "Kembali";
 }
 

@@ -1016,9 +1016,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
   // The line under the title, without the required-field legend some steps end with.
   const indicatorLine = () =>
-    document
-      .querySelector(".competition-edit-sub-line")
-      ?.textContent?.replace(/ · \* wajib diisi$/, "");
+    document.querySelector(".tile-header-sub-line")?.textContent?.replace(/ · \* wajib diisi$/, "");
   const withoutMarker = (labelText: string | null) =>
     labelText?.replace(/ \* \(wajib\)$| \(opsional\)$/, "") ?? null;
   const sectionHeadings = () =>

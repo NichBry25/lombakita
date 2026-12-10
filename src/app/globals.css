@@ -8384,35 +8384,268 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   max-width: var(--content-max);
 }
 
-.competition-edit-header {
+/* The header of the redesigned pages and the competition editor: a back arrow, then the tile with
+   the title and one line beside it. */
+.tile-header {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.tile-header > .ui-icon-button[data-size="back"] {
+  justify-self: start;
+  margin: calc(-1 * var(--border-strong)) var(--space-0) var(--border-strong)
+    calc(-1 * var(--space-3));
+}
+
+.tile-header-row {
   display: flex;
   align-items: center;
   gap: var(--space-4);
+}
+
+.competition-form-page > .tile-header {
   margin-block-end: var(--space-8);
 }
 
-.competition-edit-header h1 {
+.tile-header h1 {
   margin: var(--space-0);
   font-family: var(--font-display);
   font-size: var(--text-page-title);
   line-height: 1.1;
 }
 
-.competition-edit-header-pill {
+.tile-header-mark {
   display: inline-flex;
   margin-inline-start: var(--space-3);
   vertical-align: middle;
 }
 
-.competition-edit-sub-line {
+.tile-header-sub-line {
   margin: var(--space-2) var(--space-0) var(--space-0);
   color: var(--color-ink-soft);
   font-size: var(--text-body);
 }
 
-.competition-edit-sub-line strong {
+.tile-header-sub-line strong {
   color: var(--color-ink);
   font-weight: 700;
+}
+
+/* A redesigned page of cards: 32 px from the header to the first card, 16 px between cards. */
+.app-page.card-stack-page {
+  gap: var(--space-4);
+}
+
+.card-stack-page > .tile-header {
+  margin-block-end: var(--space-4);
+}
+
+.page-card {
+  display: grid;
+}
+
+/* A card's heading row: the heading, a muted note beside it, and one action at the far end. */
+.page-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.page-card-head h2 {
+  margin: var(--space-0);
+}
+
+.page-card-head-note {
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body);
+}
+
+.page-card-head-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-inline-start: auto;
+}
+
+/* Figures side by side in equal columns, a hairline between them, the label above the number. */
+.stat-columns {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin: var(--space-0);
+}
+
+.stat-columns > div {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding-inline: var(--space-8);
+  border-inline-start: var(--border-thin) solid var(--color-line);
+}
+
+.stat-columns > div:first-child {
+  padding-inline-start: var(--space-0);
+  border-inline-start: 0;
+}
+
+.stat-columns dt {
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.stat-columns dd {
+  margin: var(--space-0);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-data-lg);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+/* On a phone the figures sit two to a row with no hairlines between them. */
+@media (max-width: 640px) {
+  .stat-columns,
+  .stat-columns.payment-detail-facts {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-6);
+  }
+
+  .stat-columns > div {
+    padding-inline: var(--space-0);
+    border-inline-start: 0;
+  }
+}
+
+/* A second row of facts under the figures: a hairline above, and plain text values. */
+.stat-columns-plain {
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.stat-columns-plain dd {
+  font-family: var(--font-body);
+  font-size: var(--text-lead);
+  font-weight: 600;
+}
+
+/* The facts under the figures keep the figures' three columns, so each starts under one above. */
+.payment-detail-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.proof-file-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-0);
+}
+
+/* The link has no visible fill here, so it drops its padding to line up with the text. */
+.proof-file-line > .ui-button {
+  padding-inline: 0;
+}
+
+.proof-file-size {
+  margin-inline-start: calc(-1 * var(--space-2));
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+/* The attempts of one payment: rows with a hairline above each, the first under the heading too. */
+.attempt-rows {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.attempt-rows > li {
+  display: grid;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.attempt-rows > li:last-child {
+  padding-block-end: var(--space-0);
+}
+
+.attempt-row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.attempt-row-head h3 {
+  margin: var(--space-0);
+  font-family: var(--font-body);
+  font-size: var(--text-lead);
+  font-weight: 600;
+}
+
+.attempt-row-head p {
+  margin: var(--space-1) var(--space-0) var(--space-0);
+}
+
+.attempt-row-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--space-4) var(--space-8);
+  margin: var(--space-0);
+}
+
+.attempt-row-facts dt {
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.attempt-row-facts dd {
+  margin: var(--space-1) var(--space-0) var(--space-0);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .attempt-row-head {
+    flex-direction: column;
+  }
+
+  .attempt-row-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Four home hero motifs in a square, before the title of a page with no competition. */
+.motif-tile {
+  display: grid;
+  flex: none;
+  overflow: hidden;
+  width: var(--edit-tile-size);
+  height: var(--edit-tile-size);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  border-radius: var(--radius-input);
+}
+
+.motif-tile-square {
+  display: grid;
+  overflow: hidden;
+  place-items: center;
+}
+
+.motif-tile-square svg {
+  display: block;
+  width: 72%;
+  height: 72%;
+}
+
+.motif-tile-square[data-fill="true"] svg {
+  width: 100%;
+  height: 100%;
 }
 
 .competition-edit-tile {
@@ -8470,7 +8703,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* Every section of a step is a white card. A section inside another is a group of its card. */
-.competition-form-page[data-layout="steps"] .competition-edit-content .content-section {
+.competition-form-page[data-layout="steps"] .competition-edit-content .content-section,
+.page-card {
   gap: var(--space-4);
   padding: var(--space-8) var(--space-7);
   border: var(--border-thin) solid var(--color-line);
@@ -8491,7 +8725,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .competition-form-page[data-layout="steps"]
   .competition-edit-content
   .content-section
-  :is(h2, .section-title) {
+  :is(h2, .section-title),
+.page-card-head h2 {
   margin: var(--space-0);
   font-family: var(--font-display);
   font-size: var(--text-bagian);
@@ -10008,11 +10243,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 @media (max-width: 640px) {
-  .competition-edit-header {
+  .tile-header-row {
     align-items: flex-start;
   }
 
-  .competition-form-page[data-layout="steps"] .competition-edit-content .content-section {
+  .competition-form-page[data-layout="steps"] .competition-edit-content .content-section,
+  .page-card {
     padding: var(--space-4);
   }
 
