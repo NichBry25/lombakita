@@ -10448,8 +10448,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-5) var(--space-4);
 }
 
+/* A fact is stretched to its row's height. Without align-content its label and value share the
+   spare height, so a short value beside a long one drops below the long one's first line. */
 .queue-card-facts-wide .ui-detail-row {
   min-width: 0;
+  align-content: start;
 }
 
 @media (max-width: 940px) {
