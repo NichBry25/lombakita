@@ -36,8 +36,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/auth/auth-page-frame", () => ({ AuthPageFrame: () => null }));
 vi.mock("@/components/ui", () => ({
   PageHeader: () => null,
+  TileHeader: () => null,
   ButtonLink: () => null,
   Feedback: () => null,
+}));
+vi.mock("@/components/institution/competition-edit-frame", () => ({
+  CompetitionTopicTile: () => null,
 }));
 vi.mock("./auth/mfa/challenge/mfa-challenge-form", () => ({ MfaChallengeForm: () => null }));
 vi.mock("./auth/mfa/enroll/mfa-enroll-form", () => ({ MfaEnrollForm: () => null }));
@@ -168,6 +172,7 @@ beforeEach(() => {
     feeAmount: 0,
     ctaState: "open",
     cabang: [],
+    topics: [],
   });
   mocks.registration.mockResolvedValue(null);
   mocks.registerAgainProof.mockResolvedValue(false);
