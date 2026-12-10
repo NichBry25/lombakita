@@ -9466,6 +9466,19 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 }
 
+/* The audit log's date range, two across under the search row, one per row on a phone. */
+.audit-log-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, var(--control-select-min)));
+  gap: var(--space-4);
+}
+
+@media (max-width: 640px) {
+  .audit-log-dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* The days in force and the rate that narrow the fee rules, three across, one per row on a phone. */
 .fee-rule-filters {
   display: grid;

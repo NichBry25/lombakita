@@ -3,8 +3,11 @@ import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
-import { desc, eq, sql } from "drizzle-orm";
-import { institutionAuditLogs, users } from "@/server/db/schema";
+import {
+  listAuditLogFilterChoices,
+  listAuditLogPage,
+  type AuditLogQuery,
+} from "@/server/institution-workspace/audit-log-query";
 import {
   EmptyState,
   PageHeader,
@@ -17,6 +20,15 @@ import {
 } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { auditEventDataEntries, auditEventName, auditEventSummary } from "./audit-event-display";
+import { AuditLogControls } from "./audit-log-controls";
+import {
+  auditLogHref,
+  endOfWibDayExclusive,
+  hasAuditLogFilters,
+  readAuditLogFilters,
+  startOfWibDay,
+  type AuditLogFilters,
+} from "./audit-log-filters";
 
 type Props = {
   params: Promise<{ institutionSlug: string }>;
@@ -57,29 +69,21 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
   const limit = 50;
   const offset = (page - 1) * limit;
 
-  const [events, countRows] = await Promise.all([
-    db
-      .select({
-        id: institutionAuditLogs.id,
-        eventType: institutionAuditLogs.action,
-        actorName: users.name,
-        metadata: institutionAuditLogs.metadata,
-        createdAt: institutionAuditLogs.createdAt,
-      })
-      .from(institutionAuditLogs)
-      .leftJoin(users, eq(users.id, institutionAuditLogs.actorUserId))
-      .where(eq(institutionAuditLogs.institutionId, institutionId))
-      .orderBy(desc(institutionAuditLogs.createdAt))
-      .limit(limit)
-      .offset(offset),
+  const filters = readAuditLogFilters(sp);
+  const choices = await listAuditLogFilterChoices(institutionId, db);
+  const { rows: events, total } = await listAuditLogPage(
+    institutionId,
+    toAuditLogQuery(filters, choices.eventTypes),
+    { limit, offset },
+    db,
+  );
 
-    db
-      .select({ count: sql<number>`COUNT(*)::int` })
-      .from(institutionAuditLogs)
-      .where(eq(institutionAuditLogs.institutionId, institutionId)),
-  ]);
+  const eventOptions = choices.eventTypes
+    .map((action) => ({ value: action, label: auditEventName(action) }))
+    .sort((a, b) => a.label.localeCompare(b.label, "id"));
+  const actorOptions = choices.actors.map((row) => ({ value: row.id, label: row.name ?? row.id }));
+  const isFiltered = hasAuditLogFilters(filters);
 
-  const total = countRows[0]?.count ?? 0;
   const totalPages = total > 0 ? Math.ceil(total / limit) : 0;
 
   const auditRows: TableRowData[] = events.map((event) => ({
@@ -102,11 +106,26 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
         backHref={`/institution/${institutionSlug}`}
       />
 
+      {choices.eventTypes.length > 0 ? (
+        <AuditLogControls
+          key={auditLogHref(path, filters)}
+          path={path}
+          filters={filters}
+          events={eventOptions}
+          actors={actorOptions}
+          matchCount={total}
+        />
+      ) : null}
+
       {events.length === 0 ? (
         <EmptyState
-          kind="nothing-yet"
-          title="Belum ada entri audit"
-          description="Tindakan administratif dan perubahan penting akan muncul di sini."
+          kind={isFiltered ? "no-match" : "nothing-yet"}
+          title={isFiltered ? "Tidak ada entri yang cocok" : "Belum ada entri audit"}
+          description={
+            isFiltered
+              ? "Coba kata kunci lain atau longgarkan filternya."
+              : "Tindakan administratif dan perubahan penting akan muncul di sini."
+          }
         />
       ) : (
         <section className="content-section">
@@ -123,8 +142,23 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
         page={page}
         totalPages={totalPages}
         label="Halaman log audit"
-        hrefFor={(target) => `${path}?page=${target}`}
+        hrefFor={(target) => auditLogHref(path, filters, target)}
       />
     </main>
   );
+}
+
+/** The page's filters as the log query reads them, with Cari resolved to shown event names. */
+function toAuditLogQuery(filters: AuditLogFilters, eventTypes: readonly string[]): AuditLogQuery {
+  const needle = filters.q.toLowerCase();
+  return {
+    eventType: filters.event,
+    actorUserId: filters.actor,
+    fromInclusive: filters.from ? startOfWibDay(filters.from) : null,
+    toExclusive: filters.to ? endOfWibDayExclusive(filters.to) : null,
+    text: filters.q,
+    eventTypesNamedByText: filters.q
+      ? eventTypes.filter((action) => auditEventName(action).toLowerCase().includes(needle))
+      : [],
+  };
 }
