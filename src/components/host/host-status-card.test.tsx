@@ -24,6 +24,16 @@ const TRUSTED_WORKSPACE_PARAGRAPH =
 const TRUSTED_WORKSPACE_CONFIRMED_SENTENCE =
   "Kompetisi yang Anda terbitkan di ruang kerja dengan pemilik tepercaya langsung tayang. Di ruang kerja lain, kompetisi pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja.";
 
+// Each status sentence ends with the guide link inside the same element; the match is the innermost
+// element that holds the whole sentence, link included.
+const withGuideLink =
+  (sentence: string) =>
+  (_content: string, element: Element | null): boolean => {
+    const whole = `${sentence} Pelajari status tepercaya.`;
+    if (element?.textContent !== whole) return false;
+    return ![...element.children].some((child) => child.textContent === whole);
+  };
+
 const fetchMock = vi.fn();
 let answerFor: Record<string, () => Response> = {};
 
@@ -77,7 +87,7 @@ describe("the host status card", () => {
     renderCard({ state: "trusted" });
 
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
-    expect(screen.getByText(TRUSTED_SENTENCE)).toBeTruthy();
+    expect(screen.getByText(withGuideLink(TRUSTED_SENTENCE))).toBeTruthy();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
   });
 
@@ -99,7 +109,9 @@ describe("the host status card", () => {
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
     expect(
       screen.getByText(
-        'Kompetisi "Lomba Esai Nasional" sedang diperiksa staf Lombakita. Perkiraan 1x24 jam pada hari kerja.',
+        withGuideLink(
+          'Kompetisi "Lomba Esai Nasional" sedang diperiksa staf Lombakita. Perkiraan 1x24 jam pada hari kerja.',
+        ),
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
@@ -111,7 +123,9 @@ describe("the host status card", () => {
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
     expect(
       screen.getByText(
-        "Kompetisi Anda sedang diperiksa staf Lombakita. Perkiraan 1x24 jam pada hari kerja.",
+        withGuideLink(
+          "Kompetisi Anda sedang diperiksa staf Lombakita. Perkiraan 1x24 jam pada hari kerja.",
+        ),
       ),
     ).toBeTruthy();
   });
@@ -122,7 +136,9 @@ describe("the host status card", () => {
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
     expect(
       screen.getByText(
-        "Status tepercaya akun Anda dicabut staf. Kompetisi berikutnya diperiksa staf sebelum tayang.",
+        withGuideLink(
+          "Status tepercaya akun Anda dicabut staf. Kompetisi berikutnya diperiksa staf sebelum tayang.",
+        ),
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
@@ -144,7 +160,7 @@ describe("the host status card", () => {
 
     await confirmTheOrganizationEmail();
 
-    expect(await screen.findByText(TRUSTED_SENTENCE)).toBeTruthy();
+    expect(await screen.findByText(withGuideLink(TRUSTED_SENTENCE))).toBeTruthy();
     expect(screen.queryByText(NOT_TRUSTED_SENTENCE)).toBeNull();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
     await waitFor(() => expect(document.activeElement?.textContent).toContain(TRUSTED_SENTENCE));
@@ -159,9 +175,11 @@ describe("the host status card", () => {
 
     await confirmTheOrganizationEmail();
 
-    expect(await screen.findByText(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE)).toBeTruthy();
+    expect(
+      await screen.findByText(withGuideLink(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE)),
+    ).toBeTruthy();
     expect(screen.queryByText(NOT_TRUSTED_SENTENCE)).toBeNull();
-    expect(screen.queryByText(TRUSTED_SENTENCE)).toBeNull();
+    expect(screen.queryByText(withGuideLink(TRUSTED_SENTENCE))).toBeNull();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE),
@@ -182,7 +200,7 @@ describe("the host status card", () => {
     renderCard({ state: "not_trusted", organizationEmailConfirmed: true });
 
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
-    expect(screen.getByText(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE)).toBeTruthy();
+    expect(screen.getByText(withGuideLink(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE))).toBeTruthy();
     expect(screen.queryByText(NOT_TRUSTED_SENTENCE)).toBeNull();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
     expect(screen.queryByText(/dicabut|Cocok/)).toBeNull();
@@ -195,8 +213,8 @@ describe("the host status card", () => {
       organizationEmailConfirmed: true,
     });
 
-    expect(screen.getByText(TRUSTED_WORKSPACE_CONFIRMED_SENTENCE)).toBeTruthy();
-    expect(screen.queryByText(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE)).toBeNull();
+    expect(screen.getByText(withGuideLink(TRUSTED_WORKSPACE_CONFIRMED_SENTENCE))).toBeTruthy();
+    expect(screen.queryByText(withGuideLink(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE))).toBeNull();
     expect(screen.queryByText(TRUSTED_WORKSPACE_PARAGRAPH)).toBeNull();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
   });
@@ -208,10 +226,12 @@ describe("the host status card", () => {
 
     await confirmTheOrganizationEmail();
 
-    expect(await screen.findByText(TRUSTED_WORKSPACE_CONFIRMED_SENTENCE)).toBeTruthy();
-    expect(screen.queryByText(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE)).toBeNull();
+    expect(
+      await screen.findByText(withGuideLink(TRUSTED_WORKSPACE_CONFIRMED_SENTENCE)),
+    ).toBeTruthy();
+    expect(screen.queryByText(withGuideLink(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE))).toBeNull();
     expect(screen.queryByText(TRUSTED_WORKSPACE_PARAGRAPH)).toBeNull();
-    expect(screen.queryByText(TRUSTED_SENTENCE)).toBeNull();
+    expect(screen.queryByText(withGuideLink(TRUSTED_SENTENCE))).toBeNull();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain(TRUSTED_WORKSPACE_CONFIRMED_SENTENCE),

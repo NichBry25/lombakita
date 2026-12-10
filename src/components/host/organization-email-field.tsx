@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { Button, Feedback, FormInput, FormLabel, IconButton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
@@ -240,8 +241,9 @@ export function OrganizationEmailField({
         </div>
         {showsHelp ? (
           <p id="organization-email-help" className="form-help">
-            Pakai email dengan domain organisasi Anda, misalnya nama@kampus.ac.id. Setelah kodenya
-            cocok, kompetisi Anda langsung tayang tanpa menunggu pemeriksaan staf.
+            Pakai email berdomain organisasi Anda, misalnya nama@kampus.ac.id. Begitu kodenya cocok,
+            kompetisi Anda langsung tayang tanpa pemeriksaan staf.{" "}
+            <Link href="/panduan#tepercaya">Pelajari status tepercaya</Link>.
           </p>
         ) : null}
       </form>
@@ -269,6 +271,7 @@ export function OrganizationEmailField({
             <Button
               type="submit"
               variant="outline"
+              size="sm"
               loading={pendingAction === "confirm"}
               disabled={pendingAction === "send"}
             >

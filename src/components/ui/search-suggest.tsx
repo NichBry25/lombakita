@@ -104,80 +104,79 @@ export function SearchSuggest({
       <label className="form-label" htmlFor={inputId}>
         {label}
       </label>
-      <div className="search-suggest-row">
-        <div className="search-suggest-field">
-          <Icon name="search" className="search-suggest-icon" aria-hidden="true" />
-          <input
-            id={inputId}
-            type="text"
-            role="combobox"
-            className="form-input search-suggest-input"
-            placeholder={placeholder}
-            autoComplete="off"
-            value={value}
-            aria-expanded={isListShown}
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={
-              activeSuggestion ? `${optionIdPrefix}-${activeSuggestion.id}` : undefined
-            }
-            onChange={(event) => {
-              onValueChange(event.target.value);
-              setActiveIndex(-1);
-              setIsOpen(true);
-            }}
-            onFocus={() => setIsOpen(true)}
-            onKeyDown={handleKeyDown}
-          />
+      <div className="search-suggest-field">
+        <Icon name="search" className="search-suggest-icon" aria-hidden="true" />
+        <input
+          id={inputId}
+          type="text"
+          role="combobox"
+          className="form-input search-suggest-input"
+          placeholder={placeholder}
+          autoComplete="off"
+          value={value}
+          aria-expanded={isListShown}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            activeSuggestion ? `${optionIdPrefix}-${activeSuggestion.id}` : undefined
+          }
+          onChange={(event) => {
+            onValueChange(event.target.value);
+            setActiveIndex(-1);
+            setIsOpen(true);
+          }}
+          onFocus={() => setIsOpen(true)}
+          onKeyDown={handleKeyDown}
+        />
+        <div className="search-suggest-actions">
           {value === "" ? null : (
             <IconButton
               icon="close"
               label="Hapus pencarian"
               variant="plain"
-              className="search-suggest-clear"
               onClick={() => {
                 setIsOpen(false);
                 onClear();
               }}
             />
           )}
-          <ul
-            id={listId}
-            role="listbox"
-            aria-label={label}
-            className="search-suggest-list"
-            hidden={!isListShown}
-          >
-            {shown.map((suggestion, index) => (
-              <li
-                key={suggestion.id}
-                id={`${optionIdPrefix}-${suggestion.id}`}
-                role="option"
-                aria-selected={index === activeIndex}
-                data-active={index === activeIndex ? "true" : undefined}
-                className="search-suggest-option"
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => pick(suggestion)}
-              >
-                <span className="search-suggest-kind">{suggestion.kind}</span>
-                <span className="search-suggest-text">
-                  <span className="search-suggest-label">{suggestion.label}</span>
-                  {suggestion.detail ? (
-                    <span className="search-suggest-detail">{suggestion.detail}</span>
-                  ) : null}
-                </span>
-              </li>
-            ))}
-            {shown.length === 0 ? (
-              <li className="search-suggest-empty" role="presentation">
-                {suggestionsLoading ? "Mencari…" : "Tidak ada yang cocok."}
-              </li>
-            ) : null}
-          </ul>
+          <Button type="submit" size="sm" loading={searching}>
+            Cari
+          </Button>
         </div>
-        <Button type="submit" loading={searching}>
-          Cari
-        </Button>
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={label}
+          className="search-suggest-list"
+          hidden={!isListShown}
+        >
+          {shown.map((suggestion, index) => (
+            <li
+              key={suggestion.id}
+              id={`${optionIdPrefix}-${suggestion.id}`}
+              role="option"
+              aria-selected={index === activeIndex}
+              data-active={index === activeIndex ? "true" : undefined}
+              className="search-suggest-option"
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => pick(suggestion)}
+            >
+              <span className="search-suggest-kind">{suggestion.kind}</span>
+              <span className="search-suggest-text">
+                <span className="search-suggest-label">{suggestion.label}</span>
+                {suggestion.detail ? (
+                  <span className="search-suggest-detail">{suggestion.detail}</span>
+                ) : null}
+              </span>
+            </li>
+          ))}
+          {shown.length === 0 ? (
+            <li className="search-suggest-empty" role="presentation">
+              {suggestionsLoading ? "Mencari…" : "Tidak ada yang cocok."}
+            </li>
+          ) : null}
+        </ul>
       </div>
     </form>
   );

@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { SecondRoleBanner } from "@/components/auth/second-role-banner";
 import { HostStatusCard } from "@/components/host/host-status-card";
 import { Icon, PageHeader } from "@/components/ui";
 import { requireRolePage } from "@/server/auth/page-guard";
-import { getUnverifiedRoles } from "@/server/auth/role-verification";
 import { readHostStatusForAccount } from "@/server/host-trust/host-check-service";
 import { listUserInstitutionMemberships } from "@/server/institution-workspace/institution-service";
 
@@ -12,12 +10,6 @@ export default async function RecruiterDashboardPage() {
     callbackPath: "/recruiter-dashboard",
     missingRoleRedirect: "/auth/verify-role?as=recruiter",
   });
-
-  // Onboarding state, not authorization: drives whether the second-role banner is offered.
-  // requireRolePage already guarantees this session can act as recruiter, so there is no
-  // "unverified recruiter" branch to render here — only the candidate side can still be unverified.
-  const unverified = await getUnverifiedRoles(session.user.id);
-  const showCandidateBanner = unverified.includes("candidate");
 
   const [hostStatus, institutions] = await Promise.all([
     readHostStatusForAccount(session.user.id),
@@ -30,10 +22,6 @@ export default async function RecruiterDashboardPage() {
         title="Dasbor penyelenggara"
         description="Kelola identitas penyelenggara dan buka ruang kerja institusi Anda."
       />
-
-      {showCandidateBanner ? (
-        <SecondRoleBanner unverifiedRole="candidate" userId={session.user.id} />
-      ) : null}
 
       <section className="hub-grid" aria-label="Akses penyelenggara">
         <Link className="hub-card hub-card--action" href="/institution/create">

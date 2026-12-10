@@ -6105,11 +6105,28 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* A field with its own button at its right, such as an email and the button that sends its code. */
+/* A field whose one action sits inside it at the right end: the email field's send button, the
+   code field's Cocokkan kode, and Cari in the shared search field. The field is one size up so the
+   44 px control sits in it with a space-1 margin all round. */
 .field-with-action {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
+  position: relative;
+  display: block;
+}
+
+.field-with-action > .form-input {
+  min-height: var(--control-height-lg);
+  padding-inline-end: calc(var(--touch-target) + var(--space-3));
+}
+
+.field-with-action:has(> .ui-button) > .form-input {
+  padding-inline-end: var(--field-text-action-space);
+}
+
+.field-with-action > :is(.ui-button, .ui-icon-button) {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-1);
+  margin-block: auto;
 }
 
 /* Auth and onboarding. One column centred on the page background, with no box around it. */
@@ -9537,20 +9554,25 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-2);
 }
 
-.search-suggest-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-}
-
 .search-suggest-field {
   position: relative;
   display: block;
 }
 
 .search-suggest-input.form-input {
-  padding-inline: calc(var(--space-4) + var(--space-5) + var(--space-2));
+  min-height: var(--control-height-lg);
+  padding-inline: calc(var(--space-4) + var(--space-5) + var(--space-2))
+    var(--field-text-action-space);
+}
+
+/* Clear and Cari sit inside the field's right end, Cari last. */
+.search-suggest-actions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-1);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .search-suggest-icon {
@@ -9562,13 +9584,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   margin-block: auto;
   color: var(--color-ink-soft);
   pointer-events: none;
-}
-
-.search-suggest-clear {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: var(--space-1);
-  margin-block: auto;
 }
 
 .search-suggest-list {
@@ -9652,6 +9667,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .admin-list-controls > .admin-list-select {
   flex: none;
   min-width: var(--control-select-min);
+}
+
+/* The search field holds its Cari inside, one size up, so the selects beside it match its height. */
+.admin-list-controls .select-field-trigger {
+  min-height: var(--control-height-lg);
 }
 
 @media (max-width: 940px) {

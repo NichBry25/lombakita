@@ -21,6 +21,15 @@ const pendingSentence = (competitionTitle: string | undefined): string =>
     ? `Kompetisi Anda sedang diperiksa staf Lombakita. ${WAIT_SENTENCE}`
     : `Kompetisi "${competitionTitle}" sedang diperiksa staf Lombakita. ${WAIT_SENTENCE}`;
 
+// Every status sentence ends with this link, inside the same sentence and panel.
+function WithTrustGuideLink({ children }: { children: string }) {
+  return (
+    <>
+      {children} <Link href="/panduan#tepercaya">Pelajari status tepercaya</Link>.
+    </>
+  );
+}
+
 type HostStatusCardProps = {
   expectedUserId: string;
   status: HostStatus;
@@ -70,21 +79,29 @@ export function HostStatusCard({ expectedUserId, status }: HostStatusCardProps) 
       </div>
       {state === "trusted" ? (
         <div ref={trustedNoticeRef} tabIndex={-1}>
-          <Feedback tone="success">{TRUSTED_SENTENCE}</Feedback>
+          <Feedback tone="success">
+            <WithTrustGuideLink>{TRUSTED_SENTENCE}</WithTrustGuideLink>
+          </Feedback>
         </div>
       ) : null}
       {state === "pending" ? (
-        <p className="muted-copy">{pendingSentence(status.competitionTitle)}</p>
+        <p className="muted-copy">
+          <WithTrustGuideLink>{pendingSentence(status.competitionTitle)}</WithTrustGuideLink>
+        </p>
       ) : null}
       {state === "trust_removed" ? (
-        <Feedback tone="warning">{TRUST_REMOVED_SENTENCE}</Feedback>
+        <Feedback tone="warning">
+          <WithTrustGuideLink>{TRUST_REMOVED_SENTENCE}</WithTrustGuideLink>
+        </Feedback>
       ) : null}
       {state === "not_trusted" && showsConfirmedSentence ? (
         <div ref={confirmedNoticeRef} tabIndex={-1}>
           <p className="muted-copy">
-            {status.runsTrustedWorkspace
-              ? TRUSTED_WORKSPACE_STATUS_SENTENCE
-              : ORGANIZATION_EMAIL_CONFIRMED_SENTENCE}
+            <WithTrustGuideLink>
+              {status.runsTrustedWorkspace
+                ? TRUSTED_WORKSPACE_STATUS_SENTENCE
+                : ORGANIZATION_EMAIL_CONFIRMED_SENTENCE}
+            </WithTrustGuideLink>
           </p>
         </div>
       ) : null}
@@ -93,12 +110,10 @@ export function HostStatusCard({ expectedUserId, status }: HostStatusCardProps) 
           <p className="muted-copy">
             {status.runsTrustedWorkspace ? TRUSTED_WORKSPACE_SENTENCE : NOT_TRUSTED_SENTENCE}
           </p>
+          {/* The field's help line ends with the guide link. */}
           <OrganizationEmailField expectedUserId={expectedUserId} onConfirmed={onConfirmed} />
         </div>
       ) : null}
-      <p className="muted-copy">
-        <Link href="/panduan#tepercaya">Pelajari status tepercaya</Link>
-      </p>
     </section>
   );
 }
