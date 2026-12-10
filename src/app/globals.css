@@ -5963,7 +5963,9 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-1);
 }
 
-.detail-side-meta > * + *::before {
+/* Written with :not(:first-child) because the CSS compiler shortens "* + *::before" to
+   "* + ::before", which the stylesheet preflight then cannot match against this file. */
+.detail-side-meta > :not(:first-child)::before {
   margin-inline-end: var(--space-1);
   color: var(--color-ink-soft);
   font-weight: 400;

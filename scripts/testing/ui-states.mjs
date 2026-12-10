@@ -322,7 +322,9 @@ export const CASES = [
     path: "/competitions/seed-academy/seed-paid/registration",
     // THE PRESENT HALF. Without it the two absent-assertions below would pass on any page that
     // failed to render the registration state at all.
-    present: ["Batalkan pendaftaran", "Pembatalan tunduk pada kebijakan penyelenggara"],
+    // The policy sentence sits in the i icon beside the control, closed until opened, so the case
+    // asserts the control itself; the sentence is checked by cancel-affordance.test.tsx.
+    present: ["Batalkan pendaftaran"],
     absent: ["tidak dapat dibatalkan sendiri"],
     why: "a candidate who owes money and has sent none keeps the right to leave",
   },
@@ -511,7 +513,7 @@ export const CASES = [
       //   ... the receivable is 7.500 and not the 15.000 a re-negated reversal produces ...
       "Belum ditagihkan\nRp\u00a07.500",
       //   ... the line itself renders, carrying the reason a reversal may not be written without ...
-      "(koreksi) \u00b7 Dana ditarik kembali oleh bank setelah verifikasi",
+      "Koreksi\n\nDana ditarik kembali oleh bank setelah verifikasi",
       //   ... and its amount prints ONE minus, against a row that is already stored negative.
       // Each table cell wraps its value in a block, so the browser puts a line break on each side of the tab.
       "2,5%\n\t\n\u2212Rp\u00a03.750",
