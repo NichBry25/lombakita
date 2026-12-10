@@ -688,7 +688,7 @@ export default function AdminInstitutionsPage() {
           onClear={showAllInstitutions}
         />
 
-        <div className="admin-filter-toolbar glass-chrome">
+        <div className="form-field admin-list-select">
           <FormLabel htmlFor="institution-sort">Urutkan</FormLabel>
           <SelectField
             id="institution-sort"
@@ -700,6 +700,8 @@ export default function AdminInstitutionsPage() {
             }}
             options={SORT_OPTIONS}
           />
+        </div>
+        <div className="form-field admin-list-select">
           <FormLabel htmlFor="institution-status-filter">Filter</FormLabel>
           <SelectField
             id="institution-status-filter"

@@ -215,7 +215,7 @@ export function FeeRuleTables({
             changeFilters({ scope: { kind: "all" } });
           }}
         />
-        <div className="admin-filter-toolbar glass-chrome">
+        <div className="form-field admin-list-select">
           <FormLabel htmlFor="fee-rule-sort">Urutkan</FormLabel>
           <SelectField
             id="fee-rule-sort"

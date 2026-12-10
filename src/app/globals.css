@@ -8977,18 +8977,15 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   min-width: 0;
 }
 
-.admin-list-controls > .admin-filter-toolbar {
+.admin-list-controls > .admin-list-select {
   flex: none;
+  min-width: var(--control-select-min);
 }
 
 @media (max-width: 940px) {
   .admin-list-controls {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .admin-list-controls > .admin-filter-toolbar {
-    order: -1;
   }
 
   .admin-list-controls > .search-suggest {
@@ -10791,21 +10788,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   height: 100%;
 }
 
-.admin-filter-toolbar {
-  position: relative;
-  z-index: var(--z-dropdown);
-  display: flex;
-  width: fit-content;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-card);
-}
-
-.admin-filter-toolbar .select-field {
-  min-width: var(--control-select-min);
-}
-
 .admin-rejection-reason {
   margin-block-start: var(--space-1);
   color: var(--color-error-text);
@@ -12213,12 +12195,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
   .admin-nav {
     width: calc(100% - (var(--page-padding-mobile) * 2));
-  }
-
-  .admin-filter-toolbar {
-    width: 100%;
-    align-items: stretch;
-    flex-direction: column;
   }
 
   .page-shell {
