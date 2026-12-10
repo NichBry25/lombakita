@@ -57,8 +57,9 @@ describe("a section of the staff queue", () => {
   it("shows the one list of its section under the tab row and the section row", async () => {
     await renderSection("centang", "pemeriksaan-nama");
 
+    // The guard runs before the address is read, so sign-in returns to the queue's own page.
     expect(mocks.guard).toHaveBeenCalledWith("platform_ops", {
-      callbackPath: "/admin/host-checks/centang/pemeriksaan-nama",
+      callbackPath: "/admin/host-checks",
     });
     expect({
       tab: currentLinkIn("Antrean pemeriksaan"),
