@@ -49,7 +49,7 @@ export function MarkReadButton({
   };
 
   return (
-    <Button type="button" onClick={onClick} loading={pending} variant="outline" size="sm">
+    <Button type="button" onClick={onClick} loading={pending} variant="link" size="sm">
       Tandai dibaca
     </Button>
   );

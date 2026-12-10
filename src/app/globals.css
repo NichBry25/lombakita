@@ -6845,8 +6845,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-align: center;
 }
 
-.saved-grid,
-.inbox-list {
+.saved-grid {
   display: grid;
   gap: var(--space-4);
   margin: var(--space-0);
@@ -6871,71 +6870,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .record-note-error {
   color: var(--color-error-text);
-}
-
-.inbox-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  overflow: hidden;
-  border: var(--border-thin) solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.inbox-card[data-unread="true"] {
-  border-color: var(--color-info-border);
-}
-
-.inbox-card[data-unread="true"]::before {
-  position: absolute;
-  inset-block: var(--space-0);
-  inset-inline-start: var(--space-0);
-  width: var(--space-1);
-  background: var(--color-info-text);
-  content: "";
-}
-
-.inbox-kind-label {
-  display: flex;
-  align-items: center;
-  padding: var(--space-4);
-  background: var(--color-inset);
-  color: var(--color-ink-soft);
-  font-family: var(--font-data);
-  font-size: var(--text-meta);
-  font-weight: 700;
-}
-
-.inbox-card[data-kind="institution_invite"] .inbox-kind-label {
-  background: var(--color-info-surface);
-  color: var(--color-ink);
-}
-
-.inbox-card[data-kind="team_invite"] .inbox-kind-label {
-  background: var(--color-warning-surface);
-  color: var(--color-warning-text);
-}
-
-.inbox-card-content {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-5);
-}
-
-.inbox-card-content h2 {
-  font-size: var(--text-card-title);
-}
-
-.inbox-card-content p {
-  margin: var(--space-0);
-  color: var(--color-ink-soft);
-}
-
-.inbox-date {
-  color: var(--color-ink-faint);
-  font-size: var(--text-meta);
 }
 
 .inbox-actions,
@@ -8683,6 +8617,138 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
+}
+
+/* The inbox: invitations on a palm band ending in the brand wave, notifications in a card. Each row
+   is the date, the message, then its actions. */
+.inbox-invite-block {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-7) var(--space-16);
+  border-radius: var(--radius-feature);
+}
+
+.inbox-invite-block > h2 {
+  margin: var(--space-0);
+  padding-block-end: var(--space-4);
+  border-block-end: var(--border-thin) solid var(--overlay-highlight);
+  color: var(--brand-paper);
+  font-family: var(--font-display);
+  font-size: var(--text-bagian);
+}
+
+.inbox-rows {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.inbox-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--inbox-date-column) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8);
+  padding-block: var(--space-4);
+}
+
+.inbox-notification-card .inbox-row {
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.inbox-notification-card .inbox-row:last-child {
+  padding-block-end: var(--space-0);
+}
+
+.inbox-row-unread-dot {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--space-4));
+  top: 50%;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--brand-tangerine);
+  transform: translateY(-50%);
+}
+
+.inbox-row-date {
+  display: grid;
+  align-content: start;
+}
+
+.inbox-row-date-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* The palm band would swallow a palm icon, so the i icon turns paper there. */
+.brand-band .info-hint-button {
+  color: var(--brand-paper);
+}
+
+.inbox-row-date-caption,
+.inbox-row-year {
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+}
+
+.inbox-row-day {
+  color: var(--color-ink-faint);
+  font-family: var(--font-display);
+  font-size: var(--text-bagian);
+  line-height: 1.2;
+}
+
+.inbox-row[data-unread="true"] .inbox-row-day {
+  color: var(--color-ink);
+}
+
+.inbox-row-text h3 {
+  margin: var(--space-0);
+  font-family: var(--font-display);
+  font-size: var(--text-heading-sm);
+}
+
+.inbox-row-text p {
+  margin: var(--space-1) var(--space-0) var(--space-0);
+  color: var(--color-ink-soft);
+}
+
+.inbox-invite-block .inbox-row-day,
+.inbox-invite-block .inbox-row-text h3 {
+  color: var(--brand-paper);
+}
+
+.inbox-invite-block :is(.inbox-row-date-caption, .inbox-row-year, .inbox-row-text p) {
+  color: var(--brand-mist);
+}
+
+.inbox-row > .inbox-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+@media (max-width: 640px) {
+  .inbox-invite-block {
+    padding: var(--space-5) var(--space-4) var(--space-12);
+  }
+
+  .inbox-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .inbox-invite-block .inbox-actions > .ui-button {
+    flex: 1;
+  }
+
+  /* On a phone the row stacks, so the unread dot sits level with the date at its top. */
+  .inbox-row-unread-dot {
+    top: calc(var(--space-4) + var(--space-4));
+  }
 }
 
 /* Four home hero motifs in a square, before the title of a page with no competition. */
