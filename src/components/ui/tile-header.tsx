@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { IconButtonLink } from "./button";
+import { ButtonLink, IconButtonLink } from "./button";
+import { Icon, type IconName } from "./icon";
 import { getBackLabel } from "./page-header";
 
 type TileHeaderProps = {
@@ -13,10 +14,20 @@ type TileHeaderProps = {
   backHref?: string;
   // The destination page's own title. Without it the arrow is named "Kembali".
   backName?: string;
+  // One text link at the right end of the title row.
+  endLink?: { href: string; label: string; icon: IconName };
 };
 
 /** The header of the redesigned pages: an optional back arrow, then the tile, the title and its line. */
-export function TileHeader({ tile, title, mark, subLine, backHref, backName }: TileHeaderProps) {
+export function TileHeader({
+  tile,
+  title,
+  mark,
+  subLine,
+  backHref,
+  backName,
+  endLink,
+}: TileHeaderProps) {
   return (
     <header className="tile-header">
       {backHref ? (
@@ -37,6 +48,16 @@ export function TileHeader({ tile, title, mark, subLine, backHref, backName }: T
           </h1>
           {subLine ? <p className="tile-header-sub-line">{subLine}</p> : null}
         </div>
+        {endLink ? (
+          <ButtonLink
+            href={endLink.href}
+            variant="link"
+            className="tile-header-end-link"
+            leadingIcon={<Icon name={endLink.icon} size="sm" />}
+          >
+            {endLink.label}
+          </ButtonLink>
+        ) : null}
       </div>
     </header>
   );

@@ -193,17 +193,14 @@ describe("the reject pop-up", () => {
 // WHAT COLOUR THE NOTES ARE, which no other check in this repo can see.
 //
 // The contrast audit measures whether a pairing is legible, never whether it means the right thing.
-// Both notes below cleared it in both themes while saying the opposite of the truth: the rejection
-// rendered in `info`, which shares its hue with `success` and so reads as a verified payment, and
-// the neutral count of prior attempts rendered in `warning`. Nothing but this file fails when they
-// swap back.
+// A rejection in a tinted note reads as a verdict colour, and the info tint shares its hue with
+// success, so a rejected payment would read as verified. Both notes are plain text in the card, and
+// nothing but this file fails when one of them is put back inside a coloured note.
 describe("what tone the queue notes carry", () => {
-  const toneOf = (text: RegExp): string | null => {
-    const note = screen.getByText(text).closest(".feedback");
-    return note ? note.getAttribute("data-tone") : null;
-  };
+  const isInsideColouredNote = (text: RegExp): boolean =>
+    screen.getByText(text).closest(".feedback") !== null;
 
-  it("prints a rejection reason as a neutral note, never in the tone success uses", () => {
+  it("prints a rejection reason as plain text under Alasan, never in a coloured note", () => {
     renderQueue([
       proof({
         status: "rejected",
@@ -212,12 +209,13 @@ describe("what tone the queue notes carry", () => {
       }),
     ]);
 
-    expect(toneOf(/Nominal tidak sesuai/)).toBe("neutral");
+    expect(isInsideColouredNote(/Nominal tidak sesuai/)).toBe(false);
+    expect(screen.getByText("Alasan").tagName).toBe("DT");
   });
 
-  it("prints the count of prior attempts as a neutral fact, not as a warning", () => {
+  it("prints the count of prior attempts as a plain line, not as a warning", () => {
     renderQueue([proof({ priorAttempts: 2 })]);
 
-    expect(toneOf(/bukti sebelumnya sudah ditinjau/)).toBe("neutral");
+    expect(isInsideColouredNote(/bukti sebelumnya sudah ditinjau/)).toBe(false);
   });
 });

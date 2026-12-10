@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Feedback, TileHeader } from "@/components/ui";
 import { MotifTile } from "@/components/brand/motif-tile";
-import { LocalDate } from "@/components/ui/local-date";
+import { ShortDateWithTime } from "@/components/ui/local-date";
 import { loadDisputeLedgerState, loadDisputePaymentDetail } from "@/server/finance/dispute-view";
 import { PAYMENT_LEDGER_STATUS_LABELS, formatRupiah } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_LABELS, PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
@@ -177,14 +177,5 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
         )}
       </section>
     </main>
-  );
-}
-
-// "30 Sep 2026 pukul 19.46", as the competition detail page writes a date and its time.
-function ShortDateWithTime({ value }: { value: Date | string }) {
-  return (
-    <>
-      <LocalDate value={value} format="shortDate" /> <LocalDate value={value} format="timeOfDay" />
-    </>
   );
 }

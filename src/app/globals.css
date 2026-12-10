@@ -9291,13 +9291,21 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* The participants card: the toolbar over the table. */
+.queue-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
 .participants-card .participant-filter-toolbar {
   padding: var(--space-0);
   padding-block-end: var(--space-4);
   gap: var(--space-4);
 }
 
-.participant-search.listing-search {
+.participant-search.listing-search,
+.queue-search.listing-search {
   flex: 1 1 22rem;
   width: auto;
   min-height: var(--control-height-lg);
@@ -9307,11 +9315,13 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   box-shadow: inset 0 0 0 1.5px var(--color-field-ring);
 }
 
-.participants-card .filter-dropdown-trigger {
+.participants-card .filter-dropdown-trigger,
+.queue-toolbar .filter-dropdown-trigger {
   min-height: var(--control-height-lg);
 }
 
-.participant-search.listing-search input {
+.participant-search.listing-search input,
+.queue-search.listing-search input {
   min-height: calc(var(--control-height-lg) - var(--space-2));
 }
 
@@ -9331,12 +9341,14 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     gap: var(--space-3);
   }
 
-  .participant-search.listing-search {
+  .participant-search.listing-search,
+  .queue-search.listing-search {
     flex: 1 1 100%;
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
-  .participant-search.listing-search .ui-button {
+  .participant-search.listing-search .ui-button,
+  .queue-search.listing-search .ui-button {
     grid-column: auto;
     width: auto;
   }
@@ -9344,6 +9356,107 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .unmet-row-action .ui-button[data-variant="link"] {
   padding-inline: var(--space-0);
+}
+
+/* A text link at the right end of a tile header row, on the line of the sub line. */
+.tile-header-end-link.ui-button[data-variant="link"] {
+  align-self: flex-end;
+  margin-inline-start: auto;
+  padding-inline-end: var(--space-0);
+}
+
+/* The payments summary: the waiting count beside the instruction, a hairline between them. */
+.payments-summary {
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  align-items: center;
+  column-gap: var(--space-8);
+}
+
+.payments-summary > p {
+  margin: var(--space-0);
+  color: var(--brand-paper);
+}
+
+.payments-summary-count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.payments-summary-count > .data-text {
+  font-family: var(--font-display);
+  font-size: var(--text-data-lg);
+  line-height: 1;
+}
+
+.payments-summary-count + .payments-summary-instruction {
+  padding-inline-start: var(--space-8);
+  border-inline-start: var(--border-thin) solid var(--overlay-highlight);
+}
+
+/* One card per payment proof. */
+.proof-cards {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.proof-card-rule {
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.proof-card-reason {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-0);
+}
+
+.proof-card-reason dt {
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.proof-card-reason dd {
+  margin: var(--space-0);
+}
+
+.proof-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.proof-card-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+}
+
+.proof-card-note > .ui-icon {
+  flex: none;
+}
+
+.proof-card-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-inline-start: auto;
+}
+
+@media (max-width: 40rem) {
+  .payments-summary-count + .payments-summary-instruction {
+    padding-inline-start: var(--space-0);
+    padding-block-start: var(--space-4);
+    border-inline-start: 0;
+    border-block-start: var(--border-thin) solid var(--overlay-highlight);
+  }
 }
 
 /* A published result: the heading with its status, then the label, the note and the cancel button in one row. */

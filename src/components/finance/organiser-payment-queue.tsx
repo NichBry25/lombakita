@@ -5,11 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   Button,
   ButtonLink,
-  Card,
   CheckboxField,
   DetailList,
   EmptyState,
-  Feedback,
   FormError,
   FormField,
   FormLabel,
@@ -18,7 +16,7 @@ import {
   IconButton,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
-import { LocalDate } from "@/components/ui/local-date";
+import { ShortDateWithTime } from "@/components/ui/local-date";
 import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_LABELS, PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
 import { formatFileSize } from "@/lib/text/format-file-size";
@@ -206,109 +204,126 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
 
   if (proofs.length === 0) {
     return (
-      <EmptyState
-        kind="nothing-yet"
-        title="Belum ada bukti transfer"
-        description="Bukti transfer akan muncul di sini setelah peserta mengunggahnya."
-      />
+      <section className="page-card">
+        <EmptyState
+          kind="nothing-yet"
+          size="compact"
+          title="Belum ada bukti transfer"
+          description="Bukti transfer akan muncul di sini setelah peserta mengunggahnya."
+        />
+      </section>
     );
   }
 
   return (
-    <ul className="record-list">
+    <ul className="proof-cards">
       {proofs.map((proof) => {
         const reviewable = proof.status === "pending_review";
         const viewing = pendingAction === `view:${proof.proofId}`;
+        const sentBySomeoneElse =
+          proof.sentByDisplayName !== null && proof.sentByDisplayName !== proof.payerDisplayName;
+        const priorAttemptsLine =
+          proof.priorAttempts > 0
+            ? `${proof.priorAttempts} bukti sebelumnya sudah ditinjau untuk pembayaran ini.`
+            : null;
 
         return (
-          <li key={proof.proofId}>
-            <Card className="stack-md">
-              <div className="section-heading">
-                <div>
-                  <h2>{proof.payerDisplayName}</h2>
-                </div>
+          <li key={proof.proofId} className="page-card proof-card">
+            <div className="page-card-head">
+              <h2>{proof.payerDisplayName}</h2>
+              <span className="page-card-head-action">
                 <span className="status-badge" data-status={PROOF_STATUS_TONES[proof.status]}>
                   {PROOF_STATUS_LABELS[proof.status]}
                 </span>
+              </span>
+            </div>
+
+            <dl className="stat-columns">
+              <div>
+                <dt>Jumlah</dt>
+                <dd>{formatRupiah(proof.owedAmount, proof.currency)}</dd>
               </div>
-
-              <DetailList
-                rows={[
-                  {
-                    label: "Jumlah",
-                    value: (
-                      <span className="data-text">
-                        {formatRupiah(proof.owedAmount, proof.currency)}
-                      </span>
-                    ),
-                  },
-                  {
-                    label: "Dikirim oleh",
-                    value: proof.sentByDisplayName,
-                  },
-                  {
-                    label: "Dikirim",
-                    value: <LocalDate value={proof.submittedAt} format="financeDateTime" />,
-                  },
-                  ...(proof.dueAt
-                    ? [
-                        {
-                          label: "Batas waktu",
-                          value: <LocalDate value={proof.dueAt} format="financeDateTime" />,
-                        },
-                      ]
-                    : []),
-                  {
-                    label: "Berkas",
-                    value: `${proof.originalFileName} · ${formatFileSize(proof.fileSizeBytes)}`,
-                  },
-                ]}
-              />
-
-              <div className="record-actions">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
-                  loading={viewing}
-                  onClick={() => void openProofFile(proof.proofId)}
-                >
-                  Lihat bukti
-                </Button>
+              <div>
+                <dt>Dikirim</dt>
+                <dd className="stat-columns-date">
+                  <ShortDateWithTime value={proof.submittedAt} />
+                </dd>
               </div>
-
-              {proof.priorAttempts > 0 ? (
-                <Feedback tone="neutral">
-                  {`${proof.priorAttempts} bukti sebelumnya sudah ditinjau untuk pembayaran ini.`}
-                </Feedback>
+              {proof.dueAt ? (
+                <div>
+                  <dt>Batas waktu</dt>
+                  <dd className="stat-columns-date">
+                    <ShortDateWithTime value={proof.dueAt} />
+                  </dd>
+                </div>
               ) : null}
+              {sentBySomeoneElse ? (
+                <div>
+                  <dt>Dikirim oleh</dt>
+                  <dd className="stat-columns-date">{proof.sentByDisplayName}</dd>
+                </div>
+              ) : null}
+            </dl>
 
-              {proof.status === "rejected" && proof.rejectionReason ? (
-                <Feedback tone="neutral">
+            <div className="file-row proof-card-rule">
+              <span className="file-row-tile" aria-hidden="true">
+                <Icon name="file" />
+              </span>
+              <div className="file-row-text">
+                <p className="file-row-name">
+                  <span>{proof.originalFileName}</span>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
+                    loading={viewing}
+                    onClick={() => void openProofFile(proof.proofId)}
+                  >
+                    Lihat bukti
+                  </Button>
+                </p>
+                <span className="record-meta">{formatFileSize(proof.fileSizeBytes)}</span>
+              </div>
+            </div>
+
+            {proof.status === "rejected" && proof.rejectionReason ? (
+              <dl className="proof-card-rule proof-card-reason">
+                <dt>Alasan</dt>
+                <dd>
                   {asSentence(proof.rejectionReason)}
                   {proof.resubmissionAllowed
                     ? " Peserta masih dapat mengirim bukti baru."
                     : " Peserta tidak dapat mengirim ulang."}
-                </Feedback>
-              ) : null}
+                </dd>
+              </dl>
+            ) : null}
 
-              {reviewable ? (
-                <div className="record-actions record-actions-end">
-                  <IconButton
-                    type="button"
-                    icon="close"
-                    variant="outline"
-                    label="Tolak pembayaran"
-                    tooltip="Tolak"
-                    onClick={() => openRejectForm(proof)}
-                  />
-                  <Button type="button" size="sm" onClick={() => confirmVerify(proof)}>
-                    Verifikasi
-                  </Button>
-                </div>
-              ) : null}
-            </Card>
+            {reviewable || priorAttemptsLine !== null ? (
+              <div className="proof-card-rule proof-card-footer">
+                {priorAttemptsLine !== null ? (
+                  <p className="proof-card-note">
+                    <Icon name="info" aria-hidden="true" />
+                    {priorAttemptsLine}
+                  </p>
+                ) : null}
+                {reviewable ? (
+                  <div className="proof-card-actions">
+                    <IconButton
+                      type="button"
+                      icon="close"
+                      variant="outline"
+                      label="Tolak pembayaran"
+                      tooltip="Tolak"
+                      onClick={() => openRejectForm(proof)}
+                    />
+                    <Button type="button" size="sm" onClick={() => confirmVerify(proof)}>
+                      Verifikasi
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </li>
         );
       })}

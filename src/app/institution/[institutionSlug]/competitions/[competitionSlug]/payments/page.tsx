@@ -12,7 +12,16 @@ import {
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { loadOrganiserPaymentQueue } from "@/server/finance/organiser-payment-review";
 import { OrganiserPaymentQueue } from "@/components/finance/organiser-payment-queue";
-import { Feedback, PageHeader } from "@/components/ui";
+import { EmptyState, Pagination, TileHeader } from "@/components/ui";
+import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { PaymentQueueControls } from "./payment-queue-controls";
+import {
+  filterPaymentProofs,
+  hasPaymentQueueFilters,
+  pageOfPaymentProofs,
+  paymentQueueHref,
+  readPaymentQueueFilters,
+} from "./payment-queue-filters";
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string }>;
@@ -60,9 +69,13 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
 
   let competitionId: string;
   let competitionTitle: string;
+  let primaryTopic: string | null;
   try {
-    ({ id: competitionId, title: competitionTitle } =
-      await getCompetitionIdentityByInstitutionAndSlug(institutionSlug, competitionSlug, db));
+    ({
+      id: competitionId,
+      title: competitionTitle,
+      primaryTopic,
+    } = await getCompetitionIdentityByInstitutionAndSlug(institutionSlug, competitionSlug, db));
   } catch (error) {
     if (isRedirectError(error)) throw error;
     if (error instanceof CompetitionError) notFound();
@@ -81,19 +94,29 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
   const namesCabang = cabang !== undefined && categories.length > 1;
 
   const proofs = await loadOrganiserPaymentQueue(institutionId, competitionId, db, categoryId);
+  // Counted over the whole queue, so Cari and Status never change how much work is waiting.
   const awaitingCount = proofs.filter((proof) => proof.status === "pending_review").length;
 
+  const cabangParam = namesCabang ? cabang.id : null;
+  const filters = readPaymentQueueFilters(sp);
+  // The queue of one competition is read whole and narrowed here. The read is already scoped to
+  // this institution's competition, so filtering it cannot widen what the page shows.
+  const matching = filterPaymentProofs(
+    proofs.map((proof) => ({ ...proof, payerName: proof.payer.displayName })),
+    filters,
+  );
+  const shown = pageOfPaymentProofs(matching, filters.page);
+  const filtering = hasPaymentQueueFilters(filters);
+
   return (
-    <main className="page-shell app-page">
-      <PageHeader
-        description={
-          namesCabang ? `Cabang ${cabang.title} di ${competitionTitle}` : competitionTitle
-        }
+    <main className="page-shell app-page card-stack-page payments-page">
+      <TileHeader
+        tile={<CompetitionTopicTile topic={primaryTopic} />}
         title="Verifikasi pembayaran"
+        subLine={namesCabang ? `Cabang ${cabang.title} di ${competitionTitle}` : competitionTitle}
         backHref={competitionPath}
         backName={competitionTitle}
-        action={{
-          kind: "text",
+        endLink={{
           href: namesCabang
             ? `${competitionPath}/participants?cabang=${encodeURIComponent(cabang.id)}`
             : `${competitionPath}/participants`,
@@ -102,39 +125,69 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
         }}
       />
 
-      <p className="lead-copy">
-        Cocokkan setiap bukti transfer dengan mutasi rekening Anda sebelum memberi keputusan.
-      </p>
+      <section
+        className="brand-band palm-block payments-summary"
+        aria-label="Ringkasan bukti transfer"
+      >
+        {awaitingCount > 0 ? (
+          <p className="payments-summary-count">
+            <span className="data-text">{awaitingCount}</span> bukti transfer menunggu keputusan
+            Anda.
+          </p>
+        ) : null}
+        <p className="payments-summary-instruction">
+          Cocokkan setiap bukti transfer dengan mutasi rekening Anda sebelum memberi keputusan.
+        </p>
+      </section>
 
-      {/* The banner slot now carries the one thing that changes: how much work is waiting. The
-          custody disclosure it replaced said nothing an organiser could act on, and it sat above
-          the queue on every visit. What that disclosure was protecting, a reviewer treating
-          verification as the platform vouching for the money, is stated on the control itself. */}
-      {awaitingCount > 0 ? (
-        <Feedback tone="info">
-          {`${awaitingCount} bukti transfer menunggu keputusan Anda.`}
-        </Feedback>
+      {proofs.length > 0 ? (
+        <PaymentQueueControls path={path} cabang={cabangParam} filters={filters} />
       ) : null}
 
-      <OrganiserPaymentQueue
-        institutionSlug={institutionSlug}
-        competitionId={competitionId}
-        proofs={proofs.map((proof) => ({
-          proofId: proof.proofId,
-          status: proof.status,
-          submittedAt: proof.submittedAt.toISOString(),
-          originalFileName: proof.originalFileName,
-          fileSizeBytes: proof.fileSizeBytes,
-          owedAmount: proof.owedAmount,
-          currency: proof.currency,
-          dueAt: proof.dueAt?.toISOString() ?? null,
-          payerDisplayName: proof.payer.displayName,
-          sentByDisplayName: proof.sentBy.displayName,
-          priorAttempts: proof.priorAttempts,
-          rejectionReason: proof.rejectionReason,
-          resubmissionAllowed: proof.resubmissionAllowed,
-        }))}
+      {proofs.length > 0 && matching.length === 0 ? (
+        <section className="page-card">
+          <EmptyState
+            kind="no-match"
+            size="compact"
+            title="Tidak ada bukti transfer yang cocok"
+            description="Coba nama lain atau pilih status lain."
+            action={{
+              label: "Bersihkan filter",
+              href: paymentQueueHref(path, cabangParam, { q: "", status: null, page: 1 }),
+            }}
+          />
+        </section>
+      ) : (
+        <OrganiserPaymentQueue
+          institutionSlug={institutionSlug}
+          competitionId={competitionId}
+          proofs={shown.items.map((proof) => ({
+            proofId: proof.proofId,
+            status: proof.status,
+            submittedAt: proof.submittedAt.toISOString(),
+            originalFileName: proof.originalFileName,
+            fileSizeBytes: proof.fileSizeBytes,
+            owedAmount: proof.owedAmount,
+            currency: proof.currency,
+            dueAt: proof.dueAt?.toISOString() ?? null,
+            payerDisplayName: proof.payer.displayName,
+            sentByDisplayName: proof.sentBy.displayName,
+            priorAttempts: proof.priorAttempts,
+            rejectionReason: proof.rejectionReason,
+            resubmissionAllowed: proof.resubmissionAllowed,
+          }))}
+        />
+      )}
+
+      <Pagination
+        page={shown.page}
+        totalPages={shown.totalPages}
+        label="Halaman bukti transfer"
+        hrefFor={(target) => paymentQueueHref(path, cabangParam, { ...filters, page: target })}
       />
+      {filtering ? (
+        <p className="sr-only" role="status">{`${matching.length} bukti transfer cocok`}</p>
+      ) : null}
     </main>
   );
 }

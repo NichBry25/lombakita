@@ -14,7 +14,7 @@ const {
   mockLoadHostedCategories,
   mockResolveRequestedCabang,
   mockOrganiserPaymentQueue,
-  mockPageHeader,
+  mockTileHeader,
 } = vi.hoisted(() => ({
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
@@ -23,7 +23,7 @@ const {
   mockLoadHostedCategories: vi.fn(),
   mockResolveRequestedCabang: vi.fn(),
   mockOrganiserPaymentQueue: vi.fn(),
-  mockPageHeader: vi.fn(),
+  mockTileHeader: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
@@ -50,11 +50,13 @@ vi.mock("@/components/finance/organiser-payment-queue", () => ({
 }));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui")>()),
-  PageHeader: (props: Record<string, unknown>) => {
-    mockPageHeader(props);
+  TileHeader: (props: Record<string, unknown>) => {
+    mockTileHeader(props);
     return null;
   },
 }));
+
+vi.mock("./payment-queue-controls", () => ({ PaymentQueueControls: () => null }));
 
 import CompetitionPaymentsPage from "./page";
 
@@ -98,11 +100,11 @@ describe("the organizer payments page per cabang", () => {
     await renderPage({ cabang: "cat_2" });
 
     expect(mockLoadOrganiserPaymentQueue).toHaveBeenCalledWith("inst-1", "comp-1", DB, "cat_2");
-    expect(mockPageHeader).toHaveBeenCalledWith(
+    expect(mockTileHeader).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Verifikasi pembayaran",
-        description: "Cabang Fisika di Lomba Puisi 2027",
-        action: expect.objectContaining({
+        subLine: "Cabang Fisika di Lomba Puisi 2027",
+        endLink: expect.objectContaining({
           href: `${COMPETITION_PATH}/participants?cabang=cat_2`,
         }),
       }),
@@ -138,11 +140,61 @@ describe("the organizer payments page per cabang", () => {
     await renderPage();
 
     expect(mockLoadOrganiserPaymentQueue).toHaveBeenCalledWith("inst-1", "comp-1", DB, "cat_1");
-    expect(mockPageHeader).toHaveBeenCalledWith(
+    expect(mockTileHeader).toHaveBeenCalledWith(
       expect.objectContaining({
-        description: "Lomba Puisi 2027",
-        action: expect.objectContaining({ href: `${COMPETITION_PATH}/participants` }),
+        subLine: "Lomba Puisi 2027",
+        endLink: expect.objectContaining({ href: `${COMPETITION_PATH}/participants` }),
       }),
     );
+  });
+});
+
+describe("the organizer payments page filters", () => {
+  const queued = (proofId: string, name: string, status: string) => ({
+    proofId,
+    status,
+    submittedAt: new Date("2026-11-29T02:43:00Z"),
+    originalFileName: `${proofId}.jpg`,
+    fileSizeBytes: 1000,
+    owedAmount: 150000,
+    currency: "IDR",
+    dueAt: null,
+    payer: { displayName: name },
+    sentBy: { displayName: name },
+    priorAttempts: 0,
+    rejectionReason: null,
+    resubmissionAllowed: true,
+  });
+
+  beforeEach(() => {
+    mockLoadHostedCategories.mockResolvedValue([BIOLOGI]);
+    mockResolveRequestedCabang.mockResolvedValue({ kind: "cabang", categoryId: "cat_1" });
+    mockLoadOrganiserPaymentQueue.mockResolvedValue([
+      queued("p1", "Bela Rahma", "pending_review"),
+      queued("p2", "Dewi Anggraini", "pending_review"),
+      queued("p3", "Andi Saputra", "rejected"),
+    ]);
+  });
+
+  const shownProofIds = (): string[] => {
+    const props = mockOrganiserPaymentQueue.mock.calls.at(-1)?.[0] as
+      | { proofs: { proofId: string }[] }
+      | undefined;
+    return props?.proofs.map((proof) => proof.proofId) ?? [];
+  };
+
+  it("narrows the cards by name and status while the waiting count stays the whole queue", async () => {
+    const html = await renderPage({ q: "andi", status: "rejected" });
+
+    expect(shownProofIds()).toEqual(["p3"]);
+    expect(html).toContain('<span class="data-text">2</span> bukti transfer menunggu keputusan');
+  });
+
+  it("says nothing matched, apart from an empty queue, when the filters leave no card", async () => {
+    const html = await renderPage({ q: "zzz" });
+
+    expect(mockOrganiserPaymentQueue).not.toHaveBeenCalled();
+    expect(html).toContain("Tidak ada bukti transfer yang cocok");
+    expect(html).not.toContain("Belum ada bukti transfer");
   });
 });
