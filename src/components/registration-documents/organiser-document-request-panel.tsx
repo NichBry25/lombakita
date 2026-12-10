@@ -285,22 +285,22 @@ export function OrganiserDocumentRequestPanel({
   };
 
   return (
-    <section className="content-section">
-      <div className="section-heading">
+    <section className="page-card">
+      <div className="page-card-head">
         <h2>Verifikasi dokumen</h2>
       </div>
       <p className="muted-copy">
         Minta bukti kelayakan dari peserta ini. Permintaan tidak menghentikan pendaftaran, karya,
-        atau hasil mereka. Anda yang memutuskan tindak lanjutnya.
+        atau hasil mereka.
       </p>
 
       {requests.length > 0 ? (
-        <ul className="record-list">
+        <ul className="document-request-rows">
           {requests.map((request) => (
-            <li className="record-row" key={request.id}>
-              <div className="record-row-main">
-                <div className="section-heading">
-                  <p className="record-row-title">{request.title}</p>
+            <li className="document-request-row" key={request.id}>
+              <div className="document-request-row-main">
+                <div className="document-request-row-head">
+                  <p className="document-request-row-title">{request.title}</p>
                   <span
                     className="status-badge"
                     data-status={DOCUMENT_REQUEST_STATUS_TONES[request.displayStatus]}
@@ -312,7 +312,7 @@ export function OrganiserDocumentRequestPanel({
                 <span className="record-meta">
                   Tenggat{" "}
                   <span className="data-text">
-                    <LocalDate value={request.dueAt} format="longDateTime" />
+                    <LocalDate value={request.dueAt} format="shortDateTime" />
                   </span>
                   {request.isLate ? " · Diunggah terlambat" : ""}
                   {request.revisionCount > 0 ? ` · Penolakan ke-${request.revisionCount}` : ""}
@@ -330,38 +330,37 @@ export function OrganiserDocumentRequestPanel({
                 ) : null}
 
                 {request.files.length > 0 ? (
-                  <ul className="record-list">
+                  <ul className="document-request-files">
                     {request.files.map((file) => (
-                      <li className="record-row" key={file.id}>
-                        <div className="record-row-main">
-                          <p className="record-row-title">{file.originalFileName}</p>
-                          <span className="record-meta">
-                            {formatFileSize(file.fileSizeBytes)}
-                            {file.uploaderName !== null
-                              ? ` · Diunggah oleh ${file.uploaderName}`
-                              : null}
-                          </span>
-                        </div>
-                        <div className="record-actions">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
-                            onClick={() => void openFile(request.id, file.id, "inline")}
-                          >
-                            Lihat
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            leadingIcon={<Icon name="download" size="sm" aria-hidden="true" />}
-                            onClick={() => void openFile(request.id, file.id, "attachment")}
-                          >
-                            Unduh
-                          </Button>
-                        </div>
+                      <li key={file.id}>
+                        <Icon name="file" size="sm" aria-hidden="true" />
+                        <span className="document-request-file-name">{file.originalFileName}</span>
+                        <span className="record-meta">
+                          {formatFileSize(file.fileSizeBytes)}
+                          {file.uploaderName !== null
+                            ? ` · Diunggah oleh ${file.uploaderName}`
+                            : null}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          aria-label={`Lihat ${file.originalFileName}`}
+                          leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
+                          onClick={() => void openFile(request.id, file.id, "inline")}
+                        >
+                          Lihat
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          aria-label={`Unduh ${file.originalFileName}`}
+                          leadingIcon={<Icon name="download" size="sm" aria-hidden="true" />}
+                          onClick={() => void openFile(request.id, file.id, "attachment")}
+                        >
+                          Unduh
+                        </Button>
                       </li>
                     ))}
                   </ul>
@@ -406,7 +405,7 @@ export function OrganiserDocumentRequestPanel({
       {askingPausedUntilStart ? (
         <Feedback tone="info">{DOCUMENT_ASKING_PAUSED_NOTICE}</Feedback>
       ) : (
-        <form className="auth-form" onSubmit={createRequest}>
+        <form className="document-request-form" onSubmit={createRequest}>
           <div className="form-field">
             <FormLabel htmlFor="document-request-title" required>
               Dokumen yang diminta
@@ -467,9 +466,11 @@ export function OrganiserDocumentRequestPanel({
             </div>
           ) : null}
 
-          <Button type="submit" loading={creating}>
-            Minta dokumen
-          </Button>
+          <div className="card-actions">
+            <Button type="submit" loading={creating}>
+              Minta dokumen
+            </Button>
+          </div>
         </form>
       )}
     </section>

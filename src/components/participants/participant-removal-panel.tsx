@@ -318,8 +318,8 @@ export function ParticipantRemovalPanel({ state, ...target }: PanelProps) {
 
   if (state.kind === "removed") {
     return (
-      <section className="content-section" aria-labelledby="participant-removal-heading">
-        <div className="section-heading">
+      <section className="page-card" aria-labelledby="participant-removal-heading">
+        <div className="page-card-head">
           <h2 id="participant-removal-heading">Dihapus oleh penyelenggara</h2>
         </div>
         <Feedback tone="warning">
@@ -330,26 +330,30 @@ export function ParticipantRemovalPanel({ state, ...target }: PanelProps) {
           {state.reason}
         </Feedback>
         {state.canUndo ? (
-          <Button variant="outline" onClick={openUndo}>
-            Batalkan penghapusan
-          </Button>
+          <div className="card-actions">
+            <Button variant="outline" onClick={openUndo}>
+              Batalkan penghapusan
+            </Button>
+          </div>
         ) : null}
       </section>
     );
   }
 
   return (
-    <section className="content-section" aria-labelledby="participant-removal-heading">
-      <div className="section-heading">
+    <section className="page-card" aria-labelledby="participant-removal-heading">
+      <div className="page-card-head">
         <h2 id="participant-removal-heading">Hapus peserta</h2>
       </div>
       <p className="muted-copy">
         Peserta diberi tahu beserta alasan Anda dan tidak dapat mendaftar lagi. Anda dapat
         membatalkan penghapusan dalam 24 jam, selama pendaftaran belum ditutup.
       </p>
-      <Button variant="outline" onClick={() => openRemoval(state)}>
-        Hapus peserta
-      </Button>
+      <div className="card-actions">
+        <Button variant="outline" onClick={() => openRemoval(state)}>
+          Hapus peserta
+        </Button>
+      </div>
     </section>
   );
 }

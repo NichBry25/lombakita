@@ -76,11 +76,9 @@ export function ReviewForm({
   };
 
   return (
-    <section className="content-section participant-review-card">
-      <div className="section-heading">
-        <div>
-          <h2>Tinjauan peserta</h2>
-        </div>
+    <section className="page-card participant-review-card">
+      <div className="page-card-head">
+        <h2>Tinjauan peserta</h2>
       </div>
       {registrationType === "team" && teamName && (
         <p className="participant-team-context">
@@ -114,9 +112,9 @@ export function ReviewForm({
         />
       </label>
 
-      <div>
+      <div className="card-actions">
         <Button type="button" onClick={onSave} loading={saving}>
-          Simpan tinjauan
+          Simpan
         </Button>
       </div>
     </section>

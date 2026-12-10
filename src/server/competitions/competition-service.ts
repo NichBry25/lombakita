@@ -12,10 +12,12 @@ import {
   institutions,
   type CompetitionMode,
   type CompetitionStatus,
+  type CompetitionTopic,
   type FinanceFeeRuleRecord,
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { repostFirstTopicSql } from "@/server/reposts/repost-public-sql";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import {
   enqueueCompetitionCancelled,
@@ -217,9 +219,9 @@ export const assertCompetitionInInstitution = async (
 // This is the page-level slug lookup for institution-side routes. Institution-scoped:
 // the same competition slug under two different institutions resolves independently with no
 // cross-tenant leak. Returns the competitionId for downstream service calls, or throws 404.
-// Resolves the competition's id and title from the institution-scoped slug pair. Pages that put
-// the competition's name in their heading need both, and getting them together avoids a second
-// round trip for one column.
+// Resolves the competition's id, title and first topic from the institution-scoped slug pair.
+// Pages that put the competition's name and topic tile in their heading need them, and getting
+// them together avoids a second round trip.
 export const getCompetitionIdentityByInstitutionAndSlug = async (
   institutionSlug: string,
   competitionSlug: string,
@@ -231,6 +233,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
   frozenAt: Date | null;
+  primaryTopic: CompetitionTopic | null;
 }> => {
   const [row] = await db
     .select({
@@ -240,6 +243,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
       frozenAt: competitions.frozenAt,
+      primaryTopic: repostFirstTopicSql,
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))

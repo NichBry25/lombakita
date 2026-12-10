@@ -9049,11 +9049,192 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   margin-block-start: var(--border-strong);
 }
 
-/* A card's one action, at the right end under its content. */
+/* A card's actions, at the right end under its content. */
 .card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--space-3);
   padding-block-start: var(--space-4);
+}
+
+/* One file: a file tile, the name with its view link, the meta line, and the download button. */
+.file-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.file-row-tile {
+  display: grid;
+  width: var(--control-height-md);
+  height: var(--control-height-md);
+  place-items: center;
+  border-radius: var(--radius-input);
+  background: var(--color-inset);
+  color: var(--color-ink);
+}
+
+.file-row-text {
+  display: grid;
+  min-width: var(--space-0);
+}
+
+.file-row-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-0);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Requests as hairline rows: name and status, the due line, then any uploaded file inline. */
+.document-request-rows {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.document-request-row {
+  padding-block: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.document-request-row-main {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.document-request-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.document-request-row-title {
+  margin: var(--space-0);
+  font-weight: 600;
+}
+
+.document-request-files {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.document-request-files > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.document-request-files .ui-button[data-variant="link"] {
+  padding-inline: var(--space-1);
+}
+
+.document-request-file-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.document-request-form {
+  display: grid;
+  gap: var(--space-4);
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+/* A published result: the heading with its status, then the label, the note and the cancel button in one row. */
+.result-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block-end: var(--space-4);
+  border-block-end: var(--border-thin) solid var(--overlay-highlight);
+}
+
+.result-block-head > h2 {
+  margin: var(--space-0);
+  color: var(--brand-paper);
+  font-family: var(--font-display);
+  font-size: var(--text-bagian);
+}
+
+.result-block-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--brand-paper);
+  font-weight: 600;
+}
+
+.result-block-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.result-block-values {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: var(--space-8);
+  margin: var(--space-0);
+}
+
+.result-block-values > div {
+  display: grid;
+  gap: var(--space-2);
+  min-width: var(--space-0);
+}
+
+.result-block-values dt {
+  color: var(--brand-mist);
+  font-size: var(--text-meta);
+}
+
+.result-block-values dd {
+  margin: var(--space-0);
+  color: var(--brand-paper);
+}
+
+.result-block-label {
+  font-family: var(--font-display);
+  font-size: var(--text-data-lg);
+  line-height: 1.1;
+}
+
+.result-block-note {
+  min-width: var(--space-0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-block-footnote,
+.palm-block .participant-team-context,
+.palm-block .participant-team-context .record-meta {
+  margin: var(--space-0);
+  color: var(--brand-mist);
+}
+
+@media (max-width: 40rem) {
+  .result-block-row,
+  .result-block-values {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .result-block-row > .ui-button {
+    justify-self: stretch;
+  }
 }
 
 /* The status at the top of the verification page: a circled icon before the title, then lines. */
@@ -11608,11 +11789,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .summary-stat strong {
   color: var(--color-ink);
   font-size: var(--text-data-lg);
-}
-
-.participant-review-card,
-.participant-result-card {
-  max-width: var(--content-form);
 }
 
 .participant-team-context {

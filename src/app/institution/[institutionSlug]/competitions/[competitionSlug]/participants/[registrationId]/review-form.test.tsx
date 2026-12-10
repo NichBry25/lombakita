@@ -47,7 +47,7 @@ describe("ReviewForm refusals", () => {
     vi.stubGlobal("fetch", refuseWith("competition_frozen", 409));
     renderForm();
 
-    fireEvent.click(screen.getByRole("button", { name: "Simpan tinjauan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     await waitFor(() => expect(mockAddToast).toHaveBeenCalledTimes(1));
     expect(mockAddToast).toHaveBeenCalledWith({
@@ -61,7 +61,7 @@ describe("ReviewForm refusals", () => {
     vi.stubGlobal("fetch", refuseWith("unexpected_code", 500));
     renderForm();
 
-    fireEvent.click(screen.getByRole("button", { name: "Simpan tinjauan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     await waitFor(() => expect(mockAddToast).toHaveBeenCalledTimes(1));
     expect(mockAddToast).toHaveBeenCalledWith({
