@@ -46,4 +46,4 @@ export const DATE_CHECK_BANNER_BODY =
 export const COMPETITION_UNDER_REVIEW_LIST_LABEL = "Diperiksa";
 
 export const SUSPENDED_WORKSPACE_EXPORTS_MESSAGE =
-  "Ekspor data peserta tidak tersedia selama ruang kerja ditangguhkan. Nama dan status peserta tetap dapat dilihat di halaman ini.";
+  "Ekspor data tidak tersedia selama ruang kerja ditangguhkan.";

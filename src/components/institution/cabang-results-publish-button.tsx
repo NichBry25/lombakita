@@ -82,10 +82,8 @@ export function CabangResultsPublishButton({
   };
 
   return (
-    <div className="record-actions">
-      <Button variant="outline" onClick={confirmPublishAll}>
-        Terbitkan semua hasil
-      </Button>
-    </div>
+    <Button variant="primary" onClick={confirmPublishAll}>
+      Terbitkan semua hasil
+    </Button>
   );
 }

@@ -23,7 +23,7 @@ const {
   mockGetCabangParticipationSummary,
   mockCabangParticipationPanel,
   mockCabangResultsPublishButton,
-  mockPageHeader,
+  mockTileHeader,
 } = vi.hoisted(() => ({
   mockBatchDocumentRequestForm: vi.fn(),
   mockRequireRolePage: vi.fn(),
@@ -39,7 +39,7 @@ const {
   mockGetCabangParticipationSummary: vi.fn(),
   mockCabangParticipationPanel: vi.fn(),
   mockCabangResultsPublishButton: vi.fn(),
-  mockPageHeader: vi.fn(),
+  mockTileHeader: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
@@ -100,8 +100,8 @@ vi.mock("./batch-document-request-form", () => ({
 vi.mock("./participant-team-members", () => ({ ParticipantTeamMembers: () => null }));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui")>()),
-  PageHeader: (props: Record<string, unknown>) => {
-    mockPageHeader(props);
+  TileHeader: (props: Record<string, unknown>) => {
+    mockTileHeader(props);
     return null;
   },
   Pagination: () => null,
@@ -214,9 +214,9 @@ describe("the organizer participants page removed rows", () => {
 
     const html = await renderPage();
 
-    expect(html).toContain("<span>Dibatalkan</span><strong");
-    expect(html).toMatch(/<span>Dihapus<\/span><strong[^>]*>1<\/strong>/);
-    expect(html).toMatch(/<span>Dibatalkan<\/span><strong[^>]*>1<\/strong>/);
+    expect(html).toContain("<dt>Dibatalkan</dt><dd>");
+    expect(html).toMatch(/<dt>Dihapus<\/dt><dd>1<\/dd>/);
+    expect(html).toMatch(/<dt>Dibatalkan<\/dt><dd>1<\/dd>/);
   });
 });
 
@@ -228,9 +228,9 @@ describe("the organizer participants page exports", () => {
 
     const html = await renderPage();
 
-    const noticeStart = html.indexOf('data-tone="info"');
+    const noticeStart = html.indexOf('class="participant-summary-withheld"');
     expect(noticeStart).toBeGreaterThan(-1);
-    const noticeEnd = html.indexOf("</div></div>", noticeStart);
+    const noticeEnd = html.indexOf("</p>", noticeStart);
     expect(html.slice(noticeStart, noticeEnd)).toContain(SUSPENDED_WORKSPACE_EXPORTS_MESSAGE);
     for (const exportPath of EXPORT_PATHS) {
       expect(html).not.toContain(exportPath);
@@ -436,10 +436,10 @@ describe("the organizer participants page per cabang", () => {
 
     const html = await renderPage();
 
-    expect(mockPageHeader).toHaveBeenCalledWith(
+    expect(mockTileHeader).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Peserta Lomba Puisi 2027",
-        description: "Tinjau pendaftaran, submission, dan hasil untuk Lomba Puisi 2027.",
+        subLine: "Tinjau pendaftaran, submission, dan hasil.",
       }),
     );
     const exportHrefs = exportHrefsIn(html);
@@ -469,11 +469,10 @@ describe("the organizer participants page per cabang", () => {
 
     await renderPage({ cabang: "cat_2" });
 
-    expect(mockPageHeader).toHaveBeenCalledWith(
+    expect(mockTileHeader).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Fisika",
-        description:
-          "Cabang Fisika di Lomba Puisi 2027. Tinjau pendaftaran, submission, dan hasil.",
+        subLine: "Cabang Fisika di Lomba Puisi 2027. Tinjau pendaftaran, submission, dan hasil.",
         backHref: COMPETITION_PATH,
         backName: "Lomba Puisi 2027",
       }),

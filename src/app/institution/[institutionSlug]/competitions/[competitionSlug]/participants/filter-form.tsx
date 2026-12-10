@@ -70,14 +70,14 @@ export function ParticipantsFilterForm({
   const keptWithoutSearch = keptParameters({ ...current, q: "" });
 
   return (
-    <div className="participant-filter-toolbar glass-chrome">
+    <div className="participant-filter-toolbar">
       <form
-        className="glass-focus listing-search"
+        className="listing-search participant-search"
         role="search"
         action={path}
         onSubmit={handleSearch}
       >
-        <Icon name="search" size="lg" />
+        <Icon name="search" />
         <label className="sr-only" htmlFor="participant-search">
           Cari peserta
         </label>
@@ -95,7 +95,7 @@ export function ParticipantsFilterForm({
         {keptWithoutSearch.map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={value} />
         ))}
-        <Button type="submit" variant="primary" size="lg" loading={isSearching}>
+        <Button type="submit" variant="primary" size="sm" loading={isSearching}>
           Cari
         </Button>
       </form>

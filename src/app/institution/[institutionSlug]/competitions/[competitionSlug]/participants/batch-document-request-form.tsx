@@ -10,6 +10,7 @@ import {
   FormLabel,
   FormLabelText,
   FormTextarea,
+  Icon,
   SelectField,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
@@ -192,8 +193,8 @@ export function BatchDocumentRequestForm({
 
   if (askingPausedUntilStart) {
     return (
-      <section className="content-section" aria-label="Minta dokumen dari beberapa peserta">
-        <div className="section-heading">
+      <section className="page-card" aria-label="Minta dokumen dari beberapa peserta">
+        <div className="page-card-head">
           <h2>Minta dokumen</h2>
         </div>
         <Feedback tone="info">{DOCUMENT_ASKING_PAUSED_NOTICE}</Feedback>
@@ -202,19 +203,23 @@ export function BatchDocumentRequestForm({
   }
 
   return (
-    <section className="content-section" aria-label="Minta dokumen dari beberapa peserta">
-      <div className="section-heading">
+    <section className="page-card" aria-label="Minta dokumen dari beberapa peserta">
+      <div className="page-card-head">
         <h2>Minta dokumen</h2>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setExpanded((current) => !current)}
-          aria-expanded={expanded}
-          aria-controls="batch-document-request"
-        >
-          {expanded ? "Tutup" : "Buka"}
-        </Button>
+        <span className="page-card-head-action">
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={() => setExpanded((current) => !current)}
+            aria-expanded={expanded}
+            aria-controls="batch-document-request"
+            className="fold-toggle"
+          >
+            {expanded ? "Tutup" : "Buka"}
+            <Icon name="chevron-down" size="sm" aria-hidden="true" />
+          </Button>
+        </span>
       </div>
       <p className="muted-copy">
         Minta bukti kelayakan dari peserta yang Anda pilih. Permintaan tidak menghentikan
@@ -222,7 +227,7 @@ export function BatchDocumentRequestForm({
       </p>
 
       {expanded ? (
-        <form id="batch-document-request" className="auth-form" onSubmit={submit}>
+        <form id="batch-document-request" className="document-request-form" onSubmit={submit}>
           <fieldset className="form-field">
             <FormLabelText as="legend" required>
               Peserta ({selected.size} dipilih)
@@ -326,9 +331,11 @@ export function BatchDocumentRequestForm({
             </div>
           ) : null}
 
-          <Button type="submit" loading={busy}>
-            Minta dokumen
-          </Button>
+          <div className="card-actions">
+            <Button type="submit" loading={busy}>
+              Minta dokumen
+            </Button>
+          </div>
         </form>
       ) : null}
     </section>

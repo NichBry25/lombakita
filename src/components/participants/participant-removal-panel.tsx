@@ -294,7 +294,7 @@ function useParticipantRemovalDialogs({
   return { openRemoval, openUndo };
 }
 
-/** The "Hapus peserta" action of one row in the unmet documents list. */
+/** The "Hapus" action of one row in the unmet documents list. */
 export function RemoveParticipantButton({
   state,
   ...target
@@ -302,8 +302,13 @@ export function RemoveParticipantButton({
   const { openRemoval } = useParticipantRemovalDialogs(target);
 
   return (
-    <Button variant="link" onClick={() => openRemoval(state)}>
-      Hapus peserta
+    <Button
+      variant="link"
+      className="danger-link"
+      aria-label={`Hapus peserta ${state.participantName}`}
+      onClick={() => openRemoval(state)}
+    >
+      Hapus
     </Button>
   );
 }

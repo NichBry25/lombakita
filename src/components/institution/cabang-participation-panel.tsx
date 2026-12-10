@@ -154,21 +154,20 @@ export function CabangParticipationPanel({
   const frozenReasonId = isFrozen ? FROZEN_REASON_ID : undefined;
 
   return (
-    <section className="content-section">
-      <div className="section-heading">
-        <div>
-          <h2>{getCompetitionParticipationStateLabel(summary.state)}</h2>
-        </div>
+    <section className="decision-block">
+      <div className="decision-block-text">
+        <h2>{getCompetitionParticipationStateLabel(summary.state)}</h2>
+        <p className="decision-block-count">
+          <span className="data-text">{summary.participantEntryCount.toLocaleString("id-ID")}</span>{" "}
+          dari {summary.minimumParticipantEntries.toLocaleString("id-ID")} pendaftaran
+        </p>
+        <p>Satu peserta individu atau satu tim dihitung sebagai satu pendaftaran.</p>
+        {isFrozen && canAct ? (
+          <p id={FROZEN_REASON_ID}>{ORGANIZER_COMPETITION_FROZEN_MESSAGE}</p>
+        ) : null}
       </div>
-      <p className="data-text">
-        {summary.participantEntryCount.toLocaleString("id-ID")} dari{" "}
-        {summary.minimumParticipantEntries.toLocaleString("id-ID")} pendaftaran
-      </p>
-      <p className="form-help">
-        Satu peserta individu atau satu tim dihitung sebagai satu pendaftaran.
-      </p>
       {canAct ? (
-        <div className="record-actions">
+        <div className="decision-block-actions">
           {summary.canConfirmProceed ? (
             <Button
               variant="primary"
@@ -190,11 +189,6 @@ export function CabangParticipationPanel({
             </Button>
           ) : null}
         </div>
-      ) : null}
-      {isFrozen && canAct ? (
-        <p className="form-field-aside" id={FROZEN_REASON_ID}>
-          {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
-        </p>
       ) : null}
     </section>
   );
