@@ -152,7 +152,7 @@ describe("the competition page while the competition is under staff review", () 
     expect(html).toContain('aria-label="Pendaftaran ditutup sementara"');
     expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
     expect(html).toMatch(
-      /<a [^>]*href="\/panduan#pemeriksaan"[^>]*>Apa yang terjadi selama pemeriksaan<\/a>/,
+      /<a [^>]*href="\/panduan#pemeriksaan"[^>]*>(?:<[^>]+>)*Apa yang terjadi selama pemeriksaan(?:<\/[^>]+>)*<\/a>/,
     );
   });
 

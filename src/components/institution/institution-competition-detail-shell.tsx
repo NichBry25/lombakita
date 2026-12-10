@@ -578,7 +578,9 @@ export const InstitutionCompetitionDetailShell = ({
           {freezeNotice?.guidelineText ? <p>{`Pedoman: ${freezeNotice.guidelineText}`}</p> : null}
           {freezeNotice?.staffNote ? <p>{`Catatan staf: ${freezeNotice.staffNote}`}</p> : null}
           <p>
-            <Link href="/panduan#pemeriksaan">Apa yang terjadi selama pemeriksaan</Link>
+            <ButtonLink href="/panduan#pemeriksaan" variant="link" size="sm">
+              Apa yang terjadi selama pemeriksaan
+            </ButtonLink>
           </p>
         </Feedback>
       ) : null}

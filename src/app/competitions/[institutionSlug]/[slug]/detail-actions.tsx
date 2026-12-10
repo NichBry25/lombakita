@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Button, Icon } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 
@@ -105,7 +106,12 @@ export function DetailActions(props: Props) {
     }
   };
 
-  const handleAddToCalendar = () => downloadCalendarFile(props);
+  // After the download the cell shrinks to a tick. A press downloads the file again.
+  const [isInCalendar, setIsInCalendar] = useState(false);
+  const handleAddToCalendar = () => {
+    downloadCalendarFile(props);
+    setIsInCalendar(true);
+  };
 
   // A fragment: the caller lays these out in one row with its own report control.
   return (
@@ -120,16 +126,28 @@ export function DetailActions(props: Props) {
         Bagikan
       </Button>
       {eventStartAt ? (
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          leadingIcon={<Icon name="calendar" size="sm" />}
-          aria-label="Tambahkan ke kalender"
-          onClick={handleAddToCalendar}
-        >
-          Kalender
-        </Button>
+        isInCalendar ? (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            leadingIcon={<Icon name="check" size="sm" />}
+            aria-label="Sudah ditambahkan ke kalender. Unduh lagi"
+            title="Sudah ditambahkan ke kalender"
+            onClick={handleAddToCalendar}
+          />
+        ) : (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            leadingIcon={<Icon name="calendar" size="sm" />}
+            aria-label="Tambahkan ke kalender"
+            onClick={handleAddToCalendar}
+          >
+            Kalender
+          </Button>
+        )
       ) : null}
     </>
   );

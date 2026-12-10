@@ -112,7 +112,7 @@ describe("sending a report", () => {
     ]);
     expect(toastOf(SENT_TOAST)?.getAttribute("data-toast-type")).toBe("success");
     const reportedButton = screen.getByRole("button", { name: "Sudah dilaporkan" });
-    expect(reportedButton.hasAttribute("disabled")).toBe(true);
+    expect(reportedButton.hasAttribute("disabled")).toBe(false);
     expect(screen.queryByRole("button", { name: "Laporkan" })).toBeNull();
   });
 
@@ -275,7 +275,7 @@ describe("a refused report", () => {
       expect(screen.queryByRole("dialog", { name: DIALOG_NAME })).toBeNull();
     });
     const reportedButton = screen.getByRole("button", { name: "Sudah dilaporkan" });
-    expect(reportedButton.hasAttribute("disabled")).toBe(true);
+    expect(reportedButton.hasAttribute("disabled")).toBe(false);
     expect(screen.queryByRole("button", { name: "Laporkan" })).toBeNull();
   });
 
@@ -297,7 +297,19 @@ describe("an account that already reported", () => {
     renderButton(true);
 
     const reportedButton = screen.getByRole("button", { name: "Sudah dilaporkan" });
-    expect(reportedButton.hasAttribute("disabled")).toBe(true);
+    expect(reportedButton.hasAttribute("disabled")).toBe(false);
     expect(screen.queryByRole("button", { name: "Laporkan" })).toBeNull();
+  });
+
+  it("shows a tick that, when pressed, says the report is already in and sends nothing", async () => {
+    renderButton(true);
+
+    const reportedButton = screen.getByRole("button", { name: "Sudah dilaporkan" });
+    expect(reportedButton.textContent).toBe("");
+    fireEvent.click(reportedButton);
+
+    await screen.findByText("Kamu sudah melaporkan kompetisi ini.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(sent).toHaveLength(0);
   });
 });

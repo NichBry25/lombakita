@@ -737,7 +737,9 @@ export default async function CompetitionDetailPage({
             <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
               <p>{COMPETITION_UNDER_REVIEW_BODY}</p>
               <p>
-                <Link href="/panduan#pemeriksaan">Apa yang terjadi selama pemeriksaan</Link>
+                <ButtonLink href="/panduan#pemeriksaan" variant="link" size="sm">
+                  Apa yang terjadi selama pemeriksaan
+                </ButtonLink>
               </p>
             </Feedback>
           </div>

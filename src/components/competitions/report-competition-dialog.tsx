@@ -170,17 +170,18 @@ export function ReportCompetitionButton({
     });
   };
 
+  // Once sent, the cell shrinks to a tick. A press only repeats that the report is in.
   if (reported) {
     return (
       <Button
         type="button"
         variant="link"
         size="sm"
-        disabled
+        aria-label="Sudah dilaporkan"
+        title="Sudah dilaporkan"
         leadingIcon={<Icon name="check" size="sm" />}
-      >
-        Sudah dilaporkan
-      </Button>
+        onClick={() => addToast({ type: "info", message: REPORT_ERROR_COPY.report_already_sent })}
+      />
     );
   }
   return (
