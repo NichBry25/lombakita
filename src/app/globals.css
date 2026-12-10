@@ -1777,6 +1777,12 @@ svg {
   white-space: nowrap;
 }
 
+/* The three short columns at the end of the disputes table carry their own gap, so the room the
+   auto layout would hand to Kompetisi is shared out between them instead. */
+.finance-payments-page .ui-table :is([data-kind="number"], [data-kind="pill"], [data-kind="date"]) {
+  padding-inline-start: var(--space-8);
+}
+
 .ui-table-empty {
   color: var(--color-ink-faint);
 }

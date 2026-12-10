@@ -23,7 +23,7 @@ const PAYMENT_COLUMNS: readonly TableColumn[] = [
   { key: "competition", header: "Kompetisi", kind: "long" },
   { key: "institution", header: "Lembaga", kind: "text" },
   { key: "amount", header: "Jumlah", kind: "number" },
-  { key: "proof", header: "Status bukti", kind: "pill" },
+  { key: "proof", header: "Status", kind: "pill" },
   { key: "submittedAt", header: "Dikirim", kind: "date" },
 ];
 
@@ -67,7 +67,7 @@ export default async function FinanceDisputePaymentsPage() {
   }));
 
   return (
-    <main className="page-shell app-page admin-page">
+    <main className="page-shell app-page admin-page finance-payments-page">
       <PageHeader
         title="Sengketa pembayaran"
         description="Riwayat bukti transfer lintas lembaga. Hanya untuk dibaca."
