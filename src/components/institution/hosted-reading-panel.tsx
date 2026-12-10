@@ -594,9 +594,10 @@ export function HostedReadingPanel({
   const websiteSkipLine = websiteSkipLineOf(opened?.result.websiteSkipReason ?? null);
 
   return (
-    <details className="content-section stack-md" open={startsOpen}>
+    <details className="content-section stack-md reading-fold" open={startsOpen}>
       <summary>
         <h2 className="section-title">{HEADING}</h2>
+        <span className="reading-fold-chevron" aria-hidden="true" />
       </summary>
       <div className="stack-md">
         <p className="form-help">{HELP_LINE}</p>

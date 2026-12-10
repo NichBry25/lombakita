@@ -8533,6 +8533,13 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   align-items: flex-start;
 }
 
+/* The heading's line is sized to the select, so its words sit level with the select and not with
+   the lock line that can hang under it. The serif's letters sit low in their line, so the line is a
+   step shorter than the select to bring them to its middle. */
+.location-heading > h2 {
+  line-height: calc(var(--control-height-md) - var(--space-2));
+}
+
 .linimasa-edit-panel-title .form-label-marker,
 .section-heading h2 .form-label-marker {
   font-family: var(--font-body);
@@ -9032,9 +9039,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-body-sm);
 }
 
-/* Prizes and documents: a number, the fields, then the bin. */
+/* Prizes, documents and contacts: a number, the fields, then the bin. */
 .edit-prize-entry,
-.edit-document-entry {
+.edit-document-entry,
+.edit-contact-entry {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
@@ -9042,11 +9050,13 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 .edit-prize-entry > .edit-number-mark,
-.edit-document-entry > .edit-number-mark {
+.edit-document-entry > .edit-number-mark,
+.edit-contact-entry > .edit-number-mark {
   margin-block-start: var(--space-8);
 }
 
-.edit-prize-fields {
+.edit-prize-fields,
+.edit-contact-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
@@ -9060,19 +9070,22 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   grid-column: 1 / -1;
 }
 
-.edit-prize-entry > .remove-row-button {
+.edit-prize-entry > .remove-row-button,
+.edit-contact-entry > .remove-row-button {
   margin-block-start: var(--space-6);
 }
 
 .edit-prize-list,
-.edit-document-list {
+.edit-document-list,
+.edit-contact-list {
   display: grid;
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
 }
 
-.edit-document-list {
+.edit-document-list,
+.edit-contact-list {
   gap: var(--space-4);
 }
 
@@ -9135,6 +9148,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     align-items: stretch;
   }
 
+  .location-heading > h2 {
+    line-height: inherit;
+  }
+
   .location-select {
     width: 100%;
   }
@@ -9160,7 +9177,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     grid-column: 1 / -1;
   }
 
-  .edit-prize-fields {
+  .edit-prize-fields,
+  .edit-contact-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -9531,8 +9549,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--bar-note-dot-fill);
 }
 
-/* Pedoman kompetisi folds behind its count, the count at the right of the heading. */
-.guidelines-fold > summary {
+/* Pedoman kompetisi folds behind its count, the count at the right of the heading. The reading
+   panel of the editor folds the same way, with the chevron alone at the right. */
+.guidelines-fold > summary,
+.reading-fold > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -9541,7 +9561,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   cursor: pointer;
 }
 
-.guidelines-fold > summary::-webkit-details-marker {
+.guidelines-fold > summary::-webkit-details-marker,
+.reading-fold > summary::-webkit-details-marker {
   display: none;
 }
 
@@ -9554,7 +9575,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-weight: 600;
 }
 
-.guidelines-fold-count::after {
+.guidelines-fold-count::after,
+.reading-fold-chevron::after {
   content: "";
   width: var(--space-2);
   height: var(--space-2);
@@ -9563,12 +9585,18 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   transform: translateY(-25%) rotate(45deg);
 }
 
-.guidelines-fold[open] .guidelines-fold-count::after {
+.guidelines-fold[open] .guidelines-fold-count::after,
+.reading-fold[open] .reading-fold-chevron::after {
   transform: translateY(25%) rotate(-135deg);
 }
 
 .guidelines-fold[open] > summary {
   margin-block-end: var(--space-4);
+}
+
+.reading-fold-chevron {
+  display: inline-flex;
+  color: var(--color-ink);
 }
 
 @media (max-width: 640px) {
@@ -9803,10 +9831,14 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   vertical-align: middle;
 }
 
+/* The ⓘ is drawn at 24 px so it never makes its label row taller. Its 44 px press area stays as an
+   invisible band around it. */
 .info-hint-button {
+  position: relative;
   display: inline-grid;
   width: var(--space-6);
   height: var(--space-6);
+  min-height: var(--space-6);
   place-items: center;
   padding: var(--space-0);
   border: 0;
@@ -9814,6 +9846,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: none;
   color: var(--color-ink-faint);
   cursor: pointer;
+}
+
+.info-hint-button::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--space-6) - var(--touch-target)) / 2);
 }
 
 .info-hint-button:hover,

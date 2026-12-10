@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, FormField, FormInput, FormLabel, Icon, IconButton } from "@/components/ui";
+import { FormField, FormInput, FormLabel, IconButton } from "@/components/ui";
 import {
   FieldError,
   describedByOf,
@@ -46,73 +46,87 @@ export function ContactRowsEditor({
   const removeRow = (position: number) => onChange(rows.filter((_, at) => at !== position));
   const errorKeyOf = (position: number, key: ContactRowKey) => `contacts.${position}.${key}`;
 
+  // Laid out like the prizes and documents of the competition editor: a number, the fields, then
+  // the bin, and a plus under the list.
   return (
     <>
-      {rows.map((row, position) => (
-        <div className="form-grid" key={position}>
-          <FormField>
-            <FormLabel htmlFor={`${idPrefix}-name-${position}`} required>
-              {labels.name(position + 1)}
-            </FormLabel>
-            <FormInput
-              id={`${idPrefix}-name-${position}`}
-              value={row.name}
-              onChange={(event) => setField(position, "name", event.target.value)}
-              aria-invalid={errors[errorKeyOf(position, "name")] ? true : undefined}
-              aria-describedby={describedByOf(errorKeyOf(position, "name"), errors)}
+      <ol className="edit-contact-list">
+        {rows.map((row, position) => (
+          <li className="edit-contact-entry" key={position}>
+            <span className="edit-number-mark" aria-hidden="true">
+              {position + 1}
+            </span>
+            <div className="edit-contact-fields">
+              <FormField>
+                <FormLabel htmlFor={`${idPrefix}-name-${position}`} required>
+                  {labels.name(position + 1)}
+                </FormLabel>
+                <FormInput
+                  id={`${idPrefix}-name-${position}`}
+                  value={row.name}
+                  onChange={(event) => setField(position, "name", event.target.value)}
+                  aria-invalid={errors[errorKeyOf(position, "name")] ? true : undefined}
+                  aria-describedby={describedByOf(errorKeyOf(position, "name"), errors)}
+                />
+                <FieldError errorKey={errorKeyOf(position, "name")} errors={errors} />
+              </FormField>
+              <FormField>
+                <FormLabel
+                  htmlFor={`${idPrefix}-phone-${position}`}
+                  required={phoneAndRoleRequired}
+                  optional={!phoneAndRoleRequired}
+                >
+                  {labels.phone(position + 1)}
+                </FormLabel>
+                <FormInput
+                  id={`${idPrefix}-phone-${position}`}
+                  type="tel"
+                  inputMode="tel"
+                  value={row.phone}
+                  onChange={(event) => setField(position, "phone", event.target.value)}
+                  aria-invalid={errors[errorKeyOf(position, "phone")] ? true : undefined}
+                  aria-describedby={describedByOf(errorKeyOf(position, "phone"), errors)}
+                />
+                <FieldError errorKey={errorKeyOf(position, "phone")} errors={errors} />
+              </FormField>
+              <FormField>
+                <FormLabel
+                  htmlFor={`${idPrefix}-role-${position}`}
+                  required={phoneAndRoleRequired}
+                  optional={!phoneAndRoleRequired}
+                >
+                  {labels.role(position + 1)}
+                </FormLabel>
+                <FormInput
+                  id={`${idPrefix}-role-${position}`}
+                  value={row.roleLabel}
+                  onChange={(event) => setField(position, "roleLabel", event.target.value)}
+                  aria-invalid={errors[errorKeyOf(position, "roleLabel")] ? true : undefined}
+                  aria-describedby={describedByOf(errorKeyOf(position, "roleLabel"), errors)}
+                />
+                <FieldError errorKey={errorKeyOf(position, "roleLabel")} errors={errors} />
+              </FormField>
+            </div>
+            <IconButton
+              variant="outline"
+              icon="trash"
+              className="remove-row-button"
+              label={`Hapus kontak ${position + 1}`}
+              onClick={() => removeRow(position)}
             />
-            <FieldError errorKey={errorKeyOf(position, "name")} errors={errors} />
-          </FormField>
-          <FormField>
-            <FormLabel
-              htmlFor={`${idPrefix}-phone-${position}`}
-              required={phoneAndRoleRequired}
-              optional={!phoneAndRoleRequired}
-            >
-              {labels.phone(position + 1)}
-            </FormLabel>
-            <FormInput
-              id={`${idPrefix}-phone-${position}`}
-              type="tel"
-              inputMode="tel"
-              value={row.phone}
-              onChange={(event) => setField(position, "phone", event.target.value)}
-              aria-invalid={errors[errorKeyOf(position, "phone")] ? true : undefined}
-              aria-describedby={describedByOf(errorKeyOf(position, "phone"), errors)}
-            />
-            <FieldError errorKey={errorKeyOf(position, "phone")} errors={errors} />
-          </FormField>
-          <FormField>
-            <FormLabel
-              htmlFor={`${idPrefix}-role-${position}`}
-              required={phoneAndRoleRequired}
-              optional={!phoneAndRoleRequired}
-            >
-              {labels.role(position + 1)}
-            </FormLabel>
-            <FormInput
-              id={`${idPrefix}-role-${position}`}
-              value={row.roleLabel}
-              onChange={(event) => setField(position, "roleLabel", event.target.value)}
-              aria-invalid={errors[errorKeyOf(position, "roleLabel")] ? true : undefined}
-              aria-describedby={describedByOf(errorKeyOf(position, "roleLabel"), errors)}
-            />
-            <FieldError errorKey={errorKeyOf(position, "roleLabel")} errors={errors} />
-          </FormField>
-          <IconButton
-            variant="outline"
-            icon="trash"
-            label={`Hapus kontak ${position + 1}`}
-            onClick={() => removeRow(position)}
-          />
-        </div>
-      ))}
+          </li>
+        ))}
+      </ol>
       <FieldError errorKey="contacts" errors={errors} />
       {rows.length < maxContacts ? (
-        <div>
-          <Button variant="outline" leadingIcon={<Icon name="plus" />} onClick={addRow}>
-            Tambah kontak
-          </Button>
+        <div className="cluster">
+          <IconButton
+            type="button"
+            variant="outline"
+            icon="plus"
+            label="Tambah kontak"
+            onClick={addRow}
+          />
         </div>
       ) : null}
     </>

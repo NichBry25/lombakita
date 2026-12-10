@@ -252,7 +252,7 @@ export function CompetitionImageSection({
               disabled={isFull || (isBusy && pendingAction !== "upload")}
               onClick={() => fileInputRef.current?.click()}
             >
-              Unggah gambar
+              Unggah
             </Button>
           </div>
           <p className="form-help">JPEG, PNG, atau WebP, maksimal 8 MB per gambar.</p>

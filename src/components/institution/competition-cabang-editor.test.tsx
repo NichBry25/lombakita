@@ -472,7 +472,7 @@ describe("the hosted cabang editor", () => {
     stubRoutes(TWO_CABANG);
     await mountEditor();
 
-    const inputs = screen.getAllByLabelText(/^Tautan grup peserta/) as HTMLInputElement[];
+    const inputs = screen.getAllByLabelText(/^Tautan grup/) as HTMLInputElement[];
     expect(inputs.map((input) => input.type)).toEqual(["url", "url"]);
     expect(screen.getAllByText(SEVERAL_CABANG_GROUP_LINK_HELP)).toHaveLength(2);
   });
@@ -481,8 +481,8 @@ describe("the hosted cabang editor", () => {
     stubRoutes([{ ...BIOLOGI, groupLink: "https://t.me/stored" }, FISIKA]);
     await mountEditor();
 
-    const first = cabangCard(1).getByLabelText(/^Tautan grup peserta/) as HTMLInputElement;
-    const second = cabangCard(2).getByLabelText(/^Tautan grup peserta/) as HTMLInputElement;
+    const first = cabangCard(1).getByLabelText(/^Tautan grup/) as HTMLInputElement;
+    const second = cabangCard(2).getByLabelText(/^Tautan grup/) as HTMLInputElement;
     expect({ first: first.value, second: second.value }).toEqual({
       first: "https://t.me/stored",
       second: "",
@@ -493,7 +493,7 @@ describe("the hosted cabang editor", () => {
     const calls = stubRoutes(TWO_CABANG);
     await mountEditor();
 
-    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup peserta/), {
+    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup/), {
       target: { value: "https://t.me/abc" },
     });
     const result = await saveCabangPart();
@@ -513,7 +513,7 @@ describe("the hosted cabang editor", () => {
     const calls = stubRoutes(TWO_CABANG, { locked: true });
     await mountEditor();
 
-    const input = cabangCard(1).getByLabelText(/^Tautan grup peserta/) as HTMLInputElement;
+    const input = cabangCard(1).getByLabelText(/^Tautan grup/) as HTMLInputElement;
     const wasDisabled = input.disabled;
     fireEvent.change(input, { target: { value: "https://t.me/abc" } });
     await saveCabangPart();
@@ -529,7 +529,7 @@ describe("the hosted cabang editor", () => {
   });
 
   it("marks the group link field with the message of a refusal", async () => {
-    const message = "Tautan grup peserta harus diawali http:// atau https://.";
+    const message = "Tautan grup harus diawali http:// atau https://.";
     stubRoutes(TWO_CABANG, {
       putAnswer: () =>
         jsonAnswer(
@@ -545,12 +545,12 @@ describe("the hosted cabang editor", () => {
     });
     await mountEditor();
 
-    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup peserta/), {
+    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup/), {
       target: { value: "chat.example/g" },
     });
     const result = await saveCabangPart();
 
-    const field = cabangCard(1).getByLabelText(/^Tautan grup peserta/);
+    const field = cabangCard(1).getByLabelText(/^Tautan grup/);
     expect(result).toEqual({ ok: false, errorMessage: message });
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(cabangCard(1).getByText(message)).toBeTruthy();

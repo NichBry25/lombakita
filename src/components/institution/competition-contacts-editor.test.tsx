@@ -122,17 +122,18 @@ const fillFirstRow = async (name: string, phone: string, role: string) => {
 };
 
 describe("CompetitionContactsEditor", () => {
-  it("shows the heading, the help line, the labels and the two buttons", async () => {
+  it("shows the heading with its help in the info bubble, the labels and the add button", async () => {
     stubFetch(okJson(DRAFT_WITH_NUMBER));
     renderEditor();
 
     expect(await screen.findByRole("heading", { name: "Kontak panitia" })).toBeTruthy();
-    expect(screen.getByText(HELP_LINE)).toBeTruthy();
+    expect(screen.getByRole("tooltip").textContent).toBe(HELP_LINE);
     expect(screen.getAllByLabelText(NAME_LABEL)).toHaveLength(1);
     expect(screen.getAllByLabelText(PHONE_LABEL)).toHaveLength(1);
     expect(screen.getAllByLabelText(ROLE_LABEL)).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Tambah kontak" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Simpan kontak" })).toBeTruthy();
+    // The contacts save with the edit page's own save bar, so the section has no button of its own.
+    expect(screen.queryByRole("button", { name: /^Simpan/ })).toBeNull();
   });
 
   it("fills a draft with no rows with one row holding the sign-up number, under the publish notice", async () => {
@@ -193,9 +194,7 @@ describe("CompetitionContactsEditor", () => {
     await fillFirstRow("Budi Santoso", "0812-3456-7890", "Ketua panitia");
     expect(lastReportedPart()?.isDirty).toBe(true);
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Simpan kontak" }));
-    });
+    await saveThroughPart(lastReportedPart);
 
     await waitFor(() =>
       expect((screen.getByLabelText(PHONE_LABEL) as HTMLInputElement).value).toBe("+6281234567890"),
