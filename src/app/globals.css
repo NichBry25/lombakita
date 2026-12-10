@@ -1450,6 +1450,15 @@ svg {
   color: inherit;
 }
 
+/* A link inside a notice keeps the notice ink, so the underline is what marks it as a link. */
+.feedback a:not(.ui-button) {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+  text-underline-offset: 4px;
+}
+
 /* Pills. A pill is a label and never presses: a pressable one is a chip, a button or a link. */
 .status-badge {
   --pill-pad-start: var(--space-3);
@@ -8261,22 +8270,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-3);
 }
 
-.verification-documents {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: var(--border-thin) solid var(--color-line-soft);
-  border-radius: var(--radius-input);
-  background: var(--color-inset);
-}
-
-.verification-document-field {
-  padding: var(--space-3);
-  border: var(--border-thin) solid var(--color-line);
-  border-radius: var(--radius-input);
-  background: var(--color-surface);
-}
-
 .form-file {
   width: 100%;
   min-height: var(--touch-target);
@@ -9040,6 +9033,108 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* A warning inside a card: icon and dark orange text, no box around it. */
+.card-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: var(--space-0);
+  color: var(--color-warning-text);
+}
+
+.card-notice > .ui-icon {
+  flex: none;
+  margin-block-start: var(--border-strong);
+}
+
+/* A card's one action, at the right end under its content. */
+.card-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-block-start: var(--space-4);
+}
+
+/* The status at the top of the verification page: a circled icon before the title, then lines. */
+.verification-status-block > h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.status-block-icon {
+  display: grid;
+  flex: none;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  place-items: center;
+  border: var(--border-thin) solid var(--overlay-highlight);
+  border-radius: var(--radius-pill);
+}
+
+.status-block-lines {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.status-block-lines p {
+  margin: var(--space-0);
+  color: var(--brand-mist);
+}
+
+.status-block-lines p:first-child {
+  color: var(--brand-paper);
+}
+
+.verification-card-rule {
+  display: grid;
+  gap: var(--space-4);
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+/* The page address to put in a bio, between hairlines, with its copy button. */
+.verification-copy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  border-block: var(--border-thin) solid var(--color-line);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.verification-documents {
+  display: grid;
+}
+
+.verification-documents > .record-meta {
+  margin: var(--space-0);
+  padding-block-end: var(--space-2);
+}
+
+/* One required document a row: its name on the left, the chosen file and the picker on the right. */
+.verification-document-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-3);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.verification-document-row > .form-label {
+  margin: var(--space-0);
+  font-weight: 400;
+}
+
+.verification-document-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
 }
 
 /* Four home hero motifs in a square, before the title of a page with no competition. */

@@ -4,20 +4,19 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useModal, useToast } from "@/components/ui/primitives";
+import { MotifTile } from "@/components/brand/motif-tile";
 import { LocalDate } from "@/components/ui/local-date";
 import {
   Button,
   CountPill,
   EmptyState,
   Feedback,
-  FormActionBar,
   FormHelp,
   FormInput,
   FormLabel,
-  FormLabelText,
   Icon,
   IconButton,
-  PageHeader,
+  TileHeader,
   Skeleton,
   Table,
   type TableColumn,
@@ -51,13 +50,13 @@ type SubmissionItem = {
 };
 
 const STATUS_LABELS: Record<SubmissionItem["status"], string> = {
-  pending_review: "Menunggu Ditinjau",
+  pending_review: "Menunggu ditinjau",
   approved: "Disetujui",
   rejected: "Ditolak",
 };
 
 const HISTORY_COLUMNS: readonly TableColumn[] = [
-  { key: "target", header: "Tipe tujuan", kind: "name" },
+  { key: "target", header: "Tipe tujuan", kind: "name", nowrap: true },
   { key: "status", header: "Status", kind: "pill" },
   { key: "documents", header: "Dokumen", kind: "number" },
   { key: "submittedAt", header: "Dikirim", kind: "date" },
@@ -193,8 +192,9 @@ const closureLineOf = (
   return options.isPersonal ? subject.replace(CLOSURE_REMEDY, PERSONAL_CLOSURE_REMEDY) : subject;
 };
 
-const PAGE_LEAD =
-  "Centang menunjukkan bahwa ruang kerja ini benar milik organisasinya. Kompetisi gratis tetap bisa tayang tanpa centang. Kompetisi berbayar membutuhkan centang.";
+const PAGE_SUB_LINE = "Centang menunjukkan bahwa ruang kerja ini benar milik organisasinya.";
+const PAGE_NOTE =
+  "Kompetisi gratis tetap bisa tayang tanpa centang. Kompetisi berbayar membutuhkan centang.";
 const EMAIL_ORGANISATION_TEXT =
   "Cocok bila domain email organisasi Anda sama dengan domain situs web ruang kerja ini.";
 const NO_ORGANIZATION_EMAIL_LINE = "Konfirmasi email organisasi Anda dulu di Dasbor penyelenggara.";
@@ -258,6 +258,35 @@ const readRefusalError = async (response: Response): Promise<RefusalError> => {
   }
 };
 
+// A warning inside a card: an icon and dark orange text with no box, so it is not a box in a box.
+const CardNotice = ({ children }: { children: React.ReactNode }) => (
+  <p className="card-notice">
+    <Icon name="alert-triangle" aria-hidden="true" />
+    <span>{children}</span>
+  </p>
+);
+
+// The status at the top of the page: a palm block with a circled icon before its title.
+const StatusBlock = ({
+  icon,
+  title,
+  children,
+}: {
+  icon: "clock" | "check";
+  title: string;
+  children: React.ReactNode;
+}) => (
+  <section className="brand-band palm-block verification-status-block">
+    <h2>
+      <span className="status-block-icon" aria-hidden="true">
+        <Icon name={icon} />
+      </span>
+      {title}
+    </h2>
+    <div className="status-block-lines">{children}</div>
+  </section>
+);
+
 const NameStateNotice = ({
   nameChecked,
   nameProofDueAt,
@@ -295,41 +324,37 @@ const EmailOrganisationCard = ({
 }) => {
   const block = emailCardBlockOf(tickState, isPersonal);
   return (
-    <section className="content-section verification-submit-card">
-      <div className="section-heading">
-        <div>
-          <h2>Email organisasi</h2>
-        </div>
+    <section className="page-card verification-card">
+      <div className="page-card-head">
+        <h2>Email organisasi</h2>
       </div>
       <p className="muted-copy">{EMAIL_ORGANISATION_TEXT}</p>
-      {block !== null ? (
-        <Feedback tone="warning">
-          <p>{block}</p>
-        </Feedback>
-      ) : (
-        <>
-          <p className="muted-copy">
-            {`Email organisasi Anda: ${tickState.organizationEmailDomain}. Situs web: ${tickState.websiteHost}.`}
-          </p>
-          {tickState.domainsMatch ? (
-            <div className="cluster">
-              <Button
-                type="button"
-                onClick={action.onPress}
-                loading={action.loading}
-                disabled={action.disabled}
-                leadingIcon={<Icon name="check" />}
-              >
-                Cocokkan domain
-              </Button>
-            </div>
-          ) : (
-            <Feedback tone="warning">
-              <p>{DOMAIN_MISMATCH_SENTENCE}</p>
-            </Feedback>
-          )}
-        </>
-      )}
+      <div className="verification-card-rule">
+        {block !== null ? (
+          <CardNotice>{block}</CardNotice>
+        ) : (
+          <>
+            <p className="muted-copy">
+              {`Email organisasi Anda: ${tickState.organizationEmailDomain}. Situs web: ${tickState.websiteHost}.`}
+            </p>
+            {tickState.domainsMatch ? (
+              <div className="card-actions">
+                <Button
+                  type="button"
+                  onClick={action.onPress}
+                  loading={action.loading}
+                  disabled={action.disabled}
+                  leadingIcon={<Icon name="check" />}
+                >
+                  Cocokkan domain
+                </Button>
+              </div>
+            ) : (
+              <CardNotice>{DOMAIN_MISMATCH_SENTENCE}</CardNotice>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 };
@@ -339,24 +364,22 @@ const InstagramCard = ({
   pageUrl,
   instagramUrl,
   onInstagramUrlChange,
+  onCopyPageUrl,
   action,
 }: {
   blockingLine: string | null;
   pageUrl: string;
   instagramUrl: string;
   onInstagramUrlChange: (value: string) => void;
+  onCopyPageUrl: () => void;
   action: PathCardAction;
 }) => (
-  <section className="content-section verification-submit-card">
-    <div className="section-heading">
-      <div>
-        <h2>Media sosial resmi</h2>
-      </div>
+  <section className="page-card verification-card">
+    <div className="page-card-head">
+      <h2>Media sosial resmi</h2>
     </div>
     {blockingLine !== null ? (
-      <Feedback tone="warning">
-        <p>{blockingLine}</p>
-      </Feedback>
+      <CardNotice>{blockingLine}</CardNotice>
     ) : (
       <>
         <div className="form-field">
@@ -371,10 +394,16 @@ const InstagramCard = ({
             required
           />
           <FormHelp>
-            {`Pasang tautan ${pageUrl} di bio akun media sosial resmi organisasi Anda (Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads), atau di halaman tautan seperti Linktree atau lynk.id yang ada di bio itu. Tautan ke beranda Lombakita tidak dihitung.`}
+            Pasang tautan ini di bio akun media sosial resmi organisasi Anda (Instagram, TikTok, X,
+            Facebook, LinkedIn, YouTube, atau Threads), atau di halaman tautan seperti Linktree atau
+            lynk.id yang ada di bio itu. Tautan ke beranda Lombakita tidak dihitung.
           </FormHelp>
         </div>
-        <div className="cluster">
+        <div className="verification-copy-row">
+          <span className="data-text">{pageUrl}</span>
+          <IconButton icon="copy" label="Salin tautan" variant="outline" onClick={onCopyPageUrl} />
+        </div>
+        <div className="card-actions">
           <Button
             type="button"
             onClick={action.onPress}
@@ -403,45 +432,58 @@ const DocumentsCard = ({
   onFileChange: (index: number, file: File | null) => void;
   action: PathCardAction;
 }) => (
-  <section className="content-section verification-submit-card">
-    <div className="section-heading">
-      <div>
-        <h2>Dokumen</h2>
-      </div>
+  <section className="page-card verification-card">
+    <div className="page-card-head">
+      <h2>Dokumen</h2>
     </div>
     {isPersonal ? (
-      <Feedback tone="warning">
-        <p>{NOT_APPLICABLE_SENTENCE}</p>
-      </Feedback>
+      <CardNotice>{NOT_APPLICABLE_SENTENCE}</CardNotice>
     ) : (
       <>
-        {/* The type is fixed at creation and cannot change — verification proves it, it does not
-            choose it. Rendered as a read-only fact, not a control. */}
-        <dl className="profile-detail-list">
-          <div>
-            <dt>Tipe institusi</dt>
-            <dd>{INSTITUTION_TYPE_LABELS[institutionType]}</dd>
-          </div>
-        </dl>
+        {/* The type is fixed at creation and cannot change: verification proves it, it does not
+            choose it. Shown as a locked field, not a control. */}
+        <div className="form-field">
+          <FormLabel htmlFor="tick-institution-type">Tipe institusi</FormLabel>
+          <FormInput
+            id="tick-institution-type"
+            readOnly
+            value={INSTITUTION_TYPE_LABELS[institutionType]}
+          />
+        </div>
 
         <div className="verification-documents">
-          <FormLabelText as="p">Dokumen yang dibutuhkan</FormLabelText>
-          {docFields.map((field, i) => (
-            <div key={field.documentType} className="form-field verification-document-field">
-              <FormLabel htmlFor={`doc-${field.documentType}`} required>
-                {DOCUMENT_TYPE_LABELS[field.documentType] ?? formatDisplayToken(field.documentType)}
-              </FormLabel>
-              <input
-                id={`doc-${field.documentType}`}
-                type="file"
-                accept="image/*,application/pdf"
-                onChange={(e) => onFileChange(i, e.target.files?.[0] ?? null)}
-                className="form-file"
-              />
-            </div>
-          ))}
+          <p className="record-meta">Dokumen yang dibutuhkan</p>
+          {docFields.map((field, i) => {
+            const inputId = `doc-${field.documentType}`;
+            return (
+              <div key={field.documentType} className="verification-document-row">
+                <FormLabel htmlFor={inputId} required>
+                  {DOCUMENT_TYPE_LABELS[field.documentType] ??
+                    formatDisplayToken(field.documentType)}
+                </FormLabel>
+                <span className="verification-document-pick">
+                  <span className="record-meta">{field.fileName || "Belum ada berkas"}</span>
+                  <input
+                    id={inputId}
+                    type="file"
+                    accept="image/*,application/pdf"
+                    onChange={(e) => onFileChange(i, e.target.files?.[0] ?? null)}
+                    className="sr-only"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => document.getElementById(inputId)?.click()}
+                  >
+                    Pilih berkas
+                  </Button>
+                </span>
+              </div>
+            );
+          })}
         </div>
-        <div className="cluster">
+        <div className="card-actions">
           <Button
             type="button"
             onClick={action.onPress}
@@ -698,26 +740,35 @@ export const InstitutionVerificationShell = ({
     onPress,
   });
 
+  const copyPageUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(pageUrl);
+      addToast({ type: "success", message: "Tautan disalin ke papan klip." });
+    } catch {
+      addToast({ type: "error", message: "Gagal menyalin tautan. Coba lagi." });
+    }
+  };
+
   return (
-    <main className="page-shell app-page institution-verification-page">
-      <PageHeader title="Centang terverifikasi" description={PAGE_LEAD} />
-      <p className="muted-copy">
-        <Link href="/panduan#centang">Cara mendapatkan centang</Link>
-      </p>
+    <main className="page-shell app-page card-stack-page institution-verification-page">
+      <TileHeader
+        tile={<MotifTile seedText="Centang terverifikasi" />}
+        title="Centang terverifikasi"
+        subLine={PAGE_SUB_LINE}
+        backHref={`/institution/${institutionSlug}`}
+      />
+      <Feedback tone="info">
+        {PAGE_NOTE} <Link href="/panduan#centang">Cara mendapatkan centang</Link>
+      </Feedback>
 
       {isVerified && (
-        <section className="content-section verification-status-card">
-          <div className="section-heading">
-            <div>
-              <h2>Institusi terverifikasi</h2>
-            </div>
-          </div>
+        <StatusBlock icon="check" title="Institusi terverifikasi">
+          {tickPath !== null ? <p>{TICKED_LINES[tickPath]}</p> : null}
           {approvedSubmission?.reviewerNotes ? (
-            <p className="muted-copy">
+            <p>
               <strong>Catatan peninjau:</strong> {approvedSubmission.reviewerNotes}
             </p>
           ) : null}
-          {tickPath !== null ? <p className="muted-copy">{TICKED_LINES[tickPath]}</p> : null}
           {tickPath === "domain" ? (
             <NameStateNotice
               nameChecked={nameChecked}
@@ -725,17 +776,17 @@ export const InstitutionVerificationShell = ({
               displayName={displayName}
             />
           ) : null}
-        </section>
+        </StatusBlock>
       )}
 
       {!isVerified && rejectionReason && (
-        <section className="content-section verification-status-card">
-          <div className="section-heading">
-            <div>
-              <h2>Verifikasi tidak berlaku</h2>
-            </div>
-            <span className="status-badge" data-status="closing">
-              Ditolak
+        <section className="page-card">
+          <div className="page-card-head">
+            <h2>Verifikasi tidak berlaku</h2>
+            <span className="page-card-head-action">
+              <span className="status-badge" data-status="closing">
+                Ditolak
+              </span>
             </span>
           </div>
           <Feedback tone="error">
@@ -750,18 +801,13 @@ export const InstitutionVerificationShell = ({
       )}
 
       {!loadingHistory && pendingSubmission && (
-        <section className="content-section verification-status-card">
-          <div className="section-heading">
-            <div>
-              <h2>Menunggu peninjauan</h2>
-            </div>
-          </div>
-          <p className="muted-copy">{PENDING_REQUEST_LINE}</p>
-          <p className="muted-copy">
+        <StatusBlock icon="clock" title="Menunggu peninjauan">
+          <p>{PENDING_REQUEST_LINE}</p>
+          <p>
             Selama peninjauan berlangsung, Anda belum dapat mengirim pengajuan baru, karena peninjau
             menilai berkas yang sama dengan yang Anda kirim.
           </p>
-        </section>
+        </StatusBlock>
       )}
 
       {!isVerified && (
@@ -773,7 +819,7 @@ export const InstitutionVerificationShell = ({
       )}
 
       {offersInstagramAndDocuments && loadingHistory && (
-        <section className="content-section" aria-busy="true" aria-label="Memuat status verifikasi">
+        <section className="page-card" aria-busy="true" aria-label="Memuat status verifikasi">
           <Skeleton variant="title" />
           <Skeleton variant="media" />
         </section>
@@ -790,6 +836,7 @@ export const InstitutionVerificationShell = ({
             pageUrl={pageUrl}
             instagramUrl={instagramUrl}
             onInstagramUrlChange={setInstagramUrl}
+            onCopyPageUrl={() => void copyPageUrl()}
             action={cardAction("instagram", () => void sendInstagramLink())}
           />
           <DocumentsCard
@@ -802,13 +849,12 @@ export const InstitutionVerificationShell = ({
         </>
       )}
 
-      {/* Submission history */}
-      <section className="content-section verification-history-card">
-        <div className="section-heading">
-          <div>
-            <h2>Riwayat verifikasi</h2>
-          </div>
-          <CountPill count={submissions.length} />
+      <section className="page-card verification-history-card">
+        <div className="page-card-head">
+          <h2>Riwayat verifikasi</h2>
+          <span className="page-card-head-action">
+            <CountPill count={submissions.length} />
+          </span>
         </div>
         {loadingHistory && (
           <div className="stack-sm" aria-label="Memuat riwayat verifikasi">
@@ -838,16 +884,6 @@ export const InstitutionVerificationShell = ({
           />
         )}
       </section>
-
-      <FormActionBar>
-        <IconButton
-          variant="plain"
-          size="back"
-          icon="arrow-left"
-          label="Kembali"
-          onClick={() => router.push(`/institution/${institutionSlug}`)}
-        />
-      </FormActionBar>
     </main>
   );
 };

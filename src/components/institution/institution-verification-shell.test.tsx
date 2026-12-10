@@ -125,8 +125,9 @@ describe("InstitutionVerificationShell submit", () => {
   });
 });
 
-const PAGE_LEAD =
-  "Centang menunjukkan bahwa ruang kerja ini benar milik organisasinya. Kompetisi gratis tetap bisa tayang tanpa centang. Kompetisi berbayar membutuhkan centang.";
+const PAGE_SUB_LINE = "Centang menunjukkan bahwa ruang kerja ini benar milik organisasinya.";
+const PAGE_NOTE =
+  "Kompetisi gratis tetap bisa tayang tanpa centang. Kompetisi berbayar membutuhkan centang. Cara mendapatkan centang";
 const EMAIL_ORGANISATION_TEXT =
   "Cocok bila domain email organisasi Anda sama dengan domain situs web ruang kerja ini.";
 const MATCHING_STATE_LINE =
@@ -134,7 +135,8 @@ const MATCHING_STATE_LINE =
 const NO_ORGANIZATION_EMAIL_LINE = "Konfirmasi email organisasi Anda dulu di Dasbor penyelenggara.";
 const NO_WEBSITE_LINE = "Isi situs web resmi di pengaturan profil ruang kerja.";
 const INSTAGRAM_HINT =
-  "Pasang tautan http://localhost:3000/institution/institusi-contoh di bio akun media sosial resmi organisasi Anda (Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads), atau di halaman tautan seperti Linktree atau lynk.id yang ada di bio itu. Tautan ke beranda Lombakita tidak dihitung.";
+  "Pasang tautan ini di bio akun media sosial resmi organisasi Anda (Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads), atau di halaman tautan seperti Linktree atau lynk.id yang ada di bio itu. Tautan ke beranda Lombakita tidak dihitung.";
+const PAGE_URL = "http://localhost:3000/institution/institusi-contoh";
 const PENDING_REQUEST_LINE =
   "Permintaan Anda sedang diperiksa staf. Perkiraan 1x24 jam pada hari kerja.";
 const NAME_CHECK_PENDING_LINE =
@@ -217,7 +219,15 @@ describe("the owner tick page", () => {
     mount();
 
     expect(screen.getByRole("heading", { name: "Centang terverifikasi" })).toBeTruthy();
-    expect(screen.getByText(PAGE_LEAD)).toBeTruthy();
+    expect(screen.getByText(PAGE_SUB_LINE)).toBeTruthy();
+    expect(
+      screen.getByText(
+        (_content, element) =>
+          element?.classList.contains("feedback-body") === true &&
+          element.textContent === PAGE_NOTE,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Cara mendapatkan centang" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Email organisasi" })).toBeTruthy();
     expect(await waitForPathCards()).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();
