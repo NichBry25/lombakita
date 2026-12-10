@@ -9469,7 +9469,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 /* The audit log's date range, two across under the search row, one per row on a phone. */
 .audit-log-dates {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, var(--control-select-min)));
+  grid-template-columns: repeat(2, max-content);
   gap: var(--space-4);
 }
 
