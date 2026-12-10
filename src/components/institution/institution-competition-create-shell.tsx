@@ -155,44 +155,47 @@ export const InstitutionCompetitionCreateShell = ({
         stepName={COMPETITION_STEP_TITLES[1]}
       />
 
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          onCreate("next-step");
-        }}
-        className="content-section stack-md"
-      >
-        <label className="form-field">
-          <FormLabelText required>Judul</FormLabelText>
-          <FormInput
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            minLength={5}
-            maxLength={200}
-          />
-          <span className="form-help">5 sampai 200 karakter.</span>
-        </label>
+      <div className="content-section stack-md">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            onCreate("next-step");
+          }}
+          className="stack-md"
+        >
+          <label className="form-field">
+            <FormLabelText required>Judul</FormLabelText>
+            <FormInput
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              minLength={5}
+              maxLength={200}
+            />
+            <span className="form-help">5 sampai 200 karakter.</span>
+          </label>
 
-        <label className="form-field">
-          <FormLabelText optional>Deskripsi</FormLabelText>
-          <FormTextarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={4}
-            maxLength={10000}
-          />
-        </label>
+          <label className="form-field">
+            <FormLabelText optional>Deskripsi</FormLabelText>
+            <FormTextarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={4}
+              maxLength={10000}
+            />
+          </label>
 
-        <label className="form-field">
-          <FormLabelText optional>Slug</FormLabelText>
-          <FormInput type="text" value={slug} onChange={(e) => setSlug(e.target.value)} />
-          <span className="form-help">Gunakan huruf kecil, angka, dan tanda hubung.</span>
-        </label>
-      </form>
+          <label className="form-field">
+            <FormLabelText optional>Slug</FormLabelText>
+            <FormInput type="text" value={slug} onChange={(e) => setSlug(e.target.value)} />
+            <span className="form-help">Gunakan huruf kecil, angka, dan tanda hubung.</span>
+          </label>
+        </form>
 
-      <CompetitionTopicsEditor value={topics} onChange={setTopics} />
+        {/* Outside the form: Enter in the topic search must not submit the draft. */}
+        <CompetitionTopicsEditor value={topics} onChange={setTopics} />
+      </div>
 
       <div className="create-reader-action">
         <Button

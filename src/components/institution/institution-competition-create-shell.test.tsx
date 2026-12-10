@@ -53,8 +53,11 @@ const mountAndTypeTitle = () => {
   fireEvent.change(screen.getByLabelText(/Judul/), { target: { value: "Lomba Baru 2026" } });
 };
 
-const pick = (label: RegExp | string) => {
-  fireEvent.click(screen.getByRole("checkbox", { name: label }));
+// The topic list stays in the DOM while it is closed, so its options are found with hidden.
+const topicOption = (label: string) => screen.getByRole("option", { name: label, hidden: true });
+
+const pick = (label: string) => {
+  fireEvent.click(topicOption(label));
 };
 
 describe("InstitutionCompetitionCreateShell", () => {
@@ -90,7 +93,7 @@ describe("InstitutionCompetitionCreateShell", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it("disables the other chips and shows Maksimal 5 topik. after 5 picks", () => {
+  it("counts 5/5 and refuses a sixth topic after 5 picks", () => {
     stubCreate();
 
     mountAndTypeTitle();
@@ -100,13 +103,9 @@ describe("InstitutionCompetitionCreateShell", () => {
     pick("Film");
     pick("Fotografi");
 
-    expect(screen.getByText("Maksimal 5 topik.")).toBeTruthy();
-    expect((screen.getByRole("checkbox", { name: "Bisnis" }) as HTMLInputElement).disabled).toBe(
-      true,
-    );
-    expect((screen.getByRole("checkbox", { name: /^Hukum/ }) as HTMLInputElement).disabled).toBe(
-      false,
-    );
+    expect(screen.getByText("5/5")).toBeTruthy();
+    expect(topicOption("Bisnis").getAttribute("aria-disabled")).toBe("true");
+    expect(topicOption("Hukum").getAttribute("aria-disabled")).toBeNull();
   });
 
   it("keeps Isi dari poster atau buku panduan out of the action bar and Lanjut in it", () => {

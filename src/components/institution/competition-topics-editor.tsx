@@ -11,7 +11,9 @@ import {
 } from "react";
 import {
   Feedback,
+  FormLabelText,
   Icon,
+  InfoHint,
   TagChoiceChip,
   nextActiveIndex,
   optionMatchesQuery,
@@ -318,14 +320,34 @@ export const CompetitionTopicsEditor = (props: StoredTopicsProps | ControlledTop
   );
 };
 
+const TOPIC_MAIN_LABEL_HINT = "Topik pertama tampil sebagai label utama.";
+
+/** The line above a topic picker: the pick range with its hint, and the count picked so far. */
+export const TopicFieldHead = ({ pickedCount }: { pickedCount: number }) => (
+  <div className="cabang-topic-head">
+    <span className="form-label-row">
+      <span className="form-help">{`Pilih 1–${MAX_COMPETITION_TOPICS}`}</span>
+      <InfoHint text={TOPIC_MAIN_LABEL_HINT} />
+    </span>
+    <span className="form-counter">{`${pickedCount}/${MAX_COMPETITION_TOPICS}`}</span>
+  </div>
+);
+
 const ControlledTopicsEditor = ({
   value,
   onChange,
-}: Omit<ControlledTopicsProps, "competitionId">) => (
-  <TopicsSection>
-    <TopicCheckboxes picked={value} onToggle={(topic) => onChange(togglePicked(value, topic))} />
-  </TopicsSection>
-);
+}: Omit<ControlledTopicsProps, "competitionId">) => {
+  const labelId = useId();
+  return (
+    <div className="form-field">
+      <FormLabelText id={labelId} required>
+        Topik
+      </FormLabelText>
+      <TopicFieldHead pickedCount={value.length} />
+      <TopicPicker picked={value} onChange={onChange} labelId={labelId} />
+    </div>
+  );
+};
 
 const sameTopicsInOrder = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((topic, index) => topic === b[index]);

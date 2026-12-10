@@ -11,7 +11,7 @@ import {
   Tabs,
 } from "@/components/ui";
 import type { HostedCabangValues } from "@/components/institution/competition-cabang-values";
-import { TopicPicker } from "@/components/institution/competition-topics-editor";
+import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
 import { AudiencePicker, FeeWaveList } from "@/components/reposts/repost-category-card";
 import {
   describedByOf,
@@ -26,7 +26,6 @@ import {
   MINIMUM_CLOSED_MESSAGE,
   PUBLISH_LOCK_REASONS,
 } from "@/lib/competitions/publish-locks";
-import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
 import { categoryFieldKey, REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 
@@ -35,7 +34,6 @@ const CABANG_DRAFT_HINT = `${CABANG_HINT} Daftar cabang terkunci setelah lomba t
 const TIME_HINT = "Kosongkan bila hanya tanggal yang disebutkan. Berlaku pukul 23.59 WIB.";
 const MINIMUM_HINT =
   "Kosongkan bila tidak ada minimum. Satu individu atau satu tim dihitung satu pendaftaran.";
-const TOPIC_HINT = "Topik pertama tampil sebagai label utama.";
 const PRIZE_HINT = "Nominal tunai hanya ditampilkan, karena pembayaran belum aktif.";
 const SEVERAL_CABANG_GROUP_LINK_HINT =
   "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
@@ -486,13 +484,7 @@ function CabangFields({
         <FeeFields {...fieldProps} labelId={feeLabelId} />
       </CabangRow>
       <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.topics} labelId={topicLabelId} required>
-        <div className="cabang-topic-head">
-          <span className="form-label-row">
-            <span className="form-help">{`Pilih 1–${MAX_COMPETITION_TOPICS}`}</span>
-            <InfoHint text={TOPIC_HINT} />
-          </span>
-          <span className="form-counter">{`${cabang.topics.length}/${MAX_COMPETITION_TOPICS}`}</span>
-        </div>
+        <TopicFieldHead pickedCount={cabang.topics.length} />
         <TopicPicker
           picked={cabang.topics}
           onChange={(topics) => onChange({ topics })}
