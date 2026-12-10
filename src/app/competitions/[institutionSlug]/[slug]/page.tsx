@@ -61,6 +61,8 @@ import { DetailReviews } from "./detail-reviews";
 import {
   CabangLombaTabs,
   DetailFacts,
+  earliestCloseAhead,
+  holdsCabangWithDifferentCloses,
   KetentuanSection,
   linimasaNodesOf,
   SideCardDate,
@@ -153,27 +155,8 @@ function CabangFeeDisplay({
   );
 }
 
-type CabangCloses = Pick<PublicCompetitionDetail, "cabang">["cabang"];
-
 const isRegistrationOpenPhase = (phase: CompetitionPhase): boolean =>
   phase === "registration_open" || phase === "registration_closing";
-
-// The closes of the cabang that still take registrations, which are the ones not cancelled.
-const closesOfOpenCabang = (cabang: CabangCloses): Date[] =>
-  cabang.flatMap((entry) =>
-    entry.cancelledAt === null && entry.registrationEndAt !== null ? [entry.registrationEndAt] : [],
-  );
-
-// The earliest close of a cabang that has not cancelled and has not passed, which is the one a
-// candidate still has to act on.
-const earliestCloseAhead = (cabang: CabangCloses, now: Date): Date | null => {
-  const closesAhead = closesOfOpenCabang(cabang).filter((close) => close.getTime() > now.getTime());
-  if (closesAhead.length === 0) return null;
-  return new Date(Math.min(...closesAhead.map((close) => close.getTime())));
-};
-
-const holdsCabangWithDifferentCloses = (cabang: CabangCloses): boolean =>
-  new Set(closesOfOpenCabang(cabang).map((close) => close.getTime())).size >= 2;
 
 function getCompetitionPhaseDate(
   phase: CompetitionPhase,

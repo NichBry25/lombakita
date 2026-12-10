@@ -8,11 +8,18 @@ import {
   EmptyState,
   Feedback,
   Icon,
-  IconButtonLink,
-  PageHeader,
+  IconButton,
+  InfoHint,
   Skeleton,
+  TileHeader,
   usePageTransition,
 } from "@/components/ui";
+import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { DetailLinimasa } from "@/app/competitions/[institutionSlug]/[slug]/detail-linimasa";
+import {
+  fixedDateLinimasaNodes,
+  type LinimasaNode,
+} from "@/app/competitions/[institutionSlug]/[slug]/linimasa-nodes";
 import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
@@ -58,6 +65,7 @@ import {
   type CompetitionParticipationState,
 } from "@/lib/competitions/competition-participation";
 import {
+  COMPETITION_UNDER_REVIEW_TITLE,
   DATE_CHECK_BANNER_BODY,
   DATE_CHECK_BANNER_TITLE,
   ORGANIZER_COMPETITION_FROZEN_MESSAGE,
@@ -201,6 +209,9 @@ export const InstitutionCompetitionDetailShell = ({
   expectedUserId,
   initialPublishReadiness,
   freezeNotice,
+  publicLinimasaNodes,
+  primaryTopic,
+  nowIso,
 }: {
   institutionSlug: string;
   competitionId: string;
@@ -209,6 +220,10 @@ export const InstitutionCompetitionDetailShell = ({
   initialPublishReadiness: CompetitionPublishReadiness;
   // Read on the server for the owner and staff only, so the staff note never rides the competition read.
   freezeNotice: OrganizerFreezeNoticeView | null;
+  // The public page's Linimasa, rounds included; null for a competition with no public page yet.
+  publicLinimasaNodes: LinimasaNode[] | null;
+  primaryTopic: string | null;
+  nowIso: string;
 }) => {
   const { openModal } = useModal();
   const { addToast } = useToast();
@@ -529,7 +544,6 @@ export const InstitutionCompetitionDetailShell = ({
   // When no date was entered the public page falls back to one derived from the event end; show
   // the organizer the same value, marked as the estimate it is.
   const resolvedAnnouncement = resolveResultAnnouncement(competition);
-  const announcementIsDerived = resolvedAnnouncement.source === "derived";
   const publicPath = `/competitions/${encodeURIComponent(institutionSlug)}/${encodeURIComponent(competition.slug)}`;
   const publicUrl = `${window.location.origin}${publicPath}`;
   const participantsPath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competition.slug)}/participants`;
@@ -547,20 +561,56 @@ export const InstitutionCompetitionDetailShell = ({
     }
   };
 
+  const editPath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(
+    competition.slug,
+  )}/edit`;
+  const linimasaNodes =
+    publicLinimasaNodes ??
+    fixedDateLinimasaNodes(
+      {
+        registrationStartAt: competition.registrationStartAt,
+        registrationEndAt: competition.registrationEndAt,
+        eventStartAt: competition.eventStartAt,
+        eventEndAt: competition.eventEndAt,
+        resultAnnouncementAt: resolvedAnnouncement.at
+          ? new Date(resolvedAnnouncement.at).toISOString()
+          : null,
+      },
+      nowIso,
+    );
+  // A disabled Tarik says why in its i icon, and what to do instead. The server refuses the call on
+  // the same condition, so the two never disagree.
+  const withdrawBlockedReason = isFrozen
+    ? ORGANIZER_COMPETITION_FROZEN_MESSAGE
+    : canWithdraw
+      ? null
+      : withdrawalClosesAt && new Date() >= new Date(withdrawalClosesAt)
+        ? "Pendaftaran sudah ditutup. Kompetisi tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia."
+        : "Kompetisi sudah dimulai dan pesertanya sudah terdaftar. Menarik publikasi akan membatalkan pendaftaran mereka semua, jadi tombol ini terkunci. Untuk memperbaiki informasi yang keliru, ubah lewat halaman edit. Semua peserta akan diberi tahu.";
+
+  // A frozen competition carries the public page's own status, so the organiser and the public
+  // never read two different statuses for the same competition.
+  const headerPill = isFrozen ? (
+    <span className="status-badge" data-status="overdue">
+      {COMPETITION_UNDER_REVIEW_TITLE}
+    </span>
+  ) : (
+    <span
+      className="status-badge"
+      data-status={getCompetitionHeaderPillTone({ status: competition.status, isCancelled })}
+    >
+      {isCancelled ? "Dibatalkan" : getCompetitionStatusLabel(competition.status)}
+    </span>
+  );
+
   return (
-    <main className="page-shell app-page competition-management-page">
-      <PageHeader
+    <main className="page-shell app-page card-stack-page competition-management-page">
+      <TileHeader
+        tile={<CompetitionTopicTile topic={primaryTopic} />}
         title={competition.title}
+        mark={headerPill}
         backHref={`/institution/${institutionSlug}/competitions`}
         backName="Kompetisi"
-        titleMark={
-          <span
-            className="status-badge"
-            data-status={getCompetitionHeaderPillTone({ status: competition.status, isCancelled })}
-          >
-            {isCancelled ? "Dibatalkan" : getCompetitionStatusLabel(competition.status)}
-          </span>
-        }
       />
 
       {isFrozen ? (
@@ -575,8 +625,16 @@ export const InstitutionCompetitionDetailShell = ({
               </>
             ) : null}
           </p>
-          {freezeNotice?.guidelineText ? <p>{`Pedoman: ${freezeNotice.guidelineText}`}</p> : null}
-          {freezeNotice?.staffNote ? <p>{`Catatan staf: ${freezeNotice.staffNote}`}</p> : null}
+          {freezeNotice?.guidelineText ? (
+            <p>
+              <strong>Pedoman:</strong> {freezeNotice.guidelineText}
+            </p>
+          ) : null}
+          {freezeNotice?.staffNote ? (
+            <p>
+              <strong>Catatan staf:</strong> {freezeNotice.staffNote}
+            </p>
+          ) : null}
           <p>
             <ButtonLink href="/panduan#pemeriksaan" variant="link" size="sm">
               Apa yang terjadi selama pemeriksaan
@@ -586,136 +644,77 @@ export const InstitutionCompetitionDetailShell = ({
       ) : null}
 
       {isWaitingForDateCheck ? (
-        <>
-          <Feedback tone="warning" lead={DATE_CHECK_BANNER_TITLE}>
+        <Feedback tone="warning" lead={DATE_CHECK_BANNER_TITLE}>
+          <div className="feedback-with-action">
             <p>{DATE_CHECK_BANNER_BODY}</p>
-          </Feedback>
-          <div className="record-actions">
             <Button type="button" loading={isShowingAgain} onClick={() => void requestShowAgain()}>
               Tampilkan lagi
             </Button>
           </div>
-        </>
+        </Feedback>
       ) : null}
 
       {isPublished && !isCancelled ? (
-        <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <h2>Kompetisi sudah terbit</h2>
-            </div>
+        <div className="public-link-row">
+          <div className="public-link-text">
+            <span className="record-meta">Tautan publik</span>
+            <span className="data-text public-link-url" title={publicUrl}>
+              {publicUrl}
+            </span>
           </div>
-          <p className="muted-copy">
-            Bagikan tautan ini agar peserta dapat menemukan dan mendaftar.
-          </p>
-          <dl className="management-detail-grid">
-            <div className="management-detail-wide">
-              <dt>Tautan publik</dt>
-              <dd className="data-text">{publicUrl}</dd>
-            </div>
-          </dl>
-          <div className="record-actions">
-            <Button
-              type="button"
+          <div className="public-link-actions">
+            <IconButton
+              icon="copy"
+              label="Salin tautan"
               variant="outline"
-              leadingIcon={<Icon name="copy" size="sm" />}
               onClick={copyPublicUrl}
+            />
+            <ButtonLink
+              href={publicPath}
+              variant="link"
+              leadingIcon={<Icon name="arrow-up-right" size="sm" />}
             >
-              Salin tautan
-            </Button>
-            <ButtonLink href={publicPath} variant="link">
               Lihat halaman
             </ButtonLink>
           </div>
-        </section>
+        </div>
       ) : null}
 
-      <section className="content-section">
-        <div className="section-heading">
-          <div>
-            <h2>Informasi kompetisi</h2>
+      <section className="page-card" aria-labelledby="manage-linimasa-heading">
+        <div className="page-card-head">
+          <h2 id="manage-linimasa-heading">Linimasa</h2>
+          {competition.publishedAt ? (
+            <p className="page-card-head-note">
+              Diterbitkan <LocalDate value={competition.publishedAt} format="shortDate" />
+            </p>
+          ) : null}
+          <div className="page-card-head-action">
+            <ButtonLink
+              href={editPath}
+              variant="link"
+              leadingIcon={<Icon name="edit" size="sm" />}
+              aria-label="Ubah informasi kompetisi"
+            >
+              Ubah
+            </ButtonLink>
           </div>
-          <IconButtonLink
-            href={`/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(
-              competition.slug,
-            )}/edit`}
-            icon="edit"
-            label="Ubah informasi kompetisi"
-            variant="outline"
-          />
         </div>
-        <dl className="management-detail-grid">
-          <div>
-            <dt>Pendaftaran mulai</dt>
-            <dd className="data-text">
-              {competition.registrationStartAt ? (
-                <LocalDate value={competition.registrationStartAt} format="longDateTime" />
-              ) : (
-                "—"
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Pendaftaran berakhir</dt>
-            <dd className="data-text">
-              {competition.registrationEndAt ? (
-                <LocalDate value={competition.registrationEndAt} format="longDateTime" />
-              ) : (
-                "—"
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Acara mulai</dt>
-            <dd className="data-text">
-              {competition.eventStartAt ? (
-                <LocalDate value={competition.eventStartAt} format="longDateTime" />
-              ) : (
-                "—"
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Acara berakhir</dt>
-            <dd className="data-text">
-              {competition.eventEndAt ? (
-                <LocalDate value={competition.eventEndAt} format="longDateTime" />
-              ) : (
-                "—"
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Pengumuman hasil</dt>
-            <dd className="data-text">
-              {resolvedAnnouncement.at ? (
-                <LocalDate value={resolvedAnnouncement.at} format="longDateTime" />
-              ) : (
-                "—"
-              )}
-              {announcementIsDerived ? " (perkiraan)" : ""}
-            </dd>
-          </div>
-          <div>
-            <dt>Diterbitkan</dt>
-            <dd className="data-text">
-              {competition.publishedAt ? (
-                <LocalDate value={competition.publishedAt} format="longDateTime" />
-              ) : (
-                "—"
-              )}
-            </dd>
-          </div>
-        </dl>
+        {linimasaNodes.length > 0 ? (
+          <DetailLinimasa
+            nodes={linimasaNodes}
+            nowIso={nowIso}
+            labelledBy="manage-linimasa-heading"
+          />
+        ) : (
+          <p className="muted-copy">Belum ada tanggal yang diisi.</p>
+        )}
       </section>
 
-      {cabang.length > 0 ? (
-        <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <h2>{cabang.length > 1 ? "Cabang lomba" : "Peserta"}</h2>
-            </div>
-          </div>
+      {cabang.length > 1 ? (
+        <section className="stack-md manage-cabang-group" aria-labelledby="manage-cabang-heading">
+          <h2 id="manage-cabang-heading" className="section-title">
+            Cabang lomba
+          </h2>
           {isCancelled ? (
             <p className="feedback" data-tone="error">
               {getCompetitionCancellationReasonLabel(
@@ -724,28 +723,42 @@ export const InstitutionCompetitionDetailShell = ({
               ) ?? "Kompetisi dibatalkan."}
             </p>
           ) : null}
-          <div className="summary-grid">
-            {cabang.map((card) => (
-              <CabangDashboardCard
-                key={card.id}
-                card={card}
-                href={cabangPageHref(card.id)}
-                showsTitle={cabang.length > 1}
-              />
-            ))}
-          </div>
+          {cabang.map((card) => (
+            <CabangDashboardCard
+              key={card.id}
+              card={card}
+              href={cabangPageHref(card.id)}
+              showsTitle
+            />
+          ))}
         </section>
+      ) : null}
+
+      {cabang.length === 1 ? (
+        <>
+          {isCancelled ? (
+            <p className="feedback" data-tone="error">
+              {getCompetitionCancellationReasonLabel(
+                competition.cancellationReason,
+                cabang.length,
+              ) ?? "Kompetisi dibatalkan."}
+            </p>
+          ) : null}
+          <CabangDashboardCard
+            card={cabang[0]!}
+            href={cabangPageHref(cabang[0]!.id)}
+            showsTitle={false}
+          />
+        </>
       ) : null}
 
       {cabang.length === 0 &&
       participation &&
       competition.minimumParticipantEntries !== null &&
       competition.minimumParticipantEntries >= 1 ? (
-        <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <h2>{getCompetitionParticipationStateLabel(participation.state)}</h2>
-            </div>
+        <section className="page-card">
+          <div className="page-card-head">
+            <h2>{getCompetitionParticipationStateLabel(participation.state)}</h2>
           </div>
           <p className="data-text">
             {participation.participantEntryCount.toLocaleString("id-ID")} dari{" "}
@@ -794,11 +807,24 @@ export const InstitutionCompetitionDetailShell = ({
         </section>
       ) : null}
 
-      <section className="content-section lifecycle-card">
-        <div className="section-heading">
-          <div>
-            <h2>Aksi status</h2>
-          </div>
+      <section className="page-card lifecycle-card">
+        <div className="page-card-head">
+          <h2>Aksi status</h2>
+          {isPublished && !isCancelled ? (
+            <div className="page-card-head-action">
+              {withdrawBlockedReason ? (
+                <InfoHint id="unpublish-blocked-reason" text={withdrawBlockedReason} />
+              ) : null}
+              <Button
+                variant="primary"
+                onClick={confirmWithdrawPublication}
+                disabled={isSubmitting || !canWithdraw || isFrozen}
+                aria-describedby={withdrawBlockedReason ? "unpublish-blocked-reason" : undefined}
+              >
+                Tarik
+              </Button>
+            </div>
+          ) : null}
         </div>
         {isDraft ? (
           <div className="stack-sm">
@@ -872,33 +898,6 @@ export const InstitutionCompetitionDetailShell = ({
               </div>
             ) : null}
             <CompetitionGuidelinesPanel />
-          </div>
-        ) : null}
-        {isPublished && !isCancelled ? (
-          <div className="stack-sm">
-            <div className="record-actions">
-              <Button
-                variant="outline"
-                onClick={confirmWithdrawPublication}
-                disabled={isSubmitting || !canWithdraw || isFrozen}
-                aria-describedby={canWithdraw && !isFrozen ? undefined : "unpublish-blocked-reason"}
-              >
-                Tarik
-              </Button>
-            </div>
-            {/* A disabled action has to say why it is disabled, and what to do instead. The server
-                refuses this call on the same condition, so the two never disagree. */}
-            {isFrozen ? (
-              <p className="form-field-aside" id="unpublish-blocked-reason">
-                {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
-              </p>
-            ) : canWithdraw ? null : (
-              <p className="form-field-aside" id="unpublish-blocked-reason">
-                {withdrawalClosesAt && new Date() >= new Date(withdrawalClosesAt)
-                  ? "Pendaftaran sudah ditutup. Kompetisi tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia."
-                  : "Kompetisi sudah dimulai dan pesertanya sudah terdaftar. Menarik publikasi akan membatalkan pendaftaran mereka semua, jadi tombol ini terkunci. Untuk memperbaiki informasi yang keliru, ubah lewat halaman edit. Semua peserta akan diberi tahu."}
-              </p>
-            )}
           </div>
         ) : null}
       </section>

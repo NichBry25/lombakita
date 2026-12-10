@@ -7,6 +7,7 @@ export type IconName =
   | "arrow-left"
   | "arrow-right"
   | "arrow-up-down"
+  | "arrow-up-right"
   | "bookmark"
   | "building"
   | "calendar"
@@ -99,6 +100,13 @@ function IconPaths({ name }: { name: IconName }) {
           <path d="m4 8 4-4 4 4" />
           <path d="M16 4v16" />
           <path d="m12 16 4 4 4-4" />
+        </>
+      );
+    case "arrow-up-right":
+      return (
+        <>
+          <path d="M7 17 17 7" />
+          <path d="M8.5 7H17v8.5" />
         </>
       );
     case "bookmark":

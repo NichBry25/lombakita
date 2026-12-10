@@ -8946,6 +8946,73 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-5);
 }
 
+/* The cabang group under the Linimasa card starts a new section, so it takes a section's gap. */
+.manage-cabang-group {
+  margin-block-start: var(--space-4);
+}
+
+/* A date among the figures reads as text, not as a large number. */
+.stat-columns dd.stat-columns-date {
+  font-family: var(--font-body);
+  font-size: var(--text-lead);
+  font-weight: 600;
+}
+
+/* The manage page's public link: no box, a hairline above and below, the address on the left and
+   the copy and view actions on the right. */
+.public-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding-block: var(--space-4);
+  border-block: var(--border-thin) solid var(--color-line);
+}
+
+.public-link-text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1 1 var(--content-search);
+}
+
+.public-link-url {
+  overflow: hidden;
+  font-size: var(--text-lead);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.public-link-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* An alert whose one action sits at its right, centred on the text, and drops under it on a phone. */
+.feedback-with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.feedback-with-action > p {
+  margin: var(--space-0);
+}
+
+.feedback-with-action > .ui-button {
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .feedback-with-action {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 /* Four home hero motifs in a square, before the title of a page with no competition. */
 .motif-tile {
   display: grid;

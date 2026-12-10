@@ -12,7 +12,7 @@ import type { PublicCompetitionDetail } from "@/server/competitions/competition-
 import type { PublicWinnerLine } from "@/server/competitions/public-winners-read";
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
 import { DetailPrizeCards } from "./detail-prize-cards";
-import type { LinimasaNode } from "./detail-linimasa";
+import { LINIMASA_LABELS, type LinimasaNode } from "./linimasa-nodes";
 import {
   buildCategoryRows,
   cabangCloseBadgeOf,
@@ -55,8 +55,8 @@ const roundNodesOf = (competition: Detail): DatedNode[] =>
   );
 
 const eventNodesOf = (competition: Detail): DatedNode[] => [
-  node("event-start", "Mulai kompetisi", competition.eventStartAt),
-  node("event-end", "Akhir kompetisi", competition.eventEndAt),
+  node("event-start", LINIMASA_LABELS.eventStart, competition.eventStartAt),
+  node("event-end", LINIMASA_LABELS.eventEnd, competition.eventEndAt),
 ];
 
 const closeNodeOf = (
@@ -66,7 +66,8 @@ const closeNodeOf = (
   now: Date,
 ): DatedNode => {
   const at = onlyCabang?.registrationEndAt ?? nearestClose ?? competition.registrationEndAt;
-  const label = nearestClose !== null ? "Cabang terdekat ditutup" : "Batas pendaftaran";
+  const label =
+    nearestClose !== null ? "Cabang terdekat ditutup" : LINIMASA_LABELS.registrationClose;
   const hasTime = onlyCabang ? onlyCabang.registrationEndHasTime === true : true;
   const isAhead = at !== null && at.getTime() > now.getTime();
   return node("registration-close", label, at, {
@@ -93,7 +94,7 @@ export function linimasaNodesOf(
 ): LinimasaNode[] {
   const onlyCabang = competition.cabang.length === 1 ? (competition.cabang[0] ?? null) : null;
   const nodes: DatedNode[] = [
-    node("registration-start", "Pendaftaran dibuka", competition.registrationStartAt, {
+    node("registration-start", LINIMASA_LABELS.registrationStart, competition.registrationStartAt, {
       hasTime: true,
     }),
     closeNodeOf(competition, onlyCabang, nearestClose, now),
@@ -103,7 +104,7 @@ export function linimasaNodesOf(
     }),
     node(
       "results",
-      "Pengumuman hasil",
+      LINIMASA_LABELS.results,
       onlyCabang?.resultAnnouncementAt ?? competition.resultAnnouncementAt,
       { isLate: competition.phase === "results_overdue" },
     ),
@@ -118,6 +119,33 @@ export function linimasaNodesOf(
       endsAt: entry.endsAt?.toISOString() ?? null,
     }));
 }
+
+type CabangCloses = Pick<PublicCompetitionDetail, "cabang">["cabang"];
+
+// The closes of the cabang that still take registrations, which are the ones not cancelled.
+const closesOfOpenCabang = (cabang: CabangCloses): Date[] =>
+  cabang.flatMap((entry) =>
+    entry.cancelledAt === null && entry.registrationEndAt !== null ? [entry.registrationEndAt] : [],
+  );
+
+// The earliest close of a cabang that has not cancelled and has not passed, which is the one a
+// candidate still has to act on.
+export const earliestCloseAhead = (cabang: CabangCloses, now: Date): Date | null => {
+  const closesAhead = closesOfOpenCabang(cabang).filter((close) => close.getTime() > now.getTime());
+  if (closesAhead.length === 0) return null;
+  return new Date(Math.min(...closesAhead.map((close) => close.getTime())));
+};
+
+export const holdsCabangWithDifferentCloses = (cabang: CabangCloses): boolean =>
+  new Set(closesOfOpenCabang(cabang).map((close) => close.getTime())).size >= 2;
+
+/** The Linimasa of a competition as its public page shows it, the nearest close included. */
+export const detailLinimasaNodes = (competition: Detail, now: Date): LinimasaNode[] => {
+  const nearestClose = holdsCabangWithDifferentCloses(competition.cabang)
+    ? earliestCloseAhead(competition.cabang, now)
+    : null;
+  return linimasaNodesOf(competition, nearestClose, now);
+};
 
 // ------------------------------------------------------------------------------ Facts card
 

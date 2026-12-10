@@ -3,21 +3,8 @@
 import { Fragment } from "react";
 import { ScrollArrowsTrack } from "@/components/ui";
 
-export type LinimasaNode = {
-  key: string;
-  label: string;
-  // ISO strings, so the server hands them to this client part unchanged. A round without a date
-  // has none and stands last.
-  at: string | null;
-  endsAt: string | null;
-  hasTime: boolean;
-  badge: string | null;
-  note: string | null;
-  // The registration close while it is ahead: the date a visitor has to act on.
-  isKeyDate: boolean;
-  // A result announcement whose date passed with no result.
-  isLate: boolean;
-};
+export type { LinimasaNode } from "./linimasa-nodes";
+import type { LinimasaNode } from "./linimasa-nodes";
 
 type NodeState = "done" | "key" | "next" | "late" | "ahead";
 
@@ -104,7 +91,16 @@ function NodeItem({ node, state }: { node: LinimasaNode; state: NodeState }) {
  * dates do not fit the width, arrows move the line left and right. On a phone the line stands
  * upright instead.
  */
-export function DetailLinimasa({ nodes, nowIso }: { nodes: LinimasaNode[]; nowIso: string }) {
+export function DetailLinimasa({
+  nodes,
+  nowIso,
+  labelledBy,
+}: {
+  nodes: LinimasaNode[];
+  nowIso: string;
+  // The id of a heading the page already shows; the strip then draws no heading of its own.
+  labelledBy?: string;
+}) {
   const now = new Date(nowIso);
   const states = statesOf(nodes, now.getTime());
   const todayIndex = nodes.findIndex(
@@ -112,10 +108,12 @@ export function DetailLinimasa({ nodes, nowIso }: { nodes: LinimasaNode[]; nowIs
   );
   const markerBefore = todayIndex === -1 ? nodes.length : todayIndex;
   return (
-    <section className="stack-md" aria-labelledby="linimasa-heading">
-      <h2 id="linimasa-heading" className="section-title">
-        Linimasa
-      </h2>
+    <section className="stack-md" aria-labelledby={labelledBy ?? "linimasa-heading"}>
+      {labelledBy ? null : (
+        <h2 id="linimasa-heading" className="section-title">
+          Linimasa
+        </h2>
+      )}
       {/* The strip opens on the last date before today, so today is in view with its past beside it. */}
       <ScrollArrowsTrack
         className="detail-linimasa-frame"

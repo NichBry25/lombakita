@@ -51,12 +51,14 @@ describe("CabangDashboardCard", () => {
     expect(screen.getByText("Pendaftar")).toBeTruthy();
   });
 
-  it("shows no title for the only cabang", () => {
+  it("heads the only cabang as Peserta, without its cabang title or its close", () => {
     render(<CabangDashboardCard card={FISIKA} href="/x" showsTitle={false} />);
 
     expect(screen.getByRole("article", { name: "Peserta" })).toBeTruthy();
-    expect(screen.queryByRole("heading")).toBeNull();
-    expect(screen.getByRole("link", { name: "Kelola peserta" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Peserta" })).toBeTruthy();
+    expect(screen.queryByText(FISIKA.title)).toBeNull();
+    expect(screen.queryByText("Pendaftaran ditutup")).toBeNull();
+    expect(screen.getByRole("link", { name: "Kelola" })).toBeTruthy();
   });
 
   it("shows a cancelled cabang as Dibatalkan with its reason", () => {

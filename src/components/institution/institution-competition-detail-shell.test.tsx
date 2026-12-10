@@ -146,6 +146,9 @@ const mount = (
           expectedUserId="org_1"
           initialPublishReadiness={BLOCKED}
           freezeNotice={freezeNotice}
+          publicLinimasaNodes={null}
+          primaryTopic={null}
+          nowIso="2026-12-08T00:00:00.000Z"
         />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
@@ -246,7 +249,7 @@ describe("InstitutionCompetitionDetailShell guidelines panel", () => {
 
     mount("acme");
 
-    expect(await screen.findByText("Kompetisi sudah terbit")).toBeTruthy();
+    expect(await screen.findByText("Tautan publik")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Pedoman kompetisi" })).toBeNull();
   });
 });
@@ -266,9 +269,9 @@ describe("InstitutionCompetitionDetailShell share panel", () => {
 
     mount("acme");
 
-    expect(await screen.findByText("Kompetisi sudah terbit")).toBeTruthy();
+    expect(await screen.findByText("Tautan publik")).toBeTruthy();
     expect(screen.getByText(publicUrl())).toBeTruthy();
-    expect(screen.getByText(publicUrl()).tagName).toBe("DD");
+    expect(screen.getByText(publicUrl()).getAttribute("title")).toBe(publicUrl());
     expect(screen.getByRole("link", { name: "Lihat halaman" }).getAttribute("href")).toBe(
       "/competitions/acme/lomba-1",
     );
@@ -304,7 +307,7 @@ describe("InstitutionCompetitionDetailShell share panel", () => {
     mount("acme");
 
     await screen.findByRole("button", { name: "Hapus" });
-    expect(screen.queryByText("Kompetisi sudah terbit")).toBeNull();
+    expect(screen.queryByText("Tautan publik")).toBeNull();
   });
 
   it("shows no share panel for a cancelled competition", async () => {
@@ -320,7 +323,7 @@ describe("InstitutionCompetitionDetailShell share panel", () => {
     mount("acme");
 
     await screen.findByText("Dibatalkan");
-    expect(screen.queryByText("Kompetisi sudah terbit")).toBeNull();
+    expect(screen.queryByText("Tautan publik")).toBeNull();
   });
 });
 
@@ -634,8 +637,12 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
     ).toBe(true);
     expect(dated.textContent?.endsWith(".")).toBe(true);
     expect(dated.querySelector("time")?.getAttribute("datetime")).toBe(DECISION_DUE_AT);
-    expect(within(frozenBanner).getByText(`Pedoman: ${GUIDELINE_TEXT}`)).toBeTruthy();
-    expect(within(frozenBanner).getByText(`Catatan staf: ${STAFF_NOTE}`)).toBeTruthy();
+    const guideline = paragraphStartingWith(frozenBanner, "Pedoman:");
+    expect(guideline.textContent).toBe(`Pedoman: ${GUIDELINE_TEXT}`);
+    expect(guideline.querySelector("strong")?.textContent).toBe("Pedoman:");
+    const staffNote = paragraphStartingWith(frozenBanner, "Catatan staf:");
+    expect(staffNote.textContent).toBe(`Catatan staf: ${STAFF_NOTE}`);
+    expect(staffNote.querySelector("strong")?.textContent).toBe("Catatan staf:");
     expect(screen.queryByRole("button", { name: "Tampilkan lagi" })).toBeNull();
   });
 
@@ -664,8 +671,8 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
       ORGANIZER_FREEZE_BANNER_BODY,
     );
     expect(frozenBanner.querySelector("time")).toBeNull();
-    expect(screen.queryByText(/^Pedoman: /)).toBeNull();
-    expect(screen.queryByText(/^Catatan staf: /)).toBeNull();
+    expect(screen.queryByText("Pedoman:")).toBeNull();
+    expect(screen.queryByText("Catatan staf:")).toBeNull();
   });
 
   it("holds Tarik and the participation decision while frozen and says why", async () => {
@@ -810,7 +817,7 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
 
     mount("institusi-contoh", null);
 
-    await screen.findByText("Kompetisi sudah terbit");
+    await screen.findByText("Tautan publik");
     expect(screen.queryByText(ORGANIZER_FREEZE_BANNER_TITLE)).toBeNull();
     expect(screen.queryByText(DATE_CHECK_BANNER_TITLE)).toBeNull();
     expect(screen.queryByRole("button", { name: "Tampilkan lagi" })).toBeNull();
@@ -890,7 +897,7 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
 
     expect(await screen.findByRole("heading", { name: "Peserta" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Cabang lomba" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Kelola peserta" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Kelola" }).getAttribute("href")).toBe(
       "/institution/institusi-contoh/competitions/lomba-1/participants",
     );
   });
