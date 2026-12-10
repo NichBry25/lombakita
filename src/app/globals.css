@@ -3402,9 +3402,22 @@ button.header-sheet-row {
   padding-block: var(--space-14) var(--space-20);
 }
 
+/* The add button lines up with the search input row, which sits one space-2 inset inside the
+   search pill. On a phone the pill wraps its Cari button below that row, and the add button stays
+   level with the input rather than drifting to the middle of the taller pill. */
 .listing-hero-inner {
-  display: grid;
-  gap: var(--space-8);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.listing-hero-inner > .listing-search {
+  flex: 0 1 var(--content-search);
+}
+
+.listing-hero-inner > .ui-icon-button {
+  flex: none;
+  margin-block-start: var(--space-2);
 }
 
 .listing-search {
