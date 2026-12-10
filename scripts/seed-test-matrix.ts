@@ -27,6 +27,7 @@ import {
 } from "./seed/manual-payment-lane";
 import { SEED_PASSWORD, hashSeedPassword } from "./seed/seed-credentials";
 import { assertSeedTargetIsDisposable, resolveSeedDatabaseUrl } from "./seed/seed-target";
+import { LEGAL_DOCUMENT } from "@/config/company";
 import { DEFAULT_PAYMENT_WINDOW_DAYS } from "@/lib/finance/payment-window";
 import type { Sql } from "postgres";
 
@@ -1529,6 +1530,14 @@ const main = async (): Promise<void> => {
       return cabangId;
     };
 
+    // The group link candidate A's running competition sends its confirmed participants, so the
+    // registration page shows its Grup peserta panel.
+    await sql`
+      UPDATE competition_categories
+      SET group_link = 'https://chat.whatsapp.com/SeedGrupPesertaUji', updated_at = now()
+      WHERE id = ${cabangOf("seed-comp-inprogress")}
+    `;
+
     // Flagship extras: prizes and rounds.
     const prizes = [
       {
@@ -1562,6 +1571,29 @@ const main = async (): Promise<void> => {
         cert: true,
       },
     ];
+    // The host check draft carries prizes and a document, so its staff card shows both.
+    prizes.push(
+      {
+        id: "seed-prize-rina-1",
+        comp: "seed-comp-personal-draft",
+        order: 0,
+        rank: "Juara 1",
+        title: "Uang tunai + piala",
+        desc: null,
+        cash: "1500000",
+        cert: true,
+      },
+      {
+        id: "seed-prize-rina-2",
+        comp: "seed-comp-personal-draft",
+        order: 1,
+        rank: "Juara 2",
+        title: "Sertifikat",
+        desc: null,
+        cash: null,
+        cert: true,
+      },
+    );
     for (const p of prizes) {
       await sql`
         INSERT INTO competition_prizes (id, competition_id, sort_order, rank_label, title, description, cash_amount, is_certificate)
@@ -1572,6 +1604,13 @@ const main = async (): Promise<void> => {
           is_certificate = EXCLUDED.is_certificate, updated_at = now()
       `;
     }
+    await sql`
+      INSERT INTO competition_required_documents (id, competition_id, position, title, note, scope)
+      VALUES ('seed-doc-rina-1', 'seed-comp-personal-draft', 0, 'Kartu pelajar', NULL, 'each_member')
+      ON CONFLICT (id) DO UPDATE SET
+        position = EXCLUDED.position, title = EXCLUDED.title, note = EXCLUDED.note,
+        scope = EXCLUDED.scope
+    `;
     const rounds = [
       {
         id: "seed-round-1",
@@ -1899,14 +1938,22 @@ const main = async (): Promise<void> => {
     }
 
     // -------------------------------------------------------------- results
+    // Candidate A wins the finished competition, so its page shows a Pemenang line. A public line
+    // names a person only under the current legal version, which the registration records.
+    await sql`
+      UPDATE competition_registrations SET legal_version = ${LEGAL_DOCUMENT.version}
+      WHERE id = 'seed-reg-a-done'
+    `;
     await sql`
       INSERT INTO competition_results (id, registration_id, competition_id, result_status,
-        result_label, result_notes, published_at)
+        result_label, result_notes, published_at, first_published_at, is_winner)
       VALUES ('seed-res-a-done', 'seed-reg-a-done', 'seed-comp-done', 'published',
-        'Juara 1', 'Penampilan luar biasa — selamat!', ${d(-14)})
+        'Juara 1', 'Penampilan luar biasa — selamat!', ${d(-14)}, ${d(-14)}, true)
       ON CONFLICT (registration_id) DO UPDATE SET
         result_status = EXCLUDED.result_status, result_label = EXCLUDED.result_label,
-        result_notes = EXCLUDED.result_notes, published_at = EXCLUDED.published_at, updated_at = now()
+        result_notes = EXCLUDED.result_notes, published_at = EXCLUDED.published_at,
+        first_published_at = EXCLUDED.first_published_at, is_winner = EXCLUDED.is_winner,
+        updated_at = now()
     `;
     await sql`
       INSERT INTO competition_results (id, registration_id, competition_id, result_status,
