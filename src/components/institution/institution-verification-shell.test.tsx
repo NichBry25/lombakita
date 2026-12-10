@@ -238,6 +238,8 @@ describe("the owner tick page", () => {
     expect(screen.getByRole("button", { name: "Kirim dokumen" })).toBeTruthy();
     expect(screen.getByLabelText(INSTAGRAM_LABEL)).toBeTruthy();
     expect(screen.getByText(INSTAGRAM_HINT)).toBeTruthy();
+    expect(screen.getByText(PAGE_URL)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Salin tautan" })).toBeTruthy();
   });
 
   it("links the tick section of the guide under the page lead", async () => {
