@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import {
   Button,
   ButtonLink,
@@ -17,6 +17,7 @@ import { errorMessageFor } from "@/lib/errors/error-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { QRIS_FORMAT_HINT, QRIS_MAX_BYTES, qrisMimeTypeForFileName } from "@/lib/finance/qris-file";
 import { formatFileSize } from "@/lib/text/format-file-size";
+import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
 
 type RefusalAction = "grant" | "save";
 
@@ -57,9 +58,8 @@ const EMPTY: Instructions = {
 /**
  * Where this institution wants to be paid.
  *
- * An independent sub-form with its own Save at its own foot, per the form standards: it saves to a
- * different endpoint from the identity form above it and must not be swept up by the page's global
- * Save.
+ * A sub-form with its own endpoint and no Save of its own: the settings page's one Simpan in the bar
+ * calls `save` through `handleRef` when this section has unsaved changes.
  *
  * The one thing this surface has to communicate, and the reason its copy leads with it: the money
  * never touches Lombakita. These are the institution's own account details, republished verbatim to
@@ -67,17 +67,39 @@ const EMPTY: Instructions = {
  * platform cannot detect that, because it never sees the money, so the accuracy of this form is the
  * check there is.
  */
+/** What the settings page's bar asks of this section. */
+export type PaymentInstructionsHandle = {
+  hasUnsavedChanges: () => boolean;
+  // "saved" when the server took the details, "stopped" when it refused or the connection failed.
+  save: () => Promise<"saved" | "stopped">;
+};
+
+const fieldsOf = (instructions: Instructions): Record<string, string> => ({
+  bankName: instructions.bankName ?? "",
+  accountNumber: instructions.accountNumber ?? "",
+  accountHolderName: instructions.accountHolderName ?? "",
+  qrisR2Key: instructions.qrisR2Key ?? "",
+  instructionsNote: instructions.instructionsNote ?? "",
+});
+
 export function PaymentInstructionsSection({
   institutionSlug,
   expectedUserId,
+  handleRef,
+  onUnsavedChange,
 }: {
   institutionSlug: string;
   expectedUserId: string;
+  handleRef: Ref<PaymentInstructionsHandle>;
+  onUnsavedChange: (hasUnsavedChanges: boolean) => void;
 }) {
   const { addToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<Instructions>(EMPTY);
+  // What the server last held, so the bar knows whether this section has anything to save.
+  const [savedForm, setSavedForm] = useState<Instructions>(EMPTY);
+  const hasUnsavedChanges = hasUnsavedFields(fieldsOf(form), fieldsOf(savedForm));
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -93,13 +115,15 @@ export function PaymentInstructionsSection({
       // An institution with no row yet is a normal state, not an error: it simply has not said
       // where to send money, which is exactly what this form is for.
       if (instructions) {
-        setForm({
+        const loaded = {
           bankName: instructions.bankName ?? "",
           accountNumber: instructions.accountNumber ?? "",
           accountHolderName: instructions.accountHolderName ?? "",
           qrisR2Key: instructions.qrisR2Key,
           instructionsNote: instructions.instructionsNote ?? "",
-        });
+        };
+        setForm(loaded);
+        setSavedForm(loaded);
       }
     } finally {
       setIsLoading(false);
@@ -174,9 +198,8 @@ export function PaymentInstructionsSection({
     }
   };
 
-  const save = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (isSaving) return;
+  const save = async (): Promise<"saved" | "stopped"> => {
+    if (isSaving) return "stopped";
     setIsSaving(true);
 
     try {
@@ -192,19 +215,28 @@ export function PaymentInstructionsSection({
           type: "error",
           message: errorMessageFor(code, PAYMENT_INSTRUCTIONS_ERROR_COPY, REFUSAL_FALLBACK.save),
         });
-        return;
+        return "stopped";
       }
 
+      setSavedForm(form);
       addToast({ type: "success", message: "Informasi pembayaran disimpan." });
+      return "saved";
     } catch {
       addToast({
         type: "error",
         message: "Informasi pembayaran gagal disimpan karena gangguan koneksi.",
       });
+      return "stopped";
     } finally {
       setIsSaving(false);
     }
   };
+
+  useImperativeHandle(handleRef, () => ({ hasUnsavedChanges: () => hasUnsavedChanges, save }));
+
+  useEffect(() => {
+    onUnsavedChange(hasUnsavedChanges);
+  }, [hasUnsavedChanges, onUnsavedChange]);
 
   if (isLoading) {
     return (
@@ -243,7 +275,13 @@ export function PaymentInstructionsSection({
         salah satunya terisi.
       </p>
 
-      <form className="stack-md" onSubmit={save}>
+      <form
+        className="stack-md"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
         <div className="form-field">
           <FormLabel
             htmlFor="pi-bank-name"
@@ -357,12 +395,6 @@ export function PaymentInstructionsSection({
             placeholder="Cantumkan nama lengkap dan nama kompetisi pada berita transfer."
             onChange={(event) => update("instructionsNote")(event.target.value)}
           />
-        </div>
-
-        <div className="cluster">
-          <Button type="submit" loading={isSaving} leadingIcon={<Icon name="save" />}>
-            Simpan informasi pembayaran
-          </Button>
         </div>
       </form>
     </section>
