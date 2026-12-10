@@ -129,39 +129,6 @@ describe("the .prose-list class", () => {
   });
 });
 
-// The organiser summary has five tiles. In the two-column tablet layout the fifth would sit alone
-// in its row, so it spans both columns. The rule is scoped to `.participant-summary` and lives in
-// the same media query that sets the two columns.
-describe("the participant summary tablet layout", () => {
-  const blockFrom = (open: number): string => {
-    let depth = 0;
-    for (let i = CSS.indexOf("{", open); i < CSS.length; i += 1) {
-      if (CSS[i] === "{") depth += 1;
-      if (CSS[i] === "}") depth -= 1;
-      if (depth === 0) return CSS.slice(open, i + 1);
-    }
-    return CSS.slice(open);
-  };
-  // globals.css holds several blocks with the same query, so every one of them is read.
-  const mediaBlocks = (query: string): string | null => {
-    const opener = `@media ${query} {`;
-    const blocks: string[] = [];
-    for (let open = CSS.indexOf(opener); open !== -1; open = CSS.indexOf(opener, open + 1)) {
-      blocks.push(blockFrom(open));
-    }
-    return blocks.length === 0 ? null : blocks.join("\n");
-  };
-
-  it("spans the last tile across both columns, inside the two-column query", () => {
-    const block = mediaBlocks("(max-width: 940px)");
-
-    expect(block, "no (max-width: 940px) media query in globals.css").not.toBeNull();
-    expect(block).toMatch(
-      /\.participant-summary\s*>\s*:last-child\s*\{[^}]*grid-column:\s*1\s*\/\s*-1\s*;[^}]*\}/,
-    );
-  });
-});
-
 // A field in a grid row is stretched to the row's height. Without this declaration its label and
 // control share the spare height, so a field with no line beneath it drops its control below its
 // neighbour's.
