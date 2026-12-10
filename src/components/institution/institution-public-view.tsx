@@ -1,4 +1,6 @@
-import { EmptyState, Feedback, Icon } from "@/components/ui";
+import { EmptyState, Feedback, Icon, type IconName } from "@/components/ui";
+import { MotifTile } from "@/components/brand/motif-tile";
+import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   CompetitionCard,
   type CompetitionCardItem,
@@ -16,6 +18,11 @@ function displayUrl(url: string): string {
     return url;
   }
 }
+
+const SOCIAL_ICONS: Partial<Record<string, IconName>> = {
+  website: "globe",
+  instagram: "instagram",
+};
 
 const SOCIAL_LABELS: Record<string, string> = {
   website: "Website",
@@ -142,11 +149,9 @@ export function InstitutionPublicView({
       </section>
 
       {showContactSection && (
-        <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <h2>Hubungi penyelenggara</h2>
-            </div>
+        <section className="page-card contact-card">
+          <div className="page-card-head">
+            <h2>Hubungi penyelenggara</h2>
           </div>
           {contactDisclosure.kind === "members_only" && (
             <Feedback tone="info">
@@ -165,33 +170,38 @@ export function InstitutionPublicView({
               Kontak disembunyikan dari publik sampai institusi terverifikasi.
             </Feedback>
           )}
-          <div className="stack-xs">
-            {institution.contactName && (
-              <p className="pf-entry-sub">
-                <Icon name="user" size="sm" className="pf-meta-icon" />
-                {institution.contactName}
-              </p>
-            )}
+          {institution.contactName && (
+            <p className="contact-card-person">
+              {institution.logoUrl ? (
+                <InstitutionLogoTile logoUrl={institution.logoUrl} />
+              ) : (
+                <MotifTile seedText={institution.name} />
+              )}
+              {institution.contactName}
+            </p>
+          )}
+          <ul className="contact-card-rows">
             {institution.contactEmail && (
-              <a className="pf-website" href={`mailto:${institution.contactEmail}`}>
-                <Icon name="inbox" size="sm" aria-hidden="true" />
-                {institution.contactEmail}
-              </a>
+              <li>
+                <Icon name="mail" />
+                <a href={`mailto:${institution.contactEmail}`}>{institution.contactEmail}</a>
+              </li>
             )}
-            {institution.contactPhone && <p className="pf-entry-sub">{institution.contactPhone}</p>}
+            {institution.contactPhone && (
+              <li>
+                <Icon name="phone" />
+                <span>{institution.contactPhone}</span>
+              </li>
+            )}
             {institution.socialLinks.map((link) => (
-              <a
-                key={link.platform}
-                className="pf-website"
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Icon name="link" size="sm" aria-hidden="true" />
-                {SOCIAL_LABELS[link.platform] ?? formatDisplayToken(link.platform)}
-              </a>
+              <li key={link.platform}>
+                <Icon name={SOCIAL_ICONS[link.platform] ?? "link"} />
+                <a href={link.url} target="_blank" rel="noopener noreferrer">
+                  {SOCIAL_LABELS[link.platform] ?? formatDisplayToken(link.platform)}
+                </a>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
     </main>

@@ -25,15 +25,19 @@ export type IconName =
   | "eye"
   | "eye-off"
   | "file"
+  | "globe"
   | "image"
   | "inbox"
   | "info"
+  | "instagram"
   | "link"
   | "lock"
   | "logout"
+  | "mail"
   | "menu"
   | "moon"
   | "pause-circle"
+  | "phone"
   | "pin"
   | "plus"
   | "save"
@@ -232,6 +236,33 @@ function IconPaths({ name }: { name: IconName }) {
           <circle cx="9" cy="9" r="2" />
           <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
         </>
+      );
+    case "globe":
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18" />
+          <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z" />
+        </>
+      );
+    case "instagram":
+      return (
+        <>
+          <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+          <circle cx="12" cy="12" r="4" />
+          <path d="M17 7h.01" />
+        </>
+      );
+    case "mail":
+      return (
+        <>
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="m3.5 6.5 8.5 6.5 8.5-6.5" />
+        </>
+      );
+    case "phone":
+      return (
+        <path d="M5 3.5h3.5l1.75 4.5-2.25 1.5a11 11 0 0 0 6.5 6.5l1.5-2.25 4.5 1.75V19a1.5 1.5 0 0 1-1.5 1.5A16.5 16.5 0 0 1 3.5 5 1.5 1.5 0 0 1 5 3.5Z" />
       );
     case "inbox":
       return (

@@ -8619,6 +8619,58 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 }
 
+/* The organizer's contact card on the public institution page: the contact person beside the
+   institution's tile, a hairline, then one row per way to reach them. */
+.contact-card-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin: var(--space-0);
+  padding-block-end: var(--space-4);
+  border-block-end: var(--border-thin) solid var(--color-line);
+  font-size: var(--text-lead);
+  font-weight: 600;
+}
+
+.contact-card-person > :is(.motif-tile, .institution-logo-tile) {
+  width: var(--control-height-lg);
+  height: var(--control-height-lg);
+}
+
+.contact-card-rows {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.contact-card-rows > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  font-size: var(--text-lead);
+}
+
+.contact-card-rows > li > .ui-icon {
+  flex: none;
+}
+
+/* The same underline as a link-style button. */
+.contact-card-rows a {
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+  text-underline-offset: 4px;
+}
+
+[data-theme="dark"] .contact-card-rows a {
+  text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+}
+
 /* Four home hero motifs in a square, before the title of a page with no competition. */
 .motif-tile {
   display: grid;
