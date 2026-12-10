@@ -57,14 +57,14 @@ describe("the public profile sections", () => {
       />,
     );
 
-    expect(container.querySelector(".pf-timeline-item")).not.toBeNull();
+    expect(container.querySelector(".profile-entry")).not.toBeNull();
     expect(container.querySelector(".pf-entry-sub")).toBeNull();
   });
 
   it("a certification with no issuer has no issuer line", () => {
     const { container } = renderSections({ certifications: [certification({})] });
 
-    expect(container.querySelector(".pf-timeline-item")).not.toBeNull();
+    expect(container.querySelector(".profile-entry")).not.toBeNull();
     expect(container.querySelector(".pf-entry-sub")).toBeNull();
   });
 });

@@ -1,20 +1,10 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { Icon } from "@/components/ui";
-import { IdentityBanner } from "@/components/media/identity-banner";
+import { ProfileHero } from "@/components/profile/profile-hero";
 import { ProfileDetailSections } from "@/components/profile/profile-detail-sections";
 import { getCurrentSession } from "@/server/auth/session";
 import { deriveProfileHeader } from "@/server/user-profile/profile-collections-core";
 import { getPublicProfile, isUsernameOwnedBy } from "@/server/user-profile/profile-service";
-
-// Renders a validated http(s) URL as its bare host for compact display.
-function displayUrl(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
 
 export async function generateMetadata({
   params,
@@ -58,93 +48,19 @@ export default async function PublicProfilePage({
 
   return (
     <main className="page-shell app-page pf-page">
-      <article className="pf-card">
-        <IdentityBanner bannerUrl={profile.bannerUrl} />
-        <div className="pf-identity">
-          <div className="pf-identity-head">
-            <span className="pf-avatar">
-              {profile.avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={profile.avatarUrl} alt="" />
-              ) : (
-                <Icon name="user" size="xl" aria-hidden="true" />
-              )}
-            </span>
-          </div>
-
-          <div className="pf-name-block">
-            <h1 className="pf-name">{displayName}</h1>
-            <p className="pf-handle">@{profile.username}</p>
-
-            {profile.bio && <p className="pf-headline">{profile.bio}</p>}
-
-            {(affiliation || profile.location) && (
-              <div className="pf-meta">
-                {affiliation && (
-                  <span className="pf-meta-item">
-                    <Icon name="building" size="sm" className="pf-meta-icon" />
-                    {affiliation}
-                  </span>
-                )}
-                {profile.location && (
-                  <span className="pf-meta-item">
-                    <Icon name="pin" size="sm" className="pf-meta-icon" />
-                    {profile.location}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {websiteUrl && (
-              <a className="pf-website" href={websiteUrl} target="_blank" rel="noopener noreferrer">
-                <Icon name="link" size="sm" aria-hidden="true" />
-                {displayUrl(websiteUrl)}
-              </a>
-            )}
-
-            {(profile.candidateVerified || profile.trustedRecruiter) && (
-              <div className="pf-badges">
-                {profile.candidateVerified && (
-                  <span className="status-badge" data-status="verified">
-                    <Icon name="check" size="sm" aria-hidden="true" />
-                    Kandidat Terverifikasi
-                  </span>
-                )}
-                {profile.trustedRecruiter && (
-                  <span className="status-badge" data-status="verified">
-                    <Icon name="check" size="sm" aria-hidden="true" />
-                    Penyelenggara terverifikasi
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </article>
-
-      {profile.resume && (
-        <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <h2>Resume</h2>
-            </div>
-          </div>
-          {profile.resume.downloadUrl ? (
-            <a
-              className="pf-website"
-              href={profile.resume.downloadUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Icon name="inbox" size="sm" aria-hidden="true" />
-              Unduh resume
-            </a>
-          ) : (
-            <p className="pf-entry-sub">{profile.resume.fileName}</p>
-          )}
-        </section>
-      )}
-
+      <ProfileHero
+        displayName={displayName}
+        username={profile.username}
+        bio={profile.bio}
+        avatarUrl={profile.avatarUrl}
+        bannerUrl={profile.bannerUrl}
+        affiliation={affiliation}
+        location={profile.location}
+        websiteUrl={websiteUrl}
+        candidateVerified={profile.candidateVerified}
+        trustedRecruiter={profile.trustedRecruiter}
+        resumeDownloadUrl={profile.resume?.downloadUrl ?? null}
+      />
       <ProfileDetailSections collections={profile.collections} variant="public" />
     </main>
   );

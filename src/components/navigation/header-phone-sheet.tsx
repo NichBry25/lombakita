@@ -125,6 +125,14 @@ export function HeaderPhoneSheet({
             >
               Profil
             </Link>
+            <Link
+              href="/auth/change-password"
+              className="header-sheet-row"
+              aria-current={pathname.startsWith("/auth/change-password") ? "page" : undefined}
+              onClick={closeAfterLink}
+            >
+              Ubah Password
+            </Link>
             <button
               type="button"
               className="header-sheet-row"

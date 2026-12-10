@@ -189,7 +189,7 @@ describe("ApplicationHeader signed in", () => {
     expect(screen.queryByRole("link", { name: "Masuk" })).toBeNull();
   });
 
-  it("opens the account menu with Profil and Keluar, and Escape returns focus to the icon", () => {
+  it("opens the account menu with Profil, Ubah Password and Keluar, and Escape returns focus to the icon", () => {
     signInAs("candidate", ["candidate"]);
     render(<ApplicationHeader />);
     const icon = screen.getByRole("button", { name: "Akun" });
@@ -199,6 +199,9 @@ describe("ApplicationHeader signed in", () => {
 
     expect(icon.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("menuitem", { name: "Profil" }).getAttribute("href")).toBe("/profile");
+    expect(screen.getByRole("menuitem", { name: "Ubah Password" }).getAttribute("href")).toBe(
+      "/auth/change-password",
+    );
     expect(screen.getByRole("menuitem", { name: "Keluar" })).not.toBeNull();
 
     fireEvent.keyDown(screen.getByRole("menu", { name: "Akun" }), { key: "Escape" });
@@ -373,7 +376,7 @@ describe("ApplicationHeader phone sheet", () => {
     expect(groups).toEqual([
       ["Jelajahi"],
       ["Dasbor kandidat", "Dasbor penyelenggara"],
-      ["Profil", "Keluar"],
+      ["Profil", "Ubah Password", "Keluar"],
     ]);
   });
 });

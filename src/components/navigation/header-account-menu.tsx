@@ -6,7 +6,8 @@ import { IconButton } from "@/components/ui";
 import { useHeaderMenu } from "@/components/navigation/use-header-menu";
 
 const MENU_PANEL_ID = "header-account-menu-panel";
-const ACCOUNT_ROW_COUNT = 2;
+const ACCOUNT_ROW_COUNT = 3;
+const CHANGE_PASSWORD_PATH = "/auth/change-password";
 
 type HeaderAccountMenuProps = {
   pathname: string;
@@ -26,6 +27,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
     onMenuKeyDown,
   } = useHeaderMenu(ACCOUNT_ROW_COUNT);
   const isOnProfile = pathname.startsWith("/profile");
+  const isOnChangePassword = pathname.startsWith(CHANGE_PASSWORD_PATH);
 
   return (
     <div className="header-account-menu-root" ref={rootRef}>
@@ -54,10 +56,22 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
             role="menuitem"
             tabIndex={-1}
             className="header-dashboard-menuitem"
+            aria-current={isOnProfile ? "page" : undefined}
             onClick={() => setOpen(false)}
             onFocus={() => setActiveIndex(0)}
           >
             Profil
+          </Link>
+          <Link
+            href={CHANGE_PASSWORD_PATH}
+            role="menuitem"
+            tabIndex={-1}
+            className="header-dashboard-menuitem"
+            aria-current={isOnChangePassword ? "page" : undefined}
+            onClick={() => setOpen(false)}
+            onFocus={() => setActiveIndex(1)}
+          >
+            Ubah Password
           </Link>
           <div className="header-menu-separator" role="separator" />
           <button
@@ -65,7 +79,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
             role="menuitem"
             tabIndex={-1}
             className="header-dashboard-menuitem"
-            onFocus={() => setActiveIndex(1)}
+            onFocus={() => setActiveIndex(2)}
             onClick={() => void signOut({ callbackUrl: "/" })}
           >
             Keluar

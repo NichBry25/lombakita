@@ -74,7 +74,7 @@ describe("the owner profile badges", () => {
     expect(html).not.toContain("Rekruter Terverifikasi");
   });
 
-  it("shows no badge row and keeps the second-role button for a recruiter awaiting approval", async () => {
+  it("shows no badge and no second-role button for a recruiter awaiting approval", async () => {
     mockGetCurrentSession.mockResolvedValue(recruiterSession);
     mockGetOwnerProfile.mockResolvedValue(
       buildOwnerProfileResponse(
@@ -91,8 +91,8 @@ describe("the owner profile badges", () => {
 
     const html = renderToStaticMarkup(await OwnerProfilePage());
 
-    expect(html).not.toContain("pf-badges");
-    expect(html).toContain("Verifikasi sebagai Kandidat");
+    expect(html).not.toContain('data-status="verified"');
+    expect(html).not.toContain("Verifikasi sebagai Kandidat");
   });
 
   it("shows the owner only the candidate badge while the recruiter role awaits approval", async () => {
@@ -118,7 +118,7 @@ describe("the owner profile badges", () => {
     expect(html).not.toContain("Penyelenggara terverifikasi");
   });
 
-  it("offers a participant the host step as Mulai menyelenggarakan", async () => {
+  it("offers a participant only Edit profil in the hero, with no host step or password link", async () => {
     mockGetCurrentSession.mockResolvedValue({
       user: {
         id: "u1",
@@ -142,7 +142,43 @@ describe("the owner profile badges", () => {
 
     const html = renderToStaticMarkup(await OwnerProfilePage());
 
-    expect(html).toContain("Mulai menyelenggarakan");
-    expect(html).not.toContain("Verifikasi sebagai Penyelenggara");
+    expect(html).not.toContain("Mulai menyelenggarakan");
+    expect(html).not.toContain("Ubah password");
+    expect(html).toContain('aria-label="Edit profil"');
+  });
+});
+
+describe("the owner profile resume download", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const renderWithResume = async (isPublic: boolean) => {
+    mockGetCurrentSession.mockResolvedValue(dualRoleCandidateSession);
+    mockGetOwnerProfile.mockResolvedValue({
+      ...buildOwnerProfileResponse(
+        { ...baseRow, candidateVerifiedAt: new Date(), recruiterVerifiedAt: null },
+        emptyProfileCollections(),
+      ),
+      resume: {
+        fileName: "cv.pdf",
+        sizeBytes: 1000,
+        mimeType: "application/pdf",
+        isPublic,
+        downloadUrl: "https://files.example/cv.pdf",
+      },
+    });
+    return renderToStaticMarkup(await OwnerProfilePage());
+  };
+
+  it("shows the download icon while the resume is public", async () => {
+    const html = await renderWithResume(true);
+
+    expect(html).toContain('aria-label="Unduh resume"');
+  });
+
+  it("shows no download icon while the resume is private, as a visitor would see it", async () => {
+    const html = await renderWithResume(false);
+
+    expect(html).not.toContain("Unduh resume");
+    expect(html).not.toContain("cv.pdf");
   });
 });
