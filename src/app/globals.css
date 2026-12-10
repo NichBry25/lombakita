@@ -10142,6 +10142,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 .ui-tablinks .ui-tab {
+  font-size: var(--text-body);
   text-decoration: none;
 }
 
@@ -10277,6 +10278,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   position: relative;
   min-height: var(--space-10);
   padding-inline: var(--space-5);
+  font-size: var(--text-body-sm);
 }
 
 .queue-card-actions .ui-button[data-size="sm"]::after {
@@ -10486,12 +10488,23 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   margin-inline-end: var(--space-4);
 }
 
-/* Dates of the schedule. Stacked with the line at the left of the dots, side by side from 640px. */
+/* The host check pages keep to three type sizes under the page header: the card title, the body
+   size for headings, values and empty-state titles, and the small size for labels, tabs of a
+   section and buttons. */
+.host-check-page h2:not(.queue-card-title),
+.host-check-page .empty-state[data-size] .empty-state-title {
+  font-size: var(--text-body);
+}
+
+/* Dates of the schedule on an inset panel, so the line stands apart from the facts around it.
+   Stacked with the line at the left of the dots, side by side from 640px. */
 .schedule-timeline {
   display: grid;
   margin: var(--space-0);
-  padding: var(--space-0);
+  padding: var(--space-5);
   gap: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-inset);
   list-style: none;
 }
 

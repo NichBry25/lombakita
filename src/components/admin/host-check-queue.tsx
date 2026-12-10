@@ -440,14 +440,10 @@ function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
         rows={[
           { label: "Hadiah", value: <DraftPrizes draft={item.draft} /> },
           { label: "Dokumen peserta", value: <DraftDocuments draft={item.draft} /> },
+          { label: "Poster", value: <DraftPosters draft={item.draft} /> },
         ]}
         layout="stacked"
         className="queue-card-facts queue-card-facts-wide"
-      />
-      <DetailList
-        rows={[{ label: "Poster", value: <DraftPosters draft={item.draft} /> }]}
-        layout="stacked"
-        className="queue-card-facts"
       />
       {item.earlierTurnDowns.length > 0 ? (
         <EarlierTurnDowns turnDowns={item.earlierTurnDowns} />

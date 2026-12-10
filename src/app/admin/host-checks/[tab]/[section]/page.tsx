@@ -54,7 +54,7 @@ export default async function AdminHostChecksSectionPage(props: {
   if (!tab || !section || view === undefined) notFound();
 
   return (
-    <main className="page-shell app-page admin-page">
+    <main className="page-shell app-page admin-page host-check-page">
       <PageHeader title={QUEUE_TITLE} description={QUEUE_DESCRIPTION} />
       <div className="stack-md">
         <TabLinks
