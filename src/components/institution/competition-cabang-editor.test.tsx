@@ -80,6 +80,7 @@ const stubRoutes = (
     locked?: boolean;
     putAnswer?: () => Response;
     minimumLowerableCategoryIds?: string[];
+    prizesAnswer?: () => Response;
   } = {},
 ) => {
   const calls: Call[] = [];
@@ -90,7 +91,9 @@ const stubRoutes = (
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, init });
-      if (url.includes("/prizes")) return jsonAnswer({ prizes: [], locked: false });
+      if (url.includes("/prizes")) {
+        return options.prizesAnswer?.() ?? jsonAnswer({ prizes: [], locked: false });
+      }
       if (init?.method === "PUT" && options.putAnswer) return options.putAnswer();
       return jsonAnswer({ categories, locked, minimumLowerableCategoryIds });
     }),
@@ -281,6 +284,24 @@ describe("the hosted cabang editor", () => {
     expect(screen.queryByText(/must be in the future/)).toBeNull();
   });
 
+  it("puts the prize lock reason the prizes editor reports in the info beside Hadiah", async () => {
+    const correctionsOnly =
+      "Setelah lomba terbit, hadiah hanya bisa ditambah, nominalnya dinaikkan, atau judulnya diperbaiki.";
+    stubRoutes(TWO_CABANG, {
+      locked: true,
+      prizesAnswer: () => jsonAnswer({ prizes: [], locked: true, correctionsOnly: true }),
+    });
+    await mountEditor();
+
+    await waitFor(() =>
+      expect(
+        cabangCard(1)
+          .getAllByRole("tooltip")
+          .some((tooltip) => tooltip.textContent?.includes(correctionsOnly)),
+      ).toBe(true),
+    );
+  });
+
   it("locks the list and the waves of a published competition", async () => {
     stubRoutes(TWO_CABANG, { locked: true });
     await mountEditor();
@@ -289,7 +310,10 @@ describe("the hosted cabang editor", () => {
     const isDisabled = (element: HTMLElement) =>
       (element as HTMLButtonElement | HTMLInputElement).disabled;
     expect(screen.queryByRole("button", { name: "Tambah cabang lomba" })).toBeNull();
-    expect(screen.getByText("Daftar cabang terkunci setelah terbit")).toBeTruthy();
+    const tooltipTexts = screen.getAllByRole("tooltip").map((tooltip) => tooltip.textContent);
+    expect(
+      tooltipTexts.some((text) => text?.includes("Daftar cabang terkunci setelah terbit")),
+    ).toBe(true);
     expect(screen.queryByRole("button", { name: "Hapus cabang 1" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Hapus cabang 2" })).toBeNull();
     expect({
@@ -332,6 +356,12 @@ describe("the hosted cabang editor", () => {
       fireEvent.change(minimumInput(number), { target: { value } });
     };
 
+    // The closing reason sits in the ⓘ beside the label, which the field points at.
+    const closingReasonOf = (number: number): boolean => {
+      const ids = minimumInput(number).getAttribute("aria-describedby")?.split(" ") ?? [];
+      return ids.some((id) => document.getElementById(id)?.textContent?.includes(CLOSED_LINE));
+    };
+
     const loweringMessageShown = (number: number): boolean =>
       cabangCard(number).queryByText(ONLY_LOWERED) !== null;
 
@@ -342,8 +372,8 @@ describe("the hosted cabang editor", () => {
       expect({
         biologiReadOnly: minimumInput(1).readOnly,
         fisikaReadOnly: minimumInput(2).readOnly,
-        closingLineInFisika: cabangCard(2).queryByText(CLOSED_LINE) !== null,
-        closingLineInBiologi: cabangCard(1).queryByText(CLOSED_LINE) !== null,
+        closingLineInFisika: closingReasonOf(2),
+        closingLineInBiologi: closingReasonOf(1),
       }).toEqual({
         biologiReadOnly: false,
         fisikaReadOnly: true,

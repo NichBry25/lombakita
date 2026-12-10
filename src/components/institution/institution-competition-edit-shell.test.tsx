@@ -512,7 +512,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       }).toEqual({ line: "alert", requests: 1 });
     });
 
-    it("shows the lock line under the location before anything is chosen", async () => {
+    it("shows the lock reason in the info beside the location heading before anything is chosen", async () => {
       stubFetchSequence([loadPublishedAt("online")]);
       mount();
       await screen.findByRole("button", { name: "Simpan" });
@@ -520,7 +520,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       expect({
         line: document.getElementById("location-lock")?.textContent,
         role: document.getElementById("location-lock")?.getAttribute("role"),
-      }).toEqual({ line: LOCATION_REASON, role: null });
+      }).toEqual({ line: LOCATION_REASON, role: "tooltip" });
     });
 
     it("sends a move to hybrid of a published competition, and only that field", async () => {
@@ -2902,9 +2902,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(4));
 
-      expect(
-        await screen.findByText("Hadiah tidak dapat diubah setelah kompetisi terbit."),
-      ).toBeTruthy();
+      // The lock reason itself sits in the ⓘ beside Hadiah, which this bare editor has no row for.
+      await screen.findByText("Medali");
       expect(screen.getByText("Medali")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Tambah hadiah" })).toBeNull();
       expect(screen.queryByLabelText(/^Nama hadiah/)).toBeNull();

@@ -8,7 +8,6 @@ import {
   FormInput,
   FormLabel,
   FormTextarea,
-  Icon,
   IconButton,
   Skeleton,
 } from "@/components/ui";
@@ -154,10 +153,13 @@ export const CompetitionPrizesEditor = ({
   categoryId,
   categoryTitle,
   isOnlyCabang = false,
+  onLockReasonChange,
 }: {
   competitionId: string;
   expectedUserId: string;
   categoryId: string;
+  // Tells the Hadiah row why the prizes are locked, for the ⓘ beside its label, or null.
+  onLockReasonChange?: (reason: string | null) => void;
   categoryTitle: string;
   isOnlyCabang?: boolean;
 }) => {
@@ -200,6 +202,17 @@ export const CompetitionPrizesEditor = ({
   useEffect(() => {
     void loadPrizes();
   }, [loadPrizes]);
+
+  const lockReason = !hasLoaded
+    ? null
+    : isCorrectionsOnly
+      ? PRIZE_CORRECTIONS_ONLY_REASON
+      : isLocked
+        ? PUBLISH_LOCK_REASONS.prizes
+        : null;
+  useEffect(() => {
+    onLockReasonChange?.(lockReason);
+  }, [lockReason, onLockReasonChange]);
 
   const updateRow = (index: number, patch: Partial<PrizeRow>) => {
     setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -303,10 +316,6 @@ export const CompetitionPrizesEditor = ({
         ) : (
           <p className="muted-copy">Belum ada hadiah.</p>
         )}
-        <p className="form-lock-line">
-          <Icon name="lock" size="sm" aria-hidden="true" />
-          {PUBLISH_LOCK_REASONS.prizes}
-        </p>
       </div>
     );
   }
@@ -406,12 +415,6 @@ export const CompetitionPrizesEditor = ({
           onClick={() => setRows((prev) => [...prev, emptyRow()])}
         />
       </div>
-      {isCorrectionsOnly ? (
-        <p className="form-lock-line">
-          <Icon name="lock" size="sm" aria-hidden="true" />
-          {PRIZE_CORRECTIONS_ONLY_REASON}
-        </p>
-      ) : null}
     </div>
   );
 };

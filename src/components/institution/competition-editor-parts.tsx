@@ -75,9 +75,11 @@ export type ScheduleMainPoint = {
   // The out-of-order sentence for this date, or null.
   error: string | null;
   isInvalid: boolean;
-  // The line a published competition shows under the date, with its id for the field to point at.
-  lockLine: ReactNode;
-  lockLineId: string | null;
+  // A published competition's lock reason: in the ⓘ beside the date's label, or as the date's error
+  // when the value breaks it. Both carry the id the field points at.
+  lockHint: ReactNode;
+  lockError: ReactNode;
+  lockId: string | null;
 };
 
 /** A date each cabang sets for itself, shown on the Linimasa and changed on the cabang. */

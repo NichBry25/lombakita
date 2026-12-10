@@ -94,6 +94,9 @@ const documentRowsEqual = (a: DocumentRow[], b: DocumentRow[]): boolean =>
     );
   });
 
+const DOCUMENT_LOCK_REASON =
+  "Sudah diminta ke peserta, jadi dokumen ini tidak dapat diubah atau dihapus.";
+
 // One requested document: its number, its name, from whom on a team competition, and a note that
 // stays folded behind "+ Catatan" until the organiser opens it or it holds text.
 function DocumentEntry({
@@ -121,9 +124,12 @@ function DocumentEntry({
       <div className="edit-document-fields">
         <div className="edit-document-line">
           <div className="form-field">
-            <FormLabel htmlFor={`required-document-title-${index}`} required>
-              Nama dokumen
-            </FormLabel>
+            <span className="form-label-row">
+              <FormLabel htmlFor={`required-document-title-${index}`} required>
+                Nama dokumen
+              </FormLabel>
+              {row.isLocked ? <InfoHint id={lockNoteId} text={DOCUMENT_LOCK_REASON} /> : null}
+            </span>
             <FormInput
               id={`required-document-title-${index}`}
               value={row.title}
@@ -177,12 +183,6 @@ function DocumentEntry({
             Catatan
           </Button>
         )}
-        {row.isLocked ? (
-          <p className="form-lock-line" id={lockNoteId}>
-            <Icon name="lock" size="sm" aria-hidden="true" />
-            Sudah diminta ke peserta, jadi dokumen ini tidak dapat diubah atau dihapus.
-          </p>
-        ) : null}
       </div>
     </li>
   );

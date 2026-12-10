@@ -26,8 +26,9 @@ const mainPoint = (
   required: true,
   error: null,
   isInvalid: false,
-  lockLine: null,
-  lockLineId: null,
+  lockHint: null,
+  lockError: null,
+  lockId: null,
 });
 
 const scheduleWith = (overrides: Partial<CompetitionSchedule> = {}): CompetitionSchedule => ({

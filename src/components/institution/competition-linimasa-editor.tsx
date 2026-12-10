@@ -340,7 +340,7 @@ const todayIndexOf = (entries: TrackEntry[], now: number): number | null => {
 function MainPointPanel({ point, headingId }: { point: ScheduleMainPoint; headingId: string }) {
   const inputId = `linimasa-${point.key}`;
   const errorId = `${inputId}-error`;
-  const describedBy = [point.error ? errorId : null, point.lockLineId].filter(Boolean).join(" ");
+  const describedBy = [point.error ? errorId : null, point.lockId].filter(Boolean).join(" ");
   return (
     <div className="stack-md">
       <h3 id={headingId} className="linimasa-edit-panel-title">
@@ -355,9 +355,12 @@ function MainPointPanel({ point, headingId }: { point: ScheduleMainPoint; headin
         ) : null}
       </h3>
       <div className="form-field linimasa-edit-date-field">
-        <label className="form-label" id={`${inputId}-label`} htmlFor={inputId}>
-          Tanggal dan jam
-        </label>
+        <span className="form-label-row">
+          <label className="form-label" id={`${inputId}-label`} htmlFor={inputId}>
+            Tanggal dan jam
+          </label>
+          {point.lockHint}
+        </span>
         <FormInput
           id={inputId}
           type="datetime-local"
@@ -374,7 +377,7 @@ function MainPointPanel({ point, headingId }: { point: ScheduleMainPoint; headin
             {point.error}
           </p>
         ) : null}
-        {point.lockLine}
+        {point.lockError}
       </div>
     </div>
   );

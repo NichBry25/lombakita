@@ -28,10 +28,12 @@ const REPORT_FORM_ID = "report-competition-form";
 
 const NOTE_REQUIRED_MESSAGE = "Tulis catatan untuk alasan Lainnya.";
 
+const ALREADY_REPORTED_MESSAGE = "Kamu sudah melaporkan kompetisi ini.";
+
 const REPORT_ERROR_COPY: Partial<Record<string, string>> = {
   report_note_required: NOTE_REQUIRED_MESSAGE,
   report_note_too_long: "Catatan terlalu panjang. Maksimal 1000 karakter.",
-  report_already_sent: "Kamu sudah melaporkan kompetisi ini.",
+  report_already_sent: ALREADY_REPORTED_MESSAGE,
   report_by_host: "Penyelenggara tidak dapat melaporkan kompetisinya sendiri.",
   report_competition_not_found: "Kompetisi ini tidak dapat dilaporkan.",
 };
@@ -180,7 +182,7 @@ export function ReportCompetitionButton({
         aria-label="Sudah dilaporkan"
         title="Sudah dilaporkan"
         leadingIcon={<Icon name="check" size="sm" />}
-        onClick={() => addToast({ type: "info", message: REPORT_ERROR_COPY.report_already_sent })}
+        onClick={() => addToast({ type: "info", message: ALREADY_REPORTED_MESSAGE })}
       />
     );
   }

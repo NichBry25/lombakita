@@ -108,6 +108,7 @@ type CabangPrizesProps = {
   cabang: HostedCabangValues;
   isOnlyCabang: boolean;
   savePrizesFirstLine: string;
+  onLockReasonChange: (categoryId: string, reason: string | null) => void;
 };
 
 // A cabang gets prizes once it is stored, because a prize belongs to a stored cabang.
@@ -117,7 +118,15 @@ function CabangPrizes({
   cabang,
   isOnlyCabang,
   savePrizesFirstLine,
+  onLockReasonChange,
 }: CabangPrizesProps) {
+  const categoryId = cabang.id;
+  const reportLockReason = useCallback(
+    (reason: string | null) => {
+      if (categoryId !== null) onLockReasonChange(categoryId, reason);
+    },
+    [categoryId, onLockReasonChange],
+  );
   if (cabang.id === null) return <p className="form-help">{savePrizesFirstLine}</p>;
   return (
     <CompetitionPrizesEditor
@@ -126,6 +135,7 @@ function CabangPrizes({
       categoryId={cabang.id}
       categoryTitle={cabang.title}
       isOnlyCabang={isOnlyCabang}
+      onLockReasonChange={reportLockReason}
     />
   );
 }
@@ -146,6 +156,13 @@ export const CompetitionCabangEditor = ({
   const [minimumFacts, setMinimumFacts] = useState<MinimumFacts>(NO_MINIMUM_FACTS);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
+  // Each stored cabang's prize lock reason, as its prizes editor reports it.
+  const [prizeLockReasons, setPrizeLockReasons] = useState<Record<string, string | null>>({});
+  const reportPrizeLockReason = useCallback((categoryId: string, reason: string | null) => {
+    setPrizeLockReasons((previous) =>
+      previous[categoryId] === reason ? previous : { ...previous, [categoryId]: reason },
+    );
+  }, []);
   const categoriesUrl = `/api/v1/competitions/${competitionId}/categories`;
 
   const loadCabang = useCallback(async () => {
@@ -274,8 +291,12 @@ export const CompetitionCabangEditor = ({
           cabang={cabang}
           isOnlyCabang={values.length === 1}
           savePrizesFirstLine={wording.savePrizesFirstLine}
+          onLockReasonChange={reportPrizeLockReason}
         />
       )}
+      prizeLockReasonOf={(cabang) =>
+        cabang.id === null ? null : (prizeLockReasons[cabang.id] ?? null)
+      }
     />
   );
 };

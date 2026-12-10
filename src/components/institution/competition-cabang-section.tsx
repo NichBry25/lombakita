@@ -59,13 +59,19 @@ type CabangFieldsProps = {
 
 const keyOf = (position: number, field: string): string => categoryFieldKey(position, field);
 
-function LockLine({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <p className="form-lock-line" id={id}>
-      <Icon name="lock" size="sm" aria-hidden="true" />
-      {children}
-    </p>
-  );
+// One ⓘ for a label: its help, then a lock reason the field points at through the bubble's id.
+function LabelHint({
+  hint,
+  lockReason,
+  lockId,
+}: {
+  hint?: string;
+  lockReason?: string;
+  lockId?: string;
+}) {
+  const text = [hint, lockReason].filter(Boolean).join(" ");
+  if (text === "") return null;
+  return <InfoHint id={lockReason ? lockId : undefined} text={text} />;
 }
 
 /** One group of a cabang: its name in the left column and its fields at the right. */
@@ -75,6 +81,8 @@ function CabangRow({
   labelId,
   required = false,
   hint,
+  lockReason,
+  lockId,
   children,
 }: {
   label: string;
@@ -82,6 +90,8 @@ function CabangRow({
   labelId?: string;
   required?: boolean;
   hint?: string;
+  lockReason?: string;
+  lockId?: string;
   children: ReactNode;
 }) {
   const marker = required ? (
@@ -106,7 +116,7 @@ function CabangRow({
             {marker}
           </span>
         )}
-        {hint ? <InfoHint text={hint} /> : null}
+        <LabelHint hint={hint} lockReason={lockReason} lockId={lockId} />
       </div>
       <div className="cabang-row-fields">{children}</div>
     </div>
@@ -247,7 +257,7 @@ function NumberField({
         <label className="form-label" htmlFor={fieldIdOf(errorKey)}>
           {label}
         </label>
-        {hint ? <InfoHint text={hint} /> : null}
+        <LabelHint hint={hint} lockReason={lockReason} lockId={lockId} />
       </span>
       <FormInput
         id={fieldIdOf(errorKey)}
@@ -261,7 +271,6 @@ function NumberField({
         aria-describedby={describedBy || undefined}
       />
       <FieldError errorKey={errorKey} errors={errors} />
-      {lockReason ? <LockLine id={lockId}>{lockReason}</LockLine> : null}
     </div>
   );
 }
@@ -284,8 +293,11 @@ function ParticipantFields(props: CabangFieldsProps) {
       <AudiencePicker position={position} category={cabang} errors={errors} onChange={onChange} />
       <div className="form-grid">
         <div className="form-field">
-          <span className="form-label" id={`${fieldIdOf(modeKey)}-label`}>
-            {modeLabel}
+          <span className="form-label-row">
+            <span className="form-label" id={`${fieldIdOf(modeKey)}-label`}>
+              {modeLabel}
+            </span>
+            {locked ? <InfoHint id={modeLockId} text={modeLockReason} /> : null}
           </span>
           <SelectField
             id={fieldIdOf(modeKey)}
@@ -303,7 +315,6 @@ function ParticipantFields(props: CabangFieldsProps) {
             }
           />
           <FieldError errorKey={modeKey} errors={errors} />
-          {locked ? <LockLine id={modeLockId}>{modeLockReason}</LockLine> : null}
         </div>
         <NumberField
           errorKey={minimumKey}
@@ -338,6 +349,9 @@ function ParticipantFields(props: CabangFieldsProps) {
   );
 }
 
+// The fee's lock reason sits in the row label's ⓘ, and the switch points at it by this id.
+const feeLockIdOf = (position: number): string => `${fieldIdOf(keyOf(position, "feeState"))}-lock`;
+
 const FEE_CHOICES = [
   { value: "free", label: "Gratis" },
   { value: "stated", label: "Berbayar" },
@@ -347,7 +361,7 @@ const FEE_CHOICES = [
 function FeeFields(props: CabangFieldsProps & { labelId: string }) {
   const { cabang, position, errors, locked, onChange, labelId } = props;
   const feeKey = keyOf(position, "feeState");
-  const lockId = `${fieldIdOf(feeKey)}-lock`;
+  const lockId = feeLockIdOf(position);
   const chooseFee = (feeState: string) => {
     const needsFirstWave = feeState === "stated" && cabang.feeWaves.length === 0;
     onChange({
@@ -385,7 +399,6 @@ function FeeFields(props: CabangFieldsProps & { labelId: string }) {
         })}
       </div>
       <FieldError errorKey={feeKey} errors={errors} />
-      {locked ? <LockLine id={lockId}>{PUBLISH_LOCK_REASONS.feeAmount}</LockLine> : null}
       {cabang.feeState === "stated" ? (
         <FeeWaveList
           position={position}
@@ -409,7 +422,12 @@ function CabangFields({
   onChange,
   showsName,
   prizes,
-}: CabangFieldsProps & { showsName: boolean; prizes: ReactNode }) {
+  prizeLockReason,
+}: CabangFieldsProps & {
+  showsName: boolean;
+  prizes: ReactNode;
+  prizeLockReason: string | null;
+}) {
   const fieldProps = { cabang, position, errors, locked, minimum, onChange };
   const groupLinkKey = keyOf(position, "groupLink");
   const titleKey = keyOf(position, "title");
@@ -458,7 +476,13 @@ function CabangFields({
         />
         <FieldError errorKey={groupLinkKey} errors={errors} />
       </CabangRow>
-      <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.feeState} labelId={feeLabelId} required>
+      <CabangRow
+        label={REPOST_CATEGORY_FIELD_LABELS.feeState}
+        labelId={feeLabelId}
+        required
+        lockReason={locked ? PUBLISH_LOCK_REASONS.feeAmount : undefined}
+        lockId={feeLockIdOf(position)}
+      >
         <FeeFields {...fieldProps} labelId={feeLabelId} />
       </CabangRow>
       <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.topics} labelId={topicLabelId} required>
@@ -489,7 +513,7 @@ function CabangFields({
           onChange={(event) => onChange({ description: event.target.value })}
         />
       </CabangRow>
-      <CabangRow label="Hadiah" hint={PRIZE_HINT}>
+      <CabangRow label="Hadiah" hint={PRIZE_HINT} lockReason={prizeLockReason ?? undefined}>
         {prizes}
       </CabangRow>
     </div>
@@ -522,6 +546,7 @@ export function HostedCabangSection({
   onAdd,
   onRemove,
   prizesOf,
+  prizeLockReasonOf,
   minimumOf,
 }: {
   cabang: HostedCabangValues[];
@@ -532,6 +557,8 @@ export function HostedCabangSection({
   onAdd: () => void;
   onRemove: (position: number) => void;
   prizesOf: (cabang: HostedCabangValues, position: number) => ReactNode;
+  // Why a cabang's prizes are locked, for the ⓘ beside Hadiah, or null.
+  prizeLockReasonOf: (cabang: HostedCabangValues) => string | null;
 }) {
   const isOnlyCabang = cabang.length === 1;
   const isFull = cabang.length >= MAX_REPOST_CATEGORIES;
@@ -566,6 +593,7 @@ export function HostedCabangSection({
       onChange={(patch) => onCabangChange(position, patch)}
       showsName={!isOnlyCabang}
       prizes={prizesOf(entry, position)}
+      prizeLockReason={prizeLockReasonOf(entry)}
     />
   );
 
@@ -574,14 +602,13 @@ export function HostedCabangSection({
       <div className="section-heading cabang-card-heading">
         <span className="form-label-row">
           <h2 id={headingId}>{isOnlyCabang ? "Detail lomba" : "Cabang lomba"}</h2>
-          {isOnlyCabang ? null : <InfoHint text={locked ? CABANG_HINT : CABANG_DRAFT_HINT} />}
+          <LabelHint
+            hint={isOnlyCabang ? undefined : locked ? CABANG_HINT : CABANG_DRAFT_HINT}
+            lockReason={locked ? CABANG_LIST_LOCK_REASON : undefined}
+            lockId={`${headingId}-lock`}
+          />
         </span>
-        {locked ? (
-          <p className="form-lock-line">
-            <Icon name="lock" size="sm" aria-hidden="true" />
-            {CABANG_LIST_LOCK_REASON}
-          </p>
-        ) : (
+        {locked ? null : (
           <span className="cabang-card-actions">
             {isOnlyCabang ? null : (
               <span className="form-counter">{`${cabang.length}/${MAX_REPOST_CATEGORIES}`}</span>

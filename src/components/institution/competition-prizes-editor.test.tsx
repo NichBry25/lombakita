@@ -60,7 +60,12 @@ const stubPrizesRoute = (
 const getCount = (fetchMock: ReturnType<typeof stubPrizesRoute>): number =>
   fetchMock.mock.calls.filter(([, init]) => init?.method !== "PUT").length;
 
+// The editor hands its lock reason to the Hadiah row, which shows it in the ⓘ beside its label.
+const reportedLockReason = vi.fn<(reason: string | null) => void>();
+const lastLockReason = () => reportedLockReason.mock.calls.at(-1)?.[0];
+
 const mountEditor = async (isOnlyCabang = false) => {
+  reportedLockReason.mockClear();
   render(
     <UIPrimitivesProvider>
       <CompetitionEditorPartsContext.Provider value={reportPart}>
@@ -70,6 +75,7 @@ const mountEditor = async (isOnlyCabang = false) => {
           categoryId="cat_1"
           categoryTitle="Biologi"
           isOnlyCabang={isOnlyCabang}
+          onLockReasonChange={reportedLockReason}
         />
       </CompetitionEditorPartsContext.Provider>
     </UIPrimitivesProvider>,
@@ -118,7 +124,7 @@ describe("CompetitionPrizesEditor on a locked competition", () => {
 
     await mountEditor();
 
-    expect(await screen.findByText(LOCK_SENTENCE)).toBeTruthy();
+    await waitFor(() => expect(lastLockReason()).toBe(LOCK_SENTENCE));
     expect(screen.getByText("Juara 1")).toBeTruthy();
     expect(screen.getByText("Medali Emas")).toBeTruthy();
     // Intl separates "Rp" from the figure with a no-break space, which the text matcher folds away.
@@ -160,7 +166,7 @@ describe("CompetitionPrizesEditor on a locked competition", () => {
     await mountEditor();
 
     expect(await screen.findByText("Belum ada hadiah.")).toBeTruthy();
-    expect(screen.getByText(LOCK_SENTENCE)).toBeTruthy();
+    expect(lastLockReason()).toBe(LOCK_SENTENCE);
     expect(screen.queryByRole("button", { name: "Tambah hadiah" })).toBeNull();
   });
 
@@ -169,7 +175,7 @@ describe("CompetitionPrizesEditor on a locked competition", () => {
 
     await mountEditor();
 
-    expect(await screen.findByText(LOCK_SENTENCE)).toBeTruthy();
+    await waitFor(() => expect(lastLockReason()).toBe(LOCK_SENTENCE));
     expect(screen.queryByRole("button", { name: "Tambah hadiah" })).toBeNull();
   });
 });
@@ -182,7 +188,7 @@ describe("CompetitionPrizesEditor on a draft", () => {
 
     expect(await screen.findByRole("button", { name: "Tambah hadiah" })).toBeTruthy();
     expect(screen.getByLabelText(/^Nama hadiah/)).toBeTruthy();
-    expect(screen.queryByText(LOCK_SENTENCE)).toBeNull();
+    expect(lastLockReason()).toBeNull();
   });
 
   it("reloads the prizes and turns read only after a refusal for a published competition", async () => {
@@ -200,7 +206,7 @@ describe("CompetitionPrizesEditor on a draft", () => {
 
     expect(result).toEqual({ ok: false, errorMessage: LOCK_SENTENCE });
     expect(getCount(fetchMock)).toBe(2);
-    expect(await screen.findByText(LOCK_SENTENCE)).toBeTruthy();
+    await waitFor(() => expect(lastLockReason()).toBe(LOCK_SENTENCE));
     expect(screen.queryByRole("button", { name: "Tambah hadiah" })).toBeNull();
     expect(screen.queryByLabelText(/^Nama hadiah/)).toBeNull();
   });
@@ -305,8 +311,7 @@ describe("CompetitionPrizesEditor after publish", () => {
     });
     expect(screen.getByRole("button", { name: "Tambah hadiah" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Hapus hadiah/ })).toBeNull();
-    expect(screen.getByText(CORRECTIONS_SENTENCE)).toBeTruthy();
-    expect(screen.queryByText(LOCK_SENTENCE)).toBeNull();
+    expect(lastLockReason()).toBe(CORRECTIONS_SENTENCE);
   });
 
   it("shows the floor under an amount typed below the stored amount and blocks the save", async () => {

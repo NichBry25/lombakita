@@ -6,10 +6,21 @@ import { Icon } from "./icon";
 /**
  * The ⓘ beside a label or heading, with its help text in a bubble. The bubble opens on hover, on
  * keyboard focus and on a tap, stays open while the pointer is on the ⓘ or on the bubble, and
- * closes with Esc (WCAG 1.4.13). Locks and anything needed to finish a form stay out of it.
+ * closes with Esc (WCAG 1.4.13). A field's lock reason goes here too, so a lock never shifts the
+ * fields around it. A consent sentence stays out of it and in view.
  */
-export function InfoHint({ text, label = "Info" }: { text: string; label?: string }) {
-  const bubbleId = useId();
+export function InfoHint({
+  text,
+  label = "Info",
+  id,
+}: {
+  text: string;
+  label?: string;
+  // The bubble's id, for a field whose aria-describedby points at the reason in it.
+  id?: string;
+}) {
+  const generatedId = useId();
+  const bubbleId = id ?? generatedId;
   const wrapperRef = useRef<HTMLSpanElement>(null);
   const [isOpen, setIsOpen] = useState(false);
 

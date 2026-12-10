@@ -446,30 +446,36 @@ const describedByIds = (...ids: Array<string | null>): string | undefined => {
   return present.length > 0 ? present.join(" ") : undefined;
 };
 
-// The line under a field that publishing locks or lets move one way only. It becomes the field's
-// error while the value on screen is one the server would refuse, keyed apart so the new alert is
-// announced.
-const PublishLockLine = ({
-  id,
-  field,
-  brokenLocks,
-  reason = PUBLISH_LOCK_REASONS[field],
-}: {
+type PublishLockProps = {
   id: string;
   field: PublishLockedField;
   brokenLocks: PublishLockedField[];
   reason?: string;
-}) =>
+};
+
+// The reason a field is locked or moves one way only after publishing, in the ⓘ beside its label.
+// While the value on screen is one the server would refuse, the reason is the field's error
+// instead, under the field.
+const PublishLockHint = ({
+  id,
+  field,
+  brokenLocks,
+  reason = PUBLISH_LOCK_REASONS[field],
+}: PublishLockProps) => (brokenLocks.includes(field) ? null : <InfoHint id={id} text={reason} />);
+
+// The lock reason as the field's error, keyed so the new alert is announced. Nothing while the
+// value keeps to the lock.
+const PublishLockError = ({
+  id,
+  field,
+  brokenLocks,
+  reason = PUBLISH_LOCK_REASONS[field],
+}: PublishLockProps) =>
   brokenLocks.includes(field) ? (
     <FormError key="error" id={id}>
       {reason}
     </FormError>
-  ) : (
-    <span key="help" className="form-lock-line" id={id}>
-      <Icon name="lock" size="sm" aria-hidden="true" />
-      {reason}
-    </span>
-  );
+  ) : null;
 
 const describePartSaveFailure = (label: string, reason: string): string =>
   `${label} belum tersimpan. ${reason}`;
@@ -1570,7 +1576,11 @@ export const InstitutionCompetitionEditShell = ({
         <label className="form-label" htmlFor="competition-slug">
           Slug
         </label>
-        {isPublished ? null : <InfoHint text="Gunakan huruf kecil, angka, dan tanda hubung." />}
+        {isPublished ? (
+          <PublishLockHint id="slug-lock" field="slug" brokenLocks={brokenPublishLocks} />
+        ) : (
+          <InfoHint text="Gunakan huruf kecil, angka, dan tanda hubung." />
+        )}
       </span>
       <FormInput
         id="competition-slug"
@@ -1581,7 +1591,7 @@ export const InstitutionCompetitionEditShell = ({
         aria-describedby={isPublished ? "slug-lock" : undefined}
       />
       {isPublished ? (
-        <PublishLockLine id="slug-lock" field="slug" brokenLocks={brokenPublishLocks} />
+        <PublishLockError id="slug-lock" field="slug" brokenLocks={brokenPublishLocks} />
       ) : null}
     </div>
   );
@@ -1907,8 +1917,9 @@ export const InstitutionCompetitionEditShell = ({
       required: true,
       error: null,
       isInvalid: false,
-      lockLine: null,
-      lockLineId: null,
+      lockHint: null,
+      lockError: null,
+      lockId: null,
     },
     {
       key: "eventStart",
@@ -1920,14 +1931,21 @@ export const InstitutionCompetitionEditShell = ({
       max: evtEnd || undefined,
       error: eventStartError,
       isInvalid: Boolean(eventStartError) || brokenPublishLocks.includes("eventStartAt"),
-      lockLine: isPublished ? (
-        <PublishLockLine
+      lockHint: isPublished ? (
+        <PublishLockHint
           id="event-start-lock"
           field="eventStartAt"
           brokenLocks={brokenPublishLocks}
         />
       ) : null,
-      lockLineId: isPublished ? "event-start-lock" : null,
+      lockError: isPublished ? (
+        <PublishLockError
+          id="event-start-lock"
+          field="eventStartAt"
+          brokenLocks={brokenPublishLocks}
+        />
+      ) : null,
+      lockId: isPublished ? "event-start-lock" : null,
     },
     {
       key: "eventEnd",
@@ -1938,10 +1956,13 @@ export const InstitutionCompetitionEditShell = ({
       min: evtStart || undefined,
       error: eventEndError,
       isInvalid: Boolean(eventEndError) || brokenPublishLocks.includes("eventEndAt"),
-      lockLine: isPublished ? (
-        <PublishLockLine id="event-end-lock" field="eventEndAt" brokenLocks={brokenPublishLocks} />
+      lockHint: isPublished ? (
+        <PublishLockHint id="event-end-lock" field="eventEndAt" brokenLocks={brokenPublishLocks} />
       ) : null,
-      lockLineId: isPublished ? "event-end-lock" : null,
+      lockError: isPublished ? (
+        <PublishLockError id="event-end-lock" field="eventEndAt" brokenLocks={brokenPublishLocks} />
+      ) : null,
+      lockId: isPublished ? "event-end-lock" : null,
     },
   ];
   const cabangInOrder = [...storedCabang].sort((first, second) => first.position - second.position);
@@ -2132,17 +2153,26 @@ export const InstitutionCompetitionEditShell = ({
                 {showsStep(2) ? (
                   <section className="content-section" id="lokasi">
                     <div className="section-heading control-heading">
-                      <h2 id="competition-location-label">
-                        Lokasi
-                        {isDraft ? (
-                          <>
-                            <span className="form-label-marker" aria-hidden="true">
-                              {" *"}
-                            </span>
-                            <span className="sr-only"> (wajib)</span>
-                          </>
+                      <span className="form-label-row">
+                        <h2 id="competition-location-label">
+                          Lokasi
+                          {isDraft ? (
+                            <>
+                              <span className="form-label-marker" aria-hidden="true">
+                                {" *"}
+                              </span>
+                              <span className="sr-only"> (wajib)</span>
+                            </>
+                          ) : null}
+                        </h2>
+                        {isPublished ? (
+                          <PublishLockHint
+                            id="location-lock"
+                            field="location"
+                            brokenLocks={brokenPublishLocks}
+                          />
                         ) : null}
-                      </h2>
+                      </span>
                       <div className="location-select">
                         <SelectField
                           label="Lokasi"
@@ -2154,7 +2184,7 @@ export const InstitutionCompetitionEditShell = ({
                           onChange={setCompetitionLocation}
                         />
                         {isPublished ? (
-                          <PublishLockLine
+                          <PublishLockError
                             id="location-lock"
                             field="location"
                             brokenLocks={brokenPublishLocks}
@@ -2181,9 +2211,15 @@ export const InstitutionCompetitionEditShell = ({
                   <fieldset className="content-section competition-policy-fieldset" id="pembatalan">
                     <legend className="sr-only">Kebijakan pembatalan peserta</legend>
                     <div className="section-heading">
-                      <div>
+                      <span className="form-label-row">
                         <h2>Kebijakan pembatalan peserta</h2>
-                      </div>
+                        {cancellationRightIsLocked ? (
+                          <InfoHint
+                            id="allow-cancellation-lock"
+                            text={CANCELLATION_SECTION_LOCK_REASON}
+                          />
+                        ) : null}
+                      </span>
                     </div>
                     <div className="cancellation-row">
                       <CheckboxField
@@ -2216,7 +2252,7 @@ export const InstitutionCompetitionEditShell = ({
                             )}
                           />
                           {cutoffLockIsBroken ? (
-                            <PublishLockLine
+                            <PublishLockError
                               id="cancellation-cutoff-lock"
                               field="cancellationCutoffDays"
                               brokenLocks={brokenPublishLocks}
@@ -2225,12 +2261,6 @@ export const InstitutionCompetitionEditShell = ({
                         </div>
                       ) : null}
                     </div>
-                    {cancellationRightIsLocked ? (
-                      <p className="form-lock-line" id="allow-cancellation-lock">
-                        <Icon name="lock" size="sm" aria-hidden="true" />
-                        {CANCELLATION_SECTION_LOCK_REASON}
-                      </p>
-                    ) : null}
                   </fieldset>
                 ) : null}
               </fieldset>
