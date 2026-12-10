@@ -180,7 +180,6 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            art={<MotifTile seedText="Rincian" />}
             title="Belum ada biaya layanan"
             description="Tercatat saat Anda memverifikasi pembayaran peserta pertama."
           />
@@ -197,7 +196,6 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            art={<MotifTile seedText="Persetujuan tarif" />}
             title="Belum ada persetujuan tarif"
             description="Tercatat saat Anda mengaktifkan pendaftaran berbayar pada sebuah kompetisi."
           />

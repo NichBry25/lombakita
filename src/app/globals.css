@@ -8967,11 +8967,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-warning-text);
 }
 
-.empty-state[data-size="compact"][data-has-art="true"] {
-  display: flex;
+/* An empty state inside a card stands centred in it, with no tile. */
+.page-card > .empty-state[data-size="compact"] {
   width: 100%;
-  align-items: center;
-  gap: var(--space-5);
+  justify-items: center;
+  padding-block: var(--space-4);
+  text-align: center;
 }
 
 /* The cabang group under the Linimasa card starts a new section, so it takes a section's gap. */

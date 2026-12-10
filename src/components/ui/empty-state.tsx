@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Button, ButtonLink } from "./button";
 import { Icon, type IconName } from "./icon";
 
@@ -18,8 +17,6 @@ type EmptyStateProps = {
   action?: EmptyStateAction;
   // A page that is nothing but this state has no page header, so the state's title is its h1.
   titleIsPageHeading?: boolean;
-  // A compact empty state inside a card can lead with a tile; the text then sits beside it.
-  art?: ReactNode;
 };
 
 const ICON_BY_KIND: Record<EmptyStateKind, IconName> = {
@@ -68,22 +65,8 @@ export function EmptyState({
   size = "standard",
   action,
   titleIsPageHeading = false,
-  art,
 }: EmptyStateProps) {
   const TitleElement = titleIsPageHeading ? "h1" : "p";
-
-  if (size === "compact" && art) {
-    return (
-      <div className="empty-state" data-kind={kind} data-size={size} data-has-art="true">
-        {art}
-        <div>
-          <TitleElement className="empty-state-title">{title}</TitleElement>
-          <p className="empty-state-sentence">{description}</p>
-          {action ? <EmptyStateActionButton action={action} kind={kind} size={size} /> : null}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="empty-state" data-kind={kind} data-size={size}>
