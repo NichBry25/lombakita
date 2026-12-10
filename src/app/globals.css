@@ -8528,16 +8528,22 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   pointer-events: none;
 }
 
-/* The Lokasi card holds its select on the heading's line. */
-.location-heading {
+/* A card that holds its one control on the heading's line: Lokasi and Biaya pendaftaran. */
+.control-heading {
   align-items: flex-start;
 }
 
-/* The heading's line is sized to the select, so its words sit level with the select and not with
-   the lock line that can hang under it. The serif's letters sit low in their line, so the line is a
-   step shorter than the select to bring them to its middle. */
-.location-heading > h2 {
+/* The heading's line is sized to the control, so its words sit level with the control and not with
+   a lock line that can hang under it. The serif's letters sit low in their line, so the line is a
+   step shorter than the control to bring them to its middle. */
+.control-heading > :first-child {
   line-height: calc(var(--control-height-md) - var(--space-2));
+}
+
+/* A control with its own label above it: the heading sits at the middle of the label and the box
+   together. */
+.control-heading[data-labelled="true"] {
+  align-items: center;
 }
 
 .linimasa-edit-panel-title .form-label-marker,
@@ -9143,12 +9149,13 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 @media (max-width: 640px) {
-  .location-heading {
+  .control-heading,
+  .control-heading[data-labelled="true"] {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .location-heading > h2 {
+  .control-heading > :first-child {
     line-height: inherit;
   }
 
@@ -9493,7 +9500,46 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .fee-window-field,
 .cancellation-cutoff-field {
-  max-width: var(--edit-unit-field-width);
+  width: min(100%, var(--edit-unit-field-width));
+}
+
+/* The cancellation switch beside its cutoff, level with the cutoff's box. The cutoff spans the
+   three rows through a subgrid: its label, its box and the lock line under it. */
+.cancellation-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, var(--edit-unit-field-width));
+  grid-template-rows: auto auto auto;
+  justify-content: start;
+  gap: var(--space-2) var(--space-8);
+}
+
+.cancellation-row > .checkbox-field {
+  grid-row: 2;
+  align-self: center;
+}
+
+.cancellation-row > .form-field {
+  grid-row: 1 / span 3;
+  grid-template-rows: subgrid;
+}
+
+.cancellation-row:not(:has(> .form-field)) {
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .cancellation-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    gap: var(--space-4);
+  }
+
+  .cancellation-row > .checkbox-field,
+  .cancellation-row > .form-field {
+    grid-row: auto;
+    grid-template-rows: none;
+  }
 }
 
 /* Step 5: each step as label and value rows split by thin lines. */

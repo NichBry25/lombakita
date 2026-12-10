@@ -2131,7 +2131,7 @@ export const InstitutionCompetitionEditShell = ({
 
                 {showsStep(2) ? (
                   <section className="content-section" id="lokasi">
-                    <div className="section-heading location-heading">
+                    <div className="section-heading control-heading">
                       <h2 id="competition-location-label">
                         Lokasi
                         {isDraft ? (
@@ -2185,44 +2185,46 @@ export const InstitutionCompetitionEditShell = ({
                         <h2>Kebijakan pembatalan peserta</h2>
                       </div>
                     </div>
-                    <CheckboxField
-                      checked={allowCancellation}
-                      onChange={(e) => setAllowCancellation(e.target.checked)}
-                      disabled={cancellationRightIsLocked}
-                      aria-describedby={
-                        cancellationRightIsLocked ? "allow-cancellation-lock" : undefined
-                      }
-                    >
-                      Izinkan peserta membatalkan pendaftaran sendiri
-                    </CheckboxField>
-                    {allowCancellation ? (
-                      <div className="form-field cancellation-cutoff-field">
-                        <FormLabel htmlFor="cancellation-cutoff" required>
-                          Batas pembatalan
-                        </FormLabel>
-                        <FormInputWithUnit
-                          id="cancellation-cutoff"
-                          unit="hari sebelum acara mulai"
-                          type="number"
-                          value={cutoffDays}
-                          onChange={(e) => setCutoffDays(e.target.value)}
-                          min={0}
-                          max={savedCutoffDays ?? undefined}
-                          aria-invalid={cutoffLockIsBroken ? true : undefined}
-                          aria-describedby={describedByIds(
-                            cancellationRightIsLocked ? "allow-cancellation-lock" : null,
-                            cutoffLockIsBroken ? "cancellation-cutoff-lock" : null,
-                          )}
-                        />
-                        {cutoffLockIsBroken ? (
-                          <PublishLockLine
-                            id="cancellation-cutoff-lock"
-                            field="cancellationCutoffDays"
-                            brokenLocks={brokenPublishLocks}
+                    <div className="cancellation-row">
+                      <CheckboxField
+                        checked={allowCancellation}
+                        onChange={(e) => setAllowCancellation(e.target.checked)}
+                        disabled={cancellationRightIsLocked}
+                        aria-describedby={
+                          cancellationRightIsLocked ? "allow-cancellation-lock" : undefined
+                        }
+                      >
+                        Izinkan peserta membatalkan pendaftaran sendiri
+                      </CheckboxField>
+                      {allowCancellation ? (
+                        <div className="form-field cancellation-cutoff-field">
+                          <FormLabel htmlFor="cancellation-cutoff" required>
+                            Batas pembatalan
+                          </FormLabel>
+                          <FormInputWithUnit
+                            id="cancellation-cutoff"
+                            unit="hari sebelum acara mulai"
+                            type="number"
+                            value={cutoffDays}
+                            onChange={(e) => setCutoffDays(e.target.value)}
+                            min={0}
+                            max={savedCutoffDays ?? undefined}
+                            aria-invalid={cutoffLockIsBroken ? true : undefined}
+                            aria-describedby={describedByIds(
+                              cancellationRightIsLocked ? "allow-cancellation-lock" : null,
+                              cutoffLockIsBroken ? "cancellation-cutoff-lock" : null,
+                            )}
                           />
-                        ) : null}
-                      </div>
-                    ) : null}
+                          {cutoffLockIsBroken ? (
+                            <PublishLockLine
+                              id="cancellation-cutoff-lock"
+                              field="cancellationCutoffDays"
+                              brokenLocks={brokenPublishLocks}
+                            />
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
                     {cancellationRightIsLocked ? (
                       <p className="form-lock-line" id="allow-cancellation-lock">
                         <Icon name="lock" size="sm" aria-hidden="true" />

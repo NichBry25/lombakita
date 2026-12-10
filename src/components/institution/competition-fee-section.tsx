@@ -111,27 +111,29 @@ function WindowOnlyFeeFields({
 }) {
   return (
     <section className="content-section" aria-labelledby="fee-heading">
-      <span className="form-label-row">
-        <h2 id="fee-heading" className="section-title">
-          Biaya pendaftaran
-        </h2>
-        <InfoHint text={note} />
-      </span>
-      <div className="form-field fee-window-field">
+      <div className="section-heading control-heading" data-labelled="true">
         <span className="form-label-row">
-          <FormLabel htmlFor="fee-window" required>
-            Batas waktu pembayaran
-          </FormLabel>
-          <InfoHint text="Peserta yang belum membayar setelah batas ini kehilangan pendaftarannya." />
+          <h2 id="fee-heading" className="section-title">
+            Biaya pendaftaran
+          </h2>
+          <InfoHint text={note} />
         </span>
-        <FormInputWithUnit
-          id="fee-window"
-          unit="hari"
-          inputMode="numeric"
-          value={windowDays}
-          maxLength={3}
-          onChange={(event) => onWindowDaysChange(event.target.value.replace(/[^0-9]/g, ""))}
-        />
+        <div className="form-field fee-window-field">
+          <span className="form-label-row">
+            <FormLabel htmlFor="fee-window" required>
+              Batas waktu pembayaran
+            </FormLabel>
+            <InfoHint text="Peserta yang belum membayar setelah batas ini kehilangan pendaftarannya." />
+          </span>
+          <FormInputWithUnit
+            id="fee-window"
+            unit="hari"
+            inputMode="numeric"
+            value={windowDays}
+            maxLength={3}
+            onChange={(event) => onWindowDaysChange(event.target.value.replace(/[^0-9]/g, ""))}
+          />
+        </div>
       </div>
     </section>
   );
