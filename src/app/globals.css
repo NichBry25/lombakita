@@ -12350,6 +12350,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   white-space: nowrap;
 }
 
+/* The saved list's count, pages and page size sit at the end of the list, to the right. */
+.saved-paging {
+  justify-content: flex-end;
+}
+
 /* The rows-per-page choice is quiet text with a small chevron, not a full field. Its press area
    stays 44 px. */
 .registration-table-page-size {

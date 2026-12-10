@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/saved-competitions/saved-competition-service");
 
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -142,14 +142,49 @@ export const isSavedCompetition = async (
   return Boolean(row);
 };
 
+/** Where a saved competition's registration stands, as the saved page filters it. */
+export type SavedRegistrationWindow = "open" | "closing" | "closed";
+
+// The same seven days the competition card reads as "Segera ditutup".
+const CLOSING_SOON_MS = 7 * 24 * 60 * 60 * 1000;
+
+const registrationWindowCondition = (
+  window: SavedRegistrationWindow,
+  now: Date,
+): SQL | undefined => {
+  const closingFrom = new Date(now.getTime() + CLOSING_SOON_MS);
+  if (window === "closed") return lte(competitions.registrationEndAt, now);
+  if (window === "closing") {
+    return and(
+      gt(competitions.registrationEndAt, now),
+      lte(competitions.registrationEndAt, closingFrom),
+    );
+  }
+  return and(
+    or(isNull(competitions.registrationStartAt), lte(competitions.registrationStartAt, now)),
+    or(isNull(competitions.registrationEndAt), gt(competitions.registrationEndAt, closingFrom)),
+  );
+};
+
+const textCondition = (text: string): SQL | undefined =>
+  or(ilike(competitions.title, `%${text}%`), ilike(institutions.displayName, `%${text}%`));
+
 export const listSavedCompetitions = async (
   userId: string,
-  opts: { page?: number; limit?: number } = {},
+  opts: {
+    page?: number;
+    limit?: number;
+    // Cari: the typed text matched against the title or the organizer's name.
+    text?: string;
+    registrationWindow?: SavedRegistrationWindow;
+    now?: Date;
+  } = {},
   db: Database = getDb(),
 ): Promise<SavedCompetitionsResult> => {
   const page = resolvePage(opts.page);
   const limit = resolveLimit(opts.limit);
   const offset = (page - 1) * limit;
+  const now = opts.now ?? new Date();
 
   // Include draft (unpublished) with a flag. The archived exclusion guards a value no live row
   // can hold; see the visibility note at the top of this file.
@@ -158,6 +193,8 @@ export const listSavedCompetitions = async (
     isNull(competitions.deletedAt),
     isNull(competitions.takenDownAt),
     ne(competitions.status, "archived"),
+    opts.text ? textCondition(opts.text) : undefined,
+    opts.registrationWindow ? registrationWindowCondition(opts.registrationWindow, now) : undefined,
   );
 
   const rows = await db
@@ -174,6 +211,7 @@ export const listSavedCompetitions = async (
     .select({ count: sql<number>`count(*)::int` })
     .from(competitionSaves)
     .innerJoin(competitions, eq(competitions.id, competitionSaves.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(where);
 
   const total = countRow?.count ?? 0;
@@ -198,6 +236,31 @@ export const listSavedCompetitions = async (
   return {
     data,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  };
+};
+
+/** The titles and organizers of a candidate's saved competitions, for the search suggestions. */
+export const listSavedCompetitionNames = async (
+  userId: string,
+  db: Database = getDb(),
+): Promise<{ titles: string[]; organizers: string[] }> => {
+  const rows = await db
+    .selectDistinct({ title: competitions.title, organizer: institutions.displayName })
+    .from(competitionSaves)
+    .innerJoin(competitions, eq(competitions.id, competitionSaves.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(
+      and(
+        eq(competitionSaves.userId, userId),
+        isNull(competitions.deletedAt),
+        isNull(competitions.takenDownAt),
+        ne(competitions.status, "archived"),
+      ),
+    )
+    .orderBy(asc(competitions.title));
+  return {
+    titles: [...new Set(rows.map((row) => row.title))],
+    organizers: [...new Set(rows.map((row) => row.organizer))],
   };
 };
 
