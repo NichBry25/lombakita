@@ -175,7 +175,7 @@ function WinnerLineItem({ line }: { line: PublicWinnerLine }) {
   return (
     <li className="cluster">
       <strong>{line.resultLabel}</strong>
-      {" · "}
+      <span aria-hidden="true">·</span>
       {line.kind === "individual" ? (
         line.name
       ) : (
