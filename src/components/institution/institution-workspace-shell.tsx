@@ -216,9 +216,7 @@ export const InstitutionWorkspaceShell = ({
             ) : null}
             <FormHelp>
               Pilih Pribadi jika Anda menyelenggarakan atas nama sendiri. Nama dan alamat institusi
-              bisa diubah nanti di pengaturan.
-            </FormHelp>
-            <FormHelp>
+              bisa diubah nanti di pengaturan.{" "}
               <Link href="/panduan#ruang-kerja">Tentang ruang kerja</Link>
             </FormHelp>
           </div>

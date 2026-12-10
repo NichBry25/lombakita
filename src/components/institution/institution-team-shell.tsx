@@ -447,7 +447,7 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
       <section className="content-section">
         <div className="section-heading">
           <div>
-            <h2>Undangan tertunda</h2>
+            <h2>Undangan terkirim</h2>
           </div>
         </div>
         {isLoadingInvitations ? (
@@ -464,7 +464,7 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
           />
         ) : (
           <Table
-            label="Undangan tertunda"
+            label="Undangan terkirim"
             columns={INVITATION_COLUMNS}
             rows={invitationRows}
             stacked

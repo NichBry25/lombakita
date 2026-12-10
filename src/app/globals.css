@@ -6507,6 +6507,15 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-lead);
 }
 
+/* A link in the hero's sentence reads as paper on the palm band, underlined like a link button. */
+.document-hero p a {
+  color: var(--brand-paper);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: color-mix(in srgb, currentcolor 45%, transparent);
+  text-underline-offset: 4px;
+}
+
 .document-page {
   display: grid;
   width: min(100%, var(--content-prose));
