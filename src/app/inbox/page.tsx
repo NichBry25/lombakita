@@ -60,7 +60,10 @@ export default async function InboxPage() {
       ) : null}
 
       {invites.length > 0 ? (
-        <section className="brand-band inbox-invite-block" aria-labelledby="inbox-invites-heading">
+        <section
+          className="brand-band palm-block inbox-invite-block"
+          aria-labelledby="inbox-invites-heading"
+        >
           <h2 id="inbox-invites-heading">Undangan</h2>
           <ul className="inbox-rows">
             {invites.map((item) => (

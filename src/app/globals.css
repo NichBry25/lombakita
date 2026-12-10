@@ -8619,16 +8619,16 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   list-style: none;
 }
 
-/* The inbox: invitations on a palm band ending in the brand wave, notifications in a card. Each row
-   is the date, the message, then its actions. */
-.inbox-invite-block {
+/* A palm block ending in the brand wave, as on the dashboard: the inbox invitations and the fee
+   statement summary. Its heading carries a hairline under it. */
+.palm-block {
   display: grid;
   gap: var(--space-4);
   padding: var(--space-8) var(--space-7) var(--space-16);
   border-radius: var(--radius-feature);
 }
 
-.inbox-invite-block > h2 {
+.palm-block > h2 {
   margin: var(--space-0);
   padding-block-end: var(--space-4);
   border-block-end: var(--border-thin) solid var(--overlay-highlight);
@@ -8637,6 +8637,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-bagian);
 }
 
+/* The inbox rows: the date, the message, then its actions. */
 .inbox-rows {
   display: grid;
   margin: var(--space-0);
@@ -8716,12 +8717,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-ink-soft);
 }
 
-.inbox-invite-block .inbox-row-day,
-.inbox-invite-block .inbox-row-text h3 {
+.palm-block .inbox-row-day,
+.palm-block .inbox-row-text h3 {
   color: var(--brand-paper);
 }
 
-.inbox-invite-block :is(.inbox-row-date-caption, .inbox-row-year, .inbox-row-text p) {
+.palm-block :is(.inbox-row-date-caption, .inbox-row-year, .inbox-row-text p) {
   color: var(--brand-mist);
 }
 
@@ -8732,7 +8733,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 @media (max-width: 640px) {
-  .inbox-invite-block {
+  .palm-block {
     padding: var(--space-5) var(--space-4) var(--space-12);
   }
 
@@ -8741,7 +8742,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     gap: var(--space-3);
   }
 
-  .inbox-invite-block .inbox-actions > .ui-button {
+  .palm-block .inbox-actions > .ui-button {
     flex: 1;
   }
 
@@ -8749,6 +8750,79 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   .inbox-row-unread-dot {
     top: calc(var(--space-4) + var(--space-4));
   }
+}
+
+.palm-block .stat-columns > div {
+  border-color: var(--overlay-highlight);
+}
+
+.palm-block .stat-columns dt {
+  color: var(--brand-mist);
+}
+
+.palm-block .stat-columns dd {
+  color: var(--brand-paper);
+}
+
+/* Total tercatat and Koreksi add up to Belum ditagihkan, so an equals sign sits on the hairline
+   before that last figure. */
+.fee-summary-total {
+  position: relative;
+}
+
+.fee-summary-total::before {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--space-3));
+  top: 50%;
+  display: grid;
+  width: var(--space-6);
+  height: var(--space-6);
+  place-items: center;
+  border: var(--border-thin) solid var(--overlay-highlight);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-surface);
+  color: var(--brand-mist);
+  content: "=";
+  font-size: var(--text-meta);
+  transform: translateY(-50%);
+}
+
+/* On a phone the figures wrap two to a row, so the equals sign no longer sits on a hairline. */
+@media (max-width: 640px) {
+  .fee-summary-total::before {
+    content: none;
+  }
+}
+
+/* A table inside a card drops its own frame, so the card is the one box. */
+.page-card > .ui-table-frame {
+  border: 0;
+  border-radius: var(--radius-input);
+}
+
+.fee-line-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.fee-line-reason {
+  margin: var(--space-1) var(--space-0) var(--space-0);
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.fee-line-correction {
+  color: var(--color-warning-text);
+}
+
+.empty-state[data-size="compact"][data-has-art="true"] {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--space-5);
 }
 
 /* Four home hero motifs in a square, before the title of a page with no competition. */
