@@ -9913,14 +9913,21 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-align: start;
   white-space: normal;
   transform: translateX(-50%);
-  visibility: hidden;
-  opacity: 0;
+  /* Closed, the bubble takes no room, so a hint near the edge of a phone never widens the page.
+     Its words still describe the field, as hidden text named by aria-describedby does. */
+  display: none;
   transition: opacity var(--duration-fast) var(--ease-primary);
 }
 
 .info-hint[data-open="true"] .info-hint-bubble {
-  visibility: visible;
+  display: block;
   opacity: 1;
+}
+
+@starting-style {
+  .info-hint[data-open="true"] .info-hint-bubble {
+    opacity: 0;
+  }
 }
 
 @media (max-width: 940px) {
@@ -10222,6 +10229,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
+}
+
+/* The frame may shrink below its tabs, so a row wider than a phone scrolls inside itself. */
+.ui-tablinks-frame {
+  min-width: 0;
 }
 
 .ui-tablinks .ui-tab {

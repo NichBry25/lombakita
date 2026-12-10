@@ -17,7 +17,7 @@ export function TabLinks({
   level?: "page" | "section";
 }) {
   return (
-    <nav aria-label={label}>
+    <nav aria-label={label} className="ui-tablinks-frame">
       <ul className="ui-tablist ui-tablinks" data-level={level}>
         {links.map((link) => (
           <li key={link.href}>
