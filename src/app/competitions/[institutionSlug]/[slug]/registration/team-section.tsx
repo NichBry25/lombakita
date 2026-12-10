@@ -17,12 +17,14 @@ import { useModal, useModalTask, useToast, type ModalOutcome } from "@/component
 import {
   Button,
   Feedback,
+  FormActionBar,
   FormField,
   FormInput,
   FormLabel,
   FormTextareaWithLimit,
   Icon,
   IconButton,
+  InfoHint,
 } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 
@@ -195,37 +197,23 @@ export function CompetitionTeamSection(props: Props) {
   const supportsTeams = props.competitionMode === "team" || props.competitionMode === "both";
   if (!supportsTeams) return null;
 
-  return (
-    <section className="content-section registration-path-card team-registration-card">
-      <div className="section-heading">
-        <div>
+  if (props.initialTeam) return <TeamRoster {...props} team={props.initialTeam} />;
+  if (props.registrationWithheld) {
+    /* Stands where the create-team form would have been, for the same reason the individual card
+       carries its own sentence: a card with its form removed and nothing in its place says only
+       that something is missing. */
+    return (
+      <section className="page-card registration-path-card team-registration-card">
+        <div className="page-card-head">
           <h2>Tim</h2>
-          <p>
-            {props.competitionMode !== "both"
-              ? "Kompetisi ini wajib didaftarkan sebagai tim."
-              : props.registrationWithheld
-                ? // The individual "Daftar" control is withheld in this state, so pointing at it
-                  // would send the candidate looking for a button that is deliberately absent.
-                  "Kompetisi ini menerima pendaftaran tim maupun individu."
-                : "Anda dapat mendaftar sebagai tim atau secara individu (di tombol Daftar di atas)."}
-          </p>
         </div>
-      </div>
-
-      {props.initialTeam ? (
-        <TeamRoster {...props} team={props.initialTeam} />
-      ) : props.registrationWithheld ? (
-        /* Stands where the create-team form would have been, for the same reason the individual
-           card carries its own sentence: a card with its form removed and nothing in its place
-           says only that something is missing. */
         <Feedback tone="neutral">
           Pembuatan tim belum dapat dibuka selama penyelenggara belum bisa menerima pembayaran.
         </Feedback>
-      ) : (
-        <CreateTeamForm {...props} />
-      )}
-    </section>
-  );
+      </section>
+    );
+  }
+  return <CreateTeamForm {...props} />;
 }
 
 function CreateTeamForm(props: Props) {
@@ -263,10 +251,12 @@ function CreateTeamForm(props: Props) {
   };
 
   return (
-    <div className="team-create stack-md">
-      <div className="stack-xs">
-        <h3>Buat tim</h3>
-        <p className="muted-copy">Anda akan menjadi kapten setelah membuat tim.</p>
+    <section className="page-card registration-path-card team-registration-card">
+      <div className="page-card-head">
+        <h2 className="form-label-row">
+          <span id="create-team-heading">Buat tim</span>
+          <InfoHint text="Anda akan menjadi kapten setelah membuat tim." />
+        </h2>
       </div>
       <form onSubmit={onSubmit} className="team-inline-form">
         <FormInput
@@ -274,13 +264,14 @@ function CreateTeamForm(props: Props) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Nama tim"
+          aria-labelledby="create-team-heading"
           required
         />
         <Button type="submit" loading={busy} variant="primary" size="md">
           Buat tim
         </Button>
       </form>
-    </div>
+    </section>
   );
 }
 
@@ -657,12 +648,16 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
     });
   };
 
+  const memberName = (member: (typeof props.initialMembers)[number]): string =>
+    member.displayName ?? member.email;
+  const showsBar = isCaptain && (status === "forming" || status === "submitted");
+
   return (
-    <div className="team-roster">
-      <div className="team-roster-header">
-        <div className="stack-xs">
-          <div className="cluster">
-            <h3>{team.name}</h3>
+    <>
+      <section className="page-card registration-path-card team-registration-card">
+        <div className="team-roster-head">
+          <div className="page-card-head">
+            <h2>{team.name}</h2>
             <span className="status-badge" data-team-status={status}>
               {getTeamStatusLabel(status)}
             </span>
@@ -674,212 +669,236 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
               ? ` (rentang: ${props.minTeamSize ?? "—"} – ${props.maxTeamSize ?? "—"})`
               : ""}
           </p>
-        </div>
-      </div>
-
-      {isRegisteredFreeTeamOpen && props.registrationClosesAt !== null ? (
-        <Feedback tone="info">
-          Tim sudah terdaftar. Undangan yang belum dijawab berlaku sampai pendaftaran ditutup pada{" "}
-          <LocalDate value={props.registrationClosesAt} format="longDateTime" />. Siapa pun yang
-          menerima sebelum itu langsung terdaftar bersama tim.
-          {isCaptain
-            ? " Sampai saat itu, Anda masih dapat membatalkan undangan dan mengundang orang lain."
-            : null}
-        </Feedback>
-      ) : null}
-
-      {atCapacity ? (
-        <Feedback tone="warning">Tim telah mencapai kapasitas maksimum.</Feedback>
-      ) : null}
-      {submitBlockedNotice ? <Feedback tone="warning">{submitBlockedNotice}</Feedback> : null}
-
-      {isCaptain && props.captainOffer ? (
-        <div className="team-member-row">
-          <span className="team-member-name">
-            Menunggu {props.captainOffer.toName} menerima peran kapten.
-          </span>
-          <Button
-            onClick={() => onWithdrawCaptainOffer(props.captainOffer!.id)}
-            loading={pendingAction === `withdraw-offer:${props.captainOffer.id}`}
-            disabled={busy}
-            variant="outline"
-            size="sm"
-          >
-            Tarik tawaran
-          </Button>
-        </div>
-      ) : null}
-
-      <h3 className="team-subheading">Anggota</h3>
-      <ul className="team-member-list">
-        {props.initialMembers.map((m) => (
-          <li key={m.membershipId} className="team-member-row">
-            <span className="team-member-main">
-              <span className="team-member-name">
-                {m.displayName ?? m.email}{" "}
-                <span className="record-meta">({getTeamRoleLabel(m.role)})</span>
-              </span>
+          {props.maxTeamSize !== null ? (
+            <span className="team-seat-bar" aria-hidden="true">
+              {Array.from({ length: props.maxTeamSize }, (_, index) => (
+                <span key={index} data-used={index < seatsUsed ? "true" : undefined} />
+              ))}
             </span>
-            {isCaptain &&
-              m.role !== "captain" &&
-              props.offersCaptainRole &&
-              !props.captainOffer && (
-                <Button
-                  onClick={() => onOfferCaptainRole(m.userId)}
-                  loading={pendingAction === `offer-captain:${m.userId}`}
-                  disabled={busy}
-                  variant="outline"
-                  size="sm"
-                  aria-label={`Serahkan peran kapten kepada ${m.displayName ?? m.email}`}
-                >
-                  Serahkan peran kapten
-                </Button>
-              )}
-            {isCaptain && m.role !== "captain" && status === "forming" && (
-              <IconButton
-                icon="trash"
-                label={`Keluarkan ${m.displayName ?? m.email} dari tim`}
-                onClick={() => onRemoveMember(m.membershipId)}
-                loading={pendingAction === `remove-member:${m.membershipId}`}
-                disabled={busy}
-                variant="outline"
-              />
-            )}
-            {!isCaptain && m.userId === props.expectedUserId && status === "forming" && (
-              <Button
-                onClick={() => onLeave(m.membershipId)}
-                loading={pendingAction === `leave:${m.membershipId}`}
-                disabled={busy}
-                variant="outline"
-                size="sm"
-              >
-                Tinggalkan
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
+          ) : null}
+        </div>
 
-      {props.initialPendingInvitations.length > 0 && (
-        <>
-          <h3 className="team-subheading">Undangan tertunda</h3>
-          <ul className="team-member-list">
-            {props.initialPendingInvitations.map((p) => (
-              <li key={p.id} className="team-member-row">
-                <span className="team-member-name">{p.invitedEmail}</span>
-                {isCaptain && takesInviteChanges && (
-                  <Button
-                    onClick={() => onCancelInvite(p.tokenHash)}
-                    loading={pendingAction === `cancel-invite:${p.tokenHash}`}
-                    disabled={busy}
-                    variant="outline"
-                    size="sm"
-                  >
-                    Batalkan
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+        {isRegisteredFreeTeamOpen && props.registrationClosesAt !== null ? (
+          <Feedback tone="info">
+            Tim sudah terdaftar. Undangan yang belum dijawab berlaku sampai pendaftaran ditutup pada{" "}
+            <LocalDate value={props.registrationClosesAt} format="longDateTime" />. Siapa pun yang
+            menerima sebelum itu langsung terdaftar bersama tim.
+            {isCaptain
+              ? " Sampai saat itu, Anda masih dapat membatalkan undangan dan mengundang orang lain."
+              : null}
+          </Feedback>
+        ) : null}
 
-      {isCaptain && offersInviteForm && (
-        <>
-          <h3 className="team-subheading">Undang anggota</h3>
-          <form onSubmit={onInvite} className="team-inline-form">
-            <FormInput
-              type="text"
-              value={inviteIdentifier}
-              onChange={(e) => setInviteIdentifier(e.target.value)}
-              placeholder="Username atau Email"
-              required
-              disabled={busy || atCapacity}
-            />
+        {atCapacity ? (
+          <Feedback tone="warning">Tim telah mencapai kapasitas maksimum.</Feedback>
+        ) : null}
+        {submitBlockedNotice ? <Feedback tone="warning">{submitBlockedNotice}</Feedback> : null}
+
+        {isCaptain && props.captainOffer ? (
+          <div className="team-offer-line">
+            <span>Menunggu {props.captainOffer.toName} menerima peran kapten.</span>
             <Button
-              type="submit"
-              loading={pendingAction === "invite"}
-              disabled={busy || atCapacity}
-              variant="primary"
-              size="md"
-            >
-              Undang
-            </Button>
-          </form>
-        </>
-      )}
-
-      {isCaptain && (
-        <div className="team-primary-actions">
-          {status === "forming" &&
-            !props.registrationWithheld &&
-            !props.registerAgainClosedByPaymentProof && (
-              <Button
-                onClick={onSubmitTeam}
-                loading={pendingAction === "submit-team"}
-                disabled={busy || submitDisabledReason !== null}
-                title={submitDisabledReason ?? ""}
-                variant="primary"
-                size="md"
-              >
-                Daftarkan tim
-              </Button>
-            )}
-          {status === "submitted" && !props.cancellationClosedByPaymentProof && (
-            <Button
-              onClick={onCancelSubmission}
-              loading={pendingAction === "cancel-submission"}
+              onClick={() => onWithdrawCaptainOffer(props.captainOffer!.id)}
+              loading={pendingAction === `withdraw-offer:${props.captainOffer.id}`}
               disabled={busy}
-              variant="outline"
-              size="md"
+              variant="link"
+              size="sm"
             >
-              Batalkan pendaftaran tim
+              Tarik tawaran
             </Button>
+          </div>
+        ) : null}
+
+        <div className="team-rows">
+          <div className="team-row">
+            <h3 className="team-row-label">Anggota</h3>
+            <ul className="team-row-items">
+              {props.initialMembers.map((m) => (
+                <li key={m.membershipId} className="team-person">
+                  <span className="team-avatar" aria-hidden="true">
+                    {memberName(m).charAt(0).toUpperCase()}
+                  </span>
+                  <span className="team-person-name">
+                    {memberName(m)}{" "}
+                    <span className="team-person-role">{getTeamRoleLabel(m.role)}</span>
+                  </span>
+                  <span className="team-person-actions">
+                    {isCaptain &&
+                      m.role !== "captain" &&
+                      props.offersCaptainRole &&
+                      !props.captainOffer && (
+                        <Button
+                          onClick={() => onOfferCaptainRole(m.userId)}
+                          loading={pendingAction === `offer-captain:${m.userId}`}
+                          disabled={busy}
+                          variant="link"
+                          size="sm"
+                          aria-label={`Serahkan peran kapten kepada ${memberName(m)}`}
+                        >
+                          Serahkan peran kapten
+                        </Button>
+                      )}
+                    {isCaptain && m.role !== "captain" && status === "forming" && (
+                      <IconButton
+                        icon="trash"
+                        label={`Keluarkan ${memberName(m)} dari tim`}
+                        onClick={() => onRemoveMember(m.membershipId)}
+                        loading={pendingAction === `remove-member:${m.membershipId}`}
+                        disabled={busy}
+                        variant="outline"
+                      />
+                    )}
+                    {!isCaptain && m.userId === props.expectedUserId && status === "forming" && (
+                      <Button
+                        onClick={() => onLeave(m.membershipId)}
+                        loading={pendingAction === `leave:${m.membershipId}`}
+                        disabled={busy}
+                        variant="link"
+                        size="sm"
+                      >
+                        Tinggalkan
+                      </Button>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {props.initialPendingInvitations.length > 0 && (
+            <div className="team-row">
+              <h3 className="team-row-label">Terkirim</h3>
+              <ul className="team-row-items">
+                {props.initialPendingInvitations.map((p) => (
+                  <li key={p.id} className="team-person">
+                    <span className="team-avatar" data-pending="true" aria-hidden="true">
+                      <Icon name="mail" size="sm" />
+                    </span>
+                    <span className="team-person-name">{p.invitedEmail}</span>
+                    {isCaptain && takesInviteChanges && (
+                      <span className="team-person-actions">
+                        <Button
+                          onClick={() => onCancelInvite(p.tokenHash)}
+                          loading={pendingAction === `cancel-invite:${p.tokenHash}`}
+                          disabled={busy}
+                          variant="link"
+                          size="sm"
+                        >
+                          Batalkan
+                        </Button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-          {status === "forming" && (
+
+          {isCaptain && offersInviteForm && (
+            <div className="team-row">
+              <h3 className="team-row-label" id="team-invite-heading">
+                Undang
+              </h3>
+              <form onSubmit={onInvite} className="team-invite-form">
+                <FormInput
+                  type="text"
+                  value={inviteIdentifier}
+                  onChange={(e) => setInviteIdentifier(e.target.value)}
+                  placeholder="Username atau Email"
+                  aria-labelledby="team-invite-heading"
+                  required
+                  disabled={busy || atCapacity}
+                />
+                <IconButton
+                  type="submit"
+                  icon="plus"
+                  label="Undang"
+                  size="lg"
+                  loading={pendingAction === "invite"}
+                  disabled={busy || atCapacity}
+                  variant="outline"
+                />
+              </form>
+            </div>
+          )}
+        </div>
+
+        {/* Stands where the register control would have been, and only for the captain, like the
+            cancel note below. */}
+        {isCaptain && status === "forming" && props.registerAgainClosedByPaymentProof && (
+          <div ref={registerAgainNoteRef} tabIndex={-1}>
+            <Feedback tone="neutral">{TEAM_REGISTER_AGAIN_CLOSED_MESSAGE}</Feedback>
+          </div>
+        )}
+
+        {/* Stands where the cancel control would have been, and only for the captain. A member who
+            never had the control needs no explanation of its absence. */}
+        {isCaptain && status === "submitted" && props.cancellationClosedByPaymentProof && (
+          <Feedback tone="neutral">
+            Pendaftaran tim tidak dapat dibatalkan sendiri setelah bukti transfer dikirim. Hubungi
+            penyelenggara jika ada kekeliruan.
+          </Feedback>
+        )}
+
+        {sizeBelowMin && status === "forming" && (
+          <div>
+            <Button
+              type="button"
+              onClick={handleBackOut}
+              variant="outline"
+              size="sm"
+              leadingIcon={<Icon name="arrow-left" size="sm" />}
+            >
+              Detail kompetisi
+            </Button>
+          </div>
+        )}
+      </section>
+
+      {showsBar ? (
+        <FormActionBar variant="page" className="registration-team-bar">
+          {status === "forming" ? (
             <Button
               onClick={onDisband}
               loading={pendingAction === "disband"}
               disabled={busy}
-              variant="outline"
-              size="md"
+              variant="link"
+              className="team-disband-link"
             >
               Bubarkan tim
             </Button>
+          ) : (
+            <span />
           )}
-        </div>
-      )}
-
-      {/* Stands where the register control would have been, and only for the captain, like the cancel
-          note below. */}
-      {isCaptain && status === "forming" && props.registerAgainClosedByPaymentProof && (
-        <div ref={registerAgainNoteRef} tabIndex={-1}>
-          <Feedback tone="neutral">{TEAM_REGISTER_AGAIN_CLOSED_MESSAGE}</Feedback>
-        </div>
-      )}
-
-      {/* Stands where the cancel control would have been, and only for the captain. A member who
-          never had the control needs no explanation of its absence. */}
-      {isCaptain && status === "submitted" && props.cancellationClosedByPaymentProof && (
-        <Feedback tone="neutral">
-          Pendaftaran tim tidak dapat dibatalkan sendiri setelah bukti transfer dikirim. Hubungi
-          penyelenggara jika ada kekeliruan.
-        </Feedback>
-      )}
-
-      {sizeBelowMin && status === "forming" && (
-        <div>
-          <Button
-            type="button"
-            onClick={handleBackOut}
-            variant="outline"
-            size="sm"
-            leadingIcon={<Icon name="arrow-left" size="sm" />}
-          >
-            Detail kompetisi
-          </Button>
-        </div>
-      )}
-    </div>
+          <div className="form-action-bar-end">
+            {status === "forming" &&
+              !props.registrationWithheld &&
+              !props.registerAgainClosedByPaymentProof && (
+                <Button
+                  onClick={onSubmitTeam}
+                  loading={pendingAction === "submit-team"}
+                  disabled={busy || submitDisabledReason !== null}
+                  title={submitDisabledReason ?? ""}
+                  variant="primary"
+                  size="lg"
+                >
+                  Daftarkan tim
+                </Button>
+              )}
+            {status === "submitted" && !props.cancellationClosedByPaymentProof && (
+              <Button
+                onClick={onCancelSubmission}
+                loading={pendingAction === "cancel-submission"}
+                disabled={busy}
+                variant="outline"
+                size="lg"
+              >
+                Batalkan pendaftaran tim
+              </Button>
+            )}
+          </div>
+        </FormActionBar>
+      ) : null}
+    </>
   );
 }

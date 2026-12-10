@@ -2,7 +2,14 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Feedback, FormField, FormLabel, FormTextareaWithLimit } from "@/components/ui";
+import {
+  Button,
+  Feedback,
+  FormField,
+  FormLabel,
+  FormTextareaWithLimit,
+  InfoHint,
+} from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import {
   SESSION_MISMATCH_CODE,
@@ -238,7 +245,6 @@ export function IndividualRegistrationSection({
       onClick={handleRegister}
       loading={loading}
       disabled={ctaState !== "open"}
-      className="registration-primary-action"
       variant="primary"
       size="lg"
     >
@@ -254,65 +260,59 @@ export function IndividualRegistrationSection({
     ? TEAM_ROW_CANCEL_MESSAGE
     : "Pendaftaran tidak dapat dibatalkan sendiri setelah bukti transfer dikirim. Hubungi penyelenggara jika ada kekeliruan.";
 
-  return (
-    <section className="content-section registration-path-card">
-      <div className="section-heading">
-        <div>
-          <h2>Individu</h2>
-        </div>
-      </div>
+  const isConfirmed = registration?.status === "confirmed";
+  const isCancelled = registration?.status === "cancelled";
+  // Any other state, a pending payment included, keeps the register control as before.
+  const isOtherState = !isConfirmed && !isCancelled;
+  const offersRegister = isOtherState && !registrationWithheld;
 
-      {registration && registration.status === "confirmed" ? (
-        <>
-          <div className="registration-state stack-sm">
+  return (
+    <section className="page-card registration-path-card">
+      <div className="page-card-head">
+        <h2>Individu</h2>
+        <div className="page-card-head-action">
+          {isConfirmed ? (
             <span className="status-badge" data-status="open">
               Terdaftar
             </span>
-            {cancelWithheld ? null : (
-              <div className="stack-xs">
-                <Button onClick={handleCancel} loading={loading} variant="outline" size="sm">
-                  Batalkan pendaftaran
-                </Button>
-                <p className="form-help">Pembatalan tunduk pada kebijakan penyelenggara.</p>
-              </div>
-            )}
-          </div>
-          {/* WITHHELD, not disabled. A disabled cancel button next to a registration the candidate
-              believes they have paid for reads as a permission they might be able to obtain; the
-              rule is that the decision has left their hands, and the sentence says so.
-
-              It stands OUTSIDE the panel above, and has to. The neutral tone paints the inset
-              ground, which is exactly what `.registration-state` paints, so a neutral note placed
-              inside that panel renders background on background and the explanation disappears.
-              The team section's equivalent note sits in `.team-roster`, which sets no background,
-              so it needs no such placement. */}
-          {cancelWithheld ? <Feedback tone="neutral">{cancelWithheldSentence}</Feedback> : null}
-        </>
-      ) : registration && registration.status === "cancelled" ? (
-        <div className="registration-state stack-xs">
-          <span className="status-badge" data-status="closed">
-            Pendaftaran dibatalkan
-          </span>
-          <p className="form-help">
-            {describeRegisterAgain(
-              registerAgainClosedByPaymentProof,
-              ctaState,
-              registrationWithheld,
-            )}
-          </p>
-          {offersRegisterAgain ? registerButton : null}
+          ) : null}
+          {isCancelled ? (
+            <span className="status-badge" data-status="closed">
+              Pendaftaran dibatalkan
+            </span>
+          ) : null}
+          {offersRegister || (isCancelled && offersRegisterAgain) ? registerButton : null}
         </div>
-      ) : registrationWithheld ? (
-        /* Stands where the register control would have been. An empty card is the same failure the
-           withholding exists to avoid: it removes the control and leaves the candidate to work out
-           why on their own. */
+      </div>
+
+      {isConfirmed && !cancelWithheld ? (
+        <div className="registration-card-line">
+          <Button onClick={handleCancel} loading={loading} variant="link" size="sm">
+            Batalkan pendaftaran
+          </Button>
+          <InfoHint text="Pembatalan tunduk pada kebijakan penyelenggara." />
+        </div>
+      ) : null}
+      {/* WITHHELD, not disabled. A disabled cancel button next to a registration the candidate
+          believes they have paid for reads as a permission they might be able to obtain; the rule
+          is that the decision has left their hands, and the sentence says so. */}
+      {isConfirmed && cancelWithheld ? (
+        <Feedback tone="neutral">{cancelWithheldSentence}</Feedback>
+      ) : null}
+      {isCancelled ? (
+        <p className="muted-copy">
+          {describeRegisterAgain(registerAgainClosedByPaymentProof, ctaState, registrationWithheld)}
+        </p>
+      ) : null}
+      {/* Stands where the register control would have been. An empty card is the same failure the
+          withholding exists to avoid: it removes the control and leaves the candidate to work out
+          why on their own. */}
+      {isOtherState && registrationWithheld ? (
         <Feedback tone="neutral">
           Pendaftaran individu belum dapat dibuka selama penyelenggara belum bisa menerima
           pembayaran.
         </Feedback>
-      ) : (
-        registerButton
-      )}
+      ) : null}
     </section>
   );
 }

@@ -1070,9 +1070,13 @@ svg {
  * Exception: the glass panels are their own surface, light in the light theme and Deep Palm in
  * the dark theme, so a button inside one follows the theme ink rather than the band's paper.
  */
-.glass-focus .ui-button[data-variant="outline"],
-.glass-focus .ui-button[data-variant="link"] {
+.glass-focus .ui-button[data-variant="outline"] {
   border-color: var(--color-ink);
+  color: var(--color-ink);
+}
+
+/* A link-style button keeps its borderless look on glass; only its ink follows the theme. */
+.glass-focus .ui-button[data-variant="link"] {
   color: var(--color-ink);
 }
 
@@ -7104,71 +7108,188 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   width: min(100%, var(--content-form));
 }
 
-.registration-state {
-  padding: var(--space-4);
-  border-radius: var(--radius-input);
-  background: var(--color-inset);
+/* The registration cards. A team card carries its seat count and seat bar under the name, then
+   rows with the label column of the edit pages: members, invites sent, and the invite field. */
+.registration-card-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
-.registration-primary-action {
-  width: fit-content;
+.registration-card-line > .ui-button {
+  padding-inline: 0;
 }
 
-.team-registration-card,
-.team-roster,
-.team-create {
-  display: grid;
-  gap: var(--space-5);
-}
-
-.team-inline-form {
+.team-inline-form,
+.team-invite-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+  align-items: center;
   gap: var(--space-3);
 }
 
-.team-roster-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding-block-end: var(--space-4);
-  border-bottom: var(--border-thin) solid var(--color-line-soft);
+.team-roster-head {
+  display: grid;
+  gap: var(--space-3);
 }
 
-.team-subheading {
-  padding-block-start: var(--space-2);
+.team-roster-head .record-meta {
+  margin: var(--space-0);
+}
+
+.team-seat-bar {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-2);
+}
+
+.team-seat-bar > span {
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-line);
+}
+
+.team-seat-bar > span[data-used="true"] {
+  background: var(--brand-palm);
+}
+
+.team-offer-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.team-rows {
+  display: grid;
+}
+
+.team-row {
+  display: grid;
+  grid-template-columns: var(--edit-summary-term-width) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.team-row:last-child {
+  padding-block-end: var(--space-0);
+}
+
+.team-row-label {
+  margin: var(--space-0);
   color: var(--color-ink);
   font-family: var(--font-body);
-  font-size: var(--text-body-sm);
-  font-weight: 700;
+  font-size: var(--text-body);
+  font-weight: 600;
 }
 
-.team-member-list {
+.team-row-items {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
 }
 
-.team-member-row {
+.team-person {
   display: flex;
-  min-height: var(--touch-target);
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border: var(--border-thin) solid var(--color-line-soft);
-  border-radius: var(--radius-input);
-  background: var(--color-inset);
+  min-width: 0;
 }
 
-.team-member-main,
-.team-member-name {
+.team-avatar {
   display: grid;
-  gap: var(--space-1);
+  flex: none;
+  width: var(--space-9);
+  height: var(--space-9);
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--brand-palm);
+  color: var(--brand-lime);
+  font-weight: 700;
+}
+
+.team-avatar[data-pending="true"] {
+  border: var(--border-thin) dashed var(--color-ink-faint);
+  background: transparent;
+  color: var(--color-ink-soft);
+}
+
+.team-person-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.team-person-role {
+  color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
+}
+
+.team-person-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  margin-inline-start: auto;
+}
+
+.team-person-actions > .ui-button[data-variant="link"] {
+  padding-inline: 0;
+}
+
+.form-action-bar .ui-button.team-disband-link {
+  padding-inline: 0;
+  color: var(--color-warning-text);
+}
+
+/* The team's bottom bar runs the full width like the edit pages' bar, and its contents line up
+   with the card column above it. */
+.registration-page > .form-action-bar[data-variant="page"] {
+  justify-self: stretch;
+}
+
+.registration-page > .form-action-bar[data-variant="page"] .form-action-bar-panel {
+  max-width: calc(var(--content-form) + 2 * var(--page-padding));
+}
+
+@media (max-width: 640px) {
+  .team-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  /* On a phone the register action takes the full width, with Bubarkan tim above it. */
+  .registration-team-bar .form-action-bar-panel {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .registration-team-bar .form-action-bar-end {
+    margin-inline-start: 0;
+  }
+
+  .registration-team-bar .form-action-bar-end > .ui-button {
+    flex: 1;
+  }
+
+  .registration-team-bar .team-disband-link {
+    align-self: flex-start;
+  }
+
+  /* The Individu card's Daftar drops under its heading and takes the full width. */
+  .registration-path-card .page-card-head-action:has(> .ui-button) {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+
+  .registration-path-card .page-card-head-action > .ui-button {
+    flex: 1;
+  }
 }
 
 .team-eligibility {
@@ -10285,6 +10406,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   height: auto;
   margin-inline: auto;
   padding: var(--space-4) var(--page-padding);
+  border: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;

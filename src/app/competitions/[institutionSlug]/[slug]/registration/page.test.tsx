@@ -324,7 +324,7 @@ describe("the registration page of a competition with cabang", () => {
   it("opens the cabang named in the address", async () => {
     const html = await renderPage(competitionWith([BIOLOGI, FISIKA]), { cabang: "cat_fis" });
 
-    expect(html).toContain("<p>Olimpiade Sains Nasional · Fisika</p>");
+    expect(html).toContain('<p class="tile-header-sub-line">Olimpiade Sains Nasional · Fisika</p>');
     expect(mocks.teamSectionProps).toHaveBeenCalledWith(
       expect.objectContaining({
         categoryId: "cat_fis",
@@ -377,7 +377,7 @@ describe("the registration page of a competition with cabang", () => {
     const html = await renderPage(competitionWith([BIOLOGI]));
 
     expect(html).not.toContain("Pilih cabang lomba");
-    expect(html).toContain("<p>Olimpiade Sains Nasional</p>");
+    expect(html).toContain('<p class="tile-header-sub-line">Olimpiade Sains Nasional</p>');
     expect(mocks.individualSectionProps).toHaveBeenCalledWith(
       expect.objectContaining({ categoryId: "cat_bio" }),
     );

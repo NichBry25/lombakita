@@ -31,7 +31,8 @@ import { CompetitionTeamSection } from "./team-section";
 
 const MINIMUM_PARTICIPANTS_WARNING =
   "Kompetisi ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
-import { Feedback, PageHeader } from "@/components/ui";
+import { Feedback, PageHeader, TileHeader } from "@/components/ui";
+import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
 
 const CABANG_CHOICE_TITLE = "Pilih cabang lomba";
 
@@ -140,10 +141,11 @@ export default async function CompetitionRegistrationPage(props: {
 
   if (selection.kind === "choice_needed") {
     return (
-      <main className="page-shell app-page registration-page">
-        <PageHeader
+      <main className="page-shell app-page card-stack-page registration-page">
+        <TileHeader
+          tile={<CompetitionTopicTile topic={competition.topics[0] ?? null} />}
           title={CABANG_CHOICE_TITLE}
-          description={competition.title}
+          subLine={competition.title}
           backHref={detailPath}
           backName={competition.title}
         />
@@ -166,6 +168,7 @@ export default async function CompetitionRegistrationPage(props: {
   }
 
   const cabang = selection.kind === "chosen" ? selection.cabang : null;
+  const headerTopic = cabang?.topics[0] ?? competition.topics[0] ?? null;
   const mode = cabang ? cabang.mode : competition.mode;
   const ctaState = cabang ? ctaStateOfCabang(competition, cabang, now) : competition.ctaState;
   const registrationClosesAt = cabang ? cabang.registrationEndAt : competition.registrationEndAt;
@@ -249,12 +252,11 @@ export default async function CompetitionRegistrationPage(props: {
     : 0;
 
   return (
-    <main className="page-shell app-page registration-page">
-      <PageHeader
+    <main className="page-shell app-page card-stack-page registration-page">
+      <TileHeader
+        tile={<CompetitionTopicTile topic={headerTopic} />}
         title="Daftarkan diri"
-        description={
-          headerNamesCabang ? `${competition.title} · ${cabang.title}` : competition.title
-        }
+        subLine={headerNamesCabang ? `${competition.title} · ${cabang.title}` : competition.title}
         backHref={headerNamesCabang ? registrationPath : detailPath}
         backName={headerNamesCabang ? CABANG_CHOICE_TITLE : competition.title}
       />
@@ -299,7 +301,7 @@ export default async function CompetitionRegistrationPage(props: {
               : null
           }
           expectedUserId={session.user.id}
-          modeLabel={mode === "both" ? "Daftar sebagai individu" : "Daftar"}
+          modeLabel="Daftar"
           cancellationClosedByPaymentProof={individualCancellationClosed}
           cancellationClosedForTeamRow={teamRowCancellationClosed}
           registrationWithheld={paidRegistrationUnavailable}
