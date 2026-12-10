@@ -1698,6 +1698,9 @@ const main = async (): Promise<void> => {
       cancellationReason: string | null;
       reviewStatus: string;
       internalNotes: string | null;
+      // The legal version the registration agreed to. A public winner line names a person only
+      // under the current one, so the winning registration carries it.
+      legalVersion?: string;
     };
     const regs: RegSeed[] = [
       {
@@ -1764,6 +1767,7 @@ const main = async (): Promise<void> => {
         cancellationReason: null,
         reviewStatus: "shortlisted",
         internalNotes: "Kandidat kuat — finalis (catatan internal seed).",
+        legalVersion: LEGAL_DOCUMENT.version,
       },
       {
         id: "seed-reg-b-done",
@@ -1887,15 +1891,16 @@ const main = async (): Promise<void> => {
       await sql`
         INSERT INTO competition_registrations (id, competition_id, category_id, student_id, team_id,
           registration_type, status, registered_at, cancelled_at, cancellation_reason,
-          internal_review_status, internal_notes)
+          internal_review_status, internal_notes, legal_version)
         VALUES (${r.id}, ${r.comp}, ${cabangOf(r.comp)}, ${r.student}, ${r.team}, ${r.type}, ${r.status},
           ${r.registeredAt}, ${r.cancelledAt}, ${r.cancellationReason},
-          ${r.reviewStatus}, ${r.internalNotes})
+          ${r.reviewStatus}, ${r.internalNotes}, ${r.legalVersion ?? null})
         ON CONFLICT (id) DO UPDATE SET
           status = EXCLUDED.status, cancelled_at = EXCLUDED.cancelled_at,
           cancellation_reason = EXCLUDED.cancellation_reason,
           internal_review_status = EXCLUDED.internal_review_status,
-          internal_notes = EXCLUDED.internal_notes, updated_at = now()
+          internal_notes = EXCLUDED.internal_notes, legal_version = EXCLUDED.legal_version,
+          updated_at = now()
       `;
     }
 
@@ -1938,12 +1943,7 @@ const main = async (): Promise<void> => {
     }
 
     // -------------------------------------------------------------- results
-    // Candidate A wins the finished competition, so its page shows a Pemenang line. A public line
-    // names a person only under the current legal version, which the registration records.
-    await sql`
-      UPDATE competition_registrations SET legal_version = ${LEGAL_DOCUMENT.version}
-      WHERE id = 'seed-reg-a-done'
-    `;
+    // Candidate A wins the finished competition, so its page shows a Pemenang line.
     await sql`
       INSERT INTO competition_results (id, registration_id, competition_id, result_status,
         result_label, result_notes, published_at, first_published_at, is_winner)

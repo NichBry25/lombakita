@@ -344,14 +344,18 @@ export type SeedFileObligation = {
 export const SEED_FILE_OBLIGATIONS: readonly SeedFileObligation[] = Object.freeze([
   {
     file: "scripts/seed-test-matrix.ts",
-    rawCeiling: 39,
+    rawCeiling: 41,
     reason:
       "the matrix seed. What an institution is created holding comes from the production " +
       "constant rather than a literal, and nothing in this file elevates a tier or enrols a " +
       "factor any more; those travel the review and enrolment services from the operator " +
       "module. The raw writes that remain are this phase's outstanding work, and this number " +
       "is the measure of it: routing a table lowers it, and adding a raw write fails the " +
-      "suite unless someone raises it deliberately, in a diff, with a reason",
+      "suite unless someone raises it deliberately, in a diff, with a reason. Raised from 39 " +
+      "to 41 for two staff-review fixtures: the required document on the host check draft, " +
+      "which the documents service refuses while a host check is pending (the pending check " +
+      "is the fixture), and the group link on a planted cabang, which the cabang service sets " +
+      "only by replacing the whole cabang list from the editor",
   },
   {
     file: "scripts/seed/manual-payment-lane.ts",
