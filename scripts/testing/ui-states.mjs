@@ -260,6 +260,8 @@ export const CASES = [
     id: "charging-blocked-organiser-panel",
     as: "recElev",
     path: "/institution/seed-ventures",
+    // The reasons fold closed under the title, so the case opens every fold before it reads.
+    expandFolds: true,
     present: [
       "Pendaftaran berbayar belum dapat diaktifkan",
       // The line that keeps the panel from reading as a takedown. Verification gates CHARGING.
@@ -631,6 +633,12 @@ for (const testCase of targets) {
     if (!preflightDone) {
       await preflightOrRefuse(page, "ui-states");
       preflightDone = true;
+    }
+
+    if (testCase.expandFolds) {
+      for (const summary of await page.locator("main details:not([open]) > summary").all()) {
+        await summary.click();
+      }
     }
 
     const text = await page.locator("main").innerText();

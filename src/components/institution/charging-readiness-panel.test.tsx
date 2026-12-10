@@ -51,8 +51,25 @@ describe("ChargingReadinessPanel", () => {
 
     const link = screen.getByRole("link", { name: "Ajukan verifikasi" });
     expect(link.getAttribute("href")).toBe(`/institution/${SLUG}/verification`);
-    expect(screen.getByText("Hubungi tim Lombakita. Ini bukan pengaturan Anda.")).toBeTruthy();
+    expect(screen.getByText("Hubungi tim Lombakita.")).toBeTruthy();
     expect(screen.queryByText(STAFF_LINE)).toBeNull();
+  });
+
+  it("folds the reasons closed under a one-line title that says nothing was taken down", () => {
+    const { container } = render(
+      <ChargingReadinessPanel
+        blockers={["institution_unverified"]}
+        institutionSlug={SLUG}
+        viewerIsOwner
+      />,
+    );
+
+    const fold = container.querySelector("details");
+    expect(fold?.open).toBe(false);
+    const summary = fold?.querySelector("summary")?.textContent ?? "";
+    expect(summary).toContain("Pendaftaran berbayar belum dapat diaktifkan.");
+    expect(summary).toContain("tetap tayang dan tidak diturunkan");
+    expect(fold?.querySelector("ul")?.textContent).toContain("Institusi ini belum terverifikasi.");
   });
 
   it("renders nothing without a blocker", () => {

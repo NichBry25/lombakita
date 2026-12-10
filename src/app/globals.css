@@ -8671,6 +8671,20 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
 }
 
+/* The board's charging alert: a one-line title row with the chevron at the far end, and the
+   reasons folding open under the title, beside the warning icon. */
+.readiness-fold[open] > summary {
+  margin-block-end: var(--space-2);
+}
+
+.readiness-fold-reasons {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
 /* Four home hero motifs in a square, before the title of a page with no competition. */
 .motif-tile {
   display: grid;
