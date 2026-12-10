@@ -28,7 +28,7 @@ const OBJECT_MOTIFS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 const FILL_MOTIFS = [9, 10, 11, 12, 13, 14];
 const ALL_MOTIFS = [...OBJECT_MOTIFS, ...FILL_MOTIFS];
 
-function isFillMotif(motif: number): boolean {
+export function isFillMotif(motif: number): boolean {
   return motif >= 9;
 }
 
@@ -47,11 +47,11 @@ const CLEARING_MARGIN_PX = 48;
 const CLEARING_POINT_DEPTH_PX = 120;
 const CLEARING_ATTRIBUTE = "data-hero-clearing";
 
-type Cell = { col: number; row: number; w: number; h: number; depth: number; clip?: string };
+export type Cell = { col: number; row: number; w: number; h: number; depth: number; clip?: string };
 type GridShape = { columns: number; rows: number };
 type Box = { left: number; top: number; right: number; bottom: number };
 type CellSize = { width: number; height: number };
-type GridGeometry = { shape: GridShape; outsideClearing: boolean[] };
+export type GridGeometry = { shape: GridShape; outsideClearing: boolean[] };
 
 function shapeFromPanelSize(width: number, height: number): GridShape | null {
   const columns = Math.round(width / CELL_TARGET_PX);
@@ -152,7 +152,7 @@ function measureGridGeometry(field: HTMLElement): GridGeometry | null {
  * exactly with no gaps or overflow. The seed makes a layout repeatable for one panel size and
  * clearing; every other 2x2 is clipped into an L-shape, palm showing through the notch.
  */
-function buildTileLayout(
+export function buildTileLayout(
   { shape: { columns, rows }, outsideClearing }: GridGeometry,
   layoutSeed: number,
 ): Cell[] {
@@ -218,7 +218,7 @@ function buildTileLayout(
   return cells;
 }
 
-function motifPoolFor(cell: Cell): number[] {
+export function motifPoolFor(cell: Cell): number[] {
   return cell.clip ? FILL_MOTIFS : ALL_MOTIFS;
 }
 
@@ -264,7 +264,7 @@ function pick<T>(items: T[]): T {
   return items[randomIndex(items.length)] as T;
 }
 
-function renderMotif(motif: number, ink: string): ReactElement {
+export function renderMotif(motif: number, ink: string): ReactElement {
   const fill = isFillMotif(motif);
   const ratio = fill ? "none" : "xMidYMid meet";
   switch (motif) {

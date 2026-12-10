@@ -3,6 +3,12 @@
 import { useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Icon, IconButton } from "@/components/ui";
 import { useModal } from "@/components/ui/primitives";
+import {
+  buildTileLayout,
+  isFillMotif,
+  motifPoolFor,
+  renderMotif,
+} from "@/components/home/memphis-hero-art";
 import { usePosterTint } from "./poster-tint";
 
 export type HeroPoster = { id: string; url: string; number: number };
@@ -62,12 +68,73 @@ function PosterViewer({
   );
 }
 
-function EmptyPosterCard() {
+// The poster card is 4:5, so its art is four tiles across and five down.
+const POSTER_ART_SHAPE = { columns: 4, rows: 5 };
+// Grounds and inks from the competition's topic colours, with the white of the card between.
+const POSTER_ART_PAIRS = [
+  { ground: "var(--cover-accent)", ink: "var(--color-surface)" },
+  { ground: "var(--color-surface)", ink: "var(--cover-accent)" },
+  { ground: "var(--brand-palm)", ink: "var(--cover-accent)" },
+];
+
+// The same seed for the same title, so a competition keeps its art between visits.
+const seedOfTitle = (title: string): number =>
+  [...title].reduce((seed, letter) => (seed * 31 + letter.charCodeAt(0)) >>> 0, 7);
+
+// The home hero's motif tiles, still, as the art of a competition with no poster yet.
+function PosterMotifArt({ title }: { title: string }) {
+  const layout = buildTileLayout(
+    {
+      shape: POSTER_ART_SHAPE,
+      outsideClearing: new Array<boolean>(POSTER_ART_SHAPE.columns * POSTER_ART_SHAPE.rows).fill(
+        true,
+      ),
+    },
+    seedOfTitle(title),
+  );
+  return (
+    <div className="home-memphis detail-poster-art" aria-hidden="true">
+      <div
+        className="home-memphis-grid"
+        style={{
+          gridTemplateColumns: `repeat(${POSTER_ART_SHAPE.columns}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${POSTER_ART_SHAPE.rows}, minmax(0, 1fr))`,
+        }}
+      >
+        {layout.map((cell, index) => {
+          const pool = motifPoolFor(cell);
+          const motif = pool[(index * 7) % pool.length] ?? 0;
+          const pair = POSTER_ART_PAIRS[index % POSTER_ART_PAIRS.length]!;
+          return (
+            <div
+              key={index}
+              className="home-memphis-tile"
+              style={{
+                gridColumn: `${cell.col} / span ${cell.w}`,
+                gridRow: `${cell.row} / span ${cell.h}`,
+              }}
+            >
+              <span
+                className="home-memphis-fill"
+                data-active="true"
+                style={{ background: pair.ground, clipPath: cell.clip, color: pair.ink }}
+              >
+                <span className="home-memphis-art" data-fill={isFillMotif(motif)}>
+                  {renderMotif(motif, "currentColor")}
+                </span>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function EmptyPosterCard({ title }: { title: string }) {
   return (
     <div className="detail-poster-card" data-empty="true">
-      <span className="detail-poster-empty-mark" aria-hidden="true">
-        <Icon name="trophy" size="sm" />
-      </span>
+      <PosterMotifArt title={title} />
       <p className="detail-poster-empty-note">
         <Icon name="image" size="sm" aria-hidden="true" />
         Penyelenggara belum mengunggah poster.
@@ -130,7 +197,7 @@ export function DetailHeroPoster({
           <OpenPosterViewerButton title={title} posters={posters} />
         </figure>
       ) : (
-        <EmptyPosterCard />
+        <EmptyPosterCard title={title} />
       )}
     </div>
   );

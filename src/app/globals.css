@@ -5450,43 +5450,35 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-meta);
 }
 
+/* With no poster yet the card holds the home hero's motif tiles, still, in the topic's colours,
+   and a note on a white pill at its foot. */
 .detail-poster-card[data-empty="true"] {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: var(--space-4);
   background: var(--cover-base);
 }
 
-.detail-poster-card[data-empty="true"]::after {
-  position: absolute;
-  inset-block-start: calc(var(--space-12) * -1);
-  inset-inline-end: calc(var(--space-10) * -1);
-  z-index: var(--z-base);
-  width: calc(var(--space-20) * 1.75);
-  height: calc(var(--space-20) * 1.75);
-  border-radius: var(--blob-radius-a);
-  background: var(--cover-accent);
-  content: "";
+.detail-poster-art {
+  padding: var(--space-3);
 }
 
-.detail-poster-empty-mark {
-  position: relative;
-  z-index: var(--z-content);
-  display: grid;
-  width: var(--touch-target);
-  height: var(--touch-target);
-  place-items: center;
-  border-radius: var(--radius-circle);
-  background: var(--color-surface);
-  color: var(--color-accent);
+.detail-poster-art > .home-memphis-grid {
+  inset: var(--space-3);
 }
 
 .detail-poster-empty-note {
+  position: relative;
+  z-index: var(--z-content);
   display: flex;
+  width: fit-content;
   align-items: center;
   gap: var(--space-2);
   margin: var(--space-0);
+  padding: var(--space-1-5) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
   color: var(--color-ink-soft);
   font-size: var(--text-meta);
 }
