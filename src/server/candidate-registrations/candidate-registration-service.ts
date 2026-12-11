@@ -19,7 +19,10 @@ import {
   type CompetitionMode,
   type CompetitionRegistrationType,
 } from "@/server/db/schema";
-import type { NotificationType } from "@/server/notifications/notification-types";
+import {
+  isNotificationType,
+  type NotificationType,
+} from "@/server/notifications/notification-types";
 import {
   registrationCabangJoinOn,
   registrationSubmissionClosesAtSql,
@@ -189,13 +192,13 @@ export type CandidateRegistrationsPage = {
 };
 
 const newestLinkedNoticeAtSql =
-  sql<Date | null>`(SELECT "notifications"."created_at" FROM "notifications" WHERE "notifications"."registration_id" = "competition_registrations"."id" ORDER BY "notifications"."created_at" DESC, "notifications"."id" DESC LIMIT 1)`.mapWith(
+  sql<Date | null>`(SELECT "notifications"."created_at" FROM "notifications" WHERE "notifications"."registration_id" = "competition_registrations"."id" AND "notifications"."user_id" = "competition_registrations"."student_id" ORDER BY "notifications"."created_at" DESC, "notifications"."id" DESC LIMIT 1)`.mapWith(
     notifications.createdAt,
   );
 
 const newestLinkedNoticeTypeSql = sql<
   string | null
->`(SELECT "notifications"."type" FROM "notifications" WHERE "notifications"."registration_id" = "competition_registrations"."id" ORDER BY "notifications"."created_at" DESC, "notifications"."id" DESC LIMIT 1)`;
+>`(SELECT "notifications"."type" FROM "notifications" WHERE "notifications"."registration_id" = "competition_registrations"."id" AND "notifications"."user_id" = "competition_registrations"."student_id" ORDER BY "notifications"."created_at" DESC, "notifications"."id" DESC LIMIT 1)`;
 
 const registrationUnseenSql = sql<boolean>`(${newestLinkedNoticeAtSql} IS NOT NULL AND ("registration_seen_marks"."seen_at" IS NULL OR "registration_seen_marks"."seen_at" < ${newestLinkedNoticeAtSql}))`;
 
@@ -206,6 +209,17 @@ const seenMarkJoinOn = and(
 
 const ownRegistrationsPopulation = (userId: string) =>
   and(eq(competitionRegistrations.studentId, userId), isNull(competitions.deletedAt));
+
+// A linked notice of a type the app no longer lists reads as no activity.
+const toNewestActivity = (
+  createdAt: Date | null,
+  type: string | null,
+): CandidateRegistrationListItem["newestActivity"] => {
+  if (createdAt === null) return null;
+  if (type === null) return null;
+  if (!isNotificationType(type)) return null;
+  return { type, createdAt };
+};
 
 // One page of the caller's own registrations, individual and team, each with its newest linked notice and whether that notice is unseen. Unseen rows come first, then the newest. Soft-deleted competitions are left out of the rows and both counts. Callers must pass session.user.id as userId.
 export const listCandidateRegistrationsPage = async (
@@ -260,10 +274,7 @@ export const listCandidateRegistrationsPage = async (
     }): CandidateRegistrationListItem => ({
       ...summary,
       isCaptain: captainId === userId,
-      newestActivity:
-        newestNoticeAt === null
-          ? null
-          : { type: newestNoticeType as NotificationType, createdAt: newestNoticeAt },
+      newestActivity: toNewestActivity(newestNoticeAt, newestNoticeType),
     }),
   );
 

@@ -13,16 +13,8 @@ import type {
   RegistrationLinkedNotificationType,
 } from "@/server/notifications/notification-types";
 
-// The isolated in-app-notification write block shared by every dual-write worker.
-//
-// This is the "separate try/catch" the dual-channel retrofit requires: it wraps the throwing
-// `writeNotification` primitive so an inbox-write failure is caught, logged at warn level
-// (`notification.inbox.failed`), and SWALLOWED — never rethrown. That guarantees a DB failure in
-// the notification path can never propagate past the worker's email block (which keeps its own
-// rethrow-on-failure semantics for BullMQ retry). On success it logs `notification.inbox.written`.
-//
-// Callers invoke this AFTER their email dispatch block. Keeping the try/catch in one place keeps
-// the six worker call sites identical in their failure contract.
+// Runs one inbox write and never rethrows. A failure is logged at warn level as
+// `notification.inbox.failed` and swallowed; a success is logged as `notification.inbox.written`.
 const runInboxWriteSafely = async (
   write: () => Promise<void>,
   input: { userId: string; type: NotificationType },
@@ -45,6 +37,9 @@ const runInboxWriteSafely = async (
   }
 };
 
+// The in-app half of a dual-write worker. An inbox-write failure is caught, logged and swallowed,
+// so a database failure in the notification path never propagates past the worker's email block,
+// which keeps its own rethrow-on-failure semantics for BullMQ retry.
 export const writeInboxNotificationSafely = async (
   db: NotificationWriter,
   input: {

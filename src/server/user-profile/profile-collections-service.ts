@@ -279,7 +279,8 @@ export const addEducation = async (
   return toEducationEntry(requireInserted(row));
 };
 
-// The one place that computes a new skill's position: one after the account's highest, or 1.
+// The one place application code computes a new skill's position: one after the account's
+// highest, or 1.
 export const nextSkillPositionSql = (userId: string): SQL =>
   sql`(SELECT coalesce(max(${profileSkills.position}), 0) + 1 FROM ${profileSkills} WHERE ${profileSkills.userId} = ${userId})`;
 

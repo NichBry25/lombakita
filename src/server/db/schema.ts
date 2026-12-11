@@ -2568,6 +2568,9 @@ export const competitionSubmissions = pgTable(
     fileMimeType: text("file_mime_type"),
     // The participant's note on the current file. Null when the last upload carried none.
     description: text("description"),
+    // The account that wrote the current description: the uploader who sent it or the member whose
+    // edit set it. Null when there is no description. De-identification clears descriptions by it.
+    descriptionById: text("description_by_id").references(() => users.id, { onDelete: "set null" }),
     version: integer("version").notNull().default(1),
     submittedAt: timestamp("submitted_at", { mode: "date", withTimezone: true })
       .defaultNow()
@@ -2578,6 +2581,8 @@ export const competitionSubmissions = pgTable(
     // Exactly one submission per registration — the one-active-submission invariant.
     uniqueIndex("competition_submissions_registration_id_unique_idx").on(table.registrationId),
     index("competition_submissions_submitted_by_id_idx").on(table.submittedById),
+    // De-identification and the SET NULL of an account delete find descriptions by their writer.
+    index("competition_submissions_description_by_id_idx").on(table.descriptionById),
     check(
       "competition_submissions_description_length_chk",
       sql`char_length(${table.description}) <= 2000`,

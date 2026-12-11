@@ -162,6 +162,8 @@ export const MAX_ORG_TEXT = 160;
 export const MAX_DESCRIPTION = 1000;
 export const MAX_SKILL_NAME = 120;
 export const MAX_URL_LENGTH = 500;
+// The most ids one skill-order save may carry: far above any real list, as skills have no cap.
+export const MAX_SKILL_ORDER_IDS = 1000;
 const YEAR_MIN = 1950;
 const YEAR_MAX = 2040;
 
@@ -352,7 +354,14 @@ export const parseSkillOrderInput = (payload: unknown): SkillOrderInput => {
       { fields: ["skillIds"] },
     );
   }
-  return { skillIds: skillIds as string[] };
+  const ids = skillIds as string[];
+  if (ids.length > MAX_SKILL_ORDER_IDS) {
+    return fail("skillIds", `skillIds must hold at most ${MAX_SKILL_ORDER_IDS} ids`);
+  }
+  if (ids.some((id) => id.length > MAX_SHORT_TEXT)) {
+    return fail("skillIds", `each skill id must be at most ${MAX_SHORT_TEXT} characters`);
+  }
+  return { skillIds: ids };
 };
 
 export const parseSkillLinkInput = (payload: unknown): SkillLinkInput => {

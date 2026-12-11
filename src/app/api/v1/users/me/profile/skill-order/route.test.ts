@@ -62,6 +62,42 @@ describe("PUT users/me/profile/skill-order", () => {
     expect(reorderSkills).not.toHaveBeenCalled();
   });
 
+  it("PUT refuses more than 1000 ids before the service", async () => {
+    const skillIds = Array.from({ length: 1001 }, (_, index) => `s${index + 1}`);
+
+    const res = await PUT(makeRequest({ skillIds }, { "x-expected-user-id": "usr_1" }));
+
+    const body = await res.json();
+    expect(res.status).toBe(400);
+    expect(body.error.code).toBe("profile_collection_invalid_value");
+    expect(body.error.details).toEqual({ fields: ["skillIds"] });
+    expect(reorderSkills).not.toHaveBeenCalled();
+  });
+
+  it("PUT refuses an id longer than 120 characters before the service", async () => {
+    const res = await PUT(
+      makeRequest({ skillIds: ["x".repeat(121)] }, { "x-expected-user-id": "usr_1" }),
+    );
+
+    const body = await res.json();
+    expect(res.status).toBe(400);
+    expect(body.error.code).toBe("profile_collection_invalid_value");
+    expect(body.error.details).toEqual({ fields: ["skillIds"] });
+    expect(reorderSkills).not.toHaveBeenCalled();
+  });
+
+  it("PUT passes exactly 1000 ids of up to 120 characters", async () => {
+    const skillIds = [
+      "x".repeat(120),
+      ...Array.from({ length: 999 }, (_, index) => `s${index + 2}`),
+    ];
+
+    const res = await PUT(makeRequest({ skillIds }, { "x-expected-user-id": "usr_1" }));
+
+    expect(res.status).toBe(200);
+    expect(reorderSkills).toHaveBeenCalledWith("usr_1", { skillIds });
+  });
+
   it("PUT keeps the service's refusal", async () => {
     reorderSkills.mockRejectedValue(
       new ProfileCollectionError(

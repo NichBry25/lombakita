@@ -1,0 +1,3 @@
+ALTER TABLE "competition_submissions" ADD COLUMN "description_by_id" text;--> statement-breakpoint
+ALTER TABLE "competition_submissions" ADD CONSTRAINT "competition_submissions_description_by_id_users_id_fk" FOREIGN KEY ("description_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "competition_submissions_description_by_id_idx" ON "competition_submissions" USING btree ("description_by_id");

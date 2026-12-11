@@ -473,6 +473,7 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
     fileKey: `submissions/${f.competition}/${f.registration}/entry.pdf`,
     fileName: "entry-rina.pdf",
     description: "Tautan video Rina",
+    descriptionById: f.target,
     fileMimeType: "application/pdf",
   });
 
@@ -802,6 +803,23 @@ const readSubmissionDescription = async (
   return row?.description ?? null;
 };
 
+/** The columns the description scrub and the uploader scrub decide on, for one registration's submission. */
+const readSubmissionRow = async (tx: Tx, registrationId: string) => {
+  const [row] = await tx
+    .select({
+      submittedById: competitionSubmissions.submittedById,
+      fileKey: competitionSubmissions.fileKey,
+      fileName: competitionSubmissions.fileName,
+      description: competitionSubmissions.description,
+      descriptionById: competitionSubmissions.descriptionById,
+    })
+    .from(competitionSubmissions)
+    .where(eq(competitionSubmissions.registrationId, registrationId))
+    .limit(1);
+
+  return row;
+};
+
 /**
  * The base fixture plus a competition two people entered as a team.
  *
@@ -898,6 +916,7 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
       fileKey: teammateSubmissionKey,
       fileName: "mate.pdf",
       description: "Catatan rekan",
+      descriptionById: teammate,
       fileMimeType: "application/pdf",
     },
     {
@@ -907,6 +926,7 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
       fileKey: captainSubmissionKey,
       fileName: "captain.pdf",
       description: "Catatan kapten",
+      descriptionById: f.target,
       fileMimeType: "application/pdf",
     },
   ]);
@@ -2785,6 +2805,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(metadata.rowsDeleted.organization_email_challenges).toBe(1);
         expect(metadata.rowsScrubbed.user_profiles).toBe(1);
         expect(metadata.rowsScrubbed.competition_submissions).toBe(1);
+        expect(metadata.rowsScrubbed.competition_submission_descriptions).toBe(1);
         expect(metadata.rowsScrubbed.institutions).toBe(1);
         expect(metadata.rowsScrubbed.institution_verification_submissions).toBe(1);
 
@@ -2873,6 +2894,53 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           false,
         );
         expect(r2.listed.some((prefix) => prefix.includes(t.teammateRegistration))).toBe(false);
+      });
+    });
+
+    it("clears the description the target wrote on a teammate's upload and keeps the teammate's file", async () => {
+      await inRollback(async (tx) => {
+        const t = await buildSharedRegistrationFixture(tx);
+        await tx
+          .update(competitionSubmissions)
+          .set({ description: "Ditulis kapten", descriptionById: t.f.target })
+          .where(eq(competitionSubmissions.registrationId, t.captainRegistration));
+
+        await run(tx, t.f.operator, t.f.target, {
+          confirmUsername: t.f.targetUsername,
+          reason: "permintaan pemilik",
+        });
+
+        expect(await readSubmissionRow(tx, t.captainRegistration)).toEqual({
+          submittedById: t.teammate,
+          fileKey: t.teammateSubmissionKey,
+          fileName: "mate.pdf",
+          description: null,
+          descriptionById: null,
+        });
+        expect(r2.deleted).not.toContain(t.teammateSubmissionKey);
+      });
+    });
+
+    it("keeps a teammate's description on the target's own upload", async () => {
+      await inRollback(async (tx) => {
+        const t = await buildSharedRegistrationFixture(tx);
+        await tx
+          .update(competitionSubmissions)
+          .set({ description: "Ditulis rekan", descriptionById: t.teammate })
+          .where(eq(competitionSubmissions.registrationId, t.teammateRegistration));
+
+        await run(tx, t.f.operator, t.f.target, {
+          confirmUsername: t.f.targetUsername,
+          reason: "permintaan pemilik",
+        });
+
+        expect(await readSubmissionRow(tx, t.teammateRegistration)).toEqual({
+          submittedById: t.f.target,
+          fileKey: "[dihapus]",
+          fileName: "[dihapus]",
+          description: "Ditulis rekan",
+          descriptionById: t.teammate,
+        });
       });
     });
 

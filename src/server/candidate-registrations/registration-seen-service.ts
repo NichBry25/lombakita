@@ -28,6 +28,7 @@ export const markOwnRegistrationSeen = async (
             eq(competitionRegistrations.studentId, userId),
           ),
         )
+        // FOR KEY SHARE: a registration deleted mid-insert writes no mark instead of failing.
         .for("key share"),
     )
     .onConflictDoUpdate({

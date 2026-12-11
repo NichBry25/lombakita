@@ -686,6 +686,18 @@ const storedSubmissionOf = async (tx: Database, registrationId: string) => {
   return row;
 };
 
+const descriptionWriterOf = async (tx: Database, registrationId: string) => {
+  const [row] = await tx
+    .select({
+      description: competitionSubmissions.description,
+      descriptionById: competitionSubmissions.descriptionById,
+      submittedById: competitionSubmissions.submittedById,
+    })
+    .from(competitionSubmissions)
+    .where(eq(competitionSubmissions.registrationId, registrationId));
+  return row;
+};
+
 const submissionActivityCountOf = async (tx: Database, cabangId: string): Promise<number> => {
   const [row] = await tx
     .select({ count: pendingOrganizerActivity.count })
@@ -1266,6 +1278,108 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
         description: "Dari kapten",
         version: 1,
         submittedById: member.id,
+      });
+    });
+  });
+
+  it("an upload records its uploader as the description's writer, and an upload without one clears both", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const entrant = await registerIndividualAtT5(tx, competitionId, fixture.matematika, "w");
+      const at = wibInstantOf(21, "10:00");
+
+      await uploadAt(tx, competitionId, entrant, at, "Karya final");
+      const withDescription = await descriptionWriterOf(tx, entrant.registrationId);
+
+      await uploadAt(tx, competitionId, entrant, at);
+      const withoutDescription = await descriptionWriterOf(tx, entrant.registrationId);
+
+      expect({ withDescription, withoutDescription }).toEqual({
+        withDescription: {
+          description: "Karya final",
+          descriptionById: entrant.candidate.id,
+          submittedById: entrant.candidate.id,
+        },
+        withoutDescription: {
+          description: null,
+          descriptionById: null,
+          submittedById: entrant.candidate.id,
+        },
+      });
+    });
+  });
+
+  it("a teammate's edit through the route records the teammate as the description's writer", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const team = await registeredTeamIn(tx, competitionId, fixture.kimia, "kimia", 1);
+      const member = team.members[0]!;
+      const captainRegistration = await teamRegistrationOf(tx, team, competitionId);
+      const patchAsMember = async (description: string | null): Promise<number> => {
+        stageActor(tx, member.id);
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(wibInstantOf(21, "11:00"));
+        try {
+          const response = await patchSubmissionRoute(
+            new Request(
+              `https://lombakita.test/api/v1/competitions/${competitionId}/registrations/${captainRegistration.registrationId}/submission`,
+              {
+                method: "PATCH",
+                headers: {
+                  "content-type": "application/json",
+                  "X-Expected-User-Id": member.id,
+                },
+                body: JSON.stringify({ description }),
+              },
+            ),
+            {
+              params: Promise.resolve({
+                competitionId,
+                registrationId: captainRegistration.registrationId,
+              }),
+            },
+          );
+          return response.status;
+        } finally {
+          vi.useRealTimers();
+        }
+      };
+
+      await uploadAt(
+        tx,
+        competitionId,
+        captainRegistration,
+        wibInstantOf(21, "10:00"),
+        "Dari kapten",
+      );
+      const uploaded = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      const editStatus = await patchAsMember("Dari anggota");
+      const edited = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      const clearStatus = await patchAsMember(null);
+      const cleared = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      expect({ uploaded, editStatus, edited, clearStatus, cleared }).toEqual({
+        uploaded: {
+          description: "Dari kapten",
+          descriptionById: team.captain.id,
+          submittedById: team.captain.id,
+        },
+        editStatus: 200,
+        edited: {
+          description: "Dari anggota",
+          descriptionById: member.id,
+          submittedById: team.captain.id,
+        },
+        clearStatus: 200,
+        cleared: {
+          description: null,
+          descriptionById: null,
+          submittedById: team.captain.id,
+        },
       });
     });
   });

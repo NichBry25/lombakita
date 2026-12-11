@@ -18,11 +18,13 @@ export type RegistrationLink =
   | { kind: "same_cabang_as_registration"; registrationId: string }
   | { kind: "same_cabang_as_document_request"; requestId: string };
 
+// FOR KEY SHARE: a registration deleted mid-insert gives no link instead of a failed insert.
 const sameCabangOwnRegistrationSql = (userId: string, eventRegistrationIdSql: SQL): SQL =>
   sql`(SELECT "own"."id" FROM "competition_registrations" AS "own" INNER JOIN "competition_registrations" AS "event" ON "event"."competition_id" = "own"."competition_id" AND "event"."category_id" = "own"."category_id" WHERE "event"."id" = ${eventRegistrationIdSql} AND "own"."student_id" = ${userId} ORDER BY ("own"."status" <> 'cancelled') DESC, "own"."registered_at" DESC, "own"."id" DESC LIMIT 1 FOR KEY SHARE OF "own")`;
 
 const registrationLinkSql = (userId: string, link: RegistrationLink): SQL => {
   if (link.kind === "registration") {
+    // FOR KEY SHARE: a registration deleted mid-insert gives no link instead of a failed insert.
     return sql`(SELECT "competition_registrations"."id" FROM "competition_registrations" WHERE "competition_registrations"."id" = ${link.registrationId} AND "competition_registrations"."student_id" = ${userId} FOR KEY SHARE)`;
   }
 

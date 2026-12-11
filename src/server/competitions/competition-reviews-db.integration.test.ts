@@ -21,7 +21,11 @@ import {
   institutions,
   users,
 } from "@/server/db/schema";
-import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  TEST_DATABASE_URL,
+  TEST_DDL_DATABASE_URL,
+  skipWithoutDatabase,
+} from "@/server/testing/database-url";
 import {
   copyCompetitionSettingsToCabang,
   plantCabangFromCompetition,
@@ -97,9 +101,13 @@ const DAY_MS = 24 * HOUR_MS;
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
+// The table owner's connection, so a reading can recreate the rating trigger inside a test.
+const ddlClient = TEST_DDL_DATABASE_URL ? postgres(TEST_DDL_DATABASE_URL, { max: 1 }) : null;
+const ddlDb = ddlClient ? drizzle(ddlClient, { schema }) : null;
 
 afterAll(async () => {
   await client?.end();
+  await ddlClient?.end();
 });
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -108,6 +116,18 @@ const inRollback = async (body: (tx: Tx) => Promise<void>): Promise<void> => {
   if (!db) throw new Error("no database");
   try {
     await db.transaction(async (tx) => {
+      await body(tx);
+      tx.rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  }
+};
+
+const inDdlRollback = async (body: (tx: Tx) => Promise<void>): Promise<void> => {
+  if (!ddlDb) throw new Error("no ddl database");
+  try {
+    await ddlDb.transaction(async (tx) => {
       await body(tx);
       tx.rollback();
     });
@@ -601,6 +621,86 @@ describe.skipIf(skipWithoutDatabase)("half stars through the route (real databas
         code: "review_invalid_value",
         details: { fields: ["stars"] },
         reviewRows: 0,
+      });
+    });
+  });
+
+  it("a rating of 0 stars is refused through the route", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      const { candidate } = await registerIndividual(tx, world, "solo");
+
+      const result = await putPayloadThroughRoute(tx, candidate.id, world.competitionId, {
+        stars: 0,
+      });
+
+      expect({
+        status: result.status,
+        code: result.body.error?.code,
+        details: result.body.error?.details,
+      }).toEqual({
+        status: 400,
+        code: "review_invalid_value",
+        details: { fields: ["stars"] },
+      });
+      expect(await countReviews(tx, world)).toBe(0);
+    });
+  });
+
+  it("a rating above 5 stars is refused through the route", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      const { candidate } = await registerIndividual(tx, world, "solo");
+
+      const result = await putPayloadThroughRoute(tx, candidate.id, world.competitionId, {
+        stars: 5.5,
+      });
+
+      expect({
+        status: result.status,
+        code: result.body.error?.code,
+        details: result.body.error?.details,
+      }).toEqual({
+        status: 400,
+        code: "review_invalid_value",
+        details: { fields: ["stars"] },
+      });
+      expect(await countReviews(tx, world)).toBe(0);
+    });
+  });
+
+  it("a new star value on a review that still carries the old rating stores the new half stars", async () => {
+    await inDdlRollback(async (tx) => {
+      const world = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      const { candidate } = await registerIndividual(tx, world, "solo");
+      await upsertMyReview(
+        candidate.id,
+        world.competitionId,
+        { stars: 4, body: "Seru" },
+        tx as unknown as Database,
+      );
+      await tx
+        .update(competitionReviews)
+        .set({ rating: 4 })
+        .where(
+          and(
+            eq(competitionReviews.competitionId, world.competitionId),
+            eq(competitionReviews.authorUserId, candidate.id),
+          ),
+        );
+      const beforeEdit = await storedRatingColumns(tx, world.competitionId, candidate.id);
+
+      await upsertMyReview(
+        candidate.id,
+        world.competitionId,
+        { stars: 3.5, body: "Seru" },
+        tx as unknown as Database,
+      );
+      const afterEdit = await storedRatingColumns(tx, world.competitionId, candidate.id);
+
+      expect({ beforeEdit, afterEdit }).toEqual({
+        beforeEdit: [{ rating: 4, ratingHalves: 8 }],
+        afterEdit: [{ rating: 4, ratingHalves: 7 }],
       });
     });
   });

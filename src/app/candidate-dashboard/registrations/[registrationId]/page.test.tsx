@@ -10,6 +10,7 @@ import {
   COMPETITION_UNDER_REVIEW_BODY,
   COMPETITION_UNDER_REVIEW_TITLE,
 } from "@/lib/competitions/competition-freeze-copy";
+import { logger } from "@/lib/logger";
 
 const mocks = vi.hoisted(() => ({
   requireRolePage: vi.fn(),
@@ -127,6 +128,28 @@ describe("the registration-detail page marks the registration seen", () => {
     await renderPage();
 
     expect(mocks.markSeen.mock.calls).toEqual([["reg-1", "user-7"]]);
+  });
+
+  it("renders the page when the seen mark fails", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.markSeen.mockRejectedValue(new Error("database down"));
+    const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+
+    try {
+      const html = await renderPage();
+
+      expect(html).toContain("SHELL:false");
+      expect(mocks.markSeen).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          "registration.seen_mark.failed",
+          { registrationId: "reg-1", userId: "user-7", error: "database down" },
+        ],
+      ]);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it("marks nothing when the caller cannot open the registration", async () => {

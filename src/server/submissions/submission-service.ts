@@ -544,6 +544,10 @@ export const createOrReplaceSubmission = async (
   // reclaimed afterwards.
   const previous = await getSubmissionRow(registrationId, db);
 
+  // The uploader writes the description the upload carries; an upload without one clears both.
+  const description = metadata.description ?? null;
+  const descriptionById = description === null ? null : userId;
+
   const [row] = await db
     .insert(competitionSubmissions)
     .values({
@@ -553,7 +557,8 @@ export const createOrReplaceSubmission = async (
       fileName: metadata.fileName,
       fileSizeBytes: confirmed.sizeBytes,
       fileMimeType: confirmed.contentType,
-      description: metadata.description ?? null,
+      description,
+      descriptionById,
     })
     .onConflictDoUpdate({
       target: competitionSubmissions.registrationId,
@@ -563,7 +568,8 @@ export const createOrReplaceSubmission = async (
         fileName: metadata.fileName,
         fileSizeBytes: confirmed.sizeBytes,
         fileMimeType: confirmed.contentType,
-        description: metadata.description ?? null,
+        description,
+        descriptionById,
         version: sql`${competitionSubmissions.version} + 1`,
         updatedAt: sql`now()`,
       },
@@ -598,7 +604,9 @@ export const createOrReplaceSubmission = async (
   return row;
 };
 
-// An edit of the current file's note: same access, window, cancellation and freeze checks as the upload, and no new version, uploader or notice.
+// An edit of the current file's note: same access, window, cancellation and freeze checks as the
+// upload, and no new version, uploader or notice. The editor is recorded as the note's writer, so
+// de-identifying that account clears the note.
 export const updateSubmissionDescription = async (
   competitionId: string,
   registrationId: string,
@@ -628,9 +636,11 @@ export const updateSubmissionDescription = async (
     (code, message) => new SubmissionError(code, message),
   );
 
+  const descriptionById = description === null ? null : userId;
+
   const [row] = await db
     .update(competitionSubmissions)
-    .set({ description, updatedAt: sql`now()` })
+    .set({ description, descriptionById, updatedAt: sql`now()` })
     .where(eq(competitionSubmissions.registrationId, registration.id))
     .returning();
 

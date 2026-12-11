@@ -129,6 +129,7 @@ describe("the derived Postgres population", () => {
       "competition_participant_removals.undone_by_user_id",
       "competition_reports.reporter_user_id",
       "competition_reports.handled_by_user_id",
+      "competition_submissions.description_by_id",
       "competitions.created_by_user_id",
       "competitions.frozen_by_user_id",
       "competitions.claimed_by_user_id",
@@ -227,6 +228,7 @@ describe("the rulings cover the derived population", () => {
     expect(survivorsInsideTheClosure).toEqual([
       "competition_document_request_files: detached",
       "competition_document_requests: detached",
+      "competition_submissions: detached",
       "institution_memberships: detached",
       "notifications: detached",
       "recruiter_verification_submissions: detached",
@@ -270,6 +272,7 @@ describe("the rulings cover the derived population", () => {
       "competition_reports: guideline_item, handling_note, note",
       "competition_required_documents: note, title",
       "competition_rounds: description, platform_label, title",
+      "competition_submissions: description, file_key, file_name",
       "competitions: description, eligibility_note, frozen_reason, guidebook_url, location_city, organizer_display_name, organizer_website_url, original_post_url, original_post_url_key, poster_r2_key, registration_url, registration_url_key, slug, source_account, source_platform_other, taken_down_reason, title",
       "finance_fee_accruals: reason",
       "finance_manual_payment_proof_attempts: original_file_name, r2_key, verdict_reason",

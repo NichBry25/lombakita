@@ -1648,10 +1648,19 @@ const runDeidentificationWrites = async (
       .set({
         fileKey: DEIDENTIFIED_TEXT,
         fileName: DEIDENTIFIED_TEXT,
-        description: null,
         updatedAt: sql`now()`,
       })
       .where(eq(competitionSubmissions.submittedById, accountId))
+      .returning({ id: competitionSubmissions.id }),
+  );
+
+  // By writer, not by uploader: the description the target wrote goes, on any member's upload, and
+  // a teammate's description on the target's own upload stays.
+  await scrubIn("competition_submission_descriptions", () =>
+    tx
+      .update(competitionSubmissions)
+      .set({ description: null, descriptionById: null, updatedAt: sql`now()` })
+      .where(eq(competitionSubmissions.descriptionById, accountId))
       .returning({ id: competitionSubmissions.id }),
   );
 

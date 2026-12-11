@@ -806,6 +806,13 @@
       "when": 1797018362410,
       "tag": "0114_registration_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1797024830228,
+      "tag": "0115_submission_description_writer",
+      "breakpoints": true
     }
   ]
 }

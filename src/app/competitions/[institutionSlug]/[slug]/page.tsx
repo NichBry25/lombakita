@@ -901,8 +901,8 @@ export default async function CompetitionDetailPage({
 
             {reviews.length > 0 ? (
               <ul className="detail-review-list stack-sm">
-                {reviews.map((review, index) => (
-                  <li key={`${review.authorName}-${index}`} className="detail-review-item stack-xs">
+                {reviews.map((review) => (
+                  <li key={review.id} className="detail-review-item stack-xs">
                     <div className="cluster">
                       <strong aria-label={`${review.stars} dari 5 bintang`}>
                         {"★".repeat(review.stars)}

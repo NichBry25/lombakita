@@ -577,6 +577,25 @@ describe.skipIf(skipWithoutDatabase)("registration activity, against a real Post
       });
     });
 
+    it("another account's notice on your row leaves its news unchanged", async () => {
+      await inRollback(async (tx) => {
+        const { userA, userB, r1, r2, r3, r4 } = await plantDashboard(tx);
+        await plantNotice(tx, userB, "result_published", r2, "2026-03-08T00:00:00Z");
+
+        const page = await listCandidateRegistrationsPage(userA, 1, asAppDatabase(tx));
+
+        const byId = new Map(page.registrations.map((item) => [item.id, item]));
+        expect(page.registrations.map((item) => item.id)).toEqual([r4, r1, r2, r3]);
+        expect(byId.get(r2)!.unseen).toBe(false);
+        expect(byId.get(r2)!.newestActivity).toEqual({
+          type: "payment_outcome",
+          createdAt: dateOf("2026-03-02T00:00:00Z"),
+        });
+        expect(page.total).toBe(4);
+        expect(page.unseenCount).toBe(2);
+      });
+    });
+
     it("a newer notice makes a seen row unseen again, and two notices count once", async () => {
       await inRollback(async (tx) => {
         const { userA, r1, r2, r3, r4 } = await plantDashboard(tx);

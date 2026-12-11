@@ -663,6 +663,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   {
+    column: "competition_submissions.description_by_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
     column: "competition_submissions.file_mime_type",
     reason: "a MIME type the upload declared; it names a format, not a person",
   },
@@ -2105,7 +2109,6 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     "competition_review_upvotes",
     "competition_reviews",
     "competition_saves",
-    "competition_submissions",
     "host_organization_emails",
     "mfa_factors",
     "mfa_recovery_codes",
@@ -2244,6 +2247,16 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     reason:
       "child of `competitions`, which survives; `title`, `description` and `platform_label` stay " +
       "with it",
+  },
+  {
+    store: "competition_submissions",
+    survival: "detached",
+    reason:
+      "IN THE CLOSURE BY `submitted_by_id`, AND STILL A SURVIVOR. The deleted person's own " +
+      "uploads cascade away. `description_by_id` is SET NULL, so another member's upload whose " +
+      "description the deleted person wrote keeps its row, its `file_name`, its `file_key` and " +
+      "its `description`. The de-identification action clears a description and its writer by " +
+      "`description_by_id`",
   },
   {
     store: "competition_topics",

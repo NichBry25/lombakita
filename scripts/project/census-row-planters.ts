@@ -615,6 +615,12 @@ const graphProbes: Probe[] = [
       values (${id}, ${fx.bystanderRegistration}, ${fx.subject}, 'submissions/oracle.pdf', 'oracle.pdf')`;
     return { table: "competition_submissions", identity: { id } };
   }),
+  probe(["competition_submissions.description_by_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into competition_submissions (id, registration_id, submitted_by_id, file_key, file_name, description, description_by_id)
+      values (${id}, ${fx.bystanderRegistration}, ${fx.bystander}, 'submissions/oracle.pdf', 'oracle.pdf', 'Created by the deletion census oracle and rolled back with it.', ${fx.subject})`;
+    return { table: "competition_submissions", identity: { id } };
+  }),
   probe(["notifications.registration_id"], async (sql, fx) => {
     const id = randomUUID();
     await sql`insert into notifications (id, user_id, type, title, body, registration_id)

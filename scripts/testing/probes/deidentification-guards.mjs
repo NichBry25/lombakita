@@ -334,14 +334,12 @@ export const probes = [
         "      .set({\n" +
           "        fileKey: DEIDENTIFIED_TEXT,\n" +
           "        fileName: DEIDENTIFIED_TEXT,\n" +
-          "        description: null,\n" +
           "        updatedAt: sql`now()`,\n" +
           "      })\n" +
           "      .where(eq(competitionSubmissions.submittedById, accountId))",
         "      .set({\n" +
           "        fileKey: DEIDENTIFIED_TEXT,\n" +
           "        fileName: DEIDENTIFIED_TEXT,\n" +
-          "        description: null,\n" +
           "        updatedAt: sql`now()`,\n" +
           "      })\n" +
           "      .where(inArray(competitionSubmissions.registrationId, registrationIds))",
