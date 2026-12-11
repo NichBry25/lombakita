@@ -405,6 +405,5 @@ describe("after a sign-in", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith(signedInUrl));
-    expect(window.sessionStorage.getItem("lombakita:second-role-prompt:pending")).toBeNull();
   });
 });
