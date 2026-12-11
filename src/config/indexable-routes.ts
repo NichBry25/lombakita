@@ -49,7 +49,6 @@ export const DISALLOWED_PATH_PREFIXES = [
   "/inbox",
   "/saved",
   "/profile",
-  "/protected",
   "/dev/",
   "/suspended",
   // The registration form under a competition. The competition itself stays indexable.

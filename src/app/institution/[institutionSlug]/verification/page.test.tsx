@@ -41,6 +41,7 @@ const PERSONAL_SUMMARY = {
   nameCheckedAt: null,
   nameProofDueAt: null,
   displayName: "Ruang Uji",
+  suspendedAt: null,
 };
 
 const MATCHING_TICK_STATE = {
@@ -95,6 +96,7 @@ describe("the workspace verification page", () => {
       nameChecked: false,
       nameProofDueAt: "2026-12-31T00:00:00.000Z",
       tickState: MATCHING_TICK_STATE,
+      isSuspended: false,
     });
   });
 

@@ -232,7 +232,7 @@ export function ResultForm({
 
       <div className="card-actions">
         <Button variant="outline" type="button" onClick={handleSaveDraft} loading={saving}>
-          Simpan draf
+          Simpan
         </Button>
         <Button type="button" onClick={handlePublish} loading={publishing} disabled={!label.trim()}>
           Terbitkan

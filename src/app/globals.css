@@ -2957,6 +2957,11 @@ button.header-sheet-row {
   display: inline-flex;
 }
 
+.menu-button-root[data-full-width="true"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .menu-button-panel {
   position: fixed;
   left: auto;
@@ -6445,6 +6450,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 /* Google's mark keeps its own colours, so it sits on the surface and not on the accent fill. */
 .auth-provider-mark[data-provider="google"] {
   background: var(--color-surface);
+}
+
+/* The + of a list that has no heading of its own sits alone at the list's top right. */
+.list-editor-add {
+  display: flex;
+  justify-content: flex-end;
 }
 
 /* Fee waves: the + beside the Gelombang biaya label, then one compact line per wave with its bin
@@ -10666,22 +10677,24 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   list-style: none;
 }
 
+/* A picked topic is a small tag, about 28 px tall, so it sits inside the field with room around it. */
 .topic-picker-chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-1);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--brand-palm);
   color: var(--brand-paper);
-  font-size: var(--text-body-sm);
+  font-size: var(--text-meta);
   font-weight: 600;
+  line-height: 1.2;
 }
 
 .topic-picker-order {
   display: inline-grid;
-  width: var(--space-5);
-  height: var(--space-5);
+  width: var(--space-4);
+  height: var(--space-4);
   place-items: center;
   border-radius: var(--radius-circle);
   background: var(--brand-lime);
@@ -10689,10 +10702,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-micro);
 }
 
+/* Drawn at 20 px. Its 44 px press area stays as an invisible band. */
 .topic-picker-remove {
+  position: relative;
   display: inline-grid;
-  width: var(--space-6);
-  height: var(--space-6);
+  width: var(--space-5);
+  height: var(--space-5);
   place-items: center;
   padding: var(--space-0);
   border: 0;
@@ -10700,6 +10715,21 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: none;
   color: inherit;
   cursor: pointer;
+}
+
+.topic-picker-remove::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
+}
+
+.topic-picker-remove > .ui-icon {
+  width: var(--space-3-5);
+  height: var(--space-3-5);
 }
 
 .topic-picker-search {

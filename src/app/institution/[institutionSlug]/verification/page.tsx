@@ -56,6 +56,7 @@ export default async function InstitutionVerificationPage({
       nameChecked={summary.nameCheckedAt !== null}
       nameProofDueAt={summary.nameProofDueAt?.toISOString() ?? null}
       tickState={tickState}
+      isSuspended={summary.suspendedAt !== null}
     />
   );
 }

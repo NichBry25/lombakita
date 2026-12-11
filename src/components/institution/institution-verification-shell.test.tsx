@@ -53,6 +53,7 @@ const BASE_PROPS: ShellProps = {
   nameChecked: false,
   nameProofDueAt: null,
   tickState: MATCHING_TICK_STATE,
+  isSuspended: false,
 };
 
 const mount = (overrides: Partial<ShellProps> = {}) =>
@@ -500,8 +501,9 @@ describe("the owner tick page", () => {
 
       expect(screen.getByText(tickedLines[tickPath])).toBeTruthy();
       if (tickPath === "domain") {
+        // The documents card stays for a name proof. The social link card goes with any tick.
         await waitForPathCards();
-        expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();
+        expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
       } else {
         await screen.findByText("Belum ada pengajuan");
         expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
@@ -536,7 +538,7 @@ describe("the owner tick page", () => {
         (_, element) => element?.tagName === "P" && element.textContent === proofLine,
       ),
     ).toBeTruthy();
-    expect(screen.getByText(REFUSAL_NAME_PROOF_NEEDS_DOCUMENTS)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Kirim untuk diperiksa" })).toBeNull();
     expect(screen.getByRole("button", { name: "Kirim" })).toBeTruthy();
   });
@@ -568,5 +570,19 @@ describe("the owner tick page", () => {
     mount({ isVerified: true, tickPath: "domain" });
     expect(await screen.findByText(EMPTY_HISTORY_SENTENCE)).toBeTruthy();
     expect(screen.queryByText(STAFF_HISTORY_SENTENCE)).toBeNull();
+  });
+});
+
+describe("the suspended workspace notice", () => {
+  it("tells the owner the workspace is suspended", () => {
+    mount({ isVerified: true, tickPath: "staff", isSuspended: true });
+
+    expect(screen.getByText("Ruang kerja ditangguhkan")).toBeTruthy();
+  });
+
+  it("says nothing about suspension for a workspace that runs normally", () => {
+    mount({ isVerified: true, tickPath: "staff" });
+
+    expect(screen.queryByText("Ruang kerja ditangguhkan")).toBeNull();
   });
 });

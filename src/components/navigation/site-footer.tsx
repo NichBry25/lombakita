@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { LinkPendingSlot } from "@/components/ui";
 import { COMPANY } from "@/config/company";
 
 /**
@@ -68,15 +67,10 @@ export function SiteFooter() {
           <h2 id={FOOTER_INFO_HEADING_ID}>Informasi</h2>
           <nav aria-labelledby={FOOTER_INFO_HEADING_ID}>
             <ul className="footer-link-grid">
-              {/* Every route here is indexable and so has no `loading.tsx` — the Suspense
-                  boundary one creates strands their content outside the initial shell, which is
-                  the defect that removed them. Their navigation is acknowledged at the link
-                  instead. */}
               {LEGAL_LINKS.map((link) => (
                 <li key={link.href}>
                   <Link href={link.href} className="footer-link">
                     {link.label}
-                    <LinkPendingSlot />
                   </Link>
                 </li>
               ))}

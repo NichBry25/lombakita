@@ -58,13 +58,29 @@ function resolveSlugParam(rawSlug: string): string | null {
   }
 }
 
+// A workspace hidden from the public, a suspended one for example, still opens for its owner and
+// staff, so they get its name in the tab. Everyone else gets the not-found title. Not indexed: the
+// root layout's noindex stays in force because no robots value is set here.
+async function workspaceTitleForItsAdmin(slug: string): Promise<string> {
+  const notFoundTitle = "Institusi tidak ditemukan · Lombakita";
+  const session = await getCurrentSession();
+  if (!session?.user?.id) return notFoundTitle;
+  const isAdmin = await isInstitutionAdminBySlug(session.user.id, slug);
+  if (!isAdmin) return notFoundTitle;
+  const summary = await loadInstitutionVerificationSummaryBySlug(slug);
+  return summary ? `${summary.displayName} · Lombakita` : notFoundTitle;
+}
+
 export async function generateMetadata({ params }: InstitutionHubPageProps): Promise<Metadata> {
   const { institutionSlug } = await params;
   const slug = resolveSlugParam(institutionSlug);
   const institution = slug ? await getPublicInstitution(slug) : null;
 
-  if (!slug || !institution) {
+  if (!slug) {
     return { title: "Institusi tidak ditemukan · Lombakita" };
+  }
+  if (!institution) {
+    return { title: await workspaceTitleForItsAdmin(slug) };
   }
 
   const title = `${institution.name} · Lombakita`;

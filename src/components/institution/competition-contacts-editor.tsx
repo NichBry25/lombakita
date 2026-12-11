@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Feedback, IconButton, InfoHint } from "@/components/ui";
 import {
   ContactRowsEditor,
+  EMPTY_CONTACT_ROW,
   type ContactRowValues,
 } from "@/components/competitions/contact-rows-editor";
 import {
@@ -58,8 +59,6 @@ const SAVE_COPY: Partial<Record<string, string>> = {
   competition_contacts_required: CONTACTS_REQUIRED_MESSAGE,
 };
 
-const EMPTY_ROW: ContactRowValues = { name: "", phone: "", roleLabel: "" };
-
 const HOSTED_CONTACT_LABELS = {
   name: () => "Nama",
   phone: () => "WhatsApp atau telepon",
@@ -78,7 +77,7 @@ const toRowValues = (contacts: CompetitionContactView[]): ContactRowValues[] =>
 const initialRowsOf = (loaded: ContactsLoad): ContactRowValues[] => {
   if (loaded.contacts.length > 0) return toRowValues(loaded.contacts);
   const suggestedPhone = loaded.suggestion?.mobileNumber ?? "";
-  return [{ ...EMPTY_ROW, phone: suggestedPhone }];
+  return [{ ...EMPTY_CONTACT_ROW, phone: suggestedPhone }];
 };
 
 const trimmedLengthOf = (value: string): number => value.trim().length;
@@ -218,7 +217,7 @@ export const CompetitionContactsEditor = ({
             variant="outline"
             icon="plus"
             label="Tambah kontak"
-            onClick={() => setRows([...rows, EMPTY_ROW])}
+            onClick={() => setRows([...rows, EMPTY_CONTACT_ROW])}
           />
         ) : null}
       </div>
@@ -235,10 +234,8 @@ export const CompetitionContactsEditor = ({
             onChange={setRows}
             idPrefix="competition-contact"
             phoneAndRoleRequired
-            maxContacts={MAX_COMPETITION_CONTACTS}
             labels={HOSTED_CONTACT_LABELS}
-            addsBelow={false}
-          />
+              />
           {/* The consent stays in view, last in the section, so nothing above it moves when it shows. */}
           <p className="form-help">{isDraft ? DRAFT_NOTICE : LIVE_NOTICE}</p>
         </div>

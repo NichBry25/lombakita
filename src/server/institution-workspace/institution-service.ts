@@ -967,6 +967,7 @@ export type InstitutionVerificationSummary = {
   nameCheckedAt: Date | null;
   nameProofDueAt: Date | null;
   displayName: string;
+  suspendedAt: Date | null;
 };
 
 // What the owner pages need to know about a workspace's tick: its status, the path that won it, and
@@ -988,6 +989,7 @@ export const loadInstitutionVerificationSummaryBySlug = async (
       nameCheckedAt: institutions.nameCheckedAt,
       nameProofDueAt: institutions.nameProofDueAt,
       displayName: institutions.displayName,
+      suspendedAt: institutions.suspendedAt,
     })
     .from(institutions)
     .where(eq(institutions.slug, normalized))

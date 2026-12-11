@@ -4,8 +4,8 @@ import { Icon, type IconName } from "./icon";
 import { getBackLabel } from "./page-header";
 
 type TileHeaderProps = {
-  // The square before the title: a topic tile, a motif tile or a logo.
-  tile: ReactNode;
+  // The square before the title: a topic tile, a motif tile or a logo. A page may go without one.
+  tile?: ReactNode;
   title: string;
   // A status pill after the title.
   mark?: ReactNode;

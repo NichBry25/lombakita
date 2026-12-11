@@ -26,7 +26,7 @@ export default async function FinanceLayout({ children }: { children: ReactNode 
         </Link>
         <div className="admin-nav-links">
           <Link href="/finance/payments">
-            Sengketa pembayaran
+            Sengketa Pembayaran
             <LinkPendingSlot />
           </Link>
         </div>

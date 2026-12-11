@@ -938,7 +938,7 @@ function CertFileControl({
           leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
           onClick={() => inputRef.current?.click()}
         >
-          {fileName ? "Ganti berkas" : "Unggah berkas"}
+          {fileName ? "Ganti berkas" : "Unggah"}
         </Button>
         {fileName && (
           <Button

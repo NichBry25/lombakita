@@ -31,16 +31,35 @@ const renderActions = (withCalendar = true) =>
   );
 
 describe("the calendar action in the side card", () => {
-  it("shrinks to a tick after the download and downloads again when pressed", () => {
+  it("offers Google Calendar and a file, then shrinks to a tick that offers them again", () => {
     renderActions();
 
     fireEvent.click(screen.getByRole("button", { name: "Tambahkan ke kalender" }));
+    expect(screen.getByRole("menuitem", { name: "Google Calendar" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Apple / Outlook (.ics)" }));
 
-    const tick = screen.getByRole("button", { name: "Sudah ditambahkan ke kalender. Unduh lagi" });
+    const tick = screen.getByRole("button", {
+      name: "Sudah ditambahkan ke kalender. Tambahkan lagi",
+    });
     expect(tick.textContent).toBe("");
-    expect(screen.queryByText("Kalender")).toBeNull();
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
     fireEvent.click(tick);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Apple / Outlook (.ics)" }));
     expect(createObjectURL).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens Google Calendar with the competition filled in", () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    renderActions();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambahkan ke kalender" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Google Calendar" }));
+
+    const url = new URL(String(open.mock.calls[0]?.[0]));
+    expect(url.origin + url.pathname).toBe("https://calendar.google.com/calendar/render");
+    expect(url.searchParams.get("text")).toBe("Lomba Uji");
+    expect(url.searchParams.get("dates")).toBe("20270110T020000Z/20270110T020000Z");
+    open.mockRestore();
   });
 
   it("leaves the calendar cell out when the full-width calendar button is the main action", () => {

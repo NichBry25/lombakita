@@ -8,8 +8,12 @@ import {
   FormLabel,
   FormTextarea,
   FormTextareaWithLimit,
+  IconButton,
 } from "@/components/ui";
-import { ContactRowsEditor } from "@/components/competitions/contact-rows-editor";
+import {
+  ContactRowsEditor,
+  EMPTY_CONTACT_ROW,
+} from "@/components/competitions/contact-rows-editor";
 import {
   RepostChoiceField,
   RepostTextField,
@@ -339,7 +343,18 @@ const REPOST_CONTACT_LABELS = {
 function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
   return (
     <div className="stack-md">
-      <h3 className="section-title">{REPOST_FIELD_LABELS.contacts}</h3>
+      <div className="fee-wave-head">
+        <h3 className="section-title">{REPOST_FIELD_LABELS.contacts}</h3>
+        {values.contacts.length < MAX_REPOST_CONTACTS ? (
+          <IconButton
+            type="button"
+            variant="outline"
+            icon="plus"
+            label="Tambah kontak"
+            onClick={() => onChange("contacts", [...values.contacts, EMPTY_CONTACT_ROW])}
+          />
+        ) : null}
+      </div>
       <p className="form-help">
         Orang yang bisa dihubungi, sebanyak-banyaknya {MAX_REPOST_CONTACTS}.
       </p>
@@ -349,7 +364,6 @@ function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
         onChange={(contacts) => onChange("contacts", contacts)}
         idPrefix="repost-contact"
         phoneAndRoleRequired={false}
-        maxContacts={MAX_REPOST_CONTACTS}
         labels={REPOST_CONTACT_LABELS}
       />
     </div>

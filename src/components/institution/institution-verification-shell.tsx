@@ -116,7 +116,13 @@ type InstitutionVerificationShellProps = {
   nameChecked: boolean;
   nameProofDueAt: string | null;
   tickState: TickPageState;
+  // Staff suspended the workspace. Its tick stays as it was, but nothing it runs is public.
+  isSuspended: boolean;
 };
+
+const SUSPENDED_WORKSPACE_TITLE = "Ruang kerja ditangguhkan";
+const SUSPENDED_WORKSPACE_BODY =
+  "Staf Lombakita menangguhkan ruang kerja ini. Halaman publik dan kompetisinya tidak tampil untuk umum selama penangguhan.";
 
 const SUBMIT_FALLBACK = "Pengajuan gagal dikirim. Coba lagi.";
 
@@ -231,18 +237,12 @@ const emailCardBlockOf = (tickState: TickPageState, isPersonal: boolean): string
   return null;
 };
 
-const instagramCardBlockOf = (
-  tickState: TickPageState,
-  options: { isVerified: boolean; nameProofRuns: boolean; isPersonal: boolean },
-): string | null => {
+// The social link card is offered only before any tick, so it never meets a name proof.
+const instagramCardBlockOf = (tickState: TickPageState, isPersonal: boolean): string | null => {
   if (tickState.workspaceClosure) {
-    return closureLineOf(tickState.workspaceClosure, {
-      ofOtherWorkspace: false,
-      isPersonal: options.isPersonal,
-    });
+    return closureLineOf(tickState.workspaceClosure, { ofOtherWorkspace: false, isPersonal });
   }
-  if (!options.isVerified && tickState.hasPublishedPaidCompetition) return LIVE_PAID_SENTENCE;
-  if (options.isVerified && options.nameProofRuns) return NAME_PROOF_NEEDS_DOCUMENTS_SENTENCE;
+  if (tickState.hasPublishedPaidCompetition) return LIVE_PAID_SENTENCE;
   return null;
 };
 
@@ -513,6 +513,7 @@ export const InstitutionVerificationShell = ({
   nameChecked,
   nameProofDueAt,
   tickState,
+  isSuspended,
 }: InstitutionVerificationShellProps) => {
   const router = useRouter();
   const { openModal } = useModal();
@@ -762,6 +763,11 @@ export const InstitutionVerificationShell = ({
         {PAGE_NOTE} <Link href="/panduan#centang">Cara mendapatkan centang</Link>
       </Feedback>
 
+      {isSuspended ? (
+        <Feedback tone="warning" lead={SUSPENDED_WORKSPACE_TITLE}>
+          <p>{SUSPENDED_WORKSPACE_BODY}</p>
+        </Feedback>
+      ) : null}
       {isVerified && (
         <StatusBlock icon="check" title="Institusi terverifikasi">
           {tickPath !== null ? <p>{TICKED_LINES[tickPath]}</p> : null}
@@ -828,18 +834,17 @@ export const InstitutionVerificationShell = ({
 
       {!loadingHistory && canSubmit && (
         <>
-          <InstagramCard
-            blockingLine={instagramCardBlockOf(tickState, {
-              isVerified,
-              nameProofRuns: nameProofDueAt !== null,
-              isPersonal,
-            })}
-            pageUrl={pageUrl}
-            instagramUrl={instagramUrl}
-            onInstagramUrlChange={setInstagramUrl}
-            onCopyPageUrl={() => void copyPageUrl()}
-            action={cardAction("instagram", () => void sendInstagramLink())}
-          />
+          {/* Any tick, the email-domain one included, already answers what this card asks. */}
+          {!isVerified ? (
+            <InstagramCard
+              blockingLine={instagramCardBlockOf(tickState, isPersonal)}
+              pageUrl={pageUrl}
+              instagramUrl={instagramUrl}
+              onInstagramUrlChange={setInstagramUrl}
+              onCopyPageUrl={() => void copyPageUrl()}
+              action={cardAction("instagram", () => void sendInstagramLink())}
+            />
+          ) : null}
           <DocumentsCard
             institutionType={institutionType}
             isPersonal={isPersonal}

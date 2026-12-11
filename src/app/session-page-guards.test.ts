@@ -16,8 +16,6 @@ const SESSION_PAGES: Record<string, string> = {
     "Existing owner-profile session gate is outside the four pages in P1d-2.",
   "src/app/profile/edit/page.tsx":
     "Existing owner-profile edit session gate is outside the four pages in P1d-2.",
-  "src/app/protected/page.tsx":
-    "Development diagnostic asserts its session and refuses production rendering.",
 };
 
 const pages = enumerateRepositorySourceFiles().filter((file) =>

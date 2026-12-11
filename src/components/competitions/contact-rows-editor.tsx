@@ -15,7 +15,7 @@ export type ContactRowLabels = {
   role: (position: number) => string;
 };
 
-const EMPTY_ROW: ContactRowValues = { name: "", phone: "", roleLabel: "" };
+export const EMPTY_CONTACT_ROW: ContactRowValues = { name: "", phone: "", roleLabel: "" };
 
 type ContactRowKey = keyof ContactRowValues;
 
@@ -28,29 +28,23 @@ export function ContactRowsEditor({
   onChange,
   idPrefix,
   phoneAndRoleRequired,
-  maxContacts,
   labels,
-  addsBelow = true,
 }: {
   rows: ContactRowValues[];
   errors: RepostFieldErrors;
   onChange: (rows: ContactRowValues[]) => void;
   idPrefix: string;
   phoneAndRoleRequired: boolean;
-  maxContacts: number;
   labels: ContactRowLabels;
-  // false when the caller puts the + in its own heading instead of under the list.
-  addsBelow?: boolean;
 }) {
   const setField = (position: number, key: ContactRowKey, value: string) => {
     onChange(rows.map((row, at) => (at === position ? { ...row, [key]: value } : row)));
   };
-  const addRow = () => onChange([...rows, EMPTY_ROW]);
   const removeRow = (position: number) => onChange(rows.filter((_, at) => at !== position));
   const errorKeyOf = (position: number, key: ContactRowKey) => `contacts.${position}.${key}`;
 
   // Laid out like the prizes and documents of the competition editor: a number, the fields, then
-  // the bin, and a plus under the list unless the caller's heading holds it.
+  // the bin. The caller's heading holds the + that adds a row.
   return (
     <>
       <ol className="edit-contact-list">
@@ -121,17 +115,6 @@ export function ContactRowsEditor({
         ))}
       </ol>
       <FieldError errorKey="contacts" errors={errors} />
-      {addsBelow && rows.length < maxContacts ? (
-        <div className="cluster">
-          <IconButton
-            type="button"
-            variant="outline"
-            icon="plus"
-            label="Tambah kontak"
-            onClick={addRow}
-          />
-        </div>
-      ) : null}
     </>
   );
 }

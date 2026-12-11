@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icon";
 
 type StepCardProps = {
-  // The place of this card among the steps of its page, counted from 1.
+  // The place of this card among the steps of its page, counted from 1. A card that comes before
+  // the numbered steps, such as the participant group link, is 0.
   step: number;
   title: string;
   headingId: string;

@@ -46,7 +46,7 @@ describe("ResultForm refusal of the actor's own entry", () => {
   });
 
   it.each([
-    { action: "saving a draft", status: "draft" as const, button: "Simpan draf" },
+    { action: "saving a draft", status: "draft" as const, button: "Simpan" },
     { action: "publishing", status: "draft" as const, button: "Terbitkan" },
     { action: "unpublishing", status: "published" as const, button: "Batalkan" },
   ])("shows OWN_RESULT_MESSAGE when $action is refused with result_own_place", async (scenario) => {
@@ -61,7 +61,7 @@ describe("ResultForm refusal of the actor's own entry", () => {
   });
 
   it.each([
-    { action: "saving a draft", status: "draft" as const, button: "Simpan draf" },
+    { action: "saving a draft", status: "draft" as const, button: "Simpan" },
     { action: "publishing", status: "draft" as const, button: "Terbitkan" },
     { action: "unpublishing", status: "published" as const, button: "Batalkan" },
   ])(
@@ -89,7 +89,7 @@ describe("ResultForm refusal of an actor who holds an entry in the competition",
   });
 
   it.each([
-    { action: "saving a draft", status: "draft" as const, button: "Simpan draf" },
+    { action: "saving a draft", status: "draft" as const, button: "Simpan" },
     { action: "publishing", status: "draft" as const, button: "Terbitkan" },
     { action: "unpublishing", status: "published" as const, button: "Batalkan" },
   ])("shows ENTRANT_RESULT_MESSAGE when $action is refused", async (scenario) => {
@@ -159,7 +159,7 @@ describe("ResultForm winner mark", () => {
     const fetchSpy = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchSpy);
 
-    fireEvent.click(screen.getByRole("button", { name: "Simpan draf" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     const init = fetchSpy.mock.calls[0]?.[1] as { body: string };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Icon } from "@/components/ui";
+import { Button, Icon, MenuButton, type MenuButtonItem } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 
 type Props = {
@@ -53,38 +53,82 @@ const buildIcs = ({
   return lines.join("\r\n");
 };
 
+// The file takes the competition's name, so it reads as that event in the Downloads folder.
+const calendarFileNameOf = (title: string): string => {
+  const slug = title
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${slug || "kompetisi"}.ics`;
+};
+
 function downloadCalendarFile(props: Props) {
   const ics = buildIcs(props);
   const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = "kompetisi.ics";
+  anchor.download = calendarFileNameOf(props.title);
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
 }
 
+// Google Calendar's own add-event page with the competition filled in.
+const googleCalendarUrlOf = ({ title, eventStartAt, eventEndAt, description }: Props): string => {
+  const start = eventStartAt as string; // the menu is offered only when start is present
+  const end = eventEndAt ?? start;
+  const query = new URLSearchParams({
+    action: "TEMPLATE",
+    text: title,
+    dates: `${toIcsUtc(start)}/${toIcsUtc(end)}`,
+    details: description,
+  });
+  return `https://calendar.google.com/calendar/render?${query.toString()}`;
+};
+
+function openGoogleCalendar(props: Props) {
+  window.open(googleCalendarUrlOf(props), "_blank", "noopener,noreferrer");
+}
+
+const CALENDAR_MENU_LABEL = "Tambahkan ke kalender";
+
+const calendarMenuItemsOf = (props: Props, onAdded: () => void): MenuButtonItem[] => [
+  {
+    key: "google",
+    label: "Google Calendar",
+    onSelect: () => {
+      openGoogleCalendar(props);
+      onAdded();
+    },
+  },
+  {
+    key: "ics",
+    label: "Apple / Outlook (.ics)",
+    onSelect: () => {
+      downloadCalendarFile(props);
+      onAdded();
+    },
+  },
+];
+
 export type CalendarEventProps = Props;
 
-// The full-width calendar action that stands in for the disabled "Belum dibuka" button.
+// The full-width calendar action that stands in for the disabled "Belum dibuka" button. It opens
+// the choice of calendar.
 export function AddToCalendarButton(props: Props) {
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="lg"
-      fullWidth
-      leadingIcon={<Icon name="calendar" size="md" />}
-      onClick={() => downloadCalendarFile(props)}
-    >
-      Tambahkan ke kalender
-    </Button>
+    <MenuButton
+      label={CALENDAR_MENU_LABEL}
+      icon="calendar"
+      items={calendarMenuItemsOf(props, () => {})}
+      textTrigger={{ text: CALENDAR_MENU_LABEL, variant: "outline", size: "lg", fullWidth: true }}
+    />
   );
 }
 
-// withCalendar is false when the full-width calendar button above already offers the download.
 export function DetailActions({ withCalendar, ...props }: Props & { withCalendar: boolean }) {
   const { addToast } = useToast();
   const { title, eventStartAt } = props;
@@ -107,12 +151,9 @@ export function DetailActions({ withCalendar, ...props }: Props & { withCalendar
     }
   };
 
-  // After the download the cell shrinks to a tick. A press downloads the file again.
+  // After a calendar is chosen the cell shrinks to a tick. A press offers the choice again.
   const [isInCalendar, setIsInCalendar] = useState(false);
-  const handleAddToCalendar = () => {
-    downloadCalendarFile(props);
-    setIsInCalendar(true);
-  };
+  const calendarItems = calendarMenuItemsOf(props, () => setIsInCalendar(true));
 
   // A fragment: the caller lays these out in one row with its own report control.
   return (
@@ -127,28 +168,12 @@ export function DetailActions({ withCalendar, ...props }: Props & { withCalendar
         Bagikan
       </Button>
       {withCalendar && eventStartAt ? (
-        isInCalendar ? (
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            leadingIcon={<Icon name="check" size="sm" />}
-            aria-label="Sudah ditambahkan ke kalender. Unduh lagi"
-            title="Sudah ditambahkan ke kalender"
-            onClick={handleAddToCalendar}
-          />
-        ) : (
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            leadingIcon={<Icon name="calendar" size="sm" />}
-            aria-label="Tambahkan ke kalender"
-            onClick={handleAddToCalendar}
-          >
-            Kalender
-          </Button>
-        )
+        <MenuButton
+          label={isInCalendar ? "Sudah ditambahkan ke kalender. Tambahkan lagi" : CALENDAR_MENU_LABEL}
+          icon={isInCalendar ? "check" : "calendar"}
+          items={calendarItems}
+          textTrigger={{ text: isInCalendar ? "" : "Kalender", variant: "link", size: "sm" }}
+        />
       ) : null}
     </>
   );

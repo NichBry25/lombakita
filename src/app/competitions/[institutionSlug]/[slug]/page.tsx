@@ -4,7 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
 import type { ReactNode } from "react";
-import { ButtonLink, Feedback, Icon, LinkPendingSlot } from "@/components/ui";
+import { ButtonLink, Feedback, Icon } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { sessionHasRole } from "@/lib/access/roles";
@@ -766,15 +766,11 @@ export default async function CompetitionDetailPage({
               )}
               <span>
                 Diselenggarakan oleh{" "}
-                {/* The organizer page is indexable, so it cannot carry a `loading.tsx` — the
-                    Suspense boundary one creates would strand its content outside the initial
-                    shell. Its navigation is acknowledged at the link instead (§14). */}
                 <Link
                   href={`/institution/${competition.organizer.slug}`}
                   className="detail-organizer-link"
                 >
                   {competition.organizer.name}
-                  <LinkPendingSlot />
                 </Link>
               </span>
               <OrganizerVerificationMark isVerified={organizerIsVerified} />

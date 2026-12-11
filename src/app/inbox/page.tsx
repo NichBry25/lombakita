@@ -10,7 +10,6 @@ import { MarkReadButton } from "./mark-read-button";
 import { DeleteNotificationButton } from "./delete-notification-button";
 import { InboxInviteActions } from "./invite-actions";
 import { EmptyState, InfoHint, TileHeader } from "@/components/ui";
-import { MotifTile } from "@/components/brand/motif-tile";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
 import { LocalDate } from "@/components/ui/local-date";
 import { buildCaptainOfferInboxBody } from "@/server/teams/team-captain-offer-core";
@@ -40,7 +39,6 @@ export default async function InboxPage() {
   return (
     <main className="page-shell app-page inbox-page">
       <TileHeader
-        tile={<MotifTile seedText="Kotak masuk" />}
         title="Kotak masuk"
         mark={
           unreadCount > 0 ? (

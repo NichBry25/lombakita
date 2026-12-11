@@ -125,12 +125,6 @@ export const PAGES = [
   },
   { id: "23-suspended", as: null, path: "/suspended", label: "Suspended account notice" },
   {
-    id: "24-protected-anon",
-    as: null,
-    path: "/protected",
-    label: "Protected route while signed out",
-  },
-  {
     id: "25-registration-anon",
     as: null,
     path: "/competitions/seed-academy/seed-open/registration",

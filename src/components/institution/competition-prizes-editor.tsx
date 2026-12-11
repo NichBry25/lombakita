@@ -321,6 +321,16 @@ export const CompetitionPrizesEditor = ({
   }
   return (
     <div className="stack-md">
+      {/* The + sits at the top right of the list, as on every list of the editor. */}
+      <div className="list-editor-add">
+        <IconButton
+          type="button"
+          variant="outline"
+          icon="plus"
+          label="Tambah hadiah"
+          onClick={() => setRows((prev) => [...prev, emptyRow()])}
+        />
+      </div>
       {rows.map((row, index) => {
         const isStoredPrizeInCorrection = isCorrectionsOnly && row.id !== null;
         const floorMessage = isCorrectionsOnly ? floorMessageOf(row) : null;
@@ -406,15 +416,6 @@ export const CompetitionPrizesEditor = ({
           </div>
         );
       })}
-      <div className="cluster">
-        <IconButton
-          type="button"
-          variant="outline"
-          icon="plus"
-          label="Tambah hadiah"
-          onClick={() => setRows((prev) => [...prev, emptyRow()])}
-        />
-      </div>
     </div>
   );
 };

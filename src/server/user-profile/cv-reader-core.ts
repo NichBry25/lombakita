@@ -120,10 +120,44 @@ const MAX_OTHER_HEADING_WORDS = 4;
 
 const headingText = (line: string): string => line.trim().toLowerCase().replace(/:$/, "").trim();
 
-const sectionForHeading = (line: string): SectionKey | null => {
-  const text = headingText(line);
+// Words that make a short heading an experience heading wherever they sit in it, so headings such
+// as "Work & Leadership Experience", "Pengalaman Organisasi" or "Internships" open the section too.
+const EXPERIENCE_HEADING_WORDS: readonly string[] = [
+  "experience",
+  "experiences",
+  "pengalaman",
+  "employment",
+  "work history",
+  "career",
+  "karier",
+  "karir",
+  "riwayat pekerjaan",
+  "riwayat kerja",
+  "internship",
+  "internships",
+  "magang",
+  "professional background",
+];
+
+const exactSectionForHeading = (text: string): SectionKey | null => {
   const sectionKeys = Object.keys(SECTION_HEADINGS) as SectionKey[];
   return sectionKeys.find((key) => SECTION_HEADINGS[key].includes(text)) ?? null;
+};
+
+// A short title-cased or capitalised line holding an experience word, matched as whole words.
+const isExperienceHeading = (line: string, text: string): boolean => {
+  if (line.split(/\s+/).length > MAX_OTHER_HEADING_WORDS) return false;
+  if (!isTitleCaseOrAllCapitals(line)) return false;
+  return EXPERIENCE_HEADING_WORDS.some((word) =>
+    new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(text),
+  );
+};
+
+const sectionForHeading = (line: string): SectionKey | null => {
+  const text = headingText(line);
+  const exact = exactSectionForHeading(text);
+  if (exact !== null) return exact;
+  return isExperienceHeading(line.trim(), text) ? "experiences" : null;
 };
 
 const isTitleCaseOrAllCapitals = (line: string): boolean => {
