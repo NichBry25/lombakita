@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, CheckboxField, Icon, IconButton, InfoHint } from "@/components/ui";
-import { useToast } from "@/components/ui/primitives";
+import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { CroppedImageUpload } from "@/components/media/cropped-image-upload";
 import { AVATAR_FRAME, BANNER_FRAME } from "@/lib/media/image-frames";
 import {
@@ -133,6 +133,7 @@ export function ResumeSection({
 }) {
   const router = useRouter();
   const { addToast } = useToast();
+  const { openModal } = useModal();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   // Counts the uploads whose text has been sent to be read; the panel of each one is its own mount.
@@ -142,8 +143,7 @@ export function ResumeSection({
   const refresh = () => router.refresh();
   const closeReading = useCallback(() => setIsReadingOpen(false), []);
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
+  const uploadResume = async (file: File): Promise<ModalOutcome> => {
     setBusy(true);
     const result = await uploadProfileFile(
       expectedUserId,
@@ -152,15 +152,43 @@ export function ResumeSection({
       file,
     );
     setBusy(false);
-    if (inputRef.current) inputRef.current.value = "";
-    if (!result.ok) {
-      addToast({ type: "error", message: result.message });
-      return;
-    }
+    if (!result.ok) return result;
     addToast({ type: "success", message: "Resume diunggah." });
     setReadingCount((count) => count + 1);
     setIsReadingOpen(true);
     refresh();
+    return { ok: true };
+  };
+
+  const uploadFirstResume = async (file: File) => {
+    const outcome = await uploadResume(file);
+    if (!outcome.ok) addToast({ type: "error", message: outcome.message });
+  };
+
+  // The stored resume is gone once the new one is saved, so replacing it asks first.
+  const confirmReplacingResume = (current: OwnerResume, file: File) => {
+    openModal({
+      title: "Ganti resume?",
+      body: (
+        <p>
+          {current.fileName} akan diganti dengan {file.name}. Resume lama tidak bisa dikembalikan.
+        </p>
+      ),
+      actions: [
+        { label: "Batal" },
+        { label: "Ganti resume", variant: "primary", onClick: () => uploadResume(file) },
+      ],
+    });
+  };
+
+  const onFile = (file: File | undefined) => {
+    if (inputRef.current) inputRef.current.value = "";
+    if (!file) return;
+    if (resume) {
+      confirmReplacingResume(resume, file);
+      return;
+    }
+    void uploadFirstResume(file);
   };
 
   const onRemove = async () => {
