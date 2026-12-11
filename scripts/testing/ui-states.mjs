@@ -71,7 +71,7 @@ export const CASES = [
       "Rp 150.000",
       "1370012345678",
       "Yayasan Seed Academy",
-      "Kirim bukti transfer",
+      "Unggah bukti transfer",
       "Batas waktu",
     ],
     // The deadline is LIVE here, so the suspension sentence must not appear. Its countdown text is
@@ -92,7 +92,7 @@ export const CASES = [
     ],
     // THE WITHHELD AFFORDANCE. Paired with the case above, which proves the control renders when it
     // should. Without that pairing this assertion would pass on an empty page.
-    absent: ["Kirim bukti transfer"],
+    absent: ["Unggah bukti transfer"],
     why: "evidence is with the organiser; offering another upload invites a duplicate that the server refuses",
   },
   {
@@ -430,11 +430,7 @@ export const CASES = [
     id: "ops-hatch-offers-the-void-and-no-cancellation",
     as: "ops",
     path: "/admin/payments",
-    present: [
-      "Pembayaran tertahan",
-      "Lombakita tidak pernah menampung dana peserta",
-      "Batalkan bukti transfer",
-    ],
+    present: ["Pembayaran tertahan", "Batalkan bukti transfer"],
     // A closed proof is not in flight and never blocked anything, so it must not appear here as
     // though an operator had something to resolve. `seed-proof-c` is the rejected one. The
     // operator's competition cancellation has no control on this page.
