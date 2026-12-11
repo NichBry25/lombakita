@@ -5,6 +5,7 @@ import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
 import { CompetitionFilterBar } from "./competition-filter-bar";
 import { CompetitionSearchForm } from "./competition-search-form";
+import { RememberListingAddress } from "./remember-listing-address";
 import {
   competitionsHref,
   readCompetitionSearchParams,
@@ -90,6 +91,7 @@ export default async function PublicCompetitionsPage({
 
       <div className="page-shell discovery-page">
         <section className="stack-lg" aria-labelledby="competition-results-title">
+          <RememberListingAddress href={competitionsHref(params, {})} />
           <CompetitionFilterBar
             params={params}
             resultCount={

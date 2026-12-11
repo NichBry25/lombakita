@@ -28,7 +28,6 @@ import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
-import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
 import { InstitutionCompetitionEditShell } from "./institution-competition-edit-shell";
 import { CompetitionCabangEditor } from "./competition-cabang-editor";
 import { CompetitionEligibilityEditor } from "./competition-eligibility-editor";
@@ -1199,10 +1198,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     const heading = await screen.findByRole("heading", { level: 2, name: "Pedoman kompetisi" });
     const panel = heading.closest("section") as HTMLElement;
-    const items = within(panel)
-      .getAllByRole("listitem")
-      .map((item) => item.textContent);
-    expect(items).toEqual(COMPETITION_GUIDELINES.map((guideline) => guideline.text));
+    expect(within(panel).queryAllByRole("listitem")).toHaveLength(0);
     expect(
       within(panel).getByRole("link", { name: "Baca panduan lengkap" }).getAttribute("href"),
     ).toBe("/panduan#pedoman");
@@ -1290,11 +1286,12 @@ describe("InstitutionCompetitionEditShell steps", () => {
     const links = [
       ...sectionNav().querySelectorAll<HTMLAnchorElement>(".competition-edit-nav-step"),
     ];
+    // Numbered like a draft's steps, the number first.
     expect(links.map((link) => link.textContent)).toEqual([
-      STEP_TITLES[1],
-      STEP_TITLES[2],
-      STEP_TITLES[3],
-      STEP_TITLES[4],
+      `1${STEP_TITLES[1]}`,
+      `2${STEP_TITLES[2]}`,
+      `3${STEP_TITLES[3]}`,
+      `4${STEP_TITLES[4]}`,
     ]);
     links.forEach((link, index) => {
       const isCurrent = index === 1;

@@ -1194,13 +1194,13 @@ export function ProfileCollectionsEditor({
     <div className="pf-editor">
       <ExperienceEditor initial={initial.experiences} mutate={mutate} addToast={addToast} />
       <EducationEditor initial={initial.educations} mutate={mutate} addToast={addToast} />
-      <SkillEditor initial={initial.skills} mutate={mutate} addToast={addToast} />
       <CertificationEditor
         expectedUserId={expectedUserId}
         initial={initial.certifications}
         mutate={mutate}
         addToast={addToast}
       />
+      <SkillEditor initial={initial.skills} mutate={mutate} addToast={addToast} />
       <SocialLinkEditor initial={initial.socialLinks} mutate={mutate} addToast={addToast} />
     </div>
   );

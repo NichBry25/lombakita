@@ -24,7 +24,7 @@ export default async function ChangePasswordPage() {
       {hasPassword ? (
         <ChangePasswordForm expectedUserId={session.user.id} />
       ) : (
-        <div className="auth-state stack-md">
+        <div className="auth-state auth-state-centered stack-md">
           <span className="auth-state-icon" aria-hidden="true">
             <Icon name="info" size="lg" />
           </span>

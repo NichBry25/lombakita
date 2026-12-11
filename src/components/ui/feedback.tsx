@@ -7,6 +7,8 @@ export type FeedbackTone = "success" | "warning" | "error" | "info" | "neutral";
 type FeedbackProps = HTMLAttributes<HTMLDivElement> & {
   tone?: FeedbackTone;
   lead?: ReactNode;
+  // A button at the notice's right end, centred on the whole notice.
+  action?: ReactNode;
 };
 
 const FEEDBACK_ICONS: Record<FeedbackTone, IconName | null> = {
@@ -20,6 +22,7 @@ const FEEDBACK_ICONS: Record<FeedbackTone, IconName | null> = {
 export function Feedback({
   tone = "info",
   lead,
+  action,
   className,
   children,
   ...feedbackProps
@@ -38,6 +41,7 @@ export function Feedback({
         {lead ? <strong className="feedback-lead">{lead} </strong> : null}
         {children}
       </div>
+      {action ? <div className="feedback-action">{action}</div> : null}
     </div>
   );
 }

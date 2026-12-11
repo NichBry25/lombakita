@@ -53,7 +53,7 @@ export default async function VerifyRolePage(props: {
   if (!isVerifiableRole(asParam)) {
     return (
       <AuthPageFrame>
-        <div className="auth-state stack-md">
+        <div className="auth-state auth-state-centered stack-md">
           <span className="auth-state-icon" data-tone="error" aria-hidden="true">
             !
           </span>

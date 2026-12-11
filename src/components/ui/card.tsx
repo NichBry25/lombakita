@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useId, type HTMLAttributes, type ReactNode } from "react";
 import { joinClassNames } from "./class-names";
 import { Icon, type IconName } from "./icon";
+import { LinkPendingSlot } from "./link-pending";
 
 type BoxElement = "div" | "section" | "li" | "article";
 
@@ -58,6 +59,10 @@ export function LinkCard({
       <div className="ui-link-card-main">
         <Link href={href} className="ui-link-card-title">
           {title}
+          {/* While the page opens, a spinner stands in the chevron's place. */}
+          <span className="ui-link-card-pending">
+            <LinkPendingSlot />
+          </span>
         </Link>
         {children}
       </div>

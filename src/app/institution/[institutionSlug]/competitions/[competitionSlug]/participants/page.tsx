@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
+import { ExportDownloadLink } from "./export-download-link";
 import { ParticipantsFilterForm } from "./filter-form";
 import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
@@ -448,36 +449,18 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           ) : (
             <nav className="participant-summary-exports" aria-label="Ekspor data kompetisi">
               <span>Ekspor</span>
-              <a
+              <ExportDownloadLink
                 href={`${exportBasePath}/registrants${exportQuery}`}
-                download
-                className="ui-button"
-                data-variant="link"
-                data-size="sm"
-              >
-                <Icon name="download" size="sm" />
-                <span>Pendaftar</span>
-              </a>
-              <a
+                label="Pendaftar"
+              />
+              <ExportDownloadLink
                 href={`${exportBasePath}/submissions${exportQuery}`}
-                download
-                className="ui-button"
-                data-variant="link"
-                data-size="sm"
-              >
-                <Icon name="download" size="sm" />
-                <span>Submission</span>
-              </a>
-              <a
+                label="Submission"
+              />
+              <ExportDownloadLink
                 href={`${exportBasePath}/results${exportQuery}`}
-                download
-                className="ui-button"
-                data-variant="link"
-                data-size="sm"
-              >
-                <Icon name="download" size="sm" />
-                <span>Hasil</span>
-              </a>
+                label="Hasil"
+              />
             </nav>
           )}
           <div className="participant-summary-buttons">

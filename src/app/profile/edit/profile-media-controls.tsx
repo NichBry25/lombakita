@@ -57,7 +57,7 @@ export function AvatarUpload({
           rules: PROFILE_FILE_RULES.avatar,
           basePath: `${PROFILE_UPLOAD_BASE}/uploads/avatar`,
           modalTitle: "Sesuaikan foto profil",
-          saveLabel: "Simpan foto",
+          saveLabel: "Simpan",
           uploadLabel: "Ganti foto",
           removeLabel: "Hapus foto profil",
           uploadedMessage: "Foto profil diperbarui.",
@@ -100,7 +100,7 @@ export function BannerUpload({
           rules: PROFILE_FILE_RULES.banner,
           basePath: `${PROFILE_UPLOAD_BASE}/uploads/banner`,
           modalTitle: "Sesuaikan sampul profil",
-          saveLabel: "Simpan sampul",
+          saveLabel: "Simpan",
           uploadLabel: "Ganti sampul",
           removeLabel: "Hapus sampul profil",
           uploadedMessage: "Sampul profil diperbarui.",
@@ -176,7 +176,7 @@ export function ResumeSection({
       ),
       actions: [
         { label: "Batal" },
-        { label: "Ganti resume", variant: "primary", onClick: () => uploadResume(file) },
+        { label: "Ganti", variant: "primary", onClick: () => uploadResume(file) },
       ],
     });
   };

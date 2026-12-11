@@ -255,7 +255,7 @@ export default async function CompetitionRegistrationPage(props: {
     <main className="page-shell app-page card-stack-page registration-page">
       <TileHeader
         tile={<CompetitionTopicTile topic={headerTopic} />}
-        title="Daftarkan diri"
+        title={mode === "team" ? "Daftarkan tim" : "Daftarkan diri"}
         subLine={headerNamesCabang ? `${competition.title} · ${cabang.title}` : competition.title}
         backHref={headerNamesCabang ? registrationPath : detailPath}
         backName={headerNamesCabang ? CABANG_CHOICE_TITLE : competition.title}

@@ -385,6 +385,27 @@ svg {
   transform: translateY(var(--motion-lift-card));
 }
 
+/* The name's link covers the whole card, so a press anywhere on the card opens the institution. */
+.institution-card {
+  position: relative;
+}
+
+.institution-card .record-row-title::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.institution-card .record-row-title:focus-visible {
+  outline: none;
+}
+
+.institution-card:has(.record-row-title:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
 /* The 4:1 frame uploaded banners are cropped to. Without an upload it falls back to the palm
    band, peach glow and wave crest of .pf-banner, scaled to this height. */
 .institution-card-banner {
@@ -687,6 +708,21 @@ svg {
   height: var(--space-5);
   flex: none;
   color: var(--color-ink);
+}
+
+.ui-link-card-pending {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-5);
+  display: flex;
+  width: var(--space-5);
+  align-items: center;
+  justify-content: center;
+  color: var(--color-ink);
+}
+
+.ui-link-card:has(.ui-link-card-pending > .spinner) .ui-link-card-chevron {
+  visibility: hidden;
 }
 
 .ui-link-card .record-meta,
@@ -3498,6 +3534,12 @@ button.header-sheet-row {
   color: var(--brand-paper);
 }
 
+/* A set chip keeps its dark fill on hover, so the paper text stays readable. */
+.action-chip[data-selected="true"]:hover:not(:disabled) {
+  border-color: var(--brand-palm-ink);
+  background: var(--brand-palm-ink);
+}
+
 /* The result count on its own line, and under it the desktop row. */
 .filter-toolbar {
   position: relative;
@@ -3560,6 +3602,30 @@ button.header-sheet-row {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* Picked topics are small tags under the filter pills, drawn shorter than the 44 px press area,
+   which stays as an invisible band. */
+.filter-active-chips > .action-chip {
+  position: relative;
+  min-height: var(--space-8);
+  gap: var(--space-1-5);
+  padding-inline: var(--space-3);
+  font-size: var(--text-meta);
+}
+
+.filter-active-chips > .action-chip::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: var(--touch-target);
+  transform: translateY(-50%);
+}
+
+.filter-active-chips > .action-chip > .ui-icon {
+  width: var(--space-3-5);
+  height: var(--space-3-5);
 }
 
 /* The Filter pill is the main control of the row, so it is filled where the other pills are not,
@@ -4501,11 +4567,13 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   margin-block: calc(var(--space-6) - var(--space-8)) calc(var(--space-4) - var(--space-8));
 }
 
+/* The reasons start at the lead's left edge, with no indent. */
 .publish-reasons-list {
   display: grid;
   gap: var(--space-1);
   margin: var(--space-0);
-  padding-inline-start: var(--reasons-list-indent);
+  padding-inline-start: var(--space-0);
+  list-style: none;
 }
 
 /* A link ends its reason's sentence, so it takes the sentence's line instead of a 44 px row. */
@@ -6130,11 +6198,35 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   padding-inline-end: var(--field-text-action-space);
 }
 
+/* The action is drawn shorter than the field with an even 8 px inset, like Cari in the search
+   fields. Its 44 px press area stays as an invisible band. */
 .field-with-action > :is(.ui-button, .ui-icon-button) {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: var(--space-1);
+  inset-inline-end: var(--space-2);
   margin-block: auto;
+}
+
+.field-with-action > .ui-button {
+  min-height: var(--space-9);
+  max-height: var(--space-9);
+  padding-inline: var(--space-5);
+}
+
+.field-with-action > .ui-icon-button {
+  --icon-button-box: var(--space-9);
+  --icon-button-glyph: var(--space-4);
+}
+
+.field-with-action > .ui-button::after,
+.field-with-action > .ui-icon-button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: max(100%, var(--touch-target));
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
 }
 
 /* Auth and onboarding. One column centred on the page background, with no box around it. */
@@ -6355,6 +6447,63 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--color-surface);
 }
 
+/* Fee waves: the + beside the Gelombang biaya label, then one compact line per wave with its bin
+   on the fields' line. */
+.fee-wave-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.fee-wave-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+}
+
+.fee-wave-row > .form-field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.fee-wave-row > :is(.checkbox-field, .ui-icon-button) {
+  flex: none;
+}
+
+/* The reject pop-up: one 16 px step between its rows. The participant's name sits right after its
+   label, and the checkbox row is drawn at text height with its 44 px press area kept as a band. */
+.reject-proof-form .ui-detail-row {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.reject-proof-form > .checkbox-field {
+  position: relative;
+  min-height: auto;
+}
+
+.reject-proof-form > .checkbox-field::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: var(--touch-target);
+  transform: translateY(-50%);
+}
+
+/* The four report reasons as a balanced two by two grid of compact choice cards. */
+.report-reason-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.report-reason-grid > .choice-card {
+  min-height: var(--control-height-lg);
+  padding: var(--space-2) var(--space-4);
+}
+
 .auth-form-actions {
   display: flex;
   flex-wrap: wrap;
@@ -6366,6 +6515,24 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .auth-stage-panel > p:first-of-type {
   margin: var(--space-0);
   color: var(--color-ink-soft);
+}
+
+/* A short notice with two buttons side by side: the panel is as wide as the button pair, centred,
+   and the sentence wraps inside the buttons' outer edges. The zero width keeps the sentence out of
+   the column's width so only the buttons set it. */
+.auth-stage-panel[data-width="actions"] {
+  grid-template-columns: max-content;
+  justify-content: center;
+}
+
+.auth-stage-panel[data-width="actions"] > p:first-of-type {
+  width: 0;
+  min-width: 100%;
+}
+
+.auth-form-actions[data-layout="together"] {
+  justify-content: center;
+  gap: var(--space-3);
 }
 
 .auth-state {
@@ -8058,10 +8225,36 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-4);
 }
 
+/* Two vertical steps only: 16 px between the panel's blocks, 8 px from a section's checkbox to
+   its lines. The checkbox row is drawn at text height with its 44 px press area kept as an
+   invisible band, so the row's own height adds no space. */
 .cv-reading-section {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-inline-size: 0;
+}
+
+.cv-reading h3,
+.cv-reading > p {
+  margin: var(--space-0);
+}
+
+.cv-reading-section > .checkbox-field {
+  position: relative;
+  min-height: auto;
+}
+
+.cv-reading-section > .checkbox-field::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: var(--touch-target);
+  transform: translateY(-50%);
+}
+
+.cv-reading-actions {
+  justify-content: flex-end;
 }
 
 .cv-reading-list {
@@ -8672,24 +8865,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 }
 
-/* The organizer's contact card on the public institution page: the contact person beside the
-   institution's tile, a hairline, then one row per way to reach them. */
-.contact-card-person {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-  margin: var(--space-0);
-  padding-block-end: var(--space-4);
-  border-block-end: var(--border-thin) solid var(--color-line);
-  font-size: var(--text-lead);
-  font-weight: 600;
-}
-
-.contact-card-person > :is(.motif-tile, .institution-logo-tile) {
-  width: var(--control-height-lg);
-  height: var(--control-height-lg);
-}
-
+/* The organizer's contact card on the public institution page: one row per way to reach them. */
 .contact-card-rows {
   display: grid;
   gap: var(--space-4);
@@ -8990,25 +9166,22 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* An alert whose one action sits at its right, centred on the text, and drops under it on a phone. */
-.feedback-with-action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.feedback-with-action > p {
-  margin: var(--space-0);
-}
-
-.feedback-with-action > .ui-button {
+.feedback-action {
   flex: none;
+  align-self: center;
 }
 
 @media (max-width: 640px) {
-  .feedback-with-action {
-    flex-direction: column;
-    align-items: stretch;
+  .feedback:has(> .feedback-action) {
+    flex-wrap: wrap;
+  }
+
+  .feedback-action {
+    flex-basis: 100%;
+  }
+
+  .feedback-action > .ui-button {
+    width: 100%;
   }
 }
 
@@ -9121,11 +9294,67 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   overflow-wrap: anywhere;
 }
 
+/* Minta dokumen, opened: the participants on the left and the request's fields on the right,
+   then a hairline and Minta alone at the right. Vertical steps are 8, 16 and 32 px only. */
 .document-request-form {
   display: grid;
-  gap: var(--space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-8);
   padding-block-start: var(--space-4);
   border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.document-request-people {
+  min-width: 0;
+}
+
+.document-request-select-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+}
+
+.document-request-select-links > .ui-button[data-variant="link"] {
+  padding-inline: var(--space-0);
+}
+
+.document-request-people-list {
+  margin: var(--space-0);
+  padding: var(--space-0);
+  border-block-start: var(--border-thin) solid var(--color-line);
+  list-style: none;
+}
+
+.document-request-people-list > li {
+  padding-block: var(--space-2);
+  border-block-end: var(--border-thin) solid var(--color-line);
+}
+
+.document-request-fields {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.document-request-footer {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+/* The fold link's chevron points up while the panel is open. */
+.fold-toggle[aria-expanded="true"] .ui-icon {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 52rem) {
+  .document-request-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
 }
 
 /* The participants summary: figures, then a hairline row with the exports and the page's buttons. */
@@ -9286,7 +9515,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   flex: 1 1 22rem;
   width: auto;
   min-height: var(--control-height-lg);
-  padding: var(--space-0) var(--space-1) var(--space-0) var(--space-4);
+  padding: var(--space-0) var(--space-2) var(--space-0) var(--space-4);
   border-radius: var(--radius-pill);
   background: var(--color-raised);
   box-shadow: inset 0 0 0 1.5px var(--color-field-ring);
@@ -9476,6 +9705,40 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--color-surface);
 }
 
+/* The photo and the banner are their own upload buttons. Hover and keyboard focus lift them with
+   a dark ring and a slight dim, so the picture reads as something to press. */
+.pf-media-pick {
+  display: block;
+  inline-size: 100%;
+  padding: var(--space-0);
+  border: 0;
+  border-radius: var(--radius-input);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pf-media-photo > .pf-media-pick {
+  inline-size: auto;
+  border-radius: var(--blob-radius-a);
+}
+
+.pf-media-pick > :is(.pf-media-avatar, .pf-media-banner) {
+  transition:
+    box-shadow var(--duration-fast) var(--ease-primary),
+    filter var(--duration-fast) var(--ease-primary);
+}
+
+.pf-media-pick:is(:hover, :focus-visible):not(:disabled) > :is(.pf-media-avatar, .pf-media-banner) {
+  box-shadow: 0 0 0 var(--link-card-ring-width) var(--color-ink);
+  filter: brightness(0.92);
+}
+
+.pf-media-pick:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
 .pf-media-cover > .pf-media-icon-actions {
   position: absolute;
   inset-block-start: var(--space-4);
@@ -9536,6 +9799,27 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .pf-resume-row {
   padding-block-start: var(--space-4);
   border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+/* The resume's name and size sit like an experience entry's title and subtitle: 8 px apart and
+   centred on the tile. Lihat is drawn at text height, its 44 px press area kept as an invisible
+   band, so it does not make the name line taller. */
+.pf-resume-row .file-row-text {
+  gap: var(--space-2);
+}
+
+.pf-resume-row .file-row-name > .ui-button {
+  position: relative;
+  min-height: auto;
+}
+
+.pf-resume-row .file-row-name > .ui-button::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: var(--touch-target);
+  transform: translateY(-50%);
 }
 
 .pf-resume-actions {
@@ -9608,6 +9892,26 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .pf-skill-add > .form-input {
   border-radius: var(--radius-pill);
+}
+
+/* The profile editor's add, edit and delete buttons are one size: drawn at 36 px with a 16 px
+   glyph, the 44 px press area kept as an invisible band. Inside the skill field the + sits 8 px
+   from the field edge on every side, as every field action does. */
+.pf-editor-section .ui-icon-button[data-variant="outline"],
+.pf-resume-actions > .ui-icon-button[data-variant="outline"] {
+  --icon-button-box: var(--space-9);
+  --icon-button-glyph: var(--space-4);
+}
+
+.pf-editor-section .ui-icon-button[data-variant="outline"]::before,
+.pf-resume-actions > .ui-icon-button[data-variant="outline"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
 }
 
 @media (max-width: 40rem) {
@@ -9756,6 +10060,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   flex: 1;
   gap: var(--space-2);
   min-width: var(--space-0);
+}
+
+/* An entry with only its title line sits on the tile's centre line instead of its top. */
+.profile-entry > .profile-entry-text:has(> :only-child) {
+  align-self: center;
 }
 
 .profile-entry-title-row {
@@ -10506,10 +10815,32 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .search-suggest-actions {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: var(--space-1);
+  inset-inline-end: var(--space-2);
   display: flex;
   align-items: center;
   gap: var(--space-1);
+}
+
+/* Cari inside a search field: an even 8 px inset from the field edge and wider than tall, like
+   the competitions search. The 44 px press area stays as an invisible band. */
+.search-suggest-actions > .ui-button[type="submit"],
+.participant-search.listing-search > .ui-button[type="submit"],
+.queue-search.listing-search > .ui-button[type="submit"] {
+  position: relative;
+  min-height: var(--space-9);
+  padding-inline: var(--space-5);
+  font-size: var(--text-button);
+}
+
+.search-suggest-actions > .ui-button[type="submit"]::after,
+.participant-search.listing-search > .ui-button[type="submit"]::after,
+.queue-search.listing-search > .ui-button[type="submit"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: var(--touch-target);
+  transform: translateY(-50%);
 }
 
 .search-suggest-icon {
@@ -11210,9 +11541,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--bar-note-dot-fill);
 }
 
-/* Pedoman kompetisi folds behind its count, the count at the right of the heading. The reading
-   panel of the editor folds the same way, with the chevron alone at the right. */
-.guidelines-fold > summary,
+/* The charging readiness panel folds behind a chevron at the right of its heading. */
 .reading-fold > summary {
   display: flex;
   align-items: center;
@@ -11222,21 +11551,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   cursor: pointer;
 }
 
-.guidelines-fold > summary::-webkit-details-marker,
 .reading-fold > summary::-webkit-details-marker {
   display: none;
 }
 
-.guidelines-fold-count {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-ink);
-  font-size: var(--text-body-sm);
-  font-weight: 600;
-}
-
-.guidelines-fold-count::after,
 .reading-fold-chevron::after {
   content: "";
   width: var(--space-2);
@@ -11246,13 +11564,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   transform: translateY(-25%) rotate(45deg);
 }
 
-.guidelines-fold[open] .guidelines-fold-count::after,
 .reading-fold[open] .reading-fold-chevron::after {
   transform: translateY(25%) rotate(-135deg);
-}
-
-.guidelines-fold[open] > summary {
-  margin-block-end: var(--space-4);
 }
 
 .reading-fold-chevron {
@@ -11551,6 +11864,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
      Its words still describe the field, as hidden text named by aria-describedby does. */
   display: none;
   transition: opacity var(--duration-fast) var(--ease-primary);
+}
+
+.info-hint[data-align="start"] .info-hint-bubble {
+  inset-inline-start: 0;
+  transform: none;
 }
 
 .info-hint[data-open="true"] .info-hint-bubble {
@@ -12216,9 +12534,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--tone-waiting-dot);
 }
 
-/* The destructive decision comes first in the actions and sits apart from the others by a larger gap. */
+/* The destructive decision comes first in the actions, the same gap from the next button as
+   every other pair. */
 .queue-card-destructive {
-  margin-inline-end: var(--space-4);
+  display: flex;
 }
 
 /* The host check pages keep to three type sizes under the page header: the card title, the body
@@ -12481,6 +12800,9 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 .admin-nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--color-ink);
   font-family: var(--font-display);
   font-size: var(--text-card-title);
@@ -12498,6 +12820,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   display: inline-flex;
   min-height: var(--control-height-sm);
   align-items: center;
+  gap: var(--space-2);
   padding-inline: var(--space-3);
   border-radius: var(--radius-pill);
   color: var(--color-ink-soft);
@@ -12723,6 +13046,15 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
+}
+
+/* A long picked file name is cut with an ellipsis. The full name is in the title tooltip. */
+.upload-row-file {
+  overflow: hidden;
+  max-inline-size: 16rem;
+  margin: var(--space-0);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Dokumen diminta */
@@ -13123,9 +13455,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   pointer-events: none;
 }
 
+/* The line starts a few pixels under the Hari ini pill (29 px tall) so the two read apart. */
 .deadline-timeline-today::before {
   position: absolute;
-  top: var(--space-5);
+  top: calc(var(--space-7) + var(--space-1-5));
   bottom: 0;
   left: calc((var(--day-index) + 0.5) / var(--window-days) * 100%);
   width: var(--border-strong);
@@ -13498,6 +13831,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* A control below the suspension form, set apart by one line. */
+.moderation-setting-rows {
+  display: grid;
+}
+
 .moderation-setting-row {
   display: flex;
   align-items: center;
@@ -14296,6 +14633,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
   .auth-form-actions .ui-button {
     width: 100%;
+  }
+
+  .auth-stage-panel[data-width="actions"] {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .token-swatch-grid,

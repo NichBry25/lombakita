@@ -47,6 +47,7 @@ export type IconName =
   | "save"
   | "search"
   | "search-x"
+  | "refresh"
   | "send"
   | "settings"
   | "share"
@@ -173,6 +174,13 @@ function IconPaths({ name }: { name: IconName }) {
       );
     // The two-offset-sheets glyph every platform uses for copy. `share` was standing in for it and
     // draws three connected nodes, which is the share-to glyph and reads as "send this somewhere".
+    case "refresh":
+      return (
+        <>
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+        </>
+      );
     case "send":
       return (
         <>

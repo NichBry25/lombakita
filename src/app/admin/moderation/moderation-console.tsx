@@ -946,17 +946,12 @@ function CompetitionSearchForm({
 function UserStatusColumn({
   account,
   onSuspensionAction,
-  onChanged,
 }: {
   account: UserResult;
   onSuspensionAction: (action: "suspend" | "unsuspend", reason: string) => Promise<void>;
-  onChanged: () => void;
 }) {
   const isActiveAccount = account.status !== "deactivated";
   const showsSuspension = !isOpsAccount(account) && isActiveAccount;
-  const showsTierElevation =
-    account.recruiterVerifiedAt !== null && !isTrustedHost(account) && isActiveAccount;
-  const showsTrustRemoval = isTrustedHost(account) && isActiveAccount;
 
   return (
     <section className="moderation-column" aria-labelledby="user-status-heading">
@@ -979,6 +974,21 @@ function UserStatusColumn({
           />
         )
       ) : null}
+    </section>
+  );
+}
+
+// The recruiter tier and the trusted-host setting are actions of their own, so they sit across the
+// whole card under the two columns, each row behind its own line, apart from the suspension form.
+function UserSettingRows({ account, onChanged }: { account: UserResult; onChanged: () => void }) {
+  const isActiveAccount = account.status !== "deactivated";
+  const showsTierElevation =
+    account.recruiterVerifiedAt !== null && !isTrustedHost(account) && isActiveAccount;
+  const showsTrustRemoval = isTrustedHost(account) && isActiveAccount;
+  if (!showsTierElevation && !showsTrustRemoval) return null;
+
+  return (
+    <div className="moderation-setting-rows">
       {showsTierElevation ? (
         <SettingRow
           title="Tingkat rekruter"
@@ -992,7 +1002,7 @@ function UserStatusColumn({
           action={<HostTrustRemovalAction account={account} onDone={onChanged} />}
         />
       ) : null}
-    </section>
+    </div>
   );
 }
 
@@ -1037,14 +1047,13 @@ function UserResultCard({
       meta={<UserMeta account={account} />}
       headerAside={<SuspensionStatusPill suspendedAt={account.suspendedAt} />}
       main={
-        <div className="moderation-columns">
-          <UserStatusColumn
-            account={account}
-            onSuspensionAction={runAction}
-            onChanged={() => void onLookupAgain()}
-          />
-          <NotesPanel target={{ targetUserId: account.id }} />
-        </div>
+        <>
+          <div className="moderation-columns">
+            <UserStatusColumn account={account} onSuspensionAction={runAction} />
+            <NotesPanel target={{ targetUserId: account.id }} />
+          </div>
+          <UserSettingRows account={account} onChanged={() => void onLookupAgain()} />
+        </>
       }
       status={
         canDelete ? (

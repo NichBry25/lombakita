@@ -84,7 +84,8 @@ export function AddToCalendarButton(props: Props) {
   );
 }
 
-export function DetailActions(props: Props) {
+// withCalendar is false when the full-width calendar button above already offers the download.
+export function DetailActions({ withCalendar, ...props }: Props & { withCalendar: boolean }) {
   const { addToast } = useToast();
   const { title, eventStartAt } = props;
 
@@ -125,7 +126,7 @@ export function DetailActions(props: Props) {
       >
         Bagikan
       </Button>
-      {eventStartAt ? (
+      {withCalendar && eventStartAt ? (
         isInCalendar ? (
           <Button
             type="button"

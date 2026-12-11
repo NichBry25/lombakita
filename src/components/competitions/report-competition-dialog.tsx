@@ -76,11 +76,12 @@ function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<Mo
 
   return (
     <form id={REPORT_FORM_ID} ref={formRef} noValidate onSubmit={submit} className="stack-md">
-      <p>Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor.</p>
       <p>
+        Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor.{" "}
         <Link href="/panduan#pedoman" target="_blank" rel="noopener noreferrer">
           Baca pedoman kompetisi
         </Link>
+        .
       </p>
       <FormField>
         <FormLabelText as="p" id="report-reason-label" required>
@@ -92,7 +93,7 @@ function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<Mo
           aria-invalid={showsReasonError ? true : undefined}
           aria-describedby={showsReasonError ? "report-reason-error" : undefined}
           tabIndex={-1}
-          className="stack-sm"
+          className="report-reason-grid"
         >
           {COMPETITION_REPORT_REASONS.map((option) => (
             <ChoiceCard
@@ -168,7 +169,7 @@ export function ReportCompetitionButton({
       wide: true,
       formId: REPORT_FORM_ID,
       body: <ReportForm onSubmit={sendReport} />,
-      actions: [{ label: "Batal" }, { label: "Kirim laporan", variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: "Kirim", variant: "primary" }],
     });
   };
 

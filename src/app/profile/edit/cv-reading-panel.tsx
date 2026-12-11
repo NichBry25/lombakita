@@ -163,7 +163,7 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
   return (
     <Panel className="cv-reading" role="region" aria-labelledby={headingId}>
       <h3 id={headingId} ref={headingRef} tabIndex={-1}>
-        Hasil baca CV
+        CV
       </h3>
       <p className="pf-entry-sub">
         Bagian di bawah ini akan menggantikan isi profil Anda. Hapus centang pada bagian yang tidak
@@ -178,7 +178,10 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
           onChange={(isChecked) => setChecked((current) => ({ ...current, [view.key]: isChecked }))}
         />
       ))}
-      <div className="pf-editor-form-actions">
+      <div className="pf-editor-form-actions cv-reading-actions">
+        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onFinished}>
+          Abaikan
+        </Button>
         <Button
           type="button"
           size="sm"
@@ -188,9 +191,6 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
           aria-describedby={nothingChecked ? `${headingId}-hint` : undefined}
         >
           Simpan
-        </Button>
-        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onFinished}>
-          Abaikan
         </Button>
       </div>
       {nothingChecked ? (

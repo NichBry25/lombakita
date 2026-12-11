@@ -201,7 +201,11 @@ export function DraftStepNav({
   );
 }
 
-/** The left list of a published competition: its sections without numbers, the current one marked. */
+/**
+ * The left list of a published competition, drawn like a draft's: the numbered sections joined by
+ * a line, the current one marked and listing its cards. A published competition has no step
+ * order to finish, so no section gets the done tick.
+ */
 export function PublishedSectionNav({
   steps,
   currentStep,
@@ -214,18 +218,20 @@ export function PublishedSectionNav({
   onStepLinkClick: (event: MouseEvent<HTMLAnchorElement>, href: string, isCurrent: boolean) => void;
 }) {
   return (
-    <nav className="competition-edit-nav" data-kind="sections" aria-label="Bagian kompetisi">
-      <ul>
+    <nav className="competition-edit-nav" data-kind="steps" aria-label="Bagian kompetisi">
+      <ol>
         {steps.map(({ step, href, isMissing }) => {
           const isCurrent = step === currentStep;
+          const state: StepState = isCurrent ? "current" : "upcoming";
           return (
-            <li key={step} data-state={isCurrent ? "current" : undefined}>
+            <li key={step} data-state={state}>
               <Link
                 href={href}
                 className="competition-edit-nav-step"
                 aria-current={isCurrent ? "page" : undefined}
                 onClick={(event) => onStepLinkClick(event, href, isCurrent)}
               >
+                <StepMark step={step} state={state} />
                 <span className="competition-edit-nav-label">
                   {COMPETITION_STEP_TITLES[step]}
                   {isMissing && !isCurrent ? (
@@ -237,7 +243,7 @@ export function PublishedSectionNav({
             </li>
           );
         })}
-      </ul>
+      </ol>
     </nav>
   );
 }

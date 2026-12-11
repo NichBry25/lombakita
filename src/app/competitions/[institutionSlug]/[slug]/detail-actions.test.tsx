@@ -16,10 +16,11 @@ afterEach(() => {
   createObjectURL.mockClear();
 });
 
-const renderActions = () =>
+const renderActions = (withCalendar = true) =>
   render(
     <UIPrimitivesProvider>
       <DetailActions
+        withCalendar={withCalendar}
         competitionId="comp_1"
         title="Lomba Uji"
         eventStartAt="2027-01-10T02:00:00.000Z"
@@ -40,5 +41,12 @@ describe("the calendar action in the side card", () => {
     expect(screen.queryByText("Kalender")).toBeNull();
     fireEvent.click(tick);
     expect(createObjectURL).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves the calendar cell out when the full-width calendar button is the main action", () => {
+    renderActions(false);
+
+    expect(screen.queryByRole("button", { name: "Tambahkan ke kalender" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Bagikan" })).not.toBeNull();
   });
 });

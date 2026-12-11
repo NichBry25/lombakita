@@ -71,7 +71,7 @@ const attachDocumentAndSubmit = async () => {
   const input = await screen.findByLabelText(/^SK pendirian(?: \* \(wajib\)| \(opsional\))?$/);
   const file = new File(["%PDF-1.4"], "sk-pendirian.pdf", { type: "application/pdf" });
   fireEvent.change(input, { target: { files: [file] } });
-  fireEvent.click(screen.getByRole("button", { name: "Kirim dokumen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
 };
 
 describe("InstitutionVerificationShell submit", () => {
@@ -235,7 +235,7 @@ describe("the owner tick page", () => {
     expect(screen.getByText(MATCHING_STATE_LINE)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cocokkan domain" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Kirim untuk diperiksa" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Kirim dokumen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kirim" })).toBeTruthy();
     expect(screen.getByLabelText(INSTAGRAM_LABEL)).toBeTruthy();
     expect(screen.getByText(INSTAGRAM_HINT)).toBeTruthy();
     expect(screen.getByText(PAGE_URL)).toBeTruthy();
@@ -538,7 +538,7 @@ describe("the owner tick page", () => {
     ).toBeTruthy();
     expect(screen.getByText(REFUSAL_NAME_PROOF_NEEDS_DOCUMENTS)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kirim untuk diperiksa" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Kirim dokumen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kirim" })).toBeTruthy();
   });
 
   it("a pending request shows the staff check line and holds the Instagram and document forms", async () => {
@@ -547,7 +547,7 @@ describe("the owner tick page", () => {
 
     expect(await screen.findByText(PENDING_REQUEST_LINE)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kirim untuk diperiksa" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Kirim dokumen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim" })).toBeNull();
     expect(screen.getByRole("button", { name: "Cocokkan domain" })).toBeTruthy();
   });
 
@@ -555,7 +555,7 @@ describe("the owner tick page", () => {
     mount({ institutionType: "personal" });
 
     expect(await screen.findByText(REFUSAL_NOT_APPLICABLE)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Kirim dokumen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim" })).toBeNull();
     expect(screen.getByRole("button", { name: "Kirim untuk diperiksa" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cocokkan domain" })).toBeTruthy();
   });

@@ -4,7 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
 import type { ReactNode } from "react";
-import { ButtonLink, Feedback, Icon, IconButtonLink, LinkPendingSlot } from "@/components/ui";
+import { ButtonLink, Feedback, Icon, LinkPendingSlot } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { sessionHasRole } from "@/lib/access/roles";
@@ -74,9 +74,10 @@ import { ExternalLink, RepostDetail } from "./repost-detail";
 import { RepostRemoved } from "./repost-removed";
 import { RegisterStickyBar } from "./register-sticky-bar";
 import { shouldShowRegisterBar } from "./register-bar-rule";
-import { RegistrationButton } from "./registration-button";
+import { isCalendarTheMainAction, RegistrationButton } from "./registration-button";
 import { candidateRoleOfferPath } from "./candidate-role-offer-path";
 import { SaveButton } from "./save-button";
+import { BackToListingLink } from "./back-to-listing-link";
 import { DetailActions } from "./detail-actions";
 import { CompetitionReviewForm } from "./competition-review-form";
 import { formatTeamSizeText } from "./team-size-utils";
@@ -736,13 +737,7 @@ export default async function CompetitionDetailPage({
       >
         <div className="content-shell detail-hero-grid">
           <div className="detail-hero-text">
-            <IconButtonLink
-              href="/competitions"
-              icon="arrow-left"
-              variant="plain"
-              size="back"
-              label="Kembali ke Kompetisi"
-            />
+            <BackToListingLink />
             <HeroPhasePill phase={competition.phase} underReview={competition.underReview} />
             <h1>{competition.title}</h1>
             {competition.description ? (
@@ -929,7 +924,17 @@ export default async function CompetitionDetailPage({
             ) : null}
           </div>
           <div className="detail-side-footer">
-            <DetailActions {...calendarEvent} />
+            <DetailActions
+              {...calendarEvent}
+              withCalendar={
+                isHostOfCompetition ||
+                !isCalendarTheMainAction({
+                  ctaState: competition.ctaState,
+                  isCancelled: competition.cancelledAt !== null,
+                  calendarEvent,
+                })
+              }
+            />
             {!session?.user ? (
               <ButtonLink
                 href={signInPath}

@@ -76,7 +76,7 @@ afterEach(() => {
 it("withholds the register button from the captain of a team whose cancelled registration had a proof, and says why", () => {
   renderTeam(CAPTAIN, true);
 
-  expect(screen.queryByRole("button", { name: "Daftarkan tim" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Daftarkan" })).toBeNull();
   expect(screen.getByText(CLOSED_SENTENCE)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Bubarkan tim" })).toBeTruthy();
 });
@@ -90,7 +90,7 @@ it("explains nothing to a member of that team", () => {
 it("keeps the register button for a team with no such proof", () => {
   renderTeam(CAPTAIN, false);
 
-  expect(screen.getByRole("button", { name: "Daftarkan tim" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Daftarkan" })).toBeTruthy();
   expect(screen.queryByText(CLOSED_SENTENCE)).toBeNull();
 });
 
@@ -119,7 +119,7 @@ it("names the reason when the server refuses a team that cannot register again",
     ),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+  fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
 
   expect(await screen.findByText(CLOSED_SENTENCE)).toBeTruthy();
 });
@@ -143,7 +143,7 @@ it("reads the page again when the server refuses a team that cannot register aga
     ),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+  fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
   await screen.findByText(CLOSED_SENTENCE);
 
   expect({ refreshCalls: routerSpies.refresh.mock.calls.length }).toEqual({ refreshCalls: 1 });
@@ -167,7 +167,7 @@ it("does not read the page again on a refusal that may pass on retry", async () 
     ),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+  fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
   await screen.findByText("Tim membutuhkan minimal 2 anggota aktif.");
 
   expect({ refreshCalls: routerSpies.refresh.mock.calls.length }).toEqual({ refreshCalls: 0 });
@@ -209,33 +209,6 @@ it("keeps the invite form for a forming team with no such proof", () => {
   });
 });
 
-it("does not warn on leaving a team that cannot register again", () => {
-  renderTeam(CAPTAIN, true, 3);
-  const leaving = new Event("beforeunload", { cancelable: true });
-  window.dispatchEvent(leaving);
-  fireEvent.click(screen.getByRole("button", { name: "Detail kompetisi" }));
-
-  expect({
-    leaveBlocked: leaving.defaultPrevented,
-    modal: screen.queryByText("Tim belum lengkap") !== null,
-    backCalls: routerSpies.back.mock.calls.length,
-  }).toEqual({ leaveBlocked: false, modal: false, backCalls: 1 });
-});
-
-it("still warns on leaving a forming team below its minimum", async () => {
-  renderTeam(CAPTAIN, false, 3);
-  const leaving = new Event("beforeunload", { cancelable: true });
-  window.dispatchEvent(leaving);
-  fireEvent.click(screen.getByRole("button", { name: "Detail kompetisi" }));
-  await screen.findByText("Tim belum lengkap");
-
-  expect({
-    leaveBlocked: leaving.defaultPrevented,
-    modal: screen.queryByText("Tim belum lengkap") !== null,
-    backCalls: routerSpies.back.mock.calls.length,
-  }).toEqual({ leaveBlocked: true, modal: true, backCalls: 0 });
-});
-
 it("moves focus to the note after the refusal replaces the register button", async () => {
   const { rerender } = renderTeam(CAPTAIN, false);
   vi.stubGlobal(
@@ -255,13 +228,13 @@ it("moves focus to the note after the refusal replaces the register button", asy
     ),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+  fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
   await screen.findByText(CLOSED_SENTENCE);
   rerender(teamSection(CAPTAIN, true));
 
   expect({
     refreshCalls: routerSpies.refresh.mock.calls.length,
-    registerButton: screen.queryByRole("button", { name: "Daftarkan tim" }) !== null,
+    registerButton: screen.queryByRole("button", { name: "Daftarkan" }) !== null,
     focusedText: document.activeElement?.textContent,
     focusedTabIndex: document.activeElement?.getAttribute("tabindex"),
   }).toEqual({

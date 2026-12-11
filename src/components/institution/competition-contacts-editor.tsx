@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Feedback, InfoHint } from "@/components/ui";
+import { Feedback, IconButton, InfoHint } from "@/components/ui";
 import {
   ContactRowsEditor,
   type ContactRowValues,
@@ -62,7 +62,7 @@ const EMPTY_ROW: ContactRowValues = { name: "", phone: "", roleLabel: "" };
 
 const HOSTED_CONTACT_LABELS = {
   name: () => "Nama",
-  phone: () => "Nomor WhatsApp atau telepon",
+  phone: () => "WhatsApp atau telepon",
   role: () => "Peran",
 };
 
@@ -212,6 +212,15 @@ export const CompetitionContactsEditor = ({
           </h2>
           <InfoHint text={CONTACTS_HINT} />
         </span>
+        {hasLoaded && !isLoading && rows.length < MAX_COMPETITION_CONTACTS ? (
+          <IconButton
+            type="button"
+            variant="outline"
+            icon="plus"
+            label="Tambah kontak"
+            onClick={() => setRows([...rows, EMPTY_ROW])}
+          />
+        ) : null}
       </div>
 
       {isLoading ? (
@@ -228,6 +237,7 @@ export const CompetitionContactsEditor = ({
             phoneAndRoleRequired
             maxContacts={MAX_COMPETITION_CONTACTS}
             labels={HOSTED_CONTACT_LABELS}
+            addsBelow={false}
           />
           {/* The consent stays in view, last in the section, so nothing above it moves when it shows. */}
           <p className="form-help">{isDraft ? DRAFT_NOTICE : LIVE_NOTICE}</p>

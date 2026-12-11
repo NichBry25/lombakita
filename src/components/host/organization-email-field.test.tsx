@@ -68,7 +68,7 @@ const sendCodeTo = (address: string) => {
 
 const confirmCode = async (code: string) => {
   fireEvent.change(await screen.findByLabelText(CODE_BOX_LABEL), { target: { value: code } });
-  fireEvent.click(screen.getByRole("button", { name: "Cocokkan kode" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cocokkan" }));
 };
 
 beforeEach(() => {
@@ -223,7 +223,7 @@ describe("the Email organisasi field", () => {
     sendCodeTo(ADDRESS);
     await confirmCode("123456");
 
-    const confirmButton = screen.getByRole("button", { name: "Cocokkan kode" });
+    const confirmButton = screen.getByRole("button", { name: "Cocokkan" });
     await waitFor(() => expect(confirmButton.getAttribute("aria-busy")).toBe("true"));
   });
 

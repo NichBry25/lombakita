@@ -78,8 +78,8 @@ describe("the document panel while the competition is under staff review", () =>
 
     expect(screen.getAllByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toHaveLength(1);
     expect(screen.getByText("kartu.pdf")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Unggah dokumen" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Pilih berkas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unggah" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pilih" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Hapus kartu.pdf" })).toBeNull();
     expect(screen.queryByText(OVERDUE_SENTENCE)).toBeNull();
   });
@@ -88,8 +88,8 @@ describe("the document panel while the competition is under staff review", () =>
     renderPanel(false);
 
     expect(screen.queryByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
-    expect(screen.getByRole("button", { name: "Unggah dokumen" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Pilih berkas" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unggah" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pilih" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Hapus kartu.pdf" })).toBeTruthy();
   });
 
@@ -98,8 +98,8 @@ describe("the document panel while the competition is under staff review", () =>
 
     expect(screen.getAllByText("Unggahan dokumen ditutup saat acara dimulai.")).toHaveLength(1);
     expect(screen.getByText("kartu.pdf")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Unggah dokumen" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Pilih berkas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unggah" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pilih" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Hapus kartu.pdf" })).toBeNull();
     expect(screen.queryByText(OVERDUE_SENTENCE)).toBeNull();
   });
@@ -120,7 +120,7 @@ describe("the document panel while the competition is under staff review", () =>
     const file = new File(["isi"], "ktp.pdf", { type: "application/pdf" });
     fireEvent.change(input, { target: { files: [file] } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Unggah dokumen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
 
     const refusal = await screen.findByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE);
     expect(refusal.closest("[data-toast-type]")?.getAttribute("data-toast-type")).toBe("error");

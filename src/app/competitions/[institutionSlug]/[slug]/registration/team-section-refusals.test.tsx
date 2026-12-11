@@ -83,7 +83,7 @@ describe("the team section's refusals", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
 
     expect(
       await screen.findByText(
@@ -105,7 +105,7 @@ describe("the team section's refusals", () => {
     renderTeam(CAPTAIN);
     stubRefusal("team_member_host_of_competition", 422);
 
-    fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
 
     expect(
       await screen.findByText(
@@ -118,7 +118,7 @@ describe("the team section's refusals", () => {
     renderTeam(CAPTAIN);
     stubRefusal("institution_suspended", 403);
 
-    fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
 
     expect(
       await screen.findByText(
@@ -165,7 +165,7 @@ describe("the team section's refusals", () => {
     renderTeam(CAPTAIN);
     stubRefusal("competition_frozen", 409);
 
-    fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
 
     expect(
       await screen.findByText(COMPETITION_FREEZE_REFUSAL_COPY.competition_frozen),

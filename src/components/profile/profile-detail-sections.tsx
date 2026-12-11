@@ -270,12 +270,6 @@ export function ProfileDetailSections({
           </Section>
         )}
 
-        {(skills.length > 0 || isOwner) && (
-          <Section title="Keahlian">
-            {skills.length > 0 ? <SkillList items={skills} /> : <EmptyHint label="keahlian" />}
-          </Section>
-        )}
-
         {(certifications.length > 0 || isOwner) && (
           <Section title="Sertifikasi & lisensi">
             {certifications.length > 0 ? (
@@ -283,6 +277,12 @@ export function ProfileDetailSections({
             ) : (
               <EmptyHint label="sertifikasi" />
             )}
+          </Section>
+        )}
+
+        {(skills.length > 0 || isOwner) && (
+          <Section title="Keahlian">
+            {skills.length > 0 ? <SkillList items={skills} /> : <EmptyHint label="keahlian" />}
           </Section>
         )}
       </div>

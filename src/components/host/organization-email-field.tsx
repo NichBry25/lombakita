@@ -232,7 +232,7 @@ export function OrganizationEmailField({
           />
           <IconButton
             type="submit"
-            icon="send"
+            icon="arrow-right"
             variant="outline"
             label={sendCodeLabelOf(typedAddressWasSent, secondsUntilResend)}
             loading={pendingAction === "send"}
@@ -275,7 +275,7 @@ export function OrganizationEmailField({
               loading={pendingAction === "confirm"}
               disabled={pendingAction === "send"}
             >
-              Cocokkan kode
+              Cocokkan
             </Button>
           </div>
           <p id="organization-email-code-help" className="form-help">

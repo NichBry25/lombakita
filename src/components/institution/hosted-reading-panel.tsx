@@ -57,6 +57,7 @@ import type {
 import type { HostedReadingResult } from "@/server/competitions/hosted-reading-service";
 
 const HEADING = "Isi dari poster atau buku panduan";
+const HEADING_ID = "hosted-reading-heading";
 const HELP_LINE =
   "Unggah poster di atas, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.";
 const READ_BUTTON_LABEL = "Baca dan isi";
@@ -594,11 +595,10 @@ export function HostedReadingPanel({
   const websiteSkipLine = websiteSkipLineOf(opened?.result.websiteSkipReason ?? null);
 
   return (
-    <details className="content-section stack-md reading-fold" open={startsOpen}>
-      <summary>
-        <h2 className="section-title">{HEADING}</h2>
-        <span className="reading-fold-chevron" aria-hidden="true" />
-      </summary>
+    <section className="content-section stack-md" aria-labelledby={HEADING_ID}>
+      <h2 className="section-title" id={HEADING_ID}>
+        {HEADING}
+      </h2>
       <div className="stack-md">
         <p className="form-help">{HELP_LINE}</p>
         <ReadingSourceFields
@@ -642,7 +642,7 @@ export function HostedReadingPanel({
           />
         ) : null}
       </div>
-    </details>
+    </section>
   );
 }
 

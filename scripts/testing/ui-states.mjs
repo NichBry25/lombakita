@@ -306,12 +306,14 @@ export const CASES = [
     // surface where individual and team can be checked as siblings on the same condition.
     absent: [
       "Daftar sebagai individu",
-      "Daftarkan tim",
       "Buat tim",
       "Nama tim",
       "belum terverifikasi",
       "Tarif layanan",
     ],
+    // The team register button reads "Daftarkan", which the page title "Daftarkan diri" also
+    // contains, so it is checked by its accessible name.
+    absentButtons: ["Daftarkan"],
     why: "explained before the click rather than discovered by it, in the candidate's terms only",
   },
 

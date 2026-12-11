@@ -107,7 +107,7 @@ function InboxDate({
       {caption ? (
         <span className="inbox-row-date-caption">
           {caption}
-          {captionHint ? <InfoHint text={captionHint} /> : null}
+          {captionHint ? <InfoHint text={captionHint} align="start" /> : null}
         </span>
       ) : null}
       <span className="inbox-row-day">

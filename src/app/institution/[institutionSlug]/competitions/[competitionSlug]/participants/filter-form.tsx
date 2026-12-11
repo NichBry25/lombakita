@@ -54,8 +54,10 @@ export function ParticipantsFilterForm({
     return qs ? `${path}?${qs}` : path;
   };
 
+  // A filter change keeps the scroll position: the toolbar sits under the summary block, and
+  // jumping to the top would move the list the organizer is working on out of view.
   const push = (changes: Partial<FilterValues>) => {
-    router.push(hrefFor({ ...current, ...changes }));
+    router.push(hrefFor({ ...current, ...changes }), { scroll: false });
   };
 
   const handleSearch = (event: FormEvent<HTMLFormElement>) => {

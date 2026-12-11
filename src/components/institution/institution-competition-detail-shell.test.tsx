@@ -27,7 +27,6 @@ import {
   ORGANIZER_FREEZE_BANNER_BODY,
   ORGANIZER_FREEZE_BANNER_TITLE,
 } from "@/lib/competitions/competition-freeze-copy";
-import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { SESSION_MISMATCH_MESSAGE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 import {
@@ -235,10 +234,7 @@ describe("InstitutionCompetitionDetailShell guidelines panel", () => {
     const statusSection = statusActions.closest("section");
     expect(statusSection?.contains(heading)).toBe(true);
     const panel = heading.closest("section") as HTMLElement;
-    const items = within(panel)
-      .getAllByRole("listitem")
-      .map((item) => item.textContent);
-    expect(items).toEqual(COMPETITION_GUIDELINES.map((guideline) => guideline.text));
+    expect(within(panel).queryAllByRole("listitem")).toHaveLength(0);
     expect(
       within(panel).getByRole("link", { name: "Baca panduan lengkap" }).getAttribute("href"),
     ).toBe("/panduan#pedoman");

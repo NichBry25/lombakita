@@ -14,6 +14,7 @@ export function InfoHint({
   label = "Info",
   id,
   tone = "info",
+  align = "center",
 }: {
   text: string;
   label?: string;
@@ -21,6 +22,8 @@ export function InfoHint({
   id?: string;
   // "warning" draws an orange ⚠ for a note about something the action replaces or loses.
   tone?: "info" | "warning";
+  // "start" opens the bubble from the ⓘ towards the right, for a ⓘ near a panel's left edge.
+  align?: "center" | "start";
 }) {
   const generatedId = useId();
   const bubbleId = id ?? generatedId;
@@ -49,6 +52,7 @@ export function InfoHint({
       ref={wrapperRef}
       className="info-hint"
       data-tone={tone}
+      data-align={align === "start" ? "start" : undefined}
       data-open={isOpen ? "true" : undefined}
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") setIsOpen(true);

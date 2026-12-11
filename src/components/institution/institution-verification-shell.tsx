@@ -455,14 +455,17 @@ const DocumentsCard = ({
           <p className="record-meta">Dokumen yang dibutuhkan</p>
           {docFields.map((field, i) => {
             const inputId = `doc-${field.documentType}`;
+            const documentLabel =
+              DOCUMENT_TYPE_LABELS[field.documentType] ?? formatDisplayToken(field.documentType);
             return (
               <div key={field.documentType} className="verification-document-row">
                 <FormLabel htmlFor={inputId} required>
-                  {DOCUMENT_TYPE_LABELS[field.documentType] ??
-                    formatDisplayToken(field.documentType)}
+                  {documentLabel}
                 </FormLabel>
                 <span className="verification-document-pick">
-                  <span className="record-meta">{field.fileName || "Belum ada berkas"}</span>
+                  <span className="record-meta upload-row-file" title={field.fileName || undefined}>
+                    {field.fileName || "Belum ada berkas"}
+                  </span>
                   <input
                     id={inputId}
                     type="file"
@@ -470,14 +473,13 @@ const DocumentsCard = ({
                     onChange={(e) => onFileChange(i, e.target.files?.[0] ?? null)}
                     className="sr-only"
                   />
-                  <Button
+                  <IconButton
                     type="button"
+                    icon="upload"
                     variant="outline"
-                    size="sm"
+                    label={`Pilih berkas ${documentLabel}`}
                     onClick={() => document.getElementById(inputId)?.click()}
-                  >
-                    Pilih berkas
-                  </Button>
+                  />
                 </span>
               </div>
             );
@@ -489,9 +491,8 @@ const DocumentsCard = ({
             onClick={action.onPress}
             loading={action.loading}
             disabled={action.disabled}
-            leadingIcon={<Icon name="upload" />}
           >
-            Kirim dokumen
+            Kirim
           </Button>
         </div>
       </>

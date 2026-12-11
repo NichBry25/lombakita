@@ -435,7 +435,7 @@ function DocumentRequestRows({
                     <p className="form-help">PDF, JPG, PNG, atau WebP (maks. 10 MB).</p>
                   </div>
                   <div className="upload-row-actions">
-                    <span className="form-help">
+                    <span className="form-help upload-row-file" title={selectedFile?.name}>
                       {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
                     </span>
                     <Button
@@ -445,7 +445,7 @@ function DocumentRequestRows({
                       onClick={() => fileInputRef.current?.click()}
                       leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
                     >
-                      Pilih berkas
+                      Pilih
                     </Button>
                     <Button
                       type="button"
@@ -454,7 +454,7 @@ function DocumentRequestRows({
                       loading={uploadBusy}
                       onClick={() => void uploadFile()}
                     >
-                      Unggah dokumen
+                      Unggah
                     </Button>
                   </div>
                   <input

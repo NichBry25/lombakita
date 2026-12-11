@@ -8,11 +8,11 @@ import type { HostStatus } from "@/server/host-trust/host-check-service";
 
 const TRUSTED_SENTENCE = "Akun Anda tepercaya. Kompetisi yang Anda terbitkan langsung tayang.";
 const WAIT_SENTENCE = "Perkiraan 1x24 jam pada hari kerja.";
-const NOT_TRUSTED_SENTENCE = `Kompetisi pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE} Konfirmasi email organisasi agar langsung tayang.`;
+const NOT_TRUSTED_SENTENCE = `Kompetisi pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE} Agar lebih cepat, gunakan email organisasi agar langsung tayang, misalnya nama@kampus.ac.id. Begitu kodenya cocok, kompetisi Anda langsung tayang tanpa pemeriksaan staf.`;
 const TRUST_REMOVED_SENTENCE =
   "Status tepercaya akun Anda dicabut staf. Kompetisi berikutnya diperiksa staf sebelum tayang.";
 const TRUSTED_WORKSPACE_STATUS_SENTENCE = `Kompetisi yang Anda terbitkan di ruang kerja dengan pemilik tepercaya langsung tayang. Di ruang kerja lain, kompetisi pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
-const TRUSTED_WORKSPACE_SENTENCE = `${TRUSTED_WORKSPACE_STATUS_SENTENCE} Konfirmasi email organisasi agar langsung tayang di semua ruang kerja.`;
+const TRUSTED_WORKSPACE_SENTENCE = `${TRUSTED_WORKSPACE_STATUS_SENTENCE} Konfirmasi email organisasi agar langsung tayang di semua ruang kerja, misalnya nama@kampus.ac.id. Begitu kodenya cocok, kompetisi Anda langsung tayang tanpa pemeriksaan staf.`;
 const ORGANIZATION_EMAIL_CONFIRMED_SENTENCE = `Email organisasi Anda sudah terkonfirmasi. Kompetisi pertama Anda tetap diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
 
 // The server gives the title of the waiting draft only while the host still runs its institution.
@@ -108,10 +108,15 @@ export function HostStatusCard({ expectedUserId, status }: HostStatusCardProps) 
       {state === "not_trusted" && !showsConfirmedSentence ? (
         <div className="stack-md">
           <p className="muted-copy">
-            {status.runsTrustedWorkspace ? TRUSTED_WORKSPACE_SENTENCE : NOT_TRUSTED_SENTENCE}
+            <WithTrustGuideLink>
+              {status.runsTrustedWorkspace ? TRUSTED_WORKSPACE_SENTENCE : NOT_TRUSTED_SENTENCE}
+            </WithTrustGuideLink>
           </p>
-          {/* The field's help line ends with the guide link. */}
-          <OrganizationEmailField expectedUserId={expectedUserId} onConfirmed={onConfirmed} />
+          <OrganizationEmailField
+            expectedUserId={expectedUserId}
+            onConfirmed={onConfirmed}
+            showsHelp={false}
+          />
         </div>
       ) : null}
     </section>

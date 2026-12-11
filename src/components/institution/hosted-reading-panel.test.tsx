@@ -171,13 +171,11 @@ describe("the hosted reading panel", () => {
     expect(screen.getByLabelText(/Tautan situs lomba/)).toBeTruthy();
   });
 
-  it("opens collapsed unless the address asks for it open", () => {
-    const { container, unmount } = mountPanel({ startsOpen: false });
-    expect(container.querySelector("details")?.open).toBe(false);
-    unmount();
+  it("shows its read controls without a fold, whatever the address asks", () => {
+    const { container } = mountPanel({ startsOpen: false });
 
-    const opened = mountPanel({ startsOpen: true });
-    expect(opened.container.querySelector("details")?.open).toBe(true);
+    expect(container.querySelector("details")).toBeNull();
+    expect(screen.getByRole("button", { name: "Baca dan isi" })).toBeTruthy();
   });
 
   it("cannot start a reading while the competition is frozen or a host check is pending", () => {

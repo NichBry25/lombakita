@@ -439,7 +439,7 @@ export const InstitutionCompetitionDetailShell = ({
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Hapus kompetisi", variant: "primary", onClick: requestDelete },
+        { label: "Hapus", variant: "primary", onClick: requestDelete },
       ],
     });
   };
@@ -644,13 +644,16 @@ export const InstitutionCompetitionDetailShell = ({
       ) : null}
 
       {isWaitingForDateCheck ? (
-        <Feedback tone="warning" lead={DATE_CHECK_BANNER_TITLE}>
-          <div className="feedback-with-action">
-            <p>{DATE_CHECK_BANNER_BODY}</p>
+        <Feedback
+          tone="warning"
+          lead={DATE_CHECK_BANNER_TITLE}
+          action={
             <Button type="button" loading={isShowingAgain} onClick={() => void requestShowAgain()}>
               Tampilkan lagi
             </Button>
-          </div>
+          }
+        >
+          <p>{DATE_CHECK_BANNER_BODY}</p>
         </Feedback>
       ) : null}
 
@@ -856,7 +859,7 @@ export const InstitutionCompetitionDetailShell = ({
                   onWithdrawn={() => void load()}
                 />
               ) : null}
-              <Button variant="outline" onClick={confirmDelete} disabled={isSubmitting}>
+              <Button variant="primary" onClick={confirmDelete} disabled={isSubmitting}>
                 Hapus
               </Button>
             </div>

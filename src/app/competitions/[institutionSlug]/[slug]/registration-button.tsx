@@ -2,6 +2,17 @@ import { Button, ButtonLink, Icon } from "@/components/ui";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import { AddToCalendarButton, type CalendarEventProps } from "./detail-actions";
 
+/** True when the full-width "Tambahkan ke kalender" stands in for the registration button. */
+export const isCalendarTheMainAction = ({
+  ctaState,
+  isCancelled,
+  calendarEvent,
+}: {
+  ctaState: PublicCompetitionDetail["ctaState"];
+  isCancelled: boolean;
+  calendarEvent?: CalendarEventProps;
+}): boolean => !isCancelled && ctaState === "not_yet_open" && Boolean(calendarEvent?.eventStartAt);
+
 export function RegistrationButton({
   ctaState,
   registrationPath,
@@ -69,7 +80,7 @@ export function RegistrationButton({
   // shortens to "Belum dibuka" so it reads as a status rather than a sentence; the accessible name
   // keeps the full phrase, because someone reaching this control by screen reader has no visual
   // heading above it to supply the missing subject.
-  if (ctaState === "not_yet_open" && calendarEvent?.eventStartAt) {
+  if (calendarEvent && isCalendarTheMainAction({ ctaState, isCancelled, calendarEvent })) {
     return <AddToCalendarButton {...calendarEvent} />;
   }
 

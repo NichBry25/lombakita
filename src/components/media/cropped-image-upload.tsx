@@ -124,20 +124,23 @@ export function CroppedImageUpload({
     />
   );
 
+  // The preview itself opens the file picker, and lights up on hover to say so. Only a stored
+  // image gets a control of its own: its delete button.
   if (controls === "icons") {
     return (
       <>
-        {preview}
-        <div className="pf-media-icon-actions">
-          {filePicker}
-          <IconButton
-            icon="upload"
-            label={copy.uploadLabel}
-            variant="outline"
-            disabled={isRemoving}
-            onClick={() => inputRef.current?.click()}
-          />
-          {currentUrl && (
+        {filePicker}
+        <button
+          type="button"
+          className="pf-media-pick"
+          aria-label={copy.uploadLabel}
+          disabled={isRemoving}
+          onClick={() => inputRef.current?.click()}
+        >
+          {preview}
+        </button>
+        {currentUrl && (
+          <div className="pf-media-icon-actions">
             <IconButton
               icon="trash"
               label={copy.removeLabel}
@@ -145,8 +148,8 @@ export function CroppedImageUpload({
               loading={isRemoving}
               onClick={onRemove}
             />
-          )}
-        </div>
+          </div>
+        )}
       </>
     );
   }

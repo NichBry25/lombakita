@@ -203,7 +203,7 @@ export const SubmissionShell = ({
         variant="primary"
         size="md"
       >
-        Unggah berkas
+        Unggah
       </Button>
     </div>
   ) : showsClosedNote || showsPausedNote ? (
@@ -266,7 +266,7 @@ export const SubmissionShell = ({
             ) : null}
           </div>
           <div className="upload-row-actions">
-            <span className="form-help">
+            <span className="form-help upload-row-file" title={selectedFile?.name}>
               {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
             </span>
             <Button
@@ -276,7 +276,7 @@ export const SubmissionShell = ({
               onClick={() => fileInputRef.current?.click()}
               leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
             >
-              Pilih berkas
+              Pilih
             </Button>
           </div>
           <input

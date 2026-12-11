@@ -64,7 +64,7 @@ const NETWORK_MESSAGE = "Tindakan gagal karena gangguan koneksi.";
 const REMOVE_FALLBACK = "Peserta gagal dihapus. Muat ulang halaman lalu coba lagi.";
 const UNDO_FALLBACK = "Penghapusan gagal dibatalkan. Muat ulang halaman lalu coba lagi.";
 
-const REMOVE_ONE_LABEL = "Hapus peserta";
+const REMOVE_ONE_LABEL = "Hapus";
 const REMOVE_WHOLE_TEAM_LABEL = "Hapus seluruh tim";
 
 const SCOPE_OPTIONS = [

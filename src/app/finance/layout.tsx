@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { LinkPendingSlot } from "@/components/ui";
 import { requireRolePage } from "@/server/auth/page-guard";
 
 // The return address for every page under /finance/*, for the same reason /admin/layout.tsx carries
@@ -21,9 +22,13 @@ export default async function FinanceLayout({ children }: { children: ReactNode 
       <nav className="admin-nav glass-chrome" aria-label="Navigasi Finance Operations">
         <Link href="/finance" className="admin-nav-brand">
           Finance Operations
+          <LinkPendingSlot />
         </Link>
         <div className="admin-nav-links">
-          <Link href="/finance/payments">Sengketa pembayaran</Link>
+          <Link href="/finance/payments">
+            Sengketa pembayaran
+            <LinkPendingSlot />
+          </Link>
         </div>
       </nav>
       {children}

@@ -150,7 +150,6 @@ const TEAM_INVITE_ERROR_COPY: SurfaceCopy = {
 };
 
 const CREATE_TEAM_FALLBACK = "Gagal membuat tim. Coba lagi.";
-const SAVE_COMPETITION_FAILED_MESSAGE = "Gagal menyimpan kompetisi. Silakan coba lagi.";
 const CANCEL_TEAM_REGISTRATION_FALLBACK = "Gagal membatalkan pendaftaran tim. Coba lagi.";
 
 // A size limit the competition does not set has no number to name, so that refusal shows the
@@ -267,9 +266,13 @@ function CreateTeamForm(props: Props) {
           aria-labelledby="create-team-heading"
           required
         />
-        <Button type="submit" loading={busy} variant="primary" size="md">
-          Buat tim
-        </Button>
+        <IconButton
+          type="submit"
+          icon="arrow-right"
+          variant="fill"
+          label="Buat tim"
+          loading={busy}
+        />
       </form>
     </section>
   );
@@ -600,54 +603,6 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       actions: [{ label: "Kembali" }, { label: "Batalkan pendaftaran tim", variant: "primary" }],
     });
 
-  // A team that cannot register again cannot be completed, so leaving it is not warned against.
-  const warnsOnLeavingIncompleteTeam =
-    sizeBelowMin && status === "forming" && !props.registerAgainClosedByPaymentProof;
-
-  // Warn on hard navigation (URL change, tab close, refresh) when team is incomplete.
-  useEffect(() => {
-    if (!warnsOnLeavingIncompleteTeam) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [warnsOnLeavingIncompleteTeam]);
-
-  // Offer to save the competition as a bookmark when backing out with an incomplete team.
-  const handleBackOut = () => {
-    if (!warnsOnLeavingIncompleteTeam) {
-      router.back();
-      return;
-    }
-    // Leaving only follows a saved competition, so a failed save keeps the pop-up open to retry.
-    const saveAndBack = async (): Promise<ModalOutcome> => {
-      try {
-        const res = await sessionFetch(
-          props.expectedUserId,
-          `/api/v1/competitions/${props.competitionId}/save`,
-          { method: "POST" },
-        );
-        if (!res.ok) return { ok: false, message: SAVE_COMPETITION_FAILED_MESSAGE };
-      } catch {
-        return { ok: false, message: SAVE_COMPETITION_FAILED_MESSAGE };
-      }
-      router.back();
-      return { ok: true };
-    };
-    openModal({
-      title: "Tim belum lengkap",
-      body: "Tim Anda belum memiliki cukup anggota. Simpan kompetisi ini ke daftar simpanan sebelum keluar?",
-      initialFocus: "safe",
-      actions: [
-        { label: "Simpan dan keluar", variant: "primary", onClick: saveAndBack },
-        { label: "Tetap di sini" },
-        { label: "Keluar tanpa menyimpan", onClick: () => router.back() },
-      ],
-    });
-  };
-
   const memberName = (member: (typeof props.initialMembers)[number]): string =>
     member.displayName ?? member.email;
   const showsBar = isCaptain && (status === "forming" || status === "submitted");
@@ -840,19 +795,6 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
           </Feedback>
         )}
 
-        {sizeBelowMin && status === "forming" && (
-          <div>
-            <Button
-              type="button"
-              onClick={handleBackOut}
-              variant="outline"
-              size="sm"
-              leadingIcon={<Icon name="arrow-left" size="sm" />}
-            >
-              Detail kompetisi
-            </Button>
-          </div>
-        )}
       </section>
 
       {showsBar ? (
@@ -882,7 +824,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                   variant="primary"
                   size="lg"
                 >
-                  Daftarkan tim
+                  Daftarkan
                 </Button>
               )}
             {status === "submitted" && !props.cancellationClosedByPaymentProof && (

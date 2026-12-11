@@ -30,6 +30,7 @@ export function ContactRowsEditor({
   phoneAndRoleRequired,
   maxContacts,
   labels,
+  addsBelow = true,
 }: {
   rows: ContactRowValues[];
   errors: RepostFieldErrors;
@@ -38,6 +39,8 @@ export function ContactRowsEditor({
   phoneAndRoleRequired: boolean;
   maxContacts: number;
   labels: ContactRowLabels;
+  // false when the caller puts the + in its own heading instead of under the list.
+  addsBelow?: boolean;
 }) {
   const setField = (position: number, key: ContactRowKey, value: string) => {
     onChange(rows.map((row, at) => (at === position ? { ...row, [key]: value } : row)));
@@ -47,7 +50,7 @@ export function ContactRowsEditor({
   const errorKeyOf = (position: number, key: ContactRowKey) => `contacts.${position}.${key}`;
 
   // Laid out like the prizes and documents of the competition editor: a number, the fields, then
-  // the bin, and a plus under the list.
+  // the bin, and a plus under the list unless the caller's heading holds it.
   return (
     <>
       <ol className="edit-contact-list">
@@ -118,7 +121,7 @@ export function ContactRowsEditor({
         ))}
       </ol>
       <FieldError errorKey="contacts" errors={errors} />
-      {rows.length < maxContacts ? (
+      {addsBelow && rows.length < maxContacts ? (
         <div className="cluster">
           <IconButton
             type="button"

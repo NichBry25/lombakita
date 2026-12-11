@@ -306,7 +306,7 @@ describe("the email sign-up return address and end stage", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Lengkapi pendaftaran" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Lengkapi" }));
     fireEvent.change(
       await screen.findByLabelText(/^Konfirmasi password(?: \* \(wajib\)| \(opsional\))?$/),
       {

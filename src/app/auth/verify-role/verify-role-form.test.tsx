@@ -303,7 +303,7 @@ describe("the host step form", () => {
         target: { value: "123456" },
       },
     );
-    fireEvent.click(screen.getByRole("button", { name: "Cocokkan kode" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cocokkan" }));
 
     expect(
       await screen.findByText("Email organisasi sekretaris@kampus.example sudah terkonfirmasi."),

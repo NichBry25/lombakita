@@ -72,7 +72,7 @@ export function ForgotPasswordForm({ initialEmail }: ForgotPasswordFormProps) {
 
   if (lastSentAt !== null) {
     return (
-      <div className="auth-state stack-md">
+      <div className="auth-state auth-state-centered stack-md">
         <span className="auth-state-icon" aria-hidden="true">
           <Icon name="check" size="lg" />
         </span>

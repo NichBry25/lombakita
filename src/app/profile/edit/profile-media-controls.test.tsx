@@ -56,7 +56,7 @@ describe("replacing a stored resume", () => {
     expect(dialog.textContent).toContain("cv-lama.pdf akan diganti dengan cv-baru.pdf.");
     expect(mocks.uploadProfileFile).not.toHaveBeenCalled();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Ganti resume" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ganti" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(mocks.uploadProfileFile).toHaveBeenCalledWith(
@@ -82,7 +82,7 @@ describe("replacing a stored resume", () => {
     mocks.uploadProfileFile.mockResolvedValue({ ok: false, message: "Gagal mengunggah berkas." });
     pickFile(renderSection(STORED_RESUME));
 
-    fireEvent.click(screen.getByRole("button", { name: "Ganti resume" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ganti" }));
 
     const dialog = screen.getByRole("dialog", { name: "Ganti resume?" });
     await waitFor(() => expect(dialog.textContent).toContain("Gagal mengunggah berkas."));

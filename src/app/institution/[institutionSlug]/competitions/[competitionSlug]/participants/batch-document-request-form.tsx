@@ -228,25 +228,25 @@ export function BatchDocumentRequestForm({
 
       {expanded ? (
         <form id="batch-document-request" className="document-request-form" onSubmit={submit}>
-          <fieldset className="form-field">
+          <fieldset className="form-field document-request-people">
             <FormLabelText as="legend" required>
               Peserta ({selected.size} dipilih)
             </FormLabelText>
-            <div className="record-actions">
+            <div className="document-request-select-links">
               {allEligibleIds.length > 0 ? (
-                <Button type="button" variant="outline" size="sm" onClick={selectAllEligible}>
+                <Button type="button" variant="link" size="sm" onClick={selectAllEligible}>
                   Pilih semua peserta ({allEligibleIds.length})
                 </Button>
               ) : null}
               {selectable.length > 0 ? (
-                <Button type="button" variant="outline" size="sm" onClick={selectPage}>
+                <Button type="button" variant="link" size="sm" onClick={selectPage}>
                   Pilih halaman ini ({selectable.length})
                 </Button>
               ) : null}
               {selected.size > 0 ? (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="link"
                   size="sm"
                   onClick={() => setSelected(new Set())}
                 >
@@ -259,9 +259,9 @@ export function BatchDocumentRequestForm({
                 {selected.size} peserta dipilih, termasuk peserta di halaman lain.
               </p>
             ) : null}
-            <ul className="record-list">
+            <ul className="document-request-people-list">
               {targets.map((target) => (
-                <li className="record-row" key={target.registrationId}>
+                <li key={target.registrationId}>
                   <CheckboxField
                     id={`batch-${target.registrationId}`}
                     checked={selected.has(target.registrationId)}
@@ -274,66 +274,68 @@ export function BatchDocumentRequestForm({
             </ul>
           </fieldset>
 
-          <div className="form-field">
-            <FormLabel htmlFor="batch-title" required>
-              Dokumen yang diminta
-            </FormLabel>
-            <FormInput
-              id="batch-title"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              maxLength={160}
-              required
-              placeholder="Kartu pelajar"
-            />
-          </div>
-
-          <div className="form-field">
-            <FormLabel htmlFor="batch-instructions" optional>
-              Petunjuk
-            </FormLabel>
-            <FormTextarea
-              id="batch-instructions"
-              rows={3}
-              value={instructions}
-              onChange={(event) => setInstructions(event.target.value)}
-              maxLength={2000}
-              placeholder="Pastikan nama dan nama sekolah terbaca jelas."
-            />
-          </div>
-
-          <div className="form-field">
-            <FormLabel htmlFor="batch-due" required>
-              Tenggat
-            </FormLabel>
-            <FormInput
-              id="batch-due"
-              type="datetime-local"
-              value={dueAt}
-              onChange={(event) => setDueAt(event.target.value)}
-              required
-            />
-            <p className="form-help">
-              Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada tindakan
-              otomatis.
-            </p>
-          </div>
-
-          {hasTeamTargets ? (
+          <div className="document-request-fields">
             <div className="form-field">
-              <SelectField
-                id="batch-team-scope"
-                label="Untuk peserta tim, diminta dari"
-                value={teamScope}
-                options={TEAM_SCOPE_OPTIONS}
-                onChange={(value) => setTeamScope(value as TeamScope)}
+              <FormLabel htmlFor="batch-title" required>
+                Dokumen yang diminta
+              </FormLabel>
+              <FormInput
+                id="batch-title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                maxLength={160}
+                required
+                placeholder="Kartu pelajar"
               />
             </div>
-          ) : null}
 
-          <div className="card-actions">
+            <div className="form-field">
+              <FormLabel htmlFor="batch-instructions" optional>
+                Petunjuk
+              </FormLabel>
+              <FormTextarea
+                id="batch-instructions"
+                rows={3}
+                value={instructions}
+                onChange={(event) => setInstructions(event.target.value)}
+                maxLength={2000}
+                placeholder="Pastikan nama dan nama sekolah terbaca jelas."
+              />
+            </div>
+
+            <div className="form-field">
+              <FormLabel htmlFor="batch-due" required>
+                Tenggat
+              </FormLabel>
+              <FormInput
+                id="batch-due"
+                type="datetime-local"
+                value={dueAt}
+                onChange={(event) => setDueAt(event.target.value)}
+                required
+              />
+              <p className="form-help">
+                Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada
+                tindakan otomatis.
+              </p>
+            </div>
+
+            {hasTeamTargets ? (
+              <div className="form-field">
+                <SelectField
+                  id="batch-team-scope"
+                  label="Untuk peserta tim, diminta dari"
+                  value={teamScope}
+                  options={TEAM_SCOPE_OPTIONS}
+                  onChange={(value) => setTeamScope(value as TeamScope)}
+                />
+              </div>
+            ) : null}
+          </div>
+
+          <div className="document-request-footer">
             <Button type="submit" loading={busy}>
-              Minta dokumen
+              Minta
             </Button>
           </div>
         </form>

@@ -1,6 +1,4 @@
 import { EmptyState, Feedback, Icon, type IconName } from "@/components/ui";
-import { MotifTile } from "@/components/brand/motif-tile";
-import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   CompetitionCard,
   type CompetitionCardItem,
@@ -169,16 +167,6 @@ export function InstitutionPublicView({
             <Feedback tone="info">
               Kontak disembunyikan dari publik sampai institusi terverifikasi.
             </Feedback>
-          )}
-          {institution.contactName && (
-            <p className="contact-card-person">
-              {institution.logoUrl ? (
-                <InstitutionLogoTile logoUrl={institution.logoUrl} />
-              ) : (
-                <MotifTile seedText={institution.name} />
-              )}
-              {institution.contactName}
-            </p>
           )}
           <ul className="contact-card-rows">
             {institution.contactEmail && (

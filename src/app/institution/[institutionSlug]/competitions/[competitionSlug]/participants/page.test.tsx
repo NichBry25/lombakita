@@ -55,6 +55,13 @@ vi.mock("@/server/competitions/hosted-cabang-store", () => ({
 vi.mock("@/server/competitions/competition-participation-service", () => ({
   getCabangParticipationSummary: mockGetCabangParticipationSummary,
 }));
+// The export link reads the toast context, which this server render has no provider for. The
+// stand-in keeps the address it is given, which is what these tests read.
+vi.mock("./export-download-link", () => ({
+  ExportDownloadLink: ({ href, label }: { href: string; label: string }) => (
+    <a href={href}>{label}</a>
+  ),
+}));
 vi.mock("@/components/institution/cabang-participation-panel", () => ({
   CabangParticipationPanel: (props: Record<string, unknown>) => {
     mockCabangParticipationPanel(props);

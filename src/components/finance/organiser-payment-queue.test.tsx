@@ -173,9 +173,7 @@ describe("the reject pop-up", () => {
 
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Tolak bukti transfer?" })).toBeTruthy();
-    const mainButton = within(dialog).getByRole("button", {
-      name: "Tolak pembayaran",
-    }) as HTMLButtonElement;
+    const mainButton = within(dialog).getByRole("button", { name: "Tolak" }) as HTMLButtonElement;
     expect(mainButton.disabled).toBe(false);
 
     fireEvent.click(mainButton);

@@ -80,7 +80,7 @@ const typeNote = (dialog: HTMLElement, note: string) => {
 };
 
 const pressSend = (dialog: HTMLElement) => {
-  fireEvent.click(within(dialog).getByRole("button", { name: "Kirim laporan" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Kirim" }));
 };
 
 const toastOf = (text: string): Element | null =>
@@ -144,7 +144,7 @@ describe("sending a report", () => {
     pressSend(dialog);
 
     await waitFor(() => {
-      const sendButton = within(dialog).getByRole("button", { name: "Kirim laporan" });
+      const sendButton = within(dialog).getByRole("button", { name: "Kirim" });
       expect(sendButton.getAttribute("aria-busy")).toBe("true");
     });
     await act(async () => {
@@ -173,7 +173,10 @@ describe("the dialog", () => {
 
     expect(
       within(dialog).getByText(
-        "Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor.",
+        (_, element) =>
+          element?.tagName === "P" &&
+          element.textContent ===
+            "Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor. Baca pedoman kompetisi.",
       ),
     ).toBeTruthy();
     const group = within(dialog).getByRole("radiogroup", { name: "Alasan (wajib)" });

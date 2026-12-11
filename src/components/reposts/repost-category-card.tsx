@@ -10,7 +10,6 @@ import {
   FormLabel,
   FormLabelText,
   FormTextareaWithLimit,
-  Icon,
   IconButton,
   Panel,
   TagChoiceChip,
@@ -254,8 +253,9 @@ function FeeWaveRow({
 }: FeeWaveRowProps) {
   const endsOnKey = feeWaveFieldKey(position, wave, "endsOn");
   const showsUntilClose = isLast;
+  // One compact line: the amount, the end date or the until-close box, and the bin beside them.
   return (
-    <div className="form-grid">
+    <div className="fee-wave-row">
       <RepostTextField
         errorKey={feeWaveFieldKey(position, wave, "amount")}
         errors={errors}
@@ -324,9 +324,20 @@ export function FeeWaveList({ position, category, errors, onChange, locked }: Lo
 
   return (
     <div className="stack-md">
-      <FormLabelText id={`${fieldIdOf(wavesKey)}-label`} required>
-        {REPOST_CATEGORY_FIELD_LABELS.feeWaves}
-      </FormLabelText>
+      <div className="fee-wave-head">
+        <FormLabelText id={`${fieldIdOf(wavesKey)}-label`} required>
+          {REPOST_CATEGORY_FIELD_LABELS.feeWaves}
+        </FormLabelText>
+        {category.feeWaves.length < MAX_REPOST_FEE_WAVES ? (
+          <IconButton
+            variant="outline"
+            icon="plus"
+            label="Tambah gelombang"
+            disabled={locked}
+            onClick={addWave}
+          />
+        ) : null}
+      </div>
       {category.feeWaves.map((wave, index) => (
         <FeeWaveRow
           key={index}
@@ -341,18 +352,6 @@ export function FeeWaveList({ position, category, errors, onChange, locked }: Lo
         />
       ))}
       <FieldError errorKey={wavesKey} errors={errors} />
-      {category.feeWaves.length < MAX_REPOST_FEE_WAVES ? (
-        <div>
-          <Button
-            variant="outline"
-            leadingIcon={<Icon name="plus" />}
-            disabled={locked}
-            onClick={addWave}
-          >
-            Tambah gelombang
-          </Button>
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -41,7 +41,7 @@ describe("ParticipantsFilterForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cari" }));
 
     await waitFor(() =>
-      expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&bayar=unpaid&q=garuda`),
+      expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&bayar=unpaid&q=garuda`, { scroll: false }),
     );
   });
 
@@ -65,6 +65,8 @@ describe("ParticipantsFilterForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dokumen" }));
     fireEvent.click(screen.getByRole("option", { name: "Dokumen kurang" }));
 
-    expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&dokumen=missing&q=garuda`);
+    expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&dokumen=missing&q=garuda`, {
+      scroll: false,
+    });
   });
 });

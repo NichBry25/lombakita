@@ -198,7 +198,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
       wide: true,
       formId: rejectFormId(proof.proofId),
       body: <RejectForm proof={proof} onSubmit={sendVerdict} />,
-      actions: [{ label: "Batal" }, { label: "Tolak pembayaran", variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: "Tolak", variant: "primary" }],
     });
   };
 
@@ -378,9 +378,13 @@ function RejectForm({
   };
 
   return (
-    <form id={rejectFormId(proof.proofId)} noValidate onSubmit={submit} className="stack-md">
+    <form
+      id={rejectFormId(proof.proofId)}
+      noValidate
+      onSubmit={submit}
+      className="stack-md reject-proof-form"
+    >
       <DetailList rows={[{ label: "Peserta", value: proof.payerDisplayName }]} />
-      <p>Alasan akan ditampilkan kepada peserta.</p>
 
       <FormField>
         <FormLabel htmlFor={reasonId} required>
@@ -395,14 +399,9 @@ function RejectForm({
           aria-invalid={showsReasonError ? true : undefined}
           aria-describedby={showsReasonError ? reasonErrorId : undefined}
         />
-        {/* No limit and so no counter, but the row keeps its height for the error. */}
-        <div className="form-message-row">
-          {showsReasonError ? (
-            <FormError id={reasonErrorId}>
-              {PROOF_ERROR_COPY.manual_proof_reason_required}
-            </FormError>
-          ) : null}
-        </div>
+        {showsReasonError ? (
+          <FormError id={reasonErrorId}>{PROOF_ERROR_COPY.manual_proof_reason_required}</FormError>
+        ) : null}
       </FormField>
 
       <CheckboxField
