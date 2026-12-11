@@ -32,7 +32,6 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
   listUserInstitutionMemberships: listUserInstitutionMembershipsMock,
 }));
 vi.mock("@/components/host/host-status-card", () => ({ HostStatusCard: () => null }));
-vi.mock("@/components/auth/second-role-banner", () => ({ SecondRoleBanner: () => null }));
 
 import RecruiterDashboardPage from "@/app/recruiter-dashboard/page";
 

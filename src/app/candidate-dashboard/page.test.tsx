@@ -40,7 +40,6 @@ vi.mock("@/server/candidate-registrations/candidate-registration-service", () =>
 vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
   listSavedCompetitions: mockListSaved,
 }));
-vi.mock("@/components/auth/second-role-banner", () => ({ SecondRoleBanner: () => null }));
 vi.mock("@/server/candidate/candidate-profile-service", () => ({
   getCandidateProfile: vi.fn().mockResolvedValue({ fullName: "Bela Rahma" }),
 }));

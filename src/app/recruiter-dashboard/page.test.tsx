@@ -24,9 +24,6 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
 vi.mock("@/components/host/host-status-card", () => ({
   HostStatusCard: mockHostStatusCard,
 }));
-vi.mock("@/components/auth/second-role-banner", () => ({
-  SecondRoleBanner: () => null,
-}));
 
 import RecruiterDashboardPage from "@/app/recruiter-dashboard/page";
 
