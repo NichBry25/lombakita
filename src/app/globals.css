@@ -213,8 +213,7 @@ svg {
 
 .page-heading > .ui-icon-button[data-size="back"] {
   justify-self: start;
-  margin: calc(-1 * var(--border-strong)) var(--space-0) var(--border-strong)
-    calc(-1 * var(--space-3));
+  margin: calc(-1 * var(--border-strong)) var(--space-0) var(--space-0) calc(-1 * var(--space-3));
 }
 
 .page-heading-title-row {
@@ -2158,7 +2157,7 @@ a.ui-table-link,
 }
 
 .empty-state[data-size="compact"] .empty-state-sentence {
-  margin-block-start: var(--space-1);
+  margin-block-start: var(--space-2);
   font-size: var(--text-empty-sentence);
   line-height: 1.45;
   text-wrap: pretty;
@@ -7768,7 +7767,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .pf-media-stacked {
   display: grid;
   align-items: stretch;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .pf-media-banner {
@@ -8476,8 +8475,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .tile-header > .ui-icon-button[data-size="back"] {
   justify-self: start;
-  margin: calc(-1 * var(--border-strong)) var(--space-0) var(--border-strong)
-    calc(-1 * var(--space-3));
+  margin: calc(-1 * var(--border-strong)) var(--space-0) var(--space-0) calc(-1 * var(--space-3));
 }
 
 .tile-header-row {
