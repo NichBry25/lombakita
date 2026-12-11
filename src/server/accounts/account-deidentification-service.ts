@@ -1637,7 +1637,12 @@ const runDeidentificationWrites = async (
   await scrubIn("competition_submissions", () =>
     tx
       .update(competitionSubmissions)
-      .set({ fileKey: DEIDENTIFIED_TEXT, fileName: DEIDENTIFIED_TEXT, updatedAt: sql`now()` })
+      .set({
+        fileKey: DEIDENTIFIED_TEXT,
+        fileName: DEIDENTIFIED_TEXT,
+        description: null,
+        updatedAt: sql`now()`,
+      })
       .where(eq(competitionSubmissions.submittedById, accountId))
       .returning({ id: competitionSubmissions.id }),
   );

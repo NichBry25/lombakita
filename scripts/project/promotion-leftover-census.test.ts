@@ -31,9 +31,9 @@ const edgeName = (edge: { table: string; column: string }): string =>
   `${edge.table}.${edge.column}`;
 
 describe("the derived edges into users", () => {
-  it("derives 71 edges, 22 allowed and 49 blocking, as the census derives them", () => {
-    expect(derivedLeftoverEdges()).toHaveLength(71);
-    expect(LEFTOVER_RULINGS.filter((ruling) => ruling.ruling === "allowed")).toHaveLength(22);
+  it("derives 72 edges, 23 allowed and 49 blocking, as the census derives them", () => {
+    expect(derivedLeftoverEdges()).toHaveLength(72);
+    expect(LEFTOVER_RULINGS.filter((ruling) => ruling.ruling === "allowed")).toHaveLength(23);
     expect(blockingRulings()).toHaveLength(49);
   });
 

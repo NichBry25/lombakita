@@ -78,6 +78,7 @@ const DOWNLOAD_CONTENT_TYPE = "application/octet-stream";
 
 export type InstitutionSubmissionView = {
   fileName: string;
+  description: string | null;
   fileSizeBytes: number | null;
   fileMimeType: string | null;
   version: number;
@@ -90,6 +91,7 @@ export type InstitutionSubmissionView = {
 type SubmissionRow = {
   fileKey: string;
   fileName: string;
+  description: string | null;
   fileSizeBytes: number | null;
   fileMimeType: string | null;
   version: number;
@@ -112,6 +114,7 @@ const loadOwnedSubmission = async (
     .select({
       fileKey: competitionSubmissions.fileKey,
       fileName: competitionSubmissions.fileName,
+      description: competitionSubmissions.description,
       fileSizeBytes: competitionSubmissions.fileSizeBytes,
       fileMimeType: competitionSubmissions.fileMimeType,
       version: competitionSubmissions.version,
@@ -167,6 +170,7 @@ export const getSubmissionForInstitution = async (
 
   return {
     fileName: row.fileName,
+    description: row.description,
     fileSizeBytes: row.fileSizeBytes,
     fileMimeType: row.fileMimeType,
     version: row.version,

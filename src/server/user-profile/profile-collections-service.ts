@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   profileCertifications,
   profileEducations,
   profileExperiences,
+  profileSkillLinks,
   profileSkills,
   profileSocialLinks,
 } from "@/server/db/schema";
@@ -22,6 +23,9 @@ import {
   type ProfileCollections,
   type SkillEntry,
   type SkillInput,
+  type SkillLinkEntry,
+  type SkillLinkInput,
+  type SkillOrderInput,
   type SocialLinkEntry,
   type SocialLinkInput,
 } from "@/server/user-profile/profile-collections-core";
@@ -69,10 +73,44 @@ const toEducationEntry = (row: typeof profileEducations.$inferSelect): Education
   description: row.description,
 });
 
-const toSkillEntry = (row: typeof profileSkills.$inferSelect): SkillEntry => ({
+const toSkillEntry = (
+  row: typeof profileSkills.$inferSelect,
+  links: SkillLinkEntry[] = [],
+): SkillEntry => ({
   id: row.id,
   name: row.name,
+  position: row.position,
+  links,
 });
+
+type SkillLinkRow = {
+  skillId: string;
+  experienceId: string | null;
+  certificationId: string | null;
+  experienceTitle: string | null;
+  certificationName: string | null;
+};
+
+// The composite keys and the one-item check guarantee that exactly one of the two items exists.
+const toSkillLinkEntry = (row: SkillLinkRow): SkillLinkEntry => {
+  if (row.experienceId !== null && row.experienceTitle !== null) {
+    return { id: row.experienceId, kind: "experience", title: row.experienceTitle };
+  }
+  if (row.certificationId !== null && row.certificationName !== null) {
+    return { id: row.certificationId, kind: "certification", title: row.certificationName };
+  }
+  throw new Error("skill link points at neither an experience nor a certification");
+};
+
+const groupLinksBySkillId = (rows: SkillLinkRow[]): Map<string, SkillLinkEntry[]> => {
+  const linksBySkillId = new Map<string, SkillLinkEntry[]>();
+  for (const row of rows) {
+    const links = linksBySkillId.get(row.skillId) ?? [];
+    links.push(toSkillLinkEntry(row));
+    linksBySkillId.set(row.skillId, links);
+  }
+  return linksBySkillId;
+};
 
 const toCertificationEntry = (
   row: typeof profileCertifications.$inferSelect,
@@ -105,44 +143,63 @@ export const getProfileCollections = async (
   userId: string,
   db: Database = getDb(),
 ): Promise<ProfileCollections> => {
-  const [experiences, educations, skills, certifications, socialLinks] = await Promise.all([
-    db
-      .select()
-      .from(profileExperiences)
-      .where(eq(profileExperiences.userId, userId))
-      .orderBy(
-        desc(profileExperiences.isCurrent),
-        sql`${profileExperiences.startDate} DESC NULLS LAST`,
-        desc(profileExperiences.createdAt),
-      ),
-    db
-      .select()
-      .from(profileEducations)
-      .where(eq(profileEducations.userId, userId))
-      .orderBy(
-        sql`${profileEducations.endYear} DESC NULLS FIRST`,
-        sql`${profileEducations.startYear} DESC NULLS LAST`,
-        desc(profileEducations.createdAt),
-      ),
-    db
-      .select()
-      .from(profileSkills)
-      .where(eq(profileSkills.userId, userId))
-      .orderBy(asc(sql`lower(${profileSkills.name})`)),
-    db
-      .select()
-      .from(profileCertifications)
-      .where(eq(profileCertifications.userId, userId))
-      .orderBy(
-        sql`${profileCertifications.issueDate} DESC NULLS LAST`,
-        desc(profileCertifications.createdAt),
-      ),
-    db
-      .select()
-      .from(profileSocialLinks)
-      .where(eq(profileSocialLinks.userId, userId))
-      .orderBy(asc(profileSocialLinks.platform)),
-  ]);
+  const [experiences, educations, skills, certifications, socialLinks, skillLinks] =
+    await Promise.all([
+      db
+        .select()
+        .from(profileExperiences)
+        .where(eq(profileExperiences.userId, userId))
+        .orderBy(
+          desc(profileExperiences.isCurrent),
+          sql`${profileExperiences.startDate} DESC NULLS LAST`,
+          desc(profileExperiences.createdAt),
+        ),
+      db
+        .select()
+        .from(profileEducations)
+        .where(eq(profileEducations.userId, userId))
+        .orderBy(
+          sql`${profileEducations.endYear} DESC NULLS FIRST`,
+          sql`${profileEducations.startYear} DESC NULLS LAST`,
+          desc(profileEducations.createdAt),
+        ),
+      db
+        .select()
+        .from(profileSkills)
+        .where(eq(profileSkills.userId, userId))
+        .orderBy(asc(profileSkills.position), asc(sql`lower(${profileSkills.name})`)),
+      db
+        .select()
+        .from(profileCertifications)
+        .where(eq(profileCertifications.userId, userId))
+        .orderBy(
+          sql`${profileCertifications.issueDate} DESC NULLS LAST`,
+          desc(profileCertifications.createdAt),
+        ),
+      db
+        .select()
+        .from(profileSocialLinks)
+        .where(eq(profileSocialLinks.userId, userId))
+        .orderBy(asc(profileSocialLinks.platform)),
+      db
+        .select({
+          skillId: profileSkillLinks.skillId,
+          experienceId: profileSkillLinks.experienceId,
+          certificationId: profileSkillLinks.certificationId,
+          experienceTitle: profileExperiences.title,
+          certificationName: profileCertifications.name,
+        })
+        .from(profileSkillLinks)
+        .leftJoin(profileExperiences, eq(profileExperiences.id, profileSkillLinks.experienceId))
+        .leftJoin(
+          profileCertifications,
+          eq(profileCertifications.id, profileSkillLinks.certificationId),
+        )
+        .where(eq(profileSkillLinks.userId, userId))
+        .orderBy(asc(profileSkillLinks.createdAt), asc(profileSkillLinks.id)),
+    ]);
+
+  const linksBySkillId = groupLinksBySkillId(skillLinks);
 
   // Certifications carry an optional uploaded file; presign a short-lived GET URL for each on the
   // full read (null when there is no file or R2 is unavailable).
@@ -156,7 +213,7 @@ export const getProfileCollections = async (
   return {
     experiences: experiences.map(toExperienceEntry),
     educations: educations.map(toEducationEntry),
-    skills: skills.map(toSkillEntry),
+    skills: skills.map((row) => toSkillEntry(row, linksBySkillId.get(row.id))),
     certifications: certificationEntries,
     socialLinks: socialLinks.map(toSocialLinkEntry),
   };
@@ -222,6 +279,10 @@ export const addEducation = async (
   return toEducationEntry(requireInserted(row));
 };
 
+// The one place that computes a new skill's position: one after the account's highest, or 1.
+export const nextSkillPositionSql = (userId: string): SQL =>
+  sql`(SELECT coalesce(max(${profileSkills.position}), 0) + 1 FROM ${profileSkills} WHERE ${profileSkills.userId} = ${userId})`;
+
 export const addSkill = async (
   userId: string,
   input: SkillInput,
@@ -231,7 +292,7 @@ export const addSkill = async (
   try {
     const [row] = await db
       .insert(profileSkills)
-      .values({ userId, ...input })
+      .values({ userId, ...input, position: nextSkillPositionSql(userId) })
       .returning();
     return toSkillEntry(requireInserted(row));
   } catch (error) {
@@ -361,8 +422,8 @@ export const updateSocialLink = async (
   }
 };
 
-// Skills have no editable fields beyond the unique name, so there is no update — callers delete
-// and re-add. Deletes below are ownership-scoped and idempotent-safe (missing row → not_found).
+// Skills have no update: the name is the only field a person types, so callers delete and re-add, and the order is saved through reorderSkills.
+// Deletes below are ownership-scoped and idempotent-safe (missing row → not_found).
 
 // ---------------------------------------------------------------------------
 // Delete — ownership-scoped
@@ -400,3 +461,119 @@ export const deleteCertification = (userId: string, id: string, db: Database = g
 
 export const deleteSocialLink = (userId: string, id: string, db: Database = getDb()) =>
   deleteScoped(db, profileSocialLinks, userId, id);
+
+// ---------------------------------------------------------------------------
+// Skill order and skill links
+// ---------------------------------------------------------------------------
+
+const isExactlyTheseIds = (listed: string[], owned: string[]): boolean => {
+  const ownedIds = new Set(owned);
+  const listedIds = new Set(listed);
+  if (listed.length !== owned.length) return false;
+  if (listedIds.size !== listed.length) return false;
+  return listed.every((id) => ownedIds.has(id));
+};
+
+export const reorderSkills = async (
+  userId: string,
+  input: SkillOrderInput,
+  db: Database = getDb(),
+): Promise<void> => {
+  await db.transaction(async (tx) => {
+    const ownedSkills = await tx
+      .select({ id: profileSkills.id })
+      .from(profileSkills)
+      .where(eq(profileSkills.userId, userId));
+    const ownedIds = ownedSkills.map((skill) => skill.id);
+
+    if (!isExactlyTheseIds(input.skillIds, ownedIds)) {
+      throw new ProfileCollectionError(
+        "profile_collection_invalid_value",
+        "skillIds must list each of your skills exactly once",
+        { fields: ["skillIds"] },
+      );
+    }
+
+    for (const [index, skillId] of input.skillIds.entries()) {
+      await tx
+        .update(profileSkills)
+        .set({ position: index + 1 })
+        .where(and(eq(profileSkills.id, skillId), eq(profileSkills.userId, userId)));
+    }
+  });
+};
+
+// Both ends of a link, read from the caller's own rows. An id that belongs to someone else reads
+// the same as a missing one.
+const loadOwnedLinkEnds = async (userId: string, input: SkillLinkInput, db: Database) => {
+  const [skill] = await db
+    .select({ id: profileSkills.id })
+    .from(profileSkills)
+    .where(and(eq(profileSkills.id, input.skillId), eq(profileSkills.userId, userId)));
+  if (!skill) return notFound();
+
+  const [item] =
+    input.kind === "experience"
+      ? await db
+          .select({ id: profileExperiences.id })
+          .from(profileExperiences)
+          .where(
+            and(eq(profileExperiences.id, input.itemId), eq(profileExperiences.userId, userId)),
+          )
+      : await db
+          .select({ id: profileCertifications.id })
+          .from(profileCertifications)
+          .where(
+            and(
+              eq(profileCertifications.id, input.itemId),
+              eq(profileCertifications.userId, userId),
+            ),
+          );
+  if (!item) return notFound();
+
+  return {
+    skillId: skill.id,
+    experienceId: input.kind === "experience" ? item.id : null,
+    certificationId: input.kind === "certification" ? item.id : null,
+  };
+};
+
+export const linkSkillToItem = async (
+  userId: string,
+  input: SkillLinkInput,
+  db: Database = getDb(),
+): Promise<void> => {
+  const ends = await loadOwnedLinkEnds(userId, input, db);
+  await db
+    .insert(profileSkillLinks)
+    .values({
+      userId,
+      skillId: ends.skillId,
+      experienceId: ends.experienceId,
+      certificationId: ends.certificationId,
+    })
+    .onConflictDoNothing();
+};
+
+export const unlinkSkillFromItem = async (
+  userId: string,
+  input: SkillLinkInput,
+  db: Database = getDb(),
+): Promise<void> => {
+  const ends = await loadOwnedLinkEnds(userId, input, db);
+  const itemColumnMatches =
+    ends.experienceId !== null
+      ? eq(profileSkillLinks.experienceId, ends.experienceId)
+      : ends.certificationId !== null
+        ? eq(profileSkillLinks.certificationId, ends.certificationId)
+        : notFound();
+  await db
+    .delete(profileSkillLinks)
+    .where(
+      and(
+        eq(profileSkillLinks.userId, userId),
+        eq(profileSkillLinks.skillId, ends.skillId),
+        itemColumnMatches,
+      ),
+    );
+};

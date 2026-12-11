@@ -331,9 +331,19 @@ export const probes = [
       );
       substituteOnce(
         SERVICE,
-        "      .set({ fileKey: DEIDENTIFIED_TEXT, fileName: DEIDENTIFIED_TEXT, updatedAt: sql`now()` })\n" +
+        "      .set({\n" +
+          "        fileKey: DEIDENTIFIED_TEXT,\n" +
+          "        fileName: DEIDENTIFIED_TEXT,\n" +
+          "        description: null,\n" +
+          "        updatedAt: sql`now()`,\n" +
+          "      })\n" +
           "      .where(eq(competitionSubmissions.submittedById, accountId))",
-        "      .set({ fileKey: DEIDENTIFIED_TEXT, fileName: DEIDENTIFIED_TEXT, updatedAt: sql`now()` })\n" +
+        "      .set({\n" +
+          "        fileKey: DEIDENTIFIED_TEXT,\n" +
+          "        fileName: DEIDENTIFIED_TEXT,\n" +
+          "        description: null,\n" +
+          "        updatedAt: sql`now()`,\n" +
+          "      })\n" +
           "      .where(inArray(competitionSubmissions.registrationId, registrationIds))",
       );
     },

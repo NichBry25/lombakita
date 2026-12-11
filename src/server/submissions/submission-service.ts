@@ -508,6 +508,7 @@ export const createOrReplaceSubmission = async (
       fileName: metadata.fileName,
       fileSizeBytes: confirmed.sizeBytes,
       fileMimeType: confirmed.contentType,
+      description: metadata.description ?? null,
     })
     .onConflictDoUpdate({
       target: competitionSubmissions.registrationId,
@@ -517,6 +518,7 @@ export const createOrReplaceSubmission = async (
         fileName: metadata.fileName,
         fileSizeBytes: confirmed.sizeBytes,
         fileMimeType: confirmed.contentType,
+        description: metadata.description ?? null,
         version: sql`${competitionSubmissions.version} + 1`,
         updatedAt: sql`now()`,
       },
@@ -547,6 +549,52 @@ export const createOrReplaceSubmission = async (
       error: err instanceof Error ? err.message : String(err),
     });
   });
+
+  return row;
+};
+
+// An edit of the current file's note: same access, window, cancellation and freeze checks as the upload, and no new version, uploader or notice.
+export const updateSubmissionDescription = async (
+  competitionId: string,
+  registrationId: string,
+  userId: string,
+  description: string | null,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<SubmissionRecord> => {
+  const { registration, competition } = await requireAccess(
+    competitionId,
+    registrationId,
+    userId,
+    db,
+  );
+
+  if (!isSubmissionWindowOpen(competition, now)) {
+    throw new SubmissionError(
+      "submission_window_closed",
+      "The submission window for this competition is not open",
+    );
+  }
+
+  assertNotCancelled(registration);
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new SubmissionError(code, message),
+  );
+
+  const [row] = await db
+    .update(competitionSubmissions)
+    .set({ description, updatedAt: sql`now()` })
+    .where(eq(competitionSubmissions.registrationId, registration.id))
+    .returning();
+
+  if (!row) {
+    throw new SubmissionError(
+      "submission_not_found",
+      "No submission has been recorded for this registration",
+    );
+  }
 
   return row;
 };

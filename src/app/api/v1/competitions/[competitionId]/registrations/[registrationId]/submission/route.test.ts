@@ -4,19 +4,26 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 import { SubmissionError } from "@/server/submissions/submission-core";
 
-const { requireSessionRole, getSubmission, createOrReplaceSubmission } = vi.hoisted(() => ({
+const {
+  requireSessionRole,
+  getSubmission,
+  createOrReplaceSubmission,
+  updateSubmissionDescription,
+} = vi.hoisted(() => ({
   requireSessionRole: vi.fn(),
   getSubmission: vi.fn(),
   createOrReplaceSubmission: vi.fn(),
+  updateSubmissionDescription: vi.fn(),
 }));
 
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
 vi.mock("@/server/submissions/submission-service", () => ({
   getSubmission,
   createOrReplaceSubmission,
+  updateSubmissionDescription,
 }));
 
-import { GET, PUT } from "./route";
+import { GET, PATCH, PUT } from "./route";
 
 const candidateSession = {
   user: { id: "stud_1", role: "candidate", email: "stud@example.com" },
@@ -42,6 +49,13 @@ const putRequest = (body: unknown, raw?: string) =>
   new Request("http://localhost/api/v1/competitions/comp_1/registrations/reg_1/submission", {
     method: "PUT",
     headers: { "content-type": "application/json" },
+    body: raw ?? JSON.stringify(body),
+  });
+
+const patchRequest = (body: unknown, headers: Record<string, string> = {}, raw?: string) =>
+  new Request("http://localhost/api/v1/competitions/comp_1/registrations/reg_1/submission", {
+    method: "PATCH",
+    headers: { "content-type": "application/json", ...headers },
     body: raw ?? JSON.stringify(body),
   });
 
@@ -159,5 +173,96 @@ describe("PUT submission", () => {
       makeContext(),
     );
     expect(res.status).toBe(403);
+  });
+
+  it("PUT passes the description to the service", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    createOrReplaceSubmission.mockResolvedValue(submissionRecord);
+    await PUT(
+      putRequest({
+        fileKey: "submissions/reg_1/abc",
+        fileName: "report.pdf",
+        description: "Catatan",
+      }) as never,
+      makeContext(),
+    );
+    const metadata = createOrReplaceSubmission.mock.calls[0]?.[3];
+    expect(metadata.description).toBe("Catatan");
+  });
+});
+
+describe("PATCH submission", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("PATCH refuses a mismatched X-Expected-User-Id before the service", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    const res = await PATCH(
+      patchRequest({ description: "Versi baru" }, { "x-expected-user-id": "stud_2" }) as never,
+      makeContext(),
+    );
+    const body = await res.json();
+    expect(res.status).toBe(409);
+    expect(body.error.code).toBe("session_user_mismatch");
+    expect(updateSubmissionDescription).not.toHaveBeenCalled();
+  });
+
+  it("PATCH edits the description of the caller's submission", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    updateSubmissionDescription.mockResolvedValue({
+      ...submissionRecord,
+      description: "Versi baru",
+    });
+    const res = await PATCH(
+      patchRequest({ description: "  Versi baru  " }, { "x-expected-user-id": "stud_1" }) as never,
+      makeContext(),
+    );
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(updateSubmissionDescription).toHaveBeenCalledWith(
+      "comp_1",
+      "reg_1",
+      "stud_1",
+      "Versi baru",
+    );
+    expect(body.submission.description).toBe("Versi baru");
+  });
+
+  it("PATCH refuses a description over 2,000 characters before the service", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    const res = await PATCH(
+      patchRequest({ description: "x".repeat(2001) }, { "x-expected-user-id": "stud_1" }) as never,
+      makeContext(),
+    );
+    const body = await res.json();
+    expect(res.status).toBe(400);
+    expect(body.error.code).toBe("submission_description_too_long");
+    expect(updateSubmissionDescription).not.toHaveBeenCalled();
+  });
+
+  it("PATCH answers 400 on malformed JSON", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    const res = await PATCH(patchRequest(undefined, {}, "{not json") as never, makeContext());
+    const body = await res.json();
+    expect(res.status).toBe(400);
+    expect(body.error.code).toBe("submission_invalid_payload");
+    expect(updateSubmissionDescription).not.toHaveBeenCalled();
+  });
+
+  it("PATCH keeps the service's refusal", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+
+    updateSubmissionDescription.mockRejectedValueOnce(
+      new SubmissionError("submission_not_found", "No submission has been recorded"),
+    );
+    const notFound = await PATCH(patchRequest({ description: "Baru" }) as never, makeContext());
+    expect(notFound.status).toBe(404);
+    expect((await notFound.json()).error.code).toBe("submission_not_found");
+
+    updateSubmissionDescription.mockRejectedValueOnce(
+      new SubmissionError("submission_window_closed", "closed"),
+    );
+    const closed = await PATCH(patchRequest({ description: "Baru" }) as never, makeContext());
+    expect(closed.status).toBe(422);
+    expect((await closed.json()).error.code).toBe("submission_window_closed");
   });
 });

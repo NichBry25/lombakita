@@ -32,9 +32,17 @@ export type EducationEntry = {
   description: string | null;
 };
 
+export type SkillLinkEntry = {
+  id: string;
+  kind: "experience" | "certification";
+  title: string;
+};
+
 export type SkillEntry = {
   id: string;
   name: string;
+  position: number;
+  links: SkillLinkEntry[];
 };
 
 export type CertificationEntry = {
@@ -117,6 +125,16 @@ export type EducationInput = {
 
 export type SkillInput = {
   name: string;
+};
+
+export type SkillOrderInput = {
+  skillIds: string[];
+};
+
+export type SkillLinkInput = {
+  skillId: string;
+  kind: "experience" | "certification";
+  itemId: string;
 };
 
 export type CertificationInput = {
@@ -320,6 +338,36 @@ export const parseSkillInput = (payload: unknown): SkillInput => {
     );
   }
   return { name: parseRequiredText("name", payload.name, MAX_SKILL_NAME) };
+};
+
+export const parseSkillOrderInput = (payload: unknown): SkillOrderInput => {
+  const skillIds = isRecord(payload) ? payload.skillIds : undefined;
+  const isListOfIds =
+    Array.isArray(skillIds) &&
+    skillIds.every((id) => typeof id === "string" && id.trim().length > 0);
+  if (!isListOfIds) {
+    throw new ProfileCollectionError(
+      "profile_collection_invalid_payload",
+      "skillIds must be an array of skill ids",
+      { fields: ["skillIds"] },
+    );
+  }
+  return { skillIds: skillIds as string[] };
+};
+
+export const parseSkillLinkInput = (payload: unknown): SkillLinkInput => {
+  if (!isRecord(payload)) {
+    throw new ProfileCollectionError(
+      "profile_collection_invalid_payload",
+      "Skill link payload must be a JSON object",
+    );
+  }
+  const skillId = parseRequiredText("skillId", payload.skillId, MAX_SHORT_TEXT);
+  const itemId = parseRequiredText("itemId", payload.itemId, MAX_SHORT_TEXT);
+  if (payload.kind !== "experience" && payload.kind !== "certification") {
+    return fail("kind", "kind must be experience or certification");
+  }
+  return { skillId, kind: payload.kind, itemId };
 };
 
 export const parseCertificationInput = (payload: unknown): CertificationInput => {

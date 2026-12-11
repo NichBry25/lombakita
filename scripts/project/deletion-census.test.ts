@@ -447,6 +447,7 @@ describe("the rendered enumeration", () => {
         "mfa_recovery_codes",
         "pending_cabang_edit_notices",
         "pending_organizer_activity",
+        "profile_skill_links",
         "registrant_reminders",
         "saved_listing_reminders",
         "team_captain_offers",

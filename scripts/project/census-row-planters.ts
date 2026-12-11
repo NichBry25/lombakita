@@ -209,6 +209,39 @@ const insertParticipantRemoval = async (
   return id;
 };
 
+type SkillLinkItem =
+  | { kind: "experience"; title: string }
+  | { kind: "certification"; name: string };
+
+// Plants one skill, one experience or certification, and the link between them, all for the subject.
+const insertSkillLink = async (
+  sql: Sql,
+  fx: Fixture,
+  skillName: string,
+  item: SkillLinkItem,
+): Promise<string> => {
+  const skillId = randomUUID();
+  const itemId = randomUUID();
+  const linkId = randomUUID();
+
+  await sql`insert into profile_skills (id, user_id, name, position)
+    values (${skillId}, ${fx.subject}, ${skillName}, 1)`;
+
+  if (item.kind === "experience") {
+    await sql`insert into profile_experiences (id, user_id, title)
+      values (${itemId}, ${fx.subject}, ${item.title})`;
+    await sql`insert into profile_skill_links (id, user_id, skill_id, experience_id)
+      values (${linkId}, ${fx.subject}, ${skillId}, ${itemId})`;
+  } else {
+    await sql`insert into profile_certifications (id, user_id, name)
+      values (${itemId}, ${fx.subject}, ${item.name})`;
+    await sql`insert into profile_skill_links (id, user_id, skill_id, certification_id)
+      values (${linkId}, ${fx.subject}, ${skillId}, ${itemId})`;
+  }
+
+  return linkId;
+};
+
 // ---------------------------------------------------------------------------------------------
 // The probes. One per edge, and two edges share a probe where one planted row is genuinely
 // evidence for both — the composite team key is the case, and it is reported as shared rather
@@ -317,6 +350,7 @@ const userOwnedProbes: Probe[] = [
   userColumnProbe("profile_skills", (fx) => ({
     user_id: fx.subject,
     name: "Oracle Fixture Skill",
+    position: 1,
   })),
   userColumnProbe("profile_social_links", (fx) => ({
     user_id: fx.subject,
@@ -504,6 +538,34 @@ const graphProbes: Probe[] = [
       table: "competition_review_upvotes",
       identity: { review_id: reviewId, user_id: fx.bystander },
     };
+  }),
+  probe(["profile_skill_links.user_id"], async (sql, fx) => {
+    const id = await insertSkillLink(sql, fx, "Oracle Fixture Linked Skill", {
+      kind: "experience",
+      title: "Oracle Fixture Linked Experience",
+    });
+    return { table: "profile_skill_links", identity: { id } };
+  }),
+  probe(["profile_skill_links.skill_id+user_id"], async (sql, fx) => {
+    const id = await insertSkillLink(sql, fx, "Oracle Fixture Skill Key Skill", {
+      kind: "experience",
+      title: "Oracle Fixture Skill Key Experience",
+    });
+    return { table: "profile_skill_links", identity: { id } };
+  }),
+  probe(["profile_skill_links.experience_id+user_id"], async (sql, fx) => {
+    const id = await insertSkillLink(sql, fx, "Oracle Fixture Experience Key Skill", {
+      kind: "experience",
+      title: "Oracle Fixture Experience Key Experience",
+    });
+    return { table: "profile_skill_links", identity: { id } };
+  }),
+  probe(["profile_skill_links.certification_id+user_id"], async (sql, fx) => {
+    const id = await insertSkillLink(sql, fx, "Oracle Fixture Certified Skill", {
+      kind: "certification",
+      name: "Oracle Fixture Linked Certification",
+    });
+    return { table: "profile_skill_links", identity: { id } };
   }),
   probe(["competition_reports.reporter_user_id"], async (sql, fx) => {
     const id = randomUUID();

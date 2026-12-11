@@ -229,6 +229,7 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // competition_submissions
   "competition_submissions.file_name",
   "competition_submissions.file_key",
+  "competition_submissions.description",
   // competitions
   "competitions.slug",
   "competitions.title",
@@ -1142,6 +1143,27 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "profile_experiences.user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // profile_skill_links
+  {
+    column: "profile_skill_links.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "profile_skill_links.user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "profile_skill_links.skill_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "profile_skill_links.experience_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "profile_skill_links.certification_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // profile_skills
@@ -2079,6 +2101,7 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     "profile_certifications",
     "profile_educations",
     "profile_experiences",
+    "profile_skill_links",
     "profile_skills",
     "profile_social_links",
     "recruiter_verification_documents",

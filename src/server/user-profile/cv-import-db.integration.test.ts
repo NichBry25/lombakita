@@ -23,7 +23,17 @@ vi.mock("@/server/storage/r2.client", () => ({
 }));
 
 import { importCvSections } from "@/server/user-profile/cv-import-service";
-import { ProfileCollectionError } from "@/server/user-profile/profile-collections-core";
+import {
+  ProfileCollectionError,
+  type ExperienceInput,
+} from "@/server/user-profile/profile-collections-core";
+import {
+  addCertification,
+  addExperience,
+  addSkill,
+  getProfileCollections,
+  linkSkillToItem,
+} from "@/server/user-profile/profile-collections-service";
 import { ProfileFileError } from "@/server/user-profile/profile-files-core";
 import {
   deleteResume,
@@ -89,6 +99,16 @@ const experiencePayload = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const experiencePayloadInput = (): ExperienceInput => ({
+  title: "Data Analyst",
+  organizationName: "PT Data Sejahtera",
+  location: null,
+  startDate: null,
+  endDate: null,
+  isCurrent: false,
+  description: null,
+});
+
 const seedProfile = async (tx: Database, userId: string): Promise<void> => {
   await tx.insert(schema.userProfiles).values({ userId, summary: "Bio lama" });
   await tx.insert(schema.profileExperiences).values([
@@ -97,9 +117,9 @@ const seedProfile = async (tx: Database, userId: string): Promise<void> => {
   ]);
   await tx.insert(schema.profileEducations).values({ userId, school: "Sekolah Lama" });
   await tx.insert(schema.profileSkills).values([
-    { userId, name: "Excel" },
-    { userId, name: "Word" },
-    { userId, name: "Access" },
+    { userId, name: "Excel", position: 2 },
+    { userId, name: "Word", position: 3 },
+    { userId, name: "Access", position: 1 },
   ]);
 };
 
@@ -214,6 +234,81 @@ describe.skipIf(skipWithoutDatabase)("importCvSections", () => {
         .from(schema.profileCertifications)
         .where(eq(schema.profileCertifications.userId, userId));
       expect(names).toEqual([{ name: "AWS" }]);
+    });
+  });
+
+  it("an import keeps matching skills with their position, links and casing", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      const excel = await addSkill(userId, { name: "Excel" }, tx);
+      const word = await addSkill(userId, { name: "Word" }, tx);
+      await addSkill(userId, { name: "Access" }, tx);
+      const certification = await addCertification(
+        userId,
+        {
+          name: "Sertifikat Office",
+          issuer: null,
+          issueDate: null,
+          expiryDate: null,
+          credentialId: null,
+          credentialUrl: null,
+        },
+        tx,
+      );
+      await linkSkillToItem(
+        userId,
+        { skillId: word.id, kind: "certification", itemId: certification.id },
+        tx,
+      );
+
+      await importCvSections(
+        userId,
+        { skills: [{ name: "Python" }, { name: "word" }, { name: "Go" }, { name: "EXCEL" }] },
+        tx,
+      );
+
+      const { skills } = await getProfileCollections(userId, tx);
+      expect(
+        skills.map((skill) => ({
+          id: skill.id,
+          name: skill.name,
+          position: skill.position,
+          links: skill.links,
+        })),
+      ).toEqual([
+        { id: excel.id, name: "Excel", position: 1, links: [] },
+        {
+          id: word.id,
+          name: "Word",
+          position: 2,
+          links: [{ id: certification.id, kind: "certification", title: "Sertifikat Office" }],
+        },
+        { id: expect.any(String), name: "Python", position: 3, links: [] },
+        { id: expect.any(String), name: "Go", position: 4, links: [] },
+      ]);
+    });
+  });
+
+  it("an import that replaces experiences removes their links and keeps the skill", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      const skill = await addSkill(userId, { name: "SQL" }, tx);
+      const experience = await addExperience(userId, experiencePayloadInput(), tx);
+      await linkSkillToItem(
+        userId,
+        { skillId: skill.id, kind: "experience", itemId: experience.id },
+        tx,
+      );
+
+      await importCvSections(userId, { experiences: [experiencePayload()] }, tx);
+
+      const links = await tx
+        .select({ id: schema.profileSkillLinks.id })
+        .from(schema.profileSkillLinks)
+        .where(eq(schema.profileSkillLinks.userId, userId));
+      const { skills } = await getProfileCollections(userId, tx);
+      expect(links).toEqual([]);
+      expect(skills).toEqual([{ id: skill.id, name: "SQL", position: 1, links: [] }]);
     });
   });
 });

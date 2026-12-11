@@ -66,6 +66,7 @@ import {
   platformOpsAuditLogs,
   platformOpsNotes,
   profileCertifications,
+  profileSkillLinks,
   profileSkills,
   recruiterVerificationDocuments,
   recruiterVerificationSubmissions,
@@ -470,6 +471,7 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
     submittedById: f.target,
     fileKey: `submissions/${f.competition}/${f.registration}/entry.pdf`,
     fileName: "entry-rina.pdf",
+    description: "Tautan video Rina",
     fileMimeType: "application/pdf",
   });
 
@@ -658,14 +660,22 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
 
   await tx.insert(userPlatformRoles).values({ userId: f.target, role: "finance_ops" });
 
-  await tx.insert(profileSkills).values({ id: randomUUID(), userId: f.target, name: "Desain" });
+  const skillId = randomUUID();
+  await tx
+    .insert(profileSkills)
+    .values({ id: skillId, userId: f.target, name: "Desain", position: 1 });
 
+  const certificationId = randomUUID();
   await tx.insert(profileCertifications).values({
-    id: randomUUID(),
+    id: certificationId,
     userId: f.target,
     name: "Sertifikat Rina",
     issuer: "Lembaga",
   });
+
+  await tx
+    .insert(profileSkillLinks)
+    .values({ id: randomUUID(), userId: f.target, skillId, certificationId });
 
   await tx.insert(notifications).values({
     id: randomUUID(),
@@ -772,6 +782,20 @@ const readSubmissionKey = async (tx: Tx, registrationId: string): Promise<string
   return row?.fileKey ?? null;
 };
 
+/** The `description` of the one submission under a registration. */
+const readSubmissionDescription = async (
+  tx: Tx,
+  registrationId: string,
+): Promise<string | null> => {
+  const [row] = await tx
+    .select({ description: competitionSubmissions.description })
+    .from(competitionSubmissions)
+    .where(eq(competitionSubmissions.registrationId, registrationId))
+    .limit(1);
+
+  return row?.description ?? null;
+};
+
 /**
  * The base fixture plus a competition two people entered as a team.
  *
@@ -867,6 +891,7 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
       submittedById: teammate,
       fileKey: teammateSubmissionKey,
       fileName: "mate.pdf",
+      description: "Catatan rekan",
       fileMimeType: "application/pdf",
     },
     {
@@ -875,6 +900,7 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
       submittedById: f.target,
       fileKey: captainSubmissionKey,
       fileName: "captain.pdf",
+      description: "Catatan kapten",
       fileMimeType: "application/pdf",
     },
   ]);
@@ -2508,6 +2534,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           ["profile_educations", "user_id"],
           ["profile_experiences", "user_id"],
           ["profile_skills", "user_id"],
+          ["profile_skill_links", "user_id"],
           ["profile_social_links", "user_id"],
           ["notifications", "user_id"],
           ["competition_saves", "user_id"],
@@ -2607,6 +2634,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         expect(submission!.fileKey).toBe("[dihapus]");
         expect(submission!.fileName).toBe("[dihapus]");
+        expect(submission!.description).toBeNull();
 
         const [request] = await tx
           .select()
@@ -2818,11 +2846,13 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(r2.deleted).toContain(t.captainSubmissionKey);
         expect(r2.objects).not.toContain(t.captainSubmissionKey);
         expect(await readSubmissionKey(tx, t.teammateRegistration)).toBe("[dihapus]");
+        expect(await readSubmissionDescription(tx, t.teammateRegistration)).toBeNull();
 
         // The teammate's entry sits under the CAPTAIN's registration, and stays.
         expect(r2.deleted).not.toContain(t.teammateSubmissionKey);
         expect(r2.objects).toContain(t.teammateSubmissionKey);
         expect(await readSubmissionKey(tx, t.captainRegistration)).toBe(t.teammateSubmissionKey);
+        expect(await readSubmissionDescription(tx, t.captainRegistration)).toBe("Catatan rekan");
 
         // Neither registration's own prefix was listed: a team registration's document-request
         // objects are reached by key, off the rows the transaction removes. The only listing under

@@ -85,6 +85,7 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "profile_skills", "user_id"),
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "profile_certifications", "user_id"),
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "profile_social_links", "user_id"),
+  allowed(SCAFFOLDING, SCAFFOLDING_REASON, "profile_skill_links", "user_id"),
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "user_password_credentials", "user_id"),
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "user_email_verification_tokens", "user_id"),
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "user_password_reset_tokens", "user_id"),
