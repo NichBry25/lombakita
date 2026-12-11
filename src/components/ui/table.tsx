@@ -48,6 +48,8 @@ export type TableColumn = {
   nowrap?: boolean;
   // The rows are ordered by this column. Its header is a button that flips the direction.
   sort?: { direction: "ascending" | "descending"; onToggle: () => void };
+  // A control after the header's words, such as the column's filter.
+  headerAction?: ReactNode;
 };
 
 export type TableRowData = {
@@ -273,6 +275,14 @@ function SortableHeader({
 function HeaderContent({ column }: { column: TableColumn }) {
   if (column.hideHeader) return <span className="sr-only">{column.header}</span>;
   if (column.sort) return <SortableHeader column={{ ...column, sort: column.sort }} />;
+  if (column.headerAction) {
+    return (
+      <span className="ui-table-header-with-action">
+        {column.header}
+        {column.headerAction}
+      </span>
+    );
+  }
   return <>{column.header}</>;
 }
 

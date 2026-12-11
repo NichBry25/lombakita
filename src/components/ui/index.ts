@@ -29,6 +29,7 @@ export {
   Slider,
   TagChoiceChip,
 } from "./form-controls";
+export { ColumnFilter } from "./column-filter";
 export { MenuButton } from "./menu-button";
 export type { MenuButtonItem } from "./menu-button";
 export { Icon } from "./icon";

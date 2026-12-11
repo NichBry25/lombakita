@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   Button,
-  FormInput,
   FormLabel,
   SearchSuggest,
   SelectField,
@@ -42,8 +41,9 @@ const suggestionsFor = (
 };
 
 /**
- * Cari, Peristiwa, Aktor and a date range over the log. Each change loads the first page of the
- * log under the new filters; picking a suggestion sets its Peristiwa or Aktor filter.
+ * Cari and Peristiwa over the log. Aktor and the date range are filters in their table columns.
+ * Each change loads the first page of the log under the new filters; picking a suggestion sets its
+ * Peristiwa or Aktor filter.
  */
 export function AuditLogControls({
   path,
@@ -103,38 +103,6 @@ export function AuditLogControls({
             value={filters.event}
             onChange={(value) => apply({ event: value })}
             options={[{ value: ALL, label: "Semua" }, ...events]}
-          />
-        </div>
-        <div className="form-field admin-list-select">
-          <FormLabel htmlFor="audit-log-actor">Aktor</FormLabel>
-          <SelectField
-            id="audit-log-actor"
-            label="Aktor"
-            value={filters.actor}
-            onChange={(value) => apply({ actor: value })}
-            options={[{ value: ALL, label: "Semua" }, ...actors]}
-          />
-        </div>
-      </div>
-      <div className="audit-log-dates">
-        <div className="form-field">
-          <FormLabel htmlFor="audit-log-from">Dari</FormLabel>
-          <FormInput
-            id="audit-log-from"
-            type="date"
-            value={filters.from}
-            max={filters.to || undefined}
-            onChange={(event) => apply({ from: event.target.value })}
-          />
-        </div>
-        <div className="form-field">
-          <FormLabel htmlFor="audit-log-to">Sampai</FormLabel>
-          <FormInput
-            id="audit-log-to"
-            type="date"
-            value={filters.to}
-            min={filters.from || undefined}
-            onChange={(event) => apply({ to: event.target.value })}
           />
         </div>
       </div>

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
@@ -20,6 +21,7 @@ import {
 } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { auditEventDataEntries, auditEventName, auditEventSummary } from "./audit-event-display";
+import { AuditActorFilter, AuditTimeFilter } from "./audit-log-column-filters";
 import { AuditLogControls } from "./audit-log-controls";
 import {
   auditLogHref,
@@ -35,11 +37,12 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const AUDIT_COLUMNS: readonly TableColumn[] = [
+// Aktor and Waktu carry their filters in their headers.
+const auditColumnsOf = (actorFilter: ReactNode, timeFilter: ReactNode): TableColumn[] => [
   { key: "event", header: "Peristiwa", kind: "name" },
-  { key: "actor", header: "Aktor", kind: "text" },
+  { key: "actor", header: "Aktor", kind: "text", headerAction: actorFilter },
   { key: "summary", header: "Ringkasan", kind: "long" },
-  { key: "time", header: "Waktu", kind: "date" },
+  { key: "time", header: "Waktu", kind: "date", headerAction: timeFilter },
   { key: "data", header: "Tindakan", kind: "control", hideHeader: true },
 ];
 
@@ -134,7 +137,14 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
               <h2>{total} entri tercatat</h2>
             </div>
           </div>
-          <Table label="Log audit" columns={AUDIT_COLUMNS} rows={auditRows} />
+          <Table
+            label="Log audit"
+            columns={auditColumnsOf(
+              <AuditActorFilter path={path} filters={filters} actors={actorOptions} />,
+              <AuditTimeFilter path={path} filters={filters} />,
+            )}
+            rows={auditRows}
+          />
         </section>
       )}
 
