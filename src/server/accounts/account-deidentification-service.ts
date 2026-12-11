@@ -54,6 +54,7 @@ import {
   recruiterVerificationDocuments,
   recruiterVerificationSubmissions,
   type RecruiterVerificationTier,
+  registrationSeenMarks,
   repostClaims,
   competitionContacts,
   repostTakedownRequests,
@@ -1447,6 +1448,13 @@ const runDeidentificationWrites = async (
       .delete(competitionReviewUpvotes)
       .where(eq(competitionReviewUpvotes.userId, accountId))
       .returning({ id: competitionReviewUpvotes.reviewId }),
+  );
+
+  await deleteFrom("registration_seen_marks", () =>
+    tx
+      .delete(registrationSeenMarks)
+      .where(eq(registrationSeenMarks.userId, accountId))
+      .returning({ id: registrationSeenMarks.registrationId }),
   );
 
   // The candidate onboarding profile carries a NOT NULL occupation enum and date of birth, so it

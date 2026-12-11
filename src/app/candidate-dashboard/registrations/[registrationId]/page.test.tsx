@@ -18,9 +18,14 @@ const mocks = vi.hoisted(() => ({
   loadPayment: vi.fn(),
   findOpenRemovalReason: vi.fn(),
   getGroupLink: vi.fn(),
+  markSeen: vi.fn(),
+  notFound: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
+vi.mock("@/server/candidate-registrations/registration-seen-service", () => ({
+  markOwnRegistrationSeen: mocks.markSeen,
+}));
 vi.mock("@/server/registrations/group-link-service", () => ({
   getGroupLinkForRegistration: mocks.getGroupLink,
 }));
@@ -109,6 +114,35 @@ beforeEach(() => {
   mocks.findOpenRemovalReason.mockResolvedValue(null);
   mocks.getGroupLink.mockReset();
   mocks.getGroupLink.mockResolvedValue(null);
+  mocks.markSeen.mockReset();
+  mocks.markSeen.mockResolvedValue(undefined);
+  mocks.notFound.mockReset();
+});
+
+describe("the registration-detail page marks the registration seen", () => {
+  it("marks the registration in the address seen for the signed-in user", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    await renderPage();
+
+    expect(mocks.markSeen.mock.calls).toEqual([["reg-1", "user-7"]]);
+  });
+
+  it("marks nothing when the caller cannot open the registration", async () => {
+    mocks.getView.mockResolvedValue(null);
+    mocks.notFound.mockImplementation(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    });
+
+    const rendered = await renderPage().then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    expect(mocks.markSeen).not.toHaveBeenCalled();
+    expect((rendered as Error).message).toBe("NEXT_NOT_FOUND");
+  });
 });
 
 describe("the registration-detail page group row", () => {

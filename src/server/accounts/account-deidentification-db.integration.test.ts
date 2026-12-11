@@ -70,6 +70,7 @@ import {
   profileSkills,
   recruiterVerificationDocuments,
   recruiterVerificationSubmissions,
+  registrationSeenMarks,
   sessions,
   teamInvitations,
   teamMemberships,
@@ -698,6 +699,11 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
   await tx
     .insert(competitionReviewUpvotes)
     .values({ reviewId: bystanderReviewId, userId: f.target });
+
+  await tx.insert(registrationSeenMarks).values([
+    { userId: f.target, registrationId: f.registration },
+    { userId: f.bystander, registrationId: f.otherRegistration },
+  ]);
 
   await tx.insert(verificationTokens).values({
     identifier: f.targetEmail,
@@ -2539,6 +2545,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           ["notifications", "user_id"],
           ["competition_saves", "user_id"],
           ["competition_review_upvotes", "user_id"],
+          ["registration_seen_marks", "user_id"],
           ["candidate_profiles", "user_id"],
           ["platform_ops_notes", "target_user_id"],
           ["recruiter_verification_submissions", "user_id"],
@@ -2581,6 +2588,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         // The bystander's own row is where it was.
         expect(await countRows(tx, "competition_registrations", "student_id", f.bystander)).toBe(1);
+        expect(await countRows(tx, "registration_seen_marks", "user_id", f.bystander)).toBe(1);
         expect(await countRows(tx, "host_organization_emails", "user_id", f.bystander)).toBe(1);
         expect(await countRows(tx, "organization_email_challenges", "user_id", f.bystander)).toBe(
           1,
@@ -2771,6 +2779,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(metadata.rowsDeleted.user_password_reset_tokens).toBe(1);
         expect(metadata.rowsDeleted.notifications).toBe(1);
         expect(metadata.rowsDeleted.competition_review_upvotes).toBe(1);
+        expect(metadata.rowsDeleted.registration_seen_marks).toBe(1);
         expect(metadata.rowsDeleted.competition_document_request_files).toBe(1);
         expect(metadata.rowsDeleted.host_organization_emails).toBe(1);
         expect(metadata.rowsDeleted.organization_email_challenges).toBe(1);

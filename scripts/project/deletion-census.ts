@@ -1051,6 +1051,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "notifications.user_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  {
+    column: "notifications.registration_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   { column: "notifications.type", reason: "the machine-readable notification type" },
   // organization_email_challenges
   {
@@ -1218,6 +1222,15 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "registrant_reminders.user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // registration_seen_marks
+  {
+    column: "registration_seen_marks.user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "registration_seen_marks.registration_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // repost_claims
@@ -2096,7 +2109,6 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     "host_organization_emails",
     "mfa_factors",
     "mfa_recovery_codes",
-    "notifications",
     "organization_email_challenges",
     "profile_certifications",
     "profile_educations",
@@ -2106,6 +2118,7 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     "profile_social_links",
     "recruiter_verification_documents",
     "registrant_reminders",
+    "registration_seen_marks",
     "saved_listing_reminders",
     "sessions",
     "team_memberships",
@@ -2369,6 +2382,16 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "survivor still carries the person: `description` and `about` are free text, the contact " +
       "columns are theirs, and `slug` shares one namespace with usernames. Every institution " +
       "stores its own `display_name`, and the row that survives keeps it",
+  },
+  {
+    store: "notifications",
+    survival: "detached",
+    reason:
+      "IN THE CLOSURE BY `user_id`, AND STILL A SURVIVOR. The deleted person's own notifications " +
+      "cascade away. `registration_id` is SET NULL, so a notification whose registration is " +
+      "deleted while its recipient stays keeps its row, its `title` and its `body`. The workers " +
+      "link a notification only to its recipient's own registration, so a row that survives this " +
+      "way is another account's inbox",
   },
   {
     store: "pending_cabang_edit_notices",

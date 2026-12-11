@@ -18,7 +18,7 @@ import {
 import { ASYNC_JOB_NAMES, type CompetitionCancelledPayload } from "@/server/async/contracts";
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
 import { sendCompetitionCancelledEmail } from "@/server/notifications/notification-email";
-import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
+import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 
 export type CompetitionCancelledJob = Job<
@@ -122,6 +122,7 @@ export const processCompetitionCancelledJob = async (
   const recipients = await db
     .select({
       userId: competitionRegistrations.studentId,
+      registrationId: competitionRegistrations.id,
       email: users.email,
       registrationCancellationReason: competitionRegistrations.cancellationReason,
     })
@@ -172,13 +173,14 @@ export const processCompetitionCancelledJob = async (
 
     // In-app notification row written FIRST (isolated/swallowed), so it lands regardless of the
     // stub email outcome.
-    await writeInboxNotificationSafely(
+    await writeRegistrationLinkedInboxNotificationSafely(
       db,
       {
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.competitionCancelled,
         title: "Kompetisi dibatalkan",
         body,
+        registrationLink: { kind: "registration", registrationId: recipient.registrationId },
       },
       { event: "competition.cancelled", jobId: job.id ?? undefined },
     );

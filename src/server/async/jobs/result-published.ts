@@ -15,7 +15,7 @@ import {
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type ResultPublishedPayload } from "@/server/async/contracts";
 import { sendResultPublishedEmail } from "@/server/notifications/notification-email";
-import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
+import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 
 export type ResultPublishedJob = Job<
@@ -141,13 +141,14 @@ export const processResultPublishedJob = async (job: ResultPublishedJob): Promis
     // Isolated from the per-recipient email attempt below — its failure is swallowed and does not
     // affect the email error accounting or the all-failed BullMQ retry decision. Writing before the
     // email guarantees the in-app row lands regardless of email outcome.
-    await writeInboxNotificationSafely(
+    await writeRegistrationLinkedInboxNotificationSafely(
       db,
       {
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.resultPublished,
         title: notice.title,
         body: notice.body,
+        registrationLink: { kind: "same_cabang_as_registration", registrationId },
       },
       { event: "result.published", jobId: job.id ?? undefined },
     );

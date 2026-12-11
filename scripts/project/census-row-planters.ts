@@ -615,6 +615,28 @@ const graphProbes: Probe[] = [
       values (${id}, ${fx.bystanderRegistration}, ${fx.subject}, 'submissions/oracle.pdf', 'oracle.pdf')`;
     return { table: "competition_submissions", identity: { id } };
   }),
+  probe(["notifications.registration_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into notifications (id, user_id, type, title, body, registration_id)
+      values (${id}, ${fx.bystander}, 'oracle_notification', 'Oracle Fixture Linked Notification', 'Created by the deletion census oracle and rolled back with it.', ${fx.subjectRegistration})`;
+    return { table: "notifications", identity: { id } };
+  }),
+  probe(["registration_seen_marks.user_id"], async (sql, fx) => {
+    await sql`insert into registration_seen_marks (user_id, registration_id)
+      values (${fx.subject}, ${fx.bystanderRegistration})`;
+    return {
+      table: "registration_seen_marks",
+      identity: { user_id: fx.subject, registration_id: fx.bystanderRegistration },
+    };
+  }),
+  probe(["registration_seen_marks.registration_id"], async (sql, fx) => {
+    await sql`insert into registration_seen_marks (user_id, registration_id)
+      values (${fx.bystander}, ${fx.subjectRegistration})`;
+    return {
+      table: "registration_seen_marks",
+      identity: { user_id: fx.bystander, registration_id: fx.subjectRegistration },
+    };
+  }),
   probe(["competitions.created_by_user_id"], async (sql, fx) => {
     const id = randomUUID();
     await sql`insert into competitions (id, institution_id, slug, title, status, created_by_user_id)

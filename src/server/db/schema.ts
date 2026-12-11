@@ -2050,6 +2050,28 @@ export const competitionRegistrations = pgTable(
   ],
 );
 
+// When an account last opened one of its own registrations. Both keys cascade, so a mark goes with its registration or its account.
+export const registrationSeenMarks = pgTable(
+  "registration_seen_marks",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    registrationId: text("registration_id").notNull(),
+    seenAt: timestamp("seen_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.registrationId] }),
+    // Named because the generated name runs past the 63-character identifier limit.
+    foreignKey({
+      columns: [table.registrationId],
+      foreignColumns: [competitionRegistrations.id],
+      name: "registration_seen_marks_registration_id_fk",
+    }).onDelete("cascade"),
+    index("registration_seen_marks_registration_id_idx").on(table.registrationId),
+  ],
+);
+
 // Participant document verification.
 //
 // An organizer asks ONE named participant for ONE named document by a named date. The request
@@ -2710,6 +2732,10 @@ export const notifications = pgTable(
     type: text("type").notNull(),
     title: text("title").notNull(),
     body: text("body").notNull(),
+    // The recipient's own registration this notice is about, written only on the types that mark a dashboard row. Set to null when that registration is deleted.
+    registrationId: text("registration_id").references(() => competitionRegistrations.id, {
+      onDelete: "set null",
+    }),
     readAt: timestamp("read_at", { mode: "date", withTimezone: true }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
@@ -2720,6 +2746,8 @@ export const notifications = pgTable(
     index("notifications_user_id_unread_idx")
       .on(table.userId)
       .where(sql`${table.readAt} IS NULL`),
+    // Dashboard news per registration, and the SET NULL when a registration is deleted.
+    index("notifications_registration_id_idx").on(table.registrationId),
   ],
 );
 

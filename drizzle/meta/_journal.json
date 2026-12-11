@@ -799,6 +799,13 @@
       "when": 1797016129292,
       "tag": "0113_skill_links_submission_description",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797018362410,
+      "tag": "0114_registration_activity",
+      "breakpoints": true
     }
   ]
 }

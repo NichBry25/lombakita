@@ -6,16 +6,20 @@ assertServerOnly("server/candidate-registrations/candidate-registration-service"
 // Depends on competition_registrations rows produced by the individual and team registration paths.
 // No mutations. userId must always be session.user.id — callers enforce authorization.
 
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionCategories,
   competitionRegistrations,
   competitions,
   institutions,
+  notifications,
+  registrationSeenMarks,
   teams,
   type CompetitionMode,
+  type CompetitionRegistrationType,
 } from "@/server/db/schema";
+import type { NotificationType } from "@/server/notifications/notification-types";
 import {
   registrationCabangJoinOn,
   registrationSubmissionClosesAtSql,
@@ -24,6 +28,8 @@ import {
   registrationCabangTitleSql,
   registrationCloseOfCabangSql,
 } from "@/server/candidate-registrations/registration-cabang-facts-sql";
+
+const CANDIDATE_REGISTRATIONS_PAGE_SIZE = 10;
 
 export type IndividualRegistrationSummary = {
   id: string;
@@ -164,4 +170,106 @@ export const listCandidateTeamRegistrations = async (
     teamStatus: row.teamStatus,
     isCaptain: row.captainId === userId,
   }));
+};
+
+export type CandidateRegistrationListItem = IndividualRegistrationSummary & {
+  registrationType: CompetitionRegistrationType;
+  teamId: string | null;
+  teamName: string | null;
+  teamStatus: "forming" | "submitted" | "cancelled" | null;
+  isCaptain: boolean;
+  newestActivity: { type: NotificationType; createdAt: Date } | null;
+  unseen: boolean;
+};
+
+export type CandidateRegistrationsPage = {
+  registrations: CandidateRegistrationListItem[];
+  total: number;
+  unseenCount: number;
+};
+
+const newestLinkedNoticeAtSql =
+  sql<Date | null>`(SELECT "notifications"."created_at" FROM "notifications" WHERE "notifications"."registration_id" = "competition_registrations"."id" ORDER BY "notifications"."created_at" DESC, "notifications"."id" DESC LIMIT 1)`.mapWith(
+    notifications.createdAt,
+  );
+
+const newestLinkedNoticeTypeSql = sql<
+  string | null
+>`(SELECT "notifications"."type" FROM "notifications" WHERE "notifications"."registration_id" = "competition_registrations"."id" ORDER BY "notifications"."created_at" DESC, "notifications"."id" DESC LIMIT 1)`;
+
+const registrationUnseenSql = sql<boolean>`(${newestLinkedNoticeAtSql} IS NOT NULL AND ("registration_seen_marks"."seen_at" IS NULL OR "registration_seen_marks"."seen_at" < ${newestLinkedNoticeAtSql}))`;
+
+const seenMarkJoinOn = and(
+  eq(registrationSeenMarks.registrationId, competitionRegistrations.id),
+  eq(registrationSeenMarks.userId, competitionRegistrations.studentId),
+);
+
+const ownRegistrationsPopulation = (userId: string) =>
+  and(eq(competitionRegistrations.studentId, userId), isNull(competitions.deletedAt));
+
+// One page of the caller's own registrations, individual and team, each with its newest linked notice and whether that notice is unseen. Unseen rows come first, then the newest. Soft-deleted competitions are left out of the rows and both counts. Callers must pass session.user.id as userId.
+export const listCandidateRegistrationsPage = async (
+  userId: string,
+  page: number,
+  db: Database = getDb(),
+): Promise<CandidateRegistrationsPage> => {
+  const offset = (page - 1) * CANDIDATE_REGISTRATIONS_PAGE_SIZE;
+  const rows = await db
+    .select({
+      ...INDIVIDUAL_COLUMNS,
+      registrationType: competitionRegistrations.registrationType,
+      teamId: competitionRegistrations.teamId,
+      teamName: teams.name,
+      teamStatus: teams.status,
+      captainId: teams.captainId,
+      newestNoticeAt: newestLinkedNoticeAtSql,
+      newestNoticeType: newestLinkedNoticeTypeSql,
+      unseen: registrationUnseenSql,
+    })
+    .from(competitionRegistrations)
+    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
+    .leftJoin(competitionCategories, registrationCabangJoinOn())
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
+    .leftJoin(registrationSeenMarks, seenMarkJoinOn)
+    .where(ownRegistrationsPopulation(userId))
+    .orderBy(
+      desc(registrationUnseenSql),
+      desc(competitionRegistrations.createdAt),
+      desc(competitionRegistrations.id),
+    )
+    .limit(CANDIDATE_REGISTRATIONS_PAGE_SIZE)
+    .offset(offset);
+
+  const [counted] = await db
+    .select({
+      total: sql<number>`count(*)::int`,
+      unseenCount: sql<number>`(count(*) filter (where ${registrationUnseenSql}))::int`,
+    })
+    .from(competitionRegistrations)
+    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
+    .leftJoin(registrationSeenMarks, seenMarkJoinOn)
+    .where(ownRegistrationsPopulation(userId));
+
+  const registrations = rows.map(
+    ({
+      captainId,
+      newestNoticeAt,
+      newestNoticeType,
+      ...summary
+    }): CandidateRegistrationListItem => ({
+      ...summary,
+      isCaptain: captainId === userId,
+      newestActivity:
+        newestNoticeAt === null
+          ? null
+          : { type: newestNoticeType as NotificationType, createdAt: newestNoticeAt },
+    }),
+  );
+
+  return {
+    registrations,
+    total: counted?.total ?? 0,
+    unseenCount: counted?.unseenCount ?? 0,
+  };
 };

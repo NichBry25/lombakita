@@ -6,8 +6,12 @@ import { logger } from "@/lib/logger";
 import {
   writeNotification,
   type NotificationWriter,
+  type RegistrationLink,
 } from "@/server/notifications/notification-service";
-import type { NotificationType } from "@/server/notifications/notification-types";
+import type {
+  NotificationType,
+  RegistrationLinkedNotificationType,
+} from "@/server/notifications/notification-types";
 
 // The isolated in-app-notification write block shared by every dual-write worker.
 //
@@ -19,18 +23,13 @@ import type { NotificationType } from "@/server/notifications/notification-types
 //
 // Callers invoke this AFTER their email dispatch block. Keeping the try/catch in one place keeps
 // the six worker call sites identical in their failure contract.
-export const writeInboxNotificationSafely = async (
-  db: NotificationWriter,
-  input: {
-    userId: string;
-    type: NotificationType;
-    title: string;
-    body: string;
-  },
+const runInboxWriteSafely = async (
+  write: () => Promise<void>,
+  input: { userId: string; type: NotificationType },
   context: { event: string; jobId?: string | undefined },
 ): Promise<void> => {
   try {
-    await writeNotification(db, input.userId, input.type, input.title, input.body);
+    await write();
     logger.info("notification.inbox.written", {
       userId: input.userId,
       type: input.type,
@@ -44,4 +43,48 @@ export const writeInboxNotificationSafely = async (
       error: error instanceof Error ? error.message : String(error),
     });
   }
+};
+
+export const writeInboxNotificationSafely = async (
+  db: NotificationWriter,
+  input: {
+    userId: string;
+    type: NotificationType;
+    title: string;
+    body: string;
+  },
+  context: { event: string; jobId?: string | undefined },
+): Promise<void> => {
+  await runInboxWriteSafely(
+    () => writeNotification(db, input.userId, input.type, input.title, input.body),
+    input,
+    context,
+  );
+};
+
+// The same isolated write for the notice types that point at the recipient's registration.
+export const writeRegistrationLinkedInboxNotificationSafely = async (
+  db: NotificationWriter,
+  input: {
+    userId: string;
+    type: RegistrationLinkedNotificationType;
+    title: string;
+    body: string;
+    registrationLink: RegistrationLink;
+  },
+  context: { event: string; jobId?: string | undefined },
+): Promise<void> => {
+  await runInboxWriteSafely(
+    () =>
+      writeNotification(
+        db,
+        input.userId,
+        input.type,
+        input.title,
+        input.body,
+        input.registrationLink,
+      ),
+    input,
+    context,
+  );
 };

@@ -8,6 +8,7 @@ import {
   COMPETITION_UNDER_REVIEW_TITLE,
 } from "@/lib/competitions/competition-freeze-copy";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { markOwnRegistrationSeen } from "@/server/candidate-registrations/registration-seen-service";
 import { getSubmissionViewForRegistration } from "@/server/submissions/submission-service";
 import { getGroupLinkForRegistration } from "@/server/registrations/group-link-service";
 import { listDocumentRequestsForRegistration } from "@/server/registration-documents/registration-document-service";
@@ -36,6 +37,9 @@ export default async function SubmissionPage({
   if (!view) {
     notFound();
   }
+
+  // Opening one's own registration marks its news as seen. The service writes nothing on a teammate's row.
+  await markOwnRegistrationSeen(registrationId, session.user.id);
 
   const groupLink = await getGroupLinkForRegistration(registrationId, session.user.id);
 

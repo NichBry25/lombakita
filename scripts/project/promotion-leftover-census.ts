@@ -122,6 +122,12 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
     "user_id",
   ),
   allowed(
+    SCAFFOLDING,
+    "the account's own record of which of its registrations it has opened",
+    "registration_seen_marks",
+    "user_id",
+  ),
+  allowed(
     "trust removal record",
     "the account's own trust removal record, not another person's data",
     "host_trust_removals",
