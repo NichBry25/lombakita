@@ -654,24 +654,6 @@ describe.skipIf(skipWithoutDatabase)(
           },
         );
 
-        const asked = await openSubmissionFile(
-          tx,
-          outsider.userId,
-          world.competitionId,
-          outsider.registrationId,
-          "?disposition=attachment",
-        );
-
-        expect(asked.body.disposition).toBe("attachment");
-        expect(storage.generatePresignedGetUrl).toHaveBeenLastCalledWith(
-          fileKey,
-          PRESIGN_EXPIRY_SECONDS,
-          {
-            responseContentType: OPAQUE_TYPE,
-            responseContentDisposition: buildContentDisposition("attachment", "karya.pdf"),
-          },
-        );
-
         for (const scriptableType of [HTML_TYPE, SVG_TYPE]) {
           await tx
             .update(competitionSubmissions)
@@ -695,6 +677,29 @@ describe.skipIf(skipWithoutDatabase)(
             },
           );
         }
+
+        await tx
+          .update(competitionSubmissions)
+          .set({ fileMimeType: PDF_TYPE })
+          .where(eq(competitionSubmissions.registrationId, outsider.registrationId));
+
+        const asked = await openSubmissionFile(
+          tx,
+          outsider.userId,
+          world.competitionId,
+          outsider.registrationId,
+          "?disposition=attachment",
+        );
+
+        expect(asked.body.disposition).toBe("attachment");
+        expect(storage.generatePresignedGetUrl).toHaveBeenLastCalledWith(
+          fileKey,
+          PRESIGN_EXPIRY_SECONDS,
+          {
+            responseContentType: OPAQUE_TYPE,
+            responseContentDisposition: buildContentDisposition("attachment", "karya.pdf"),
+          },
+        );
         expect(await auditRowCountOf(tx, world.institutionId)).toBe(auditBefore);
       });
     });
