@@ -106,8 +106,8 @@ type InstitutionVerificationShellProps = {
   pageUrl: string;
   // Read server-side from the institution's own verification_status. A verified workspace gets no
   // Email organisasi card, and gets the Instagram and Dokumen cards only while its tick path is
-  // domain. The server refuses every other request anyway; this keeps the page from offering an
-  // action it would then reject.
+  // domain. The server refuses every other request, and it also refuses an Instagram request on a
+  // domain tick, so on a domain tick that card ends in a refusal.
   isVerified: boolean;
   // Non-null only while the institution itself sits at 'rejected' — either a denial or a revoked
   // verification. It is the instruction the owner works from, so it renders as page content that
@@ -153,6 +153,8 @@ const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
   institution_name_proof_needs_documents: NAME_PROOF_NEEDS_DOCUMENTS_SENTENCE,
   institution_tick_instagram_invalid:
     "Tautan belum benar. Gunakan tautan profil Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads.",
+  institution_tick_already_held:
+    "Ruang kerja ini sudah memiliki centang. Kirim dokumen bila staf meminta bukti nama.",
 };
 
 // A refusal after which the page shows something different from what the owner pressed against.
@@ -484,10 +486,11 @@ export const InstitutionVerificationShell = ({
 
   const isPersonal = institutionType === "personal";
 
-  // The server accepts an Instagram or document request only while there is something left to
-  // decide: a workspace whose tick came from Instagram, documents or staff has its answer, and one
-  // with a request in the queue has a reviewer holding it. These derivations decide what the page
-  // offers; the refusal itself is server-side.
+  // The server accepts a document request only while there is something left to decide: a
+  // workspace whose tick came from Instagram, documents or staff has its answer, and one with a
+  // request in the queue has a reviewer holding it. It accepts an Instagram request only on a
+  // workspace with no tick. These derivations decide what the page offers; the refusal itself is
+  // server-side.
   const offersInstagramAndDocuments = !isVerified || tickPath === "domain";
   const pendingSubmission = submissions.find((s) => s.status === "pending_review") ?? null;
   const approvedSubmission = submissions.find((s) => s.status === "approved") ?? null;

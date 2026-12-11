@@ -493,6 +493,16 @@ export const createInstagramTickRequest = async (
 
   assertCanSubmitTickRequest(verificationStatus, tickPath);
 
+  // A workspace that holds a tick, a Path A tick included, proves its name through documents when
+  // staff ask. A request already waiting is left for staff to decide as before.
+  if (verificationStatus === "verified") {
+    throw new SubmissionError(
+      "institution_tick_already_held",
+      409,
+      "This workspace already holds a tick, so a social link request adds nothing",
+    );
+  }
+
   const emailDomainFlag = await deriveSubmitterEmailDomainFlag(institutionType, actorUserId, db);
 
   const submissionId = await db.transaction(async (tx) => {

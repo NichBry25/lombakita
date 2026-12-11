@@ -27,7 +27,8 @@ import {
 // `submission_file_missing` — the record step ran against a key with no object behind it: the
 //   browser's PUT never completed, or the presigned URL expired before it did.
 // `submission_description_too_long`: the description is longer than 2,000 characters after trimming. Body-level 400.
-// `submission_not_found`: a description edit reached a registration that has no submission yet. 404.
+// `submission_not_found`: a description edit or a file view reached a registration that has no submission yet. 404.
+// `submission_download_unavailable`: file storage is not configured, so no file view can be minted. 503.
 export type SubmissionErrorCode =
   | "submission_window_closed"
   | "submission_registration_cancelled"
@@ -40,6 +41,7 @@ export type SubmissionErrorCode =
   | "submission_access_denied"
   | "submission_description_too_long"
   | "submission_not_found"
+  | "submission_download_unavailable"
   | "competition_frozen";
 
 // Default HTTP status per code. `SubmissionError` accepts a per-throw status override.
@@ -55,6 +57,7 @@ const STATUS_BY_CODE: Record<SubmissionErrorCode, number> = {
   submission_access_denied: 403,
   submission_description_too_long: 400,
   submission_not_found: 404,
+  submission_download_unavailable: 503,
   competition_frozen: 409,
 };
 

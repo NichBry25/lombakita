@@ -12,7 +12,7 @@
 // inside a transaction that is always rolled back, so nothing it seeds survives it.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, eq, inArray } from "drizzle-orm";
+import { TransactionRollbackError, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
@@ -156,8 +156,10 @@ import {
   cancelDocumentRequest,
   createDocumentRequestsForRegistrations,
   listDocumentRequestsForCompetition,
+  listDocumentRequestTargets,
   listRegistrationIdsEligibleForDocumentRequest,
   listUnmetDocumentRegistrations,
+  type DocumentRequestTarget,
 } from "@/server/registration-documents/registration-document-service";
 import {
   createOrReplaceSubmission,
@@ -1277,6 +1279,193 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       );
       expect(unmetInFisika).toHaveLength(1);
       expect(unmetInFisika[0]!.teamName).toBe("Tim Garuda");
+    });
+  });
+
+  it("DC2 lists the Minta dokumen targets of one cabang, a team once as its captain's row", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang, a, v, teamT, teamU } = organizer;
+      const sortedIds = (ids: string[]): string[] => [...ids].sort();
+      const sortedByLabel = (targets: DocumentRequestTarget[]): DocumentRequestTarget[] =>
+        [...targets]
+          .sort((left, right) => left.label.localeCompare(right.label))
+          .map((target) => ({ ...target, registrationIds: sortedIds(target.registrationIds) }));
+
+      const inFisika = await listDocumentRequestTargets(
+        host.institutionId,
+        competitionId,
+        tx,
+        cabang.fisika,
+      );
+      expect(sortedByLabel(inFisika)).toEqual([
+        {
+          registrationId: teamT.captainRowId,
+          registrationIds: sortedIds(teamT.rowIds),
+          label: "Tim Garuda",
+          isTeam: true,
+          unmet: true,
+        },
+        {
+          registrationId: teamU.captainRowId,
+          registrationIds: sortedIds(teamU.rowIds),
+          label: "Tim Rajawali",
+          isTeam: true,
+          unmet: false,
+        },
+      ]);
+
+      const inBiologi = await listDocumentRequestTargets(
+        host.institutionId,
+        competitionId,
+        tx,
+        cabang.biologi,
+      );
+      expect(inBiologi).toEqual([
+        {
+          registrationId: a.registrationId,
+          registrationIds: [a.registrationId],
+          label: "Andi Wijaya",
+          isTeam: false,
+          unmet: false,
+        },
+      ]);
+
+      const inMatematika = await listDocumentRequestTargets(
+        host.institutionId,
+        competitionId,
+        tx,
+        cabang.matematika,
+      );
+      expect(inMatematika).toEqual([
+        {
+          registrationId: v.registrationId,
+          registrationIds: [v.registrationId],
+          label: v.candidate.username,
+          isTeam: false,
+          unmet: false,
+        },
+      ]);
+
+      const everywhere = await listDocumentRequestTargets(host.institutionId, competitionId, tx);
+      expect(everywhere).toHaveLength(4);
+      const eligible = await listRegistrationIdsEligibleForDocumentRequest(
+        host.institutionId,
+        competitionId,
+        tx,
+      );
+      expect(sortedIds(everywhere.flatMap((target) => target.registrationIds))).toEqual(
+        sortedIds(eligible),
+      );
+    });
+  });
+
+  it("DC3 reads no target of another institution's competition", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang } = organizer;
+      const second = await publishedSecondHostCompetition(tx);
+
+      const otherInstitutionInCabang = await listDocumentRequestTargets(
+        second.host.institutionId,
+        competitionId,
+        tx,
+        cabang.fisika,
+      );
+      expect(otherInstitutionInCabang).toEqual([]);
+
+      const otherInstitutionWholeCompetition = await listDocumentRequestTargets(
+        second.host.institutionId,
+        competitionId,
+        tx,
+      );
+      expect(otherInstitutionWholeCompetition).toEqual([]);
+
+      const ownInstitutionOtherCompetition = await listDocumentRequestTargets(
+        host.institutionId,
+        second.competitionId,
+        tx,
+        second.biologi,
+      );
+      expect(ownInstitutionOtherCompetition).toEqual([]);
+    });
+  });
+
+  it("DC4 reads no target of another competition of the same host", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang } = organizer;
+      const otherCompetitionId = await createDraft(tx, host);
+      const firstId = await firstCabangIdOf(tx, otherCompetitionId);
+      const saved = await saveCabang(tx, host, otherCompetitionId, [BIOLOGI_REQUEST(firstId)]);
+      const published = await publishAs(tx, host, otherCompetitionId);
+      expect(published.status).toBe(200);
+      const x = await registerIndividual(tx, otherCompetitionId, saved[0]!.id, "other");
+
+      const reads = [
+        await listDocumentRequestTargets(host.institutionId, competitionId, tx),
+        await listDocumentRequestTargets(host.institutionId, competitionId, tx, cabang.biologi),
+        await listDocumentRequestTargets(host.institutionId, competitionId, tx, cabang.matematika),
+        await listDocumentRequestTargets(host.institutionId, competitionId, tx, cabang.kimia),
+        await listDocumentRequestTargets(host.institutionId, competitionId, tx, cabang.fisika),
+      ];
+
+      for (const targets of reads) {
+        for (const target of targets) {
+          expect(target.registrationId).not.toBe(x.registrationId);
+          expect(target.registrationIds).not.toContain(x.registrationId);
+        }
+      }
+    });
+  });
+
+  it("DC4 marks a target by its newest request", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang, v } = organizer;
+      const dueAt = wibInstantOf(19, "10:00");
+      const unmetOfV = async (): Promise<boolean | undefined> => {
+        const targets = await listDocumentRequestTargets(
+          host.institutionId,
+          competitionId,
+          tx,
+          cabang.matematika,
+        );
+        return targets.find((target) => target.registrationId === v.registrationId)?.unmet;
+      };
+
+      await createDocumentRequestsForRegistrations(
+        host.institutionId,
+        competitionId,
+        host.ownerId,
+        [v.registrationId],
+        { title: "KTP", instructions: null, dueAt },
+        tx,
+      );
+      expect(await unmetOfV()).toBe(true);
+
+      // Planted: one transaction gives every row the same created_at.
+      await tx
+        .update(schema.competitionDocumentRequests)
+        .set({ createdAt: sql`now() - interval '1 day'` })
+        .where(eq(schema.competitionDocumentRequests.registrationId, v.registrationId));
+      const second = await createDocumentRequestsForRegistrations(
+        host.institutionId,
+        competitionId,
+        host.ownerId,
+        [v.registrationId],
+        { title: "Surat izin", instructions: null, dueAt },
+        tx,
+      );
+      expect(second.created).toHaveLength(1);
+      await cancelDocumentRequest(
+        host.institutionId,
+        host.ownerId,
+        second.created[0]!.requestId,
+        tx,
+      );
+
+      expect(await unmetOfV()).toBe(false);
     });
   });
 

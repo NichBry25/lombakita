@@ -8,7 +8,39 @@ import {
   RegistrationDocumentError,
   toRegistrationDocumentErrorResponse,
 } from "@/server/registration-documents/registration-document-core";
-import { deleteRequestDocumentFile } from "@/server/registration-documents/registration-document-service";
+import {
+  deleteRequestDocumentFile,
+  resolveRequestFileUrlForCandidate,
+} from "@/server/registration-documents/registration-document-service";
+
+// Mints a short-lived link to one file of a request the caller may act on: their own, or a
+// once-per-team request of their live team. A read: no cross-session guard, and no audit row,
+// unlike the host's view.
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ requestId: string; fileId: string }> },
+) {
+  try {
+    const session = await requireSessionRole(["candidate"]);
+    const { requestId, fileId } = await context.params;
+
+    const requested = new URL(request.url).searchParams.get("disposition");
+    const disposition = requested === "attachment" ? "attachment" : "inline";
+
+    const result = await resolveRequestFileUrlForCandidate(
+      session.user.id,
+      requestId,
+      fileId,
+      disposition,
+    );
+    return NextResponse.json(result);
+  } catch (error) {
+    if (error instanceof RegistrationDocumentError) {
+      return toRegistrationDocumentErrorResponse(error);
+    }
+    return toAccessDeniedResponse(error);
+  }
+}
 
 // Removes one attached file from a request the caller may act on: their own, or a once-per-team
 // request of their live team, whoever uploaded the file. Refused after a closing rejection, where

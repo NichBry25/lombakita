@@ -53,7 +53,7 @@ export const toSubmissionFileErrorResponse = (error: SubmissionFileError): NextR
 // Presigned GET lifetime — 5 minutes, matching the recruiter-verification and
 // registration-document read paths. Long enough to open a tab, short enough that a copied URL
 // is not a durable handout.
-const PRESIGNED_DOWNLOAD_EXPIRY_SECONDS = 300;
+export const PRESIGNED_DOWNLOAD_EXPIRY_SECONDS = 300;
 
 // Content types the organizer's browser may render in a tab.
 //
@@ -153,6 +153,19 @@ const inlineContentType = (mimeType: string | null): string | null => {
   return INLINE_RENDERABLE_CONTENT_TYPES.has(normalized) ? normalized : null;
 };
 
+// How a submission file is served: inline with its own type only for a type in
+// INLINE_RENDERABLE_CONTENT_TYPES, otherwise an opaque attachment. The organizer's and the
+// candidate's views both use it, so neither can serve a scriptable type.
+export const decideSubmissionFileServing = (
+  fileMimeType: string | null,
+  requestedDisposition: "inline" | "attachment",
+): { disposition: "inline" | "attachment"; contentType: string } => {
+  const renderableType = requestedDisposition === "inline" ? inlineContentType(fileMimeType) : null;
+  const disposition: "inline" | "attachment" = renderableType ? "inline" : "attachment";
+  const contentType = renderableType ?? DOWNLOAD_CONTENT_TYPE;
+  return { disposition, contentType };
+};
+
 /**
  * Reads the submission attached to one registration, for an organizer who owns the competition.
  *
@@ -221,11 +234,12 @@ export const resolveSubmissionFileUrlForInstitution = async (
     );
   }
 
-  const renderableType =
-    requestedDisposition === "inline" ? inlineContentType(row.fileMimeType) : null;
-  const disposition: "inline" | "attachment" = renderableType ? "inline" : "attachment";
-  const contentType = renderableType ?? DOWNLOAD_CONTENT_TYPE;
-  const fileName = renderableType ? sanitizeFileName(row.fileName) : buildDownloadName(row);
+  const { disposition, contentType } = decideSubmissionFileServing(
+    row.fileMimeType,
+    requestedDisposition,
+  );
+  const fileName =
+    disposition === "inline" ? sanitizeFileName(row.fileName) : buildDownloadName(row);
 
   await db.insert(institutionAuditLogs).values({
     institutionId,

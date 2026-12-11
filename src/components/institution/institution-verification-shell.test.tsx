@@ -458,6 +458,12 @@ describe("the owner tick page", () => {
         body: { error: { code: "institution_name_proof_needs_documents" } },
         sentence: REFUSAL_NAME_PROOF_NEEDS_DOCUMENTS,
       },
+      {
+        status: 409,
+        body: { error: { code: "institution_tick_already_held" } },
+        sentence:
+          "Ruang kerja ini sudah memiliki centang. Kirim dokumen bila staf meminta bukti nama.",
+      },
     ];
 
     for (const refusalCase of refusalCases) {

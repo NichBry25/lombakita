@@ -15,12 +15,18 @@ import {
 } from "@/server/db/schema";
 import {
   deleteObject,
+  generatePresignedGetUrl,
   generatePresignedPutUrl,
   headObject,
   isR2Available,
   listObjects,
   readObjectHead,
 } from "@/server/storage/r2.client";
+import {
+  decideSubmissionFileServing,
+  PRESIGNED_DOWNLOAD_EXPIRY_SECONDS,
+} from "@/server/participants/submission-file-service";
+import { buildContentDisposition } from "@/lib/recruiter-verification/verification-document";
 import { detectFileFamily } from "@/server/storage/file-signature";
 import {
   isSubmissionWindowOpen,
@@ -241,6 +247,45 @@ export const getSubmission = async (
   const { registration } = await requireAccess(competitionId, registrationId, userId, db);
   assertNotCancelled(registration);
   return getSubmissionRow(registrationId, db);
+};
+
+// Mints a short-lived presigned GET for the current submission of a registration the caller can
+// access, with getSubmission's checks. Served by the organizer's type rule, writes no audit row
+// and names no uploader.
+export const resolveSubmissionFileUrlForCandidate = async (
+  competitionId: string,
+  registrationId: string,
+  userId: string,
+  requestedDisposition: "inline" | "attachment",
+  db: Database = getDb(),
+): Promise<{ url: string; disposition: "inline" | "attachment" }> => {
+  const { registration } = await requireAccess(competitionId, registrationId, userId, db);
+  assertNotCancelled(registration);
+
+  const submission = await getSubmissionRow(registrationId, db);
+  if (!submission) {
+    throw new SubmissionError(
+      "submission_not_found",
+      "No submission has been recorded for this registration",
+    );
+  }
+
+  if (!isR2Available()) {
+    throw new SubmissionError(
+      "submission_download_unavailable",
+      "File storage is not configured, so submission downloads are unavailable",
+    );
+  }
+
+  const { disposition, contentType } = decideSubmissionFileServing(
+    submission.fileMimeType,
+    requestedDisposition,
+  );
+  const url = await generatePresignedGetUrl(submission.fileKey, PRESIGNED_DOWNLOAD_EXPIRY_SECONDS, {
+    responseContentType: contentType,
+    responseContentDisposition: buildContentDisposition(disposition, submission.fileName),
+  });
+  return { url, disposition };
 };
 
 export type UploadUrlGrant = {

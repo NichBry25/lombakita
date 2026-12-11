@@ -539,6 +539,33 @@ const submitInstagram = async (tx: Database, owner: Owner): Promise<string> => {
   return answer.body.submissionId!;
 };
 
+// Planted directly: no production path files a Path B request on a workspace that holds a tick,
+// and a request already waiting stays for staff to judge as before.
+const plantWaitingInstagramRequest = async (
+  db: Database,
+  owner: { institutionId: string; ownerId: string },
+): Promise<string> => {
+  const [institution] = await db
+    .select({ institutionType: schema.institutions.institutionType })
+    .from(schema.institutions)
+    .where(eq(schema.institutions.id, owner.institutionId))
+    .limit(1);
+  if (!institution) throw new Error("Workspace not found");
+
+  const [row] = await db
+    .insert(schema.institutionVerificationSubmissions)
+    .values({
+      institutionId: owner.institutionId,
+      submittedByUserId: owner.ownerId,
+      targetInstitutionType: institution.institutionType,
+      requestedPath: "instagram",
+      instagramUrl: "https://instagram.com/acme.org",
+    })
+    .returning({ id: schema.institutionVerificationSubmissions.id });
+  if (!row) throw new Error("Planting the waiting request returned no row");
+  return row.id;
+};
+
 const approve = (tx: Database, staffId: string, submissionId: string) =>
   reviewVerificationSubmission(submissionId, "approved", null, staffId, tx);
 
@@ -901,7 +928,7 @@ describe.skipIf(skipWithoutDatabase)("the staff name decision (real database)", 
     await inRollback(async (tx) => {
       const owner = await buildPathATick(tx);
       const staffId = await seedStaff(tx);
-      const instagramRequestId = await submitInstagram(tx, owner);
+      const instagramRequestId = await plantWaitingInstagramRequest(tx, owner);
 
       await decideNameCheck(
         staffId,
@@ -1672,7 +1699,7 @@ describe.skipIf(skipWithoutDatabase)(
         const owner = await seedCommittedPathATick();
         const staffId = await seedCommittedStaff();
         const database = asDatabase(control);
-        const requestId = await submitInstagram(database, owner);
+        const requestId = await plantWaitingInstagramRequest(database, owner);
         const holderPid = await backendPidOf(holder);
         const racerPid = await backendPidOf(racer);
         let proofDueAt: Date | null = null;

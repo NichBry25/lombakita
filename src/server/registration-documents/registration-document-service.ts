@@ -407,6 +407,20 @@ export const listDocumentRequestsForCompetition = async (
   return rows.map((row) => toRequestView(row, files.get(row.id) ?? [], now));
 };
 
+// Who may receive a new document request: every registration of the institution's own competition
+// that is not cancelled, and only the cabang given when one is.
+const documentRequestEligibilityConditions = (
+  institutionId: string,
+  competitionId: string,
+  categoryId?: string,
+): SQL =>
+  allOf([
+    eq(competitionRegistrations.competitionId, competitionId),
+    eq(competitions.institutionId, institutionId),
+    ne(competitionRegistrations.status, "cancelled"),
+    ...(categoryId ? [eq(competitionRegistrations.categoryId, categoryId)] : []),
+  ]);
+
 /**
  * Registration ids that could receive a new document request right now — the whole competition,
  * or the one cabang when a cabang id is given, not one page of it.
@@ -428,14 +442,7 @@ export const listRegistrationIdsEligibleForDocumentRequest = async (
     .select({ id: competitionRegistrations.id })
     .from(competitionRegistrations)
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
-    .where(
-      and(
-        eq(competitionRegistrations.competitionId, competitionId),
-        eq(competitions.institutionId, institutionId),
-        ne(competitionRegistrations.status, "cancelled"),
-        ...(categoryId ? [eq(competitionRegistrations.categoryId, categoryId)] : []),
-      ),
-    )
+    .where(documentRequestEligibilityConditions(institutionId, competitionId, categoryId))
     .orderBy(competitionRegistrations.registeredAt);
 
   return rows.map((row) => row.id);
@@ -1183,28 +1190,12 @@ export const cancelDocumentRequest = async (
   return toRequestView(updated, files.get(requestId) ?? [], now);
 };
 
-/**
- * Mints a short-lived presigned GET for one attached file, for an organizer who owns the
- * competition.
- *
- * The access is audited. Every other read in the app goes unrecorded, but this one hands an
- * organizer a student's identity document, and "who opened this person's ID card" has to be an
- * answerable question. The audit row is written before the URL is minted, so a storage failure
- * cannot produce an unrecorded read.
- */
-export const resolveRequestFileUrlForInstitution = async (
-  institutionId: string,
-  actorUserId: string,
+// One file of one request. A file of another request is not found, whatever else the caller may reach.
+const findRequestFile = async (
   requestId: string,
   fileId: string,
-  disposition: "inline" | "attachment",
-  db: Database = getDb(),
-): Promise<{ url: string }> => {
-  assertStorageAvailable();
-
-  const found = await loadRequestForInstitution(institutionId, requestId, db);
-  if (!found) return notFound();
-
+  db: Database,
+): Promise<{ r2Key: string; originalFileName: string; contentType: string }> => {
   const [file] = await db
     .select({
       r2Key: competitionDocumentRequestFiles.r2Key,
@@ -1228,6 +1219,42 @@ export const resolveRequestFileUrlForInstitution = async (
     );
   }
 
+  return file;
+};
+
+const presignRequestFile = (
+  file: { r2Key: string; originalFileName: string; contentType: string },
+  disposition: "inline" | "attachment",
+): Promise<string> =>
+  generatePresignedGetUrl(file.r2Key, PRESIGNED_DOWNLOAD_EXPIRY_SECONDS, {
+    responseContentType: file.contentType,
+    responseContentDisposition: buildContentDisposition(disposition, file.originalFileName),
+  });
+
+/**
+ * Mints a short-lived presigned GET for one attached file, for an organizer who owns the
+ * competition.
+ *
+ * The access is audited. Every other read in the app goes unrecorded, but this one hands an
+ * organizer a student's identity document, and "who opened this person's ID card" has to be an
+ * answerable question. The audit row is written before the URL is minted, so a storage failure
+ * cannot produce an unrecorded read.
+ */
+export const resolveRequestFileUrlForInstitution = async (
+  institutionId: string,
+  actorUserId: string,
+  requestId: string,
+  fileId: string,
+  disposition: "inline" | "attachment",
+  db: Database = getDb(),
+): Promise<{ url: string }> => {
+  assertStorageAvailable();
+
+  const found = await loadRequestForInstitution(institutionId, requestId, db);
+  if (!found) return notFound();
+
+  const file = await findRequestFile(requestId, fileId, db);
+
   await db.insert(institutionAuditLogs).values({
     institutionId,
     actorUserId,
@@ -1241,10 +1268,27 @@ export const resolveRequestFileUrlForInstitution = async (
     },
   });
 
-  const url = await generatePresignedGetUrl(file.r2Key, PRESIGNED_DOWNLOAD_EXPIRY_SECONDS, {
-    responseContentType: file.contentType,
-    responseContentDisposition: buildContentDisposition(disposition, file.originalFileName),
-  });
+  const url = await presignRequestFile(file, disposition);
+  return { url };
+};
+
+// Mints a short-lived presigned GET for one file of a request the caller may act on, through the
+// access every candidate read uses: their own request, or a once-per-team request of their live
+// team. A candidate opening their own file writes no audit row, and the answer names no uploader.
+export const resolveRequestFileUrlForCandidate = async (
+  userId: string,
+  requestId: string,
+  fileId: string,
+  disposition: "inline" | "attachment",
+  db: Database = getDb(),
+): Promise<{ url: string }> => {
+  assertStorageAvailable();
+
+  const found = await loadRequestForCandidate(userId, requestId, db);
+  if (!found) return notFound();
+
+  const file = await findRequestFile(requestId, fileId, db);
+  const url = await presignRequestFile(file, disposition);
   return { url };
 };
 
@@ -2281,6 +2325,71 @@ export const listUnmetDocumentRegistrations = async (
     member.documents.push({ title: row.title, status: row.status });
   }
   return [...entryByKey.values()];
+};
+
+export type DocumentRequestTarget = {
+  registrationId: string;
+  registrationIds: string[];
+  label: string;
+  isTeam: boolean;
+  unmet: boolean;
+};
+
+// The Minta dokumen panel's targets: every registration eligible for a document request, a team
+// once as its captain's row with all its eligible rows behind it. A target is unmet when the
+// newest request of any of its rows is requested, submitted or rejected.
+export const listDocumentRequestTargets = async (
+  institutionId: string,
+  competitionId: string,
+  db: Database = getDb(),
+  categoryId?: string,
+): Promise<DocumentRequestTarget[]> => {
+  const newestRequestStatus = sql<RegistrationDocumentRequestStatus | null>`(SELECT "competition_document_requests"."status" FROM "competition_document_requests" WHERE "competition_document_requests"."registration_id" = "competition_registrations"."id" ORDER BY "competition_document_requests"."created_at" DESC, "competition_document_requests"."id" DESC LIMIT 1)`;
+
+  const rows = await db
+    .select({
+      registrationId: competitionRegistrations.id,
+      registrationType: competitionRegistrations.registrationType,
+      teamId: competitionRegistrations.teamId,
+      studentId: competitionRegistrations.studentId,
+      teamName: teams.name,
+      captainId: teams.captainId,
+      displayName: userProfiles.displayName,
+      username: users.username,
+      newestRequestStatus,
+    })
+    .from(competitionRegistrations)
+    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
+    .innerJoin(users, eq(users.id, competitionRegistrations.studentId))
+    .leftJoin(userProfiles, eq(userProfiles.userId, competitionRegistrations.studentId))
+    .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
+    .where(documentRequestEligibilityConditions(institutionId, competitionId, categoryId))
+    .orderBy(asc(competitionRegistrations.registeredAt), asc(competitionRegistrations.id));
+
+  type TargetRow = (typeof rows)[number];
+  const groupByTargetKey = new Map<string, { first: TargetRow; targetRows: TargetRow[] }>();
+  for (const row of rows) {
+    const targetKey =
+      row.registrationType === "team" && row.teamId ? row.teamId : row.registrationId;
+    const group = groupByTargetKey.get(targetKey) ?? { first: row, targetRows: [] };
+    group.targetRows.push(row);
+    groupByTargetKey.set(targetKey, group);
+  }
+
+  return [...groupByTargetKey.values()].map(({ first, targetRows }): DocumentRequestTarget => {
+    const isTeam = first.registrationType === "team";
+    const shownRow = targetRows.find((row) => row.studentId === first.captainId) ?? first;
+    return {
+      registrationId: shownRow.registrationId,
+      registrationIds: targetRows.map((row) => row.registrationId),
+      label: isTeam && first.teamName ? first.teamName : (first.displayName ?? first.username),
+      isTeam,
+      unmet: targetRows.some(
+        (row) =>
+          row.newestRequestStatus !== null && UNMET_STATUSES.includes(row.newestRequestStatus),
+      ),
+    };
+  });
 };
 
 // ---------------------------------------------------------------------------

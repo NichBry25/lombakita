@@ -572,38 +572,21 @@ describe("createInstagramTickRequest", () => {
     expect(err).toMatchObject({ code: "institution_tick_live_paid_competition", status: 409 });
   });
 
-  it("refuses a Path A tick while its name proof runs, and lets a Path A tick without one through", async () => {
-    const domainOwner = { ...ownerRow, verificationStatus: "verified", tickPath: "domain" };
-    const proofRunning = createDbMock({
-      selects: [
-        [domainOwner],
-        [{ verificationStatus: "verified", nameProofDueAt: new Date("2026-12-01T00:00:00Z") }],
-        [],
-        [],
-      ],
+  it("refuses a workspace that holds a Path A tick before the lock or any write", async () => {
+    const insertValues: Record<string, unknown>[] = [];
+    const statements: unknown[] = [];
+    const db = createDbMock({
+      selects: [[{ ...ownerRow, verificationStatus: "verified", tickPath: "domain" }]],
+      onInsertValues: (payload) => insertValues.push(payload),
+      onExecute: (statement) => statements.push(statement),
     });
 
-    const err = await catchAsync(() =>
-      createInstagramTickRequest("alice", LINK, "user_1", proofRunning),
-    );
+    const err = await catchAsync(() => createInstagramTickRequest("alice", LINK, "user_1", db));
 
-    expect(err).toMatchObject({ code: "institution_name_proof_needs_documents", status: 409 });
-
-    const noProof = createDbMock({
-      selects: [
-        [domainOwner],
-        [{ verificationStatus: "verified", nameProofDueAt: null }],
-        [],
-        [],
-        [],
-      ],
-      inserts: [[{ id: "sub_2" }]],
-    });
-
-    await expect(createInstagramTickRequest("alice", LINK, "user_1", noProof)).resolves.toEqual({
-      submissionId: "sub_2",
-      documents: [],
-    });
+    expect(err).toBeInstanceOf(SubmissionError);
+    expect(err).toMatchObject({ code: "institution_tick_already_held", status: 409 });
+    expect(insertValues).toEqual([]);
+    expect(statements).toEqual([]);
   });
 
   it("refuses a workspace that another path already ticked", async () => {
