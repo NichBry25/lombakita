@@ -1807,7 +1807,9 @@ export const competitionReviews = pgTable(
     authorUserId: text("author_user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    rating: integer("rating").notNull(),
+    // Kept for code that still writes it. A trigger fills rating_halves from it, and new code never reads or writes it.
+    rating: integer("rating"),
+    ratingHalves: integer("rating_halves").notNull(),
     body: text("body"),
     status: competitionReviewStatusEnum("status").notNull().default("visible"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
@@ -1820,9 +1822,27 @@ export const competitionReviews = pgTable(
       table.authorUserId,
     ),
     check(
-      "competition_reviews_rating_range_chk",
-      sql`${table.rating} >= 1 AND ${table.rating} <= 5`,
+      "competition_reviews_rating_halves_range_chk",
+      sql`${table.ratingHalves} >= 1 AND ${table.ratingHalves} <= 10`,
     ),
+  ],
+);
+
+// One upvote per review and account. Both keys cascade, so an upvote goes with its review or its account.
+export const competitionReviewUpvotes = pgTable(
+  "competition_review_upvotes",
+  {
+    reviewId: text("review_id")
+      .notNull()
+      .references(() => competitionReviews.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.reviewId, table.userId] }),
+    index("competition_review_upvotes_user_id_idx").on(table.userId),
   ],
 );
 

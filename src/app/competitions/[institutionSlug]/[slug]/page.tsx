@@ -583,7 +583,7 @@ export default async function CompetitionDetailPage({
       listPublicCompetitions({ institutionSlug, limit: 4 }),
       listPublicCompetitions(firstTopic ? { topics: [firstTopic], limit: 8 } : { limit: 8 }),
       getReviewSummary(competition.id),
-      listPublicReviews(competition.id),
+      listPublicReviews(competition.id, session?.user?.id ?? null, 3),
       loadInstitutionVerificationSummaryBySlug(institutionSlug),
     ]);
 
@@ -874,7 +874,7 @@ export default async function CompetitionDetailPage({
               <h2 className="section-title">Ulasan</h2>
               {reviewSummary.count > 0 ? (
                 <p className="data-text">
-                  ★ {reviewSummary.average?.toFixed(1)} · {reviewSummary.count} ulasan
+                  ★ {reviewSummary.averageStars?.toFixed(1)} · {reviewSummary.count} ulasan
                 </p>
               ) : (
                 <p className="muted-copy">Belum ada ulasan.</p>
@@ -885,7 +885,7 @@ export default async function CompetitionDetailPage({
               <CompetitionReviewForm
                 competitionId={competition.id}
                 expectedUserId={session!.user.id}
-                initialReview={myReview ? { rating: myReview.rating, body: myReview.body } : null}
+                initialReview={myReview ? { stars: myReview.stars, body: myReview.body } : null}
               />
             ) : reviewEligibility === "not_open_yet" ? (
               <p className="muted-copy">Ulasan dibuka setelah hasil diumumkan.</p>
@@ -904,9 +904,9 @@ export default async function CompetitionDetailPage({
                 {reviews.map((review, index) => (
                   <li key={`${review.authorName}-${index}`} className="detail-review-item stack-xs">
                     <div className="cluster">
-                      <strong aria-label={`${review.rating} dari 5 bintang`}>
-                        {"★".repeat(review.rating)}
-                        {"☆".repeat(5 - review.rating)}
+                      <strong aria-label={`${review.stars} dari 5 bintang`}>
+                        {"★".repeat(review.stars)}
+                        {"☆".repeat(5 - review.stars)}
                       </strong>
                       <span className="muted-copy">{review.authorName}</span>
                     </div>

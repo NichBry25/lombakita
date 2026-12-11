@@ -27,6 +27,7 @@ import {
   competitionParticipantRemovals,
   competitionReports,
   competitionResults,
+  competitionReviewUpvotes,
   competitionReviews,
   competitionSaves,
   competitionSubmissions,
@@ -1439,6 +1440,13 @@ const runDeidentificationWrites = async (
       .delete(competitionSaves)
       .where(eq(competitionSaves.userId, accountId))
       .returning({ id: competitionSaves.competitionId }),
+  );
+
+  await deleteFrom("competition_review_upvotes", () =>
+    tx
+      .delete(competitionReviewUpvotes)
+      .where(eq(competitionReviewUpvotes.userId, accountId))
+      .returning({ id: competitionReviewUpvotes.reviewId }),
   );
 
   // The candidate onboarding profile carries a NOT NULL occupation enum and date of birth, so it

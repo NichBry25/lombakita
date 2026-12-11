@@ -132,7 +132,7 @@ const anchorsNamed = (html: string, text: string): string[] =>
 beforeEach(() => {
   mocks.competition.mockResolvedValue(COMPETITION);
   mocks.listCompetitions.mockResolvedValue({ data: [] });
-  mocks.reviewSummary.mockResolvedValue({ count: 0, average: null });
+  mocks.reviewSummary.mockResolvedValue({ count: 0, averageStars: null });
   mocks.reviews.mockResolvedValue([]);
   mocks.verificationSummary.mockResolvedValue(null);
   mocks.isHost.mockReset();

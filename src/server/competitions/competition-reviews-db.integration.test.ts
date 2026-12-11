@@ -42,7 +42,9 @@ import {
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 import { publishResult, upsertResultDraft } from "@/server/participants/result-service";
 import {
+  getReviewSummary,
   resolveReviewEligibility,
+  setReviewStatus,
   upsertMyReview,
 } from "@/server/competitions/competition-reviews-service";
 import { CompetitionReviewError } from "@/server/competitions/competition-reviews-core";
@@ -304,7 +306,63 @@ const refusalCodeOf = async (work: Promise<unknown>): Promise<string | null> => 
   return null;
 };
 
-const RATING = { rating: 4, body: "Seru" };
+const RATING = { stars: 4, body: "Seru" };
+
+type PutResult = {
+  status: number;
+  body: {
+    review?: { stars: number };
+    error?: { code?: string; details?: { fields?: string[] } };
+  };
+};
+
+const putPayloadThroughRoute = async (
+  tx: Tx,
+  userId: string,
+  competitionId: string,
+  payload: unknown,
+): Promise<PutResult> => {
+  routeState.transaction = tx as unknown as Database;
+  routeState.actorUserId = userId;
+  const response = await putMyReview(
+    new Request(`http://localhost/api/v1/competitions/${competitionId}/reviews/me`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", "x-expected-user-id": userId },
+      body: JSON.stringify(payload),
+    }),
+    { params: Promise.resolve({ competitionId }) },
+  );
+  return { status: response.status, body: (await response.json()) as PutResult["body"] };
+};
+
+const storedRatingColumns = async (
+  tx: Tx,
+  competitionId: string,
+  authorUserId: string,
+): Promise<{ rating: number | null; ratingHalves: number }[]> =>
+  tx
+    .select({ rating: competitionReviews.rating, ratingHalves: competitionReviews.ratingHalves })
+    .from(competitionReviews)
+    .where(
+      and(
+        eq(competitionReviews.competitionId, competitionId),
+        eq(competitionReviews.authorUserId, authorUserId),
+      ),
+    );
+
+const seedPlatformOpsUser = async (tx: Tx): Promise<string> => {
+  const suffix = uniqueSuffix();
+  const [row] = await tx
+    .insert(users)
+    .values({
+      email: `${MARKER}-ops-${suffix}@example.test`,
+      username: `${MARKER}_ops_${suffix}`,
+      role: "platform_ops",
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: users.id });
+  return row!.id;
+};
 
 describe.skipIf(skipWithoutDatabase)("who may rate a competition (real database)", () => {
   it("a participant with no published result cannot rate before the announced date", async () => {
@@ -354,9 +412,9 @@ describe.skipIf(skipWithoutDatabase)("who may rate a competition (real database)
 
       expect({
         eligibility,
-        rating: written.rating,
+        stars: written.stars,
         reviewRows: await countReviews(tx, world),
-      }).toEqual({ eligibility: "eligible", rating: 4, reviewRows: 1 });
+      }).toEqual({ eligibility: "eligible", stars: 4, reviewRows: 1 });
     });
   });
 
@@ -500,6 +558,95 @@ describe.skipIf(skipWithoutDatabase)("who may rate a competition (real database)
       );
 
       expect(mateEligibility).toBe("eligible");
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("half stars through the route (real database)", () => {
+  it("a participant rates 3.5 stars through the route", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      const { candidate } = await registerIndividual(tx, world, "solo");
+
+      const result = await putPayloadThroughRoute(tx, candidate.id, world.competitionId, {
+        stars: 3.5,
+        body: "Seru",
+      });
+      const stored = await storedRatingColumns(tx, world.competitionId, candidate.id);
+
+      expect({ status: result.status, stars: result.body.review?.stars, stored }).toEqual({
+        status: 200,
+        stars: 3.5,
+        stored: [{ rating: null, ratingHalves: 7 }],
+      });
+    });
+  });
+
+  it("a rating that is not a half step is refused through the route", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      const { candidate } = await registerIndividual(tx, world, "solo");
+
+      const result = await putPayloadThroughRoute(tx, candidate.id, world.competitionId, {
+        stars: 3.3,
+      });
+
+      expect({
+        status: result.status,
+        code: result.body.error?.code,
+        details: result.body.error?.details,
+        reviewRows: await countReviews(tx, world),
+      }).toEqual({
+        status: 400,
+        code: "review_invalid_value",
+        details: { fields: ["stars"] },
+        reviewRows: 0,
+      });
+    });
+  });
+
+  it("the average is the mean of half stars divided by 2, rounded to one decimal", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      for (const [label, stars] of [
+        ["a", 3.5],
+        ["b", 4],
+        ["c", 4],
+      ] as const) {
+        const { candidate } = await registerIndividual(tx, world, label);
+        await upsertMyReview(candidate.id, world.competitionId, { stars }, tx as never);
+      }
+      const hiddenWriter = await registerIndividual(tx, world, "d");
+      const hidden = await upsertMyReview(
+        hiddenWriter.candidate.id,
+        world.competitionId,
+        { stars: 0.5 },
+        tx as never,
+      );
+      const opsUserId = await seedPlatformOpsUser(tx);
+      await setReviewStatus(opsUserId, hidden.id, "hidden", "uji", tx as never);
+
+      const first = await getReviewSummary(world.competitionId, tx as never);
+
+      const secondWorld = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      for (const [label, stars] of [
+        ["e", 5],
+        ["f", 4.5],
+        ["g", 4.5],
+      ] as const) {
+        const { candidate } = await registerIndividual(tx, secondWorld, label);
+        await upsertMyReview(candidate.id, secondWorld.competitionId, { stars }, tx as never);
+      }
+      const second = await getReviewSummary(secondWorld.competitionId, tx as never);
+
+      const emptyWorld = await seedWorld(tx, new Date(Date.now() - HOUR_MS));
+      const empty = await getReviewSummary(emptyWorld.competitionId, tx as never);
+
+      expect({ first, second, empty }).toEqual({
+        first: { count: 3, averageStars: 3.8 },
+        second: { count: 3, averageStars: 4.7 },
+        empty: { count: 0, averageStars: null },
+      });
     });
   });
 });

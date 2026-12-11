@@ -10,7 +10,7 @@ import { sessionFetch } from "@/lib/session/session-fetch";
 // A key "<code>.<field>" holds the sentence for a refusal about one field.
 const REVIEW_ERROR_COPY: Partial<Record<string, string>> = {
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
-  "review_invalid_value.rating": "Pilih penilaian 1 sampai 5.",
+  "review_invalid_value.stars": "Pilih penilaian 1 sampai 5.",
   "review_invalid_value.body": "Ulasan maksimal 2000 karakter.",
   review_invalid_value: "Periksa penilaian dan ulasan Anda lalu coba lagi.",
   review_not_eligible: "Hanya peserta dengan pendaftaran terkonfirmasi yang dapat memberi ulasan.",
@@ -31,13 +31,13 @@ const refusalCopyKey = (
 type Props = {
   competitionId: string;
   expectedUserId: string;
-  initialReview: { rating: number; body: string | null } | null;
+  initialReview: { stars: number; body: string | null } | null;
 };
 
 export function CompetitionReviewForm({ competitionId, expectedUserId, initialReview }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
-  const [rating, setRating] = useState(initialReview?.rating ?? 5);
+  const [stars, setStars] = useState(initialReview?.stars ?? 5);
   const [body, setBody] = useState(initialReview?.body ?? "");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -52,7 +52,7 @@ export function CompetitionReviewForm({ competitionId, expectedUserId, initialRe
         {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ rating, body }),
+          body: JSON.stringify({ stars, body }),
         },
       );
       if (!response.ok) {
@@ -88,8 +88,8 @@ export function CompetitionReviewForm({ competitionId, expectedUserId, initialRe
           id="review-rating"
           label="Penilaian"
           required
-          value={String(rating)}
-          onChange={(value) => setRating(Number(value))}
+          value={String(stars)}
+          onChange={(value) => setStars(Number(value))}
           options={[5, 4, 3, 2, 1].map((value) => ({
             value: String(value),
             label: `${value} bintang`,

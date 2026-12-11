@@ -41,6 +41,7 @@ import {
   competitionParticipantRemovals,
   competitionReports,
   competitionResults,
+  competitionReviewUpvotes,
   competitionReviews,
   competitionSaves,
   competitionSubmissions,
@@ -506,7 +507,7 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
     id: randomUUID(),
     competitionId: f.competition,
     authorUserId: f.target,
-    rating: 5,
+    ratingHalves: 10,
     body: "Ulasan pribadi Rina",
   });
 
@@ -675,6 +676,18 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
   });
 
   await tx.insert(competitionSaves).values({ userId: f.target, competitionId: f.competition });
+
+  const bystanderReviewId = randomUUID();
+  await tx.insert(competitionReviews).values({
+    id: bystanderReviewId,
+    competitionId: f.competition,
+    authorUserId: f.bystander,
+    ratingHalves: 8,
+    body: "Ulasan orang lain",
+  });
+  await tx
+    .insert(competitionReviewUpvotes)
+    .values({ reviewId: bystanderReviewId, userId: f.target });
 
   await tx.insert(verificationTokens).values({
     identifier: f.targetEmail,
@@ -2498,6 +2511,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           ["profile_social_links", "user_id"],
           ["notifications", "user_id"],
           ["competition_saves", "user_id"],
+          ["competition_review_upvotes", "user_id"],
           ["candidate_profiles", "user_id"],
           ["platform_ops_notes", "target_user_id"],
           ["recruiter_verification_submissions", "user_id"],
@@ -2611,7 +2625,13 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           .limit(1);
 
         expect(review!.body).toBeNull();
-        expect(review!.rating).toBe(5);
+        expect(review!.ratingHalves).toBe(10);
+
+        const bystanderReviews = await tx
+          .select({ id: competitionReviews.id })
+          .from(competitionReviews)
+          .where(eq(competitionReviews.authorUserId, f.bystander));
+        expect(bystanderReviews).toHaveLength(1);
 
         const [membership] = await tx
           .select()
@@ -2722,6 +2742,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(metadata.rowsDeleted.candidate_profiles).toBe(1);
         expect(metadata.rowsDeleted.user_password_reset_tokens).toBe(1);
         expect(metadata.rowsDeleted.notifications).toBe(1);
+        expect(metadata.rowsDeleted.competition_review_upvotes).toBe(1);
         expect(metadata.rowsDeleted.competition_document_request_files).toBe(1);
         expect(metadata.rowsDeleted.host_organization_emails).toBe(1);
         expect(metadata.rowsDeleted.organization_email_challenges).toBe(1);

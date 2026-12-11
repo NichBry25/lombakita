@@ -103,6 +103,12 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   allowed("inbox", "owner ruling: the inbox may remain", "notifications", "user_id"),
   allowed("bookmarks", "owner ruling: bookmarks may remain", "competition_saves", "user_id"),
   allowed(
+    "upvotes",
+    "the account's own upvote of another person's review, removed with the account",
+    "competition_review_upvotes",
+    "user_id",
+  ),
+  allowed(
     "bookmarks",
     "the account's own record of a reminder it was sent for a saved listing. Classified as the account's own scaffolding by the implementer, not ruled on by the owner",
     "saved_listing_reminders",

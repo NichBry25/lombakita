@@ -434,6 +434,7 @@ describe("the rendered enumeration", () => {
       expect(clean.sort()).toEqual([
         "competition_category_fee_waves",
         "competition_category_topics",
+        "competition_review_upvotes",
         "competition_saves",
         "competition_topics",
         "finance_fee_disclosure_acknowledgements",

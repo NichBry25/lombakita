@@ -479,9 +479,31 @@ const graphProbes: Probe[] = [
   }),
   probe(["competition_reviews.author_user_id"], async (sql, fx) => {
     const id = randomUUID();
-    await sql`insert into competition_reviews (id, competition_id, author_user_id, rating, status)
-      values (${id}, ${fx.competition}, ${fx.subject}, 3, 'visible')`;
+    await sql`insert into competition_reviews (id, competition_id, author_user_id, rating_halves, status)
+      values (${id}, ${fx.competition}, ${fx.subject}, 6, 'visible')`;
     return { table: "competition_reviews", identity: { id } };
+  }),
+  probe(["competition_review_upvotes.user_id"], async (sql, fx) => {
+    const reviewId = randomUUID();
+    await sql`insert into competition_reviews (id, competition_id, author_user_id, rating_halves, status)
+      values (${reviewId}, ${fx.competition}, ${fx.bystander}, 6, 'visible')`;
+    await sql`insert into competition_review_upvotes (review_id, user_id)
+      values (${reviewId}, ${fx.subject})`;
+    return {
+      table: "competition_review_upvotes",
+      identity: { review_id: reviewId, user_id: fx.subject },
+    };
+  }),
+  probe(["competition_review_upvotes.review_id"], async (sql, fx) => {
+    const reviewId = randomUUID();
+    await sql`insert into competition_reviews (id, competition_id, author_user_id, rating_halves, status)
+      values (${reviewId}, ${fx.competition}, ${fx.subject}, 6, 'visible')`;
+    await sql`insert into competition_review_upvotes (review_id, user_id)
+      values (${reviewId}, ${fx.bystander})`;
+    return {
+      table: "competition_review_upvotes",
+      identity: { review_id: reviewId, user_id: fx.bystander },
+    };
   }),
   probe(["competition_reports.reporter_user_id"], async (sql, fx) => {
     const id = randomUUID();

@@ -2387,18 +2387,18 @@ const main = async (): Promise<void> => {
 
     // -------------------------------------------------------------- reviews
     await sql`
-      INSERT INTO competition_reviews (id, competition_id, author_user_id, rating, body, status)
-      VALUES ('seed-rev-visible', 'seed-comp-done', 'seed-user-cand-a', 5,
+      INSERT INTO competition_reviews (id, competition_id, author_user_id, rating_halves, body, status)
+      VALUES ('seed-rev-visible', 'seed-comp-done', 'seed-user-cand-a', 10,
         'Kompetisi terbaik yang pernah saya ikuti — panitia responsif!', 'visible')
       ON CONFLICT (competition_id, author_user_id) DO UPDATE SET
-        rating = EXCLUDED.rating, body = EXCLUDED.body, status = EXCLUDED.status, updated_at = now()
+        rating_halves = EXCLUDED.rating_halves, body = EXCLUDED.body, status = EXCLUDED.status, updated_at = now()
     `;
     await sql`
-      INSERT INTO competition_reviews (id, competition_id, author_user_id, rating, body, status)
-      VALUES ('seed-rev-hidden', 'seed-comp-done', 'seed-user-cand-c', 2,
+      INSERT INTO competition_reviews (id, competition_id, author_user_id, rating_halves, body, status)
+      VALUES ('seed-rev-hidden', 'seed-comp-done', 'seed-user-cand-c', 4,
         'Pengumuman hasil sangat lambat.', 'hidden')
       ON CONFLICT (competition_id, author_user_id) DO UPDATE SET
-        rating = EXCLUDED.rating, body = EXCLUDED.body, status = EXCLUDED.status, updated_at = now()
+        rating_halves = EXCLUDED.rating_halves, body = EXCLUDED.body, status = EXCLUDED.status, updated_at = now()
     `;
 
     // ------------------------------------------------- reset automation scratch

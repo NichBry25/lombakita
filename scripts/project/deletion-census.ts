@@ -608,6 +608,15 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competition_results.competition_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  // competition_review_upvotes
+  {
+    column: "competition_review_upvotes.review_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_review_upvotes.user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // competition_reviews
   {
     column: "competition_reviews.id",
@@ -2058,6 +2067,7 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     "candidate_profiles",
     "competition_registrations",
     "competition_results",
+    "competition_review_upvotes",
     "competition_reviews",
     "competition_saves",
     "competition_submissions",
