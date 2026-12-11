@@ -1190,7 +1190,8 @@ export const cancelDocumentRequest = async (
   return toRequestView(updated, files.get(requestId) ?? [], now);
 };
 
-// One file of one request. A file of another request is not found, whatever else the caller may reach.
+// One file of one request. A file of another request is not found, whatever else the caller may
+// reach.
 const findRequestFile = async (
   requestId: string,
   fileId: string,
@@ -2265,6 +2266,7 @@ const UNMET_STATUSES: RegistrationDocumentRequestStatus[] = ["requested", "submi
  * Every non-cancelled registration of the competition that holds a request the host has not
  * accepted and not withdrawn, with each document title. Scoped to the institution's own
  * competition, so another institution's competition id reads as an empty list.
+ * Unmet here: any request of the row is requested, submitted or rejected, not only the newest.
  */
 export const listUnmetDocumentRegistrations = async (
   institutionId: string,
@@ -2338,6 +2340,7 @@ export type DocumentRequestTarget = {
 // The Minta dokumen panel's targets: every registration eligible for a document request, a team
 // once as its captain's row with all its eligible rows behind it. A target is unmet when the
 // newest request of any of its rows is requested, submitted or rejected.
+// Unmet here reads only the newest request of each row, unlike listUnmetDocumentRegistrations.
 export const listDocumentRequestTargets = async (
   institutionId: string,
   competitionId: string,

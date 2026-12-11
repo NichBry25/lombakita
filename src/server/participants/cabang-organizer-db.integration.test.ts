@@ -1419,7 +1419,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
     });
   });
 
-  it("DC4 marks a target by its newest request", async () => {
+  it("DC5 marks a target by its newest request", async () => {
     await inRollback(async (tx) => {
       const organizer = await buildOrganizer(tx);
       const { host, competitionId, cabang, v } = organizer;
@@ -1466,6 +1466,37 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       );
 
       expect(await unmetOfV()).toBe(false);
+    });
+  });
+
+  it("DC6 names a team by its first eligible row when its captain's row is cancelled", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang, teamT } = organizer;
+      // Planted directly: a host's removal of a captain hands the captaincy over first, so it
+      // never leaves the team's captain on a cancelled row.
+      await tx
+        .update(competitionRegistrations)
+        .set({ status: "cancelled" })
+        .where(eq(competitionRegistrations.id, teamT.captainRowId));
+
+      const targets = await listDocumentRequestTargets(
+        host.institutionId,
+        competitionId,
+        tx,
+        cabang.fisika,
+      );
+
+      expect(targets).toHaveLength(2);
+      const garuda = targets.find((target) => target.label === "Tim Garuda");
+      expect(garuda).toMatchObject({ isTeam: true, unmet: true });
+      const eligibleRowIds = teamT.rowIds.filter((rowId) => rowId !== teamT.captainRowId);
+      expect([...garuda!.registrationIds].sort()).toEqual([...eligibleRowIds].sort());
+      expect(garuda!.registrationId).toBe(garuda!.registrationIds[0]);
+      for (const target of targets) {
+        expect(target.registrationId).not.toBe(teamT.captainRowId);
+        expect(target.registrationIds).not.toContain(teamT.captainRowId);
+      }
     });
   });
 

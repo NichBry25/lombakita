@@ -1,10 +1,7 @@
-// The organizer's read access to a participant's submitted work.
-//
-// Candidates can upload submissions to R2, but nothing else reads
-// them back: `resolveSubmissionAccess` (submission-service.ts) grants only the registrant and
-// their active teammates, so a committee could see that a file existed and never open it. This
-// module is the institution-scoped counterpart — metadata for the review page, and a short-lived
-// presigned GET for the file itself.
+// The organizer's read access to a participant's submitted work: metadata for the review page and
+// a short-lived presigned GET for the file itself, scoped to the institution that owns the
+// competition. The candidate's own view of the same file is in submission-service.ts and serves
+// it through decideSubmissionFileServing below, so both views apply one type rule.
 //
 // Access is gated at the route layer via requireAdminInstitutionBySlug; this service additionally
 // enforces competition ownership, so a registrationId belonging to another institution collapses
@@ -55,7 +52,7 @@ export const toSubmissionFileErrorResponse = (error: SubmissionFileError): NextR
 // is not a durable handout.
 export const PRESIGNED_DOWNLOAD_EXPIRY_SECONDS = 300;
 
-// Content types the organizer's browser may render in a tab.
+// Content types a browser may render in a tab, in the organizer's view and the candidate's view.
 //
 // The stored `file_mime_type` is CLIENT-DECLARED — the submission upload path has no magic-byte
 // inspection (unlike the DEC-0111 document pipeline), so a candidate can upload anything and

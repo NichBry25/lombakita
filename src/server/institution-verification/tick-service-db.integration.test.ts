@@ -143,7 +143,11 @@ import {
 } from "@/server/host-trust/organization-email-service";
 import { removeHostTrust } from "@/server/host-trust/host-trust-removal-service";
 import { suspendInstitution } from "@/server/moderation/moderation-service";
-import { reviewVerificationSubmission, SubmissionError } from "./submission-service";
+import {
+  createInstagramTickRequest,
+  reviewVerificationSubmission,
+  SubmissionError,
+} from "./submission-service";
 import { decideNameCheck } from "./name-check-service";
 import {
   hasPublishedPaidCompetition,
@@ -1903,6 +1907,49 @@ describe.skipIf(skipWithoutDatabase)(
         const row = await readWorkspace(database, owner.institutionId);
         expect(row.verificationStatus).toBe("rejected");
         expect(row.tickPath).toBeNull();
+      } finally {
+        await sweep();
+        expect(await survivors()).toEqual({ users: 0, institutions: 0 });
+      }
+    }, 60_000);
+
+    it("a Path A tick that commits while a Path B request waits on the submission lock refuses that request", async () => {
+      try {
+        const owner = await seedCommittedTickOwner();
+        const database = asDatabase(control);
+        const holderPid = await backendPidOf(holder);
+        const racerPid = await backendPidOf(racer);
+        // The submission service's advisory lock key, rebuilt here so that a renamed key shows up
+        // as a racer that never queues behind this hold.
+        const submissionLockKey = `inst_verif_submit:${owner.institutionId}`;
+
+        const outcome = await holdTransactionWhile(
+          holder,
+          (tx) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${submissionLockKey}))`),
+          async () => {
+            const running = settle(
+              createInstagramTickRequest(
+                owner.slug,
+                INSTAGRAM_REQUEST.instagramUrl,
+                owner.ownerId,
+                asDatabase(racer),
+              ),
+            );
+            await awaitBlockedBy(control, racerPid, holderPid, "the Path B request");
+            const ticked = await tickByOrganizationDomain(owner.ownerId, owner.slug, database);
+            expect(ticked).toMatchObject({ verificationStatus: "verified", tickPath: "domain" });
+            return { racer: running };
+          },
+        );
+
+        expect(outcome.ok).toBe(false);
+        const error = !outcome.ok ? outcome.error : null;
+        expect(error).toBeInstanceOf(SubmissionError);
+        expect(error).toMatchObject({ code: "institution_tick_already_held", status: 409 });
+        expect(await submissionRowsOf(database, owner.institutionId)).toEqual([]);
+        const row = await readWorkspace(database, owner.institutionId);
+        expect(row.verificationStatus).toBe("verified");
+        expect(row.tickPath).toBe("domain");
       } finally {
         await sweep();
         expect(await survivors()).toEqual({ users: 0, institutions: 0 });

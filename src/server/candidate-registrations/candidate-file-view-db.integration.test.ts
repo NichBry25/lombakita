@@ -36,10 +36,12 @@ import {
   finalizeRequestDocumentUpload,
   prepareRequestDocumentUpload,
 } from "@/server/registration-documents/registration-document-service";
+import { removeParticipant } from "@/server/participants/participant-removal-service";
 import {
   cancelRegistration,
   createIndividualRegistration,
 } from "@/server/registrations/registration-service";
+import { buildSubmissionRegistrationPrefix } from "@/server/submissions/submission-constants";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
 const spies = vi.hoisted(() => ({
@@ -432,11 +434,12 @@ const uploadToOwnRequest = async (
 // and no upload path stores an HTML or SVG type.
 const plantSubmission = async (
   tx: Tx,
+  competitionId: string,
   registrationId: string,
   submittedById: string,
   fileMimeType: string = PDF_TYPE,
 ): Promise<string> => {
-  const fileKey = `submissions/${registrationId}/${crypto.randomUUID()}`;
+  const fileKey = `${buildSubmissionRegistrationPrefix(competitionId, registrationId)}${crypto.randomUUID()}`;
   await tx.insert(competitionSubmissions).values({
     registrationId,
     submittedById,
@@ -586,6 +589,56 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
+    it("a member the host removes can no longer open the team's once-per-team document", async () => {
+      await inRollback(async (tx) => {
+        const scene = await buildScene(tx);
+        const file = await uploadToOwnRequest(tx, scene.team, scene.captainId, SURAT);
+
+        const beforeRemoval = await openDocumentFile(
+          tx,
+          scene.secondMemberId,
+          file.requestId,
+          file.fileId,
+        );
+        expect(beforeRemoval.status).toBe(200);
+        storage.generatePresignedGetUrl.mockClear();
+
+        await removeParticipant(
+          {
+            actorUserId: scene.world.hostId,
+            institutionId: scene.world.institutionId,
+            competitionId: scene.world.competitionId,
+            registrationId: rowOf(scene.team, scene.secondMemberId),
+            reason: "Tidak memenuhi syarat peserta",
+            confirmWholeTeam: false,
+            newCaptainUserId: null,
+            now: new Date(),
+          },
+          asDb(tx),
+        );
+
+        const afterRemoval = await openDocumentFile(
+          tx,
+          scene.secondMemberId,
+          file.requestId,
+          file.fileId,
+        );
+        expect(afterRemoval.status).toBe(404);
+        expect(afterRemoval.body.error?.code).toBe("document_request_not_found");
+        expect(storage.generatePresignedGetUrl).not.toHaveBeenCalled();
+
+        const captainView = await openDocumentFile(
+          tx,
+          scene.captainId,
+          file.requestId,
+          file.fileId,
+        );
+        expect(captainView.status).toBe(200);
+        expect(storage.generatePresignedGetUrl).toHaveBeenCalledTimes(1);
+        expect(storage.generatePresignedGetUrl.mock.calls[0]![0]).toBe(file.r2Key);
+      });
+    });
+
     it("a file of another request is refused under a request the caller may open", async () => {
       await inRollback(async (tx) => {
         const scene = await buildScene(tx);
@@ -630,7 +683,12 @@ describe.skipIf(skipWithoutDatabase)(
       await inRollback(async (tx) => {
         const scene = await buildScene(tx);
         const { outsider, world } = scene;
-        const fileKey = await plantSubmission(tx, outsider.registrationId, outsider.userId);
+        const fileKey = await plantSubmission(
+          tx,
+          world.competitionId,
+          outsider.registrationId,
+          outsider.userId,
+        );
         const auditBefore = await auditRowCountOf(tx, world.institutionId);
 
         const inline = await openSubmissionFile(
@@ -709,7 +767,7 @@ describe.skipIf(skipWithoutDatabase)(
         const scene = await buildScene(tx);
         const { world, team, outsider } = scene;
         const teamRegistrationId = rowOf(team, scene.captainId);
-        await plantSubmission(tx, teamRegistrationId, scene.firstMemberId);
+        await plantSubmission(tx, world.competitionId, teamRegistrationId, scene.firstMemberId);
         const otherCompetition = await seedCompetition(tx, world.institutionId, "lain");
 
         const teammate = await openSubmissionFile(
@@ -750,7 +808,7 @@ describe.skipIf(skipWithoutDatabase)(
       await inRollback(async (tx) => {
         const scene = await buildScene(tx);
         const fourth = await registerIndividual(tx, scene.world, "fourth");
-        await plantSubmission(tx, fourth.registrationId, fourth.userId);
+        await plantSubmission(tx, scene.world.competitionId, fourth.registrationId, fourth.userId);
         await cancelRegistration(
           fourth.userId,
           scene.world.competitionId,

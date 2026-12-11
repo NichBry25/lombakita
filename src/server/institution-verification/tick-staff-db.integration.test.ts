@@ -1095,7 +1095,7 @@ describe.skipIf(skipWithoutDatabase)(
   },
 );
 
-// ── Committed rows: a proof request that commits while the owner files a Path B request ──────
+// ── Committed rows: a closure under a name proof, then a Path B approval ─────────────────────────
 
 type Connection = {
   sql: postgres.Sql;
@@ -1110,21 +1110,17 @@ const openConnection = (): Connection => {
 const asDatabase = (connection: Connection): Database => connection.db as unknown as Database;
 
 describe.skipIf(skipWithoutDatabase)(
-  "a name proof that commits while a Path B request is filed (committed rows)",
+  "a Path B approval after a closure under a name proof (committed rows)",
   () => {
     const createdUserIds: string[] = [];
     const createdInstitutionIds: string[] = [];
     let control: Connection;
-    let holder: Connection;
-    let racer: Connection;
 
     beforeAll(() => {
       control = openConnection();
-      holder = openConnection();
-      racer = openConnection();
     });
     afterAll(async () => {
-      await Promise.all([control?.sql.end(), holder?.sql.end(), racer?.sql.end()]);
+      await control?.sql.end();
     });
 
     // Audit rows of the platform_ops log restrict the deletes of their users and institutions, so

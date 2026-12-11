@@ -263,6 +263,13 @@ const buildNameProofNeedsDocumentsError = (): SubmissionError =>
     "A name proof is running, so the name can only be proven through documents",
   );
 
+const buildTickAlreadyHeldError = (): SubmissionError =>
+  new SubmissionError(
+    "institution_tick_already_held",
+    409,
+    "This workspace already holds a tick, so a social link request adds nothing",
+  );
+
 const buildStatusChangedWhileReviewingError = (): SubmissionError =>
   new SubmissionError(
     "verification_transition_conflict",
@@ -495,13 +502,7 @@ export const createInstagramTickRequest = async (
 
   // A workspace that holds a tick, a Path A tick included, proves its name through documents when
   // staff ask. A request already waiting is left for staff to decide as before.
-  if (verificationStatus === "verified") {
-    throw new SubmissionError(
-      "institution_tick_already_held",
-      409,
-      "This workspace already holds a tick, so a social link request adds nothing",
-    );
-  }
+  if (verificationStatus === "verified") throw buildTickAlreadyHeldError();
 
   const emailDomainFlag = await deriveSubmitterEmailDomainFlag(institutionType, actorUserId, db);
 
@@ -511,6 +512,7 @@ export const createInstagramTickRequest = async (
     const [institution] = await tx
       .select({
         verificationStatus: institutions.verificationStatus,
+        tickPath: institutions.tickPath,
         nameProofDueAt: institutions.nameProofDueAt,
       })
       .from(institutions)
@@ -519,6 +521,12 @@ export const createInstagramTickRequest = async (
     if (!institution) {
       throw new SubmissionError("institution_not_found", 404, "Institution not found");
     }
+
+    // A Path A tick does not take this lock, so one that committed after the read above the
+    // transaction is seen only here and refused the same way. A tick that commits after this read
+    // can still leave a waiting request, which staff decide as before.
+    assertCanSubmitTickRequest(institution.verificationStatus, institution.tickPath);
+    if (institution.verificationStatus === "verified") throw buildTickAlreadyHeldError();
 
     await assertInstagramRequestAllowed(tx, { institutionId, ...institution });
     await assertNoSubmissionAwaitingReview(tx, institutionId);
