@@ -1684,8 +1684,7 @@ export const InstitutionCompetitionEditShell = ({
       },
       ...(initialImages !== undefined
         ? [
-            { id: "poster-lomba", label: "Poster lomba", isMissing: false },
-            { id: "isi-poster", label: "Isi poster dan panduan", isMissing: false },
+            { id: "dokumen-kompetisi", label: "Dokumen kompetisi", isMissing: false },
           ]
         : []),
       ...(showsContactEditor
@@ -2112,20 +2111,7 @@ export const InstitutionCompetitionEditShell = ({
                 ) : null}
 
                 {showsStep(1) && initialImages !== undefined ? (
-                  <div id="poster-lomba">
-                    <CompetitionImageSection
-                      competitionId={competitionId}
-                      apiBasePath={COMPETITION_IMAGE_API_BASE_PATH}
-                      heading="Poster lomba"
-                      helpText="Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan."
-                      initialImages={initialImages}
-                      expectedUserId={expectedUserId}
-                    />
-                  </div>
-                ) : null}
-
-                {showsStep(1) && initialImages !== undefined ? (
-                  <div id="isi-poster">
+                  <div id="dokumen-kompetisi">
                     <HostedReadingPanel
                       competitionId={competitionId}
                       expectedUserId={expectedUserId}
@@ -2146,6 +2132,17 @@ export const InstitutionCompetitionEditShell = ({
                         setReaderSaveCount((count) => count + 1);
                         void load();
                       }}
+                      posterPart={
+                        <CompetitionImageSection
+                          competitionId={competitionId}
+                          apiBasePath={COMPETITION_IMAGE_API_BASE_PATH}
+                          heading="Poster lomba"
+                          helpText="Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan."
+                          initialImages={initialImages}
+                          expectedUserId={expectedUserId}
+                          embedded
+                        />
+                      }
                     />
                   </div>
                 ) : null}

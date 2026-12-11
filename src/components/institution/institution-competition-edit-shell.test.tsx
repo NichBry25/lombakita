@@ -1091,13 +1091,15 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(screen.queryByText(ALL_CHILDREN_TEXT)).toBeNull();
   });
 
-  it("the hosted editor shows the poster section on step 1", async () => {
+  it("the hosted editor shows the posters inside Dokumen kompetisi on step 1", async () => {
     stubFetchSequence([() => loadOk(READY)]);
 
     render(shellAt(1, []));
 
     await screen.findByRole("button", { name: "Lanjut" });
-    expect(screen.getByRole("heading", { level: 2, name: "Poster lomba" })).toBeTruthy();
+    const section = screen.getByRole("heading", { level: 2, name: "Dokumen kompetisi" });
+    const posters = screen.getByRole("heading", { level: 3, name: "Poster lomba" });
+    expect(section.closest("section")?.contains(posters)).toBe(true);
     expect(
       screen.getByText(
         "Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan.",

@@ -6524,6 +6524,15 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--color-surface);
 }
 
+/* A part of the Dokumen kompetisi section: the posters, then the guidebook and site to read. */
+.dokumen-part-title {
+  margin: var(--space-0);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
 /* The + of a list that has no heading of its own sits alone at the list's top right. */
 .list-editor-add {
   display: flex;

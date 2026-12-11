@@ -1,8 +1,23 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
-import { Button, ChoiceCard, FormError, Panel } from "@/components/ui";
-import { useToast } from "@/components/ui/primitives";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { Button, ChoiceCard, FormError, InfoHint } from "@/components/ui";
+import {
+  useModal,
+  useModalMainActionDisabled,
+  useModalMainActionLabel,
+  useModalTask,
+  useToast,
+  type ModalOutcome,
+} from "@/components/ui/primitives";
 import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
 import { toCategoryValues } from "@/components/reposts/repost-form-initial-values";
@@ -56,12 +71,17 @@ import type {
 } from "@/server/competitions/hosted-reading-proposal";
 import type { HostedReadingResult } from "@/server/competitions/hosted-reading-service";
 
-const HEADING = "Isi dari poster atau buku panduan";
+const HEADING = "Dokumen kompetisi";
 const HEADING_ID = "hosted-reading-heading";
+const READER_PART_HEADING = "Buku panduan dan situs lomba";
 const HELP_LINE =
-  "Unggah poster di atas, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.";
-const READ_BUTTON_LABEL = "Baca dan isi";
+  "Unggah poster, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.";
+const READ_BUTTON_LABEL = "Baca";
 const SAVE_BUTTON_LABEL = "Simpan yang dipilih";
+const NEXT_PAGE_LABEL = "Berikutnya";
+const PREVIOUS_PAGE_LABEL = "Sebelumnya";
+const RESULT_TITLE = "Hasil baca";
+const RESULT_FORM_ID = "hosted-reading-result";
 const COMPETITION_GROUP = "Data lomba";
 const CONTACTS_GROUP = "Kontak panitia";
 const NEW_CABANG_CHOICE = "Tambahkan sebagai cabang baru";
@@ -422,11 +442,13 @@ type HostedReadingPanelProps = {
   isReadOnly: boolean;
   currentValues: HostedCurrentValues;
   onSaved: () => void;
+  // The posters, drawn first in the section because the reading reads them too.
+  posterPart?: ReactNode;
 };
 
-// The values a reading of the posters, a guidebook document and a website proposes for a hosted
-// competition, for the organizer to keep or leave out. Nothing is written before the press of
-// Simpan yang dipilih.
+// One section for everything a reading reads: the posters, a guidebook document and a website.
+// Baca proposes values, which open in a pop-up, a page per group, for the organizer to keep or
+// leave out. Nothing is written before the press of Simpan yang dipilih.
 export function HostedReadingPanel({
   competitionId,
   expectedUserId,
@@ -435,19 +457,17 @@ export function HostedReadingPanel({
   isReadOnly,
   currentValues,
   onSaved,
+  posterPart,
 }: HostedReadingPanelProps) {
   const { addToast } = useToast();
+  const { openModal } = useModal();
   const documentInputRef = useRef<HTMLInputElement>(null);
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [fieldErrors, setFieldErrors] = useState<RepostFieldErrors>({});
   const [refusal, setRefusal] = useState<string | null>(null);
   const [isReading, setIsReading] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [opened, setOpened] = useState<ReadingOpen | null>(null);
-  const [readingNumber, setReadingNumber] = useState(0);
-  const [unticked, setUnticked] = useState<Record<string, boolean>>({});
-  const [cabangChoice, setCabangChoice] = useState<"new" | "existing">("new");
+  const readingNumber = useRef(0);
 
   const route: ReadingRoute = {
     expectedUserId,
@@ -469,6 +489,59 @@ export function HostedReadingPanel({
     setFieldErrors({});
   };
 
+  // Competition, then cabang, then contacts, stopping at the first refusal, which the pop-up shows.
+  // A part with nothing ticked is skipped.
+  const saveTicked = async (
+    reading: ReadingOpen,
+    unticked: Record<string, boolean>,
+    cabangChoice: "new" | "existing",
+  ): Promise<ModalOutcome> => {
+    const choices: TickedChoices = {
+      proposal: reading.result.proposal,
+      isTicked: (key) => !unticked[key],
+      isFilledInto: (cabangPosition) =>
+        cabangPosition === 0 && cabangChoice === "existing" && reading.storedCabangCount === 1,
+    };
+    const saveRoute: SaveRoute = { expectedUserId, competitionId };
+    const competitionBody = tickedCompetitionBody(choices);
+    const cabangIsTicked =
+      !isPublished &&
+      choices.proposal.cabang.some((_, at) => tickedCabangFieldsOf(choices, at).size > 0);
+    const parts: Array<{ isTicked: boolean; saved: string; save: () => Promise<PartResult> }> = [
+      {
+        isTicked: Object.keys(competitionBody).length > 0,
+        saved: COMPETITION_SAVED,
+        save: () => saveCompetitionFields(saveRoute, competitionBody),
+      },
+      {
+        isTicked: cabangIsTicked,
+        saved: CABANG_SAVED,
+        save: () => saveCabangFields(saveRoute, choices),
+      },
+      {
+        isTicked: tickedContactsOf(choices).length > 0,
+        saved: CONTACTS_SAVED,
+        save: () => saveContacts(saveRoute, choices),
+      },
+    ];
+    let savedAnything = false;
+    try {
+      for (const part of parts) {
+        if (!part.isTicked) continue;
+        const result = await part.save();
+        if (!result.ok) return { ok: false, message: result.message };
+        addToast({ type: "success", message: part.saved });
+        if (result.note !== undefined) addToast({ type: "info", message: result.note });
+        savedAnything = true;
+      }
+    } catch {
+      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+    } finally {
+      if (savedAnything) onSaved();
+    }
+    return { ok: true };
+  };
+
   const showResult = async (result: HostedReadingResult) => {
     const { proposal } = result;
     const offersCabang = !isPublished && proposal.cabang.length > 0;
@@ -482,17 +555,34 @@ export function HostedReadingPanel({
     }
     const stored = offersCabang ? await loadCategories(competitionId) : null;
     const storedCabangCount = stored?.length ?? 0;
-    const fillsTheOnlyCabang = storedCabangCount === 1 && startsOpen;
-    setCabangChoice(fillsTheOnlyCabang ? "existing" : "new");
-    setUnticked(initiallyUntickedRowsOf(proposal.competition, currentValues));
-    setReadingNumber((previous) => previous + 1);
-    setOpened({ result, storedCabangCount });
+    const reading: ReadingOpen = { result, storedCabangCount };
+    const pages = resultPagesOf(reading, isPublished, currentValues);
+    readingNumber.current += 1;
+    openModal({
+      title: RESULT_TITLE,
+      wide: true,
+      formId: RESULT_FORM_ID,
+      body: (
+        <HostedReadingDialog
+          key={readingNumber.current}
+          reading={reading}
+          pages={pages}
+          initiallyUnticked={initiallyUntickedRowsOf(proposal.competition, currentValues)}
+          initialCabangChoice={storedCabangCount === 1 && startsOpen ? "existing" : "new"}
+          websiteSkipLine={websiteSkipLineOf(result.websiteSkipReason ?? null)}
+          onSave={(unticked, cabangChoice) => saveTicked(reading, unticked, cabangChoice)}
+        />
+      ),
+      actions: [
+        { label: "Batal" },
+        { label: pages.length > 1 ? NEXT_PAGE_LABEL : SAVE_BUTTON_LABEL, variant: "primary" },
+      ],
+    });
   };
 
   const readFiles = async () => {
     setRefusal(null);
     setFieldErrors({});
-    setOpened(null);
     setIsReading(true);
     try {
       let documentKey: string | undefined;
@@ -529,84 +619,23 @@ export function HostedReadingPanel({
     void readFiles();
   };
 
-  const choicesOf = (reading: ReadingOpen): TickedChoices => ({
-    proposal: reading.result.proposal,
-    isTicked: (key) => !unticked[key],
-    isFilledInto: (cabangPosition) =>
-      cabangPosition === 0 && cabangChoice === "existing" && reading.storedCabangCount === 1,
-  });
-
-  // Competition, then cabang, then contacts, stopping at the first refusal. A part with nothing
-  // ticked is skipped.
-  const saveTicked = async (reading: ReadingOpen) => {
-    const choices = choicesOf(reading);
-    const saveRoute: SaveRoute = { expectedUserId, competitionId };
-    const competitionBody = tickedCompetitionBody(choices);
-    const cabangIsTicked =
-      !isPublished &&
-      choices.proposal.cabang.some((_, at) => tickedCabangFieldsOf(choices, at).size > 0);
-    const parts: Array<{ isTicked: boolean; saved: string; save: () => Promise<PartResult> }> = [
-      {
-        isTicked: Object.keys(competitionBody).length > 0,
-        saved: COMPETITION_SAVED,
-        save: () => saveCompetitionFields(saveRoute, competitionBody),
-      },
-      {
-        isTicked: cabangIsTicked,
-        saved: CABANG_SAVED,
-        save: () => saveCabangFields(saveRoute, choices),
-      },
-      {
-        isTicked: tickedContactsOf(choices).length > 0,
-        saved: CONTACTS_SAVED,
-        save: () => saveContacts(saveRoute, choices),
-      },
-    ];
-    let savedAnything = false;
-    let allSaved = true;
-    for (const part of parts) {
-      if (!part.isTicked) continue;
-      const result = await part.save();
-      if (!result.ok) {
-        addToast({ type: "error", message: result.message });
-        allSaved = false;
-        break;
-      }
-      addToast({ type: "success", message: part.saved });
-      if (result.note !== undefined) addToast({ type: "info", message: result.note });
-      savedAnything = true;
-    }
-    if (savedAnything) onSaved();
-    if (allSaved) setOpened(null);
-  };
-
-  const pressSave = async () => {
-    if (opened === null) return;
-    setIsSaving(true);
-    try {
-      await saveTicked(opened);
-    } catch {
-      addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const websiteSkipLine = websiteSkipLineOf(opened?.result.websiteSkipReason ?? null);
-
   return (
     <section className="content-section stack-md" aria-labelledby={HEADING_ID}>
-      <h2 className="section-title" id={HEADING_ID}>
-        {HEADING}
-      </h2>
+      <span className="form-label-row">
+        <h2 className="section-title" id={HEADING_ID}>
+          {HEADING}
+        </h2>
+        <InfoHint text={HELP_LINE} />
+      </span>
+      {posterPart}
       <div className="stack-md">
-        <p className="form-help">{HELP_LINE}</p>
+        <h3 className="dokumen-part-title">{READER_PART_HEADING}</h3>
         <ReadingSourceFields
           readButton={
             <Button
               variant="outline"
               loading={isReading}
-              disabled={isReadOnly || isSaving}
+              disabled={isReadOnly}
               onClick={() => void readFiles()}
             >
               {READ_BUTTON_LABEL}
@@ -624,71 +653,52 @@ export function HostedReadingPanel({
           onReadOnEnter={readOnEnter}
         />
         {refusal ? <FormError id="hosted-reading-error">{refusal}</FormError> : null}
-        {opened ? (
-          <HostedReadingResultView
-            key={readingNumber}
-            opened={opened}
-            isPublished={isPublished}
-            currentValues={currentValues}
-            unticked={unticked}
-            cabangChoice={cabangChoice}
-            websiteSkipLine={websiteSkipLine}
-            isSaving={isSaving}
-            onToggle={(key, isChecked) =>
-              setUnticked((previous) => ({ ...previous, [key]: !isChecked }))
-            }
-            onChooseCabang={setCabangChoice}
-            onSave={() => void pressSave()}
-          />
-        ) : null}
       </div>
     </section>
   );
 }
 
-type ResultViewProps = {
-  opened: ReadingOpen;
-  isPublished: boolean;
-  currentValues: HostedCurrentValues;
-  unticked: Record<string, boolean>;
-  cabangChoice: "new" | "existing";
-  websiteSkipLine: string | null;
-  isSaving: boolean;
-  onToggle: (key: string, isChecked: boolean) => void;
-  onChooseCabang: (choice: "new" | "existing") => void;
-  onSave: () => void;
-};
-
-function RowGroup({
-  headingId,
-  heading,
-  rows,
-  unticked,
-  onToggle,
-}: {
-  headingId: string;
+type ResultPage = {
+  key: string;
   heading: string;
   rows: ProposedRow[];
-  unticked: Record<string, boolean>;
-  onToggle: (key: string, isChecked: boolean) => void;
-}) {
-  if (rows.length === 0) return null;
-  return (
-    <section className="stack-sm">
-      <h3 id={headingId} className="section-title">
-        {heading}
-      </h3>
-      {rows.map((row) => (
-        <ReadingRowView
-          key={row.key}
-          row={row.display}
-          checked={!unticked[row.key]}
-          onChange={(isChecked) => onToggle(row.key, isChecked)}
-        />
-      ))}
-    </section>
-  );
-}
+  // The first cabang of a draft that holds one cabang may fill it instead of adding one.
+  offersExistingCabang: boolean;
+};
+
+// The pop-up's pages: the competition's data, the contacts, then one page per cabang of a draft.
+// A group with nothing read has no page.
+const resultPagesOf = (
+  reading: ReadingOpen,
+  isPublished: boolean,
+  currentValues: HostedCurrentValues,
+): ResultPage[] => {
+  const { proposal } = reading.result;
+  const cabangPages: ResultPage[] = isPublished
+    ? []
+    : proposal.cabang.map((cabang, position) => ({
+        key: `cabang-${position}`,
+        heading: cabang.title === "" ? `Cabang ${position + 1}` : cabang.title,
+        rows: cabangRowsOf(cabang, position),
+        offersExistingCabang: position === 0 && reading.storedCabangCount === 1,
+      }));
+  const pages: ResultPage[] = [
+    {
+      key: "competition",
+      heading: COMPETITION_GROUP,
+      rows: competitionRowsOf(proposal.competition, currentValues),
+      offersExistingCabang: false,
+    },
+    {
+      key: "contacts",
+      heading: CONTACTS_GROUP,
+      rows: contactRowsOf(proposal.contacts),
+      offersExistingCabang: false,
+    },
+    ...cabangPages,
+  ];
+  return pages.filter((page) => page.rows.length > 0);
+};
 
 function CabangChoice({
   headingId,
@@ -715,85 +725,96 @@ function CabangChoice({
   );
 }
 
-function HostedReadingResultView({
-  opened,
-  isPublished,
-  currentValues,
-  unticked,
-  cabangChoice,
+// The pop-up body: one page of read values at a time, each with its checkbox. The main button
+// reads Berikutnya until the last page, where it saves what is ticked on every page.
+function HostedReadingDialog({
+  reading,
+  pages,
+  initiallyUnticked,
+  initialCabangChoice,
   websiteSkipLine,
-  isSaving,
-  onToggle,
-  onChooseCabang,
   onSave,
-}: ResultViewProps) {
-  const { proposal, leftOutImagePositions } = opened.result;
-  const showsCabang = !isPublished;
-  const offersExistingCabang = !isPublished && opened.storedCabangCount === 1;
-  const cabangGroups = showsCabang
-    ? proposal.cabang.map((cabang, position) => ({
-        position,
-        heading: cabang.title === "" ? `Cabang ${position + 1}` : cabang.title,
-        rows: cabangRowsOf(cabang, position),
-      }))
-    : [];
-  const everyRow = [
-    ...competitionRowsOf(proposal.competition, currentValues),
-    ...contactRowsOf(proposal.contacts),
-    ...cabangGroups.flatMap((group) => group.rows),
-  ];
-  const nothingTicked = everyRow.every((row) => unticked[row.key]);
+}: {
+  reading: ReadingOpen;
+  pages: ResultPage[];
+  initiallyUnticked: Record<string, boolean>;
+  initialCabangChoice: "new" | "existing";
+  websiteSkipLine: string | null;
+  onSave: (
+    unticked: Record<string, boolean>,
+    cabangChoice: "new" | "existing",
+  ) => Promise<ModalOutcome>;
+}) {
+  const runTask = useModalTask();
+  const setMainActionLabel = useModalMainActionLabel();
+  const setMainActionDisabled = useModalMainActionDisabled();
+  const [pageIndex, setPageIndex] = useState(0);
+  const [unticked, setUnticked] = useState(initiallyUnticked);
+  const [cabangChoice, setCabangChoice] = useState(initialCabangChoice);
+  const page = pages[pageIndex];
+  const isLastPage = pageIndex === pages.length - 1;
+  const nothingTicked = pages.every((each) => each.rows.every((row) => unticked[row.key]));
+
+  useEffect(() => {
+    setMainActionLabel(isLastPage ? SAVE_BUTTON_LABEL : NEXT_PAGE_LABEL);
+    setMainActionDisabled(isLastPage && nothingTicked);
+  }, [isLastPage, nothingTicked, setMainActionLabel, setMainActionDisabled]);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!isLastPage) {
+      setPageIndex((index) => index + 1);
+      return;
+    }
+    void runTask(() => onSave(unticked, cabangChoice));
+  };
+
+  if (page === undefined) return null;
+  const headingId = `hosted-reading-page-${page.key}`;
 
   return (
-    <Panel className="repost-reading" role="region" aria-label={HEADING}>
-      <RowGroup
-        headingId="hosted-reading-group-competition"
-        heading={COMPETITION_GROUP}
-        rows={competitionRowsOf(proposal.competition, currentValues)}
-        unticked={unticked}
-        onToggle={onToggle}
-      />
-      <RowGroup
-        headingId="hosted-reading-group-contacts"
-        heading={CONTACTS_GROUP}
-        rows={contactRowsOf(proposal.contacts)}
-        unticked={unticked}
-        onToggle={onToggle}
-      />
-      {cabangGroups.map((group) => {
-        const headingId = `hosted-reading-group-cabang-${group.position}`;
-        return (
-          <div key={group.position} className="stack-sm">
-            <RowGroup
-              headingId={headingId}
-              heading={group.heading}
-              rows={group.rows}
-              unticked={unticked}
-              onToggle={onToggle}
-            />
-            {group.position === 0 && offersExistingCabang ? (
-              <CabangChoice headingId={headingId} choice={cabangChoice} onChoose={onChooseCabang} />
-            ) : null}
-          </div>
-        );
-      })}
-      {leftOutImagePositions.map((position) => (
-        <p className="form-help" key={position}>
-          {leftOutImageLineOf(position)}
-        </p>
-      ))}
-      {websiteSkipLine === null ? null : <p className="form-help">{websiteSkipLine}</p>}
-      <div className="pf-editor-form-actions">
-        <Button
-          type="button"
-          size="sm"
-          loading={isSaving}
-          disabled={nothingTicked}
-          onClick={onSave}
-        >
-          {SAVE_BUTTON_LABEL}
-        </Button>
-      </div>
-    </Panel>
+    <form id={RESULT_FORM_ID} noValidate onSubmit={submit} className="stack-md">
+      <p className="muted-copy">{`Halaman ${pageIndex + 1} dari ${pages.length}`}</p>
+      <section className="stack-sm" aria-labelledby={headingId}>
+        <h3 id={headingId} className="section-title">
+          {page.heading}
+        </h3>
+        {page.rows.map((row) => (
+          <ReadingRowView
+            key={row.key}
+            row={row.display}
+            checked={!unticked[row.key]}
+            onChange={(isChecked) =>
+              setUnticked((previous) => ({ ...previous, [row.key]: !isChecked }))
+            }
+          />
+        ))}
+        {page.offersExistingCabang ? (
+          <CabangChoice headingId={headingId} choice={cabangChoice} onChoose={setCabangChoice} />
+        ) : null}
+      </section>
+      {isLastPage
+        ? reading.result.leftOutImagePositions.map((position) => (
+            <p className="form-help" key={position}>
+              {leftOutImageLineOf(position)}
+            </p>
+          ))
+        : null}
+      {isLastPage && websiteSkipLine !== null ? (
+        <p className="form-help">{websiteSkipLine}</p>
+      ) : null}
+      {pageIndex > 0 ? (
+        <div>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={() => setPageIndex((index) => index - 1)}
+          >
+            {PREVIOUS_PAGE_LABEL}
+          </Button>
+        </div>
+      ) : null}
+    </form>
   );
 }

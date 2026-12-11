@@ -18,6 +18,8 @@ type CompetitionImageSectionProps = {
   helpText: string;
   initialImages: CompetitionImageItem[];
   expectedUserId: string | null;
+  // Drawn as one part of a larger section, under a small heading, instead of a card of its own.
+  embedded?: boolean;
 };
 
 const UPLOAD_FALLBACK = "Gambar gagal diunggah. Coba lagi.";
@@ -50,6 +52,7 @@ export function CompetitionImageSection({
   helpText,
   initialImages,
   expectedUserId,
+  embedded = false,
 }: CompetitionImageSectionProps) {
   const { openModal } = useModal();
   const { addToast } = useToast();
@@ -178,11 +181,21 @@ export function CompetitionImageSection({
     });
   };
 
+  const Wrapper = embedded ? "div" : "section";
+  const Heading = embedded ? "h3" : "h2";
   return (
-    <section className="content-section stack-md" aria-labelledby="repost-images-heading">
+    <Wrapper
+      className={embedded ? "stack-md" : "content-section stack-md"}
+      aria-labelledby={embedded ? undefined : "repost-images-heading"}
+    >
       <div className="section-heading">
         <div>
-          <h2 id="repost-images-heading">{heading}</h2>
+          <Heading
+            id="repost-images-heading"
+            className={embedded ? "dokumen-part-title" : undefined}
+          >
+            {heading}
+          </Heading>
         </div>
         <span className="muted-copy" id="repost-image-count">
           {`${images.length} dari ${MAX_REPOST_IMAGES} gambar`}
@@ -259,6 +272,6 @@ export function CompetitionImageSection({
           {error ? <FormError id="repost-image-error">{error}</FormError> : null}
         </>
       )}
-    </section>
+    </Wrapper>
   );
 }
