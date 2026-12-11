@@ -1,10 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckboxField, Feedback, FormLabelText, Panel, Skeleton } from "@/components/ui";
+import {
+  CheckboxField,
+  Feedback,
+  FormLabelText,
+  Skeleton,
+  Table,
+  type TableColumn,
+  type TableRowData,
+} from "@/components/ui";
 import { describePartLoadFailure } from "@/components/institution/competition-editor-parts";
 import { longDateOf } from "@/components/reposts/repost-reading-panel";
-import { computePlatformFee, type FeeComputation, type FeeRuleTerms } from "@/lib/finance/fee";
+import { computePlatformFee, type FeeRuleTerms } from "@/lib/finance/fee";
 import { formatRupiah } from "@/lib/finance/payment-display";
 
 type FeeRule = {
@@ -42,30 +50,32 @@ const toFeeRuleTerms = (feeRule: FeeRule): FeeRuleTerms => ({
   currency: feeRule.currency as FeeRuleTerms["currency"],
 });
 
-function FeeBreakdownPanel({ preview }: { preview: FeeComputation }) {
-  return (
-    <Panel className="stack-sm">
-      <FormLabelText as="p">Rincian per pendaftaran</FormLabelText>
-      <dl className="detail-grid">
-        <div>
-          <dt>Dibayar peserta</dt>
-          <dd className="data-text">{formatRupiah(preview.grossAmount, CURRENCY)}</dd>
-        </div>
-        <div>
-          <dt>Biaya layanan Lombakita</dt>
-          <dd className="data-text">{formatRupiah(preview.platformFeeAmount, CURRENCY)}</dd>
-        </div>
-        <div>
-          <dt>Diterima lembaga Anda</dt>
-          <dd className="data-text">{formatRupiah(preview.institutionNetAmount, CURRENCY)}</dd>
-        </div>
-      </dl>
-      <p className="form-help">
-        Dana peserta masuk langsung ke rekening lembaga Anda. Biaya layanan dicatat sebagai tagihan
-        Lombakita kepada lembaga, bukan dipotong dari transfer peserta.
-      </p>
-    </Panel>
-  );
+const FEE_BREAKDOWN_COLUMNS: readonly TableColumn[] = [
+  { key: "wave", header: "Gelombang", kind: "name", nowrap: true },
+  { key: "until", header: "Berlaku", kind: "text" },
+  { key: "gross", header: "Dibayar peserta", kind: "number" },
+  { key: "fee", header: "Biaya layanan Lombakita", kind: "number" },
+  { key: "net", header: "Diterima lembaga Anda", kind: "number" },
+];
+
+// One row per wave in the shared table. The amounts come from the ledger's own function, so what
+// the organiser is shown and what they are billed are the same arithmetic rather than two
+// implementations that agree today.
+function FeeBreakdownTable({ cabang, terms }: { cabang: PaidCabang; terms: FeeRuleTerms }) {
+  const rows: TableRowData[] = cabang.waves.map((wave) => {
+    const preview = computePlatformFee(wave.amount, terms);
+    return {
+      key: String(wave.position),
+      cells: {
+        wave: `Gelombang ${wave.position + 1}`,
+        until: waveEndText(wave),
+        gross: formatRupiah(preview.grossAmount, CURRENCY),
+        fee: formatRupiah(preview.platformFeeAmount, CURRENCY),
+        net: formatRupiah(preview.institutionNetAmount, CURRENCY),
+      },
+    };
+  });
+  return <Table label="Rincian per pendaftaran" columns={FEE_BREAKDOWN_COLUMNS} rows={rows} />;
 }
 
 const readFeeRule = async (competitionId: string): Promise<FeeLoadOutcome> => {
@@ -186,18 +196,13 @@ export function PaidPublishConsent({
           {cabangCount === 1 ? null : (
             <FormLabelText as="p">{`Cabang ${cabang.title}`}</FormLabelText>
           )}
-          {cabang.waves.map((wave) => (
-            <div key={wave.position} className="stack-sm">
-              <FormLabelText as="p">{`Gelombang ${wave.position + 1}`}</FormLabelText>
-              <p className="form-help">{waveEndText(wave)}</p>
-              {/* Computed with the ledger's own function, so what the organiser is shown and what
-                  they are billed are the same arithmetic rather than two implementations that
-                  agree today. */}
-              <FeeBreakdownPanel preview={computePlatformFee(wave.amount, terms)} />
-            </div>
-          ))}
+          <FeeBreakdownTable cabang={cabang} terms={terms} />
         </div>
       ))}
+      <p className="form-help">
+        Dana peserta masuk langsung ke rekening lembaga Anda. Biaya layanan dicatat sebagai tagihan
+        Lombakita kepada lembaga, bukan dipotong dari transfer peserta.
+      </p>
       <CheckboxField
         id="publish-fee-ack"
         checked={given}

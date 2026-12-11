@@ -62,10 +62,17 @@ const renderConsent = (
   return { ...view, onConsentChange };
 };
 
-const rowValue = (term: string): string => {
-  const row = screen.getByText(term).closest("div");
-  return (row?.querySelector("dd")?.textContent ?? "").replace(/ /g, " ");
+// The cells of one column of the breakdown table, one per wave, in row order.
+const columnValues = (header: string): string[] => {
+  const headerCell = screen.getByRole("columnheader", { name: header });
+  const table = headerCell.closest("table") as HTMLTableElement;
+  const columnIndex = [...(headerCell.parentElement?.children ?? [])].indexOf(headerCell);
+  return [...table.querySelectorAll("tbody tr")].map((row) =>
+    (row.children[columnIndex]?.textContent ?? "").replace(/ /g, " "),
+  );
 };
+
+const rowValue = (header: string): string => columnValues(header)[0] ?? "";
 
 const asText = (amount: number): string => formatRupiah(amount, "IDR").replace(/ /g, " ");
 
@@ -136,16 +143,11 @@ describe("the fee consent at publish", () => {
     expect(screen.getByText("Gelombang 2")).toBeTruthy();
     expect(screen.getByText("sampai 2 Februari 2027")).toBeTruthy();
     expect(screen.getByText("sampai pendaftaran ditutup")).toBeTruthy();
-    expect(screen.getAllByText("Rincian per pendaftaran")).toHaveLength(2);
-    expect(screen.getAllByText("Dibayar peserta")).toHaveLength(2);
-    expect(screen.getAllByText("Biaya layanan Lombakita")).toHaveLength(2);
-    expect(screen.getAllByText("Diterima lembaga Anda")).toHaveLength(2);
-    const paidAmounts = screen
-      .getAllByText("Dibayar peserta")
-      .map((term) =>
-        (term.closest("div")?.querySelector("dd")?.textContent ?? "").replace(/ /g, " "),
-      );
-    expect(paidAmounts).toEqual([asText(50000), asText(75000)]);
+    // One table for the cabang, one row per wave.
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+    expect(columnValues("Dibayar peserta")).toEqual([asText(50000), asText(75000)]);
+    expect(columnValues("Biaya layanan Lombakita")).toEqual([asText(1250), asText(1875)]);
+    expect(columnValues("Diterima lembaga Anda")).toEqual([asText(48750), asText(73125)]);
   });
 
   it("builds the publish body from the rule and the waves it showed", () => {

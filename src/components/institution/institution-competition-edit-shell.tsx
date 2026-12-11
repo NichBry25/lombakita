@@ -2292,14 +2292,21 @@ export const InstitutionCompetitionEditShell = ({
           {isDraft && (activeStep === null || activeStep === COMPETITION_STEP_COUNT) ? (
             <>
               {feeConsentIsRequired ? (
-                <div id="persetujuan-biaya">
+                <section
+                  id="persetujuan-biaya"
+                  className="content-section stack-md"
+                  aria-labelledby="persetujuan-biaya-heading"
+                >
+                  <h2 id="persetujuan-biaya-heading" className="section-title">
+                    Persetujuan biaya
+                  </h2>
                   <PaidPublishConsent
                     competitionId={competitionId}
                     paidCabang={paidCabang}
                     cabangCount={storedCabang.length}
                     onConsentChange={setFeeConsent}
                   />
-                </div>
+                </section>
               ) : null}
               <div id="pedoman-kompetisi">
                 <CompetitionGuidelinesCard />
