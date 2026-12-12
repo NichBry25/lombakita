@@ -1655,12 +1655,22 @@ const runDeidentificationWrites = async (
   );
 
   // By writer, not by uploader: the description the target wrote goes, on any member's upload, and
-  // a teammate's description on the target's own upload stays.
+  // a teammate's description on the target's own upload stays. A description with no recorded
+  // writer is taken as its uploader's, so it goes from the target's own uploads and stays on a
+  // teammate's.
   await scrubIn("competition_submission_descriptions", () =>
     tx
       .update(competitionSubmissions)
       .set({ description: null, descriptionById: null, updatedAt: sql`now()` })
-      .where(eq(competitionSubmissions.descriptionById, accountId))
+      .where(
+        or(
+          eq(competitionSubmissions.descriptionById, accountId),
+          and(
+            eq(competitionSubmissions.submittedById, accountId),
+            isNull(competitionSubmissions.descriptionById),
+          ),
+        ),
+      )
       .returning({ id: competitionSubmissions.id }),
   );
 

@@ -501,7 +501,7 @@ export const createInstagramTickRequest = async (
   assertCanSubmitTickRequest(verificationStatus, tickPath);
 
   // A workspace that holds a tick, a Path A tick included, proves its name through documents when
-  // staff ask. A request already waiting is left for staff to decide as before.
+  // staff ask. A request already waiting is left for staff to decide.
   if (verificationStatus === "verified") throw buildTickAlreadyHeldError();
 
   const emailDomainFlag = await deriveSubmitterEmailDomainFlag(institutionType, actorUserId, db);
@@ -524,7 +524,7 @@ export const createInstagramTickRequest = async (
 
     // A Path A tick does not take this lock, so one that committed after the read above the
     // transaction is seen only here and refused the same way. A tick that commits after this read
-    // can still leave a waiting request, which staff decide as before.
+    // can still leave a waiting request, which staff decide.
     assertCanSubmitTickRequest(institution.verificationStatus, institution.tickPath);
     if (institution.verificationStatus === "verified") throw buildTickAlreadyHeldError();
 

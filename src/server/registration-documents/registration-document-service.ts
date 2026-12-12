@@ -2338,9 +2338,10 @@ export type DocumentRequestTarget = {
 };
 
 // The Minta dokumen panel's targets: every registration eligible for a document request, a team
-// once as its captain's row with all its eligible rows behind it. A target is unmet when the
-// newest request of any of its rows is requested, submitted or rejected.
-// Unmet here reads only the newest request of each row, unlike listUnmetDocumentRegistrations.
+// once. A team is shown as its captain's row, or as its first eligible row when the captain's row
+// is not eligible, with all its eligible rows behind it. A target is unmet when the newest request
+// of any of its rows is requested, submitted or rejected, unlike listUnmetDocumentRegistrations,
+// which counts any request of the row.
 export const listDocumentRequestTargets = async (
   institutionId: string,
   competitionId: string,

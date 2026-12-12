@@ -337,6 +337,7 @@ describe.skipIf(skipWithoutDatabase)(
 
       const outcome = await run.settled;
 
+      if (!outcome.ok) throw outcome.error;
       expect(outcome).toMatchObject({ ok: true });
       expect(await registrationLinksOf(fixture.userA)).toEqual([null]);
     });
@@ -361,6 +362,7 @@ describe.skipIf(skipWithoutDatabase)(
 
       const outcome = await run.settled;
 
+      if (!outcome.ok) throw outcome.error;
       expect(outcome).toMatchObject({ ok: true });
       expect(await registrationLinksOf(fixture.userA)).toEqual([null]);
     });
@@ -378,6 +380,7 @@ describe.skipIf(skipWithoutDatabase)(
 
       const outcome = await run.settled;
 
+      if (!outcome.ok) throw outcome.error;
       expect(outcome).toMatchObject({ ok: true });
       expect(await seenMarkCountOf(fixture.userA)).toBe(0);
     });

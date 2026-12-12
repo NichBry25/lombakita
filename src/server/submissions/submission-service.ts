@@ -605,8 +605,9 @@ export const createOrReplaceSubmission = async (
 };
 
 // An edit of the current file's note: same access, window, cancellation and freeze checks as the
-// upload, and no new version, uploader or notice. The editor is recorded as the note's writer, so
-// de-identifying that account clears the note.
+// upload, and no new version, uploader or notice. An edit that changes the text records the
+// editor as the note's writer, so de-identifying that account clears the note. A save of the same
+// text keeps the writer.
 export const updateSubmissionDescription = async (
   competitionId: string,
   registrationId: string,
@@ -637,10 +638,12 @@ export const updateSubmissionDescription = async (
   );
 
   const descriptionById = description === null ? null : userId;
+  // SET reads the row as stored before this update, so the comparison is with the stored text.
+  const descriptionByIdAfterSave = sql`CASE WHEN ${competitionSubmissions.description} IS DISTINCT FROM ${description} THEN ${descriptionById} ELSE ${competitionSubmissions.descriptionById} END`;
 
   const [row] = await db
     .update(competitionSubmissions)
-    .set({ description, descriptionById, updatedAt: sql`now()` })
+    .set({ description, descriptionById: descriptionByIdAfterSave, updatedAt: sql`now()` })
     .where(eq(competitionSubmissions.registrationId, registration.id))
     .returning();
 

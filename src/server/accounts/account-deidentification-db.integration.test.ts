@@ -2944,6 +2944,59 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
       });
     });
 
+    it("clears a description with no recorded writer on the target's own upload", async () => {
+      await inRollback(async (tx) => {
+        const t = await buildSharedRegistrationFixture(tx);
+        await tx
+          .update(competitionSubmissions)
+          .set({ description: "Tanpa penulis", descriptionById: null })
+          .where(eq(competitionSubmissions.registrationId, t.teammateRegistration));
+
+        await run(tx, t.f.operator, t.f.target, {
+          confirmUsername: t.f.targetUsername,
+          reason: "permintaan pemilik",
+        });
+
+        expect(await readSubmissionRow(tx, t.teammateRegistration)).toEqual({
+          submittedById: t.f.target,
+          fileKey: "[dihapus]",
+          fileName: "[dihapus]",
+          description: null,
+          descriptionById: null,
+        });
+        expect(await readSubmissionRow(tx, t.captainRegistration)).toEqual({
+          submittedById: t.teammate,
+          fileKey: t.teammateSubmissionKey,
+          fileName: "mate.pdf",
+          description: "Catatan rekan",
+          descriptionById: t.teammate,
+        });
+      });
+    });
+
+    it("keeps a description with no recorded writer on a teammate's upload", async () => {
+      await inRollback(async (tx) => {
+        const t = await buildSharedRegistrationFixture(tx);
+        await tx
+          .update(competitionSubmissions)
+          .set({ descriptionById: null })
+          .where(eq(competitionSubmissions.registrationId, t.captainRegistration));
+
+        await run(tx, t.f.operator, t.f.target, {
+          confirmUsername: t.f.targetUsername,
+          reason: "permintaan pemilik",
+        });
+
+        expect(await readSubmissionRow(tx, t.captainRegistration)).toEqual({
+          submittedById: t.teammate,
+          fileKey: t.teammateSubmissionKey,
+          fileName: "mate.pdf",
+          description: "Catatan rekan",
+          descriptionById: null,
+        });
+      });
+    });
+
     it("removes the captain's document-request file under a team registration", async () => {
       await inRollback(async (tx) => {
         const t = await buildSharedRegistrationFixture(tx);

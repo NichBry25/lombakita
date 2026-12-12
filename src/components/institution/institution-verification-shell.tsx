@@ -167,6 +167,7 @@ const REFUSALS_THAT_RELOAD_THE_PAGE: readonly string[] = [
   "institution_tick_closed_needs_documents",
   "institution_tick_live_paid_competition",
   "institution_name_proof_needs_documents",
+  "institution_tick_already_held",
   "institution_tick_no_organization_email",
   "institution_tick_no_website",
   "institution_tick_domain_mismatch",

@@ -1,7 +1,8 @@
 // The organizer's read access to a participant's submitted work: metadata for the review page and
 // a short-lived presigned GET for the file itself, scoped to the institution that owns the
-// competition. The candidate's own view of the same file is in submission-service.ts and serves
-// it through decideSubmissionFileServing below, so both views apply one type rule.
+// competition. The candidate's own view of the same file is in
+// src/server/submissions/submission-service.ts and serves it through decideSubmissionFileServing
+// below, so both views apply one type rule.
 //
 // Access is gated at the route layer via requireAdminInstitutionBySlug; this service additionally
 // enforces competition ownership, so a registrationId belonging to another institution collapses

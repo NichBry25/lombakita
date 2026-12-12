@@ -698,6 +698,43 @@ const descriptionWriterOf = async (tx: Database, registrationId: string) => {
   return row;
 };
 
+// The route reads the real clock, so each PATCH runs with Date faked to day 21 at 11:00.
+const patchDescriptionThroughRoute = async (
+  tx: Database,
+  competitionId: string,
+  registrationId: string,
+  actorId: string,
+  description: string | null,
+): Promise<number> => {
+  stageActor(tx, actorId);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(wibInstantOf(21, "11:00"));
+  try {
+    const response = await patchSubmissionRoute(
+      new Request(
+        `https://lombakita.test/api/v1/competitions/${competitionId}/registrations/${registrationId}/submission`,
+        {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            "X-Expected-User-Id": actorId,
+          },
+          body: JSON.stringify({ description }),
+        },
+      ),
+      {
+        params: Promise.resolve({
+          competitionId,
+          registrationId,
+        }),
+      },
+    );
+    return response.status;
+  } finally {
+    vi.useRealTimers();
+  }
+};
+
 const submissionActivityCountOf = async (tx: Database, cabangId: string): Promise<number> => {
   const [row] = await tx
     .select({ count: pendingOrganizerActivity.count })
@@ -1317,35 +1354,6 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
       const team = await registeredTeamIn(tx, competitionId, fixture.kimia, "kimia", 1);
       const member = team.members[0]!;
       const captainRegistration = await teamRegistrationOf(tx, team, competitionId);
-      const patchAsMember = async (description: string | null): Promise<number> => {
-        stageActor(tx, member.id);
-        vi.useFakeTimers({ toFake: ["Date"] });
-        vi.setSystemTime(wibInstantOf(21, "11:00"));
-        try {
-          const response = await patchSubmissionRoute(
-            new Request(
-              `https://lombakita.test/api/v1/competitions/${competitionId}/registrations/${captainRegistration.registrationId}/submission`,
-              {
-                method: "PATCH",
-                headers: {
-                  "content-type": "application/json",
-                  "X-Expected-User-Id": member.id,
-                },
-                body: JSON.stringify({ description }),
-              },
-            ),
-            {
-              params: Promise.resolve({
-                competitionId,
-                registrationId: captainRegistration.registrationId,
-              }),
-            },
-          );
-          return response.status;
-        } finally {
-          vi.useRealTimers();
-        }
-      };
 
       await uploadAt(
         tx,
@@ -1356,10 +1364,22 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
       );
       const uploaded = await descriptionWriterOf(tx, captainRegistration.registrationId);
 
-      const editStatus = await patchAsMember("Dari anggota");
+      const editStatus = await patchDescriptionThroughRoute(
+        tx,
+        competitionId,
+        captainRegistration.registrationId,
+        member.id,
+        "Dari anggota",
+      );
       const edited = await descriptionWriterOf(tx, captainRegistration.registrationId);
 
-      const clearStatus = await patchAsMember(null);
+      const clearStatus = await patchDescriptionThroughRoute(
+        tx,
+        competitionId,
+        captainRegistration.registrationId,
+        member.id,
+        null,
+      );
       const cleared = await descriptionWriterOf(tx, captainRegistration.registrationId);
 
       expect({ uploaded, editStatus, edited, clearStatus, cleared }).toEqual({
@@ -1378,6 +1398,69 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
         cleared: {
           description: null,
           descriptionById: null,
+          submittedById: team.captain.id,
+        },
+      });
+    });
+  });
+
+  it("a teammate's save of the unchanged text through the route keeps the writer, and a changed text records the teammate", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const team = await registeredTeamIn(tx, competitionId, fixture.kimia, "kimia", 1);
+      const member = team.members[0]!;
+      const captainRegistration = await teamRegistrationOf(tx, team, competitionId);
+
+      await uploadAt(
+        tx,
+        competitionId,
+        captainRegistration,
+        wibInstantOf(21, "10:00"),
+        "Catatan A",
+      );
+      const uploaded = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      const sameTextStatus = await patchDescriptionThroughRoute(
+        tx,
+        competitionId,
+        captainRegistration.registrationId,
+        member.id,
+        "Catatan A",
+      );
+      const afterSameText = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      const changedTextStatus = await patchDescriptionThroughRoute(
+        tx,
+        competitionId,
+        captainRegistration.registrationId,
+        member.id,
+        "Catatan B",
+      );
+      const afterChangedText = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      expect({
+        uploaded,
+        sameTextStatus,
+        afterSameText,
+        changedTextStatus,
+        afterChangedText,
+      }).toEqual({
+        uploaded: {
+          description: "Catatan A",
+          descriptionById: team.captain.id,
+          submittedById: team.captain.id,
+        },
+        sameTextStatus: 200,
+        afterSameText: {
+          description: "Catatan A",
+          descriptionById: team.captain.id,
+          submittedById: team.captain.id,
+        },
+        changedTextStatus: 200,
+        afterChangedText: {
+          description: "Catatan B",
+          descriptionById: member.id,
           submittedById: team.captain.id,
         },
       });

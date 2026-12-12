@@ -24,7 +24,7 @@ const sameCabangOwnRegistrationSql = (userId: string, eventRegistrationIdSql: SQ
 
 const registrationLinkSql = (userId: string, link: RegistrationLink): SQL => {
   if (link.kind === "registration") {
-    // FOR KEY SHARE: a registration deleted mid-insert gives no link instead of a failed insert.
+    // FOR KEY SHARE, as on sameCabangOwnRegistrationSql above.
     return sql`(SELECT "competition_registrations"."id" FROM "competition_registrations" WHERE "competition_registrations"."id" = ${link.registrationId} AND "competition_registrations"."student_id" = ${userId} FOR KEY SHARE)`;
   }
 
