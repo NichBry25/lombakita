@@ -10,6 +10,8 @@ import {
   parseEducationInput,
   parseExperienceInput,
   parseSkillInput,
+  parseSkillLinkInput,
+  parseSkillOrderInput,
   parseSocialLinkInput,
   profileCollectionErrorStatus,
 } from "@/server/user-profile/profile-collections-core";
@@ -24,6 +26,9 @@ import {
   deleteExperience,
   deleteSkill,
   deleteSocialLink,
+  linkSkillToItem,
+  reorderSkills,
+  unlinkSkillFromItem,
   updateCertification,
   updateEducation,
   updateExperience,
@@ -32,7 +37,7 @@ import {
 
 // Each registry entry hides its collection's concrete Input type behind a uniform
 // (userId, payload) shape so the route handlers stay collection-agnostic. `update` is absent for
-// skills (a skill has no editable field beyond its unique name — callers delete and re-add).
+// skills (a skill's name is its only typed field, so callers delete and re-add; its order is saved by saveSkillOrder).
 type CollectionHandlers = {
   create: (userId: string, payload: unknown) => Promise<unknown>;
   update?: (userId: string, id: string, payload: unknown) => Promise<unknown>;
@@ -146,6 +151,48 @@ export const deleteCollectionEntry = async (
     if (!handlers) return unknownCollection();
     await handlers.remove(session.user.id, entryId);
     return NextResponse.json({ ok: true });
+  } catch (error) {
+    return mapError(error);
+  }
+};
+
+// PUT /api/v1/users/me/profile/skill-order
+export const saveSkillOrder = async (request: Request): Promise<Response> => {
+  try {
+    const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
+    const payload = await readJson(request);
+    const input = parseSkillOrderInput(payload);
+    await reorderSkills(session.user.id, input);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return mapError(error);
+  }
+};
+
+// POST /api/v1/users/me/profile/skill-links
+export const addSkillLink = async (request: Request): Promise<Response> => {
+  try {
+    const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
+    const payload = await readJson(request);
+    const input = parseSkillLinkInput(payload);
+    await linkSkillToItem(session.user.id, input);
+    return NextResponse.json({ linked: true });
+  } catch (error) {
+    return mapError(error);
+  }
+};
+
+// DELETE /api/v1/users/me/profile/skill-links
+export const removeSkillLink = async (request: Request): Promise<Response> => {
+  try {
+    const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
+    const payload = await readJson(request);
+    const input = parseSkillLinkInput(payload);
+    await unlinkSkillFromItem(session.user.id, input);
+    return NextResponse.json({ linked: false });
   } catch (error) {
     return mapError(error);
   }

@@ -15,12 +15,18 @@ import {
 } from "@/server/db/schema";
 import {
   deleteObject,
+  generatePresignedGetUrl,
   generatePresignedPutUrl,
   headObject,
   isR2Available,
   listObjects,
   readObjectHead,
 } from "@/server/storage/r2.client";
+import {
+  decideSubmissionFileServing,
+  PRESIGNED_DOWNLOAD_EXPIRY_SECONDS,
+} from "@/server/participants/submission-file-service";
+import { buildContentDisposition } from "@/lib/recruiter-verification/verification-document";
 import { detectFileFamily } from "@/server/storage/file-signature";
 import {
   isSubmissionWindowOpen,
@@ -241,6 +247,45 @@ export const getSubmission = async (
   const { registration } = await requireAccess(competitionId, registrationId, userId, db);
   assertNotCancelled(registration);
   return getSubmissionRow(registrationId, db);
+};
+
+// Mints a short-lived presigned GET for the current submission of a registration the caller can
+// access, with getSubmission's checks. Served by the organizer's type rule, writes no audit row
+// and names no uploader.
+export const resolveSubmissionFileUrlForCandidate = async (
+  competitionId: string,
+  registrationId: string,
+  userId: string,
+  requestedDisposition: "inline" | "attachment",
+  db: Database = getDb(),
+): Promise<{ url: string; disposition: "inline" | "attachment" }> => {
+  const { registration } = await requireAccess(competitionId, registrationId, userId, db);
+  assertNotCancelled(registration);
+
+  const submission = await getSubmissionRow(registrationId, db);
+  if (!submission) {
+    throw new SubmissionError(
+      "submission_not_found",
+      "No submission has been recorded for this registration",
+    );
+  }
+
+  if (!isR2Available()) {
+    throw new SubmissionError(
+      "submission_download_unavailable",
+      "File storage is not configured, so submission downloads are unavailable",
+    );
+  }
+
+  const { disposition, contentType } = decideSubmissionFileServing(
+    submission.fileMimeType,
+    requestedDisposition,
+  );
+  const url = await generatePresignedGetUrl(submission.fileKey, PRESIGNED_DOWNLOAD_EXPIRY_SECONDS, {
+    responseContentType: contentType,
+    responseContentDisposition: buildContentDisposition(disposition, submission.fileName),
+  });
+  return { url, disposition };
 };
 
 export type UploadUrlGrant = {
@@ -499,6 +544,10 @@ export const createOrReplaceSubmission = async (
   // reclaimed afterwards.
   const previous = await getSubmissionRow(registrationId, db);
 
+  // The uploader writes the description the upload carries; an upload without one clears both.
+  const description = metadata.description ?? null;
+  const descriptionById = description === null ? null : userId;
+
   const [row] = await db
     .insert(competitionSubmissions)
     .values({
@@ -508,6 +557,8 @@ export const createOrReplaceSubmission = async (
       fileName: metadata.fileName,
       fileSizeBytes: confirmed.sizeBytes,
       fileMimeType: confirmed.contentType,
+      description,
+      descriptionById,
     })
     .onConflictDoUpdate({
       target: competitionSubmissions.registrationId,
@@ -517,6 +568,8 @@ export const createOrReplaceSubmission = async (
         fileName: metadata.fileName,
         fileSizeBytes: confirmed.sizeBytes,
         fileMimeType: confirmed.contentType,
+        description,
+        descriptionById,
         version: sql`${competitionSubmissions.version} + 1`,
         updatedAt: sql`now()`,
       },
@@ -547,6 +600,59 @@ export const createOrReplaceSubmission = async (
       error: err instanceof Error ? err.message : String(err),
     });
   });
+
+  return row;
+};
+
+// An edit of the current file's note: same access, window, cancellation and freeze checks as the
+// upload, and no new version, uploader or notice. An edit that changes the text records the
+// editor as the note's writer, so de-identifying that account clears the note. A save of the same
+// text keeps the writer.
+export const updateSubmissionDescription = async (
+  competitionId: string,
+  registrationId: string,
+  userId: string,
+  description: string | null,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<SubmissionRecord> => {
+  const { registration, competition } = await requireAccess(
+    competitionId,
+    registrationId,
+    userId,
+    db,
+  );
+
+  if (!isSubmissionWindowOpen(competition, now)) {
+    throw new SubmissionError(
+      "submission_window_closed",
+      "The submission window for this competition is not open",
+    );
+  }
+
+  assertNotCancelled(registration);
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new SubmissionError(code, message),
+  );
+
+  const descriptionById = description === null ? null : userId;
+  // SET reads the row as stored before this update, so the comparison is with the stored text.
+  const descriptionByIdAfterSave = sql`CASE WHEN ${competitionSubmissions.description} IS DISTINCT FROM ${description} THEN ${descriptionById} ELSE ${competitionSubmissions.descriptionById} END`;
+
+  const [row] = await db
+    .update(competitionSubmissions)
+    .set({ description, descriptionById: descriptionByIdAfterSave, updatedAt: sql`now()` })
+    .where(eq(competitionSubmissions.registrationId, registration.id))
+    .returning();
+
+  if (!row) {
+    throw new SubmissionError(
+      "submission_not_found",
+      "No submission has been recorded for this registration",
+    );
+  }
 
   return row;
 };

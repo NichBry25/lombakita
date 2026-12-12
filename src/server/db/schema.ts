@@ -374,6 +374,8 @@ export const profileExperiences = pgTable(
   },
   (table) => [
     index("profile_experiences_user_id_idx").on(table.userId),
+    // Redundant beside the primary key, and required so profile_skill_links can carry a composite foreign key on (id, user_id).
+    uniqueIndex("profile_experiences_id_user_id_unique_idx").on(table.id, table.userId),
     check(
       "profile_experiences_date_order_chk",
       sql`${table.startDate} IS NULL OR ${table.endDate} IS NULL OR ${table.endDate} >= ${table.startDate}`,
@@ -422,12 +424,16 @@ export const profileSkills = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    // Display order from 1 per account. Not unique, so saving a new order is a plain update; equal positions read by lower(name).
+    position: integer("position").notNull(),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     index("profile_skills_user_id_idx").on(table.userId),
     // Case-insensitive uniqueness per user: no duplicate skill regardless of casing.
     uniqueIndex("profile_skills_user_name_unique_idx").on(table.userId, sql`lower(${table.name})`),
+    // Redundant beside the primary key, and required so profile_skill_links can carry a composite foreign key on (id, user_id).
+    uniqueIndex("profile_skills_id_user_id_unique_idx").on(table.id, table.userId),
   ],
 );
 
@@ -454,7 +460,60 @@ export const profileCertifications = pgTable(
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index("profile_certifications_user_id_idx").on(table.userId)],
+  (table) => [
+    index("profile_certifications_user_id_idx").on(table.userId),
+    // Redundant beside the primary key, and required so profile_skill_links can carry a composite foreign key on (id, user_id).
+    uniqueIndex("profile_certifications_id_user_id_unique_idx").on(table.id, table.userId),
+  ],
+);
+
+// A skill linked to one experience or one certification of the same account. user_id is on the row so the composite keys refuse a link across accounts.
+export const profileSkillLinks = pgTable(
+  "profile_skill_links",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    skillId: text("skill_id").notNull(),
+    experienceId: text("experience_id"),
+    certificationId: text("certification_id"),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("profile_skill_links_user_id_idx").on(table.userId),
+    index("profile_skill_links_experience_id_idx").on(table.experienceId),
+    index("profile_skill_links_certification_id_idx").on(table.certificationId),
+    uniqueIndex("profile_skill_links_skill_experience_unique_idx").on(
+      table.skillId,
+      table.experienceId,
+    ),
+    uniqueIndex("profile_skill_links_skill_certification_unique_idx").on(
+      table.skillId,
+      table.certificationId,
+    ),
+    check(
+      "profile_skill_links_one_item_chk",
+      sql`num_nonnulls(${table.experienceId}, ${table.certificationId}) = 1`,
+    ),
+    foreignKey({
+      columns: [table.skillId, table.userId],
+      foreignColumns: [profileSkills.id, profileSkills.userId],
+      name: "profile_skill_links_skill_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.experienceId, table.userId],
+      foreignColumns: [profileExperiences.id, profileExperiences.userId],
+      name: "profile_skill_links_experience_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.certificationId, table.userId],
+      foreignColumns: [profileCertifications.id, profileCertifications.userId],
+      name: "profile_skill_links_certification_fk",
+    }).onDelete("cascade"),
+  ],
 );
 
 export const profileSocialLinks = pgTable(
@@ -1807,7 +1866,9 @@ export const competitionReviews = pgTable(
     authorUserId: text("author_user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    rating: integer("rating").notNull(),
+    // Kept for code that still writes it. A trigger fills rating_halves from it, and new code never reads or writes it.
+    rating: integer("rating"),
+    ratingHalves: integer("rating_halves").notNull(),
     body: text("body"),
     status: competitionReviewStatusEnum("status").notNull().default("visible"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
@@ -1820,9 +1881,27 @@ export const competitionReviews = pgTable(
       table.authorUserId,
     ),
     check(
-      "competition_reviews_rating_range_chk",
-      sql`${table.rating} >= 1 AND ${table.rating} <= 5`,
+      "competition_reviews_rating_halves_range_chk",
+      sql`${table.ratingHalves} >= 1 AND ${table.ratingHalves} <= 10`,
     ),
+  ],
+);
+
+// One upvote per review and account. Both keys cascade, so an upvote goes with its review or its account.
+export const competitionReviewUpvotes = pgTable(
+  "competition_review_upvotes",
+  {
+    reviewId: text("review_id")
+      .notNull()
+      .references(() => competitionReviews.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.reviewId, table.userId] }),
+    index("competition_review_upvotes_user_id_idx").on(table.userId),
   ],
 );
 
@@ -1968,6 +2047,28 @@ export const competitionRegistrations = pgTable(
       foreignColumns: [competitionCategories.competitionId, competitionCategories.id],
       name: "competition_registrations_category_fk",
     }).onDelete("no action"),
+  ],
+);
+
+// When an account last opened one of its own registrations. Both keys cascade, so a mark goes with its registration or its account.
+export const registrationSeenMarks = pgTable(
+  "registration_seen_marks",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    registrationId: text("registration_id").notNull(),
+    seenAt: timestamp("seen_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.registrationId] }),
+    // Named because the generated name runs past the 63-character identifier limit.
+    foreignKey({
+      columns: [table.registrationId],
+      foreignColumns: [competitionRegistrations.id],
+      name: "registration_seen_marks_registration_id_fk",
+    }).onDelete("cascade"),
+    index("registration_seen_marks_registration_id_idx").on(table.registrationId),
   ],
 );
 
@@ -2465,6 +2566,11 @@ export const competitionSubmissions = pgTable(
     fileName: text("file_name").notNull(),
     fileSizeBytes: bigint("file_size_bytes", { mode: "number" }),
     fileMimeType: text("file_mime_type"),
+    // The participant's note on the current file. Null when the last upload carried none.
+    description: text("description"),
+    // The account that wrote the current description: the uploader who sent it or the member whose
+    // edit set it. Null when there is no description. De-identification clears descriptions by it.
+    descriptionById: text("description_by_id").references(() => users.id, { onDelete: "set null" }),
     version: integer("version").notNull().default(1),
     submittedAt: timestamp("submitted_at", { mode: "date", withTimezone: true })
       .defaultNow()
@@ -2475,6 +2581,12 @@ export const competitionSubmissions = pgTable(
     // Exactly one submission per registration — the one-active-submission invariant.
     uniqueIndex("competition_submissions_registration_id_unique_idx").on(table.registrationId),
     index("competition_submissions_submitted_by_id_idx").on(table.submittedById),
+    // De-identification and the SET NULL of an account delete find descriptions by their writer.
+    index("competition_submissions_description_by_id_idx").on(table.descriptionById),
+    check(
+      "competition_submissions_description_length_chk",
+      sql`char_length(${table.description}) <= 2000`,
+    ),
   ],
 );
 
@@ -2625,6 +2737,10 @@ export const notifications = pgTable(
     type: text("type").notNull(),
     title: text("title").notNull(),
     body: text("body").notNull(),
+    // The recipient's own registration this notice is about, written only on the types that mark a dashboard row. Set to null when that registration is deleted.
+    registrationId: text("registration_id").references(() => competitionRegistrations.id, {
+      onDelete: "set null",
+    }),
     readAt: timestamp("read_at", { mode: "date", withTimezone: true }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
@@ -2635,6 +2751,8 @@ export const notifications = pgTable(
     index("notifications_user_id_unread_idx")
       .on(table.userId)
       .where(sql`${table.readAt} IS NULL`),
+    // Dashboard news per registration, and the SET NULL when a registration is deleted.
+    index("notifications_registration_id_idx").on(table.registrationId),
   ],
 );
 

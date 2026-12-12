@@ -10,6 +10,7 @@ import {
   COMPETITION_UNDER_REVIEW_BODY,
   COMPETITION_UNDER_REVIEW_TITLE,
 } from "@/lib/competitions/competition-freeze-copy";
+import { logger } from "@/lib/logger";
 
 const mocks = vi.hoisted(() => ({
   requireRolePage: vi.fn(),
@@ -18,9 +19,14 @@ const mocks = vi.hoisted(() => ({
   loadPayment: vi.fn(),
   findOpenRemovalReason: vi.fn(),
   getGroupLink: vi.fn(),
+  markSeen: vi.fn(),
+  notFound: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
+vi.mock("@/server/candidate-registrations/registration-seen-service", () => ({
+  markOwnRegistrationSeen: mocks.markSeen,
+}));
 vi.mock("@/server/registrations/group-link-service", () => ({
   getGroupLinkForRegistration: mocks.getGroupLink,
 }));
@@ -109,6 +115,57 @@ beforeEach(() => {
   mocks.findOpenRemovalReason.mockResolvedValue(null);
   mocks.getGroupLink.mockReset();
   mocks.getGroupLink.mockResolvedValue(null);
+  mocks.markSeen.mockReset();
+  mocks.markSeen.mockResolvedValue(undefined);
+  mocks.notFound.mockReset();
+});
+
+describe("the registration-detail page marks the registration seen", () => {
+  it("marks the registration in the address seen for the signed-in user", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    await renderPage();
+
+    expect(mocks.markSeen.mock.calls).toEqual([["reg-1", "user-7"]]);
+  });
+
+  it("renders the page when the seen mark fails", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.markSeen.mockRejectedValue(new Error("database down"));
+    const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+
+    try {
+      const html = await renderPage();
+
+      expect(html).toContain("SHELL:false");
+      expect(mocks.markSeen).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          "registration.seen_mark.failed",
+          { registrationId: "reg-1", userId: "user-7", error: "database down" },
+        ],
+      ]);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("marks nothing when the caller cannot open the registration", async () => {
+    mocks.getView.mockResolvedValue(null);
+    mocks.notFound.mockImplementation(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    });
+
+    const rendered = await renderPage().then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    expect(mocks.markSeen).not.toHaveBeenCalled();
+    expect((rendered as Error).message).toBe("NEXT_NOT_FOUND");
+  });
 });
 
 describe("the registration-detail page group row", () => {

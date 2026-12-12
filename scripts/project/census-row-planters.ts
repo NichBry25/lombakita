@@ -209,6 +209,39 @@ const insertParticipantRemoval = async (
   return id;
 };
 
+type SkillLinkItem =
+  | { kind: "experience"; title: string }
+  | { kind: "certification"; name: string };
+
+// Plants one skill, one experience or certification, and the link between them, all for the subject.
+const insertSkillLink = async (
+  sql: Sql,
+  fx: Fixture,
+  skillName: string,
+  item: SkillLinkItem,
+): Promise<string> => {
+  const skillId = randomUUID();
+  const itemId = randomUUID();
+  const linkId = randomUUID();
+
+  await sql`insert into profile_skills (id, user_id, name, position)
+    values (${skillId}, ${fx.subject}, ${skillName}, 1)`;
+
+  if (item.kind === "experience") {
+    await sql`insert into profile_experiences (id, user_id, title)
+      values (${itemId}, ${fx.subject}, ${item.title})`;
+    await sql`insert into profile_skill_links (id, user_id, skill_id, experience_id)
+      values (${linkId}, ${fx.subject}, ${skillId}, ${itemId})`;
+  } else {
+    await sql`insert into profile_certifications (id, user_id, name)
+      values (${itemId}, ${fx.subject}, ${item.name})`;
+    await sql`insert into profile_skill_links (id, user_id, skill_id, certification_id)
+      values (${linkId}, ${fx.subject}, ${skillId}, ${itemId})`;
+  }
+
+  return linkId;
+};
+
 // ---------------------------------------------------------------------------------------------
 // The probes. One per edge, and two edges share a probe where one planted row is genuinely
 // evidence for both — the composite team key is the case, and it is reported as shared rather
@@ -317,6 +350,7 @@ const userOwnedProbes: Probe[] = [
   userColumnProbe("profile_skills", (fx) => ({
     user_id: fx.subject,
     name: "Oracle Fixture Skill",
+    position: 1,
   })),
   userColumnProbe("profile_social_links", (fx) => ({
     user_id: fx.subject,
@@ -479,9 +513,59 @@ const graphProbes: Probe[] = [
   }),
   probe(["competition_reviews.author_user_id"], async (sql, fx) => {
     const id = randomUUID();
-    await sql`insert into competition_reviews (id, competition_id, author_user_id, rating, status)
-      values (${id}, ${fx.competition}, ${fx.subject}, 3, 'visible')`;
+    await sql`insert into competition_reviews (id, competition_id, author_user_id, rating_halves, status)
+      values (${id}, ${fx.competition}, ${fx.subject}, 6, 'visible')`;
     return { table: "competition_reviews", identity: { id } };
+  }),
+  probe(["competition_review_upvotes.user_id"], async (sql, fx) => {
+    const reviewId = randomUUID();
+    await sql`insert into competition_reviews (id, competition_id, author_user_id, rating_halves, status)
+      values (${reviewId}, ${fx.competition}, ${fx.bystander}, 6, 'visible')`;
+    await sql`insert into competition_review_upvotes (review_id, user_id)
+      values (${reviewId}, ${fx.subject})`;
+    return {
+      table: "competition_review_upvotes",
+      identity: { review_id: reviewId, user_id: fx.subject },
+    };
+  }),
+  probe(["competition_review_upvotes.review_id"], async (sql, fx) => {
+    const reviewId = randomUUID();
+    await sql`insert into competition_reviews (id, competition_id, author_user_id, rating_halves, status)
+      values (${reviewId}, ${fx.competition}, ${fx.subject}, 6, 'visible')`;
+    await sql`insert into competition_review_upvotes (review_id, user_id)
+      values (${reviewId}, ${fx.bystander})`;
+    return {
+      table: "competition_review_upvotes",
+      identity: { review_id: reviewId, user_id: fx.bystander },
+    };
+  }),
+  probe(["profile_skill_links.user_id"], async (sql, fx) => {
+    const id = await insertSkillLink(sql, fx, "Oracle Fixture Linked Skill", {
+      kind: "experience",
+      title: "Oracle Fixture Linked Experience",
+    });
+    return { table: "profile_skill_links", identity: { id } };
+  }),
+  probe(["profile_skill_links.skill_id+user_id"], async (sql, fx) => {
+    const id = await insertSkillLink(sql, fx, "Oracle Fixture Skill Key Skill", {
+      kind: "experience",
+      title: "Oracle Fixture Skill Key Experience",
+    });
+    return { table: "profile_skill_links", identity: { id } };
+  }),
+  probe(["profile_skill_links.experience_id+user_id"], async (sql, fx) => {
+    const id = await insertSkillLink(sql, fx, "Oracle Fixture Experience Key Skill", {
+      kind: "experience",
+      title: "Oracle Fixture Experience Key Experience",
+    });
+    return { table: "profile_skill_links", identity: { id } };
+  }),
+  probe(["profile_skill_links.certification_id+user_id"], async (sql, fx) => {
+    const id = await insertSkillLink(sql, fx, "Oracle Fixture Certified Skill", {
+      kind: "certification",
+      name: "Oracle Fixture Linked Certification",
+    });
+    return { table: "profile_skill_links", identity: { id } };
   }),
   probe(["competition_reports.reporter_user_id"], async (sql, fx) => {
     const id = randomUUID();
@@ -530,6 +614,34 @@ const graphProbes: Probe[] = [
     await sql`insert into competition_submissions (id, registration_id, submitted_by_id, file_key, file_name)
       values (${id}, ${fx.bystanderRegistration}, ${fx.subject}, 'submissions/oracle.pdf', 'oracle.pdf')`;
     return { table: "competition_submissions", identity: { id } };
+  }),
+  probe(["competition_submissions.description_by_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into competition_submissions (id, registration_id, submitted_by_id, file_key, file_name, description, description_by_id)
+      values (${id}, ${fx.bystanderRegistration}, ${fx.bystander}, 'submissions/oracle.pdf', 'oracle.pdf', 'Created by the deletion census oracle and rolled back with it.', ${fx.subject})`;
+    return { table: "competition_submissions", identity: { id } };
+  }),
+  probe(["notifications.registration_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into notifications (id, user_id, type, title, body, registration_id)
+      values (${id}, ${fx.bystander}, 'oracle_notification', 'Oracle Fixture Linked Notification', 'Created by the deletion census oracle and rolled back with it.', ${fx.subjectRegistration})`;
+    return { table: "notifications", identity: { id } };
+  }),
+  probe(["registration_seen_marks.user_id"], async (sql, fx) => {
+    await sql`insert into registration_seen_marks (user_id, registration_id)
+      values (${fx.subject}, ${fx.bystanderRegistration})`;
+    return {
+      table: "registration_seen_marks",
+      identity: { user_id: fx.subject, registration_id: fx.bystanderRegistration },
+    };
+  }),
+  probe(["registration_seen_marks.registration_id"], async (sql, fx) => {
+    await sql`insert into registration_seen_marks (user_id, registration_id)
+      values (${fx.bystander}, ${fx.subjectRegistration})`;
+    return {
+      table: "registration_seen_marks",
+      identity: { user_id: fx.bystander, registration_id: fx.subjectRegistration },
+    };
   }),
   probe(["competitions.created_by_user_id"], async (sql, fx) => {
     const id = randomUUID();

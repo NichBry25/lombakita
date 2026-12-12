@@ -8,7 +8,7 @@ import { logger } from "@/lib/logger";
 import { getDb } from "@/server/db/client";
 import { competitionParticipantRemovals, competitions, users } from "@/server/db/schema";
 import { ASYNC_JOB_NAMES, type ParticipantRemovedPayload } from "@/server/async/contracts";
-import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
+import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { buildParticipantRemovedNotice } from "@/server/participants/participant-removal-core";
 import { sendParticipantRemovalNoticeEmail } from "@/server/participants/participant-removal-notices";
@@ -30,6 +30,7 @@ export const processParticipantRemovedJob = async (job: ParticipantRemovedJob): 
   const [removal] = await db
     .select({
       userId: competitionParticipantRemovals.removedUserId,
+      registrationId: competitionParticipantRemovals.registrationId,
       reason: competitionParticipantRemovals.reason,
       competitionTitle: competitions.title,
     })
@@ -70,13 +71,14 @@ export const processParticipantRemovedJob = async (job: ParticipantRemovedJob): 
     includePaymentSentence,
   });
 
-  await writeInboxNotificationSafely(
+  await writeRegistrationLinkedInboxNotificationSafely(
     db,
     {
       userId: removal.userId,
       type: NOTIFICATION_TYPES.participantRemoved,
       title: notice.inboxTitle,
       body: notice.body,
+      registrationLink: { kind: "registration", registrationId: removal.registrationId },
     },
     { event: EVENT, jobId: job.id ?? undefined },
   );

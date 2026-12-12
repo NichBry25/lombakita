@@ -106,8 +106,9 @@ type InstitutionVerificationShellProps = {
   pageUrl: string;
   // Read server-side from the institution's own verification_status. A verified workspace gets no
   // Email organisasi card, and gets the Instagram and Dokumen cards only while its tick path is
-  // domain. The server refuses every other request anyway; this keeps the page from offering an
-  // action it would then reject.
+  // domain. The server refuses every other request, and it also refuses an Instagram request on a
+  // domain tick, so on a domain tick the Instagram card shows that refusal's sentence in place of
+  // its form.
   isVerified: boolean;
   // Non-null only while the institution itself sits at 'rejected' — either a denial or a revoked
   // verification. It is the instruction the owner works from, so it renders as page content that
@@ -128,6 +129,8 @@ const LIVE_PAID_SENTENCE = verificationSentence("institution_tick_live_paid_comp
 const NAME_PROOF_NEEDS_DOCUMENTS_SENTENCE = verificationSentence(
   "institution_name_proof_needs_documents",
 );
+const TICK_ALREADY_HELD_SENTENCE =
+  "Ruang kerja ini sudah memiliki centang. Kirim dokumen bila staf meminta bukti nama.";
 const DOMAIN_MISMATCH_SENTENCE =
   "Domain email organisasi Anda tidak sama dengan domain situs web ruang kerja ini.";
 const NOT_APPLICABLE_SENTENCE =
@@ -153,6 +156,7 @@ const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
   institution_name_proof_needs_documents: NAME_PROOF_NEEDS_DOCUMENTS_SENTENCE,
   institution_tick_instagram_invalid:
     "Tautan belum benar. Gunakan tautan profil Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads.",
+  institution_tick_already_held: TICK_ALREADY_HELD_SENTENCE,
 };
 
 // A refusal after which the page shows something different from what the owner pressed against.
@@ -163,6 +167,7 @@ const REFUSALS_THAT_RELOAD_THE_PAGE: readonly string[] = [
   "institution_tick_closed_needs_documents",
   "institution_tick_live_paid_competition",
   "institution_name_proof_needs_documents",
+  "institution_tick_already_held",
   "institution_tick_no_organization_email",
   "institution_tick_no_website",
   "institution_tick_domain_mismatch",
@@ -233,7 +238,7 @@ const emailCardBlockOf = (tickState: TickPageState, isPersonal: boolean): string
 
 const instagramCardBlockOf = (
   tickState: TickPageState,
-  options: { isVerified: boolean; nameProofRuns: boolean; isPersonal: boolean },
+  options: { isVerified: boolean; isPersonal: boolean },
 ): string | null => {
   if (tickState.workspaceClosure) {
     return closureLineOf(tickState.workspaceClosure, {
@@ -242,7 +247,7 @@ const instagramCardBlockOf = (
     });
   }
   if (!options.isVerified && tickState.hasPublishedPaidCompetition) return LIVE_PAID_SENTENCE;
-  if (options.isVerified && options.nameProofRuns) return NAME_PROOF_NEEDS_DOCUMENTS_SENTENCE;
+  if (options.isVerified) return TICK_ALREADY_HELD_SENTENCE;
   return null;
 };
 
@@ -484,10 +489,12 @@ export const InstitutionVerificationShell = ({
 
   const isPersonal = institutionType === "personal";
 
-  // The server accepts an Instagram or document request only while there is something left to
-  // decide: a workspace whose tick came from Instagram, documents or staff has its answer, and one
-  // with a request in the queue has a reviewer holding it. These derivations decide what the page
-  // offers; the refusal itself is server-side.
+  // The server accepts a document request only while there is something left to decide: a
+  // workspace whose tick came from Instagram, documents or staff has its answer, and one with a
+  // request in the queue has a reviewer holding it. It accepts an Instagram request only on a
+  // workspace with no tick, so on a domain tick the Instagram card shows the held-tick sentence
+  // instead of its form. These derivations decide what the page offers, and the refusal itself is
+  // server-side.
   const offersInstagramAndDocuments = !isVerified || tickPath === "domain";
   const pendingSubmission = submissions.find((s) => s.status === "pending_review") ?? null;
   const approvedSubmission = submissions.find((s) => s.status === "approved") ?? null;
@@ -784,7 +791,6 @@ export const InstitutionVerificationShell = ({
           <InstagramCard
             blockingLine={instagramCardBlockOf(tickState, {
               isVerified,
-              nameProofRuns: nameProofDueAt !== null,
               isPersonal,
             })}
             pageUrl={pageUrl}

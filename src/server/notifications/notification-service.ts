@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/notifications/notification-service");
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import { notifications } from "@/server/db/schema";
 import type { NotificationType } from "@/server/notifications/notification-types";
@@ -12,22 +12,55 @@ import type { NotificationType } from "@/server/notifications/notification-types
 // same transaction as a state mutation can pass the `tx` from `db.transaction(...)`.
 export type NotificationWriter = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 
+// Which registration a notice points at. registration: a row the job already holds for the recipient. same_cabang_as_registration and same_cabang_as_document_request: the recipient's own row in the competition and cabang of the event's row, the one that is not cancelled first, else the newest by registered_at.
+export type RegistrationLink =
+  | { kind: "registration"; registrationId: string | null }
+  | { kind: "same_cabang_as_registration"; registrationId: string }
+  | { kind: "same_cabang_as_document_request"; requestId: string };
+
+// FOR KEY SHARE: a registration deleted mid-insert gives no link instead of a failed insert.
+const sameCabangOwnRegistrationSql = (userId: string, eventRegistrationIdSql: SQL): SQL =>
+  sql`(SELECT "own"."id" FROM "competition_registrations" AS "own" INNER JOIN "competition_registrations" AS "event" ON "event"."competition_id" = "own"."competition_id" AND "event"."category_id" = "own"."category_id" WHERE "event"."id" = ${eventRegistrationIdSql} AND "own"."student_id" = ${userId} ORDER BY ("own"."status" <> 'cancelled') DESC, "own"."registered_at" DESC, "own"."id" DESC LIMIT 1 FOR KEY SHARE OF "own")`;
+
+const registrationLinkSql = (userId: string, link: RegistrationLink): SQL => {
+  if (link.kind === "registration") {
+    // FOR KEY SHARE, as on sameCabangOwnRegistrationSql above.
+    return sql`(SELECT "competition_registrations"."id" FROM "competition_registrations" WHERE "competition_registrations"."id" = ${link.registrationId} AND "competition_registrations"."student_id" = ${userId} FOR KEY SHARE)`;
+  }
+
+  if (link.kind === "same_cabang_as_registration") {
+    return sameCabangOwnRegistrationSql(userId, sql`${link.registrationId}`);
+  }
+
+  return sameCabangOwnRegistrationSql(
+    userId,
+    sql`(SELECT "competition_document_requests"."registration_id" FROM "competition_document_requests" WHERE "competition_document_requests"."id" = ${link.requestId})`,
+  );
+};
+
 // Plain insert of one in-app notification row. This is the storage half of the
 // dual-channel model (DEC-0076). It THROWS on DB failure; it does not swallow. Callers (the BullMQ
 // workers) are responsible for wrapping it in an isolated try/catch so an inbox-write failure never
 // blocks or rethrows past the email-delivery path.
+// A registration link is resolved inside the insert, so a registration that is gone or is not the recipient's is written as no link instead of failing the insert.
 export const writeNotification = async (
   db: NotificationWriter,
   userId: string,
   type: NotificationType,
   title: string,
   body: string,
+  registrationLink?: RegistrationLink,
 ): Promise<void> => {
+  const values = { userId, type, title, body };
+
+  if (!registrationLink) {
+    await db.insert(notifications).values(values);
+    return;
+  }
+
   await db.insert(notifications).values({
-    userId,
-    type,
-    title,
-    body,
+    ...values,
+    registrationId: registrationLinkSql(userId, registrationLink),
   });
 };
 

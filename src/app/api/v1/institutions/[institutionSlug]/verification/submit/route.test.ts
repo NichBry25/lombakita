@@ -152,4 +152,24 @@ describe("POST /api/v1/institutions/[institutionSlug]/verification/submit", () =
     expect(response.status).toBe(409);
     expect(body.error.details.cause).toBe("automatic");
   });
+
+  it("answers a held tick with its code", async () => {
+    requireSessionRole.mockResolvedValue(recruiterSession);
+    createInstagramTickRequest.mockRejectedValue(
+      new SubmissionError(
+        "institution_tick_already_held",
+        409,
+        "This workspace already holds a tick, so a social link request adds nothing",
+      ),
+    );
+
+    const response = await send({
+      path: "instagram",
+      instagramUrl: "https://instagram.com/acme.org",
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body.error.code).toBe("institution_tick_already_held");
+  });
 });

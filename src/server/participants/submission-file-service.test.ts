@@ -21,6 +21,7 @@ const NOW = new Date("2026-03-01T09:30:00.000Z");
 const submissionRow = (overrides: Record<string, unknown> = {}) => ({
   fileKey: "submissions/reg_a/abc-123",
   fileName: "karya final.pdf",
+  description: "Tautan karya",
   fileSizeBytes: 2_097_152,
   fileMimeType: "application/pdf",
   version: 2,
@@ -91,6 +92,7 @@ describe("getSubmissionForInstitution", () => {
 
     expect(result).toEqual({
       fileName: "karya final.pdf",
+      description: "Tautan karya",
       fileSizeBytes: 2_097_152,
       fileMimeType: "application/pdf",
       version: 2,

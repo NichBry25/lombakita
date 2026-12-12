@@ -13,7 +13,7 @@ import {
   type RegistrationDocumentsRequestedPayload,
 } from "@/server/async/contracts";
 import { sendRegistrationDocumentsRequestedEmail } from "@/server/notifications/notification-email";
-import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
+import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 
 export type RegistrationDocumentsRequestedJob = Job<
@@ -24,7 +24,7 @@ export type RegistrationDocumentsRequestedJob = Job<
 
 // Tells a new participant which documents the host's list asks of them. Like the single-request
 // worker it does not re-read any row: the payload carries what was asked, and only the recipient's
-// address is looked up.
+// address is looked up. The inbox row's registration link is resolved inside its insert.
 export const processRegistrationDocumentsRequestedJob = async (
   job: RegistrationDocumentsRequestedJob,
 ): Promise<void> => {
@@ -52,13 +52,14 @@ export const processRegistrationDocumentsRequestedJob = async (
   const dueLabel = formatWib(dueAtIso, "longDateTime");
   const titleList = titles.map((title) => `"${title}"`).join(", ");
 
-  await writeInboxNotificationSafely(
+  await writeRegistrationLinkedInboxNotificationSafely(
     db,
     {
       userId,
       type: NOTIFICATION_TYPES.registrationDocumentsRequested,
       title: `Dokumen diminta untuk ${competitionTitle}`,
       body: `${institutionName} meminta dokumen berikut: ${titleList}. Batas unggah: ${dueLabel}.`,
+      registrationLink: { kind: "same_cabang_as_registration", registrationId },
     },
     { event: "registration.documents_requested", jobId: job.id ?? undefined },
   );

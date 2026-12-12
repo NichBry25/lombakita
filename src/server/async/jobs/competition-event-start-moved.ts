@@ -10,7 +10,7 @@ import { logger } from "@/lib/logger";
 import { formatWib } from "@/lib/dates/date-format";
 import { ASYNC_JOB_NAMES, type CompetitionEventStartMovedPayload } from "@/server/async/contracts";
 import { sendCompetitionEventStartMovedEmail } from "@/server/notifications/notification-email";
-import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
+import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 
 export type CompetitionEventStartMovedJob = Job<
@@ -46,7 +46,11 @@ export const processCompetitionEventStartMovedJob = async (
   }
 
   const recipients = await db
-    .select({ userId: competitionRegistrations.studentId, email: users.email })
+    .select({
+      userId: competitionRegistrations.studentId,
+      registrationId: competitionRegistrations.id,
+      email: users.email,
+    })
     .from(competitionRegistrations)
     .innerJoin(users, eq(users.id, competitionRegistrations.studentId))
     .where(
@@ -69,13 +73,14 @@ export const processCompetitionEventStartMovedJob = async (
   const body = `Acara ${competition.title} sekarang dimulai ${formatWib(newEventStartAtIso, "longDateTime")}.`;
 
   for (const recipient of recipients) {
-    await writeInboxNotificationSafely(
+    await writeRegistrationLinkedInboxNotificationSafely(
       db,
       {
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.competitionEventStartMoved,
         title: "Jadwal acara berubah",
         body,
+        registrationLink: { kind: "registration", registrationId: recipient.registrationId },
       },
       { event: "competition.event_start_moved", jobId: job.id ?? undefined },
     );

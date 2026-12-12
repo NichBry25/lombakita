@@ -13,17 +13,18 @@
  * new test written for the probe's benefit; a probe whose detector exists only to be broken by it
  * measures the probe.
  *
- * THE CLASS OF EACH GUARD IS DECLARED RATHER THAN ASSUMED (clause 8). Seven of the eleven are B: a
- * refusal, a lock, or a source-of-truth choice that stands in front of a write — the three SCOPE
- * choices among them (which rows a target's upload is, which objects a surviving ledger row keeps,
- * and which registrations' document-request files go) are B for the same reason and are read the
- * same way, through the post-state the run leaves. Three are A1-in: the rehearsal sentinel, the
- * operator-role refusal and the forming-team-captain refusal all throw INSIDE a transaction, so their
- * detectors are the refusal identity — the run that follows a committed rehearsal refuses instead of
- * de-identifying, and the refused role and the refused captaincy are each named by the code the
- * caller receives. The one class D probe is the prefix list's CONTENT — which prefixes a target
- * produces — where the source-of-truth probe is the ordering claim around the same builder: not what
- * it returns, but which read's answer it was given.
+ * THE CLASS OF EACH GUARD IS DECLARED RATHER THAN ASSUMED (clause 8). Eight of the twelve are B: a
+ * refusal, a lock, or a source-of-truth choice that stands in front of a write — the four SCOPE
+ * choices among them (which rows a target's upload is, which descriptions are the target's words,
+ * which objects a surviving ledger row keeps, and which registrations' document-request files go)
+ * are B for the same reason and are read the same way, through the post-state the run leaves. Three
+ * are A1-in: the rehearsal sentinel, the operator-role refusal and the forming-team-captain refusal
+ * all throw INSIDE a transaction, so their detectors are the refusal identity — the run that
+ * follows a committed rehearsal refuses instead of de-identifying, and the refused role and the
+ * refused captaincy are each named by the code the caller receives. The one class D probe is the
+ * prefix list's CONTENT — which prefixes a target produces — where the source-of-truth probe is the
+ * ordering claim around the same builder: not what it returns, but which read's answer it was
+ * given.
  *
  * ONE DETECTOR IS A PROPERTY OF THE SOURCE RATHER THAN A RUN, AND SAYS SO. The owner-membership
  * lock's probe cannot make its guard's harm happen on demand: the harm is a deadlock between two
@@ -331,9 +332,17 @@ export const probes = [
       );
       substituteOnce(
         SERVICE,
-        "      .set({ fileKey: DEIDENTIFIED_TEXT, fileName: DEIDENTIFIED_TEXT, updatedAt: sql`now()` })\n" +
+        "      .set({\n" +
+          "        fileKey: DEIDENTIFIED_TEXT,\n" +
+          "        fileName: DEIDENTIFIED_TEXT,\n" +
+          "        updatedAt: sql`now()`,\n" +
+          "      })\n" +
           "      .where(eq(competitionSubmissions.submittedById, accountId))",
-        "      .set({ fileKey: DEIDENTIFIED_TEXT, fileName: DEIDENTIFIED_TEXT, updatedAt: sql`now()` })\n" +
+        "      .set({\n" +
+          "        fileKey: DEIDENTIFIED_TEXT,\n" +
+          "        fileName: DEIDENTIFIED_TEXT,\n" +
+          "        updatedAt: sql`now()`,\n" +
+          "      })\n" +
           "      .where(inArray(competitionSubmissions.registrationId, registrationIds))",
       );
     },
@@ -345,6 +354,48 @@ export const probes = [
         "npx",
         ["vitest", "run", INTEGRATION_TEST],
         /× .*keeps a teammate's entry when the captain is de-identified/,
+      ),
+  },
+  {
+    name: "a description is cleared by its writer, not by the upload it sits on",
+    klass: "B",
+    harmfulMove:
+      "scoping the description scrub by uploader, which is the file rather than the words. Any " +
+      "member may write the description on a team's upload, so keyed by uploader a " +
+      "de-identification leaves the target's own words on a teammate's upload and clears a " +
+      "teammate's words on the target's upload",
+    files: [SERVICE],
+    // The whole scope re-keyed, the branch for a description with no recorded writer with it,
+    // because the defect is the key: an uploader key with a writer branch beside it is a shape no
+    // reviewer writes. `or`, `and` and `isNull` stay used elsewhere in the service, so the mutation
+    // compiles for a reason rather than by luck (clause 1).
+    appliedMarkers: [
+      "      .set({ description: null, descriptionById: null, updatedAt: sql`now()` })\n" +
+        "      .where(eq(competitionSubmissions.submittedById, accountId))",
+    ],
+    mutate: () =>
+      substituteOnce(
+        SERVICE,
+        "      .set({ description: null, descriptionById: null, updatedAt: sql`now()` })\n" +
+          "      .where(\n" +
+          "        or(\n" +
+          "          eq(competitionSubmissions.descriptionById, accountId),\n" +
+          "          and(\n" +
+          "            eq(competitionSubmissions.submittedById, accountId),\n" +
+          "            isNull(competitionSubmissions.descriptionById),\n" +
+          "          ),\n" +
+          "        ),\n" +
+          "      )",
+        "      .set({ description: null, descriptionById: null, updatedAt: sql`now()` })\n" +
+          "      .where(eq(competitionSubmissions.submittedById, accountId))",
+      ),
+    // Class B, and the detector is the post-state B's class names: the suite reads the database, so
+    // what it observes is the target's words still on the teammate's row, not a status code.
+    detect: async () =>
+      fails(
+        "npx",
+        ["vitest", "run", INTEGRATION_TEST],
+        /× .*clears the description the target wrote on a teammate's upload/,
       ),
   },
   {

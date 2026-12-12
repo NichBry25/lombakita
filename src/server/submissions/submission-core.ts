@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { SUBMISSIONS_MAX_FILE_SIZE_BYTES } from "@/server/submissions/submission-constants";
+import {
+  SUBMISSION_DESCRIPTION_MAX_LENGTH,
+  SUBMISSIONS_MAX_FILE_SIZE_BYTES,
+} from "@/server/submissions/submission-constants";
 
 // Competition submission intake error codes.
 // Each maps to a specific failure in the upload-url / record / read chain.
@@ -23,6 +26,9 @@ import { SUBMISSIONS_MAX_FILE_SIZE_BYTES } from "@/server/submissions/submission
 //   ceiling. A file rejected here is deleted from R2 and no row is written.
 // `submission_file_missing` — the record step ran against a key with no object behind it: the
 //   browser's PUT never completed, or the presigned URL expired before it did.
+// `submission_description_too_long`: the description is longer than 2,000 characters after trimming. Body-level 400.
+// `submission_not_found`: a description edit or a file view reached a registration that has no submission yet. 404.
+// `submission_download_unavailable`: file storage is not configured, so no file view can be minted. 503.
 export type SubmissionErrorCode =
   | "submission_window_closed"
   | "submission_registration_cancelled"
@@ -33,6 +39,9 @@ export type SubmissionErrorCode =
   | "submission_invalid_file_type"
   | "submission_file_missing"
   | "submission_access_denied"
+  | "submission_description_too_long"
+  | "submission_not_found"
+  | "submission_download_unavailable"
   | "competition_frozen";
 
 // Default HTTP status per code. `SubmissionError` accepts a per-throw status override.
@@ -46,6 +55,9 @@ const STATUS_BY_CODE: Record<SubmissionErrorCode, number> = {
   submission_invalid_file_type: 422,
   submission_file_missing: 422,
   submission_access_denied: 403,
+  submission_description_too_long: 400,
+  submission_not_found: 404,
+  submission_download_unavailable: 503,
   competition_frozen: 409,
 };
 
@@ -87,6 +99,7 @@ export type ValidatedFileMetadata = {
   fileKey: string;
   fileName: string;
   fileSizeBytes: number | null;
+  description?: string | null;
 };
 
 // The submission window runs from the competition's event start to the submission deadline of the
@@ -109,6 +122,48 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 };
 
+// Trims the participant's note. Absent, null, blank and whitespace-only all become null. Returns a
+// SubmissionError (not throws), like parseSubmissionFileMetadata.
+export const parseSubmissionDescription = (value: unknown): string | null | SubmissionError => {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  if (typeof value !== "string") {
+    return new SubmissionError(
+      "submission_invalid_payload",
+      "description must be a string or null",
+    );
+  }
+
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  if (trimmed.length > SUBMISSION_DESCRIPTION_MAX_LENGTH) {
+    return new SubmissionError(
+      "submission_description_too_long",
+      "description must be 2000 characters or fewer",
+      { details: { maxLength: SUBMISSION_DESCRIPTION_MAX_LENGTH } },
+    );
+  }
+
+  return trimmed;
+};
+
+// The body of a description edit names the description it sets, and null clears it.
+export const parseSubmissionDescriptionEdit = (input: unknown): string | null | SubmissionError => {
+  if (!isRecord(input) || !("description" in input)) {
+    return new SubmissionError(
+      "submission_invalid_payload",
+      "description must be a string or null",
+    );
+  }
+
+  return parseSubmissionDescription(input.description);
+};
+
 // Parse and normalize the client-supplied file metadata. Returns a SubmissionError (not throws)
 // so callers can decide how to surface it. fileKey and fileName are trimmed and must be
 // non-blank; fileSizeBytes, when present, must be a non-negative integer within the size ceiling.
@@ -124,7 +179,7 @@ export const parseSubmissionFileMetadata = (
     );
   }
 
-  const { fileKey, fileName, fileSizeBytes } = input;
+  const { fileKey, fileName, fileSizeBytes, description } = input;
 
   if (typeof fileKey !== "string" || fileKey.trim().length === 0) {
     return new SubmissionError("submission_invalid_file_key", "fileKey is required");
@@ -158,9 +213,15 @@ export const parseSubmissionFileMetadata = (
     normalizedSize = fileSizeBytes;
   }
 
+  const normalizedDescription = parseSubmissionDescription(description);
+  if (normalizedDescription instanceof SubmissionError) {
+    return normalizedDescription;
+  }
+
   return {
     fileKey: fileKey.trim(),
     fileName: fileName.trim(),
     fileSizeBytes: normalizedSize,
+    description: normalizedDescription,
   };
 };

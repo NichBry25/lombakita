@@ -7,7 +7,9 @@ import {
   COMPETITION_UNDER_REVIEW_BODY,
   COMPETITION_UNDER_REVIEW_TITLE,
 } from "@/lib/competitions/competition-freeze-copy";
+import { logger } from "@/lib/logger";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { markOwnRegistrationSeen } from "@/server/candidate-registrations/registration-seen-service";
 import { getSubmissionViewForRegistration } from "@/server/submissions/submission-service";
 import { getGroupLinkForRegistration } from "@/server/registrations/group-link-service";
 import { listDocumentRequestsForRegistration } from "@/server/registration-documents/registration-document-service";
@@ -35,6 +37,18 @@ export default async function SubmissionPage({
   // Null = caller cannot access this registration (missing, not owner / not a team member).
   if (!view) {
     notFound();
+  }
+
+  // Opening one's own registration marks its news as seen. The service writes nothing on a
+  // teammate's row, and a failed mark is logged and never fails the page.
+  try {
+    await markOwnRegistrationSeen(registrationId, session.user.id);
+  } catch (error) {
+    logger.warn("registration.seen_mark.failed", {
+      registrationId,
+      userId: session.user.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 
   const groupLink = await getGroupLinkForRegistration(registrationId, session.user.id);

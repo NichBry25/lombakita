@@ -785,6 +785,34 @@
       "when": 1796706036182,
       "tag": "0111_hosted_informed_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1797011608082,
+      "tag": "0112_review_half_stars",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1797016129292,
+      "tag": "0113_skill_links_submission_description",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797018362410,
+      "tag": "0114_registration_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1797024830228,
+      "tag": "0115_submission_description_writer",
+      "breakpoints": true
     }
   ]
 }
