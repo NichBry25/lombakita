@@ -59,7 +59,7 @@ function makeDb(queue: unknown[][]) {
   };
 }
 
-const RECIPIENT_ROWS = [[{ email: "peserta@test.com" }]];
+const RECIPIENT_ROWS = [[{ email: "peserta@seed.lombakita.local" }]];
 
 const requestedJob = (): RegistrationDocumentRequestedJob =>
   ({
