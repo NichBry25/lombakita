@@ -85,6 +85,7 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "profile_skills", "user_id"),
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "profile_certifications", "user_id"),
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "profile_social_links", "user_id"),
+  allowed(SCAFFOLDING, SCAFFOLDING_REASON, "profile_skill_links", "user_id"),
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "user_password_credentials", "user_id"),
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "user_email_verification_tokens", "user_id"),
   allowed(SCAFFOLDING, SCAFFOLDING_REASON, "user_password_reset_tokens", "user_id"),
@@ -103,6 +104,12 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   allowed("inbox", "owner ruling: the inbox may remain", "notifications", "user_id"),
   allowed("bookmarks", "owner ruling: bookmarks may remain", "competition_saves", "user_id"),
   allowed(
+    "upvotes",
+    "the account's own upvote of another person's review, removed with the account",
+    "competition_review_upvotes",
+    "user_id",
+  ),
+  allowed(
     "bookmarks",
     "the account's own record of a reminder it was sent for a saved listing. Classified as the account's own scaffolding by the implementer, not ruled on by the owner",
     "saved_listing_reminders",
@@ -112,6 +119,12 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
     SCAFFOLDING,
     "the account's own record of a reminder it was sent for a registration",
     "registrant_reminders",
+    "user_id",
+  ),
+  allowed(
+    SCAFFOLDING,
+    "the account's own record of which of its registrations it has opened",
+    "registration_seen_marks",
     "user_id",
   ),
   allowed(
@@ -129,6 +142,7 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   blocks("competing", "team_captain_offers", "from_user_id"),
   blocks("competing", "team_captain_offers", "to_user_id"),
   blocks("competing", "competition_submissions", "submitted_by_id"),
+  blocks("competing", "competition_submissions", "description_by_id"),
   blocks("competing", "competition_reviews", "author_user_id"),
   blocks("competing", "competition_document_requests", "requested_by_user_id"),
   blocks("competing", "competition_document_requests", "reviewed_by_user_id"),

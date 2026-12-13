@@ -41,6 +41,7 @@ import {
   competitionParticipantRemovals,
   competitionReports,
   competitionResults,
+  competitionReviewUpvotes,
   competitionReviews,
   competitionSaves,
   competitionSubmissions,
@@ -65,9 +66,11 @@ import {
   platformOpsAuditLogs,
   platformOpsNotes,
   profileCertifications,
+  profileSkillLinks,
   profileSkills,
   recruiterVerificationDocuments,
   recruiterVerificationSubmissions,
+  registrationSeenMarks,
   sessions,
   teamInvitations,
   teamMemberships,
@@ -469,6 +472,8 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
     submittedById: f.target,
     fileKey: `submissions/${f.competition}/${f.registration}/entry.pdf`,
     fileName: "entry-rina.pdf",
+    description: "Tautan video Rina",
+    descriptionById: f.target,
     fileMimeType: "application/pdf",
   });
 
@@ -506,7 +511,7 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
     id: randomUUID(),
     competitionId: f.competition,
     authorUserId: f.target,
-    rating: 5,
+    ratingHalves: 10,
     body: "Ulasan pribadi Rina",
   });
 
@@ -657,14 +662,22 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
 
   await tx.insert(userPlatformRoles).values({ userId: f.target, role: "finance_ops" });
 
-  await tx.insert(profileSkills).values({ id: randomUUID(), userId: f.target, name: "Desain" });
+  const skillId = randomUUID();
+  await tx
+    .insert(profileSkills)
+    .values({ id: skillId, userId: f.target, name: "Desain", position: 1 });
 
+  const certificationId = randomUUID();
   await tx.insert(profileCertifications).values({
-    id: randomUUID(),
+    id: certificationId,
     userId: f.target,
     name: "Sertifikat Rina",
     issuer: "Lembaga",
   });
+
+  await tx
+    .insert(profileSkillLinks)
+    .values({ id: randomUUID(), userId: f.target, skillId, certificationId });
 
   await tx.insert(notifications).values({
     id: randomUUID(),
@@ -675,6 +688,23 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
   });
 
   await tx.insert(competitionSaves).values({ userId: f.target, competitionId: f.competition });
+
+  const bystanderReviewId = randomUUID();
+  await tx.insert(competitionReviews).values({
+    id: bystanderReviewId,
+    competitionId: f.competition,
+    authorUserId: f.bystander,
+    ratingHalves: 8,
+    body: "Ulasan orang lain",
+  });
+  await tx
+    .insert(competitionReviewUpvotes)
+    .values({ reviewId: bystanderReviewId, userId: f.target });
+
+  await tx.insert(registrationSeenMarks).values([
+    { userId: f.target, registrationId: f.registration },
+    { userId: f.bystander, registrationId: f.otherRegistration },
+  ]);
 
   await tx.insert(verificationTokens).values({
     identifier: f.targetEmail,
@@ -757,6 +787,37 @@ const readSubmissionKey = async (tx: Tx, registrationId: string): Promise<string
     .limit(1);
 
   return row?.fileKey ?? null;
+};
+
+/** The `description` of the one submission under a registration. */
+const readSubmissionDescription = async (
+  tx: Tx,
+  registrationId: string,
+): Promise<string | null> => {
+  const [row] = await tx
+    .select({ description: competitionSubmissions.description })
+    .from(competitionSubmissions)
+    .where(eq(competitionSubmissions.registrationId, registrationId))
+    .limit(1);
+
+  return row?.description ?? null;
+};
+
+/** The columns the description scrub and the uploader scrub decide on, for one registration's submission. */
+const readSubmissionRow = async (tx: Tx, registrationId: string) => {
+  const [row] = await tx
+    .select({
+      submittedById: competitionSubmissions.submittedById,
+      fileKey: competitionSubmissions.fileKey,
+      fileName: competitionSubmissions.fileName,
+      description: competitionSubmissions.description,
+      descriptionById: competitionSubmissions.descriptionById,
+    })
+    .from(competitionSubmissions)
+    .where(eq(competitionSubmissions.registrationId, registrationId))
+    .limit(1);
+
+  return row;
 };
 
 /**
@@ -854,6 +915,8 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
       submittedById: teammate,
       fileKey: teammateSubmissionKey,
       fileName: "mate.pdf",
+      description: "Catatan rekan",
+      descriptionById: teammate,
       fileMimeType: "application/pdf",
     },
     {
@@ -862,6 +925,8 @@ const buildSharedRegistrationFixture = async (tx: Tx) => {
       submittedById: f.target,
       fileKey: captainSubmissionKey,
       fileName: "captain.pdf",
+      description: "Catatan kapten",
+      descriptionById: f.target,
       fileMimeType: "application/pdf",
     },
   ]);
@@ -2495,9 +2560,12 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           ["profile_educations", "user_id"],
           ["profile_experiences", "user_id"],
           ["profile_skills", "user_id"],
+          ["profile_skill_links", "user_id"],
           ["profile_social_links", "user_id"],
           ["notifications", "user_id"],
           ["competition_saves", "user_id"],
+          ["competition_review_upvotes", "user_id"],
+          ["registration_seen_marks", "user_id"],
           ["candidate_profiles", "user_id"],
           ["platform_ops_notes", "target_user_id"],
           ["recruiter_verification_submissions", "user_id"],
@@ -2540,6 +2608,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         // The bystander's own row is where it was.
         expect(await countRows(tx, "competition_registrations", "student_id", f.bystander)).toBe(1);
+        expect(await countRows(tx, "registration_seen_marks", "user_id", f.bystander)).toBe(1);
         expect(await countRows(tx, "host_organization_emails", "user_id", f.bystander)).toBe(1);
         expect(await countRows(tx, "organization_email_challenges", "user_id", f.bystander)).toBe(
           1,
@@ -2593,6 +2662,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         expect(submission!.fileKey).toBe("[dihapus]");
         expect(submission!.fileName).toBe("[dihapus]");
+        expect(submission!.description).toBeNull();
 
         const [request] = await tx
           .select()
@@ -2611,7 +2681,13 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           .limit(1);
 
         expect(review!.body).toBeNull();
-        expect(review!.rating).toBe(5);
+        expect(review!.ratingHalves).toBe(10);
+
+        const bystanderReviews = await tx
+          .select({ id: competitionReviews.id })
+          .from(competitionReviews)
+          .where(eq(competitionReviews.authorUserId, f.bystander));
+        expect(bystanderReviews).toHaveLength(1);
 
         const [membership] = await tx
           .select()
@@ -2722,11 +2798,14 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(metadata.rowsDeleted.candidate_profiles).toBe(1);
         expect(metadata.rowsDeleted.user_password_reset_tokens).toBe(1);
         expect(metadata.rowsDeleted.notifications).toBe(1);
+        expect(metadata.rowsDeleted.competition_review_upvotes).toBe(1);
+        expect(metadata.rowsDeleted.registration_seen_marks).toBe(1);
         expect(metadata.rowsDeleted.competition_document_request_files).toBe(1);
         expect(metadata.rowsDeleted.host_organization_emails).toBe(1);
         expect(metadata.rowsDeleted.organization_email_challenges).toBe(1);
         expect(metadata.rowsScrubbed.user_profiles).toBe(1);
         expect(metadata.rowsScrubbed.competition_submissions).toBe(1);
+        expect(metadata.rowsScrubbed.competition_submission_descriptions).toBe(1);
         expect(metadata.rowsScrubbed.institutions).toBe(1);
         expect(metadata.rowsScrubbed.institution_verification_submissions).toBe(1);
 
@@ -2797,11 +2876,13 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(r2.deleted).toContain(t.captainSubmissionKey);
         expect(r2.objects).not.toContain(t.captainSubmissionKey);
         expect(await readSubmissionKey(tx, t.teammateRegistration)).toBe("[dihapus]");
+        expect(await readSubmissionDescription(tx, t.teammateRegistration)).toBeNull();
 
         // The teammate's entry sits under the CAPTAIN's registration, and stays.
         expect(r2.deleted).not.toContain(t.teammateSubmissionKey);
         expect(r2.objects).toContain(t.teammateSubmissionKey);
         expect(await readSubmissionKey(tx, t.captainRegistration)).toBe(t.teammateSubmissionKey);
+        expect(await readSubmissionDescription(tx, t.captainRegistration)).toBe("Catatan rekan");
 
         // Neither registration's own prefix was listed: a team registration's document-request
         // objects are reached by key, off the rows the transaction removes. The only listing under
@@ -2813,6 +2894,106 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           false,
         );
         expect(r2.listed.some((prefix) => prefix.includes(t.teammateRegistration))).toBe(false);
+      });
+    });
+
+    it("clears the description the target wrote on a teammate's upload and keeps the teammate's file", async () => {
+      await inRollback(async (tx) => {
+        const t = await buildSharedRegistrationFixture(tx);
+        await tx
+          .update(competitionSubmissions)
+          .set({ description: "Ditulis kapten", descriptionById: t.f.target })
+          .where(eq(competitionSubmissions.registrationId, t.captainRegistration));
+
+        await run(tx, t.f.operator, t.f.target, {
+          confirmUsername: t.f.targetUsername,
+          reason: "permintaan pemilik",
+        });
+
+        expect(await readSubmissionRow(tx, t.captainRegistration)).toEqual({
+          submittedById: t.teammate,
+          fileKey: t.teammateSubmissionKey,
+          fileName: "mate.pdf",
+          description: null,
+          descriptionById: null,
+        });
+        expect(r2.deleted).not.toContain(t.teammateSubmissionKey);
+      });
+    });
+
+    it("keeps a teammate's description on the target's own upload", async () => {
+      await inRollback(async (tx) => {
+        const t = await buildSharedRegistrationFixture(tx);
+        await tx
+          .update(competitionSubmissions)
+          .set({ description: "Ditulis rekan", descriptionById: t.teammate })
+          .where(eq(competitionSubmissions.registrationId, t.teammateRegistration));
+
+        await run(tx, t.f.operator, t.f.target, {
+          confirmUsername: t.f.targetUsername,
+          reason: "permintaan pemilik",
+        });
+
+        expect(await readSubmissionRow(tx, t.teammateRegistration)).toEqual({
+          submittedById: t.f.target,
+          fileKey: "[dihapus]",
+          fileName: "[dihapus]",
+          description: "Ditulis rekan",
+          descriptionById: t.teammate,
+        });
+      });
+    });
+
+    it("clears a description with no recorded writer on the target's own upload", async () => {
+      await inRollback(async (tx) => {
+        const t = await buildSharedRegistrationFixture(tx);
+        await tx
+          .update(competitionSubmissions)
+          .set({ description: "Tanpa penulis", descriptionById: null })
+          .where(eq(competitionSubmissions.registrationId, t.teammateRegistration));
+
+        await run(tx, t.f.operator, t.f.target, {
+          confirmUsername: t.f.targetUsername,
+          reason: "permintaan pemilik",
+        });
+
+        expect(await readSubmissionRow(tx, t.teammateRegistration)).toEqual({
+          submittedById: t.f.target,
+          fileKey: "[dihapus]",
+          fileName: "[dihapus]",
+          description: null,
+          descriptionById: null,
+        });
+        expect(await readSubmissionRow(tx, t.captainRegistration)).toEqual({
+          submittedById: t.teammate,
+          fileKey: t.teammateSubmissionKey,
+          fileName: "mate.pdf",
+          description: "Catatan rekan",
+          descriptionById: t.teammate,
+        });
+      });
+    });
+
+    it("keeps a description with no recorded writer on a teammate's upload", async () => {
+      await inRollback(async (tx) => {
+        const t = await buildSharedRegistrationFixture(tx);
+        await tx
+          .update(competitionSubmissions)
+          .set({ descriptionById: null })
+          .where(eq(competitionSubmissions.registrationId, t.captainRegistration));
+
+        await run(tx, t.f.operator, t.f.target, {
+          confirmUsername: t.f.targetUsername,
+          reason: "permintaan pemilik",
+        });
+
+        expect(await readSubmissionRow(tx, t.captainRegistration)).toEqual({
+          submittedById: t.teammate,
+          fileKey: t.teammateSubmissionKey,
+          fileName: "mate.pdf",
+          description: "Catatan rekan",
+          descriptionById: null,
+        });
       });
     });
 

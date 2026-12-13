@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isSubmissionWindowOpen,
+  parseSubmissionDescriptionEdit,
   parseSubmissionFileMetadata,
   SubmissionError,
   type ValidatedFileMetadata,
@@ -114,5 +115,67 @@ describe("parseSubmissionFileMetadata", () => {
     });
     expect(result).toBeInstanceOf(SubmissionError);
     expect((result as SubmissionError).code).toBe("submission_invalid_payload");
+  });
+
+  it("trims the description and stores an empty one as null", () => {
+    const base = { fileKey: "submissions/comp_1/reg_1/abc", fileName: "report.pdf" };
+
+    const trimmed = parseSubmissionFileMetadata({
+      ...base,
+      description: "  Tautan video: https://example.test/v  ",
+    }) as ValidatedFileMetadata;
+    expect(trimmed.description).toBe("Tautan video: https://example.test/v");
+
+    const blank = parseSubmissionFileMetadata({ ...base, description: "   " });
+    expect((blank as ValidatedFileMetadata).description).toBeNull();
+
+    const nulled = parseSubmissionFileMetadata({ ...base, description: null });
+    expect((nulled as ValidatedFileMetadata).description).toBeNull();
+
+    const absent = parseSubmissionFileMetadata(base);
+    expect((absent as ValidatedFileMetadata).description).toBeNull();
+  });
+
+  it("refuses a description over 2,000 characters", () => {
+    const base = { fileKey: "submissions/comp_1/reg_1/abc", fileName: "report.pdf" };
+
+    const tooLong = parseSubmissionFileMetadata({ ...base, description: "x".repeat(2001) });
+    expect(tooLong).toBeInstanceOf(SubmissionError);
+    expect((tooLong as SubmissionError).code).toBe("submission_description_too_long");
+    expect((tooLong as SubmissionError).status).toBe(400);
+    expect((tooLong as SubmissionError).details).toEqual({ maxLength: 2000 });
+
+    const paddedToLimit = parseSubmissionFileMetadata({
+      ...base,
+      description: ` ${"x".repeat(2000)} `,
+    }) as ValidatedFileMetadata;
+    expect(paddedToLimit.description).toHaveLength(2000);
+
+    const notAString = parseSubmissionFileMetadata({ ...base, description: 42 });
+    expect(notAString).toBeInstanceOf(SubmissionError);
+    expect((notAString as SubmissionError).code).toBe("submission_invalid_payload");
+  });
+});
+
+describe("parseSubmissionDescriptionEdit", () => {
+  it("returns the description the body sets and null when it clears", () => {
+    expect(parseSubmissionDescriptionEdit({ description: "Versi baru" })).toBe("Versi baru");
+    expect(parseSubmissionDescriptionEdit({ description: null })).toBeNull();
+  });
+
+  it("refuses a body that does not name a description", () => {
+    const emptyObject = parseSubmissionDescriptionEdit({});
+    expect(emptyObject).toBeInstanceOf(SubmissionError);
+    expect((emptyObject as SubmissionError).code).toBe("submission_invalid_payload");
+
+    const notAnObject = parseSubmissionDescriptionEdit("teks");
+    expect(notAnObject).toBeInstanceOf(SubmissionError);
+    expect((notAnObject as SubmissionError).code).toBe("submission_invalid_payload");
+  });
+
+  it("refuses a description over 2,000 characters", () => {
+    const result = parseSubmissionDescriptionEdit({ description: "x".repeat(2001) });
+    expect(result).toBeInstanceOf(SubmissionError);
+    expect((result as SubmissionError).code).toBe("submission_description_too_long");
   });
 });

@@ -12,7 +12,7 @@ import { resolvePaymentGroupMemberUserIds } from "@/server/finance/paid-registra
 import { resolveMemberUserIdsCancelledByExpiry } from "@/server/finance/payment-expiry-service";
 import { sendPaymentOutcomeEmail } from "@/server/notifications/notification-email";
 import { getGroupLinkForUserInCabang } from "@/server/registrations/group-link-service";
-import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
+import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
 
@@ -166,13 +166,17 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
 
   for (const recipient of recipients) {
     const groupLink = linkByRecipient.get(recipient.id);
-    await writeInboxNotificationSafely(
+    await writeRegistrationLinkedInboxNotificationSafely(
       db,
       {
         userId: recipient.id,
         type: NOTIFICATION_TYPES.paymentOutcome,
         title,
         body: groupLink === undefined ? body : `${body} Gabung grup peserta: ${groupLink}`,
+        registrationLink: {
+          kind: "same_cabang_as_registration",
+          registrationId: job.data.registrationId,
+        },
       },
       { event: "payment.outcome", jobId: job.id ?? undefined },
     );

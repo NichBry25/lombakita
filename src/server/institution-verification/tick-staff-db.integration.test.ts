@@ -399,6 +399,33 @@ const submitInstagram = async (tx: Database, owner: Owner, url?: string): Promis
   return answer.body.submissionId!;
 };
 
+// Planted directly: no production path files a Path B request on a workspace that holds a tick,
+// and a request already waiting stays for staff to judge as before.
+const plantWaitingInstagramRequest = async (
+  db: Database,
+  owner: { institutionId: string; ownerId: string },
+): Promise<string> => {
+  const [institution] = await db
+    .select({ institutionType: schema.institutions.institutionType })
+    .from(schema.institutions)
+    .where(eq(schema.institutions.id, owner.institutionId))
+    .limit(1);
+  if (!institution) throw new Error("Workspace not found");
+
+  const [row] = await db
+    .insert(schema.institutionVerificationSubmissions)
+    .values({
+      institutionId: owner.institutionId,
+      submittedByUserId: owner.ownerId,
+      targetInstitutionType: institution.institutionType,
+      requestedPath: "instagram",
+      instagramUrl: "https://instagram.com/acme.org",
+    })
+    .returning({ id: schema.institutionVerificationSubmissions.id });
+  if (!row) throw new Error("Planting the waiting request returned no row");
+  return row.id;
+};
+
 const approve = (tx: Database, staffId: string, submissionId: string) =>
   reviewVerificationSubmission(submissionId, "approved", null, staffId, tx);
 
@@ -627,7 +654,7 @@ describe.skipIf(skipWithoutDatabase)(
         // A Path B request that was filed before the proof started cannot be approved while it runs.
         const kept = await buildTickOwner(tx);
         await tickByOrganizationDomain(kept.ownerId, kept.slug, tx);
-        const instagramRequest = await submitInstagram(tx, kept);
+        const instagramRequest = await plantWaitingInstagramRequest(tx, kept);
         await plantProof(tx, kept.institutionId);
         const planted = await readWorkspace(tx, kept.institutionId);
 
@@ -877,7 +904,7 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("a Path B request is refused while a name proof runs", async () => {
+    it("a Path B request is refused on a Path A tick, with or without a running name proof", async () => {
       await inRollback(async (tx) => {
         const owner = await buildTickOwner(tx);
         await tickByOrganizationDomain(owner.ownerId, owner.slug, tx);
@@ -887,7 +914,7 @@ describe.skipIf(skipWithoutDatabase)(
         const refused = await submit(tx, owner, INSTAGRAM_REQUEST);
 
         expect(refused.status).toBe(409);
-        expect(refused.body.error?.code).toBe("institution_name_proof_needs_documents");
+        expect(refused.body.error?.code).toBe("institution_tick_already_held");
         expect(await submissionRowsOf(tx, owner.institutionId)).toEqual([]);
         const after = await readWorkspace(tx, owner.institutionId);
         expect(after.nameProofDueAt).toEqual(beforeThePress.nameProofDueAt);
@@ -896,12 +923,11 @@ describe.skipIf(skipWithoutDatabase)(
         const calm = await buildTickOwner(tx);
         await tickByOrganizationDomain(calm.ownerId, calm.slug, tx);
 
-        const accepted = await submit(tx, calm, INSTAGRAM_REQUEST);
+        const answered = await submit(tx, calm, INSTAGRAM_REQUEST);
 
-        expect(accepted.status).toBe(201);
-        const rows = await submissionRowsOf(tx, calm.institutionId);
-        expect(rows).toHaveLength(1);
-        expect(rows[0]).toMatchObject({ status: "pending_review", requestedPath: "instagram" });
+        expect(answered.status).toBe(409);
+        expect(answered.body.error?.code).toBe("institution_tick_already_held");
+        expect(await submissionRowsOf(tx, calm.institutionId)).toEqual([]);
       });
     });
 
@@ -1069,7 +1095,7 @@ describe.skipIf(skipWithoutDatabase)(
   },
 );
 
-// ── Committed rows: a proof request that commits while the owner files a Path B request ──────
+// ── Committed rows: a closure under a name proof, then a Path B approval ─────────────────────────
 
 type Connection = {
   sql: postgres.Sql;
@@ -1083,73 +1109,18 @@ const openConnection = (): Connection => {
 
 const asDatabase = (connection: Connection): Database => connection.db as unknown as Database;
 
-const NO_WAIT_TIMEOUT_MS = 5_000;
-
-// Fails when `work` has not finished in time, which here means it queued behind a lock it must not
-// wait on.
-const mustNotWait = async <T>(work: Promise<T>, what: string): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`${what} waited on the row lock the holder keeps`)),
-      NO_WAIT_TIMEOUT_MS,
-    );
-  });
-  try {
-    return await Promise.race([work, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
-// Runs `holdWork` in a transaction on `holder` and keeps it open while `during` runs, then commits.
-const holdTransactionWhile = async <T>(
-  holder: Connection,
-  holdWork: (tx: Database) => Promise<unknown>,
-  during: () => Promise<T>,
-): Promise<T> => {
-  let markHeld!: () => void;
-  const held = new Promise<void>((resolve) => (markHeld = resolve));
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
-
-  const holding = holder.db.transaction(async (tx) => {
-    await holdWork(tx as unknown as Database);
-    markHeld();
-    await released;
-  });
-
-  await Promise.race([
-    held,
-    holding.then(() => {
-      throw new Error("the holding transaction ended before it took its lock");
-    }),
-  ]);
-
-  try {
-    return await during();
-  } finally {
-    release();
-    await holding.catch(() => undefined);
-  }
-};
-
 describe.skipIf(skipWithoutDatabase)(
-  "a name proof that commits while a Path B request is filed (committed rows)",
+  "a Path B approval after a closure under a name proof (committed rows)",
   () => {
     const createdUserIds: string[] = [];
     const createdInstitutionIds: string[] = [];
     let control: Connection;
-    let holder: Connection;
-    let racer: Connection;
 
     beforeAll(() => {
       control = openConnection();
-      holder = openConnection();
-      racer = openConnection();
     });
     afterAll(async () => {
-      await Promise.all([control?.sql.end(), holder?.sql.end(), racer?.sql.end()]);
+      await control?.sql.end();
     });
 
     // Audit rows of the platform_ops log restrict the deletes of their users and institutions, so
@@ -1221,27 +1192,16 @@ describe.skipIf(skipWithoutDatabase)(
         createdUserIds.push(staffId);
         await tickByOrganizationDomain(owner.ownerId, owner.slug, database);
 
-        // The race: the staff request for proof is held open, and the owner files a Path B request
-        // on a second connection. The submit takes no row lock, so it does not wait, and it reads a
-        // workspace with no proof. The request for proof then commits.
-        const filed = await holdTransactionWhile(
-          holder,
-          (tx) =>
-            decideNameCheck(
-              staffId,
-              owner.institutionId,
-              {
-                decision: "require_proof",
-                reason: "Buktikan bahwa nama ini milik organisasi Anda.",
-              },
-              tx,
-            ),
-          () =>
-            mustNotWait(submit(asDatabase(racer), owner, INSTAGRAM_REQUEST), "the Path B submit"),
+        await decideNameCheck(
+          staffId,
+          owner.institutionId,
+          {
+            decision: "require_proof",
+            reason: "Buktikan bahwa nama ini milik organisasi Anda.",
+          },
+          database,
         );
-
-        expect(filed.status).toBe(201);
-        const requestId = filed.body.submissionId!;
+        const requestId = await plantWaitingInstagramRequest(database, owner);
         const [pending] = await submissionRowsOf(database, owner.institutionId);
         expect(pending).toMatchObject({ id: requestId, status: "pending_review" });
         expect((await readWorkspace(database, owner.institutionId)).nameProofDueAt).not.toBeNull();

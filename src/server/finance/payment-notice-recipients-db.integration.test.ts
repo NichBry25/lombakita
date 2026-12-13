@@ -436,6 +436,44 @@ describe.skipIf(skipWithoutDatabase)("who a team's verdict notice reaches", () =
     });
   });
 
+  it("links each member's verdict notice to that member's own registration row", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedTeamOfThree(tx, "team");
+      await thirdMemberLeaves(tx, seed);
+      const { paymentId } = await submitTeam(tx, seed, T0);
+      const proofId = await sendProof(tx, seed, paymentId, seed.captainUserId);
+      await organiserVerifies(tx, seed, proofId);
+
+      const emailed = await deliverNotice(tx, enqueuedOutcome(paymentId, "verified"));
+
+      const linkOf = async (userId: string) => {
+        const registrations = await tx
+          .select({ id: competitionRegistrations.id })
+          .from(competitionRegistrations)
+          .where(
+            and(
+              eq(competitionRegistrations.studentId, userId),
+              eq(competitionRegistrations.competitionId, seed.competitionId),
+            ),
+          );
+        const notices = await tx
+          .select({ registrationId: notifications.registrationId })
+          .from(notifications)
+          .where(and(eq(notifications.userId, userId), eq(notifications.type, "payment_outcome")));
+        return { registrations, notices };
+      };
+      const captain = await linkOf(seed.captainUserId);
+      const member = await linkOf(seed.memberUserId);
+
+      expect(emailed).toEqual(sorted(seed.captainUserId, seed.memberUserId));
+      expect(captain.registrations).toHaveLength(1);
+      expect(captain.notices).toEqual([{ registrationId: captain.registrations[0]!.id }]);
+      expect(member.registrations).toHaveLength(1);
+      expect(member.notices).toEqual([{ registrationId: member.registrations[0]!.id }]);
+      expect(captain.registrations[0]!.id).not.toBe(member.registrations[0]!.id);
+    });
+  });
+
   it("gives a rejection reason only to the members still in the team", async () => {
     await inRollback(async (tx) => {
       const seed = await seedTeamOfThree(tx, "team");

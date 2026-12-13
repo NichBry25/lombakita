@@ -231,8 +231,8 @@ describe("competition-cancelled fan-out", () => {
 
   it("writes one notification per institution-cancelled recipient", async () => {
     const recipients = [
-      { userId: "u_1", email: "a@test.com" },
-      { userId: "u_2", email: "b@test.com" },
+      { userId: "u_1", registrationId: "reg_c1", email: "a@test.com" },
+      { userId: "u_2", registrationId: "reg_c2", email: "b@test.com" },
     ];
     mockGetDb.mockReturnValue(makeDb([[COMP_ROW], recipients]));
     mockSendCompetitionCancelledEmail.mockResolvedValue(undefined);
@@ -247,6 +247,7 @@ describe("competition-cancelled fan-out", () => {
       "competition_cancelled",
       "Kompetisi dibatalkan",
       expect.stringContaining("Hackathon 2026"),
+      { kind: "registration", registrationId: "reg_c1" },
     );
   });
 
@@ -261,7 +262,10 @@ describe("competition-cancelled fan-out", () => {
 
   it("explains an insufficient-participation cancellation and links its public record", async () => {
     mockGetDb.mockReturnValue(
-      makeDb([[CANCELLED_COMP_ROW], [{ userId: "u_1", email: "a@test.com" }]]),
+      makeDb([
+        [CANCELLED_COMP_ROW],
+        [{ userId: "u_1", registrationId: "reg_c1", email: "a@test.com" }],
+      ]),
     );
     mockSendCompetitionCancelledEmail.mockResolvedValue(undefined);
     mockWriteNotification.mockResolvedValue(undefined);
@@ -274,6 +278,7 @@ describe("competition-cancelled fan-out", () => {
       "competition_cancelled",
       "Kompetisi dibatalkan",
       expect.stringContaining("Minimum peserta tidak tercapai"),
+      { kind: "registration", registrationId: "reg_c1" },
     );
     expect(mockSendCompetitionCancelledEmail).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -322,5 +327,18 @@ describe("result-published dual-write isolation", () => {
 
     // Notification rows are written for every recipient regardless of the email retry decision.
     expect(mockWriteNotification).toHaveBeenCalledTimes(2);
+  });
+
+  it("links each recipient's notice to their own row in the cabang of the published registration", async () => {
+    mockGetDb.mockReturnValue(makeDb([[COMP_ROW], [RESULT_ROW], recipients]));
+    mockSendResultPublishedEmail.mockResolvedValue(undefined);
+    mockWriteNotification.mockResolvedValue(undefined);
+
+    await processResultPublishedJob(resultJob());
+
+    expect(mockWriteNotification).toHaveBeenCalledTimes(2);
+    for (const call of mockWriteNotification.mock.calls) {
+      expect(call[5]).toEqual({ kind: "same_cabang_as_registration", registrationId: "reg_1" });
+    }
   });
 });

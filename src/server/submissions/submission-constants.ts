@@ -14,6 +14,9 @@ export const SUBMISSIONS_UPLOAD_EXPIRY_SECONDS = 900;
 // cannot drift onto two different ceilings.
 export const SUBMISSIONS_MAX_FILE_SIZE_BYTES = SUBMISSION_MAX_BYTES;
 
+// A participant's note on their file, counted after trimming. The database check holds the same ceiling.
+export const SUBMISSION_DESCRIPTION_MAX_LENGTH = 2000;
+
 // R2 object-key namespace for submissions.
 //
 // Layout: `submissions/{competitionId}/{registrationId}/{uuid}`.

@@ -7,6 +7,7 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
   competitionResults,
+  competitionReviewUpvotes,
   competitionReviews,
   competitions,
   userProfiles,
@@ -26,24 +27,29 @@ import {
   resolvePlatformOpsActor,
 } from "@/server/platform-ops/operator-actor";
 
+const PUBLIC_REVIEWS_PAGE_SIZE = 20;
+
 export type CompetitionReviewRecord = {
   id: string;
-  rating: number;
+  stars: number;
   body: string | null;
   status: "visible" | "hidden";
   createdAt: Date;
 };
 
 export type PublicReviewRecord = {
-  rating: number;
+  id: string;
+  stars: number;
   body: string | null;
   authorName: string;
   createdAt: Date;
+  upvoteCount: number;
+  upvotedByMe: boolean;
 };
 
 export type ReviewSummary = {
   count: number;
-  average: number | null;
+  averageStars: number | null;
 };
 
 export type ReviewEligibility =
@@ -126,19 +132,35 @@ export const resolveReviewEligibility = async (
   return eligibilityOfFacts(facts, now);
 };
 
+const reviewRecordColumns = {
+  id: competitionReviews.id,
+  ratingHalves: competitionReviews.ratingHalves,
+  body: competitionReviews.body,
+  status: competitionReviews.status,
+  createdAt: competitionReviews.createdAt,
+};
+
+const toReviewRecord = (row: {
+  id: string;
+  ratingHalves: number;
+  body: string | null;
+  status: "visible" | "hidden";
+  createdAt: Date;
+}): CompetitionReviewRecord => ({
+  id: row.id,
+  stars: row.ratingHalves / 2,
+  body: row.body,
+  status: row.status,
+  createdAt: row.createdAt,
+});
+
 export const getMyReview = async (
   userId: string,
   competitionId: string,
   db: Database = getDb(),
 ): Promise<CompetitionReviewRecord | null> => {
   const [row] = await db
-    .select({
-      id: competitionReviews.id,
-      rating: competitionReviews.rating,
-      body: competitionReviews.body,
-      status: competitionReviews.status,
-      createdAt: competitionReviews.createdAt,
-    })
+    .select(reviewRecordColumns)
     .from(competitionReviews)
     .where(
       and(
@@ -147,7 +169,7 @@ export const getMyReview = async (
       ),
     )
     .limit(1);
-  return row ?? null;
+  return row ? toReviewRecord(row) : null;
 };
 
 const REVIEW_REFUSALS: Record<
@@ -195,10 +217,15 @@ export const upsertMyReview = async (
 
   await db
     .insert(competitionReviews)
-    .values({ competitionId, authorUserId: userId, rating: input.rating, body: input.body })
+    .values({
+      competitionId,
+      authorUserId: userId,
+      ratingHalves: input.stars * 2,
+      body: input.body,
+    })
     .onConflictDoUpdate({
       target: [competitionReviews.competitionId, competitionReviews.authorUserId],
-      set: { rating: input.rating, body: input.body, updatedAt: sql`now()` },
+      set: { ratingHalves: input.stars * 2, body: input.body, updatedAt: sql`now()` },
     });
 
   const review = await getMyReview(userId, competitionId, db);
@@ -208,30 +235,79 @@ export const upsertMyReview = async (
 
 const authorNameSql = sql<string>`COALESCE(${userProfiles.displayName}, ${users.username}, 'Peserta')`;
 
-export const listPublicReviews = async (
+const upvoteCountSql = sql<number>`(
+  SELECT count(*)::int FROM ${competitionReviewUpvotes}
+  WHERE ${competitionReviewUpvotes.reviewId} = ${competitionReviews.id}
+)`;
+
+const upvotedByViewerSql = (viewerUserId: string | null) =>
+  viewerUserId === null
+    ? sql<boolean>`false`
+    : sql<boolean>`EXISTS (
+        SELECT 1 FROM ${competitionReviewUpvotes}
+        WHERE ${competitionReviewUpvotes.reviewId} = ${competitionReviews.id}
+          AND ${competitionReviewUpvotes.userId} = ${viewerUserId}
+      )`;
+
+const visibleReviewsOfCompetition = (competitionId: string) =>
+  and(
+    eq(competitionReviews.competitionId, competitionId),
+    eq(competitionReviews.status, "visible"),
+  );
+
+const selectPublicReviews = async (
   competitionId: string,
-  limit = 20,
-  db: Database = getDb(),
+  viewerUserId: string | null,
+  limit: number,
+  offset: number,
+  db: Database,
 ): Promise<PublicReviewRecord[]> => {
   const rows = await db
     .select({
-      rating: competitionReviews.rating,
+      id: competitionReviews.id,
+      ratingHalves: competitionReviews.ratingHalves,
       body: competitionReviews.body,
       authorName: authorNameSql,
       createdAt: competitionReviews.createdAt,
+      upvoteCount: upvoteCountSql,
+      upvotedByMe: upvotedByViewerSql(viewerUserId),
     })
     .from(competitionReviews)
     .innerJoin(users, eq(users.id, competitionReviews.authorUserId))
     .leftJoin(userProfiles, eq(userProfiles.userId, competitionReviews.authorUserId))
-    .where(
-      and(
-        eq(competitionReviews.competitionId, competitionId),
-        eq(competitionReviews.status, "visible"),
-      ),
-    )
-    .orderBy(desc(competitionReviews.createdAt))
-    .limit(limit);
-  return rows;
+    .where(visibleReviewsOfCompetition(competitionId))
+    .orderBy(desc(upvoteCountSql), desc(competitionReviews.createdAt), desc(competitionReviews.id))
+    .limit(limit)
+    .offset(offset);
+  return rows.map(({ ratingHalves, ...rest }) => ({ ...rest, stars: ratingHalves / 2 }));
+};
+
+export const listPublicReviews = async (
+  competitionId: string,
+  viewerUserId: string | null,
+  limit: number,
+  db: Database = getDb(),
+): Promise<PublicReviewRecord[]> => selectPublicReviews(competitionId, viewerUserId, limit, 0, db);
+
+export const listPublicReviewsPage = async (
+  competitionId: string,
+  viewerUserId: string | null,
+  page: number,
+  db: Database = getDb(),
+): Promise<{ reviews: PublicReviewRecord[]; total: number }> => {
+  const offset = (page - 1) * PUBLIC_REVIEWS_PAGE_SIZE;
+  const reviews = await selectPublicReviews(
+    competitionId,
+    viewerUserId,
+    PUBLIC_REVIEWS_PAGE_SIZE,
+    offset,
+    db,
+  );
+  const [counted] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(competitionReviews)
+    .where(visibleReviewsOfCompetition(competitionId));
+  return { reviews, total: counted?.total ?? 0 };
 };
 
 export const getReviewSummary = async (
@@ -241,18 +317,15 @@ export const getReviewSummary = async (
   const [row] = await db
     .select({
       count: sql<number>`count(*)::int`,
-      average: sql<number | null>`avg(${competitionReviews.rating})::float`,
+      averageStars: sql<
+        number | null
+      >`round(avg(${competitionReviews.ratingHalves}) / 2, 1)::float`,
     })
     .from(competitionReviews)
-    .where(
-      and(
-        eq(competitionReviews.competitionId, competitionId),
-        eq(competitionReviews.status, "visible"),
-      ),
-    );
+    .where(visibleReviewsOfCompetition(competitionId));
   return {
     count: row?.count ?? 0,
-    average: row?.average ?? null,
+    averageStars: row?.averageStars ?? null,
   };
 };
 
@@ -305,16 +378,10 @@ export const setReviewStatus = async (
   });
 
   const [updated] = await db
-    .select({
-      id: competitionReviews.id,
-      rating: competitionReviews.rating,
-      body: competitionReviews.body,
-      status: competitionReviews.status,
-      createdAt: competitionReviews.createdAt,
-    })
+    .select(reviewRecordColumns)
     .from(competitionReviews)
     .where(eq(competitionReviews.id, reviewId))
     .limit(1);
   if (!updated) throw new Error("review status update returned no row");
-  return updated;
+  return toReviewRecord(updated);
 };

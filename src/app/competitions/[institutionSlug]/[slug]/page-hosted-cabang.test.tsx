@@ -231,7 +231,7 @@ const row = (label: string, value: string): string => `<dt>${label}</dt><dd>${va
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.listCompetitions.mockResolvedValue({ data: [] });
-  mocks.reviewSummary.mockResolvedValue({ count: 0, average: null });
+  mocks.reviewSummary.mockResolvedValue({ count: 0, averageStars: null });
   mocks.reviews.mockResolvedValue([]);
   mocks.verificationSummary.mockResolvedValue(null);
   mocks.isHost.mockResolvedValue(false);

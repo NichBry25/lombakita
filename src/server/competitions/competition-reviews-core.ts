@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 
-// Validation + error primitive for participant reviews. Rating is an integer 1–5; body is optional.
+// Validation and error primitive for participant reviews. Stars are a multiple of 0.5 from 0.5 to 5; body is optional.
 
 const MAX_BODY_LENGTH = 2000;
 
 export type CompetitionReviewInput = {
-  rating: number;
+  stars: number;
   body: string | null;
 };
 
@@ -16,7 +16,8 @@ type CompetitionReviewErrorCode =
   | "review_competition_cancelled"
   | "competition_not_hosted"
   | "review_not_open"
-  | "review_not_found";
+  | "review_not_found"
+  | "review_upvote_own";
 
 export class CompetitionReviewError extends Error {
   constructor(
@@ -40,13 +41,13 @@ export const parseCompetitionReviewInput = (payload: unknown): CompetitionReview
     );
   }
 
-  const rating = payload.rating;
-  if (typeof rating !== "number" || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+  const stars = payload.stars;
+  if (typeof stars !== "number" || !Number.isInteger(stars * 2) || stars < 0.5 || stars > 5) {
     throw new CompetitionReviewError(
       "review_invalid_value",
-      "rating must be an integer between 1 and 5",
+      "stars must be a multiple of 0.5 between 0.5 and 5",
       400,
-      { fields: ["rating"] },
+      { fields: ["stars"] },
     );
   }
 
@@ -74,7 +75,7 @@ export const parseCompetitionReviewInput = (payload: unknown): CompetitionReview
     body = trimmed.length > 0 ? trimmed : null;
   }
 
-  return { rating, body };
+  return { stars, body };
 };
 
 export const toCompetitionReviewErrorResponse = (error: CompetitionReviewError): NextResponse =>

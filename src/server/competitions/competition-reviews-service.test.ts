@@ -48,7 +48,7 @@ const makeDb = (eligibilityRows: unknown[], reviewRows: unknown[]) => {
 describe("upsertMyReview participation gate", () => {
   it("rejects a caller with no confirmed registration and never writes", async () => {
     const { db, insertSpy } = makeDb([{ ...OPEN_ROW, registrationId: null }], []);
-    await expect(upsertMyReview("user_1", "comp_1", { rating: 5 }, db, NOW)).rejects.toMatchObject({
+    await expect(upsertMyReview("user_1", "comp_1", { stars: 5 }, db, NOW)).rejects.toMatchObject({
       code: "review_not_eligible",
       httpStatus: 403,
     });
@@ -58,7 +58,7 @@ describe("upsertMyReview participation gate", () => {
   it("rejects a caller before the results are out and never writes", async () => {
     const tomorrow = new Date(NOW.getTime() + 24 * HOUR_MS);
     const { db, insertSpy } = makeDb([{ ...OPEN_ROW, resultAnnouncementAt: tomorrow }], []);
-    await expect(upsertMyReview("user_1", "comp_1", { rating: 5 }, db, NOW)).rejects.toMatchObject({
+    await expect(upsertMyReview("user_1", "comp_1", { stars: 5 }, db, NOW)).rejects.toMatchObject({
       code: "review_not_open",
       httpStatus: 403,
     });
@@ -67,7 +67,7 @@ describe("upsertMyReview participation gate", () => {
 
   it("rejects a caller on a cancelled competition and never writes", async () => {
     const { db, insertSpy } = makeDb([{ ...OPEN_ROW, cancelledAt: NOW }], []);
-    await expect(upsertMyReview("user_1", "comp_1", { rating: 5 }, db, NOW)).rejects.toMatchObject({
+    await expect(upsertMyReview("user_1", "comp_1", { stars: 5 }, db, NOW)).rejects.toMatchObject({
       code: "review_competition_cancelled",
       httpStatus: 403,
     });
@@ -77,21 +77,21 @@ describe("upsertMyReview participation gate", () => {
   it("writes the review when the caller has a confirmed registration", async () => {
     const reviewRow = {
       id: "rev_1",
-      rating: 5,
+      ratingHalves: 10,
       body: "Bagus",
       status: "visible",
       createdAt: new Date("2026-07-23"),
     };
     const { db, insertSpy } = makeDb([OPEN_ROW], [reviewRow]);
-    const result = await upsertMyReview("user_1", "comp_1", { rating: 5, body: "Bagus" }, db, NOW);
+    const result = await upsertMyReview("user_1", "comp_1", { stars: 5, body: "Bagus" }, db, NOW);
     expect(insertSpy).toHaveBeenCalledTimes(1);
     expect(result.id).toBe("rev_1");
-    expect(result.rating).toBe(5);
+    expect(result.stars).toBe(5);
   });
 
   it("validates the payload before checking eligibility", async () => {
     const { db, insertSpy } = makeDb([OPEN_ROW], []);
-    await expect(upsertMyReview("user_1", "comp_1", { rating: 9 }, db, NOW)).rejects.toMatchObject({
+    await expect(upsertMyReview("user_1", "comp_1", { stars: 9 }, db, NOW)).rejects.toMatchObject({
       code: "review_invalid_value",
     });
     expect(insertSpy).not.toHaveBeenCalled();
@@ -130,7 +130,7 @@ const makeModerationDb = (
         where: () => ({
           limit: () =>
             Promise.resolve([
-              { id: "rev_1", rating: 4, body: null, status: "hidden", createdAt: new Date() },
+              { id: "rev_1", ratingHalves: 8, body: null, status: "hidden", createdAt: new Date() },
             ]),
         }),
       }),

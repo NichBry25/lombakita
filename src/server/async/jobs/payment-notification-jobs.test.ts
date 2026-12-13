@@ -236,6 +236,18 @@ describe("the payment verdict notice", () => {
     expect(mockSendPaymentOutcomeEmail).toHaveBeenCalledTimes(4);
   });
 
+  it("links each recipient's notice to their own row in the payment's cabang", async () => {
+    mockResolvePaymentGroupMemberUserIds.mockResolvedValue(fourMembers.map((m) => m.id));
+    mockGetDb.mockReturnValue(makeDb([fourMembers]));
+
+    await processPaymentOutcomeJob(outcomeJob());
+
+    expect(mockWriteNotification).toHaveBeenCalledTimes(4);
+    for (const call of mockWriteNotification.mock.calls) {
+      expect(call[5]).toEqual({ kind: "same_cabang_as_registration", registrationId: "reg_1" });
+    }
+  });
+
   it("tells a verified payer their registration is active, with nothing left to do", async () => {
     mockResolvePaymentGroupMemberUserIds.mockResolvedValue(["u_1"]);
     mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));

@@ -65,8 +65,8 @@ const startMovedJob = (): CompetitionEventStartMovedJob =>
 
 const COMPETITION_ROW = { title: "Lomba Uji" };
 const NOT_CANCELLED_RECIPIENTS = [
-  { userId: "u_1", email: "a@seed.lombakita.local" },
-  { userId: "u_2", email: "b@seed.lombakita.local" },
+  { userId: "u_1", registrationId: "reg_1", email: "a@seed.lombakita.local" },
+  { userId: "u_2", registrationId: "reg_2", email: "b@seed.lombakita.local" },
 ];
 
 describe("competition event start moved fan-out", () => {
@@ -82,13 +82,17 @@ describe("competition event start moved fan-out", () => {
 
     const expectedBody = `Acara Lomba Uji sekarang dimulai ${formatWib(NEW_START_ISO, "longDateTime")}.`;
     expect(mockWriteNotification).toHaveBeenCalledTimes(2);
-    for (const userId of ["u_1", "u_2"]) {
+    for (const [userId, registrationId] of [
+      ["u_1", "reg_1"],
+      ["u_2", "reg_2"],
+    ]) {
       expect(mockWriteNotification).toHaveBeenCalledWith(
         expect.anything(),
         userId,
         "competition_event_start_moved",
         "Jadwal acara berubah",
         expectedBody,
+        { kind: "registration", registrationId },
       );
     }
     expect(mockSendCompetitionEventStartMovedEmail).toHaveBeenCalledTimes(2);

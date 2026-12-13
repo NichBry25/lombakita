@@ -27,6 +27,7 @@ import {
   competitionParticipantRemovals,
   competitionReports,
   competitionResults,
+  competitionReviewUpvotes,
   competitionReviews,
   competitionSaves,
   competitionSubmissions,
@@ -53,6 +54,7 @@ import {
   recruiterVerificationDocuments,
   recruiterVerificationSubmissions,
   type RecruiterVerificationTier,
+  registrationSeenMarks,
   repostClaims,
   competitionContacts,
   repostTakedownRequests,
@@ -1441,6 +1443,20 @@ const runDeidentificationWrites = async (
       .returning({ id: competitionSaves.competitionId }),
   );
 
+  await deleteFrom("competition_review_upvotes", () =>
+    tx
+      .delete(competitionReviewUpvotes)
+      .where(eq(competitionReviewUpvotes.userId, accountId))
+      .returning({ id: competitionReviewUpvotes.reviewId }),
+  );
+
+  await deleteFrom("registration_seen_marks", () =>
+    tx
+      .delete(registrationSeenMarks)
+      .where(eq(registrationSeenMarks.userId, accountId))
+      .returning({ id: registrationSeenMarks.registrationId }),
+  );
+
   // The candidate onboarding profile carries a NOT NULL occupation enum and date of birth, so it
   // cannot be scrubbed into a row that still satisfies its own columns; it exists only for the
   // person, so it goes.
@@ -1629,8 +1645,32 @@ const runDeidentificationWrites = async (
   await scrubIn("competition_submissions", () =>
     tx
       .update(competitionSubmissions)
-      .set({ fileKey: DEIDENTIFIED_TEXT, fileName: DEIDENTIFIED_TEXT, updatedAt: sql`now()` })
+      .set({
+        fileKey: DEIDENTIFIED_TEXT,
+        fileName: DEIDENTIFIED_TEXT,
+        updatedAt: sql`now()`,
+      })
       .where(eq(competitionSubmissions.submittedById, accountId))
+      .returning({ id: competitionSubmissions.id }),
+  );
+
+  // By writer, not by uploader: the description the target wrote goes, on any member's upload, and
+  // a teammate's description on the target's own upload stays. A description with no recorded
+  // writer is taken as its uploader's, so it goes from the target's own uploads and stays on a
+  // teammate's.
+  await scrubIn("competition_submission_descriptions", () =>
+    tx
+      .update(competitionSubmissions)
+      .set({ description: null, descriptionById: null, updatedAt: sql`now()` })
+      .where(
+        or(
+          eq(competitionSubmissions.descriptionById, accountId),
+          and(
+            eq(competitionSubmissions.submittedById, accountId),
+            isNull(competitionSubmissions.descriptionById),
+          ),
+        ),
+      )
       .returning({ id: competitionSubmissions.id }),
   );
 

@@ -12,7 +12,7 @@ import {
   type RegistrationDocumentReviewedPayload,
 } from "@/server/async/contracts";
 import { sendRegistrationDocumentReviewedEmail } from "@/server/notifications/notification-email";
-import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
+import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 
 export type RegistrationDocumentReviewedJob = Job<
@@ -62,13 +62,14 @@ export const processRegistrationDocumentReviewedJob = async (
           outcome === "revision_requested" ? " Anda dapat mengunggah ulang." : ""
         }`;
 
-  await writeInboxNotificationSafely(
+  await writeRegistrationLinkedInboxNotificationSafely(
     db,
     {
       userId,
       type: NOTIFICATION_TYPES.registrationDocumentReviewed,
       title: inboxTitle,
       body: inboxBody,
+      registrationLink: { kind: "same_cabang_as_document_request", requestId },
     },
     { event: "registration.document.reviewed", jobId: job.id ?? undefined },
   );

@@ -461,6 +461,9 @@ jobs:
       - name: Guard probe — shell-content refusal
         if: always()
         run: npm run verify:shell-probe
+        env:
+          # The probe rebuilds the app itself, so its build needs the same 4 GB heap as the Build step.
+          NODE_OPTIONS: --max-old-space-size=4096
 
       # A page that could not be measured exits the audit 4, and the reason is almost always in the
       # server's own log rather than in the browser's error. Uploaded only on failure, and it
