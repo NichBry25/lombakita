@@ -4240,7 +4240,9 @@ button.header-sheet-row {
   color: var(--color-ink-soft);
 }
 
+/* min-width 0 lets a long label shorten with an ellipsis inside the flex trigger. */
 .select-field-trigger-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -10281,6 +10283,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 /* Keahlian on a profile: one hairline row per skill, what it is linked to under its name. */
 .pf-skill-rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
@@ -10331,6 +10334,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 /* The skill editor: one hairline row per skill, dragged by its handle or moved with the arrows. */
 .pf-skill-edit-rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
@@ -10368,12 +10372,16 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .pf-skill-edit-body {
   display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   min-width: 0;
 }
 
+/* The name sits on the handle's centre line, and a long name wraps at normal line spacing. */
 .pf-skill-edit-body > .pf-entry-title {
-  line-height: 32px;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
 }
 
 .profile-entry-links {

@@ -190,7 +190,9 @@ function SkillList({ items }: { items: SkillEntry[] }) {
       </ul>
       {folded.length > 0 ? (
         <details className="pf-skill-more">
-          <summary className="ui-table-link">{`Tampilkan semua (${items.length})`}</summary>
+          <summary className="ui-table-link">
+            <span>{`Tampilkan semua (${items.length})`}</span>
+          </summary>
           <ul className="pf-skill-rows">
             {folded.map((entry) => (
               <SkillRow key={entry.id} entry={entry} />

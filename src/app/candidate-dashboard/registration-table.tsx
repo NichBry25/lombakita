@@ -131,7 +131,7 @@ function ActivityCell({ row }: { row: DashboardRegistrationRow }) {
         {row.isNew ? <span className="registration-table-new">Baru</span> : null}
       </span>
       <span className="record-meta">
-        <LocalDate value={row.activity.at} format="dayMonthShort" />
+        <LocalDate value={row.activity.at} format="dayMonthShortNumeric" />
       </span>
     </span>
   );
