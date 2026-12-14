@@ -9488,7 +9488,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
    then a hairline and Minta alone at the right. Vertical steps are 8, 16 and 32 px only. */
 .document-request-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: var(--space-8);
   padding-block-start: var(--space-4);
@@ -15310,5 +15310,17 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 @media (max-width: 40rem) {
   .add-competition-choices {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* One participant's Verifikasi dokumen: each field on its own row. */
+.document-request-form[data-layout="single"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 640px) {
+  /* Under the heading on a phone, the group link starts where the title starts. */
+  .step-card-status:has(.step-card-group-link) {
+    text-align: start;
   }
 }

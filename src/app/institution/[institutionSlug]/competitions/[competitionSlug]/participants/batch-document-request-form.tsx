@@ -12,6 +12,7 @@ import {
   FormLabelText,
   FormTextarea,
   Icon,
+  InfoHint,
   Pagination,
   SelectField,
 } from "@/components/ui";
@@ -400,9 +401,12 @@ export function BatchDocumentRequestForm({
             </div>
 
             <div className="form-field">
-              <FormLabel htmlFor="batch-due" required>
-                Tenggat
-              </FormLabel>
+              <span className="form-label-row">
+                <FormLabel htmlFor="batch-due" required>
+                  Tenggat
+                </FormLabel>
+                <InfoHint text="Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada tindakan otomatis." />
+              </span>
               <FormInput
                 id="batch-due"
                 type="datetime-local"
@@ -410,14 +414,11 @@ export function BatchDocumentRequestForm({
                 onChange={(event) => setDueAt(event.target.value)}
                 required
               />
-              <p className="form-help">
-                Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada
-                tindakan otomatis.
-              </p>
             </div>
 
             {hasTeamTargets ? (
               <div className="form-field">
+                <FormLabel htmlFor="batch-team-scope">Untuk peserta tim, diminta dari</FormLabel>
                 <SelectField
                   id="batch-team-scope"
                   label="Untuk peserta tim, diminta dari"

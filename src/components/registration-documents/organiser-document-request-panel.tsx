@@ -407,7 +407,7 @@ export function OrganiserDocumentRequestPanel({
       {askingPausedUntilStart ? (
         <Feedback tone="info">{DOCUMENT_ASKING_PAUSED_NOTICE}</Feedback>
       ) : (
-        <form className="document-request-form" onSubmit={createRequest}>
+        <form className="document-request-form" data-layout="single" onSubmit={createRequest}>
           <div className="form-field">
             <FormLabel htmlFor="document-request-title" required>
               Dokumen yang diminta
