@@ -12074,6 +12074,18 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-warning-text);
 }
 
+/* The autosave state beside Keluar: muted while saving or saved, error-coloured on a failure. */
+.edit-bar-autosave {
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+  white-space: nowrap;
+}
+
+.edit-bar-autosave[data-state="failed"] {
+  color: var(--color-error-text);
+  font-weight: 600;
+}
+
 .edit-bar-leave {
   display: inline-flex;
   align-items: center;

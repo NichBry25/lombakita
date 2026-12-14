@@ -1129,8 +1129,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(barControls).toEqual(["Keluar", "Lanjut"]);
       return;
     }
-    // Steps 2 to 4 save before they leave, and go back one step with Kembali.
-    expect(barControls).toEqual(["Simpan dan keluar", "Kembali", "Lanjut"]);
+    // Steps 2 to 4 save what still waits before they leave, and go back one step with Kembali.
+    expect(barControls).toEqual(["Keluar", "Kembali", "Lanjut"]);
   });
 
   it("keeps the bar to the door and Lanjut when a date is out of order, and focuses the field", async () => {
@@ -1158,10 +1158,47 @@ describe("InstitutionCompetitionEditShell steps", () => {
     }).toEqual({
       status: "Periksa 1 isian",
       saves: 0,
-      barText: "Simpan dan keluarKembaliLanjut",
+      barText: "KeluarKembaliLanjut",
       barControls: 3,
     });
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("saves a draft step on its own two seconds after typing, with no reload", async () => {
+    const calls = stubFetchSequence([() => loadOk(READY), () => patchOk]);
+
+    render(shellAt(1));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    fireEvent.change(screen.getByLabelText(/^Judul/), { target: { value: "Lomba Contoh Baru" } });
+    expect(patchBodies()).toHaveLength(0);
+
+    await waitFor(
+      () => expect(document.querySelector(".edit-bar-autosave")?.textContent).toBe("Tersimpan"),
+      { timeout: 4000 },
+    );
+    expect(calls).toEqual(["GET /api/v1/competitions/comp_1", "PATCH /api/v1/competitions/comp_1"]);
+    expect(patchBodies()[0]?.title).toBe("Lomba Contoh Baru");
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("saves a draft step at once when the author leaves a field", async () => {
+    const calls = stubFetchSequence([() => loadOk(READY), () => patchOk]);
+
+    render(shellAt(1));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    const title = screen.getByLabelText(/^Judul/);
+    fireEvent.change(title, { target: { value: "Lomba Contoh Baru" } });
+    fireEvent.blur(title);
+
+    await waitFor(() =>
+      expect(calls).toEqual([
+        "GET /api/v1/competitions/comp_1",
+        "PATCH /api/v1/competitions/comp_1",
+      ]),
+    );
+    expect(patchBodies()[0]?.title).toBe("Lomba Contoh Baru");
   });
 
   it("shows step 5 with its summary and its own bar", async () => {
@@ -1188,7 +1225,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(exit.getAttribute("href")).toBe(LIST_URL);
     expect(screen.getAllByRole("button", { name: "Kembali" })).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Lanjut" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Simpan dan keluar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keluar" })).toBeNull();
     expect(readinessNote()).toBeNull();
     expect(screen.queryByText("Draf belum bisa diterbitkan.")).toBeNull();
   });
@@ -1314,7 +1351,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(screen.getByRole("button", { name: "Kembali" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Lanjut" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Simpan dan keluar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keluar" })).toBeNull();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
@@ -1333,7 +1370,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await waitFor(() => expect(document.querySelector(".page-transition")).toBeNull());
   });
 
-  it.each(["Lanjut", "Simpan dan keluar"])(
+  it.each(["Lanjut", "Keluar"])(
     "keeps the user on the step when the request behind %s throws",
     async (action) => {
       const watcher = watchUnhandledRejections();
@@ -1346,7 +1383,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
         expect(await screen.findByText(NETWORK_ERROR_MESSAGE)).toBeTruthy();
         await waitFor(() => expect(document.querySelector(".page-transition")).toBeNull());
-        for (const name of ["Lanjut", "Simpan dan keluar"]) {
+        for (const name of ["Lanjut", "Keluar"]) {
           const button = screen.getByRole("button", { name });
           expect(button.hasAttribute("disabled"), name).toBe(false);
           expect(button.hasAttribute("aria-busy"), name).toBe(false);
@@ -2007,7 +2044,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     };
 
     const expectStepBarIdle = () => {
-      for (const name of ["Lanjut", "Simpan dan keluar"]) {
+      for (const name of ["Lanjut", "Keluar"]) {
         const button = screen.getByRole("button", { name });
         expect(button.hasAttribute("disabled"), name).toBe(false);
         expect(button.hasAttribute("aria-busy"), name).toBe(false);
@@ -2060,7 +2097,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       }
     });
 
-    it.each(["Lanjut", "Simpan dan keluar"])(
+    it.each(["Lanjut", "Keluar"])(
       "stops at the first failure behind %s and keeps what was typed",
       async (action) => {
         const calls = stubFetchRoutes({

@@ -110,6 +110,7 @@ import {
   resolvePublishRefusalToastText,
   type PublishBlockerReason,
 } from "@/components/institution/competition-publish-messages";
+import { useDraftAutosave, type AutosaveOutcome, type AutosaveState } from "./use-draft-autosave";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
   getCompetitionHeaderPillTone,
@@ -1329,6 +1330,38 @@ export const InstitutionCompetitionEditShell = ({
     if (!savedValues) reportFieldsInError();
   };
 
+  // The quiet save of a draft step: no toast on success and no reload, because the reload shows
+  // the skeleton and would drop what is typed while it runs. A step that cannot save yet is
+  // skipped, and Lanjut or Keluar names why.
+  const autosaveCurrentStep = async (): Promise<AutosaveOutcome> => {
+    if (isSubmitting || timelineIsInvalid || partsBlockSave) return "skipped";
+    try {
+      const mainOutcome = await saveMainFields();
+      if (mainOutcome.status === "failed") return "failed";
+      if (mainOutcome.status === "saved") setSavedSnapshot(mainOutcome.sentSnapshot);
+      const partsSaved = await saveChangedParts();
+      return partsSaved ? "saved" : "failed";
+    } catch {
+      return "failed";
+    }
+  };
+
+  // Steps 1 to 4 of a draft save as the author types (D7 A). Step 5 holds only the contact,
+  // which Terbitkan saves, and a draft under a host check or frozen takes no save.
+  const [editCount, setEditCount] = useState(0);
+  const autosaveIsOn =
+    competition?.status === "draft" &&
+    activeStep !== null &&
+    activeStep < COMPETITION_STEP_COUNT &&
+    !competition.frozenAt &&
+    !publishControl.withdrawable;
+  const autosave = useDraftAutosave({
+    enabled: autosaveIsOn,
+    hasUnsavedChanges,
+    editKey: `${JSON.stringify(currentSnapshot())}:${editCount}`,
+    save: autosaveCurrentStep,
+  });
+
   const listHref = `/institution/${institutionSlug}/competitions`;
   // URLs of this competition follow the last saved slug, which a step-1 save may have just changed.
   // The step controls render only after the load, so the id fallback is never shown.
@@ -1341,6 +1374,7 @@ export const InstitutionCompetitionEditShell = ({
     setInvalidFieldsMessage("");
     setPendingStepAction("next");
     begin("Menyimpan kompetisi…");
+    await autosave.waitForSave();
     const savedValues = await saveCurrentStep();
     setPendingStepAction(null);
     if (!savedValues) {
@@ -1360,6 +1394,7 @@ export const InstitutionCompetitionEditShell = ({
     runAndNavigate(
       async () => {
         setPendingStepAction("exit");
+        await autosave.waitForSave();
         const savedValues = await saveCurrentStep();
         setPendingStepAction(null);
         if (!savedValues) return false;
@@ -1683,9 +1718,7 @@ export const InstitutionCompetitionEditShell = ({
         isMissing: isMissingField("Judul") || isMissingField("Deskripsi"),
       },
       ...(initialImages !== undefined
-        ? [
-            { id: "dokumen-kompetisi", label: "Dokumen kompetisi", isMissing: false },
-          ]
+        ? [{ id: "dokumen-kompetisi", label: "Dokumen kompetisi", isMissing: false }]
         : []),
       ...(showsContactEditor
         ? [{ id: "kontak-peserta", label: "Kontak panitia", isMissing: contactIsMissing }]
@@ -1777,21 +1810,22 @@ export const InstitutionCompetitionEditShell = ({
     <BarNote>Belum bisa diterbitkan</BarNote>
   );
 
-  // Step 1 and step 5 only leave: step 1 asks first while something is unsaved, and step 5 has
-  // nothing unsaved. Steps 2 to 4 save the step before they leave.
+  // Steps 1 to 4 save as the author types, so Keluar saves only what is still waiting and leaves.
+  // Step 5 has nothing to save before Terbitkan and only leaves.
   const draftStepBarStart =
-    activeStep === 1 ? (
-      <EditBarLeaveControl icon="door-open" label="Keluar" onClick={handleBack} />
-    ) : activeStep === COMPETITION_STEP_COUNT ? (
+    activeStep === COMPETITION_STEP_COUNT ? (
       <EditBarLeaveControl icon="door-open" label="Keluar" href={listHref} />
     ) : (
-      <EditBarLeaveControl
-        icon="door-open"
-        label="Simpan dan keluar"
-        onClick={onSaveAndExit}
-        loading={pendingStepAction === "exit"}
-        disabled={isSubmitting || isHostCheckPending}
-      />
+      <>
+        <EditBarLeaveControl
+          icon="door-open"
+          label="Keluar"
+          onClick={onSaveAndExit}
+          loading={pendingStepAction === "exit"}
+          disabled={isSubmitting || isHostCheckPending}
+        />
+        <AutosaveStatus state={autosave.state} />
+      </>
     );
   const withdrawHostCheckButton = publishControl.withdrawable ? (
     <WithdrawHostCheckButton
@@ -2008,7 +2042,12 @@ export const InstitutionCompetitionEditShell = ({
       />
       <div className="competition-edit-layout">
         {editNav}
-        <div className="competition-edit-content" ref={stepFieldsRef}>
+        <div
+          className="competition-edit-content"
+          ref={stepFieldsRef}
+          onInputCapture={() => setEditCount((count) => count + 1)}
+          onBlurCapture={autosave.saveNow}
+        >
           {isFrozen ? (
             <Feedback tone="warning" id="competition-frozen-note">
               {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
@@ -2316,3 +2355,19 @@ export const InstitutionCompetitionEditShell = ({
     </main>
   );
 };
+
+const AUTOSAVE_STATUS_TEXT: Record<AutosaveState, string> = {
+  idle: "",
+  saving: "Menyimpan…",
+  saved: "Tersimpan",
+  failed: "Gagal menyimpan",
+};
+
+// What the autosave of a draft step is doing, read out as it changes.
+function AutosaveStatus({ state }: { state: AutosaveState }) {
+  return (
+    <span className="edit-bar-autosave" role="status" data-state={state}>
+      {AUTOSAVE_STATUS_TEXT[state]}
+    </span>
+  );
+}
