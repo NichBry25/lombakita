@@ -519,9 +519,8 @@ describe("the owner tick page", () => {
 
       expect(screen.getByText(tickedLines[tickPath])).toBeTruthy();
       if (tickPath === "domain") {
-        // The documents card stays for a name proof. The social link card goes with any tick.
         await waitForPathCards();
-        expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
+        expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();
       } else {
         await screen.findByText("Belum ada pengajuan");
         expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
@@ -556,8 +555,19 @@ describe("the owner tick page", () => {
         (_, element) => element?.tagName === "P" && element.textContent === proofLine,
       ),
     ).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
+    expect(screen.getByText(REFUSAL_TICK_ALREADY_HELD)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kirim untuk diperiksa" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Kirim" })).toBeTruthy();
+  });
+
+  it("a Path A tick shows the held-tick sentence in place of the Instagram form", async () => {
+    mount({ isVerified: true, tickPath: "domain" });
+    await waitForPathCards();
+
+    expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();
+    expect(screen.getByText(REFUSAL_TICK_ALREADY_HELD)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Kirim untuk diperiksa" })).toBeNull();
+    expect(screen.queryByLabelText(INSTAGRAM_LABEL)).toBeNull();
     expect(screen.getByRole("button", { name: "Kirim" })).toBeTruthy();
   });
 

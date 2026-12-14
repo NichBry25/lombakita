@@ -243,11 +243,20 @@ const emailCardBlockOf = (tickState: TickPageState, isPersonal: boolean): string
 };
 
 // The social link card is offered only before any tick, so it never meets a name proof.
-const instagramCardBlockOf = (tickState: TickPageState, isPersonal: boolean): string | null => {
+// The server refuses a social link request from a workspace that holds any tick (DEC-0347), so
+// a ticked workspace sees that refusal's sentence in place of the form.
+const instagramCardBlockOf = (
+  tickState: TickPageState,
+  options: { isVerified: boolean; isPersonal: boolean },
+): string | null => {
   if (tickState.workspaceClosure) {
-    return closureLineOf(tickState.workspaceClosure, { ofOtherWorkspace: false, isPersonal });
+    return closureLineOf(tickState.workspaceClosure, {
+      ofOtherWorkspace: false,
+      isPersonal: options.isPersonal,
+    });
   }
-  if (tickState.hasPublishedPaidCompetition) return LIVE_PAID_SENTENCE;
+  if (!options.isVerified && tickState.hasPublishedPaidCompetition) return LIVE_PAID_SENTENCE;
+  if (options.isVerified) return TICK_ALREADY_HELD_SENTENCE;
   return null;
 };
 
@@ -841,17 +850,14 @@ export const InstitutionVerificationShell = ({
 
       {!loadingHistory && canSubmit && (
         <>
-          {/* Any tick, the email-domain one included, already answers what this card asks. */}
-          {!isVerified ? (
-            <InstagramCard
-              blockingLine={instagramCardBlockOf(tickState, isPersonal)}
-              pageUrl={pageUrl}
-              instagramUrl={instagramUrl}
-              onInstagramUrlChange={setInstagramUrl}
-              onCopyPageUrl={() => void copyPageUrl()}
-              action={cardAction("instagram", () => void sendInstagramLink())}
-            />
-          ) : null}
+          <InstagramCard
+            blockingLine={instagramCardBlockOf(tickState, { isVerified, isPersonal })}
+            pageUrl={pageUrl}
+            instagramUrl={instagramUrl}
+            onInstagramUrlChange={setInstagramUrl}
+            onCopyPageUrl={() => void copyPageUrl()}
+            action={cardAction("instagram", () => void sendInstagramLink())}
+          />
           <DocumentsCard
             institutionType={institutionType}
             isPersonal={isPersonal}
