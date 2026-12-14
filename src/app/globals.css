@@ -1781,9 +1781,11 @@ svg {
   min-inline-size: var(--table-name-min);
 }
 
+/* break-word, not anywhere: a squeezed table keeps each column at least as wide as its longest
+   word and scrolls sideways, instead of breaking "Individu" into "Indi vid u". */
 .ui-table [data-kind="name"] {
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .ui-table [data-kind="name"] .record-meta {
@@ -1791,7 +1793,7 @@ svg {
 }
 
 .ui-table [data-kind="text"] {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .ui-table [data-kind="long"] {
