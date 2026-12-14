@@ -26,6 +26,7 @@ import {
   institutionPaymentInstructions,
   institutions,
   notifications,
+  registrationSeenMarks,
   teams,
   users,
 } from "@/server/db/schema";
@@ -128,7 +129,10 @@ import {
   createCompetitionDraft,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
+import { listCandidateRegistrationsPage } from "@/server/candidate-registrations/candidate-registration-service";
+import { markOwnRegistrationSeen } from "@/server/candidate-registrations/registration-seen-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
+import { getSubmissionViewForRegistration } from "@/server/submissions/submission-service";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
 beforeAll(() => {
@@ -650,6 +654,15 @@ const inboxRowsOf = async (tx: Database, userId: string) =>
     .from(notifications)
     .where(and(eq(notifications.userId, userId), eq(notifications.type, "result_published")));
 
+const resultNoticeLinkOf = async (tx: Database, userId: string): Promise<string | null> => {
+  const rows = await tx
+    .select({ registrationId: notifications.registrationId })
+    .from(notifications)
+    .where(and(eq(notifications.userId, userId), eq(notifications.type, "result_published")));
+  expect(rows).toHaveLength(1);
+  return rows[0]!.registrationId;
+};
+
 const waitUntilClockPasses = async (instant: Date): Promise<void> => {
   while (Date.now() <= instant.getTime()) {
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -963,3 +976,104 @@ describe.skipIf(skipWithoutDatabase)("the notice a result publish writes to the 
     });
   });
 });
+
+describe.skipIf(skipWithoutDatabase)(
+  "the result notice marks the dashboard row until the registration is opened",
+  () => {
+    it("an individual publish links the notice to the entrant's registration and marks the row unseen until it is opened", async () => {
+      await inRollback(async (tx) => {
+        const { host, competitionId, biologi } = await publishedCompetition(tx);
+        const entrant = await registerIndividualAtT5(tx, competitionId, biologi, "mark");
+        await draftWinnerViaRoute(tx, host, competitionId, entrant.registrationId, "Juara 1", true);
+        await publishSingleResultViaRoute(tx, host, competitionId, entrant.registrationId);
+
+        await runResultPublishedJobFor(tx, 0);
+
+        expect(await resultNoticeLinkOf(tx, entrant.candidate.id)).toBe(entrant.registrationId);
+        const unseenRead = await listCandidateRegistrationsPage(entrant.candidate.id, 1, tx);
+        expect(unseenRead.registrations).toHaveLength(1);
+        expect(unseenRead.registrations[0]).toMatchObject({
+          id: entrant.registrationId,
+          unseen: true,
+          newestActivity: { type: "result_published" },
+        });
+        expect(unseenRead.unseenCount).toBe(1);
+
+        await markOwnRegistrationSeen(entrant.registrationId, entrant.candidate.id, tx);
+
+        const seenRead = await listCandidateRegistrationsPage(entrant.candidate.id, 1, tx);
+        expect(seenRead.registrations[0]!.unseen).toBe(false);
+        expect(seenRead.unseenCount).toBe(0);
+      });
+    });
+
+    it("a team publish links each member's notice to that member's own row", async () => {
+      await inRollback(async (tx) => {
+        const { host, competitionId, kimia } = await publishedCompetition(tx);
+        const team = await formTeamIn(tx, competitionId, kimia, "link", 1);
+        await registerTeamAtT5(tx, competitionId, team);
+        const captainRow = await liveRegistrationIdOfCandidate(tx, team.teamId, team.captain.id);
+        await draftWinnerViaRoute(tx, host, competitionId, captainRow, "Juara 1", true);
+        await publishSingleResultViaRoute(tx, host, competitionId, captainRow);
+
+        await runResultPublishedJobFor(tx, 0);
+
+        const member = team.members[0]!;
+        const memberRow = await liveRegistrationIdOfCandidate(tx, team.teamId, member.id);
+        expect(memberRow).not.toBe(captainRow);
+        expect(await resultNoticeLinkOf(tx, team.captain.id)).toBe(captainRow);
+        expect(await resultNoticeLinkOf(tx, member.id)).toBe(memberRow);
+      });
+    });
+
+    it("a teammate opening the captain's registration marks nothing, and the member's own row stays unseen", async () => {
+      await inRollback(async (tx) => {
+        const { host, competitionId, kimia } = await publishedCompetition(tx);
+        const team = await formTeamIn(tx, competitionId, kimia, "peek", 1);
+        await registerTeamAtT5(tx, competitionId, team);
+        const captainRow = await liveRegistrationIdOfCandidate(tx, team.teamId, team.captain.id);
+        await draftWinnerViaRoute(tx, host, competitionId, captainRow, "Juara 1", true);
+        await publishSingleResultViaRoute(tx, host, competitionId, captainRow);
+        await runResultPublishedJobFor(tx, 0);
+        const member = team.members[0]!;
+        const memberRow = await liveRegistrationIdOfCandidate(tx, team.teamId, member.id);
+
+        const admitted = await getSubmissionViewForRegistration(captainRow, member.id, tx);
+        expect(admitted).not.toBeNull();
+        await markOwnRegistrationSeen(captainRow, member.id, tx);
+
+        const marks = await tx
+          .select({ registrationId: registrationSeenMarks.registrationId })
+          .from(registrationSeenMarks)
+          .where(
+            and(
+              eq(registrationSeenMarks.registrationId, captainRow),
+              eq(registrationSeenMarks.userId, member.id),
+            ),
+          );
+        expect(marks).toEqual([]);
+        const markedAnywhere = await tx
+          .select({ registrationId: registrationSeenMarks.registrationId })
+          .from(registrationSeenMarks)
+          .where(eq(registrationSeenMarks.userId, member.id));
+        expect(markedAnywhere).toEqual([]);
+        const captainMarks = await tx
+          .select({ registrationId: registrationSeenMarks.registrationId })
+          .from(registrationSeenMarks)
+          .where(eq(registrationSeenMarks.registrationId, captainRow));
+        expect(captainMarks).toEqual([]);
+
+        const memberRead = await listCandidateRegistrationsPage(member.id, 1, tx);
+        expect(memberRead.registrations.find((item) => item.id === memberRow)!.unseen).toBe(true);
+        expect(memberRead.unseenCount).toBe(1);
+        const captainRead = await listCandidateRegistrationsPage(team.captain.id, 1, tx);
+        expect(captainRead.unseenCount).toBe(1);
+
+        await markOwnRegistrationSeen(memberRow, member.id, tx);
+
+        expect((await listCandidateRegistrationsPage(member.id, 1, tx)).unseenCount).toBe(0);
+        expect((await listCandidateRegistrationsPage(team.captain.id, 1, tx)).unseenCount).toBe(1);
+      });
+    });
+  },
+);

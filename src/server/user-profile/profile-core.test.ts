@@ -52,7 +52,7 @@ describe("buildOwnerProfileResponse", () => {
 
     const collections = {
       ...emptyProfileCollections(),
-      skills: [{ id: "s1", name: "TypeScript" }],
+      skills: [{ id: "s1", name: "TypeScript", position: 1, links: [] }],
     };
     expect(buildOwnerProfileResponse(row, collections).collections.skills).toHaveLength(1);
   });
@@ -143,7 +143,7 @@ describe("buildPublicProfileResponse", () => {
     const row = { ...baseRow, candidateVerifiedAt: null, recruiterVerifiedAt: null };
     const collections = {
       ...emptyProfileCollections(),
-      skills: [{ id: "s1", name: "Go" }],
+      skills: [{ id: "s1", name: "Go", position: 1, links: [] }],
     };
     expect(buildPublicProfileResponse(row, collections).collections.skills).toHaveLength(1);
   });

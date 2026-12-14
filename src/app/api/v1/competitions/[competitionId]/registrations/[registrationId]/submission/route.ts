@@ -5,11 +5,16 @@ import {
 } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
 import {
+  parseSubmissionDescriptionEdit,
   parseSubmissionFileMetadata,
   SubmissionError,
   toSubmissionErrorResponse,
 } from "@/server/submissions/submission-core";
-import { createOrReplaceSubmission, getSubmission } from "@/server/submissions/submission-service";
+import {
+  createOrReplaceSubmission,
+  getSubmission,
+  updateSubmissionDescription,
+} from "@/server/submissions/submission-service";
 
 type RouteContext = {
   params: Promise<{ competitionId: string; registrationId: string }>;
@@ -31,8 +36,9 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
 }
 
 // PUT — record (create) or replace submission metadata after the file is uploaded to R2.
-// Body: { fileKey, fileName, fileSizeBytes? }. The stored content type is derived from the
+// Body: { fileKey, fileName, fileSizeBytes?, description? }. The stored content type is derived from the
 // filename and confirmed against the object's magic bytes — a declared MIME is not accepted.
+// An upload without a description clears it.
 export async function PUT(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);
@@ -56,6 +62,38 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
       registrationId,
       session.user.id,
       parsed,
+    );
+    return NextResponse.json({ submission });
+  } catch (error) {
+    if (error instanceof SubmissionError) return toSubmissionErrorResponse(error);
+    return toAccessDeniedResponse(error);
+  }
+}
+
+// PATCH: edit the description of the current submission until the window closes. Body: { description: string | null }.
+export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
+  try {
+    const session = await requireSessionRole(["candidate"]);
+    assertSessionMatchesExpectedUser(request, session);
+    const { competitionId, registrationId } = await context.params;
+
+    let payload: unknown;
+    try {
+      payload = await request.json();
+    } catch {
+      throw new SubmissionError("submission_invalid_payload", "Request body must be valid JSON");
+    }
+
+    const description = parseSubmissionDescriptionEdit(payload);
+    if (description instanceof SubmissionError) {
+      throw description;
+    }
+
+    const submission = await updateSubmissionDescription(
+      competitionId,
+      registrationId,
+      session.user.id,
+      description,
     );
     return NextResponse.json({ submission });
   } catch (error) {

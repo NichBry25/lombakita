@@ -15,7 +15,7 @@
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, eq } from "drizzle-orm";
+import { TransactionRollbackError, and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
@@ -23,6 +23,7 @@ import * as schema from "@/server/db/schema";
 import {
   competitionCategories,
   competitionDocumentRequests,
+  competitionRegistrations,
   competitionRequiredDocuments,
   competitionSubmissions,
   competitions,
@@ -30,6 +31,7 @@ import {
   institutionMemberships,
   institutionPaymentInstructions,
   institutions,
+  pendingOrganizerActivity,
   teams,
   users,
 } from "@/server/db/schema";
@@ -140,6 +142,7 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
   };
 });
 
+import { PATCH as patchSubmissionRoute } from "@/app/api/v1/competitions/[competitionId]/registrations/[registrationId]/submission/route";
 import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitionId]/categories/route";
 import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
 import { POST as createTeamRoute } from "@/app/api/v1/competitions/[competitionId]/teams/route";
@@ -169,7 +172,9 @@ import {
   createOrReplaceSubmission,
   generateSubmissionUploadUrl,
   getSubmissionViewForRegistration,
+  updateSubmissionDescription,
 } from "@/server/submissions/submission-service";
+import { getSubmissionForInstitution } from "@/server/participants/submission-file-service";
 
 beforeAll(() => {
   routeState.testRunStarted = true;
@@ -647,15 +652,119 @@ const recordUploadAt = (
   entrant: Registered,
   fileKey: string,
   at: Date,
+  description?: string | null,
 ) =>
   createOrReplaceSubmission(
     competitionId,
     entrant.registrationId,
     entrant.candidate.id,
-    { fileKey, fileName: "karya.pdf", fileSizeBytes: null },
+    { fileKey, fileName: "karya.pdf", fileSizeBytes: null, description },
     tx,
     at,
   );
+
+const uploadAt = async (
+  tx: Database,
+  competitionId: string,
+  entrant: Registered,
+  at: Date,
+  description?: string | null,
+) => {
+  const grant = await uploadGrantAt(tx, competitionId, entrant, at);
+  return recordUploadAt(tx, competitionId, entrant, grant.fileKey, at, description);
+};
+
+const storedSubmissionOf = async (tx: Database, registrationId: string) => {
+  const [row] = await tx
+    .select({
+      description: competitionSubmissions.description,
+      version: competitionSubmissions.version,
+      submittedById: competitionSubmissions.submittedById,
+    })
+    .from(competitionSubmissions)
+    .where(eq(competitionSubmissions.registrationId, registrationId));
+  return row;
+};
+
+const descriptionWriterOf = async (tx: Database, registrationId: string) => {
+  const [row] = await tx
+    .select({
+      description: competitionSubmissions.description,
+      descriptionById: competitionSubmissions.descriptionById,
+      submittedById: competitionSubmissions.submittedById,
+    })
+    .from(competitionSubmissions)
+    .where(eq(competitionSubmissions.registrationId, registrationId));
+  return row;
+};
+
+// The route reads the real clock, so each PATCH runs with Date faked to day 21 at 11:00.
+const patchDescriptionThroughRoute = async (
+  tx: Database,
+  competitionId: string,
+  registrationId: string,
+  actorId: string,
+  description: string | null,
+): Promise<number> => {
+  stageActor(tx, actorId);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(wibInstantOf(21, "11:00"));
+  try {
+    const response = await patchSubmissionRoute(
+      new Request(
+        `https://lombakita.test/api/v1/competitions/${competitionId}/registrations/${registrationId}/submission`,
+        {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            "X-Expected-User-Id": actorId,
+          },
+          body: JSON.stringify({ description }),
+        },
+      ),
+      {
+        params: Promise.resolve({
+          competitionId,
+          registrationId,
+        }),
+      },
+    );
+    return response.status;
+  } finally {
+    vi.useRealTimers();
+  }
+};
+
+const submissionActivityCountOf = async (tx: Database, cabangId: string): Promise<number> => {
+  const [row] = await tx
+    .select({ count: pendingOrganizerActivity.count })
+    .from(pendingOrganizerActivity)
+    .where(
+      and(
+        eq(pendingOrganizerActivity.categoryId, cabangId),
+        eq(pendingOrganizerActivity.activityKind, "submission"),
+      ),
+    );
+  return row?.count ?? 0;
+};
+
+const teamRegistrationOf = async (
+  tx: Database,
+  team: FormedTeam,
+  competitionId: string,
+): Promise<Registered> => {
+  const [row] = await tx
+    .select({ id: competitionRegistrations.id })
+    .from(competitionRegistrations)
+    .where(
+      and(
+        eq(competitionRegistrations.competitionId, competitionId),
+        eq(competitionRegistrations.teamId, team.teamId),
+        eq(competitionRegistrations.studentId, team.captain.id),
+      ),
+    );
+  return { candidate: team.captain, registrationId: row!.id };
+};
 
 type SubmissionRefusal = { status: number; code: string; message: string };
 
@@ -961,3 +1070,459 @@ describe.skipIf(skipWithoutDatabase)(
     });
   },
 );
+
+describe.skipIf(skipWithoutDatabase)("a submission carries a description", () => {
+  it("an upload writes the description it carries and an upload without one clears it", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const entrant = await registerIndividualAtT5(tx, competitionId, fixture.matematika, "d");
+      const at = wibInstantOf(21, "10:00");
+
+      await uploadAt(tx, competitionId, entrant, at, "Tautan video: https://example.test/v");
+      const first = await storedSubmissionOf(tx, entrant.registrationId);
+
+      await uploadAt(tx, competitionId, entrant, at, "Karya final");
+      const second = await storedSubmissionOf(tx, entrant.registrationId);
+
+      await uploadAt(tx, competitionId, entrant, at);
+      const third = await storedSubmissionOf(tx, entrant.registrationId);
+
+      expect({
+        first: { description: first?.description, version: first?.version },
+        second: { description: second?.description, version: second?.version },
+        third: { description: third?.description, version: third?.version },
+      }).toEqual({
+        first: { description: "Tautan video: https://example.test/v", version: 1 },
+        second: { description: "Karya final", version: 2 },
+        third: { description: null, version: 3 },
+      });
+    });
+  });
+
+  it("the participant edits the description until the window closes", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const entrant = await registerIndividualAtT5(tx, competitionId, fixture.biologi, "e");
+      await uploadAt(tx, competitionId, entrant, wibInstantOf(21, "10:00"), "Versi awal");
+      await vi.waitFor(() => expect(enqueueSpies.enqueueSubmissionReceived).toHaveBeenCalled());
+      const noticesBefore = enqueueSpies.enqueueSubmissionReceived.mock.calls.length;
+      const activityBefore = await submissionActivityCountOf(tx, fixture.biologi);
+
+      const edited = await updateSubmissionDescription(
+        competitionId,
+        entrant.registrationId,
+        entrant.candidate.id,
+        "Versi baru",
+        tx,
+        wibInstantOf(21, "11:00"),
+      );
+      const stored = await storedSubmissionOf(tx, entrant.registrationId);
+
+      expect({
+        returned: {
+          description: edited.description,
+          version: edited.version,
+          submittedById: edited.submittedById,
+        },
+        stored,
+        notices: enqueueSpies.enqueueSubmissionReceived.mock.calls.length - noticesBefore,
+        activity: (await submissionActivityCountOf(tx, fixture.biologi)) - activityBefore,
+      }).toEqual({
+        returned: { description: "Versi baru", version: 1, submittedById: entrant.candidate.id },
+        stored: { description: "Versi baru", version: 1, submittedById: entrant.candidate.id },
+        notices: 0,
+        activity: 0,
+      });
+
+      const refusal = await submissionRefusalOf(() =>
+        updateSubmissionDescription(
+          competitionId,
+          entrant.registrationId,
+          entrant.candidate.id,
+          "Terlambat",
+          tx,
+          wibInstantOf(23, "10:00"),
+        ),
+      );
+      expect(refusal).toEqual(WINDOW_CLOSED_REFUSAL);
+      expect((await storedSubmissionOf(tx, entrant.registrationId))?.description).toBe(
+        "Versi baru",
+      );
+    });
+  });
+
+  it("an edit with no submission answers not found", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const entrant = await registerIndividualAtT5(tx, competitionId, fixture.matematika, "f");
+
+      const refusal = await submissionRefusalOf(() =>
+        updateSubmissionDescription(
+          competitionId,
+          entrant.registrationId,
+          entrant.candidate.id,
+          "Tanpa karya",
+          tx,
+          wibInstantOf(21, "10:00"),
+        ),
+      );
+
+      expect({ refusal: { status: refusal.status, code: refusal.code } }).toEqual({
+        refusal: { status: 404, code: "submission_not_found" },
+      });
+      expect(await submissionRowsOf(tx, entrant.registrationId)).toEqual([]);
+    });
+  });
+
+  it("an edit on a cancelled registration or a frozen competition is refused and writes nothing", async () => {
+    await inRollback(async (tx) => {
+      const at = wibInstantOf(21, "10:00");
+
+      const cancelledFixture = await publishedFourCabang(tx, await seedHost(tx));
+      const cancelledEntrant = await registerIndividualAtT5(
+        tx,
+        cancelledFixture.competitionId,
+        cancelledFixture.matematika,
+        "g",
+      );
+      await uploadAt(tx, cancelledFixture.competitionId, cancelledEntrant, at, "Awal");
+      await tx
+        .update(competitionRegistrations)
+        .set({ status: "cancelled" })
+        .where(eq(competitionRegistrations.id, cancelledEntrant.registrationId));
+      const cancelledRefusal = await submissionRefusalOf(() =>
+        updateSubmissionDescription(
+          cancelledFixture.competitionId,
+          cancelledEntrant.registrationId,
+          cancelledEntrant.candidate.id,
+          "Ubah",
+          tx,
+          at,
+        ),
+      );
+
+      const frozenFixture = await publishedFourCabang(tx, await seedHost(tx));
+      const frozenEntrant = await registerIndividualAtT5(
+        tx,
+        frozenFixture.competitionId,
+        frozenFixture.matematika,
+        "h",
+      );
+      await uploadAt(tx, frozenFixture.competitionId, frozenEntrant, at, "Awal");
+      await tx
+        .update(competitions)
+        .set({ frozenAt: new Date(), frozenReason: "Laporan uji" })
+        .where(eq(competitions.id, frozenFixture.competitionId));
+      const frozenRefusal = await submissionRefusalOf(() =>
+        updateSubmissionDescription(
+          frozenFixture.competitionId,
+          frozenEntrant.registrationId,
+          frozenEntrant.candidate.id,
+          "Ubah",
+          tx,
+          at,
+        ),
+      );
+
+      expect({
+        cancelled: { status: cancelledRefusal.status, code: cancelledRefusal.code },
+        frozen: { status: frozenRefusal.status, code: frozenRefusal.code },
+        cancelledStored: (await storedSubmissionOf(tx, cancelledEntrant.registrationId))
+          ?.description,
+        frozenStored: (await storedSubmissionOf(tx, frozenEntrant.registrationId))?.description,
+      }).toEqual({
+        cancelled: { status: 409, code: "submission_registration_cancelled" },
+        frozen: { status: 409, code: "competition_frozen" },
+        cancelledStored: "Awal",
+        frozenStored: "Awal",
+      });
+    });
+  });
+
+  it("an edit by someone who is not on the registration answers not found", async () => {
+    await inRollback(async (tx) => {
+      const at = wibInstantOf(21, "10:00");
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const entrant = await registerIndividualAtT5(tx, competitionId, fixture.matematika, "i");
+      await uploadAt(tx, competitionId, entrant, at, "Milik peserta");
+      const stranger = await seedCandidate(tx, "stranger");
+      const otherFixture = await publishedFourCabang(tx, await seedHost(tx));
+
+      const byStranger = await submissionRefusalOf(() =>
+        updateSubmissionDescription(
+          competitionId,
+          entrant.registrationId,
+          stranger.id,
+          "Diubah orang lain",
+          tx,
+          at,
+        ),
+      );
+      const withOtherCompetition = await submissionRefusalOf(() =>
+        updateSubmissionDescription(
+          otherFixture.competitionId,
+          entrant.registrationId,
+          entrant.candidate.id,
+          "Lintas lomba",
+          tx,
+          at,
+        ),
+      );
+
+      expect({
+        byStranger: { status: byStranger.status, code: byStranger.code },
+        withOtherCompetition: {
+          status: withOtherCompetition.status,
+          code: withOtherCompetition.code,
+        },
+        stored: (await storedSubmissionOf(tx, entrant.registrationId))?.description,
+      }).toEqual({
+        byStranger: { status: 404, code: "submission_registration_not_found" },
+        withOtherCompetition: { status: 404, code: "submission_registration_not_found" },
+        stored: "Milik peserta",
+      });
+    });
+  });
+
+  it("a teammate's edit keeps the uploader and the version", async () => {
+    await inRollback(async (tx) => {
+      const at = wibInstantOf(21, "10:00");
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const team = await registeredTeamIn(tx, competitionId, fixture.kimia, "kimia", 1);
+      const member = team.members[0]!;
+      const captainRegistration = await teamRegistrationOf(tx, team, competitionId);
+      const memberUnderCaptainRegistration: Registered = {
+        candidate: member,
+        registrationId: captainRegistration.registrationId,
+      };
+
+      await uploadAt(tx, competitionId, memberUnderCaptainRegistration, at, "Dari anggota");
+      await updateSubmissionDescription(
+        competitionId,
+        captainRegistration.registrationId,
+        team.captain.id,
+        "Dari kapten",
+        tx,
+        at,
+      );
+
+      expect(await storedSubmissionOf(tx, captainRegistration.registrationId)).toEqual({
+        description: "Dari kapten",
+        version: 1,
+        submittedById: member.id,
+      });
+    });
+  });
+
+  it("an upload records its uploader as the description's writer, and an upload without one clears both", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const entrant = await registerIndividualAtT5(tx, competitionId, fixture.matematika, "w");
+      const at = wibInstantOf(21, "10:00");
+
+      await uploadAt(tx, competitionId, entrant, at, "Karya final");
+      const withDescription = await descriptionWriterOf(tx, entrant.registrationId);
+
+      await uploadAt(tx, competitionId, entrant, at);
+      const withoutDescription = await descriptionWriterOf(tx, entrant.registrationId);
+
+      expect({ withDescription, withoutDescription }).toEqual({
+        withDescription: {
+          description: "Karya final",
+          descriptionById: entrant.candidate.id,
+          submittedById: entrant.candidate.id,
+        },
+        withoutDescription: {
+          description: null,
+          descriptionById: null,
+          submittedById: entrant.candidate.id,
+        },
+      });
+    });
+  });
+
+  it("a teammate's edit through the route records the teammate as the description's writer", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const team = await registeredTeamIn(tx, competitionId, fixture.kimia, "kimia", 1);
+      const member = team.members[0]!;
+      const captainRegistration = await teamRegistrationOf(tx, team, competitionId);
+
+      await uploadAt(
+        tx,
+        competitionId,
+        captainRegistration,
+        wibInstantOf(21, "10:00"),
+        "Dari kapten",
+      );
+      const uploaded = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      const editStatus = await patchDescriptionThroughRoute(
+        tx,
+        competitionId,
+        captainRegistration.registrationId,
+        member.id,
+        "Dari anggota",
+      );
+      const edited = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      const clearStatus = await patchDescriptionThroughRoute(
+        tx,
+        competitionId,
+        captainRegistration.registrationId,
+        member.id,
+        null,
+      );
+      const cleared = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      expect({ uploaded, editStatus, edited, clearStatus, cleared }).toEqual({
+        uploaded: {
+          description: "Dari kapten",
+          descriptionById: team.captain.id,
+          submittedById: team.captain.id,
+        },
+        editStatus: 200,
+        edited: {
+          description: "Dari anggota",
+          descriptionById: member.id,
+          submittedById: team.captain.id,
+        },
+        clearStatus: 200,
+        cleared: {
+          description: null,
+          descriptionById: null,
+          submittedById: team.captain.id,
+        },
+      });
+    });
+  });
+
+  it("a teammate's save of the unchanged text through the route keeps the writer, and a changed text records the teammate", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const team = await registeredTeamIn(tx, competitionId, fixture.kimia, "kimia", 1);
+      const member = team.members[0]!;
+      const captainRegistration = await teamRegistrationOf(tx, team, competitionId);
+
+      await uploadAt(
+        tx,
+        competitionId,
+        captainRegistration,
+        wibInstantOf(21, "10:00"),
+        "Catatan A",
+      );
+      const uploaded = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      const sameTextStatus = await patchDescriptionThroughRoute(
+        tx,
+        competitionId,
+        captainRegistration.registrationId,
+        member.id,
+        "Catatan A",
+      );
+      const afterSameText = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      const changedTextStatus = await patchDescriptionThroughRoute(
+        tx,
+        competitionId,
+        captainRegistration.registrationId,
+        member.id,
+        "Catatan B",
+      );
+      const afterChangedText = await descriptionWriterOf(tx, captainRegistration.registrationId);
+
+      expect({
+        uploaded,
+        sameTextStatus,
+        afterSameText,
+        changedTextStatus,
+        afterChangedText,
+      }).toEqual({
+        uploaded: {
+          description: "Catatan A",
+          descriptionById: team.captain.id,
+          submittedById: team.captain.id,
+        },
+        sameTextStatus: 200,
+        afterSameText: {
+          description: "Catatan A",
+          descriptionById: team.captain.id,
+          submittedById: team.captain.id,
+        },
+        changedTextStatus: 200,
+        afterChangedText: {
+          description: "Catatan B",
+          descriptionById: member.id,
+          submittedById: team.captain.id,
+        },
+      });
+    });
+  });
+
+  it("the organizer's read returns the description", async () => {
+    await inRollback(async (tx) => {
+      const at = wibInstantOf(21, "10:00");
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId, host } = fixture;
+      const entrant = await registerIndividualAtT5(tx, competitionId, fixture.matematika, "j");
+      await uploadAt(tx, competitionId, entrant, at, "Untuk juri");
+      await updateSubmissionDescription(
+        competitionId,
+        entrant.registrationId,
+        entrant.candidate.id,
+        "Untuk juri, versi 2",
+        tx,
+        at,
+      );
+
+      const view = await getSubmissionForInstitution(
+        host.institutionId,
+        competitionId,
+        entrant.registrationId,
+        tx,
+      );
+
+      expect(view?.description).toBe("Untuk juri, versi 2");
+    });
+  });
+
+  it("a mismatched session header answers 409 and the description stays", async () => {
+    await inRollback(async (tx) => {
+      const at = wibInstantOf(21, "10:00");
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { competitionId } = fixture;
+      const entrant = await registerIndividualAtT5(tx, competitionId, fixture.matematika, "k");
+      await uploadAt(tx, competitionId, entrant, at, "Awal");
+
+      stageActor(tx, entrant.candidate.id);
+      const response = await patchSubmissionRoute(
+        new Request(
+          `https://lombakita.test/api/v1/competitions/${competitionId}/registrations/${entrant.registrationId}/submission`,
+          {
+            method: "PATCH",
+            headers: {
+              "content-type": "application/json",
+              "X-Expected-User-Id": randomUUID(),
+            },
+            body: JSON.stringify({ description: "Lain" }),
+          },
+        ),
+        {
+          params: Promise.resolve({ competitionId, registrationId: entrant.registrationId }),
+        },
+      );
+      const answer = await answerOf(response);
+
+      expect(errorOf(answer, 409, "session_user_mismatch").code).toBe("session_user_mismatch");
+      expect((await storedSubmissionOf(tx, entrant.registrationId))?.description).toBe("Awal");
+    });
+  });
+});

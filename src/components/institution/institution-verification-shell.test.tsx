@@ -159,6 +159,8 @@ const REFUSAL_LIVE_PAID =
   "Ruang kerja ini punya kompetisi berbayar yang sedang tayang, jadi centang hanya bisa didapat lagi lewat dokumen agar staf memeriksa namanya.";
 const REFUSAL_NAME_PROOF_NEEDS_DOCUMENTS =
   "Selama bukti nama berjalan, nama ruang kerja hanya dapat dibuktikan lewat dokumen. Kirim dokumen sebelum batas waktunya.";
+const REFUSAL_TICK_ALREADY_HELD =
+  "Ruang kerja ini sudah memiliki centang. Kirim dokumen bila staf meminta bukti nama.";
 const REFUSAL_INSTAGRAM_INVALID =
   "Tautan belum benar. Gunakan tautan profil Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads.";
 const REFUSAL_NOT_APPLICABLE =
@@ -450,11 +452,17 @@ describe("the owner tick page", () => {
   });
 
   it("a refused Instagram link shows its sentence", async () => {
-    const refusalCases: Array<{ status: number; body: unknown; sentence: string }> = [
+    const refusalCases: Array<{
+      status: number;
+      body: unknown;
+      sentence: string;
+      refreshes: number;
+    }> = [
       {
         status: 400,
         body: { error: { code: "institution_tick_instagram_invalid" } },
         sentence: REFUSAL_INSTAGRAM_INVALID,
+        refreshes: 0,
       },
       {
         status: 409,
@@ -465,15 +473,24 @@ describe("the owner tick page", () => {
           },
         },
         sentence: CLOSURE_LINES[0],
+        refreshes: 1,
       },
       {
         status: 409,
         body: { error: { code: "institution_name_proof_needs_documents" } },
         sentence: REFUSAL_NAME_PROOF_NEEDS_DOCUMENTS,
+        refreshes: 1,
+      },
+      {
+        status: 409,
+        body: { error: { code: "institution_tick_already_held" } },
+        sentence: REFUSAL_TICK_ALREADY_HELD,
+        refreshes: 1,
       },
     ];
 
     for (const refusalCase of refusalCases) {
+      mockRefresh.mockClear();
       mockSessionFetch.mockResolvedValue(jsonAnswer(refusalCase.status, refusalCase.body));
       const view = mount();
 
@@ -484,6 +501,7 @@ describe("the owner tick page", () => {
 
       const dialog = await openFailureDialog();
       expect(within(dialog).getByText(refusalCase.sentence)).toBeTruthy();
+      expect(mockRefresh).toHaveBeenCalledTimes(refusalCase.refreshes);
       view.unmount();
     }
   });

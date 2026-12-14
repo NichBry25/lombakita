@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/user-profile/cv-import-service");
 
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   profileCertifications,
@@ -36,6 +36,7 @@ import {
   assertResumeBytesMatchMime,
 } from "@/server/user-profile/profile-files-service";
 import { PROFILE_FILE_RULES, ProfileFileError } from "@/server/user-profile/profile-files-core";
+import { nextSkillPositionSql } from "@/server/user-profile/profile-collections-service";
 
 // ---------------------------------------------------------------------------
 // Reading the stored resume
@@ -165,6 +166,29 @@ const parseImportPayload = (payload: unknown): ParsedImport => {
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
+// Deletes the skills whose names are not in the CV before inserting, so the unique index on
+// lower(name) never fires mid-import. A name that matches a kept skill inserts nothing, and the kept
+// row keeps its id, position, links and casing. Each new name takes the position after the last one.
+const keepMatchingSkillsAndAddTheRest = async (
+  tx: Transaction,
+  userId: string,
+  skills: SkillInput[],
+): Promise<void> => {
+  const lowercasedCvNames = skills.map((skill) => sql`lower(${skill.name})`);
+  const nameIsNotInCv =
+    lowercasedCvNames.length === 0
+      ? sql`true`
+      : sql`lower(${profileSkills.name}) NOT IN (${sql.join(lowercasedCvNames, sql`, `)})`;
+  await tx.delete(profileSkills).where(and(eq(profileSkills.userId, userId), nameIsNotInCv));
+
+  for (const skill of skills) {
+    await tx
+      .insert(profileSkills)
+      .values({ userId, name: skill.name, position: nextSkillPositionSql(userId) })
+      .onConflictDoNothing();
+  }
+};
+
 // Replaces each present section inside the caller's transaction. Returns the keys of the stored
 // files that the replaced certifications held, to be deleted after the commit.
 const replaceSections = async (
@@ -187,8 +211,7 @@ const replaceSections = async (
       .values(sections.educations.map((input) => ({ userId, ...input })));
   }
   if (sections.skills) {
-    await tx.delete(profileSkills).where(eq(profileSkills.userId, userId));
-    await tx.insert(profileSkills).values(sections.skills.map((input) => ({ userId, ...input })));
+    await keepMatchingSkillsAndAddTheRest(tx, userId, sections.skills);
   }
   if (sections.certifications) {
     const held = await tx
@@ -232,7 +255,8 @@ const deleteStoredFilesAfterCommit = async (fileKeys: string[]): Promise<void> =
   }
 };
 
-// Replaces, in one transaction, every section present in `payload` with the given items. Any item an
+// Imports, in one transaction, every section present in `payload`. Skills keep the ones whose names match,
+// with their order and links, and add the rest at the end; every other section is replaced. Any item an
 // input parser refuses rolls the whole import back. Sections absent from the payload are untouched.
 export const importCvSections = async (
   userId: string,

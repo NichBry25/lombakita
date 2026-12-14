@@ -670,7 +670,7 @@ export default async function CompetitionDetailPage({
       listPublicCompetitions({ institutionSlug, limit: 4 }),
       listPublicCompetitions(firstTopic ? { topics: [firstTopic], limit: 8 } : { limit: 8 }),
       getReviewSummary(competition.id),
-      listPublicReviews(competition.id),
+      listPublicReviews(competition.id, session?.user?.id ?? null, 3),
       loadInstitutionVerificationSummaryBySlug(institutionSlug),
     ]);
 
@@ -853,7 +853,7 @@ export default async function CompetitionDetailPage({
                 <CompetitionReviewForm
                   competitionId={competition.id}
                   expectedUserId={session!.user.id}
-                  initialReview={myReview ? { rating: myReview.rating, body: myReview.body } : null}
+                  initialReview={myReview ? { stars: myReview.stars, body: myReview.body } : null}
                 />
               ) : null
             }

@@ -539,6 +539,33 @@ const submitInstagram = async (tx: Database, owner: Owner): Promise<string> => {
   return answer.body.submissionId!;
 };
 
+// Planted directly: no production path files a Path B request on a workspace that holds a tick,
+// and a request already waiting stays for staff to judge as before.
+const plantWaitingInstagramRequest = async (
+  db: Database,
+  owner: { institutionId: string; ownerId: string },
+): Promise<string> => {
+  const [institution] = await db
+    .select({ institutionType: schema.institutions.institutionType })
+    .from(schema.institutions)
+    .where(eq(schema.institutions.id, owner.institutionId))
+    .limit(1);
+  if (!institution) throw new Error("Workspace not found");
+
+  const [row] = await db
+    .insert(schema.institutionVerificationSubmissions)
+    .values({
+      institutionId: owner.institutionId,
+      submittedByUserId: owner.ownerId,
+      targetInstitutionType: institution.institutionType,
+      requestedPath: "instagram",
+      instagramUrl: "https://instagram.com/acme.org",
+    })
+    .returning({ id: schema.institutionVerificationSubmissions.id });
+  if (!row) throw new Error("Planting the waiting request returned no row");
+  return row.id;
+};
+
 const approve = (tx: Database, staffId: string, submissionId: string) =>
   reviewVerificationSubmission(submissionId, "approved", null, staffId, tx);
 
@@ -907,7 +934,7 @@ describe.skipIf(skipWithoutDatabase)("the name proof sweep (real database)", () 
       // request for proof would close that request.
       const instagramDue = dueDateAfter(20);
       const instagramOwner = await buildPathATick(tx);
-      await submitInstagram(tx, instagramOwner);
+      await plantWaitingInstagramRequest(tx, instagramOwner);
       await setDueDate(tx, instagramOwner.institutionId, instagramDue);
 
       await sweepNameProofs(new Date(instagramDue.getTime() + MINUTE_MS), tx);
@@ -1032,7 +1059,7 @@ describe.skipIf(skipWithoutDatabase)("the name proof sweep (real database)", () 
       const due = dueDateAfter(20);
       const owner = await buildPathATick(tx);
       const staffId = await seedStaff(tx);
-      await submitInstagram(tx, owner);
+      await plantWaitingInstagramRequest(tx, owner);
       // Planted directly: a staff request for proof would close the pending request first.
       await setDueDate(tx, owner.institutionId, due);
 
@@ -1262,25 +1289,6 @@ const holdTransactionWhile = async <T>(
   return started.racer;
 };
 
-const NO_WAIT_TIMEOUT_MS = 5_000;
-
-// Fails when `work` has not finished in time, which here means it queued behind a lock it must not
-// wait on.
-const mustNotWait = async <T>(work: Promise<T>, what: string): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`${what} waited on the row lock the holder keeps`)),
-      NO_WAIT_TIMEOUT_MS,
-    );
-  });
-  try {
-    return await Promise.race([work, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
 // A `now` in a past year, so this run selects only this harness's rows: the sweep reads every
 // workspace of the database, and no other row has a proof that ended in 2020.
 const FIXED_NOW = new Date("2020-01-10T00:00:00.000Z");
@@ -1421,35 +1429,16 @@ describe.skipIf(skipWithoutDatabase)(
         expect(addsOf(owner.institutionId, "tick_removed_name_proof")).toEqual([]);
 
         // Case 2: a name decision with a reason commits under the sweep, and the workspace holds a
-        // pending Path B request that the race of "a Path B approval is refused after a closure"
-        // leaves open under a running proof.
+        // pending Path B request under a running proof.
         const pathB = await seedCommittedPathATick();
         const pathBStaff = await seedCommittedStaff();
-        const filed = await holdTransactionWhile(
-          holder,
-          (tx) =>
-            decideNameCheck(
-              pathBStaff,
-              pathB.institutionId,
-              { decision: "require_proof", reason: PROOF_REASON },
-              tx,
-            ),
-          async () => {
-            const submitted = await mustNotWait(
-              callRoute(
-                asDatabase(racer),
-                submitRoute,
-                pathB.ownerId,
-                pathB.slug,
-                "POST",
-                INSTAGRAM_REQUEST,
-              ),
-              "the Path B submit",
-            );
-            return { racer: Promise.resolve({ ok: true as const, value: submitted }) };
-          },
+        await decideNameCheck(
+          pathBStaff,
+          pathB.institutionId,
+          { decision: "require_proof", reason: PROOF_REASON },
+          database,
         );
-        expect(filed.ok && filed.value.status).toBe(201);
+        await plantWaitingInstagramRequest(database, pathB);
         await endProofInThePast(pathB.institutionId);
 
         const decided = await holdTransactionWhile(

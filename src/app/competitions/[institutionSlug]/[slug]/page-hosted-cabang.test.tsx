@@ -241,7 +241,7 @@ const row = (label: string, value: string): string => `<dt>${label}</dt><dd>${va
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.listCompetitions.mockResolvedValue({ data: [] });
-  mocks.reviewSummary.mockResolvedValue({ count: 0, average: null });
+  mocks.reviewSummary.mockResolvedValue({ count: 0, averageStars: null });
   mocks.reviews.mockResolvedValue([]);
   mocks.verificationSummary.mockResolvedValue(null);
   mocks.isHost.mockResolvedValue(false);
@@ -583,10 +583,11 @@ describe("the prizes and the reviews of a hosted competition's page", () => {
   });
 
   it("shows the three newest reviews and folds the rest under Lihat semua ulasan", async () => {
-    mocks.reviewSummary.mockResolvedValue({ count: 5, average: 4.4 });
+    mocks.reviewSummary.mockResolvedValue({ count: 5, averageStars: 4.4 });
     mocks.reviews.mockResolvedValue(
-      [5, 4, 5, 4, 4].map((rating, index) => ({
-        rating,
+      [5, 4, 5, 4, 4].map((stars, index) => ({
+        id: `review-${index + 1}`,
+        stars,
         body: `Ulasan ${index + 1}`,
         authorName: `Peserta ${index + 1}`,
         createdAt: new Date("2027-01-01T00:00:00.000Z"),

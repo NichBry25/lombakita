@@ -13,7 +13,7 @@ import {
   type RegistrationDocumentRequestedPayload,
 } from "@/server/async/contracts";
 import { sendRegistrationDocumentRequestedEmail } from "@/server/notifications/notification-email";
-import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
+import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 
 export type RegistrationDocumentRequestedJob = Job<
@@ -27,7 +27,7 @@ export type RegistrationDocumentRequestedJob = Job<
 // Like the recruiter rejection worker, this does NOT re-read the request row. By the time the job
 // runs the candidate may have uploaded, or the organizer may have extended the deadline or
 // withdrawn the ask entirely — re-reading would announce whatever is true now instead of the event
-// being reported. Only the recipient's address is looked up.
+// being reported. Only the recipient's address is looked up, and the inbox row's registration link is read from the request inside its insert.
 export const processRegistrationDocumentRequestedJob = async (
   job: RegistrationDocumentRequestedJob,
 ): Promise<void> => {
@@ -57,13 +57,14 @@ export const processRegistrationDocumentRequestedJob = async (
 
   // Dual-channel: the in-app row is written first and its failure is swallowed, so the email keeps
   // its own rethrow-for-retry semantics.
-  await writeInboxNotificationSafely(
+  await writeRegistrationLinkedInboxNotificationSafely(
     db,
     {
       userId,
       type: NOTIFICATION_TYPES.registrationDocumentRequested,
       title: `Dokumen diminta untuk ${competitionTitle}`,
       body: `${institutionName} meminta "${title}" paling lambat ${dueLabel}. Pendaftaran Anda tetap aktif.`,
+      registrationLink: { kind: "same_cabang_as_document_request", requestId },
     },
     { event: "registration.document.requested", jobId: job.id ?? undefined },
   );

@@ -19,7 +19,7 @@ function Stars({ rating }: { rating: number }) {
 function ReviewItem({ review }: { review: PublicReviewRecord }) {
   return (
     <li className="detail-review-item">
-      <Stars rating={review.rating} />
+      <Stars rating={review.stars} />
       <strong>{review.authorName}</strong>
       {review.body ? <p>{review.body}</p> : null}
     </li>
@@ -32,16 +32,16 @@ function ReviewList({ reviews }: { reviews: PublicReviewRecord[] }) {
   return (
     <div className="detail-review-list">
       <ul>
-        {shown.map((review, index) => (
-          <ReviewItem key={`${review.authorName}-${index}`} review={review} />
+        {shown.map((review) => (
+          <ReviewItem key={review.id} review={review} />
         ))}
       </ul>
       {folded.length > 0 ? (
         <details className="detail-review-more">
           <summary className="ui-table-link">{`Lihat semua ulasan (${reviews.length})`}</summary>
           <ul>
-            {folded.map((review, index) => (
-              <ReviewItem key={`${review.authorName}-${index}`} review={review} />
+            {folded.map((review) => (
+              <ReviewItem key={review.id} review={review} />
             ))}
           </ul>
         </details>
@@ -65,7 +65,7 @@ export function DetailReviews({
   notice: ReactNode;
   form: ReactNode;
 }) {
-  const hasReviews = summary.count > 0 && summary.average !== null;
+  const hasReviews = summary.count > 0 && summary.averageStars !== null;
   return (
     <section className="stack-md" aria-labelledby="reviews-heading">
       <h2 id="reviews-heading" className="section-title">
@@ -74,8 +74,8 @@ export function DetailReviews({
       {hasReviews ? (
         <div className="detail-review-summary">
           <div className="detail-review-score">
-            <strong className="data-text">{summary.average!.toFixed(1)}</strong>
-            <Stars rating={Math.round(summary.average!)} />
+            <strong className="data-text">{summary.averageStars!.toFixed(1)}</strong>
+            <Stars rating={Math.round(summary.averageStars!)} />
             <span className="record-meta">{`${summary.count} ulasan`}</span>
           </div>
           {reviews.length > 0 ? <ReviewList reviews={reviews} /> : null}

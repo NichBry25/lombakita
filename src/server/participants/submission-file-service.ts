@@ -1,10 +1,8 @@
-// The organizer's read access to a participant's submitted work.
-//
-// Candidates can upload submissions to R2, but nothing else reads
-// them back: `resolveSubmissionAccess` (submission-service.ts) grants only the registrant and
-// their active teammates, so a committee could see that a file existed and never open it. This
-// module is the institution-scoped counterpart — metadata for the review page, and a short-lived
-// presigned GET for the file itself.
+// The organizer's read access to a participant's submitted work: metadata for the review page and
+// a short-lived presigned GET for the file itself, scoped to the institution that owns the
+// competition. The candidate's own view of the same file is in
+// src/server/submissions/submission-service.ts and serves it through decideSubmissionFileServing
+// below, so both views apply one type rule.
 //
 // Access is gated at the route layer via requireAdminInstitutionBySlug; this service additionally
 // enforces competition ownership, so a registrationId belonging to another institution collapses
@@ -53,9 +51,9 @@ export const toSubmissionFileErrorResponse = (error: SubmissionFileError): NextR
 // Presigned GET lifetime — 5 minutes, matching the recruiter-verification and
 // registration-document read paths. Long enough to open a tab, short enough that a copied URL
 // is not a durable handout.
-const PRESIGNED_DOWNLOAD_EXPIRY_SECONDS = 300;
+export const PRESIGNED_DOWNLOAD_EXPIRY_SECONDS = 300;
 
-// Content types the organizer's browser may render in a tab.
+// Content types a browser may render in a tab, in the organizer's view and the candidate's view.
 //
 // The stored `file_mime_type` is CLIENT-DECLARED — the submission upload path has no magic-byte
 // inspection (unlike the DEC-0111 document pipeline), so a candidate can upload anything and
@@ -78,6 +76,7 @@ const DOWNLOAD_CONTENT_TYPE = "application/octet-stream";
 
 export type InstitutionSubmissionView = {
   fileName: string;
+  description: string | null;
   fileSizeBytes: number | null;
   fileMimeType: string | null;
   version: number;
@@ -90,6 +89,7 @@ export type InstitutionSubmissionView = {
 type SubmissionRow = {
   fileKey: string;
   fileName: string;
+  description: string | null;
   fileSizeBytes: number | null;
   fileMimeType: string | null;
   version: number;
@@ -112,6 +112,7 @@ const loadOwnedSubmission = async (
     .select({
       fileKey: competitionSubmissions.fileKey,
       fileName: competitionSubmissions.fileName,
+      description: competitionSubmissions.description,
       fileSizeBytes: competitionSubmissions.fileSizeBytes,
       fileMimeType: competitionSubmissions.fileMimeType,
       version: competitionSubmissions.version,
@@ -150,6 +151,19 @@ const inlineContentType = (mimeType: string | null): string | null => {
   return INLINE_RENDERABLE_CONTENT_TYPES.has(normalized) ? normalized : null;
 };
 
+// How a submission file is served: inline with its own type only for a type in
+// INLINE_RENDERABLE_CONTENT_TYPES, otherwise an opaque attachment. The organizer's and the
+// candidate's views both use it, so neither can serve a scriptable type.
+export const decideSubmissionFileServing = (
+  fileMimeType: string | null,
+  requestedDisposition: "inline" | "attachment",
+): { disposition: "inline" | "attachment"; contentType: string } => {
+  const renderableType = requestedDisposition === "inline" ? inlineContentType(fileMimeType) : null;
+  const disposition: "inline" | "attachment" = renderableType ? "inline" : "attachment";
+  const contentType = renderableType ?? DOWNLOAD_CONTENT_TYPE;
+  return { disposition, contentType };
+};
+
 /**
  * Reads the submission attached to one registration, for an organizer who owns the competition.
  *
@@ -167,6 +181,7 @@ export const getSubmissionForInstitution = async (
 
   return {
     fileName: row.fileName,
+    description: row.description,
     fileSizeBytes: row.fileSizeBytes,
     fileMimeType: row.fileMimeType,
     version: row.version,
@@ -217,11 +232,12 @@ export const resolveSubmissionFileUrlForInstitution = async (
     );
   }
 
-  const renderableType =
-    requestedDisposition === "inline" ? inlineContentType(row.fileMimeType) : null;
-  const disposition: "inline" | "attachment" = renderableType ? "inline" : "attachment";
-  const contentType = renderableType ?? DOWNLOAD_CONTENT_TYPE;
-  const fileName = renderableType ? sanitizeFileName(row.fileName) : buildDownloadName(row);
+  const { disposition, contentType } = decideSubmissionFileServing(
+    row.fileMimeType,
+    requestedDisposition,
+  );
+  const fileName =
+    disposition === "inline" ? sanitizeFileName(row.fileName) : buildDownloadName(row);
 
   await db.insert(institutionAuditLogs).values({
     institutionId,

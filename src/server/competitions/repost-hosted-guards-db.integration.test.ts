@@ -667,7 +667,7 @@ describe.skipIf(skipWithoutDatabase)("the hosted flow refuses a repost (real dat
       const repostId = await plantHouseRepost(tx, { status: "published" });
 
       const error = await refusalOf(
-        upsertMyReview(candidateId, repostId, { rating: 5, body: null }, tx),
+        upsertMyReview(candidateId, repostId, { stars: 5, body: null }, tx),
       );
 
       expectNotHosted(error, CompetitionReviewError);

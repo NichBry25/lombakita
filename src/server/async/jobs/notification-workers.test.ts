@@ -15,6 +15,7 @@ const {
   mockSendSubmissionReceivedEmail,
   mockSendResultPublishedEmail,
   mockWriteInboxNotificationSafely,
+  mockWriteRegistrationLinkedInboxNotificationSafely,
 } = vi.hoisted(() => ({
   mockGetDb: vi.fn(),
   mockSendRegistrationConfirmedEmail: vi.fn(),
@@ -22,6 +23,7 @@ const {
   mockSendSubmissionReceivedEmail: vi.fn(),
   mockSendResultPublishedEmail: vi.fn(),
   mockWriteInboxNotificationSafely: vi.fn(),
+  mockWriteRegistrationLinkedInboxNotificationSafely: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
@@ -34,6 +36,8 @@ vi.mock("@/server/notifications/notification-email", () => ({
 }));
 vi.mock("@/server/notifications/inbox-write", () => ({
   writeInboxNotificationSafely: mockWriteInboxNotificationSafely,
+  writeRegistrationLinkedInboxNotificationSafely:
+    mockWriteRegistrationLinkedInboxNotificationSafely,
 }));
 
 import {
@@ -309,6 +313,23 @@ describe("processResultPublishedJob", () => {
     expect(mockSendResultPublishedEmail).toHaveBeenCalledWith(
       expect.objectContaining({ toEmail: "user@test.com", competitionTitle: "Hackathon 2026" }),
     );
+  });
+
+  it("writes the result notice through the registration-linked inbox writer", async () => {
+    mockGetDb.mockReturnValue(makeSelectMock([[COMP_ROW], [RESULT_ROW], [RECIPIENT_ROW]]));
+    mockSendResultPublishedEmail.mockResolvedValue(undefined);
+
+    await processResultPublishedJob(makeResultJob());
+
+    expect(mockWriteRegistrationLinkedInboxNotificationSafely).toHaveBeenCalledOnce();
+    expect(mockWriteRegistrationLinkedInboxNotificationSafely.mock.calls[0]![1]).toEqual({
+      userId: "stud_1",
+      type: "result_published",
+      title: "Hasil diumumkan",
+      body: 'Hasil kompetisi "Hackathon 2026" telah diumumkan.',
+      registrationLink: { kind: "same_cabang_as_registration", registrationId: "reg_1" },
+    });
+    expect(mockWriteInboxNotificationSafely).not.toHaveBeenCalled();
   });
 
   it("exits cleanly (no throw) when the competition row does not exist (null guard)", async () => {

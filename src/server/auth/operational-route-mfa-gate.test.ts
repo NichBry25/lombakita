@@ -25,6 +25,9 @@ const GUARDED_IMPORTS: Record<string, readonly string[]> = {
     "createCollectionEntry",
     "updateCollectionEntry",
     "deleteCollectionEntry",
+    "saveSkillOrder",
+    "addSkillLink",
+    "removeSkillLink",
   ],
   "@/server/user-profile/profile-file-http": [
     "avatarUploadUrl",
