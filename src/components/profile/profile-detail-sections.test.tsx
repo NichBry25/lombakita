@@ -68,3 +68,40 @@ describe("the public profile sections", () => {
     expect(container.querySelector(".pf-entry-sub")).toBeNull();
   });
 });
+
+describe("the skills of a profile", () => {
+  const skill = (index: number) => ({
+    id: `skill-${index}`,
+    name: `Keahlian ${index}`,
+    position: index,
+    links:
+      index === 1
+        ? [
+            { id: "exp-1", kind: "experience" as const, title: "Barista" },
+            { id: "cert-1", kind: "certification" as const, title: "Kursus Dasar" },
+          ]
+        : [],
+  });
+
+  it("shows the first three in order with their links and folds the rest under Tampilkan semua", () => {
+    const { container } = renderSections({ skills: [1, 2, 3, 4, 5].map(skill) });
+
+    const [shownList, foldedList] = Array.from(container.querySelectorAll(".pf-skill-rows"));
+    const names = (list: Element | undefined) =>
+      Array.from(list?.querySelectorAll(".pf-entry-title") ?? []).map((node) => node.textContent);
+    expect(names(shownList)).toEqual(["Keahlian 1", "Keahlian 2", "Keahlian 3"]);
+    expect(names(foldedList)).toEqual(["Keahlian 4", "Keahlian 5"]);
+    expect(container.querySelector(".pf-skill-more > summary")?.textContent).toBe(
+      "Tampilkan semua (5)",
+    );
+    expect(
+      Array.from(shownList?.querySelectorAll(".pf-skill-link") ?? []).map((n) => n.textContent),
+    ).toEqual(["Barista", "Kursus Dasar"]);
+  });
+
+  it("has no fold with three skills or fewer", () => {
+    const { container } = renderSections({ skills: [1, 2, 3].map(skill) });
+
+    expect(container.querySelector(".pf-skill-more")).toBeNull();
+  });
+});

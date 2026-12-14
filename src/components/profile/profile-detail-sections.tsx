@@ -153,17 +153,52 @@ function EducationList({ items }: { items: EducationEntry[] }) {
   );
 }
 
-function SkillList({ items }: { items: SkillEntry[] }) {
+// The skills shown before Tampilkan semua: the first three in the order their owner saved.
+const SHOWN_SKILL_COUNT = 3;
+
+function SkillRow({ entry }: { entry: SkillEntry }) {
   return (
-    <ul className="pf-tags">
-      {items.map((entry) => (
-        <li key={entry.id} className="pf-tag">
-          <span className="pf-tag-text" title={entry.name}>
-            {entry.name}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <li className="pf-skill-row">
+      <span className="pf-entry-title">{entry.name}</span>
+      {entry.links.length > 0 ? (
+        <ul className="pf-skill-links" aria-label={`Terkait dengan ${entry.name}`}>
+          {entry.links.map((link) => (
+            <li key={link.id} className="pf-skill-link">
+              <Icon
+                name={link.kind === "experience" ? "briefcase" : "award"}
+                size="sm"
+                aria-hidden="true"
+              />
+              <span>{link.title}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
+function SkillList({ items }: { items: SkillEntry[] }) {
+  const shown = items.slice(0, SHOWN_SKILL_COUNT);
+  const folded = items.slice(SHOWN_SKILL_COUNT);
+  return (
+    <div className="pf-skill-list">
+      <ul className="pf-skill-rows">
+        {shown.map((entry) => (
+          <SkillRow key={entry.id} entry={entry} />
+        ))}
+      </ul>
+      {folded.length > 0 ? (
+        <details className="pf-skill-more">
+          <summary className="ui-table-link">{`Tampilkan semua (${items.length})`}</summary>
+          <ul className="pf-skill-rows">
+            {folded.map((entry) => (
+              <SkillRow key={entry.id} entry={entry} />
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
   );
 }
 

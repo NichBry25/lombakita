@@ -10246,6 +10246,104 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   margin: var(--space-0);
 }
 
+/* Keahlian on a profile: one hairline row per skill, what it is linked to under its name. */
+.pf-skill-rows {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.pf-skill-rows > li + li,
+.pf-skill-more > .pf-skill-rows {
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.pf-skill-row {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+}
+
+.pf-skill-rows:first-child > .pf-skill-row:first-child {
+  padding-block-start: var(--space-0);
+}
+
+.pf-skill-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.pf-skill-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+}
+
+.pf-skill-more > summary {
+  margin-block-start: var(--space-2);
+  cursor: pointer;
+}
+
+.pf-skill-more[open] > summary {
+  margin-block-end: var(--space-2);
+}
+
+/* The skill editor: one hairline row per skill, dragged by its handle or moved with the arrows. */
+.pf-skill-edit-rows {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.pf-skill-edit-rows > li + li {
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.pf-skill-edit-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  background: var(--color-surface);
+}
+
+.pf-skill-edit-row[data-dragging] {
+  opacity: 0.5;
+}
+
+.pf-skill-handle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-ink-soft);
+  cursor: grab;
+}
+
+.pf-skill-edit-body {
+  display: grid;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pf-skill-edit-body > .pf-entry-title {
+  line-height: 32px;
+}
+
 .profile-entry-links {
   display: flex;
   flex-wrap: wrap;

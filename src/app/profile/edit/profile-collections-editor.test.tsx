@@ -152,3 +152,103 @@ describe("adding an experience without an organisation", () => {
     expect(organisationLabel.querySelector(".form-label-optional")).not.toBeNull();
   });
 });
+
+describe("ordering and linking skills", () => {
+  const skills = ["SQL", "Python", "Figma"].map((name, index) => ({
+    id: `skill-${index + 1}`,
+    name,
+    position: index + 1,
+    links: [],
+  }));
+
+  const renderSkills = () =>
+    render(
+      <UIPrimitivesProvider>
+        <ProfileCollectionsEditor
+          expectedUserId={USER_ID}
+          initial={{ ...collectionsWithOneExperience(), skills }}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+  const skillNames = () =>
+    Array.from(document.querySelectorAll(".pf-skill-edit-row .pf-entry-title")).map(
+      (node) => node.textContent,
+    );
+
+  const jsonOk = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+
+  it("moves a skill down with the arrow key and saves the whole order", async () => {
+    const fetchMock = vi.fn(async () => jsonOk({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderSkills();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Pindahkan SQL/ }), {
+      key: "ArrowDown",
+    });
+
+    expect(skillNames()).toEqual(["Python", "SQL", "Figma"]);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [calledUrl, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(calledUrl).toBe("/api/v1/users/me/profile/skill-order");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(String(init.body))).toEqual({
+      skillIds: ["skill-2", "skill-1", "skill-3"],
+    });
+  });
+
+  it("puts the earlier order back when the save is refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "profile_collection_invalid_value" } }), {
+            status: 400,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+    renderSkills();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Pindahkan Figma/ }), {
+      key: "ArrowUp",
+    });
+
+    expect(skillNames()).toEqual(["SQL", "Figma", "Python"]);
+    await screen.findByText("Gagal menyimpan data. Periksa kembali isian Anda.");
+    expect(skillNames()).toEqual(["SQL", "Python", "Figma"]);
+  });
+
+  it("sends no save for a move past either end", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderSkills();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Pindahkan SQL/ }), { key: "ArrowUp" });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("links a skill to an experience and shows the link", async () => {
+    const fetchMock = vi.fn(async () => jsonOk({ linked: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderSkills();
+
+    fireEvent.click(screen.getByRole("combobox", { name: /Tautkan SQL/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Pengalaman: Magang Analis" }));
+
+    await screen.findByRole("button", { name: "Lepas Magang Analis dari SQL" });
+    const [calledUrl, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(calledUrl).toBe("/api/v1/users/me/profile/skill-links");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({
+      skillId: "skill-1",
+      kind: "experience",
+      itemId: "exp-1",
+    });
+  });
+});
