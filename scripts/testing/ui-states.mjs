@@ -18,6 +18,8 @@
  * cannot see on an icon button.
  * disabledFieldValues does the same for the value of a disabled fee wave amount input, which page text
  * also cannot see.
+ * presentTables and absentTables do the same for a table's accessible name, which a table states only
+ * to assistive technology.
  *
  * An `absent` assertion is only meaningful next to a `present` one on another case: "candB has no
  * upload button" passes trivially on a blank page. Every absent case here is paired.
@@ -55,6 +57,8 @@ import { BASE, COMP, INST, USERS } from "./seeds.mjs";
  * @property {string[]} [presentButtons] accessible names of buttons that MUST be inside <main>
  * @property {string[]} [absentButtons]  accessible names of buttons that must NOT be inside <main>
  * @property {string[]} [disabledFieldValues] values that MUST each be the value of a disabled fee wave amount input inside <main>
+ * @property {string[]} [presentTables] accessible names of tables that MUST be inside <main>
+ * @property {string[]} [absentTables]  accessible names of tables that must NOT be inside <main>
  * @property {string} why     one line: what breaking this would mean
  * @property {string[]} [fixtures] seeded row ids that must exist for an absent-only case to mean
  *                                 anything. Required whenever `present` is empty.
@@ -353,8 +357,8 @@ export const CASES = [
     id: "fee-disclosure-on-paid-competition",
     as: "recElev",
     path: `/institution/${INST.a.slug}/competitions/${COMP.paidDraft.slug}/edit?langkah=5`,
+    presentTables: ["Rincian per pendaftaran"],
     present: [
-      "Rincian per pendaftaran",
       "Dibayar peserta",
       "Biaya layanan Lombakita",
       "Diterima lembaga Anda",
@@ -386,7 +390,8 @@ export const CASES = [
     path: `/institution/${INST.a.slug}/competitions/${COMP.paid.slug}/edit?langkah=5`,
     present: [],
     fixtures: [COMP.paid.id],
-    absent: ["Rincian per pendaftaran", "Saya menyetujui rincian biaya layanan di atas."],
+    absentTables: ["Rincian per pendaftaran"],
+    absent: ["Saya menyetujui rincian biaya layanan di atas."],
     why: "a published price is fixed, so the organiser is never asked to agree to it again",
   },
   {
@@ -396,7 +401,8 @@ export const CASES = [
     present: ["Pedoman kompetisi"],
     // Paired with fee-disclosure-on-paid-competition. A free competition has no amount, so there is
     // nothing to disclose and nothing to consent to, so the acknowledgement must not be reachable.
-    absent: ["Rincian per pendaftaran", "Saya menyetujui rincian biaya layanan di atas."],
+    absentTables: ["Rincian per pendaftaran"],
+    absent: ["Saya menyetujui rincian biaya layanan di atas."],
     why: "an acknowledgement offered against a blank disclosure records consent to nothing",
   },
   {
@@ -666,6 +672,25 @@ for (const testCase of targets) {
               .join(", ")}]. ${testCase.why}`,
           );
         }
+      }
+    }
+    // A table names itself on its scroll region, or on the table when it is drawn flat.
+    const countTablesNamed = async (name) => {
+      const main = page.locator("main");
+      const regions = await main.getByRole("region", { name, exact: true }).count();
+      const tables = await main.getByRole("table", { name, exact: true }).count();
+      return regions + tables;
+    };
+    for (const name of testCase.presentTables ?? []) {
+      if ((await countTablesNamed(name)) === 0) {
+        misses.push(`${testCase.id}: MISSING table "${name}". ${testCase.why}`);
+      }
+    }
+    for (const name of testCase.absentTables ?? []) {
+      if ((await countTablesNamed(name)) > 0) {
+        misses.push(
+          `${testCase.id}: OFFERED table "${name}" but it must be WITHHELD. ${testCase.why}`,
+        );
       }
     }
     for (const name of testCase.presentButtons ?? []) {

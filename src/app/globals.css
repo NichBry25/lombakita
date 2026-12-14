@@ -7711,9 +7711,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 /* Decorative palm band with a peach glow and a single wave crest cut by the
    bottom edge. Presentational only (aria-hidden in markup). */
+/* 4:1, the shape the cover editor crops to, so the page shows the whole uploaded cover. */
 .pf-banner {
   position: relative;
-  height: clamp(6.5rem, 20vw, 9.5rem);
+  aspect-ratio: 4 / 1;
   overflow: hidden;
   background:
     radial-gradient(125% 150% at 82% -20%, var(--brand-peach) 0%, transparent 52%),
@@ -11176,7 +11177,9 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
    the competitions search. The 44 px press area stays as an invisible band. */
 .search-suggest-actions > .ui-button[type="submit"],
 .participant-search.listing-search > .ui-button[type="submit"],
-.queue-search.listing-search > .ui-button[type="submit"] {
+.queue-search.listing-search > .ui-button[type="submit"],
+.competition-list-search.listing-search > .ui-button[type="submit"],
+.document-request-search.listing-search > .ui-button {
   position: relative;
   min-height: var(--space-9);
   padding-inline: var(--space-5);
@@ -11185,7 +11188,9 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .search-suggest-actions > .ui-button[type="submit"]::after,
 .participant-search.listing-search > .ui-button[type="submit"]::after,
-.queue-search.listing-search > .ui-button[type="submit"]::after {
+.queue-search.listing-search > .ui-button[type="submit"]::after,
+.competition-list-search.listing-search > .ui-button[type="submit"]::after,
+.document-request-search.listing-search > .ui-button::after {
   content: "";
   position: absolute;
   inset-inline: 0;
