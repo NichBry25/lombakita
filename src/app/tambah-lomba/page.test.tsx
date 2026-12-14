@@ -31,20 +31,23 @@ describe("the add competition page", () => {
   it("holds both choices, each an h2 with its line", () => {
     const html = renderPage();
 
-    expect(html).toMatch(/<h2[^>]*>Kelola di Lombakita<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>Kelola<\/h2>/);
     expect(html).toContain("Pendaftaran, tim dan pembayaran berjalan di Lombakita.");
-    expect(html).toMatch(/<h2[^>]*>Hanya tampilkan di Lombakita<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>Repost<\/h2>/);
     expect(html).toContain(
       "Kamu bagikan info lomba dari luar. Pendaftaran tetap di situs penyelenggara.",
     );
   });
 
-  it("sends the first choice to the host dashboard and the second to the repost form", () => {
+  it("makes each whole panel one link: Kelola to the host dashboard, Repost to the repost form", () => {
     const anchors = anchorsOf(renderPage());
 
-    const manageLink = anchors.find((anchor) => anchor.includes("Kelola di Lombakita"));
-    const showcaseLink = anchors.find((anchor) => anchor.includes("Hanya tampilkan di Lombakita"));
+    expect(anchors).toHaveLength(2);
+    const manageLink = anchors.find((anchor) => anchor.includes(">Kelola</h2>"));
+    const showcaseLink = anchors.find((anchor) => anchor.includes(">Repost</h2>"));
     expect(manageLink).toContain('href="/recruiter-dashboard"');
+    expect(manageLink).toContain("Pendaftaran, tim dan pembayaran berjalan di Lombakita.");
     expect(showcaseLink).toContain('href="/repost/baru"');
+    expect(showcaseLink).toContain("Pendaftaran tetap di situs penyelenggara.");
   });
 });

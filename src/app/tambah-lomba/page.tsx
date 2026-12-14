@@ -1,32 +1,52 @@
 import type { Metadata } from "next";
-import { ButtonLink, PageHeader } from "@/components/ui";
+import Link from "next/link";
+import { Icon, PageHeader } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Tambah lomba · Lombakita" };
 
+// Each choice is one panel, and the whole panel is the link. Kelola is the filled one because it
+// is the main way to add a competition.
 export default function AddCompetitionPage() {
   return (
-    <main className="page-shell app-page">
+    <main className="page-shell app-page add-competition-page">
       <PageHeader title="Mau menambahkan lomba?" />
 
-      <section className="content-section stack-md" aria-labelledby="manage-choice-heading">
-        <h2 id="manage-choice-heading">Kelola di Lombakita</h2>
-        <p>Pendaftaran, tim dan pembayaran berjalan di Lombakita.</p>
-        <div>
-          <ButtonLink href="/recruiter-dashboard" variant="primary">
-            Kelola di Lombakita
-          </ButtonLink>
-        </div>
-      </section>
+      <div className="add-competition-choices">
+        <Link
+          href="/repost/baru"
+          className="add-competition-choice"
+          aria-labelledby="showcase-choice-heading"
+          aria-describedby="showcase-choice-line"
+        >
+          <span className="add-competition-choice-top">
+            <Icon name="repeat" className="add-competition-choice-icon" aria-hidden="true" />
+            <span className="add-competition-choice-arrow" aria-hidden="true">
+              <Icon name="arrow-right" size="sm" />
+            </span>
+          </span>
+          <h2 id="showcase-choice-heading">Repost</h2>
+          <p id="showcase-choice-line">
+            Kamu bagikan info lomba dari luar. Pendaftaran tetap di situs penyelenggara.
+          </p>
+        </Link>
 
-      <section className="content-section stack-md" aria-labelledby="showcase-choice-heading">
-        <h2 id="showcase-choice-heading">Hanya tampilkan di Lombakita</h2>
-        <p>Kamu bagikan info lomba dari luar. Pendaftaran tetap di situs penyelenggara.</p>
-        <div>
-          <ButtonLink href="/repost/baru" variant="outline">
-            Hanya tampilkan di Lombakita
-          </ButtonLink>
-        </div>
-      </section>
+        <Link
+          href="/recruiter-dashboard"
+          className="add-competition-choice"
+          data-tone="action"
+          aria-labelledby="manage-choice-heading"
+          aria-describedby="manage-choice-line"
+        >
+          <span className="add-competition-choice-top">
+            <span className="add-competition-choice-logo" role="img" aria-label="Lombakita" />
+            <span className="add-competition-choice-arrow" aria-hidden="true">
+              <Icon name="arrow-right" size="sm" />
+            </span>
+          </span>
+          <h2 id="manage-choice-heading">Kelola</h2>
+          <p id="manage-choice-line">Pendaftaran, tim dan pembayaran berjalan di Lombakita.</p>
+        </Link>
+      </div>
     </main>
   );
 }

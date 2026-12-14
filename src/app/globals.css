@@ -15204,3 +15204,106 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   align-self: flex-start;
   margin-block: var(--space-2) var(--space-0);
 }
+
+/* Tambah lomba: two equal panels, each one link, 32 px under the heading (the page grid gap). */
+.add-competition-page {
+  max-width: calc(55rem + 2 * var(--page-padding));
+}
+
+.add-competition-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.add-competition-choice {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: var(--space-8) var(--space-7);
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-kartu);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  text-decoration: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-primary),
+    border-color var(--duration-fast) var(--ease-primary);
+}
+
+.add-competition-choice:hover {
+  border-color: var(--color-ink-faint);
+}
+
+.add-competition-choice:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
+.add-competition-choice[data-tone="action"] {
+  border-color: var(--color-action);
+  background: var(--color-action);
+  color: var(--color-action-ink);
+}
+
+.add-competition-choice[data-tone="action"]:hover {
+  border-color: var(--color-action-hover);
+  background: var(--color-action-hover);
+}
+
+.add-competition-choice-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-block-end: var(--space-8);
+}
+
+.add-competition-choice-icon.ui-icon {
+  width: 72px;
+  height: 72px;
+  color: var(--color-action);
+}
+
+.add-competition-choice-logo {
+  display: block;
+  width: 132px;
+  height: 72px;
+  margin-inline-start: -6px;
+  background: url("/brand/lombakita-wordmark-reversed.png") left center / contain no-repeat;
+}
+
+.add-competition-choice-arrow {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-circle);
+}
+
+.add-competition-choice[data-tone="action"] .add-competition-choice-arrow {
+  border-color: currentColor;
+}
+
+.add-competition-choice h2 {
+  margin: var(--space-0);
+  color: inherit;
+  font-size: var(--text-section-title);
+}
+
+.add-competition-choice p {
+  margin: var(--space-2) var(--space-0) var(--space-0);
+  color: var(--color-ink-soft);
+}
+
+.add-competition-choice[data-tone="action"] p {
+  color: inherit;
+}
+
+@media (max-width: 40rem) {
+  .add-competition-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
