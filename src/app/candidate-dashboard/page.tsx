@@ -303,7 +303,6 @@ export default async function CandidateDashboardPage() {
 
       <RegistrationTable
         rows={registrationRows}
-        newCount={ownRegistrations.unseenCount}
         nowIso={now.toISOString()}
       />
 

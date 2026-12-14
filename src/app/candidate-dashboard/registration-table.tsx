@@ -199,12 +199,9 @@ function KindFilterBar({
 /** Pendaftaranmu: every registration of the candidate in one table, filtered, ordered and paged. */
 export function RegistrationTable({
   rows,
-  newCount,
   nowIso,
 }: {
   rows: DashboardRegistrationRow[];
-  // Registrations with news, each counted once (DEC-0346).
-  newCount: number;
   nowIso: string;
 }) {
   const now = new Date(nowIso);
@@ -222,6 +219,9 @@ export function RegistrationTable({
   const filtered = rows.filter((row) => matchesKind(row, filter));
   const cancelledCount = filtered.filter((row) => row.cancelled).length;
   const ordered = orderedRowsOf(filtered, direction, showsCancelled);
+  // Registrations with news among the rows the table shows, each counted once (DEC-0346), so the
+  // count never names a row the filter or the folded cancelled rows hide.
+  const newCount = ordered.filter((row) => row.isNew).length;
   const totalPages = Math.max(1, Math.ceil(ordered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const firstIndex = (currentPage - 1) * pageSize;

@@ -29,8 +29,8 @@ const rowFixture = (overrides: Partial<DashboardRegistrationRow>): DashboardRegi
   ...overrides,
 });
 
-const renderTable = (rows: DashboardRegistrationRow[], newCount = 0) =>
-  render(<RegistrationTable rows={rows} newCount={newCount} nowIso={NOW} />);
+const renderTable = (rows: DashboardRegistrationRow[]) =>
+  render(<RegistrationTable rows={rows} nowIso={NOW} />);
 
 const titlesInOrder = (): string[] =>
   Array.from(document.querySelectorAll(".registration-table-title")).map(
@@ -115,7 +115,6 @@ describe("the news of a registration", () => {
           activity: { label: "Permintaan dokumen", at: "2026-12-08T02:00:00.000Z" },
         }),
       ],
-      1,
     );
 
     expect(titlesInOrder()).toEqual(["Berita", "Dekat"]);
@@ -126,8 +125,19 @@ describe("the news of a registration", () => {
     expect(container.querySelectorAll("tr[data-highlighted='true']")).toHaveLength(1);
   });
 
+  it("counts a cancelled row's news only while the cancelled rows are shown", () => {
+    renderTable([
+      rowFixture({ id: "news", competitionTitle: "Berita", isNew: true }),
+      rowFixture({ id: "gone", competitionTitle: "Batal", cancelled: true, isNew: true }),
+    ]);
+
+    expect(screen.getByText("1 pembaruan")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Tampilkan 1 pendaftaran yang dibatalkan/ }));
+    expect(screen.getByText("2 pembaruan")).toBeTruthy();
+  });
+
   it("shows no count when nothing is new", () => {
-    renderTable([rowFixture({ id: "a" })], 0);
+    renderTable([rowFixture({ id: "a" })]);
 
     expect(screen.queryByText(/pembaruan/)).toBeNull();
   });
