@@ -9780,6 +9780,16 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* A text link at the right end of a tile header row, on the line of the sub line. */
+/* The title takes the room the end link leaves. On a phone too narrow for both, the link drops to
+   its own line at the right instead of pushing the page wider. */
+.tile-header-row:has(> .tile-header-end-link) {
+  flex-wrap: wrap;
+}
+
+.tile-header-row:has(> .tile-header-end-link) > .tile-header-text {
+  flex: 1 1 0;
+}
+
 .tile-header-end-link.ui-button[data-variant="link"] {
   align-self: flex-end;
   margin-inline-start: auto;
