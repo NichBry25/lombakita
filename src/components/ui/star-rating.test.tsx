@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { StarRating, StarRatingInput, starsAtPointer, starsForKey } from "./star-rating";
+import { StarRating } from "./star-rating";
+import { StarRatingInput, starsAtPointer, starsForKey } from "./star-rating-input";
 
 afterEach(cleanup);
 
