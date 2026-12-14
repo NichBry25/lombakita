@@ -9,6 +9,8 @@ const SESSION_PAGES: Record<string, string> = {
   "src/app/[username]/page.tsx": "Public profile reads the viewer session for the owner redirect.",
   "src/app/competitions/[institutionSlug]/[slug]/page.tsx":
     "Public competition detail reads the optional viewer session for candidate affordances.",
+  "src/app/competitions/[institutionSlug]/[slug]/ulasan/page.tsx":
+    "Public ratings page reads the optional viewer session for the upvote state of each review.",
   "src/app/institution/[institutionSlug]/page.tsx":
     "Public institution hub reads membership before entering its existing recruiter guard.",
   "src/app/inbox/page.tsx": "Existing user inbox session gate is outside the four pages in P1d-2.",

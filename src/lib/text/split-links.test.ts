@@ -19,7 +19,7 @@ describe("splitLinks", () => {
   });
 
   it("never links another scheme", () => {
-    const text = "javascript:alert(1) data:text/html,x ftp://x.id mailto:a@x.id";
+    const text = "javascript:alert(1) data:text/html,x ftp://x.id mailto:a@seed.lombakita.local";
     expect(splitLinks(text)).toEqual([{ kind: "text", text }]);
   });
 
