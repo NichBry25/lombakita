@@ -51,6 +51,7 @@ export type CandidateDocumentRequest = {
 
 type SurfaceCopy = Partial<Record<string, string>>;
 
+const OPEN_FILE_FALLBACK = "Gagal membuka berkas. Coba lagi.";
 const UPLOADS_CLOSED_AT_START_MESSAGE = "Unggahan dokumen ditutup saat acara dimulai.";
 
 const DOCUMENT_FILE_ERROR_COPY: SurfaceCopy = {
@@ -188,6 +189,7 @@ function DocumentRequestRows({
   const [uploadBusy, setUploadBusy] = useState(false);
   // Keyed by file id so the spinner stays on the control that was pressed rather than every row.
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
+  const [openingFileId, setOpeningFileId] = useState<string | null>(null);
 
   const closedAtStart = request.uploadsClosedAtStart && canUpload(request.status);
   const uploadable = canUpload(request.status) && !uploadsPaused && !closedAtStart;
@@ -303,6 +305,29 @@ function DocumentRequestRows({
     }
   };
 
+  // The server opens a safe type in a new tab and sends anything else as a download (DEC-0347).
+  const openFile = async (fileId: string) => {
+    setOpeningFileId(fileId);
+    try {
+      const response = await fetch(`/api/v1/me/document-requests/${request.id}/files/${fileId}`, {
+        credentials: "include",
+      });
+      if (!response.ok) {
+        addToast({
+          type: "error",
+          message: await refusalMessage(response, DOCUMENT_FILE_ERROR_COPY, OPEN_FILE_FALLBACK),
+        });
+        return;
+      }
+      const { url } = (await response.json()) as { url: string };
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch {
+      addToast({ type: "error", message: "Gagal membuka berkas karena gangguan koneksi." });
+    } finally {
+      setOpeningFileId(null);
+    }
+  };
+
   const removeFile = async (fileId: string, fileName: string) => {
     setDeletingFileId(fileId);
     try {
@@ -374,6 +399,13 @@ function DocumentRequestRows({
                   <Icon name="file" size="sm" aria-hidden="true" />
                   <span className="document-table-file-name">{file.originalFileName}</span>
                   <span className="record-meta">{formatFileSize(file.fileSizeBytes)}</span>
+                  <IconButton
+                    label={`Lihat ${file.originalFileName}`}
+                    icon="eye"
+                    variant="plain"
+                    loading={openingFileId === file.id}
+                    onClick={() => void openFile(file.id)}
+                  />
                   {removable ? (
                     <IconButton
                       label={`Hapus ${file.originalFileName}`}

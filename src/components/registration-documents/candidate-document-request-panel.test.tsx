@@ -126,3 +126,31 @@ describe("the document panel while the competition is under staff review", () =>
     expect(refusal.closest("[data-toast-type]")?.getAttribute("data-toast-type")).toBe("error");
   });
 });
+
+describe("the candidate's own document files", () => {
+  it("offers Lihat even while uploads are paused, and opens the linked file in a new tab", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ url: "https://r2.example/kartu" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const openMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("open", openMock);
+    renderPanel(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Lihat kartu.pdf" }));
+
+    await vi.waitFor(() =>
+      expect(openMock).toHaveBeenCalledWith(
+        "https://r2.example/kartu",
+        "_blank",
+        "noopener,noreferrer",
+      ),
+    );
+    const [calledUrl] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(calledUrl).toBe("/api/v1/me/document-requests/req-1/files/file-1");
+  });
+});
