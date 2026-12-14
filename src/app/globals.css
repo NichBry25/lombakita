@@ -8671,6 +8671,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   gap: var(--space-3);
 }
 
+/* The search sits on its own row between the heading and the list. */
+.competition-list-search.listing-search {
+  width: 100%;
+  margin-block-end: var(--space-4);
+}
+
 .management-competition-list {
   display: grid;
   gap: var(--space-4);
@@ -9481,7 +9487,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
    then a hairline and Minta alone at the right. Vertical steps are 8, 16 and 32 px only. */
 .document-request-form {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--space-8);
   padding-block-start: var(--space-4);
@@ -9713,7 +9719,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .participant-search.listing-search,
 .queue-search.listing-search,
-.document-request-search.listing-search {
+.document-request-search.listing-search,
+.competition-list-search.listing-search {
   flex: 1 1 22rem;
   width: auto;
   min-height: var(--control-height-lg);
@@ -9731,7 +9738,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .participant-search.listing-search input,
 .queue-search.listing-search input,
-.document-request-search.listing-search input {
+.document-request-search.listing-search input,
+.competition-list-search.listing-search input {
   min-height: calc(var(--control-height-lg) - var(--space-2));
 }
 
@@ -9752,13 +9760,15 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 
   .participant-search.listing-search,
-  .queue-search.listing-search {
+  .queue-search.listing-search,
+  .competition-list-search.listing-search {
     flex: 1 1 100%;
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .participant-search.listing-search .ui-button,
-  .queue-search.listing-search .ui-button {
+  .queue-search.listing-search .ui-button,
+  .competition-list-search.listing-search .ui-button {
     grid-column: auto;
     width: auto;
   }
@@ -10323,8 +10333,20 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 .pf-skill-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   margin-block-start: var(--space-2);
   cursor: pointer;
+}
+
+/* The chevron points down while the rest is folded and up once it is open. */
+.pf-skill-more > summary > .ui-icon {
+  transition: transform var(--duration-fast) var(--ease-primary);
+}
+
+.pf-skill-more[open] > summary > .ui-icon {
+  transform: rotate(180deg);
 }
 
 .pf-skill-more[open] > summary {
@@ -10360,8 +10382,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   display: inline-grid;
   flex: none;
   place-items: center;
+  gap: 2px;
   width: 32px;
-  height: 32px;
+  min-height: 32px;
+  padding-block: var(--space-1);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -15116,4 +15140,67 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* Grup peserta: the group's link sits at the end of the heading row, written out in full. */
+.step-card-status:has(.step-card-group-link) {
+  align-self: center;
+  min-width: 0;
+  max-inline-size: 32rem;
+  text-align: end;
+}
+
+.step-card-group-link,
+.step-card-group-link > span {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The organizer's "Deskripsi dari peserta": a small label in the body font, not a display heading. */
+.submission-description-label {
+  font-family: var(--font-body);
+}
+
+/* A document's upload row belongs to the request above it, so no line parts them. */
+.document-table-detail .upload-row {
+  padding-block-start: var(--space-3);
+  border-block-start: none;
+}
+
+/* The skill's place in the order, above the arrows of its handle. */
+.pf-skill-handle-number {
+  color: var(--color-ink);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* What a skill is linked to: thin pills, the height of a status pill. */
+.pf-skill-links .pf-tag {
+  box-sizing: border-box;
+  height: var(--pill-height);
+  padding-block: var(--space-0);
+  font-size: var(--text-meta);
+  line-height: 1;
+}
+
+.pf-skill-links .pf-tag-remove {
+  min-width: 24px;
+  height: 100%;
+  font-size: var(--text-body-sm);
+}
+
+/* Once open, the toggle moves under the rest of the skills, where the list now ends. */
+.pf-skill-more[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.pf-skill-more[open] > summary {
+  order: 1;
+  align-self: flex-start;
+  margin-block: var(--space-2) var(--space-0);
 }

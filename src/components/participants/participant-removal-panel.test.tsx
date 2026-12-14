@@ -74,7 +74,7 @@ const renderPanel = (state: ParticipantRemovalPanelState) =>
   );
 
 const openDialog = (): HTMLElement => {
-  fireEvent.click(screen.getByRole("button", { name: "Hapus peserta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
   return screen.getByRole("dialog");
 };
 

@@ -132,7 +132,7 @@ describe("the extend-deadline pop-up of a document request", () => {
   it("shows the deadline error after the first press and sends nothing when the deadline is empty", async () => {
     const fetchMock = stubNetwork();
     renderPanel();
-    const dialog = openPopUp("Perpanjang tenggat");
+    const dialog = openPopUp("Perpanjang");
     fireEvent.change(within(dialog).getByLabelText(/Tenggat baru/), { target: { value: "" } });
     expect(within(dialog).queryByText("Tenggat wajib diisi.")).toBeNull();
 
@@ -145,7 +145,7 @@ describe("the extend-deadline pop-up of a document request", () => {
   it("sends the new deadline once it is valid", async () => {
     const fetchMock = stubNetwork();
     renderPanel();
-    const dialog = openPopUp("Perpanjang tenggat");
+    const dialog = openPopUp("Perpanjang");
     fireEvent.change(within(dialog).getByLabelText(/Tenggat baru/), {
       target: { value: "2031-02-03T04:05" },
     });
@@ -219,7 +219,7 @@ describe("the create form of a team member's page", () => {
   const submitRequestFor = async (title: string) => {
     fireEvent.change(screen.getByLabelText(/Dokumen yang diminta/), { target: { value: title } });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Minta dokumen" }));
+      fireEvent.click(screen.getByRole("button", { name: "Minta" }));
     });
   };
 
@@ -235,7 +235,7 @@ describe("the create form of a team member's page", () => {
     renderTeamPanel();
 
     const select = screen.getByRole("combobox", { name: /Diminta dari/ });
-    expect(select.textContent).toContain("Peserta ini");
+    expect(select.textContent).toContain("Anggota ini saja");
 
     await submitRequestFor("Surat tugas");
 
@@ -274,17 +274,17 @@ describe("the create form between the registration close and the event start", (
   it("in the window the create form gives way to the line", () => {
     renderPanelWithPause(true);
 
-    expect(screen.queryByRole("button", { name: "Minta dokumen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Minta" })).toBeNull();
     expect(screen.getByText(PAUSED_NOTICE)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Terima" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tolak" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Perpanjang tenggat" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Perpanjang" })).toBeTruthy();
   });
 
   it("without the prop the create form stays", () => {
     renderPanelWithPause();
 
-    expect(screen.getByRole("button", { name: "Minta dokumen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Minta" })).toBeTruthy();
     expect(screen.queryByText(PAUSED_NOTICE)).toBeNull();
   });
 });

@@ -736,6 +736,9 @@ function SkillRowEditor({
         aria-label={`Pindahkan ${entry.name}, urutan ${index + 1}. Tekan panah atas atau bawah.`}
         onKeyDown={onHandleKeyDown}
       >
+        <span className="pf-skill-handle-number data-text" aria-hidden="true">
+          {index + 1}
+        </span>
         <Icon name="arrow-up-down" size="sm" aria-hidden="true" />
       </button>
       <div className="pf-skill-edit-body">

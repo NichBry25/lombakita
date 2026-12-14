@@ -171,7 +171,7 @@ describe("the registration-detail page marks the registration seen", () => {
 describe("the registration-detail page group row", () => {
   const LINK = "https://chat.whatsapp.com/ABC123";
 
-  it("shows the group row with the link and the words Buka grup", async () => {
+  it("shows the group row with the link written out", async () => {
     mocks.getView.mockResolvedValue(viewOf(false));
     mocks.loadPayment.mockResolvedValue(null);
     mocks.getGroupLink.mockResolvedValue(LINK);
@@ -179,7 +179,7 @@ describe("the registration-detail page group row", () => {
     const html = await renderPage();
 
     expect(html).toContain("Grup peserta");
-    expect(html).toContain("Buka grup");
+    expect(html).toMatch(new RegExp(`>${LINK}(</span>)*</a>`));
     expect(html).toContain(`href="${LINK}"`);
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
@@ -192,7 +192,6 @@ describe("the registration-detail page group row", () => {
     const html = await renderPage();
 
     expect(html).not.toContain("Grup peserta");
-    expect(html).not.toContain("Buka grup");
   });
 
   it("reads the link for the registration in the address and the signed-in user", async () => {
@@ -212,7 +211,7 @@ describe("the registration-detail page group row", () => {
     const html = await renderPage();
 
     expect(html).toContain(COMPETITION_UNDER_REVIEW_TITLE);
-    expect(html).toContain("Buka grup");
+    expect(html).toMatch(new RegExp(`>${LINK}(</span>)*</a>`));
   });
 });
 

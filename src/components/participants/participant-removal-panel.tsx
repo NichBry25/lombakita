@@ -355,8 +355,8 @@ export function ParticipantRemovalPanel({ state, ...target }: PanelProps) {
         membatalkan penghapusan dalam 24 jam, selama pendaftaran belum ditutup.
       </p>
       <div className="card-actions">
-        <Button variant="outline" onClick={() => openRemoval(state)}>
-          Hapus peserta
+        <Button variant="primary" onClick={() => openRemoval(state)}>
+          Hapus
         </Button>
       </div>
     </section>

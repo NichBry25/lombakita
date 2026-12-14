@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
+  Button,
   ButtonLink,
   CountPill,
   EmptyState,
@@ -66,6 +67,16 @@ const applyCompetitionFilter = (
   return competitions.filter((c) => c.status === filter && !hasFinished(c, now));
 };
 
+// A title or a slug that holds the searched words, in any letter case.
+const matchesCompetitionSearch = (competition: Competition, query: string): boolean => {
+  if (query === "") return true;
+  const needle = query.toLocaleLowerCase("id-ID");
+  return (
+    competition.title.toLocaleLowerCase("id-ID").includes(needle) ||
+    competition.slug.toLocaleLowerCase("id-ID").includes(needle)
+  );
+};
+
 const COMPETITION_LIST_ERROR_MESSAGES: Record<string, string> = {
   forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
 };
@@ -84,6 +95,8 @@ const extractErrorMessage = async (response: Response): Promise<string> => {
 export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionSlug: string }) => {
   const [items, setItems] = useState<Competition[]>([]);
   const [filter, setFilter] = useState<CompetitionListFilter>("all");
+  const [searchText, setSearchText] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   // Captured when the list loads rather than read during render, so rendering stays pure and
   // every row is classified against one consistent instant.
@@ -91,9 +104,23 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
   const { addToast } = useToast();
 
   const visibleItems = useMemo(
-    () => applyCompetitionFilter(items, filter, loadedAt),
-    [items, filter, loadedAt],
+    () =>
+      applyCompetitionFilter(items, filter, loadedAt).filter((competition) =>
+        matchesCompetitionSearch(competition, appliedSearch),
+      ),
+    [items, filter, loadedAt, appliedSearch],
   );
+
+  const applySearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAppliedSearch(searchText.trim());
+  };
+
+  const showEverything = () => {
+    setFilter("all");
+    setSearchText("");
+    setAppliedSearch("");
+  };
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -160,6 +187,23 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
           </div>
         }
       >
+        <form
+          className="listing-search competition-list-search"
+          role="search"
+          onSubmit={applySearch}
+        >
+          <Icon name="search" />
+          <input
+            type="search"
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+            placeholder="Cari judul atau slug…"
+            aria-label="Cari kompetisi"
+          />
+          <Button type="submit" variant="primary" size="sm">
+            Cari
+          </Button>
+        </form>
         {isLoading ? (
           <div className="stack-sm" aria-label="Memuat kompetisi">
             <Skeleton variant="media" />
@@ -182,8 +226,10 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
               kind="no-match"
               size="compact"
               title="Belum ada kompetisi yang cocok"
-              description="Coba pilih status lain."
-              action={{ label: "Tampilkan semua", onSelect: () => setFilter("all") }}
+              description={
+                appliedSearch === "" ? "Coba pilih status lain." : "Coba kata atau status lain."
+              }
+              action={{ label: "Tampilkan semua", onSelect: showEverything }}
             />
           )
         ) : (

@@ -192,6 +192,7 @@ function SkillList({ items }: { items: SkillEntry[] }) {
         <details className="pf-skill-more">
           <summary className="ui-table-link">
             <span>{`Tampilkan semua (${items.length})`}</span>
+            <Icon name="chevron-down" size="sm" aria-hidden="true" />
           </summary>
           <ul className="pf-skill-rows">
             {folded.map((entry) => (

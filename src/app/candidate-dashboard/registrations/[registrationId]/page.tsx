@@ -132,17 +132,23 @@ export default async function SubmissionPage({
       ) : null}
 
       {groupLink === null ? null : (
-        <StepCard step={0} title="Grup peserta" headingId="registration-group-heading">
-          <ButtonLink
-            variant="link"
-            size="sm"
-            href={groupLink}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Buka grup
-          </ButtonLink>
-        </StepCard>
+        <StepCard
+          step={0}
+          title="Grup peserta"
+          headingId="registration-group-heading"
+          status={
+            <ButtonLink
+              variant="link"
+              size="sm"
+              href={groupLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="step-card-group-link"
+            >
+              {groupLink}
+            </ButtonLink>
+          }
+        />
       )}
 
       {/* Rendered above the submission form: a document request is time-bound and the submission

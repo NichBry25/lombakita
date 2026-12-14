@@ -12,7 +12,7 @@ import {
   FormTextarea,
   FormTextareaWithLimit,
   Icon,
-  IconButton,
+  InfoHint,
   SelectField,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -62,7 +62,7 @@ type PanelProps = {
 type TeamScope = "this_member" | "each_member" | "once_per_team";
 
 const TEAM_SCOPE_OPTIONS: Array<{ value: TeamScope; label: string }> = [
-  { value: "this_member", label: "Peserta ini" },
+  { value: "this_member", label: "Anggota ini saja" },
   { value: "each_member", label: "Setiap anggota tim" },
   { value: "once_per_team", label: "Satu kali per tim" },
 ];
@@ -386,14 +386,16 @@ export function OrganiserDocumentRequestPanel({
                       Tolak
                     </Button>
                     <Button type="button" variant="outline" onClick={() => confirmExtend(request)}>
-                      Perpanjang tenggat
+                      Perpanjang
                     </Button>
-                    <IconButton
-                      label={`Tarik permintaan ${request.title}`}
-                      icon="close"
+                    <Button
+                      type="button"
                       variant="outline"
+                      aria-label={`Tarik permintaan ${request.title}`}
                       onClick={() => confirmCancel(request)}
-                    />
+                    >
+                      Tarik permintaan
+                    </Button>
                   </div>
                 ) : null}
               </div>
@@ -421,9 +423,12 @@ export function OrganiserDocumentRequestPanel({
           </div>
 
           <div className="form-field">
-            <FormLabel htmlFor="document-request-instructions" optional>
-              Petunjuk
-            </FormLabel>
+            <span className="form-label-row">
+              <FormLabel htmlFor="document-request-instructions" optional>
+                Petunjuk
+              </FormLabel>
+              <InfoHint text="Jelaskan apa yang dianggap sah. Peserta melihat teks ini apa adanya." />
+            </span>
             <FormTextarea
               id="document-request-instructions"
               rows={3}
@@ -432,15 +437,15 @@ export function OrganiserDocumentRequestPanel({
               maxLength={2000}
               placeholder="Pastikan nama dan nama sekolah terbaca jelas."
             />
-            <p className="form-help">
-              Jelaskan apa yang dianggap sah. Peserta melihat teks ini apa adanya.
-            </p>
           </div>
 
           <div className="form-field">
-            <FormLabel htmlFor="document-request-due" required>
-              Tenggat
-            </FormLabel>
+            <span className="form-label-row">
+              <FormLabel htmlFor="document-request-due" required>
+                Tenggat
+              </FormLabel>
+              <InfoHint text="Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada tindakan otomatis." />
+            </span>
             <FormInput
               id="document-request-due"
               type="datetime-local"
@@ -448,14 +453,11 @@ export function OrganiserDocumentRequestPanel({
               onChange={(event) => setDueAt(event.target.value)}
               required
             />
-            <p className="form-help">
-              Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada tindakan
-              otomatis.
-            </p>
           </div>
 
           {isTeam ? (
             <div className="form-field">
+              <FormLabel htmlFor="document-request-team-scope">Diminta dari</FormLabel>
               <SelectField
                 id="document-request-team-scope"
                 label="Diminta dari"
@@ -468,7 +470,7 @@ export function OrganiserDocumentRequestPanel({
 
           <div className="card-actions">
             <Button type="submit" loading={creating}>
-              Minta dokumen
+              Minta
             </Button>
           </div>
         </form>

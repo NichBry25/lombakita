@@ -120,7 +120,7 @@ export function OrganiserSubmissionPanel({
       )}
       {submission?.description ? (
         <div className="stack-xs">
-          <h3 className="form-label">Deskripsi dari peserta</h3>
+          <h3 className="form-label submission-description-label">Deskripsi dari peserta</h3>
           <TextWithLinks className="submission-description" text={submission.description} />
         </div>
       ) : null}
