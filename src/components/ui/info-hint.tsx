@@ -1,7 +1,28 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "./icon";
+
+// Room kept between an open bubble and the edge of the screen.
+const BUBBLE_SCREEN_MARGIN_PX = 16;
+
+// How far a bubble spanning left..right must slide to sit inside the screen's margin.
+function slideToFitScreen(left: number, right: number, screenWidth: number) {
+  const overflowLeft = BUBBLE_SCREEN_MARGIN_PX - left;
+  if (overflowLeft > 0) return overflowLeft;
+  const overflowRight = right - (screenWidth - BUBBLE_SCREEN_MARGIN_PX);
+  if (overflowRight > 0) return -overflowRight;
+  return 0;
+}
+
+// A bubble centred on a ⓘ near a phone's edge would run off the screen, so it slides sideways
+// by the --info-hint-shift that the stylesheet reads.
+function shiftBubbleOntoScreen(bubble: HTMLElement) {
+  bubble.style.setProperty("--info-hint-shift", "0px");
+  const { left, right } = bubble.getBoundingClientRect();
+  const slide = slideToFitScreen(left, right, document.documentElement.clientWidth);
+  bubble.style.setProperty("--info-hint-shift", `${slide}px`);
+}
 
 /**
  * The ⓘ beside a label or heading, with its help text in a bubble. The bubble opens on hover, on
@@ -28,7 +49,12 @@ export function InfoHint({
   const generatedId = useId();
   const bubbleId = id ?? generatedId;
   const wrapperRef = useRef<HTMLSpanElement>(null);
+  const bubbleRef = useRef<HTMLSpanElement>(null);
   const [isOpen, setIsOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    if (isOpen && bubbleRef.current) shiftBubbleOntoScreen(bubbleRef.current);
+  }, [isOpen]);
 
   // A tap opens the bubble without a hover to close it, so a tap anywhere else closes it.
   useEffect(() => {
@@ -74,7 +100,7 @@ export function InfoHint({
       >
         <Icon name={tone === "warning" ? "alert-triangle" : "info"} size="sm" />
       </button>
-      <span role="tooltip" id={bubbleId} className="info-hint-bubble">
+      <span ref={bubbleRef} role="tooltip" id={bubbleId} className="info-hint-bubble">
         {text}
       </span>
     </span>

@@ -12215,6 +12215,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-align: start;
   white-space: normal;
   transform: translateX(-50%);
+  translate: var(--info-hint-shift, 0px) 0;
   /* Closed, the bubble takes no room, so a hint near the edge of a phone never widens the page.
      Its words still describe the field, as hidden text named by aria-describedby does. */
   display: none;
