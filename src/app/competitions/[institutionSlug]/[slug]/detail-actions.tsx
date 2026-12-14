@@ -169,7 +169,9 @@ export function DetailActions({ withCalendar, ...props }: Props & { withCalendar
       </Button>
       {withCalendar && eventStartAt ? (
         <MenuButton
-          label={isInCalendar ? "Sudah ditambahkan ke kalender. Tambahkan lagi" : CALENDAR_MENU_LABEL}
+          label={
+            isInCalendar ? "Sudah ditambahkan ke kalender. Tambahkan lagi" : CALENDAR_MENU_LABEL
+          }
           icon={isInCalendar ? "check" : "calendar"}
           items={calendarItems}
           textTrigger={{ text: isInCalendar ? "" : "Kalender", variant: "link", size: "sm" }}

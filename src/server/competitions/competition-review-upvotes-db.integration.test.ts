@@ -268,6 +268,22 @@ describe.skipIf(skipWithoutDatabase)("review upvotes (real database)", () => {
     });
   });
 
+  it("the public read marks the review the viewer wrote", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorldWithResultsAnnounced(tx);
+      const { writer } = await writeReview(tx, world, "writer", 4);
+      const reader = await seedAccount(tx, "reader");
+
+      const asWriter = await listPublicReviews(world.competitionId, writer.id, 3, tx as never);
+      const asReader = await listPublicReviews(world.competitionId, reader.id, 3, tx as never);
+      const asVisitor = await listPublicReviews(world.competitionId, null, 3, tx as never);
+
+      expect(asWriter.map((review) => review.writtenByMe)).toEqual([true]);
+      expect(asReader.map((review) => review.writtenByMe)).toEqual([false]);
+      expect(asVisitor.map((review) => review.writtenByMe)).toEqual([false]);
+    });
+  });
+
   it("adding an upvote twice keeps one", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorldWithResultsAnnounced(tx);

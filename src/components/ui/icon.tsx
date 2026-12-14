@@ -54,6 +54,7 @@ export type IconName =
   | "sliders"
   | "sprout"
   | "sun"
+  | "thumbs-up"
   | "trash"
   | "trophy"
   | "upload"
@@ -436,6 +437,13 @@ function IconPaths({ name }: { name: IconName }) {
           <path d="M9 7V4h6v3" />
           <path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" />
           <path d="M10 11v6M14 11v6" />
+        </>
+      );
+    case "thumbs-up":
+      return (
+        <>
+          <path d="M7 10v11" />
+          <path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 7A2 2 0 0 1 17.5 21H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h2.8a2 2 0 0 0 1.8-1.1L12 3a3.1 3.1 0 0 1 3 2.9Z" />
         </>
       );
     case "trophy":

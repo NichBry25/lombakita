@@ -57,7 +57,7 @@ import { FeeValue, NOT_STATED_TEXT, WinnerList } from "./repost-category-section
 import { DetailHeroPoster, type HeroPoster } from "./detail-hero-poster";
 import { DetailLinimasa } from "./detail-linimasa";
 import { DetailPrizeCards } from "./detail-prize-cards";
-import { DetailReviews } from "./detail-reviews";
+import { DetailReviews, reviewsPagePathOf } from "./detail-reviews";
 import {
   CabangLombaTabs,
   DetailFacts,
@@ -848,6 +848,9 @@ export default async function CompetitionDetailPage({
           <DetailReviews
             summary={reviewSummary}
             reviews={reviews}
+            competitionId={competition.id}
+            expectedUserId={session?.user?.id ?? null}
+            allReviewsHref={reviewsPagePathOf(institutionSlug, slug)}
             form={
               canReview ? (
                 <CompetitionReviewForm

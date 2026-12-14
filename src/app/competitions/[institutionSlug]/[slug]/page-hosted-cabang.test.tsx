@@ -582,25 +582,28 @@ describe("the prizes and the reviews of a hosted competition's page", () => {
     expect(html).toContain('<strong class="detail-prize-value">Sertifikat</strong>');
   });
 
-  it("shows the three newest reviews and folds the rest under Lihat semua ulasan", async () => {
-    mocks.reviewSummary.mockResolvedValue({ count: 5, averageStars: 4.4 });
+  it("shows the most upvoted reviews and links to every review when there are more", async () => {
+    mocks.reviewSummary.mockResolvedValue({ count: 5, averageStars: 4.5 });
     mocks.reviews.mockResolvedValue(
-      [5, 4, 5, 4, 4].map((stars, index) => ({
+      [5, 4.5, 4].map((stars, index) => ({
         id: `review-${index + 1}`,
         stars,
         body: `Ulasan ${index + 1}`,
         authorName: `Peserta ${index + 1}`,
         createdAt: new Date("2027-01-01T00:00:00.000Z"),
+        upvoteCount: 3 - index,
+        upvotedByMe: false,
+        writtenByMe: false,
       })),
     );
 
     const html = await renderPage(hostedWith([BIOLOGI]));
-    const [shown, folded] = html.split('<details class="detail-review-more">');
 
-    expect(html).toContain('<strong class="data-text">4.4</strong>');
-    expect(shown?.match(/class="detail-review-item"/g)).toHaveLength(3);
-    expect(folded).toContain("Lihat semua ulasan (5)");
-    expect(folded?.match(/class="detail-review-item"/g)).toHaveLength(2);
+    expect(html).toContain('<strong class="data-text">4.5</strong>');
+    expect(html.match(/class="detail-review-item"/g)).toHaveLength(3);
+    expect(html).toContain('aria-label="4.5 dari 5 bintang"');
+    expect(html).toContain("Lihat semua ulasan (5)");
+    expect(html).toContain('href="/competitions/acme/lomba-uji/ulasan"');
   });
 });
 

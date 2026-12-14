@@ -6040,11 +6040,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   line-height: 1;
 }
 
-.detail-review-stars {
-  color: var(--brand-tangerine);
-  letter-spacing: 0.1em;
-}
-
 .detail-review-list ul {
   display: grid;
   gap: var(--space-4);
@@ -6063,9 +6058,84 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-ink-soft);
 }
 
-.detail-review-more > summary {
-  margin-block: var(--space-4);
+.detail-review-more {
+  display: inline-block;
+  margin-block-start: var(--space-4);
+}
+
+/* The upvote under a review: a small outlined pill, filled once the reader has upvoted. */
+.detail-review-upvote {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  min-height: 32px;
+  padding-inline: var(--space-3);
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink-soft);
+  font: inherit;
+  font-size: var(--text-meta);
+}
+
+.detail-review-upvote[data-pressable="true"] {
   cursor: pointer;
+}
+
+.detail-review-upvote[data-pressable="true"]:hover {
+  border-color: var(--color-ink-soft);
+}
+
+.detail-review-upvote[aria-pressed="true"] {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+
+/* A rating in half stars: the filled row is clipped over the empty row, so half a glyph can fill. */
+.ui-star-rating,
+.ui-star-input-track {
+  display: inline-flex;
+  color: var(--brand-tangerine);
+  letter-spacing: 0.1em;
+  line-height: 1;
+}
+
+.ui-star-rating-glyphs {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.ui-star-rating-empty {
+  color: var(--color-line);
+}
+
+.ui-star-rating-filled {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  overflow: hidden;
+}
+
+.ui-star-input {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  border-radius: var(--radius-control);
+}
+
+.ui-star-input-track {
+  font-size: var(--text-section-title);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.ui-star-input-value {
+  min-width: 3ch;
+  color: var(--color-ink);
 }
 
 /* The side card: the date to watch large, the register control, then share, calendar and report

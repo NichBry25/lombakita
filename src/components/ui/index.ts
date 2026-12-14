@@ -63,6 +63,7 @@ export type { SearchSuggestion } from "./search-suggest";
 export { useFetchedSuggestions } from "./use-fetched-suggestions";
 export type { FilterOption } from "./filter-dropdown";
 export { RangeSlider } from "./range-slider";
+export { StarRating, StarRatingInput, formatStars } from "./star-rating";
 export type { RangeSliderValue } from "./range-slider";
 export { EmptyState } from "./empty-state";
 export { Tabs } from "./tabs";

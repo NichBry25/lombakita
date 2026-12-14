@@ -1,71 +1,77 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { StarRating, formatStars } from "@/components/ui";
 import type {
   PublicReviewRecord,
   ReviewSummary,
 } from "@/server/competitions/competition-reviews-service";
+import { ReviewUpvoteButton } from "./review-upvote-button";
 
-// The newest reviews shown at once. The rest of what the page read unfold below them.
-const SHOWN_REVIEW_COUNT = 3;
+export const reviewsPagePathOf = (institutionSlug: string, slug: string): string =>
+  `/competitions/${institutionSlug}/${slug}/ulasan`;
 
-function Stars({ rating }: { rating: number }) {
-  return (
-    <span className="detail-review-stars" aria-label={`${rating} dari 5 bintang`}>
-      {"★".repeat(rating)}
-      {"☆".repeat(5 - rating)}
-    </span>
-  );
-}
+type ReviewItemProps = {
+  review: PublicReviewRecord;
+  competitionId: string;
+  // Null for a visitor who is not signed in.
+  expectedUserId: string | null;
+};
 
-function ReviewItem({ review }: { review: PublicReviewRecord }) {
+/** One review: its stars, its writer, its text and its upvote. */
+export function ReviewItem({ review, competitionId, expectedUserId }: ReviewItemProps) {
   return (
     <li className="detail-review-item">
-      <Stars rating={review.stars} />
+      <StarRating stars={review.stars} />
       <strong>{review.authorName}</strong>
       {review.body ? <p>{review.body}</p> : null}
+      <ReviewUpvoteButton
+        competitionId={competitionId}
+        reviewId={review.id}
+        upvoteCount={review.upvoteCount}
+        upvotedByMe={review.upvotedByMe}
+        writtenByMe={review.writtenByMe}
+        expectedUserId={expectedUserId}
+      />
     </li>
   );
 }
 
-function ReviewList({ reviews }: { reviews: PublicReviewRecord[] }) {
-  const shown = reviews.slice(0, SHOWN_REVIEW_COUNT);
-  const folded = reviews.slice(SHOWN_REVIEW_COUNT);
+/** The average rating, its stars and how many reviews it counts. */
+export function ReviewScore({ summary }: { summary: ReviewSummary }) {
+  if (summary.averageStars === null) return null;
   return (
-    <div className="detail-review-list">
-      <ul>
-        {shown.map((review) => (
-          <ReviewItem key={review.id} review={review} />
-        ))}
-      </ul>
-      {folded.length > 0 ? (
-        <details className="detail-review-more">
-          <summary className="ui-table-link">{`Lihat semua ulasan (${reviews.length})`}</summary>
-          <ul>
-            {folded.map((review) => (
-              <ReviewItem key={review.id} review={review} />
-            ))}
-          </ul>
-        </details>
-      ) : null}
+    <div className="detail-review-score">
+      <strong className="data-text">{formatStars(summary.averageStars)}</strong>
+      <StarRating stars={summary.averageStars} />
+      <span className="record-meta">{`${summary.count} ulasan`}</span>
     </div>
   );
 }
 
 /**
- * Ulasan: the average rating beside the newest reviews. `notice` is what this viewer can do about
- * reviewing, and `form` is the review form of a candidate who may review.
+ * Ulasan: the average rating beside the most upvoted reviews, and a link to every review when there
+ * are more. `notice` is what this viewer can do about reviewing, and `form` is the review form of a
+ * candidate who may review.
  */
 export function DetailReviews({
   summary,
   reviews,
+  competitionId,
+  expectedUserId,
+  allReviewsHref,
   notice,
   form,
 }: {
   summary: ReviewSummary;
   reviews: PublicReviewRecord[];
+  competitionId: string;
+  expectedUserId: string | null;
+  allReviewsHref: string;
   notice: ReactNode;
   form: ReactNode;
 }) {
   const hasReviews = summary.count > 0 && summary.averageStars !== null;
+  const hasMoreReviews = summary.count > reviews.length;
   return (
     <section className="stack-md" aria-labelledby="reviews-heading">
       <h2 id="reviews-heading" className="section-title">
@@ -73,12 +79,24 @@ export function DetailReviews({
       </h2>
       {hasReviews ? (
         <div className="detail-review-summary">
-          <div className="detail-review-score">
-            <strong className="data-text">{summary.averageStars!.toFixed(1)}</strong>
-            <Stars rating={Math.round(summary.averageStars!)} />
-            <span className="record-meta">{`${summary.count} ulasan`}</span>
+          <ReviewScore summary={summary} />
+          <div className="detail-review-list">
+            <ul>
+              {reviews.map((review) => (
+                <ReviewItem
+                  key={review.id}
+                  review={review}
+                  competitionId={competitionId}
+                  expectedUserId={expectedUserId}
+                />
+              ))}
+            </ul>
+            {hasMoreReviews ? (
+              <Link className="ui-table-link detail-review-more" href={allReviewsHref}>
+                {`Lihat semua ulasan (${summary.count})`}
+              </Link>
+            ) : null}
           </div>
-          {reviews.length > 0 ? <ReviewList reviews={reviews} /> : null}
         </div>
       ) : (
         <p className="muted-copy">Belum ada ulasan.</p>

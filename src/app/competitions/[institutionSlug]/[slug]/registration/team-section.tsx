@@ -794,7 +794,6 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
             penyelenggara jika ada kekeliruan.
           </Feedback>
         )}
-
       </section>
 
       {showsBar ? (

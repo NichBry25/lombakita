@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, FormLabel, FormTextarea, SelectField } from "@/components/ui";
+import { Button, FormLabel, FormLabelText, FormTextarea, StarRatingInput } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -10,7 +10,7 @@ import { sessionFetch } from "@/lib/session/session-fetch";
 // A key "<code>.<field>" holds the sentence for a refusal about one field.
 const REVIEW_ERROR_COPY: Partial<Record<string, string>> = {
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
-  "review_invalid_value.stars": "Pilih penilaian 1 sampai 5.",
+  "review_invalid_value.stars": "Pilih penilaian 0,5 sampai 5 bintang.",
   "review_invalid_value.body": "Ulasan maksimal 2000 karakter.",
   review_invalid_value: "Periksa penilaian dan ulasan Anda lalu coba lagi.",
   review_not_eligible: "Hanya peserta dengan pendaftaran terkonfirmasi yang dapat memberi ulasan.",
@@ -81,19 +81,14 @@ export function CompetitionReviewForm({ competitionId, expectedUserId, initialRe
   return (
     <form className="stack-sm" onSubmit={onSubmit}>
       <div className="form-field">
-        <FormLabel htmlFor="review-rating" required>
+        <FormLabelText id="review-rating-label" required>
           Penilaian
-        </FormLabel>
-        <SelectField
+        </FormLabelText>
+        <StarRatingInput
           id="review-rating"
-          label="Penilaian"
-          required
-          value={String(stars)}
-          onChange={(value) => setStars(Number(value))}
-          options={[5, 4, 3, 2, 1].map((value) => ({
-            value: String(value),
-            label: `${value} bintang`,
-          }))}
+          labelledBy="review-rating-label"
+          value={stars}
+          onChange={setStars}
         />
       </div>
       <div className="form-field">
@@ -109,7 +104,7 @@ export function CompetitionReviewForm({ competitionId, expectedUserId, initialRe
         />
       </div>
       <Button type="submit" loading={isSaving}>
-        {initialReview ? "Perbarui ulasan" : "Kirim ulasan"}
+        {initialReview ? "Simpan" : "Kirim ulasan"}
       </Button>
     </form>
   );
