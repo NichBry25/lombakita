@@ -49,7 +49,6 @@ vi.mock("@/server/finance/organiser-payment-review", () => ({
 }));
 vi.mock("@/server/registration-documents/registration-document-service", () => ({
   listDocumentRequestsForCompetition: vi.fn(),
-  listRegistrationIdsEligibleForDocumentRequest: vi.fn(),
 }));
 
 const props = () => ({

@@ -150,8 +150,7 @@ import { POST as acceptRoute } from "@/app/api/v1/me/invitations/team/[invitatio
 import { POST as inviteRoute } from "@/app/api/v1/teams/[teamId]/invitations/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import {
-  listCandidateIndividualRegistrations,
-  listCandidateTeamRegistrations,
+  listCandidateRegistrationsPage,
 } from "@/server/candidate-registrations/candidate-registration-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
@@ -895,11 +894,10 @@ describe.skipIf(skipWithoutDatabase)(
         const team = await registeredTeamIn(tx, competitionId, fixture.kimia, "kimia", 1);
         const memberL = team.members[0]!;
 
-        const individualRows = await listCandidateIndividualRegistrations(
-          entrantA.candidate.id,
-          tx,
-        );
-        const teamRows = await listCandidateTeamRegistrations(memberL.id, tx);
+        const individualRows = (
+          await listCandidateRegistrationsPage(entrantA.candidate.id, 1, tx)
+        ).registrations;
+        const teamRows = (await listCandidateRegistrationsPage(memberL.id, 1, tx)).registrations;
 
         const rowOfA = individualRows.find((row) => row.id === entrantA.registrationId);
         const rowOfL = teamRows.find((row) => row.teamId === team.teamId);

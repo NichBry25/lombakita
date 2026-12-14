@@ -157,7 +157,6 @@ import {
   createDocumentRequestsForRegistrations,
   listDocumentRequestsForCompetition,
   listDocumentRequestTargets,
-  listRegistrationIdsEligibleForDocumentRequest,
   listUnmetDocumentRegistrations,
   type DocumentRequestTarget,
 } from "@/server/registration-documents/registration-document-service";
@@ -1235,12 +1234,13 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       const organizer = await buildOrganizer(tx);
       const { host, competitionId, cabang } = organizer;
 
-      const eligible = await listRegistrationIdsEligibleForDocumentRequest(
+      const targetsInFisika = await listDocumentRequestTargets(
         host.institutionId,
         competitionId,
         tx,
         cabang.fisika,
       );
+      const eligible = targetsInFisika.flatMap((target) => target.registrationIds);
       expect([...eligible].sort()).toEqual(
         [...organizer.teamT.rowIds, ...organizer.teamU.rowIds].sort(),
       );
@@ -1349,13 +1349,8 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const everywhere = await listDocumentRequestTargets(host.institutionId, competitionId, tx);
       expect(everywhere).toHaveLength(4);
-      const eligible = await listRegistrationIdsEligibleForDocumentRequest(
-        host.institutionId,
-        competitionId,
-        tx,
-      );
       expect(sortedIds(everywhere.flatMap((target) => target.registrationIds))).toEqual(
-        sortedIds(eligible),
+        sortedIds([...teamT.rowIds, ...teamU.rowIds, a.registrationId, v.registrationId]),
       );
     });
   });
