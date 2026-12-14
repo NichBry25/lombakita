@@ -796,6 +796,8 @@ export const InstitutionCompetitionEditShell = ({
   // because a field of a disabled fieldset cannot take focus.
   // The fields of the step, in the form and in the parts: the Linimasa draws the main dates.
   const stepFieldsRef = useRef<HTMLDivElement>(null);
+  // The step's form, whose required and pattern rules a save that is not Lanjut checks by hand.
+  const stepFormRef = useRef<HTMLFormElement>(null);
   const [invalidFieldsMessage, setInvalidFieldsMessage] = useState("");
   const [errorFocusRequest, setErrorFocusRequest] = useState(0);
   useEffect(() => {
@@ -1335,6 +1337,7 @@ export const InstitutionCompetitionEditShell = ({
   // skipped, and Lanjut or Keluar names why.
   const autosaveCurrentStep = async (): Promise<AutosaveOutcome> => {
     if (isSubmitting || timelineIsInvalid || partsBlockSave) return "skipped";
+    if (stepFormRef.current && !stepFormRef.current.checkValidity()) return "skipped";
     try {
       const mainOutcome = await saveMainFields();
       if (mainOutcome.status === "failed") return "failed";
@@ -1346,13 +1349,14 @@ export const InstitutionCompetitionEditShell = ({
     }
   };
 
-  // Steps 1 to 4 of a draft save as the author types (D7 A). Step 5 holds only the contact,
+  // Steps 1 and 4 of a draft save as the author types (D7 A). Steps 2 and 3 hold the cabang and
+  // the dates, whose checks the author should see before anything is kept, so they save on Lanjut
+  // and Simpan dan keluar (the developer's answer of 2026-12-14). Step 5 holds only the contact,
   // which Terbitkan saves, and a draft under a host check or frozen takes no save.
   const [editCount, setEditCount] = useState(0);
   const autosaveIsOn =
     competition?.status === "draft" &&
-    activeStep !== null &&
-    activeStep < COMPETITION_STEP_COUNT &&
+    (activeStep === 1 || activeStep === 4) &&
     !competition.frozenAt &&
     !publishControl.withdrawable;
   const autosave = useDraftAutosave({
@@ -1393,6 +1397,8 @@ export const InstitutionCompetitionEditShell = ({
   const onSaveAndExit = () =>
     runAndNavigate(
       async () => {
+        // The same required and pattern rules Lanjut gets from the form's own submit.
+        if (stepFormRef.current && !stepFormRef.current.reportValidity()) return false;
         setPendingStepAction("exit");
         await autosave.waitForSave();
         const savedValues = await saveCurrentStep();
@@ -1810,8 +1816,9 @@ export const InstitutionCompetitionEditShell = ({
     <BarNote>Belum bisa diterbitkan</BarNote>
   );
 
-  // Steps 1 to 4 save as the author types, so Keluar saves only what is still waiting and leaves.
-  // Step 5 has nothing to save before Terbitkan and only leaves.
+  // Steps 1 and 4 save as the author types, so Keluar saves only what is still waiting and leaves.
+  // Steps 2 and 3 save on Simpan dan keluar. Step 5 has nothing to save before Terbitkan and only
+  // leaves.
   const draftStepBarStart =
     activeStep === COMPETITION_STEP_COUNT ? (
       <EditBarLeaveControl icon="door-open" label="Keluar" href={listHref} />
@@ -1819,12 +1826,12 @@ export const InstitutionCompetitionEditShell = ({
       <>
         <EditBarLeaveControl
           icon="door-open"
-          label="Keluar"
+          label={autosaveIsOn ? "Keluar" : "Simpan dan keluar"}
           onClick={onSaveAndExit}
           loading={pendingStepAction === "exit"}
           disabled={isSubmitting || isHostCheckPending}
         />
-        <AutosaveStatus state={autosave.state} />
+        {autosaveIsOn ? <AutosaveStatus state={autosave.state} /> : null}
       </>
     );
   const withdrawHostCheckButton = publishControl.withdrawable ? (
@@ -2116,6 +2123,7 @@ export const InstitutionCompetitionEditShell = ({
 
           {!isEditable || activeStep === 5 ? null : (
             <form
+              ref={stepFormRef}
               onSubmit={isDraftStep ? onStepFormSubmit : onSaveSection}
               className="competition-edit-form"
             >

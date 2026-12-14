@@ -104,7 +104,7 @@ export function CompetitionReviewForm({ competitionId, expectedUserId, initialRe
         />
       </div>
       <Button type="submit" loading={isSaving}>
-        {initialReview ? "Simpan" : "Kirim ulasan"}
+        {initialReview ? "Simpan" : "Kirim"}
       </Button>
     </form>
   );

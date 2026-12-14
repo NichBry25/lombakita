@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button, CheckboxField, Icon, IconButton, type IconName } from "@/components/ui";
 import { FormField, FormInput, FormLabel, FormTextarea, SelectField } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -432,15 +432,19 @@ function ExperienceEditor({
   initial,
   mutate,
   addToast,
+  onItemsChange,
 }: {
   initial: ExperienceEntry[];
   mutate: Mutate;
   addToast: AddToast;
+  // Tells the skills section which experiences it can link, including one added on this visit.
+  onItemsChange: (items: ExperienceEntry[]) => void;
 }) {
   const c = useEditableCollection(initial, "experiences", mutate, addToast, {
     added: "Pengalaman ditambahkan.",
     updated: "Pengalaman diperbarui.",
   });
+  useEffect(() => onItemsChange(c.items), [c.items, onItemsChange]);
 
   return (
     <SectionShell title="Pengalaman" addLabel="Tambah pengalaman" onAdd={c.openAddForm}>
@@ -1173,16 +1177,20 @@ function CertificationEditor({
   initial,
   mutate,
   addToast,
+  onItemsChange,
 }: {
   expectedUserId: string;
   initial: CertificationEntry[];
   mutate: Mutate;
   addToast: AddToast;
+  // Tells the skills section which certifications it can link, including one added on this visit.
+  onItemsChange: (items: CertificationEntry[]) => void;
 }) {
   const c = useEditableCollection(initial, "certifications", mutate, addToast, {
     added: "Sertifikasi ditambahkan.",
     updated: "Sertifikasi diperbarui.",
   });
+  useEffect(() => onItemsChange(c.items), [c.items, onItemsChange]);
 
   return (
     <SectionShell title="Sertifikasi & lisensi" addLabel="Tambah sertifikasi" onAdd={c.openAddForm}>
@@ -1367,6 +1375,8 @@ export function ProfileCollectionsEditor({
   initial: ProfileCollections;
 }) {
   const { addToast } = useToast();
+  const [experiences, setExperiences] = useState(initial.experiences);
+  const [certifications, setCertifications] = useState(initial.certifications);
 
   // Single request helper. Normalizes the JSON envelope so callers only branch on ok/message.
   const mutate: Mutate = async (method, path, body) => {
@@ -1403,23 +1413,29 @@ export function ProfileCollectionsEditor({
 
   return (
     <div className="pf-editor">
-      <ExperienceEditor initial={initial.experiences} mutate={mutate} addToast={addToast} />
+      <ExperienceEditor
+        initial={initial.experiences}
+        mutate={mutate}
+        addToast={addToast}
+        onItemsChange={setExperiences}
+      />
       <EducationEditor initial={initial.educations} mutate={mutate} addToast={addToast} />
       <CertificationEditor
         expectedUserId={expectedUserId}
         initial={initial.certifications}
         mutate={mutate}
         addToast={addToast}
+        onItemsChange={setCertifications}
       />
       <SkillEditor
         initial={initial.skills}
         linkTargets={[
-          ...initial.experiences.map((entry) => ({
+          ...experiences.map((entry) => ({
             kind: "experience" as const,
             id: entry.id,
             title: entry.title,
           })),
-          ...initial.certifications.map((entry) => ({
+          ...certifications.map((entry) => ({
             kind: "certification" as const,
             id: entry.id,
             title: entry.name,

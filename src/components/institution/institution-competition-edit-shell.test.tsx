@@ -1130,7 +1130,9 @@ describe("InstitutionCompetitionEditShell steps", () => {
       return;
     }
     // Steps 2 to 4 save what still waits before they leave, and go back one step with Kembali.
-    expect(barControls).toEqual(["Keluar", "Kembali", "Lanjut"]);
+    // Steps 2 and 3 do not save as the author types, so their door says it saves.
+    const door = step === 4 ? "Keluar" : "Simpan dan keluar";
+    expect(barControls).toEqual([door, "Kembali", "Lanjut"]);
   });
 
   it("keeps the bar to the door and Lanjut when a date is out of order, and focuses the field", async () => {
@@ -1158,11 +1160,43 @@ describe("InstitutionCompetitionEditShell steps", () => {
     }).toEqual({
       status: "Periksa 1 isian",
       saves: 0,
-      barText: "KeluarKembaliLanjut",
+      barText: "Simpan dan keluarKembaliLanjut",
       barControls: 3,
     });
     expect(mockPush).not.toHaveBeenCalled();
   });
+
+  it("does not save the dates step on its own", async () => {
+    stubFetchSequence([() => loadOk(READY), () => patchOk]);
+
+    render(shellAt(3));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    const eventEnd = await openDateField("Acara berakhir");
+    fireEvent.change(eventEnd, {
+      target: {
+        value: toLocalInput(new Date(new Date(COMPETITION.eventEndAt).getTime() + DAY)),
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+
+    expect(patchBodies()).toHaveLength(0);
+    expect(document.querySelector(".edit-bar-autosave")).toBeNull();
+  }, 8000);
+
+  it("stays on step 1 when Keluar finds a required field empty", async () => {
+    stubFetchSequence([() => loadOk(READY), () => patchOk]);
+
+    render(shellAt(1));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    fireEvent.change(screen.getByLabelText(/^Judul/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Keluar" }));
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+
+    expect(patchBodies()).toHaveLength(0);
+    expect(mockPush).not.toHaveBeenCalled();
+  }, 8000);
 
   it("saves a draft step on its own two seconds after typing, with no reload", async () => {
     const calls = stubFetchSequence([() => loadOk(READY), () => patchOk]);
@@ -1370,7 +1404,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await waitFor(() => expect(document.querySelector(".page-transition")).toBeNull());
   });
 
-  it.each(["Lanjut", "Keluar"])(
+  it.each(["Lanjut", "Simpan dan keluar"])(
     "keeps the user on the step when the request behind %s throws",
     async (action) => {
       const watcher = watchUnhandledRejections();
@@ -1383,7 +1417,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
         expect(await screen.findByText(NETWORK_ERROR_MESSAGE)).toBeTruthy();
         await waitFor(() => expect(document.querySelector(".page-transition")).toBeNull());
-        for (const name of ["Lanjut", "Keluar"]) {
+        for (const name of ["Lanjut", "Simpan dan keluar"]) {
           const button = screen.getByRole("button", { name });
           expect(button.hasAttribute("disabled"), name).toBe(false);
           expect(button.hasAttribute("aria-busy"), name).toBe(false);

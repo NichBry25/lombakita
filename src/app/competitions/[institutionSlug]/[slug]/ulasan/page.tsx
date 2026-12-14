@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
 import { Pagination, TileHeader } from "@/components/ui";
 import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
@@ -23,8 +23,9 @@ export const metadata: Metadata = { title: "Ulasan · Lombakita", robots: NON_IN
 /** Every visible review of a hosted competition, most upvoted first, 20 to a page (DEC-0343). */
 export default async function CompetitionReviewsPage({ params, searchParams }: PageProps) {
   const { institutionSlug, slug } = await params;
+  // A page number that is not a whole number from 1 up opens the first page (the developer's answer of 2026-12-14).
   const page = parsePageParam((await searchParams).page);
-  if (page === null) notFound();
+  if (page === null) redirect(reviewsPagePathOf(institutionSlug, slug));
 
   const [competition, session] = await Promise.all([
     getPublicCompetitionDetail(institutionSlug, slug),

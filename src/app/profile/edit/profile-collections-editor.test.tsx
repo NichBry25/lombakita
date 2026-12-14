@@ -233,6 +233,33 @@ describe("ordering and linking skills", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("offers an experience added on this visit as a link, with no reload", async () => {
+    const added = {
+      id: "exp-2",
+      title: "Ketua Panitia",
+      organizationName: null,
+      location: null,
+      startDate: null,
+      endDate: null,
+      isCurrent: false,
+      description: null,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonOk({ entry: added })),
+    );
+    renderSkills();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah pengalaman" }));
+    fireEvent.change(screen.getByLabelText(/^Jabatan/), { target: { value: "Ketua Panitia" } });
+    const addPanel = screen.getByLabelText(/^Jabatan/).closest(".pf-entry-new")! as HTMLElement;
+    fireEvent.click(within(addPanel).getByRole("button", { name: "Simpan" }));
+    await screen.findByText("Pengalaman ditambahkan.");
+
+    fireEvent.click(screen.getByRole("combobox", { name: /Tautkan SQL/ }));
+    expect(screen.getByRole("option", { name: "Pengalaman: Ketua Panitia" })).toBeTruthy();
+  });
+
   it("links a skill to an experience and shows the link", async () => {
     const fetchMock = vi.fn(async () => jsonOk({ linked: true }));
     vi.stubGlobal("fetch", fetchMock);
