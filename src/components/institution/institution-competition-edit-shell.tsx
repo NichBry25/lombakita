@@ -2045,7 +2045,7 @@ export const InstitutionCompetitionEditShell = ({
         <div
           className="competition-edit-content"
           ref={stepFieldsRef}
-          onInputCapture={() => setEditCount((count) => count + 1)}
+          onInput={() => setEditCount((count) => count + 1)}
           onBlurCapture={autosave.saveNow}
         >
           {isFrozen ? (
