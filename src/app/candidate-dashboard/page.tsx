@@ -13,10 +13,10 @@ import { LocalDate } from "@/components/ui/local-date";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
 import {
-  listCandidateIndividualRegistrations,
-  listCandidateTeamRegistrations,
+  listCandidateRegistrationsPage,
+  type CandidateRegistrationListItem,
+  type CandidateRegistrationsPage,
   type IndividualRegistrationSummary,
-  type TeamRegistrationSummary,
 } from "@/server/candidate-registrations/candidate-registration-service";
 import {
   deriveUpcomingDeadlines,
@@ -35,6 +35,7 @@ import {
   relativeDayPhraseOf,
 } from "./dashboard-dates";
 import { DeadlineTimeline, type TimelineDeadline } from "./deadline-timeline";
+import { registrationActivityOf } from "./registration-activity";
 import { RegistrationTable, type DashboardRegistrationRow } from "./registration-table";
 
 // The summary sentence counts the deadlines of the next two weeks.
@@ -71,34 +72,48 @@ const resolveLogoUrls = async (keys: (string | null)[]): Promise<Map<string, str
 const logoUrlOf = (logoUrls: Map<string, string | null>, key: string | null): string | null =>
   key === null ? null : (logoUrls.get(key) ?? null);
 
-const individualRowOf = (
-  reg: IndividualRegistrationSummary,
-  now: Date,
-  logoUrls: Map<string, string | null>,
-): DashboardRegistrationRow => ({
-  id: reg.id,
-  kind: "individual",
-  competitionTitle: reg.competitionTitle,
-  subtitle: reg.cabangTitle,
-  teamRole: null,
-  cancelled: reg.registrationStatus === "cancelled",
-  nextDate: getNextUpcomingDate(reg, now)?.toISOString() ?? null,
-  registrationHref: registrationHrefOf(reg),
-  detailHref: `/candidate-dashboard/registrations/${reg.id}`,
-  submissionOpen: isSubmissionOpenFor(reg),
-  logoUrl: logoUrlOf(logoUrls, reg.institutionLogoR2Key),
-});
+// Every own registration, read page by page so none is left out (DEC-0346: 10 to a page).
+const readEveryOwnRegistration = async (userId: string): Promise<CandidateRegistrationsPage> => {
+  const first = await listCandidateRegistrationsPage(userId, 1);
+  const registrations = [...first.registrations];
+  for (let page = 2; registrations.length < first.total; page += 1) {
+    const next = await listCandidateRegistrationsPage(userId, page);
+    if (next.registrations.length === 0) break;
+    registrations.push(...next.registrations);
+  }
+  return { ...first, registrations };
+};
 
-const teamRowOf = (
-  reg: TeamRegistrationSummary,
+const teamSubtitleOf = (reg: CandidateRegistrationListItem): string | null => {
+  if (reg.cabangTitle !== null && reg.teamName !== null) {
+    return `${reg.cabangTitle} · ${reg.teamName}`;
+  }
+  return reg.teamName ?? reg.cabangTitle;
+};
+
+const registrationRowOf = (
+  reg: CandidateRegistrationListItem,
   now: Date,
   logoUrls: Map<string, string | null>,
-): DashboardRegistrationRow => ({
-  ...individualRowOf(reg, now, logoUrls),
-  kind: "team",
-  subtitle: reg.cabangTitle !== null ? `${reg.cabangTitle} · ${reg.teamName}` : reg.teamName,
-  teamRole: reg.isCaptain ? "Kapten" : "Anggota",
-});
+): DashboardRegistrationRow => {
+  const isTeam = reg.registrationType === "team";
+  const activity = registrationActivityOf(reg);
+  return {
+    id: reg.id,
+    kind: isTeam ? "team" : "individual",
+    competitionTitle: reg.competitionTitle,
+    subtitle: isTeam ? teamSubtitleOf(reg) : reg.cabangTitle,
+    teamRole: isTeam ? (reg.isCaptain ? "Kapten" : "Anggota") : null,
+    cancelled: reg.registrationStatus === "cancelled",
+    nextDate: getNextUpcomingDate(reg, now)?.toISOString() ?? null,
+    registrationHref: registrationHrefOf(reg),
+    detailHref: `/candidate-dashboard/registrations/${reg.id}`,
+    submissionOpen: isSubmissionOpenFor(reg),
+    logoUrl: logoUrlOf(logoUrls, reg.institutionLogoR2Key),
+    activity: activity ? { label: activity.label, at: activity.at.toISOString() } : null,
+    isNew: reg.unseen,
+  };
+};
 
 const deadlineTitleOf = (deadline: UpcomingDeadline): string =>
   deadline.cabangTitle !== null
@@ -225,32 +240,24 @@ export default async function CandidateDashboardPage() {
   });
   const now = new Date();
 
-  const [individualRegs, teamRegs, savedResult, profile] = await Promise.all([
-    listCandidateIndividualRegistrations(session.user.id),
-    listCandidateTeamRegistrations(session.user.id),
+  const [ownRegistrations, savedResult, profile] = await Promise.all([
+    readEveryOwnRegistration(session.user.id),
     listSavedCompetitions(session.user.id, { limit: SAVED_READ_LIMIT }),
     getCandidateProfile(session.user.id),
   ]);
+  const registrations = ownRegistrations.registrations;
 
-  const upcomingDeadlines = deriveUpcomingDeadlines(
-    [...individualRegs, ...teamRegs],
-    now,
-    Number.POSITIVE_INFINITY,
-  );
+  const upcomingDeadlines = deriveUpcomingDeadlines(registrations, now, Number.POSITIVE_INFINITY);
   const savedCards = [...savedResult.data]
     .sort(savedBySoonestClose(now))
     .slice(0, SAVED_CARD_COUNT);
 
   const logoUrls = await resolveLogoUrls([
-    ...individualRegs.map((reg) => reg.institutionLogoR2Key),
-    ...teamRegs.map((reg) => reg.institutionLogoR2Key),
+    ...registrations.map((reg) => reg.institutionLogoR2Key),
     ...savedCards.map((item) => item.institutionLogoR2Key),
   ]);
 
-  const registrationRows = [
-    ...individualRegs.map((reg) => individualRowOf(reg, now, logoUrls)),
-    ...teamRegs.map((reg) => teamRowOf(reg, now, logoUrls)),
-  ];
+  const registrationRows = registrations.map((reg) => registrationRowOf(reg, now, logoUrls));
   const timelineDeadlines: TimelineDeadline[] = upcomingDeadlines.map((deadline) => ({
     kind: deadline.label,
     date: deadline.date.toISOString(),
@@ -294,7 +301,11 @@ export default async function CandidateDashboardPage() {
         <DeadlineTimeline deadlines={timelineDeadlines} nowIso={now.toISOString()} />
       )}
 
-      <RegistrationTable rows={registrationRows} nowIso={now.toISOString()} />
+      <RegistrationTable
+        rows={registrationRows}
+        newCount={ownRegistrations.unseenCount}
+        nowIso={now.toISOString()}
+      />
 
       <PageSection
         title="Tersimpan"

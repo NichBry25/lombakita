@@ -24,11 +24,13 @@ const rowFixture = (overrides: Partial<DashboardRegistrationRow>): DashboardRegi
   detailHref: "/candidate-dashboard/registrations/reg",
   submissionOpen: false,
   logoUrl: null,
+  activity: null,
+  isNew: false,
   ...overrides,
 });
 
-const renderTable = (rows: DashboardRegistrationRow[]) =>
-  render(<RegistrationTable rows={rows} nowIso={NOW} />);
+const renderTable = (rows: DashboardRegistrationRow[], newCount = 0) =>
+  render(<RegistrationTable rows={rows} newCount={newCount} nowIso={NOW} />);
 
 const titlesInOrder = (): string[] =>
   Array.from(document.querySelectorAll(".registration-table-title")).map(
@@ -97,5 +99,36 @@ describe("the registrations table", () => {
 
     expect(titlesInOrder()).toEqual(["Lomba 10", "Lomba 11"]);
     expect(screen.getByText("11–12 dari 12")).toBeTruthy();
+  });
+});
+
+describe("the news of a registration", () => {
+  it("puts rows with news first, marks them Baru and counts them beside the heading", () => {
+    const { container } = renderTable(
+      [
+        rowFixture({ id: "near", competitionTitle: "Dekat", nextDate: "2026-12-10T03:00:00.000Z" }),
+        rowFixture({
+          id: "news",
+          competitionTitle: "Berita",
+          nextDate: "2026-12-30T03:00:00.000Z",
+          isNew: true,
+          activity: { label: "Permintaan dokumen", at: "2026-12-08T02:00:00.000Z" },
+        }),
+      ],
+      1,
+    );
+
+    expect(titlesInOrder()).toEqual(["Berita", "Dekat"]);
+    expect(screen.getByText("1 pembaruan")).toBeTruthy();
+    const newsRow = container.querySelector("tr[data-highlighted='true']");
+    expect(newsRow?.textContent).toContain("Permintaan dokumen");
+    expect(newsRow?.querySelector(".registration-table-new")?.textContent).toBe("Baru");
+    expect(container.querySelectorAll("tr[data-highlighted='true']")).toHaveLength(1);
+  });
+
+  it("shows no count when nothing is new", () => {
+    renderTable([rowFixture({ id: "a" })], 0);
+
+    expect(screen.queryByText(/pembaruan/)).toBeNull();
   });
 });

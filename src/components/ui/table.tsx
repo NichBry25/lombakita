@@ -62,6 +62,8 @@ export type TableRowData = {
   // example to load the band first.
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  // A row the page wants noticed, such as one with news the reader has not opened yet.
+  highlighted?: boolean;
 };
 
 type TableProps = {
@@ -228,7 +230,10 @@ function TableRowView({ columns, row }: { columns: readonly TableColumn[]; row: 
 
   return (
     <RowContext.Provider value={{ isOpen, toggle, bandId }}>
-      <tr data-open={isOpen ? "true" : undefined}>
+      <tr
+        data-open={isOpen ? "true" : undefined}
+        data-highlighted={row.highlighted ? "true" : undefined}
+      >
         {columns.map((column, columnIndex) => (
           <TableCell
             key={column.key}

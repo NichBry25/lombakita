@@ -31,6 +31,10 @@ export type DashboardRegistrationRow = {
   detailHref: string;
   submissionOpen: boolean;
   logoUrl: string | null;
+  // The newest thing that happened to the registration, as an ISO date with its label.
+  activity: { label: string; at: string } | null;
+  // The registration has a notice its owner has not opened yet (DEC-0346).
+  isNew: boolean;
 };
 
 type KindFilter = "all" | "individual" | "team";
@@ -59,15 +63,23 @@ const compareByDate =
     return direction === "ascending" ? difference : -difference;
   };
 
+// Rows with news come first, then the rest, each group in the chosen date order.
+const newsFirstByDate =
+  (direction: SortDirection) =>
+  (first: DashboardRegistrationRow, second: DashboardRegistrationRow): number => {
+    if (first.isNew !== second.isNew) return first.isNew ? -1 : 1;
+    return compareByDate(direction)(first, second);
+  };
+
 // The active registrations in the chosen order, then the cancelled ones when they are shown.
 const orderedRowsOf = (
   rows: DashboardRegistrationRow[],
   direction: SortDirection,
   showsCancelled: boolean,
 ): DashboardRegistrationRow[] => {
-  const active = rows.filter((row) => !row.cancelled).sort(compareByDate(direction));
+  const active = rows.filter((row) => !row.cancelled).sort(newsFirstByDate(direction));
   if (!showsCancelled) return active;
-  const cancelled = rows.filter((row) => row.cancelled).sort(compareByDate(direction));
+  const cancelled = rows.filter((row) => row.cancelled).sort(newsFirstByDate(direction));
   return [...active, ...cancelled];
 };
 
@@ -110,6 +122,21 @@ function DateCell({ row, now }: { row: DashboardRegistrationRow; now: Date }) {
   );
 }
 
+function ActivityCell({ row }: { row: DashboardRegistrationRow }) {
+  if (row.activity === null) return null;
+  return (
+    <span className="registration-table-stack">
+      <span className="registration-table-activity" data-new={row.isNew || undefined}>
+        {row.activity.label}
+        {row.isNew ? <span className="registration-table-new">Baru</span> : null}
+      </span>
+      <span className="record-meta">
+        <LocalDate value={row.activity.at} format="dayMonthShort" />
+      </span>
+    </span>
+  );
+}
+
 function SubmissionLink({ row }: { row: DashboardRegistrationRow }) {
   return (
     <ButtonLink
@@ -125,10 +152,12 @@ function SubmissionLink({ row }: { row: DashboardRegistrationRow }) {
 
 const tableRowOf = (row: DashboardRegistrationRow, now: Date): TableRowData => ({
   key: row.id,
+  highlighted: row.isNew,
   cells: {
     competition: <CompetitionCell row={row} />,
     kind: <KindCell row={row} />,
     date: <DateCell row={row} now={now} />,
+    activity: <ActivityCell row={row} />,
     submission: <SubmissionLink row={row} />,
     open: (
       <IconButtonLink
@@ -170,9 +199,12 @@ function KindFilterBar({
 /** Pendaftaranmu: every registration of the candidate in one table, filtered, ordered and paged. */
 export function RegistrationTable({
   rows,
+  newCount,
   nowIso,
 }: {
   rows: DashboardRegistrationRow[];
+  // Registrations with news, each counted once (DEC-0346).
+  newCount: number;
   nowIso: string;
 }) {
   const now = new Date(nowIso);
@@ -213,6 +245,7 @@ export function RegistrationTable({
           setDirection((current) => (current === "ascending" ? "descending" : "ascending")),
       },
     },
+    { key: "activity", header: "Aktivitas terkini" },
     { key: "submission", header: "Karya", kind: "control", hideHeader: true },
     { key: "open", header: "Buka", kind: "control", hideHeader: true },
   ];
@@ -275,7 +308,12 @@ export function RegistrationTable({
   return (
     <section className="content-section registration-table" aria-labelledby="registrations-heading">
       <div className="section-heading registration-table-heading">
-        <h2 id="registrations-heading">Pendaftaranmu</h2>
+        <div className="registration-table-title-row">
+          <h2 id="registrations-heading">Pendaftaranmu</h2>
+          {newCount > 0 ? (
+            <span className="registration-table-news">{`${newCount} pembaruan`}</span>
+          ) : null}
+        </div>
         <KindFilterBar filter={filter} counts={counts} onChange={changeFilter} />
       </div>
       {filtered.length === 0 ? (

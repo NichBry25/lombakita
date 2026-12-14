@@ -33,9 +33,36 @@ vi.mock("next/link", () => {
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: mockGetCurrentSession }));
 vi.mock("@/server/auth/role-verification", () => ({ getUnverifiedRoles: mockGetUnverifiedRoles }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
+// The page reads one paged list of own registrations; the fixtures below stay split by kind and
+// are joined here into that list's one page, each with no news.
 vi.mock("@/server/candidate-registrations/candidate-registration-service", () => ({
-  listCandidateIndividualRegistrations: mockListIndividual,
-  listCandidateTeamRegistrations: mockListTeam,
+  listCandidateRegistrationsPage: async (userId: string, page: number) => {
+    const individual = ((await mockListIndividual(userId)) ?? []) as Record<string, unknown>[];
+    const team = ((await mockListTeam(userId)) ?? []) as Record<string, unknown>[];
+    const registrations = [
+      ...individual.map((reg) => ({
+        ...reg,
+        registrationType: "individual",
+        teamId: null,
+        teamName: null,
+        teamStatus: null,
+        isCaptain: false,
+        newestActivity: null,
+        unseen: false,
+      })),
+      ...team.map((reg) => ({
+        ...reg,
+        registrationType: "team",
+        newestActivity: null,
+        unseen: false,
+      })),
+    ];
+    return {
+      registrations: page === 1 ? registrations : [],
+      total: registrations.length,
+      unseenCount: 0,
+    };
+  },
 }));
 vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
   listSavedCompetitions: mockListSaved,

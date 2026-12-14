@@ -1710,6 +1710,15 @@ svg {
   border-block-start: var(--border-thin) solid var(--table-row-line);
 }
 
+/* A highlighted row: a lime tint and a lime edge at its start. */
+.ui-table > tbody > tr[data-highlighted] > td {
+  background: color-mix(in srgb, var(--color-highlight) 14%, var(--color-surface));
+}
+
+.ui-table > tbody > tr[data-highlighted] > td:first-child {
+  box-shadow: inset 3px 0 0 var(--brand-lime-deep);
+}
+
 .ui-table > tbody > tr[data-band-row] > td {
   padding: var(--space-0);
   border-block-start: 0;
@@ -13795,6 +13804,57 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .registration-table-heading {
   align-items: center;
+}
+
+.registration-table-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+/* N pembaruan beside the heading: a pale pill led by a lime dot. */
+.registration-table-news {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-thin) solid var(--color-success-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-success-surface);
+  color: var(--color-ink);
+  font-size: var(--text-meta);
+  font-weight: 600;
+}
+
+.registration-table-news::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-circle);
+  background: var(--brand-lime-deep);
+}
+
+.registration-table-activity {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.registration-table-activity[data-new] {
+  font-weight: 600;
+}
+
+.registration-table-new {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--brand-palm);
+  color: var(--brand-lime);
+  font-size: var(--text-micro);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 /* A row of toggles that picks one filter. The picked one is filled. */
