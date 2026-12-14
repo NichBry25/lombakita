@@ -106,6 +106,25 @@ const NEW_PATH_NUMBERS = new Map(
     "/institution/seed-kolektif/audit-log",
     "/auth/verify-role?as=candidate",
     "/competitions/seed-academy/seed-team-open/registration",
+    "/tambah-lomba",
+    "/repost",
+    "/repost/baru",
+    "/klaim/seed-comp-open",
+    "/admin/reposts",
+    "/admin/reposts/baru",
+    "/admin/host-checks/pemeriksaan/antrean",
+    "/admin/host-checks/pemeriksaan/pantauan-domain",
+    "/admin/host-checks/centang/permintaan",
+    "/admin/host-checks/centang/pemeriksaan-nama",
+    "/admin/host-checks/centang/bukti-nama",
+    "/admin/host-checks/laporan/baru",
+    "/admin/host-checks/laporan/dibekukan",
+    "/admin/host-checks/penurunan/permintaan",
+    "/admin/host-checks/penurunan/diturunkan",
+    "/admin/host-checks/klaim/menunggu",
+    "/admin/host-checks/klaim/disengketakan",
+    "/competitions/seed-academy/seed-open/ulasan",
+    "/competitions/seed-academy/seed-done/ulasan",
   ].map((path, index) => [path, 97 + index]),
 );
 
@@ -398,7 +417,10 @@ const moderationEntries = [
 ];
 
 const foldFirstBlockedCompetition = async (page) => {
-  await page.getByRole("button", { name: /^Tutup / }).first().click();
+  await page
+    .getByRole("button", { name: /^Tutup / })
+    .first()
+    .click();
 };
 
 const blockedPaymentEntries = [
@@ -494,6 +516,99 @@ const validationErrorEntries = [
   validationErrorEntry("/recruiter-dashboard", "recDraft", submitFormOf("#organization-email")),
 ];
 
+// Routes added after the first inventory: the add-competition chooser, the repost and claim lanes,
+// the host-check queue sections and the full ratings page.
+const HOST_CHECK_SECTIONS = [
+  "pemeriksaan/antrean",
+  "pemeriksaan/pantauan-domain",
+  "centang/permintaan",
+  "centang/pemeriksaan-nama",
+  "centang/bukti-nama",
+  "laporan/baru",
+  "laporan/dibekukan",
+  "penurunan/permintaan",
+  "penurunan/diturunkan",
+  "klaim/menunggu",
+  "klaim/disengketakan",
+];
+
+const laterRouteEntries = [
+  ...stateEntries("/tambah-lomba", null, ["candA", "recElev"], { withAnon: true }),
+  ...stateEntries("/repost", null, ["candA", "recElev"]),
+  entryFor("/repost/baru", "candA"),
+  // No repost is seeded, so a claim address answers as not found.
+  entryFor("/klaim/seed-comp-open", "candA"),
+  entryFor("/admin/reposts", "ops"),
+  entryFor("/admin/reposts/baru", "ops"),
+  ...HOST_CHECK_SECTIONS.map((section) => entryFor(`/admin/host-checks/${section}`, "ops")),
+  ...stateEntries("/competitions/seed-academy/seed-open/ulasan", null, ["candA"], {
+    withAnon: true,
+  }),
+  ...stateEntries("/competitions/seed-academy/seed-done/ulasan", null, ["candA"], {
+    withAnon: true,
+  }),
+];
+
+const pressButton = (name) => async (page) => {
+  await page.getByRole("button", { name, exact: true }).first().click();
+};
+
+const openDialogWith = (name) => async (page) => {
+  await pressButton(name)(page);
+  await page.getByRole("alertdialog").or(page.getByRole("dialog")).first().waitFor();
+};
+
+const openBatchDocumentRequest = async (page) => {
+  await page
+    .locator("section[aria-label='Minta dokumen dari beberapa peserta']")
+    .getByRole("button", { name: /^Buka/ })
+    .click();
+};
+
+const searchCompetitionsWithNoMatch = async (page) => {
+  await page.getByRole("searchbox", { name: "Cari kompetisi" }).fill("tidak ada yang cocok");
+  await page.getByRole("button", { name: "Cari", exact: true }).click();
+};
+
+const openEverySkill = async (page) => {
+  await page.locator(".pf-skill-more > summary").first().click();
+};
+
+// States the UI refresh added that only show after a press.
+const refreshStateEntries = [
+  entryFor(
+    "/institution/seed-academy/competitions/seed-open/participants",
+    "recElev",
+    "minta-dokumen-open",
+    openBatchDocumentRequest,
+  ),
+  entryFor(
+    "/institution/seed-academy/competitions/seed-inprogress/participants/seed-reg-a-inprog",
+    "recElev",
+    "tarik-permintaan-modal",
+    openDialogWith("Tarik permintaan Proposal Sekolah"),
+  ),
+  entryFor(
+    "/institution/seed-academy/competitions/seed-inprogress/participants/seed-reg-a-inprog",
+    "recElev",
+    "perpanjang-modal",
+    openDialogWith("Perpanjang"),
+  ),
+  entryFor(
+    "/institution/seed-academy/competitions/seed-open/participants/seed-reg-a-open",
+    "recElev",
+    "hapus-modal",
+    openDialogWith("Hapus"),
+  ),
+  entryFor(
+    "/institution/seed-academy/competitions",
+    "recElev",
+    "search-no-match",
+    searchCompetitionsWithNoMatch,
+  ),
+  entryFor("/profile", "candA", "skills-open", openEverySkill),
+];
+
 export const STATE_PAGES = [
   ...routeEntries,
   ...phaseEntries,
@@ -506,4 +621,6 @@ export const STATE_PAGES = [
   ...institutionFilterEntries,
   ...moderationEntries,
   ...blockedPaymentEntries,
+  ...laterRouteEntries,
+  ...refreshStateEntries,
 ];
