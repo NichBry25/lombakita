@@ -1,16 +1,18 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, KeyboardEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
   CheckboxField,
   Feedback,
+  FilterDropdown,
   FormInput,
   FormLabel,
   FormLabelText,
   FormTextarea,
   Icon,
+  Pagination,
   SelectField,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
@@ -23,11 +25,33 @@ import {
   type DocumentScope,
 } from "@/lib/competitions/document-scope-labels";
 
+// One participant or one team (DEC-0347): `registrationId` is the row shown for it, and
+// `registrationIds` every eligible row it stands for, which a request is sent to.
 export type BatchTarget = {
   registrationId: string;
+  registrationIds: string[];
   label: string;
   isTeam: boolean;
+  // Its newest request is still requested, submitted or rejected.
+  unmet: boolean;
 };
+
+type DocumentFilter = "all" | "unmet";
+
+// DEC-0347: the panel's list is 20 to a page.
+const TARGETS_PER_PAGE = 20;
+
+const matchesSearch = (target: BatchTarget, query: string): boolean =>
+  query === "" || target.label.toLocaleLowerCase("id").includes(query.toLocaleLowerCase("id"));
+
+const matchesDocumentFilter = (target: BatchTarget, filter: DocumentFilter): boolean =>
+  filter === "all" || target.unmet;
+
+// The registrations a selection sends to: every row behind each picked target.
+export const registrationIdsOf = (targets: BatchTarget[], picked: Set<string>): string[] =>
+  targets
+    .filter((target) => picked.has(target.registrationId))
+    .flatMap((target) => target.registrationIds);
 
 type TeamScope = DocumentScope;
 
@@ -48,24 +72,22 @@ const defaultDeadlineValue = (): string => {
  * keep the organizer's effort proportional to their interest rather than to the size of the
  * registration list.
  *
- * Two selection scopes, because the table paginates and the ask usually does not: the checkboxes
- * cover the participants on screen, while "select all" reaches the whole competition —
- * `allEligibleIds` is computed server-side with the same predicate the batch enforces, so
- * selecting everyone can never produce requests that are silently skipped. A participant who
- * already holds an open request with the same title is skipped and counted in the result.
+ * Two selection scopes, because the list pages and the ask usually does not: "Pilih halaman ini"
+ * covers the participants on the page shown, while "Pilih semua peserta" reaches the whole
+ * competition. `targets` is read server-side with the same eligibility the batch enforces, a team
+ * once, and the selection survives searching, filtering and paging. A participant who already
+ * holds an open request with the same title is skipped and counted in the result.
  */
 export function BatchDocumentRequestForm({
   institutionSlug,
   competitionId,
   targets,
-  allEligibleIds,
   maxBatchSize,
   askingPausedUntilStart,
 }: {
   institutionSlug: string;
   competitionId: string;
   targets: BatchTarget[];
-  allEligibleIds: string[];
   maxBatchSize: number;
   askingPausedUntilStart: boolean;
 }) {
@@ -79,9 +101,36 @@ export function BatchDocumentRequestForm({
   const [dueAt, setDueAt] = useState(defaultDeadlineValue);
   const [busy, setBusy] = useState(false);
   const [teamScope, setTeamScope] = useState<TeamScope>("each_member");
+  const [searchText, setSearchText] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [documentFilter, setDocumentFilter] = useState<DocumentFilter>("all");
+  const [page, setPage] = useState(1);
 
-  const selectable = targets;
   const hasTeamTargets = targets.some((target) => target.isTeam);
+  const shownTargets = targets.filter(
+    (target) =>
+      matchesSearch(target, appliedSearch) && matchesDocumentFilter(target, documentFilter),
+  );
+  const totalPages = Math.max(1, Math.ceil(shownTargets.length / TARGETS_PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const firstIndex = (currentPage - 1) * TARGETS_PER_PAGE;
+  const selectable = shownTargets.slice(firstIndex, firstIndex + TARGETS_PER_PAGE);
+
+  const selectedOnPageCount = selectable.filter((target) =>
+    selected.has(target.registrationId),
+  ).length;
+
+  const applySearch = () => {
+    setAppliedSearch(searchText.trim());
+    setPage(1);
+  };
+
+  // Enter searches the list. The panel is one form, so Enter must not send the request.
+  const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    applySearch();
+  };
 
   const toggle = (registrationId: string) => {
     setSelected((current) => {
@@ -96,13 +145,20 @@ export function BatchDocumentRequestForm({
   // the server's batch cap rather than refused, so a very large competition is done in a few
   // passes instead of not at all — the message says so rather than silently dropping people.
   const selectAllEligible = () => {
-    if (allEligibleIds.length > maxBatchSize) {
+    const picked = new Set<string>();
+    let registrationCount = 0;
+    for (const target of targets) {
+      if (registrationCount + target.registrationIds.length > maxBatchSize) break;
+      picked.add(target.registrationId);
+      registrationCount += target.registrationIds.length;
+    }
+    if (picked.size < targets.length) {
       addToast({
         type: "info",
-        message: `${maxBatchSize} peserta pertama dipilih dari ${allEligibleIds.length}. Kirim batch ini, lalu ulangi untuk sisanya.`,
+        message: `${picked.size} peserta pertama dipilih dari ${targets.length}. Kirim batch ini, lalu ulangi untuk sisanya.`,
       });
     }
-    setSelected(new Set(allEligibleIds.slice(0, maxBatchSize)));
+    setSelected(picked);
   };
 
   const selectPage = () => {
@@ -140,7 +196,7 @@ export function BatchDocumentRequestForm({
           headers: { "content-type": "application/json" },
           credentials: "include",
           body: JSON.stringify({
-            registrationIds: [...selected],
+            registrationIds: registrationIdsOf(targets, selected),
             title: title.trim(),
             instructions: instructions.trim() || null,
             dueAt: new Date(dueAt).toISOString(),
@@ -233,11 +289,9 @@ export function BatchDocumentRequestForm({
               Peserta ({selected.size} dipilih)
             </FormLabelText>
             <div className="document-request-select-links">
-              {allEligibleIds.length > 0 ? (
-                <Button type="button" variant="link" size="sm" onClick={selectAllEligible}>
-                  Pilih semua peserta ({allEligibleIds.length})
-                </Button>
-              ) : null}
+              <Button type="button" variant="link" size="sm" onClick={selectAllEligible}>
+                Pilih semua peserta ({targets.length})
+              </Button>
               {selectable.length > 0 ? (
                 <Button type="button" variant="link" size="sm" onClick={selectPage}>
                   Pilih halaman ini ({selectable.length})
@@ -254,13 +308,47 @@ export function BatchDocumentRequestForm({
                 </Button>
               ) : null}
             </div>
-            {selected.size > selectable.length ? (
+            {selected.size > selectedOnPageCount ? (
               <p className="form-help">
                 {selected.size} peserta dipilih, termasuk peserta di halaman lain.
               </p>
             ) : null}
+            <div className="document-request-people-tools">
+              <div className="listing-search document-request-search" role="search">
+                <Icon name="search" />
+                <input
+                  id="batch-search"
+                  type="search"
+                  value={searchText}
+                  onChange={(event) => setSearchText(event.target.value)}
+                  onKeyDown={onSearchKeyDown}
+                  placeholder="Cari nama peserta atau tim…"
+                  aria-label="Cari peserta untuk diminta dokumen"
+                />
+                <Button type="button" variant="primary" size="sm" onClick={applySearch}>
+                  Cari
+                </Button>
+              </div>
+              <FilterDropdown
+                label="Dokumen"
+                value={documentFilter}
+                onChange={(value) => {
+                  setDocumentFilter(value as DocumentFilter);
+                  setPage(1);
+                }}
+                options={[
+                  { value: "all", label: "Semua" },
+                  { value: "unmet", label: "Belum memenuhi" },
+                ]}
+              />
+            </div>
+            {selectable.length === 0 ? (
+              <p className="muted-copy document-request-people-none">
+                Tidak ada peserta yang cocok.
+              </p>
+            ) : null}
             <ul className="document-request-people-list">
-              {targets.map((target) => (
+              {selectable.map((target) => (
                 <li key={target.registrationId}>
                   <CheckboxField
                     id={`batch-${target.registrationId}`}
@@ -272,6 +360,14 @@ export function BatchDocumentRequestForm({
                 </li>
               ))}
             </ul>
+            {totalPages > 1 ? (
+              <Pagination
+                page={currentPage}
+                totalPages={totalPages}
+                label="Halaman peserta untuk diminta dokumen"
+                onPageChange={setPage}
+              />
+            ) : null}
           </fieldset>
 
           <div className="document-request-fields">

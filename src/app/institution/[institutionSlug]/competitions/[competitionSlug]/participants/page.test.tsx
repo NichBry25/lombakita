@@ -83,7 +83,7 @@ vi.mock("@/server/participants/participant-service", () => ({
 }));
 vi.mock("@/server/registration-documents/registration-document-service", () => ({
   listDocumentRequestsForCompetition: vi.fn().mockResolvedValue([]),
-  listRegistrationIdsEligibleForDocumentRequest: vi.fn().mockResolvedValue([]),
+  listDocumentRequestTargets: vi.fn().mockResolvedValue([]),
   listUnmetDocumentRegistrations: mockListUnmetDocumentRegistrations,
 }));
 vi.mock("@/server/competitions/competition-access", () => ({

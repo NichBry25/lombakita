@@ -41,7 +41,9 @@ describe("ParticipantsFilterForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cari" }));
 
     await waitFor(() =>
-      expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&bayar=unpaid&q=garuda`, { scroll: false }),
+      expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&bayar=unpaid&q=garuda`, {
+        scroll: false,
+      }),
     );
   });
 

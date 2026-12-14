@@ -30,7 +30,7 @@ import {
 } from "@/server/participants/participant-service";
 import {
   listDocumentRequestsForCompetition,
-  listRegistrationIdsEligibleForDocumentRequest,
+  listDocumentRequestTargets,
   listUnmetDocumentRegistrations,
 } from "@/server/registration-documents/registration-document-service";
 import {
@@ -41,7 +41,7 @@ import {
   DOCUMENT_REQUEST_STATUS_LABELS,
   DOCUMENT_REQUEST_STATUS_TONES,
 } from "@/lib/registration-documents/request-status";
-import { BatchDocumentRequestForm, type BatchTarget } from "./batch-document-request-form";
+import { BatchDocumentRequestForm } from "./batch-document-request-form";
 import { UnmetDocumentsSection } from "./unmet-documents-section";
 import { getParticipantRemovalPanelData } from "@/server/participants/participant-removal-service";
 import type { RemovableState } from "@/components/participants/participant-removal-panel";
@@ -252,9 +252,9 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   // One query for the whole competition, indexed by registration, so the table can show each
   // participant's document state without a per-row lookup. Only the newest request per participant
   // is displayed — the list is already ordered newest-first.
-  const [documentRequests, eligibleRegistrationIds, unmetDocumentEntries] = await Promise.all([
+  const [documentRequests, batchTargets, unmetDocumentEntries] = await Promise.all([
     listDocumentRequestsForCompetition(institutionId, competitionId, { categoryId }, db),
-    listRegistrationIdsEligibleForDocumentRequest(institutionId, competitionId, db, categoryId),
+    listDocumentRequestTargets(institutionId, competitionId, db, categoryId),
     listUnmetDocumentRegistrations(institutionId, competitionId, db, categoryId),
   ]);
   const eventHasStarted = hasCompetitionStarted(eventStartAt);
@@ -284,14 +284,6 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     }
     return participant.candidate?.displayName ?? participant.candidate?.username ?? "Peserta";
   };
-
-  const batchTargets: BatchTarget[] = result.participants
-    .filter((participant) => participant.status !== "cancelled")
-    .map((participant) => ({
-      registrationId: participant.registrationId,
-      label: participantLabel(participant),
-      isTeam: participant.registrationType === "team",
-    }));
 
   const buildParticipantRow = (participant: ParticipantRecord): TableRowData => {
     const name = participantLabel(participant);
@@ -457,10 +449,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
                 href={`${exportBasePath}/submissions${exportQuery}`}
                 label="Submission"
               />
-              <ExportDownloadLink
-                href={`${exportBasePath}/results${exportQuery}`}
-                label="Hasil"
-              />
+              <ExportDownloadLink href={`${exportBasePath}/results${exportQuery}`} label="Hasil" />
             </nav>
           )}
           <div className="participant-summary-buttons">
@@ -494,7 +483,6 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         institutionSlug={institutionSlug}
         competitionId={competitionId}
         targets={batchTargets}
-        allEligibleIds={eligibleRegistrationIds}
         maxBatchSize={MAX_BATCH_REGISTRATIONS}
         askingPausedUntilStart={askingPausedUntilStart}
       />
