@@ -23,6 +23,7 @@ type ShellOverrides = {
   registrationCancelled?: boolean;
   windowOpen?: boolean;
   hasEntry?: boolean;
+  description?: string | null;
 };
 
 const renderShell = ({
@@ -30,6 +31,7 @@ const renderShell = ({
   registrationCancelled = false,
   windowOpen = true,
   hasEntry = true,
+  description = null,
 }: ShellOverrides = {}) =>
   render(
     <UIPrimitivesProvider>
@@ -42,7 +44,9 @@ const renderShell = ({
         registrationCancelled={registrationCancelled}
         uploadsPaused={uploadsPaused}
         initialSubmission={
-          hasEntry ? { fileName: "karya.pdf", fileKey: "entry-key-1", version: 1 } : null
+          hasEntry
+            ? { fileName: "karya.pdf", fileKey: "entry-key-1", version: 1, description }
+            : null
         }
       />
     </UIPrimitivesProvider>,
@@ -125,5 +129,92 @@ describe("the submission shell once the entry window is closed", () => {
 
     expect(screen.getByText(WINDOW_CLOSED_MESSAGE)).toBeTruthy();
     expect(screen.queryByText(ENTRY_LOCKED_MESSAGE)).toBeNull();
+  });
+});
+
+const jsonResponse = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+describe("the submission description", () => {
+  it("saves a changed description of the current file with PATCH and Simpan", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, {
+        submission: {
+          fileName: "karya.pdf",
+          fileKey: "entry-key-1",
+          version: 1,
+          description: "Video demo: https://contoh.id/demo",
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderShell({ description: null });
+
+    expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Deskripsi/), {
+      target: { value: "  Video demo: https://contoh.id/demo  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await screen.findByText("Deskripsi tersimpan.");
+    const [calledUrl, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(calledUrl).toBe("/api/v1/competitions/comp-1/registrations/reg-1/submission");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(String(init.body))).toEqual({
+      description: "Video demo: https://contoh.id/demo",
+    });
+  });
+
+  it("sends a cleared description as null", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, {
+        submission: { fileName: "karya.pdf", fileKey: "entry-key-1", version: 1 },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderShell({ description: "Lama" });
+
+    fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await screen.findByText("Deskripsi tersimpan.");
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ description: null });
+  });
+
+  it("shows the description with its http link and markup as text once the window is closed", () => {
+    renderShell({
+      windowOpen: false,
+      description: "Lihat https://contoh.id/demo <b>tebal</b> javascript:alert(1)",
+    });
+
+    const link = screen.getByRole("link", { name: "https://contoh.id/demo" });
+    expect(link.getAttribute("href")).toBe("https://contoh.id/demo");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer nofollow ugc");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByText(/<b>tebal<\/b>/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Deskripsi/)).toBeNull();
+  });
+});
+
+describe("the participant's own file", () => {
+  it("opens the file the server links in a new tab", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { url: "https://r2.example/karya" }));
+    const openMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("open", openMock);
+    renderShell({ windowOpen: false });
+
+    fireEvent.click(screen.getByRole("button", { name: "Lihat berkas karya.pdf" }));
+
+    await vi.waitFor(() =>
+      expect(openMock).toHaveBeenCalledWith(
+        "https://r2.example/karya",
+        "_blank",
+        "noopener,noreferrer",
+      ),
+    );
+    const [calledUrl] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(calledUrl).toBe("/api/v1/competitions/comp-1/registrations/reg-1/submission/file");
   });
 });

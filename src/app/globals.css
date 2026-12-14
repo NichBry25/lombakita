@@ -6058,6 +6058,14 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-ink-soft);
 }
 
+/* Text a participant wrote: their line breaks kept, a long address wrapped inside the card. */
+.submission-description {
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .detail-review-more {
   display: inline-block;
   margin-block-start: var(--space-4);
@@ -13325,6 +13333,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   align-items: center;
   gap: var(--space-2);
   font-weight: 600;
+}
+
+.submission-summary-file-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .submission-summary-version {

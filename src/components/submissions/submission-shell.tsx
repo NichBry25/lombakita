@@ -1,7 +1,15 @@
 "use client";
 
 import { ChangeEvent, useEffect, useRef, useState } from "react";
-import { Button, FormLabel, Icon, StepCard, StepCardNote } from "@/components/ui";
+import {
+  Button,
+  FormLabel,
+  FormTextarea,
+  Icon,
+  StepCard,
+  StepCardNote,
+  TextWithLinks,
+} from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { errorMessageFor } from "@/lib/errors/error-copy";
@@ -17,6 +25,7 @@ type ClientSubmission = {
   fileName: string;
   fileKey: string;
   version: number;
+  description: string | null;
 } | null;
 
 type SubmissionShellProps = {
@@ -44,6 +53,9 @@ const SUBMISSION_ERROR_COPY: Partial<Record<string, string>> = {
   submission_file_missing: "Berkas belum selesai terunggah. Unggah ulang berkas Anda.",
   submission_upload_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
   competition_frozen: UPLOADS_PAUSED_FOR_REVIEW_MESSAGE,
+  submission_description_too_long: "Deskripsi maksimal 2.000 karakter.",
+  submission_not_found: "Berkas karya tidak ditemukan. Muat ulang halaman.",
+  submission_download_unavailable: "Berkas sedang tidak dapat dibuka. Coba lagi nanti.",
 };
 
 const UPLOAD_URL_ERROR_COPY: Partial<Record<string, string>> = {
@@ -64,6 +76,10 @@ const ENTRY_LOCKED_MESSAGE = "Pengumpulan karya sudah ditutup.";
 const SUBMISSION_DESCRIPTION =
   "Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai.";
 const WINDOW_CLOSED_MESSAGE = "Jendela submission belum dibuka atau sudah ditutup.";
+// DEC-0344: at most 2,000 characters, and any active member may edit it until the window closes.
+const DESCRIPTION_MAX_LENGTH = 2000;
+const DESCRIPTION_FALLBACK = "Gagal menyimpan deskripsi. Coba lagi.";
+const OPEN_FILE_FALLBACK = "Gagal membuka berkas. Coba lagi.";
 
 const baseUrl = (competitionId: string, registrationId: string): string =>
   `/api/v1/competitions/${competitionId}/registrations/${registrationId}/submission`;
@@ -75,6 +91,7 @@ const toClientSubmission = (raw: unknown): ClientSubmission => {
     fileName: String(r.fileName ?? ""),
     fileKey: String(r.fileKey ?? ""),
     version: typeof r.version === "number" ? r.version : Number(r.version ?? 1),
+    description: typeof r.description === "string" ? r.description : null,
   };
 };
 
@@ -101,6 +118,11 @@ export const SubmissionShell = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [descriptionDraft, setDescriptionDraft] = useState(initialSubmission?.description ?? "");
+  const [savingDescription, setSavingDescription] = useState(false);
+  const [openingFile, setOpeningFile] = useState(false);
+  const trimmedDescription = descriptionDraft.trim();
+  const descriptionChanged = trimmedDescription !== (submission?.description ?? "");
 
   const url = baseUrl(competitionId, registrationId);
   const fileInputId = `submission-file-${registrationId}`;
@@ -168,6 +190,7 @@ export const SubmissionShell = ({
           fileKey,
           fileName: selectedFile.name,
           fileSizeBytes: selectedFile.size,
+          ...(trimmedDescription ? { description: trimmedDescription } : {}),
         }),
       });
       if (!record.ok) {
@@ -187,7 +210,51 @@ export const SubmissionShell = ({
     }
   };
 
+  const saveDescription = async () => {
+    if (savingDescription) return;
+    setSavingDescription(true);
+    try {
+      const response = await sessionFetch(expectedUserId, url, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ description: trimmedDescription || null }),
+      });
+      if (!response.ok) {
+        await surfaceError(response, RECORD_ERROR_COPY, DESCRIPTION_FALLBACK);
+        return;
+      }
+      const body = (await response.json()) as { submission: unknown };
+      setSubmission(toClientSubmission(body.submission));
+      addToast({ type: "success", message: "Deskripsi tersimpan." });
+    } catch {
+      addToast({ type: "error", message: "Gangguan koneksi. Coba lagi." });
+    } finally {
+      setSavingDescription(false);
+    }
+  };
+
+  // The server opens a safe type in a new tab and sends anything else as a download (DEC-0347).
+  const openOwnFile = async () => {
+    if (openingFile) return;
+    setOpeningFile(true);
+    try {
+      const response = await fetch(`${url}/file`, { credentials: "include" });
+      if (!response.ok) {
+        await surfaceError(response, RECORD_ERROR_COPY, OPEN_FILE_FALLBACK);
+        return;
+      }
+      const { url: fileUrl } = (await response.json()) as { url: string };
+      window.open(fileUrl, "_blank", "noopener,noreferrer");
+    } catch {
+      addToast({ type: "error", message: "Gagal membuka berkas karena gangguan koneksi." });
+    } finally {
+      setOpeningFile(false);
+    }
+  };
+
   const canUpload = !registrationCancelled && windowOpen && !uploadsPaused;
+  // With no new file chosen, the one action is saving a changed description of the current file.
+  const savesDescriptionOnly = !selectedFile && submission !== null && descriptionChanged;
   const showsClosedNote = !registrationCancelled && !windowOpen;
   // A closed window already says why nothing can be uploaded, so the pause note shows only while
   // the window would otherwise be open.
@@ -195,16 +262,28 @@ export const SubmissionShell = ({
 
   const footer = canUpload ? (
     <div className="step-card-actions">
-      <Button
-        type="button"
-        onClick={() => void uploadFile()}
-        loading={uploading}
-        disabled={!selectedFile}
-        variant="primary"
-        size="md"
-      >
-        Unggah
-      </Button>
+      {savesDescriptionOnly ? (
+        <Button
+          type="button"
+          onClick={() => void saveDescription()}
+          loading={savingDescription}
+          variant="primary"
+          size="md"
+        >
+          Simpan
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          onClick={() => void uploadFile()}
+          loading={uploading}
+          disabled={!selectedFile}
+          variant="primary"
+          size="md"
+        >
+          Unggah
+        </Button>
+      )}
     </div>
   ) : showsClosedNote || showsPausedNote ? (
     <div className="stack-xs">
@@ -233,13 +312,32 @@ export const SubmissionShell = ({
             <dt>Nama berkas</dt>
             <dd className="submission-summary-file">
               <Icon name="file" size="sm" aria-hidden="true" />
-              {submission.fileName}
+              <span className="submission-summary-file-name">{submission.fileName}</span>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                loading={openingFile}
+                aria-label={`Lihat berkas ${submission.fileName}`}
+                leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
+                onClick={() => void openOwnFile()}
+              >
+                Lihat
+              </Button>
             </dd>
           </div>
           <div>
             <dt>Versi</dt>
             <dd className="submission-summary-version data-text">{submission.version}</dd>
           </div>
+          {submission.description && !canUpload ? (
+            <div>
+              <dt>Deskripsi</dt>
+              <dd>
+                <TextWithLinks className="submission-description" text={submission.description} />
+              </dd>
+            </div>
+          ) : null}
         </dl>
       ) : (
         <p className="step-card-empty">
@@ -288,6 +386,26 @@ export const SubmissionShell = ({
             className="sr-only"
             aria-describedby={`${fileInputId}-hint`}
           />
+        </div>
+      ) : null}
+
+      {canUpload ? (
+        <div className="form-field">
+          <FormLabel htmlFor={`${fileInputId}-description`} optional>
+            Deskripsi
+          </FormLabel>
+          <FormTextarea
+            id={`${fileInputId}-description`}
+            rows={3}
+            value={descriptionDraft}
+            maxLength={DESCRIPTION_MAX_LENGTH}
+            aria-describedby={`${fileInputId}-description-hint`}
+            onChange={(event) => setDescriptionDraft(event.target.value)}
+          />
+          <p className="form-help" id={`${fileInputId}-description-hint`}>
+            Jelaskan karya Anda untuk penyelenggara, maks. 2.000 karakter. Tautan http dan https
+            dapat diklik.
+          </p>
         </div>
       ) : null}
     </StepCard>

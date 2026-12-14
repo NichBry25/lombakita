@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Icon, IconButton } from "@/components/ui";
+import { Button, Icon, IconButton, TextWithLinks } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatFileSize } from "@/lib/text/format-file-size";
 
 export type OrganiserSubmissionView = {
   fileName: string;
+  description: string | null;
   fileSizeBytes: number | null;
   version: number;
   submittedAt: string;
@@ -117,6 +118,12 @@ export function OrganiserSubmissionPanel({
           />
         </div>
       )}
+      {submission?.description ? (
+        <div className="stack-xs">
+          <h3 className="form-label">Deskripsi dari peserta</h3>
+          <TextWithLinks className="submission-description" text={submission.description} />
+        </div>
+      ) : null}
     </section>
   );
 }

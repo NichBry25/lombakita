@@ -186,6 +186,7 @@ export default async function SubmissionPage({
                 fileName: view.submission.fileName,
                 fileKey: view.submission.fileKey,
                 version: view.submission.version,
+                description: view.submission.description,
               }
             : null
         }
