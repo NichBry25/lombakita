@@ -345,13 +345,6 @@ const submitFormOf = (fieldSelector) => async (page) => {
     .click();
 };
 
-const clearThenSubmitFormOf = (fieldSelectors) => async (page) => {
-  for (const selector of fieldSelectors) {
-    await page.fill(selector, "");
-  }
-  await submitFormOf(fieldSelectors[0])(page);
-};
-
 const pressActionBar = (buttonName) => async (page) => {
   await page
     .locator(".form-action-bar-end")
@@ -485,11 +478,11 @@ const validationErrorEntries = [
     "recElev",
     submitFormOf("#institution-invite-identifier"),
   ),
-  validationErrorEntry(
-    "/admin/fee-rules",
-    "ops",
-    clearThenSubmitFormOf(["#fee-rule-basis-points"]),
-  ),
+  validationErrorEntry("/admin/fee-rules", "ops", async (page) => {
+    await page.getByRole("button", { name: "Buat aturan baru", exact: true }).click();
+    await page.fill("#fee-rule-basis-points", "");
+    await page.getByRole("dialog").getByRole("button", { name: "Simpan", exact: true }).click();
+  }),
   validationErrorEntry(
     "/competitions/seed-academy/seed-team-open/registration",
     "candA",
