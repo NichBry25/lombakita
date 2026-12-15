@@ -437,10 +437,7 @@ export const InstitutionCompetitionDetailShell = ({
       title: "Hapus draf kompetisi ini?",
       body: `“${competition.title}” akan dihapus dan tidak dapat dikembalikan.`,
       alert: true,
-      actions: [
-        { label: "Batal" },
-        { label: "Hapus", variant: "primary", onClick: requestDelete },
-      ],
+      actions: [{ label: "Batal" }, { label: "Hapus", variant: "primary", onClick: requestDelete }],
     });
   };
 
@@ -828,18 +825,8 @@ export const InstitutionCompetitionDetailShell = ({
               </Button>
             </div>
           ) : null}
-        </div>
-        {isDraft ? (
-          <div className="stack-sm">
-            {feeConsentIsRequired && !publishIsBlockedByServer ? (
-              <PaidPublishConsent
-                competitionId={competitionId}
-                paidCabang={paidCabang}
-                cabangCount={cabang.length}
-                onConsentChange={setFeeConsent}
-              />
-            ) : null}
-            <div className="record-actions">
+          {isDraft ? (
+            <div className="page-card-head-action">
               {publishIsBlockedByServer ? null : (
                 <Button
                   onClick={() => onAction("publish")}
@@ -863,6 +850,18 @@ export const InstitutionCompetitionDetailShell = ({
                 Hapus
               </Button>
             </div>
+          ) : null}
+        </div>
+        {isDraft ? (
+          <div className="stack-sm">
+            {feeConsentIsRequired && !publishIsBlockedByServer ? (
+              <PaidPublishConsent
+                competitionId={competitionId}
+                paidCabang={paidCabang}
+                cabangCount={cabang.length}
+                onConsentChange={setFeeConsent}
+              />
+            ) : null}
             {!publishIsBlockedByServer && feeConsentIsMissing ? (
               <p className="form-field-aside" id="publish-fee-consent-reason">
                 {FEE_CONSENT_REQUIRED_REASON}
