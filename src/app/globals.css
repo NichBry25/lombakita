@@ -15143,15 +15143,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 }
 
-/* The repost form: one card per cabang lomba, and the grid of the images of a repost. */
-.repost-category-card-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
+/* The grid of the images of a repost. */
 .repost-image-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--skeleton-media-min), 1fr));
