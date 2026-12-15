@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   requireActiveSessionPage: vi.fn(),
   competition: vi.fn(),
   findOpenRemovalReason: vi.fn(),
-  getStudentRegistration: vi.fn(async () => null),
+  getStudentRegistration: vi.fn(async (): Promise<{ id: string; status: string } | null> => null),
   getTeam: vi.fn(async () => null),
   chargingReady: { ready: true },
   individualSectionProps: vi.fn(),
