@@ -20,6 +20,7 @@ const renderForm = (overrides: Partial<Parameters<typeof ParticipantsFilterForm>
       q=""
       payment="all"
       documents="all"
+      reviewStatus="all"
       cabangIsPaid
       {...overrides}
     />,
@@ -68,6 +69,34 @@ describe("ParticipantsFilterForm", () => {
     fireEvent.click(screen.getByRole("option", { name: "Dokumen kurang" }));
 
     expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&dokumen=missing&q=garuda`, {
+      scroll: false,
+    });
+  });
+
+  it("offers the four statuses the organizer sets under Status catatan", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Status catatan" }));
+
+    const listbox = screen.getByRole("listbox", { name: "Status catatan" });
+    const names = within(listbox)
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(names).toEqual([
+      "Semua",
+      "Menunggu tinjauan",
+      "Sedang ditinjau",
+      "Masuk daftar pendek",
+      "Ditolak",
+    ]);
+  });
+
+  it("filters on the status the organizer set and keeps the other filters", () => {
+    renderForm({ documents: "missing" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Status catatan" }));
+    fireEvent.click(screen.getByRole("option", { name: "Masuk daftar pendek" }));
+
+    expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&dokumen=missing&catatan=shortlisted`, {
       scroll: false,
     });
   });

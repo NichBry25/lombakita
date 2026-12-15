@@ -294,25 +294,6 @@ function useParticipantRemovalDialogs({
   return { openRemoval, openUndo };
 }
 
-/** The "Hapus" action of one row in the unmet documents list. */
-export function RemoveParticipantButton({
-  state,
-  ...target
-}: RemovalTargetProps & { state: RemovableState }) {
-  const { openRemoval } = useParticipantRemovalDialogs(target);
-
-  return (
-    <Button
-      variant="link"
-      className="danger-link"
-      aria-label={`Hapus peserta ${state.participantName}`}
-      onClick={() => openRemoval(state)}
-    >
-      Hapus
-    </Button>
-  );
-}
-
 /**
  * The host's removal of one participant, on that participant's page: the action while a removal is
  * allowed, and the reason with the undo while one stands. The server decides every refusal. This

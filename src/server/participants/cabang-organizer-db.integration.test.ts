@@ -152,6 +152,7 @@ import {
 } from "@/server/finance/manual-payment-proof-service";
 import { loadOrganiserPaymentQueue } from "@/server/finance/organiser-payment-review";
 import { listCompetitionParticipants } from "@/server/participants/participant-service";
+import { updateRegistrationReview } from "@/server/participants/review-service";
 import {
   cancelDocumentRequest,
   createDocumentRequestsForRegistrations,
@@ -1161,6 +1162,44 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       expect(missing.participants.map((participant) => participant.registrationId)).toEqual([
         organizer.teamT.captainRowId,
       ]);
+    });
+  });
+
+  it("L3b filters entries by the status the organizer set on them", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang } = organizer;
+      const [membership] = await tx
+        .select({ id: institutionMemberships.id })
+        .from(institutionMemberships)
+        .where(eq(institutionMemberships.userId, host.ownerId));
+      await updateRegistrationReview(
+        host.institutionId,
+        competitionId,
+        organizer.teamU.captainRowId,
+        { internalReviewStatus: "shortlisted" },
+        membership!.id,
+        tx,
+      );
+
+      const idsWith = async (
+        reviewStatus: "all" | "shortlisted" | "pending_review" | "rejected",
+      ) => {
+        const listed = await listCompetitionParticipants(
+          host.institutionId,
+          competitionId,
+          { categoryId: cabang.fisika, reviewStatus },
+          tx,
+        );
+        return listed.participants.map((participant) => participant.registrationId).sort();
+      };
+
+      expect(await idsWith("shortlisted")).toEqual([organizer.teamU.captainRowId]);
+      expect(await idsWith("pending_review")).toEqual([organizer.teamT.captainRowId]);
+      expect(await idsWith("rejected")).toEqual([]);
+      expect(await idsWith("all")).toEqual(
+        [organizer.teamT.captainRowId, organizer.teamU.captainRowId].sort(),
+      );
     });
   });
 

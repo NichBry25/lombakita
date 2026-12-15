@@ -1,9 +1,5 @@
 import type { UnmetDocumentEntry } from "@/server/registration-documents/registration-document-service";
-import {
-  RemoveParticipantButton,
-  type RemovableState,
-} from "@/components/participants/participant-removal-panel";
-import { Icon } from "@/components/ui";
+import { Icon, IconButtonLink } from "@/components/ui";
 import {
   DOCUMENT_REQUEST_STATUS_LABELS,
   DOCUMENT_REQUEST_STATUS_TONES,
@@ -13,20 +9,15 @@ const BEFORE_START_SENTENCE = "Hapus peserta yang belum memenuhi dokumen sebelum
 const AFTER_START_SENTENCE = "Acara sudah dimulai. Peserta tidak dapat dihapus lagi.";
 
 // The participants who still owe a document, so the organiser sees who has not met one. A team is
-// one entry that lists its members.
+// one entry that lists its members. Each member links to their own page, where a removal is made.
 export function UnmetDocumentsSection({
   entries,
   eventHasStarted,
-  removal,
+  participantsPath,
 }: {
   entries: UnmetDocumentEntry[];
   eventHasStarted: boolean;
-  // The removal action of each member the host may still remove, by registration id.
-  removal: {
-    institutionSlug: string;
-    competitionId: string;
-    statesByRegistrationId: Record<string, RemovableState>;
-  };
+  participantsPath: string;
 }) {
   if (entries.length === 0) return null;
 
@@ -62,14 +53,12 @@ export function UnmetDocumentsSection({
                     ))}
                   </ul>
                   <span className="unmet-row-action">
-                    {removal.statesByRegistrationId[member.registrationId] ? (
-                      <RemoveParticipantButton
-                        institutionSlug={removal.institutionSlug}
-                        competitionId={removal.competitionId}
-                        registrationId={member.registrationId}
-                        state={removal.statesByRegistrationId[member.registrationId]!}
-                      />
-                    ) : null}
+                    <IconButtonLink
+                      href={`${participantsPath}/${member.registrationId}`}
+                      icon="eye"
+                      variant="plain"
+                      label={`Lihat ${member.name}`}
+                    />
                   </span>
                 </li>
               ))}

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition, type FormEvent } from "react";
 import { Button, FilterDropdown, Icon } from "@/components/ui";
+import { REVIEW_STATUS_LABELS, REVIEW_STATUS_ORDER } from "./review-status-labels";
 
 type FilterValues = {
   cabang: string | null;
@@ -10,6 +11,7 @@ type FilterValues = {
   type: string;
   payment: string;
   documents: string;
+  reviewStatus: string;
   q: string;
 };
 
@@ -24,6 +26,7 @@ const PARAMETER_NAMES: ReadonlyArray<readonly [keyof FilterValues, string]> = [
   ["type", "type"],
   ["payment", "bayar"],
   ["documents", "dokumen"],
+  ["reviewStatus", "catatan"],
   ["q", "q"],
 ];
 
@@ -42,11 +45,12 @@ export function ParticipantsFilterForm({
   q,
   payment,
   documents,
+  reviewStatus,
   cabangIsPaid,
 }: Props) {
   const router = useRouter();
   const [isSearching, startSearching] = useTransition();
-  const current: FilterValues = { cabang, status, type, payment, documents, q };
+  const current: FilterValues = { cabang, status, type, payment, documents, reviewStatus, q };
 
   const hrefFor = (values: FilterValues): string => {
     const params = new URLSearchParams(keptParameters(values));
@@ -140,6 +144,15 @@ export function ParticipantsFilterForm({
         options={[
           { value: "all", label: "Semua" },
           { value: "missing", label: "Dokumen kurang" },
+        ]}
+      />
+      <FilterDropdown
+        label="Status catatan"
+        value={reviewStatus}
+        onChange={(value) => push({ reviewStatus: value })}
+        options={[
+          { value: "all", label: "Semua" },
+          ...REVIEW_STATUS_ORDER.map((value) => ({ value, label: REVIEW_STATUS_LABELS[value] })),
         ]}
       />
     </div>

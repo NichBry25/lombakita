@@ -95,6 +95,7 @@ export type ParticipantListFilters = {
   q?: string;
   payment?: "all" | "paid" | "unpaid";
   documents?: "all" | "missing";
+  reviewStatus?: "all" | CompetitionRegistrationReviewStatus;
   cabangIsPaid?: boolean;
   page?: number;
   limit?: number;
@@ -241,6 +242,9 @@ export const listCompetitionParticipants = async (
   if (filters.payment === "paid") conditions.push(entryHasSucceededPaymentSql());
   if (filters.payment === "unpaid") conditions.push(not(entryHasSucceededPaymentSql()));
   if (filters.documents === "missing") conditions.push(entryHasRequestedDocumentSql());
+  if (filters.reviewStatus && filters.reviewStatus !== "all") {
+    conditions.push(eq(competitionRegistrations.internalReviewStatus, filters.reviewStatus));
+  }
   const whereClause = and(...conditions)!;
 
   // Run paginated data + aggregate counts in parallel.

@@ -16,7 +16,6 @@ const {
   mockListCompetitionParticipants,
   mockAssertInstitutionNotSuspended,
   mockListUnmetDocumentRegistrations,
-  mockGetParticipantRemovalPanelData,
   mockBatchDocumentRequestForm,
   mockLoadHostedCategories,
   mockResolveRequestedCabang,
@@ -33,7 +32,6 @@ const {
   mockListCompetitionParticipants: vi.fn(),
   mockAssertInstitutionNotSuspended: vi.fn(),
   mockListUnmetDocumentRegistrations: vi.fn(),
-  mockGetParticipantRemovalPanelData: vi.fn(),
   mockLoadHostedCategories: vi.fn(),
   mockResolveRequestedCabang: vi.fn(),
   mockGetCabangParticipationSummary: vi.fn(),
@@ -88,14 +86,6 @@ vi.mock("@/server/registration-documents/registration-document-service", () => (
 }));
 vi.mock("@/server/competitions/competition-access", () => ({
   assertInstitutionNotSuspended: mockAssertInstitutionNotSuspended,
-}));
-vi.mock("@/server/participants/participant-removal-service", () => ({
-  getParticipantRemovalPanelData: mockGetParticipantRemovalPanelData,
-}));
-vi.mock("@/components/participants/participant-removal-panel", () => ({
-  RemoveParticipantButton: ({ registrationId }: { registrationId: string }) => (
-    <button type="button">{`HAPUS:${registrationId}`}</button>
-  ),
 }));
 vi.mock("./filter-form", () => ({ ParticipantsFilterForm: () => null }));
 vi.mock("./batch-document-request-form", () => ({
@@ -153,7 +143,6 @@ beforeEach(() => {
   mockResolveRequestedCabang.mockResolvedValue({ kind: "no_cabang" });
   mockGetCabangParticipationSummary.mockResolvedValue(null);
   mockListUnmetDocumentRegistrations.mockResolvedValue([]);
-  mockGetParticipantRemovalPanelData.mockResolvedValue({ kind: "hidden" });
   mockLoadCompetitionPricing.mockResolvedValue({
     feeAmount: null,
     feeCurrency: null,
@@ -312,36 +301,17 @@ describe("the organizer participants page unmet documents", () => {
     expect(html).not.toContain("sebelum acara dimulai.");
   });
 
-  it("offers Hapus peserta only to a member the host may still remove", async () => {
+  it("links each member to their own page with Lihat, and offers no removal on the list", async () => {
     mockListUnmetDocumentRegistrations.mockResolvedValue(unmetEntries);
-    mockGetParticipantRemovalPanelData.mockResolvedValue({
-      kind: "removable",
-      participantName: "Rina",
-      teamName: null,
-      isTeamMember: false,
-      isCaptain: false,
-      otherMembers: [],
-    });
 
     const html = await renderPage();
 
-    expect(html).toContain("HAPUS:reg-1");
-    expect(mockGetParticipantRemovalPanelData).toHaveBeenCalledWith(
-      expect.objectContaining({
-        institutionId: "inst-1",
-        competitionId: "comp-1",
-        registrationId: "reg-1",
-      }),
-      DB,
+    const [lihatLink] = html.match(/<a\b[^>]*aria-label="Lihat Rina"[^>]*>/) ?? [];
+    expect(lihatLink).toContain(
+      'href="/institution/komunitas-pena/competitions/lomba-puisi-2027/participants/reg-1"',
     );
-  });
-
-  it("offers no removal where the service hides it", async () => {
-    mockListUnmetDocumentRegistrations.mockResolvedValue(unmetEntries);
-
-    const html = await renderPage();
-
-    expect(html).not.toContain("HAPUS:");
+    expect(html).not.toContain("Hapus peserta Rina");
+    expect(html).not.toMatch(/<button[^>]*>Hapus<\/button>/);
   });
 
   it("shows no section when nobody owes a document", async () => {
@@ -512,6 +482,7 @@ describe("the organizer participants page per cabang", () => {
       q: " garuda ",
       bayar: "unpaid",
       dokumen: "missing",
+      catatan: "shortlisted",
     });
 
     expect(mockListCompetitionParticipants).toHaveBeenCalledWith(
@@ -522,6 +493,7 @@ describe("the organizer participants page per cabang", () => {
         q: "garuda",
         payment: "unpaid",
         documents: "missing",
+        reviewStatus: "shortlisted",
         cabangIsPaid: true,
       }),
       DB,

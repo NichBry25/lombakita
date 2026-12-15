@@ -13,7 +13,7 @@ describe("audit event names", () => {
     ["member.removed", "Anggota dihapus"],
     ["result_published", "Hasil dipublikasikan"],
     ["result_unpublished", "Publikasi hasil dibatalkan"],
-    ["review_status_changed", "Tinjauan diperbarui"],
+    ["review_status_changed", "Catatan diperbarui"],
     ["submission.file_accessed", "Berkas karya dibuka"],
     ["payment_proof.file_accessed", "Bukti pembayaran dibuka"],
     ["document_request.created", "Permintaan dokumen dibuat"],

@@ -43,9 +43,7 @@ import {
 } from "@/lib/registration-documents/request-status";
 import { BatchDocumentRequestForm } from "./batch-document-request-form";
 import { UnmetDocumentsSection } from "./unmet-documents-section";
-import { getParticipantRemovalPanelData } from "@/server/participants/participant-removal-service";
-import type { RemovableState } from "@/components/participants/participant-removal-panel";
-import { REVIEW_STATUS_LABELS } from "./review-status-labels";
+import { REVIEW_STATUS_LABELS, reviewStatusFilterOf } from "./review-status-labels";
 import { ParticipantTeamMembers } from "./participant-team-members";
 import {
   ButtonLink,
@@ -96,7 +94,7 @@ const PARTICIPANT_COLUMNS: readonly TableColumn[] = [
   { key: "status", header: "Status", kind: "pill" },
   { key: "members", header: "Anggota", kind: "number" },
   { key: "submission", header: "Karya", kind: "text" },
-  { key: "review", header: "Tinjauan", kind: "pill" },
+  { key: "review", header: "Catatan", kind: "pill" },
   { key: "documents", header: "Dokumen", kind: "pill" },
   { key: "registeredAt", header: "Terdaftar", kind: "date" },
 ];
@@ -119,21 +117,6 @@ function PaymentStateBadge({ paymentState }: { paymentState: ParticipantRecord["
 
 const closeInstantOfCabang = (cabang: StoredHostedCategory): Date | null =>
   cabang.registrationEnd ? closeInstantOf(cabang.registrationEnd) : null;
-
-// The members of the unmet list the host may still remove, by registration id. The removal route
-// refuses what this does not offer, so a row missing here is only a missing button.
-const loadRemovableStates = async (
-  scope: { institutionId: string; competitionId: string; now: Date },
-  registrationIds: string[],
-  db: Database,
-): Promise<Record<string, RemovableState>> => {
-  const states: Record<string, RemovableState> = {};
-  for (const registrationId of registrationIds) {
-    const data = await getParticipantRemovalPanelData({ ...scope, registrationId }, db);
-    if (data.kind === "removable") states[registrationId] = data;
-  }
-  return states;
-};
 
 // Display only: each export route refuses a suspended workspace itself, and the page asks the
 // routes' own gate so the two cannot disagree.
@@ -227,10 +210,16 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   const payment =
     cabangIsPaid && (bayarParam === "paid" || bayarParam === "unpaid") ? bayarParam : "all";
   const documents = resolveParam(sp.dokumen, "all") === "missing" ? "missing" : "all";
+  const reviewStatus = reviewStatusFilterOf(resolveParam(sp.catatan, "all"));
   const page = parseInt(resolveParam(sp.page, "1"), 10);
   const limit = 20;
   const hasActiveFilter =
-    status !== "all" || type !== "all" || q !== "" || payment !== "all" || documents !== "all";
+    status !== "all" ||
+    type !== "all" ||
+    q !== "" ||
+    payment !== "all" ||
+    documents !== "all" ||
+    reviewStatus !== "all";
 
   const result = await listCompetitionParticipants(
     institutionId,
@@ -242,6 +231,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
       q: q === "" ? undefined : q,
       payment,
       documents,
+      reviewStatus,
       cabangIsPaid,
       page,
       limit,
@@ -265,11 +255,6 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
       eventStartAt,
     },
     new Date(),
-  );
-  const removableStates = await loadRemovableStates(
-    { institutionId, competitionId, now: new Date() },
-    unmetDocumentEntries.flatMap((entry) => entry.members.map((member) => member.registrationId)),
-    db,
   );
   const latestRequestByRegistration = new Map<string, (typeof documentRequests)[number]>();
   for (const request of documentRequests) {
@@ -344,6 +329,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     if (type !== "all") p.set("type", type);
     if (payment !== "all") p.set("bayar", payment);
     if (documents !== "all") p.set("dokumen", documents);
+    if (reviewStatus !== "all") p.set("catatan", reviewStatus);
     if (q !== "") p.set("q", q);
     for (const [k, v] of Object.entries(overrides)) p.set(k, v);
     const qs = p.toString();
@@ -476,7 +462,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
       <UnmetDocumentsSection
         entries={unmetDocumentEntries}
         eventHasStarted={eventHasStarted}
-        removal={{ institutionSlug, competitionId, statesByRegistrationId: removableStates }}
+        participantsPath={path}
       />
 
       <BatchDocumentRequestForm
@@ -496,6 +482,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           q={q}
           payment={payment}
           documents={documents}
+          reviewStatus={reviewStatus}
           cabangIsPaid={cabangIsPaid}
         />
 
