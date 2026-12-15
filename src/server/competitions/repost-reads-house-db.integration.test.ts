@@ -621,7 +621,9 @@ describe.skipIf(skipWithoutDatabase)("staff and the house workspace (real databa
       const before = await houseWorkspaceRowOf(tx, houseId);
       stageStaffRoute(tx, staffId);
 
-      const response = await verifyRoute(jsonRequest("PATCH", { targetStatus: "verified" }), {
+      // A direct tick needs a reason, so one is sent and the refusal is the house lock's own.
+      const tickRequest = { targetStatus: "verified", reason: "Centang untuk institusi rumah." };
+      const response = await verifyRoute(jsonRequest("PATCH", tickRequest), {
         params: Promise.resolve({ id: houseId }),
       });
 

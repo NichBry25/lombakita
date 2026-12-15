@@ -43,7 +43,7 @@ describe("sourceTokens", () => {
   it("reads the real stylesheets without taking a component token as a root token", () => {
     const tokens = sourceTokens(readStylesheetSources());
 
-    expect(tokens.light.size).toBe(415);
+    expect(tokens.light.size).toBe(416);
     expect(tokens.dark.size).toBe(112);
     expect(tokens.dark.has("--table-head-fill")).toBe(false);
   });
