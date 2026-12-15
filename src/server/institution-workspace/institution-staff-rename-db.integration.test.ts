@@ -956,6 +956,13 @@ describe.skipIf(skipWithoutDatabase)(
         const owner = await seedCommittedPathATick();
         const staffId = await seedCommittedStaff();
         const database = asDatabase(control);
+        // A ticked workspace sends documents only as the name proof staff asked for.
+        await decideNameCheck(
+          staffId,
+          owner.institutionId,
+          { decision: "require_proof", reason: PROOF_REASON },
+          database,
+        );
         const requestId = await submitDocuments(database, owner);
         const before = await readWorkspace(database, owner.institutionId);
         const holderPid = await backendPidOf(holder);
