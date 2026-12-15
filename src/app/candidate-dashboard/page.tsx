@@ -277,10 +277,10 @@ export default async function CandidateDashboardPage() {
             kind: "icon",
             control: (
               <IconButtonLink
-                href="/candidate-dashboard/profile"
-                icon="settings"
+                href="/profile/edit#data-pribadi"
+                icon="user"
                 variant="outline"
-                label="Pengaturan"
+                label="Data pribadi"
               />
             ),
           }}

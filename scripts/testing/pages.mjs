@@ -171,12 +171,6 @@ export const PAGES = [
     label: "Candidate dashboard",
   },
   {
-    id: "31-candidate-profile",
-    as: "candA",
-    path: "/candidate-dashboard/profile",
-    label: "Candidate onboarding profile",
-  },
-  {
     id: "26-registration-unpayable",
     as: "candA",
     path: "/competitions/seed-ventures/seed-b-unpayable/registration",

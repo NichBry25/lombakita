@@ -19,6 +19,7 @@ import {
   InfoHint,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { PersonalDataCard, type PersonalDataValues } from "./personal-data-card";
 import { ProfileCollectionsEditor } from "./profile-collections-editor";
 import {
   AVATAR_HINT,
@@ -54,6 +55,8 @@ const refusalCopyKey = (
 type Props = {
   profile: OwnerProfileResponse;
   expectedUserId: string;
+  // The private fields of a candidate, or null for an account that has none to edit.
+  personalData: PersonalDataValues | null;
 };
 
 const fieldValue = (f: ProfileFieldValue<string | number>): string => {
@@ -99,7 +102,7 @@ function FieldInput({
   );
 }
 
-export function ProfileEditShell({ profile, expectedUserId }: Props) {
+export function ProfileEditShell({ profile, expectedUserId, personalData }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
   // The profile page titles itself with the saved display name, or the handle when there is none.
@@ -186,6 +189,10 @@ export function ProfileEditShell({ profile, expectedUserId }: Props) {
 
   return (
     <div className="profile-edit">
+      {personalData ? (
+        <PersonalDataCard expectedUserId={expectedUserId} initial={personalData} />
+      ) : null}
+
       <form className="profile-edit-form" onSubmit={handleSubmit}>
         <section className="page-card">
           <div className="page-card-head">

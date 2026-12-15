@@ -425,14 +425,6 @@ const validationErrorEntry = (path, as, interact) =>
 
 const validationErrorEntries = [
   validationErrorEntry(
-    "/candidate-dashboard/profile",
-    "candA",
-    clearThenPressActionBar(
-      ["#candidate-full-name", "#candidate-phone", "#candidate-dob"],
-      "Simpan",
-    ),
-  ),
-  validationErrorEntry(
     "/profile/edit",
     "candA",
     clearThenPressActionBar(["#profile-username"], "Simpan"),
