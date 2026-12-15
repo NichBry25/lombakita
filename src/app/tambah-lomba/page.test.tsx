@@ -39,10 +39,18 @@ describe("the add competition page", () => {
     );
   });
 
+  it("leads back to Jelajahi from its header", () => {
+    const backLink = anchorsOf(renderPage()).find((anchor) =>
+      anchor.includes('aria-label="Kembali ke Jelajahi"'),
+    );
+
+    expect(backLink).toContain('href="/competitions"');
+  });
+
   it("makes each whole panel one link: Kelola to the host dashboard, Repost to the repost form", () => {
     const anchors = anchorsOf(renderPage());
 
-    expect(anchors).toHaveLength(2);
+    expect(anchors).toHaveLength(3);
     const manageLink = anchors.find((anchor) => anchor.includes(">Kelola</h2>"));
     const showcaseLink = anchors.find((anchor) => anchor.includes(">Repost</h2>"));
     expect(manageLink).toContain('href="/recruiter-dashboard"');

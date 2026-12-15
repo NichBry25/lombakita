@@ -34,6 +34,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             Moderasi
             <LinkPendingSlot />
           </Link>
+          <Link href="/admin/reposts">
+            Repost
+            <LinkPendingSlot />
+          </Link>
           <Link href="/admin/featured">
             Unggulan
             <LinkPendingSlot />

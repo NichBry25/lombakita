@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Tambah lomba · Lombakita" };
 export default function AddCompetitionPage() {
   return (
     <main className="page-shell app-page add-competition-page">
-      <PageHeader title="Mau menambahkan lomba?" />
+      <PageHeader title="Mau menambahkan lomba?" backHref="/competitions" backName="Jelajahi" />
 
       <div className="add-competition-choices">
         <Link
