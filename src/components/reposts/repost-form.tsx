@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -141,6 +141,15 @@ const withLockedOrganizerName = (
   return { ...values, organizerDisplayName: poster.lockedOrganizerName };
 };
 
+const DRAFT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const isDraftAddress = (pathname: string, editHrefBase: string): boolean => {
+  const editPrefix = `${editHrefBase}/`;
+  return (
+    pathname.startsWith(editPrefix) && DRAFT_ID_PATTERN.test(pathname.slice(editPrefix.length))
+  );
+};
+
 const postAsChoicesOf = (options: RepostPostAsOption[]) => [
   { value: "", label: POST_AS_NONE_LABEL },
   ...options.map((option) => ({ value: option.institutionId, label: option.displayName })),
@@ -214,6 +223,12 @@ export function RepostForm({
   const repostIdRef = useRef(competitionId);
   const draftCreationRef = useRef<Promise<string | null> | null>(null);
   const [repostStatus, setRepostStatus] = useState(status);
+  // The browser's Back can bring a new form back under the address its draft was given. That form
+  // holds none of the draft, so the draft's own page is loaded in its place.
+  useEffect(() => {
+    if (repostIdRef.current !== null) return;
+    if (isDraftAddress(window.location.pathname, editHrefBase)) router.refresh();
+  }, [editHrefBase, router]);
   const [savedBodyText, setSavedBodyText] = useState(() =>
     JSON.stringify(requestBodyOf(startValues)),
   );

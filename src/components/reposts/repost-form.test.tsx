@@ -24,11 +24,12 @@ import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-sour
 
 const routerPush = vi.fn();
 const routerReplace = vi.fn();
+const routerRefresh = vi.fn();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/repost/baru",
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: routerPush, replace: routerReplace, refresh: vi.fn() }),
+  useRouter: () => ({ push: routerPush, replace: routerReplace, refresh: routerRefresh }),
 }));
 
 const fetchMock = vi.fn();
@@ -1958,6 +1959,31 @@ describe("a new form creates its draft when it is first needed", () => {
     await readingPanel();
     expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
     expect(requestedUrls().filter((url) => url === API_PATH)).toHaveLength(1);
+  });
+
+  const DRAFT_ADDRESS = "/admin/reposts/0b9f6c1e-52a4-4d3b-9c7e-1f2a3b4c5d6e";
+
+  it("loads the draft's own page when a new form comes back under the draft's address", () => {
+    window.history.pushState(null, "", DRAFT_ADDRESS);
+    try {
+      renderForm({ sourceTakenOn: "2026-12-16" });
+
+      expect(routerRefresh).toHaveBeenCalled();
+    } finally {
+      window.history.pushState(null, "", "/");
+    }
+  });
+
+  it("reloads nothing for a new form at its own address, or for the form of a draft", () => {
+    renderForm({ sourceTakenOn: "2026-12-16" });
+    window.history.pushState(null, "", DRAFT_ADDRESS);
+    try {
+      renderStaffForm({ status: "draft" });
+
+      expect(routerRefresh).not.toHaveBeenCalled();
+    } finally {
+      window.history.pushState(null, "", "/");
+    }
   });
 
   it("stays on the form after Simpan, so a reading still running is not lost", async () => {
