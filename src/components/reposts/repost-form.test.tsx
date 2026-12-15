@@ -418,7 +418,8 @@ describe("saving a new repost", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/admin/reposts/repost-1"));
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    expect(routerReplace).not.toHaveBeenCalled();
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(String(init.body));
     expect(url).toBe(API_PATH);
@@ -1680,7 +1681,7 @@ describe("a repost with one cabang", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/admin/reposts/repost-1"));
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(String(init.body));
     expect(body.categories).toHaveLength(1);
@@ -1864,7 +1865,8 @@ describe("a new form creates its draft when it is first needed", () => {
     expect(screen.getByRole("button", { name: "Hapus draf" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith(EDIT_ADDRESS));
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    expect(routerReplace).not.toHaveBeenCalled();
     expect(requestedUrls()).toEqual([
       API_PATH,
       `${API_PATH}/${CREATED_ID}/publish`,
@@ -1944,6 +1946,7 @@ describe("a new form creates its draft when it is first needed", () => {
     });
     answerByUrl({
       [API_PATH]: () => creation,
+      [`${API_PATH}/${CREATED_ID}`]: () => okResponse(),
       [`${API_PATH}/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
     });
     renderForm({ title: "Lomba Desain Poster Nasional" });
@@ -1953,7 +1956,58 @@ describe("a new form creates its draft when it is first needed", () => {
     answerCreation(createdResponse());
 
     await readingPanel();
-    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith(EDIT_ADDRESS));
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    expect(requestedUrls().filter((url) => url === API_PATH)).toHaveLength(1);
+  });
+
+  it("stays on the form after Simpan, so a reading still running is not lost", async () => {
+    let answerReading!: (response: Response) => void;
+    const reading = new Promise<Response>((resolve) => {
+      answerReading = resolve;
+    });
+    answerByUrl({
+      [API_PATH]: createdResponse,
+      [`${API_PATH}/${CREATED_ID}`]: () => okResponse(),
+      [`${API_PATH}/${CREATED_ID}/reading`]: () => reading,
+    });
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+
+    fireEvent.click(readButton());
+    await waitFor(() => expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    answerReading(jsonResponse(200, readingResultOf()));
+
+    await readingPanel();
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("sends what was typed while the draft was being created, when Simpan is pressed", async () => {
+    let answerCreation!: (response: Response) => void;
+    const creation = new Promise<Response>((resolve) => {
+      answerCreation = resolve;
+    });
+    answerByUrl({
+      [API_PATH]: () => creation,
+      [`${API_PATH}/${CREATED_ID}`]: () => okResponse(),
+      [`${API_PATH}/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderForm({ sourceTakenOn: "2026-12-16" });
+
+    fireEvent.click(readButton());
+    fireEvent.change(screen.getByLabelText(labelWithMarker("Judul", "wajib")), {
+      target: { value: "Judul yang diketik belakangan" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    answerCreation(createdResponse());
+
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    const savedCall = fetchMock.mock.calls.find(
+      (call) => String(call[0]) === `${API_PATH}/${CREATED_ID}`,
+    ) as [string, RequestInit];
+    expect(savedCall[1].method).toBe("PATCH");
+    expect(JSON.parse(String(savedCall[1].body)).title).toBe("Judul yang diketik belakangan");
     expect(requestedUrls().filter((url) => url === API_PATH)).toHaveLength(1);
   });
 

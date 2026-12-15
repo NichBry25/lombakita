@@ -347,8 +347,15 @@ export function RepostForm({
     return draftCreationRef.current;
   };
 
-  const saveRepost = (): Promise<string | null> =>
-    repostIdRef.current === null ? ensureRepostId() : sendValues(repostIdRef.current);
+  // A creation already running carries the values of the press that started it, so what the form
+  // holds now is sent to the draft once it exists.
+  const saveRepost = async (): Promise<string | null> => {
+    if (repostIdRef.current !== null) return sendValues(repostIdRef.current);
+    const creationInFlight = draftCreationRef.current;
+    if (creationInFlight === null) return ensureRepostId();
+    const createdId = await creationInFlight;
+    return createdId === null ? null : sendValues(createdId);
+  };
 
   const isEmptyNewForm = repostId === null && isEmptyForm(values);
 
@@ -363,7 +370,6 @@ export function RepostForm({
       const savedId = await saveRepost();
       if (savedId === null) return;
       addToast({ type: "success", message: "Repost tersimpan." });
-      if (competitionId === null) router.replace(`${editHrefBase}/${savedId}`);
     } finally {
       setIsSaving(false);
     }
