@@ -9,6 +9,7 @@ import {
   type FeeRange,
 } from "@/lib/competitions/fee-range";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import type { PublicListingFilters } from "@/server/competitions/competition-public-service";
 import type { CompetitionAudience, CompetitionTopic } from "@/server/db/schema";
 import {
   FULL_TEAM_RANGE,
@@ -104,6 +105,15 @@ export const CARRIED_FILTERS = [
 ] as const;
 
 /**
+ * Where a listing lives: its path, and the parameters its address always carries beside the
+ * filters. An organizer's public page is a listing too, and keeps `tampilan=publik` while its
+ * owner previews it.
+ */
+export type ListingAddress = { path: string; fixedParams?: Record<string, string> };
+
+export const COMPETITIONS_LISTING: ListingAddress = { path: "/competitions" };
+
+/**
  * The query string for `params` with `overrides` applied, without the leading question mark.
  *
  * An override set to `undefined` removes the parameter, which is how a filter is cleared and how a
@@ -111,10 +121,11 @@ export const CARRIED_FILTERS = [
  */
 const competitionsQuery = (
   params: CompetitionSearchParams,
-  overrides: Partial<CompetitionSearchParams> = {},
+  overrides: Partial<CompetitionSearchParams>,
+  fixedParams: Record<string, string>,
 ): string => {
   const merged = { ...params, ...overrides };
-  const query = new URLSearchParams();
+  const query = new URLSearchParams(fixedParams);
 
   for (const [key, value] of Object.entries(merged)) {
     if (Array.isArray(value)) {
@@ -131,10 +142,28 @@ const competitionsQuery = (
 export const competitionsHref = (
   params: CompetitionSearchParams,
   overrides: Partial<CompetitionSearchParams> = {},
+  listing: ListingAddress = COMPETITIONS_LISTING,
 ): string => {
-  const serialized = competitionsQuery(params, overrides);
-  return serialized ? `/competitions?${serialized}` : "/competitions";
+  const serialized = competitionsQuery(params, overrides, listing.fixedParams ?? {});
+  return serialized ? `${listing.path}?${serialized}` : listing.path;
 };
+
+/** What the listing service is asked for by an address: every filter, and the page it names. */
+export const listingFiltersOf = (params: CompetitionSearchParams): PublicListingFilters => ({
+  q: params.q,
+  topics: params.topic,
+  mode: params.mode,
+  status: params.status,
+  teamSize: params.teamSize,
+  teamMin: params.teamMin,
+  teamMax: params.teamMax,
+  feeMin: params.feeMin,
+  feeMax: params.feeMax,
+  location: params.location,
+  audience: params.audience,
+  sort: params.sort,
+  page: params.page ? Number.parseInt(params.page, 10) : 1,
+});
 
 /** The address parameters for a range. An end at the end of the track is left out. */
 export const teamRangeToParams = (

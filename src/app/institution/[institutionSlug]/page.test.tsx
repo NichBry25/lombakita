@@ -31,7 +31,12 @@ const {
 }));
 
 vi.mock("next/navigation", () => ({ notFound: mockNotFound, redirect: mockRedirect }));
+vi.mock("@/app/competitions/competition-filter-bar", () => ({ CompetitionFilterBar: () => null }));
+vi.mock("@/app/competitions/competition-search-form", () => ({
+  CompetitionSearchForm: () => null,
+}));
 vi.mock("@/components/ui", () => ({
+  Pagination: () => null,
   ButtonLink: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
   Icon: () => null,
   PageHeader: ({
@@ -48,8 +53,19 @@ vi.mock("@/components/ui", () => ({
   ),
 }));
 vi.mock("@/components/institution/institution-public-view", () => ({
-  InstitutionPublicView: ({ institution }: { institution: { slug: string } }) => (
-    <div>PUBLIC_VIEW:{institution.slug}</div>
+  InstitutionPublicView: ({
+    institution,
+    clearFiltersHref,
+    listingPagination,
+  }: {
+    institution: { slug: string };
+    clearFiltersHref?: string;
+    listingPagination: { props: { hrefFor: (page: number) => string } };
+  }) => (
+    <div>
+      PUBLIC_VIEW:{institution.slug} CLEAR:{clearFiltersHref ?? "none"} PAGE_2:
+      {listingPagination.props.hrefFor(2)}
+    </div>
   ),
 }));
 vi.mock("@/components/institution/charging-readiness-panel", () => ({
@@ -108,9 +124,9 @@ const UNIVERSITY_VERIFICATION_SUMMARY = {
   displayName: "Seed Academy",
 };
 
-const props = () => ({
+const props = (searchParams: Record<string, string> = {}) => ({
   params: Promise.resolve({ institutionSlug: TYPED_SLUG }),
-  searchParams: Promise.resolve({}),
+  searchParams: Promise.resolve(searchParams),
 });
 
 const metadataProps = (slug: string = TYPED_SLUG) => ({
@@ -122,6 +138,7 @@ type RenderPageReads = {
   publicInstitution?: unknown;
   verificationSummary?: unknown;
   chargingReadiness?: unknown;
+  searchParams?: Record<string, string>;
 };
 
 const READY_CHARGING = { ready: true, blockers: [] };
@@ -133,6 +150,7 @@ const renderPage = async (
     publicInstitution = INSTITUTION,
     verificationSummary = UNIVERSITY_VERIFICATION_SUMMARY,
     chargingReadiness = READY_CHARGING,
+    searchParams = {},
   }: RenderPageReads = {},
 ) => {
   mockGetCurrentSession.mockResolvedValue(
@@ -149,9 +167,12 @@ const renderPage = async (
   mockGetPublicInstitution.mockResolvedValue(publicInstitution);
   mockLoadVerificationSummary.mockResolvedValue(verificationSummary);
   mockResolveChargingReadiness.mockResolvedValue(chargingReadiness);
-  mockListPublicCompetitions.mockResolvedValue({ data: [] });
+  mockListPublicCompetitions.mockResolvedValue({
+    data: [],
+    meta: { total: 0, page: 1, limit: 12, totalPages: 1 },
+  });
 
-  const element = await InstitutionHubPage(props());
+  const element = await InstitutionHubPage(props(searchParams));
   return renderToStaticMarkup(element);
 };
 
@@ -191,11 +212,33 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
     expect(html).toContain(`PUBLIC_VIEW:${NORMALISED_SLUG}`);
     expect(mockRedirect).not.toHaveBeenCalled();
     expect(mockNotFound).not.toHaveBeenCalled();
-    expect(mockListPublicCompetitions).toHaveBeenCalledWith({
-      institutionSlug: NORMALISED_SLUG,
-      status: "all",
-      limit: 12,
+    expect(mockListPublicCompetitions).toHaveBeenCalledWith(
+      expect.objectContaining({ institutionSlug: NORMALISED_SLUG, page: 1 }),
+    );
+  });
+
+  it("asks for the page, search term and filters its address names, for this organizer only", async () => {
+    const html = await renderPage(NON_MEMBER_USER_ID, {
+      searchParams: { q: "sains", status: "closed", page: "3" },
     });
+
+    expect(mockListPublicCompetitions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        institutionSlug: NORMALISED_SLUG,
+        q: "sains",
+        status: "closed",
+        page: 3,
+      }),
+    );
+    expect(html).toContain(`CLEAR:/institution/${NORMALISED_SLUG} `);
+    expect(html).toContain(`/institution/${NORMALISED_SLUG}?q=sains&amp;status=closed&amp;page=2`);
+  });
+
+  it("keeps the owner's preview on its page links and offers no clear link with no filter", async () => {
+    const html = await renderPage("user_owner", { searchParams: { tampilan: "publik" } });
+
+    expect(html).toContain("CLEAR:none");
+    expect(html).toContain(`/institution/${NORMALISED_SLUG}?tampilan=publik&amp;page=2`);
   });
 
   it("the hub shows team and the public view link for a personal workspace", async () => {

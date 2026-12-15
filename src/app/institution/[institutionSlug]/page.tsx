@@ -1,7 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Icon, PageHeader } from "@/components/ui";
+import { Icon, PageHeader, Pagination } from "@/components/ui";
+import { CompetitionFilterBar } from "@/app/competitions/competition-filter-bar";
+import { CompetitionSearchForm } from "@/app/competitions/competition-search-form";
+import {
+  competitionsHref,
+  listingFiltersOf,
+  readCompetitionSearchParams,
+  type ListingAddress,
+  type RawCompetitionSearchParams,
+} from "@/app/competitions/search-params";
 import { InstitutionPublicView } from "@/components/institution/institution-public-view";
 import {
   isInstitutionAdminBySlug,
@@ -26,12 +35,8 @@ import {
 
 type InstitutionHubPageProps = {
   params: Promise<{ institutionSlug: string }>;
-  searchParams: Promise<{ tampilan?: string }>;
+  searchParams: Promise<RawCompetitionSearchParams>;
 };
-
-// How many of the institution's published competitions the public page shows before pointing at
-// the full listing.
-const PUBLIC_COMPETITION_LIMIT = 12;
 
 // Owners and staff land on the management board; everyone else — signed out, signed in as a
 // candidate, or a member of a different institution — sees the organizer's public page at the same
@@ -116,7 +121,8 @@ export default async function InstitutionHubPage({
   searchParams,
 }: InstitutionHubPageProps) {
   const { institutionSlug } = await params;
-  const { tampilan } = await searchParams;
+  const rawSearchParams = await searchParams;
+  const tampilan = rawSearchParams.tampilan;
 
   const slug = resolveSlugParam(institutionSlug);
   if (!slug) notFound();
@@ -141,7 +147,7 @@ export default async function InstitutionHubPage({
             session?.user?.role === "platform_ops" && session.user.mfaStatus === "satisfied",
           isPreview: tampilan === PUBLIC_VIEW_PARAM,
         };
-    return renderPublicView(slug, viewer);
+    return renderPublicView(slug, viewer, rawSearchParams);
   }
 
   await requireRolePage("recruiter", { callbackPath: base });
@@ -245,17 +251,56 @@ export default async function InstitutionHubPage({
   );
 }
 
-async function renderPublicView(slug: string, viewer: InstitutionPublicViewer) {
+// The organizer's competitions are a listing like Jelajahi's, scoped to this organizer: the same
+// search box, filter row and page links, with the address of this page.
+async function renderPublicView(
+  slug: string,
+  viewer: InstitutionPublicViewer,
+  rawSearchParams: RawCompetitionSearchParams,
+) {
   const institution = await getPublicInstitution(slug, viewer);
   if (!institution) notFound();
 
-  // "all" rather than the default: an organizer's page is their public record, so finished
-  // competitions belong on it — that record is what a participant returns to after the event.
-  const { data: competitions } = await listPublicCompetitions({
+  const params = readCompetitionSearchParams(rawSearchParams);
+  const listing: ListingAddress = {
+    path: `/institution/${institution.slug}`,
+    fixedParams:
+      rawSearchParams.tampilan === PUBLIC_VIEW_PARAM ? { tampilan: PUBLIC_VIEW_PARAM } : undefined,
+  };
+  const { data: competitions, meta } = await listPublicCompetitions({
+    ...listingFiltersOf(params),
     institutionSlug: institution.slug,
-    status: "all",
-    limit: PUBLIC_COMPETITION_LIMIT,
   });
+  const unfilteredHref = competitionsHref({}, {}, listing);
+  const isNarrowed = competitionsHref(params, { page: undefined }, listing) !== unfilteredHref;
 
-  return <InstitutionPublicView institution={institution} competitions={competitions} />;
+  return (
+    <InstitutionPublicView
+      institution={institution}
+      competitions={competitions}
+      clearFiltersHref={isNarrowed ? unfilteredHref : undefined}
+      listingControls={
+        <>
+          <CompetitionSearchForm params={params} listing={listing} />
+          <CompetitionFilterBar
+            params={params}
+            listing={listing}
+            resultCount={
+              <p className="filter-result-title">
+                <span role="status">{meta.total} kompetisi ditemukan</span>
+              </p>
+            }
+          />
+        </>
+      }
+      listingPagination={
+        <Pagination
+          page={meta.page}
+          totalPages={meta.totalPages}
+          label="Halaman kompetisi penyelenggara"
+          hrefFor={(target) => competitionsHref(params, { page: String(target) }, listing)}
+        />
+      }
+    />
+  );
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { EmptyState, Feedback, Icon, type IconName } from "@/components/ui";
 import {
   CompetitionCard,
@@ -36,9 +37,18 @@ const SOCIAL_LABELS: Record<string, string> = {
 export function InstitutionPublicView({
   institution,
   competitions,
+  listingControls,
+  listingPagination,
+  clearFiltersHref,
 }: {
   institution: PublicInstitution;
+  // One page of the organizer's competitions, as the listing's address asks for it.
   competitions: CompetitionCardItem[];
+  // The search box and the filter row above the cards, and the page links under them.
+  listingControls?: ReactNode;
+  listingPagination?: ReactNode;
+  // Set while a search term or a filter narrows the list: where the empty state's link clears them.
+  clearFiltersHref?: string;
 }) {
   const typeLabel = INSTITUTION_TYPE_LABELS[institution.institutionType] ?? null;
   const { contactDisclosure } = institution;
@@ -124,26 +134,36 @@ export function InstitutionPublicView({
         </section>
       )}
 
-      <section className="content-section">
+      <section className="content-section stack-lg">
         <div className="section-heading">
           <div>
-            <h2>Sedang dibuka</h2>
+            <h2>Kompetisi</h2>
           </div>
         </div>
-        {competitions.length === 0 ? (
+        {listingControls}
+        {competitions.length > 0 ? (
+          <div className="competition-grid competition-grid--roomy">
+            {competitions.map((competition) => (
+              <CompetitionCard key={competition.id} competition={competition} />
+            ))}
+          </div>
+        ) : clearFiltersHref ? (
+          <EmptyState
+            kind="no-match"
+            size="compact"
+            title="Belum ada hasil yang cocok"
+            description="Coba kata kunci yang lebih luas atau kembalikan filter."
+            action={{ label: "Bersihkan filter", href: clearFiltersHref }}
+          />
+        ) : (
           <EmptyState
             kind="nothing-yet"
             size="compact"
             title="Belum ada kompetisi yang terbit"
             description="Kompetisi dari penyelenggara ini akan tampil di sini setelah dipublikasikan."
           />
-        ) : (
-          <div className="competition-grid competition-grid--roomy">
-            {competitions.map((competition) => (
-              <CompetitionCard key={competition.id} competition={competition} />
-            ))}
-          </div>
         )}
+        {listingPagination}
       </section>
 
       {showContactSection && (

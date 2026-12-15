@@ -8,6 +8,7 @@ import { CompetitionSearchForm } from "./competition-search-form";
 import { RememberListingAddress } from "./remember-listing-address";
 import {
   competitionsHref,
+  listingFiltersOf,
   readCompetitionSearchParams,
   type RawCompetitionSearchParams,
 } from "./search-params";
@@ -52,23 +53,8 @@ export default async function PublicCompetitionsPage({
   searchParams: Promise<RawCompetitionSearchParams>;
 }) {
   const params = readCompetitionSearchParams(await searchParams);
-  const page = params.page ? Number.parseInt(params.page, 10) : 1;
 
-  const result = await listPublicCompetitions({
-    q: params.q,
-    topics: params.topic,
-    mode: params.mode,
-    status: params.status,
-    teamSize: params.teamSize,
-    teamMin: params.teamMin,
-    teamMax: params.teamMax,
-    feeMin: params.feeMin,
-    feeMax: params.feeMax,
-    location: params.location,
-    audience: params.audience,
-    sort: params.sort,
-    page,
-  });
+  const result = await listPublicCompetitions(listingFiltersOf(params));
 
   const { data: competitions, meta } = result;
 
