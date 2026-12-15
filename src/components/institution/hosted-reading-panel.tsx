@@ -25,6 +25,7 @@ import {
   documentRefusalOf,
   NOTHING_FOUND_MESSAGE,
   ReadingSourceFields,
+  ReadingStartRow,
   requestReading,
   uploadReadingDocument,
   WEBSITE_FIELD_KEY,
@@ -631,16 +632,6 @@ export function HostedReadingPanel({
       <div className="stack-md">
         <h3 className="dokumen-part-title">{READER_PART_HEADING}</h3>
         <ReadingSourceFields
-          readButton={
-            <Button
-              variant="outline"
-              loading={isReading}
-              disabled={isReadOnly}
-              onClick={() => void readFiles()}
-            >
-              {READ_BUTTON_LABEL}
-            </Button>
-          }
           documentInputId={DOCUMENT_INPUT_ID}
           documentInputRef={documentInputRef}
           documentFile={documentFile}
@@ -654,6 +645,16 @@ export function HostedReadingPanel({
         />
         {refusal ? <FormError id="hosted-reading-error">{refusal}</FormError> : null}
       </div>
+      <ReadingStartRow>
+        <Button
+          variant="primary"
+          loading={isReading}
+          disabled={isReadOnly}
+          onClick={() => void readFiles()}
+        >
+          {READ_BUTTON_LABEL}
+        </Button>
+      </ReadingStartRow>
     </section>
   );
 }

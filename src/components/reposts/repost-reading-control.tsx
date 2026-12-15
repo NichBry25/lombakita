@@ -119,8 +119,6 @@ export async function requestReading<Result>(
 }
 
 type ReadingSourceFieldsProps = {
-  // The button that starts the reading, shown first in the row of buttons.
-  readButton: ReactNode;
   documentInputId: string;
   documentInputRef: RefObject<HTMLInputElement | null>;
   documentFile: File | null;
@@ -133,9 +131,9 @@ type ReadingSourceFieldsProps = {
   onReadOnEnter: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
-// The inputs both readers share: the optional document and the optional website link.
+// The inputs both readers share: the optional document and the optional website link. Each reader
+// draws its own start button with ReadingStartRow, as the last thing in its panel.
 export function ReadingSourceFields({
-  readButton,
   documentInputId,
   documentInputRef,
   documentFile,
@@ -158,14 +156,13 @@ export function ReadingSourceFields({
         onChange={onChooseDocument}
       />
       <div className="cluster">
-        {readButton}
         <Button
           variant="outline"
           leadingIcon={<Icon name="upload" />}
           disabled={isReading}
           onClick={() => documentInputRef.current?.click()}
         >
-          Pilih dokumen
+          Pilih
         </Button>
         {documentFile ? (
           <>
@@ -195,6 +192,12 @@ export function ReadingSourceFields({
       />
     </>
   );
+}
+
+// The button that starts a reading sits alone at the bottom right of its panel, as the panel's
+// closing action.
+export function ReadingStartRow({ children }: { children: ReactNode }) {
+  return <div className="record-actions record-actions-end">{children}</div>;
 }
 
 type OpenReading = {
@@ -334,16 +337,6 @@ export function RepostReadingControl({
   return (
     <div className="repost-reading-control stack-sm">
       <ReadingSourceFields
-        readButton={
-          <Button
-            id={READ_BUTTON_ID}
-            variant="outline"
-            loading={isReading}
-            onClick={() => void readPost()}
-          >
-            Isi dari postingan
-          </Button>
-        }
         documentInputId={DOCUMENT_INPUT_ID}
         documentInputRef={documentInputRef}
         documentFile={documentFile}
@@ -369,6 +362,16 @@ export function RepostReadingControl({
         </p>
       ) : null}
       {refusal ? <FormError id="repost-reading-error">{refusal}</FormError> : null}
+      <ReadingStartRow>
+        <Button
+          id={READ_BUTTON_ID}
+          variant="primary"
+          loading={isReading}
+          onClick={() => void readPost()}
+        >
+          Isi dari postingan
+        </Button>
+      </ReadingStartRow>
       {openReading ? (
         <RepostReadingPanel
           key={readingNumber}

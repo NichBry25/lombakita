@@ -181,6 +181,18 @@ describe("the hosted reading panel", () => {
     expect(screen.getByLabelText(/Tautan situs lomba/)).toBeTruthy();
   });
 
+  it("ends the panel with the main Baca button, after the Pilih button and the website field", () => {
+    const { container } = mountPanel();
+
+    const controls = [...container.querySelectorAll(".ui-button, input[type='url']")];
+    const names = controls.map((control) => control.textContent || control.getAttribute("type"));
+    const read = screen.getByRole("button", { name: "Baca" });
+    expect({ names, variant: read.getAttribute("data-variant") }).toEqual({
+      names: ["Pilih", "url", "Baca"],
+      variant: "primary",
+    });
+  });
+
   it("shows its read controls without a fold, whatever the address asks", () => {
     const { container } = mountPanel({ startsOpen: false });
 
@@ -191,9 +203,7 @@ describe("the hosted reading panel", () => {
   it("cannot start a reading while the competition is frozen or a host check is pending", () => {
     mountPanel({ isReadOnly: true });
 
-    expect(
-      (screen.getByRole("button", { name: "Baca" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Baca" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("pages through the three groups after a proposal, each value ticked, and writes nothing yet", async () => {
