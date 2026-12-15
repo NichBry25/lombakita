@@ -47,7 +47,8 @@ vi.mock("@/components/competitions/report-competition-dialog", () => ({
 }));
 // DetailActions reads the toast context, which this server render has no provider for.
 vi.mock("./detail-actions", () => ({ DetailActions: () => null }));
-vi.mock("./save-button", () => ({ SaveButton: () => null }));
+// The bookmark renders as a marker so a test can tell a bookmark from none.
+vi.mock("./save-button", () => ({ SaveButton: () => "[bookmark]" }));
 // The review form reads the toast context too. It renders as a marker so a test can tell a form from none.
 vi.mock("./competition-review-form", () => ({
   CompetitionReviewForm: () => "review-form-rendered",
@@ -205,6 +206,37 @@ const RAIL_ITEM: PublicCompetitionItem = {
   repostStatedPricesAllEqual: false,
   coverImageUrl: null,
 };
+
+// What sits in the row that holds Daftar and the bookmark.
+const registerRowOf = (html: string): string => {
+  const rowStart = html.indexOf('id="register-actions">');
+  const row = html.slice(rowStart, html.indexOf("</div>", rowStart));
+  return row.slice(row.indexOf(">") + 1);
+};
+
+describe("the competition page's Daftar and bookmark, by the account that looks", () => {
+  it.each(["platform_ops", "finance_ops", "reviewer_or_judge"])(
+    "shows a %s account neither Daftar nor the bookmark",
+    async (role) => {
+      expect(registerRowOf(await renderPageFor(role, ["candidate"]))).toBe("");
+    },
+  );
+
+  it("shows an account without the participant role both, with Daftar leading to the role page", async () => {
+    const row = registerRowOf(await renderPageFor("recruiter", ["recruiter"]));
+
+    expect(row).toContain("Daftar");
+    expect(row).toContain(OFFER_HREF);
+    expect(row).toContain("[bookmark]");
+  });
+
+  it("shows a candidate both, with Daftar leading to the registration", async () => {
+    const row = registerRowOf(await renderPageFor("candidate", ["candidate"]));
+
+    expect(row).toContain('href="/competitions/acme/lomba-1/registration"');
+    expect(row).toContain("[bookmark]");
+  });
+});
 
 describe("the competition page's rail of other competitions", () => {
   it("renders each one with the shared card: organiser logo, short phase word, no arrow, no own deadline pill", async () => {

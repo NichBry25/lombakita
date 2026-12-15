@@ -1,5 +1,5 @@
-import { notFound } from "next/navigation";
-import { sessionHasRole } from "@/lib/access/roles";
+import { notFound, redirect } from "next/navigation";
+import { isSelfServiceRole, sessionHasRole } from "@/lib/access/roles";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import {
   deriveCTAState,
@@ -112,6 +112,9 @@ export default async function CompetitionRegistrationPage(props: {
   const { institutionSlug, slug } = await props.params;
   const detailPath = `/competitions/${institutionSlug}/${slug}`;
   const registrationPath = `${detailPath}/registration`;
+
+  // A staff account can never register, so the address has nothing to show it.
+  if (!isSelfServiceRole(session.user.role)) redirect(detailPath);
 
   if (!sessionHasRole(session.user.role, session.user.verifiedRoles, "candidate")) {
     return (

@@ -28,6 +28,9 @@ vi.mock("next/navigation", () => ({
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
+  redirect: vi.fn((path: string) => {
+    throw new Error(`NEXT_REDIRECT ${path}`);
+  }),
 }));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -168,6 +171,30 @@ beforeEach(() => {
     user: { id: "user-42", role: "candidate", verifiedRoles: ["candidate"] },
   });
   mocks.findOpenRemovalReason.mockResolvedValue(null);
+});
+
+describe("the registration address for an account that can never register", () => {
+  it.each(["platform_ops", "finance_ops", "reviewer_or_judge"] as const)(
+    "sends a %s account back to the lomba page and reads nothing",
+    async (role) => {
+      mocks.requireActiveSessionPage.mockResolvedValue({
+        user: { id: "staff-1", role, verifiedRoles: [] },
+      });
+
+      await expect(renderPage(COMPETITION)).rejects.toThrow(
+        "NEXT_REDIRECT /competitions/acme/lomba-1",
+      );
+      expect(mocks.competition).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the refusal page for a self-service account without the participant role", async () => {
+    mocks.requireActiveSessionPage.mockResolvedValue({
+      user: { id: "host-1", role: "recruiter", verifiedRoles: ["recruiter"] },
+    });
+
+    expect(await renderPage(COMPETITION)).toContain("Hanya kandidat yang dapat mendaftar");
+  });
 });
 
 describe("the registration page of a person the host removed", () => {

@@ -75,7 +75,7 @@ describe("POST /api/v1/competitions/[competitionId]/save", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 403 when caller is platform_ops (not a candidate)", async () => {
+  it("returns 403 when the role gate refuses the caller", async () => {
     requireSessionRole.mockRejectedValue(new AccessError("forbidden", 403, ""));
 
     const res = await POST(makeRequest("POST") as never, makeContext());
@@ -127,7 +127,7 @@ describe("DELETE /api/v1/competitions/[competitionId]/save", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 403 when caller is recruiter (not a candidate)", async () => {
+  it("returns 403 when the role gate refuses the caller", async () => {
     requireSessionRole.mockRejectedValue(new AccessError("forbidden", 403, ""));
 
     const res = await DELETE(makeRequest("DELETE") as never, makeContext());

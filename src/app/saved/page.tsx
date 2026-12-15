@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireRolePage } from "@/server/auth/page-guard";
+import { requireSelfServicePage } from "@/server/auth/page-guard";
 import {
   listSavedCompetitionNames,
   listSavedCompetitions,
@@ -14,7 +14,7 @@ export default async function SavedCompetitionsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const session = await requireRolePage("candidate", { callbackPath: "/saved" });
+  const session = await requireSelfServicePage({ callbackPath: "/saved" });
 
   const params = await searchParams;
   const pageParam = Array.isArray(params.page) ? params.page[0] : params.page;

@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({ redirect: redirectMock }));
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: getCurrentSessionMock }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 
-import { requireRolePage } from "@/server/auth/page-guard";
+import { requireRolePage, requireSelfServicePage } from "@/server/auth/page-guard";
 import { SELF_SERVICE_ROLES } from "@/lib/access/roles";
 import { VERIFIABLE_ROLES } from "@/server/auth/role-verification";
 
@@ -180,6 +180,67 @@ describe("requireRolePage", () => {
 // the "confined session" guard-removal target for the page-guard half: an operational account
 // whose sessionHasRole check passes must still be refused the actual page render until its
 // mfaStatus is "satisfied".
+describe("requireSelfServicePage", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("sends an unauthenticated visitor to login carrying the callback path", async () => {
+    getCurrentSessionMock.mockResolvedValue(null);
+
+    await expect(requireSelfServicePage({ callbackPath: "/saved" })).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
+
+    expect(redirectMock).toHaveBeenCalledWith("/auth/login?callbackUrl=%2Fsaved");
+  });
+
+  it.each<Partial<Session["user"]>>([
+    { role: "candidate", verifiedRoles: ["candidate"] },
+    { role: "recruiter", verifiedRoles: ["recruiter"] },
+  ])("returns the session of a $role account", async (account) => {
+    getCurrentSessionMock.mockResolvedValue(buildSession(account));
+
+    const result = await requireSelfServicePage({ callbackPath: "/saved" });
+
+    expect(result.user.id).toBe("u_1");
+    expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["platform_ops", "/admin"],
+    ["finance_ops", "/"],
+    ["reviewer_or_judge", "/"],
+  ] as const)(
+    "sends a %s session holding a participant verification to its own place",
+    async (role, expectedDestination) => {
+      getCurrentSessionMock.mockResolvedValue(
+        buildSession({ role, verifiedRoles: ["candidate", "recruiter"] }),
+      );
+
+      await expect(requireSelfServicePage({ callbackPath: "/saved" })).rejects.toThrow(
+        "NEXT_REDIRECT",
+      );
+
+      expect(redirectMock).toHaveBeenCalledWith(expectedDestination);
+    },
+  );
+
+  it("sends a suspended account to /suspended instead of rendering the page", async () => {
+    getCurrentSessionMock.mockResolvedValue(
+      buildSession({
+        role: "recruiter",
+        verifiedRoles: ["recruiter"],
+        suspendedAt: new Date().toISOString(),
+      } as never),
+    );
+
+    await expect(requireSelfServicePage({ callbackPath: "/saved" })).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
+
+    expect(redirectMock).toHaveBeenCalledWith("/suspended");
+  });
+});
+
 describe("requireRolePage — MFA gate", () => {
   afterEach(() => vi.clearAllMocks());
 

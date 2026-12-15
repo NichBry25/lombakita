@@ -25,7 +25,7 @@ const REPOST_LABEL = "Dikelola di luar Lombakita";
 
 export type RepostDetailViewer = {
   userId: string;
-  isCandidate: boolean;
+  canSave: boolean;
   initialSaved: boolean;
   viewerHasReported: boolean;
   isHost: boolean;
@@ -315,7 +315,7 @@ export function RepostDetail({
                 registrationUrl={repost.registrationUrl}
                 isLombaClosed={isLombaClosed}
               />
-              {viewer?.isCandidate ? (
+              {viewer?.canSave ? (
                 <SaveButton
                   competitionId={competition.id}
                   initialSaved={viewer.initialSaved}

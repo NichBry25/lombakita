@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { ButtonLink, Feedback, Icon } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
-import { sessionHasRole } from "@/lib/access/roles";
+import { isSelfServiceRole, sessionHasRole } from "@/lib/access/roles";
 import {
   buildContactWhatsAppHref,
   formatContactPhone,
@@ -548,21 +548,15 @@ async function renderRepostPage(
 
   const competitionPath = `/competitions/${institutionSlug}/${slug}`;
   const signInPath = `/auth/login?callbackUrl=${encodeURIComponent(competitionPath)}`;
-  const isCandidate = sessionHasRole(
-    session?.user?.role,
-    session?.user?.verifiedRoles,
-    "candidate",
-  );
   const isHost = session?.user ? await isCompetitionHost(session.user.id, competition.id) : false;
   const viewerHasReported =
     session?.user && !isHost
       ? await hasViewerReportedCompetition(session.user.id, competition.id)
       : false;
-  const initialSaved = isCandidate
-    ? await isSavedCompetition(session!.user.id, competition.id)
-    : false;
+  const canSave = isSelfServiceRole(session?.user?.role);
+  const initialSaved = canSave ? await isSavedCompetition(session!.user.id, competition.id) : false;
   const viewer = session?.user
-    ? { userId: session.user.id, isCandidate, initialSaved, viewerHasReported, isHost }
+    ? { userId: session.user.id, canSave, initialSaved, viewerHasReported, isHost }
     : null;
 
   const firstTopic = repost.categories[0]?.topics[0];
@@ -630,9 +624,9 @@ export default async function CompetitionDetailPage({
     session?.user?.verifiedRoles,
     "candidate",
   );
-  const initialSaved = isCandidate
-    ? await isSavedCompetition(session!.user.id, competition.id)
-    : false;
+  const canSave = isSelfServiceRole(session?.user?.role);
+  const isStaffViewer = Boolean(session?.user) && !canSave;
+  const initialSaved = canSave ? await isSavedCompetition(session!.user.id, competition.id) : false;
 
   const registrationPath = `/competitions/${institutionSlug}/${slug}/registration`;
   const competitionPath = `/competitions/${institutionSlug}/${slug}`;
@@ -883,7 +877,7 @@ export default async function CompetitionDetailPage({
             <div className="detail-primary-actions" id="register-actions">
               {isHostOfCompetition ? (
                 <p className="detail-rail-note">{COMPETITION_HOST_CANNOT_JOIN_MESSAGE}</p>
-              ) : (
+              ) : isStaffViewer ? null : (
                 <RegistrationButton
                   ctaState={competition.ctaState}
                   registrationPath={registrationPath}
@@ -896,7 +890,7 @@ export default async function CompetitionDetailPage({
                   calendarEvent={calendarEvent}
                 />
               )}
-              {isCandidate ? (
+              {canSave ? (
                 <SaveButton
                   competitionId={competition.id}
                   initialSaved={initialSaved}
