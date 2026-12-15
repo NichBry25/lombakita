@@ -1245,7 +1245,7 @@ describe.skipIf(skipWithoutDatabase)(
           "pending_verification",
         );
         expect((await auditRowsOf(tx, renamed.institutionId)).at(-1)?.reason).toBe(
-          "Nama institusi diubah selama bukti nama berjalan.",
+          "Nama ruang kerja diubah selama bukti nama berjalan.",
         );
         expectRefusal(
           await pressPathA(tx, renamed.ownerId, renamed.slug),

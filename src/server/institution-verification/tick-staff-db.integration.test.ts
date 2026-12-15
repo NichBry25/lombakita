@@ -1283,7 +1283,7 @@ describe.skipIf(skipWithoutDatabase)(
         );
         expect(rename.status).toBe(200);
         expect((await auditRowsOf(database, owner.institutionId)).at(-1)?.reason).toBe(
-          "Nama institusi diubah selama bukti nama berjalan.",
+          "Nama ruang kerja diubah selama bukti nama berjalan.",
         );
 
         const refused = await refusalOf(approve(database, staffId, requestId));
