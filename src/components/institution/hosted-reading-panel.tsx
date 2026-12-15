@@ -72,10 +72,10 @@ import type {
 } from "@/server/competitions/hosted-reading-proposal";
 import type { HostedReadingResult } from "@/server/competitions/hosted-reading-service";
 
-const HEADING = "Dokumen lomba";
+export const DOKUMEN_LOMBA_HEADING = "Dokumen lomba";
 const HEADING_ID = "hosted-reading-heading";
 const READER_PART_HEADING = "Buku panduan dan situs lomba";
-const HELP_LINE =
+export const DOKUMEN_LOMBA_HELP_LINE =
   "Unggah poster, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.";
 const READ_BUTTON_LABEL = "Isian AI";
 const SAVE_BUTTON_LABEL = "Simpan yang dipilih";
@@ -624,9 +624,9 @@ export function HostedReadingPanel({
     <section className="content-section stack-md" aria-labelledby={HEADING_ID}>
       <span className="form-label-row">
         <h2 className="section-title" id={HEADING_ID}>
-          {HEADING}
+          {DOKUMEN_LOMBA_HEADING}
         </h2>
-        <InfoHint text={HELP_LINE} />
+        <InfoHint text={DOKUMEN_LOMBA_HELP_LINE} />
       </span>
       {posterPart}
       <div className="stack-md">

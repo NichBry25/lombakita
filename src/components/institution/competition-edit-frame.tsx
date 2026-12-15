@@ -201,6 +201,37 @@ export function DraftStepNav({
   );
 }
 
+const DRAFT_STEPS: CompetitionStep[] = [1, 2, 3, 4, 5];
+
+/**
+ * The left list before the draft exists: step 1 is current and lists its cards, and the later
+ * steps are named without a link, because they open once the draft is saved.
+ */
+export function UnsavedDraftStepNav({ sections }: { sections: EditSectionLink[] }) {
+  return (
+    <nav className="competition-edit-nav" data-kind="steps" aria-label="Langkah lomba">
+      <ol>
+        {DRAFT_STEPS.map((step) => {
+          const state = stepStateOf(step, 1);
+          const isCurrent = state === "current";
+          return (
+            <li key={step} data-state={state}>
+              <span
+                className="competition-edit-nav-step"
+                aria-current={isCurrent ? "step" : undefined}
+              >
+                <StepMark step={step} state={state} />
+                <span className="competition-edit-nav-label">{COMPETITION_STEP_TITLES[step]}</span>
+              </span>
+              {isCurrent ? <SectionLinks sections={sections} /> : null}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
 /**
  * The left list of a published competition, drawn like a draft's: the numbered sections joined by
  * a line, the current one marked and listing its cards. A published competition has no step

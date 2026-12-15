@@ -8,19 +8,27 @@ import {
   FormInput,
   FormLabelText,
   FormTextarea,
+  Icon,
   IconButton,
-  PageHeader,
+  InfoHint,
+  TileHeader,
   usePageTransition,
 } from "@/components/ui";
-import { StepIndicator } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { COMPETITION_CONTACTS_HINT } from "@/components/institution/competition-contacts-editor";
+import {
+  CompetitionTopicTile,
+  DraftStepSubLine,
+  UnsavedDraftStepNav,
+  type EditSectionLink,
+} from "@/components/institution/competition-edit-frame";
+import {
+  DOKUMEN_LOMBA_HEADING,
+  DOKUMEN_LOMBA_HELP_LINE,
+} from "@/components/institution/hosted-reading-panel";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
-import {
-  COMPETITION_STEP_COUNT,
-  COMPETITION_STEP_TITLES,
-  getCompetitionStepHref,
-} from "@/components/institution/competition-steps";
+import { getCompetitionStepHref } from "@/components/institution/competition-steps";
 import { CompetitionTopicsEditor } from "@/components/institution/competition-topics-editor";
 
 const COMPETITION_CREATE_ERROR_MESSAGES: Record<string, string> = {
@@ -49,7 +57,20 @@ const extractErrorMessage = async (response: Response): Promise<string> => {
 
 type CreatedCompetition = { id: string; slug: string };
 
-type CreateDestination = "next-step" | "reader";
+// Where the page goes once the draft is saved: on to step 2, or to one card of step 1, which
+// needs the saved draft to hold its files or its contacts.
+type CreateDestination = "next-step" | "documents" | "contacts";
+
+const BASICS_SECTION_ID = "informasi-utama";
+const DOCUMENTS_SECTION_ID = "dokumen-kompetisi";
+const CONTACTS_SECTION_ID = "kontak-peserta";
+const CONTACTS_HEADING = "Kontak panitia";
+
+const STEP_ONE_SECTIONS: EditSectionLink[] = [
+  { id: BASICS_SECTION_ID, label: "Informasi utama", isMissing: false },
+  { id: DOCUMENTS_SECTION_ID, label: DOKUMEN_LOMBA_HEADING, isMissing: false },
+  { id: CONTACTS_SECTION_ID, label: CONTACTS_HEADING, isMissing: false },
+];
 
 const hrefOfDestination = (
   institutionSlug: string,
@@ -59,7 +80,10 @@ const hrefOfDestination = (
   if (destination === "next-step") {
     return getCompetitionStepHref(institutionSlug, competitionSlug, 2);
   }
-  return `${getCompetitionStepHref(institutionSlug, competitionSlug, 1)}&baca=1`;
+  const stepOneHref = getCompetitionStepHref(institutionSlug, competitionSlug, 1);
+  return destination === "documents"
+    ? `${stepOneHref}&baca=1#${DOCUMENTS_SECTION_ID}`
+    : `${stepOneHref}#${CONTACTS_SECTION_ID}`;
 };
 
 export const InstitutionCompetitionCreateShell = ({
@@ -114,8 +138,8 @@ export const InstitutionCompetitionCreateShell = ({
     return data.competition;
   };
 
-  // Institution-side competition pages are slug-keyed, so the draft is opened by its slug. The
-  // reader button opens step 1 with the reader panel open, and Lanjut opens step 2.
+  // Institution-side competition pages are slug-keyed, so the draft is opened by its slug. Lanjut
+  // opens step 2, and the button of a card opens step 1 at that card.
   const createAndOpen = async (destination: CreateDestination): Promise<boolean> => {
     setPendingDestination(destination);
     const created = await createDraft();
@@ -145,70 +169,120 @@ export const InstitutionCompetitionCreateShell = ({
     confirmLeavingUnsavedChanges(goBackToList);
   };
 
+  const isCreating = pendingDestination !== null;
+
   return (
-    <main className="page-shell app-page competition-form-page">
-      <PageHeader title="Buat lomba" />
-      <StepIndicator
-        currentStep={1}
-        totalSteps={COMPETITION_STEP_COUNT}
-        stepName={COMPETITION_STEP_TITLES[1]}
+    <main className="page-shell app-page competition-form-page" data-layout="steps">
+      <TileHeader
+        tile={<CompetitionTopicTile topic={topics[0] ?? null} />}
+        title="Buat lomba"
+        subLine={<DraftStepSubLine step={1} hasRequiredFields />}
       />
+      <div className="competition-edit-layout">
+        <UnsavedDraftStepNav sections={STEP_ONE_SECTIONS} />
+        <div className="competition-edit-content">
+          <section className="content-section" id={BASICS_SECTION_ID}>
+            <div className="section-heading">
+              <div>
+                <h2>Informasi utama</h2>
+              </div>
+            </div>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                onCreate("next-step");
+              }}
+              className="stack-md"
+            >
+              <label className="form-field">
+                <FormLabelText required>Judul</FormLabelText>
+                <FormInput
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  minLength={5}
+                  maxLength={200}
+                />
+                <span className="form-help">5 sampai 200 karakter.</span>
+              </label>
 
-      <div className="content-section stack-md">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            onCreate("next-step");
-          }}
-          className="stack-md"
-        >
-          <label className="form-field">
-            <FormLabelText required>Judul</FormLabelText>
-            <FormInput
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-              minLength={5}
-              maxLength={200}
-            />
-            <span className="form-help">5 sampai 200 karakter.</span>
-          </label>
+              <label className="form-field">
+                <FormLabelText optional>Deskripsi</FormLabelText>
+                <FormTextarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  rows={4}
+                  maxLength={10000}
+                />
+              </label>
 
-          <label className="form-field">
-            <FormLabelText optional>Deskripsi</FormLabelText>
-            <FormTextarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={4}
-              maxLength={10000}
-            />
-          </label>
+              <label className="form-field">
+                <FormLabelText optional>Slug</FormLabelText>
+                <FormInput type="text" value={slug} onChange={(e) => setSlug(e.target.value)} />
+                <span className="form-help">Gunakan huruf kecil, angka, dan tanda hubung.</span>
+              </label>
+            </form>
 
-          <label className="form-field">
-            <FormLabelText optional>Slug</FormLabelText>
-            <FormInput type="text" value={slug} onChange={(e) => setSlug(e.target.value)} />
-            <span className="form-help">Gunakan huruf kecil, angka, dan tanda hubung.</span>
-          </label>
-        </form>
+            {/* Outside the form: Enter in the topic search must not submit the draft. */}
+            <CompetitionTopicsEditor value={topics} onChange={setTopics} />
+          </section>
 
-        {/* Outside the form: Enter in the topic search must not submit the draft. */}
-        <CompetitionTopicsEditor value={topics} onChange={setTopics} />
+          {/* The two cards below hold files and contacts of a saved draft, so their button saves
+              the draft and opens the card itself on step 1. */}
+          <section
+            className="content-section stack-md"
+            id={DOCUMENTS_SECTION_ID}
+            aria-labelledby="create-documents-heading"
+          >
+            <span className="form-label-row">
+              <h2 className="section-title" id="create-documents-heading">
+                {DOKUMEN_LOMBA_HEADING}
+              </h2>
+              <InfoHint text={DOKUMEN_LOMBA_HELP_LINE} />
+            </span>
+            <div className="cluster">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onCreate("documents")}
+                loading={pendingDestination === "documents"}
+                disabled={isCreating && pendingDestination !== "documents"}
+                leadingIcon={<Icon name="upload" />}
+              >
+                Unggah poster atau buku panduan
+              </Button>
+            </div>
+          </section>
+
+          <section
+            className="content-section stack-md"
+            id={CONTACTS_SECTION_ID}
+            aria-labelledby="create-contacts-heading"
+          >
+            <span className="form-label-row">
+              <h2 className="section-title" id="create-contacts-heading">
+                {CONTACTS_HEADING}
+              </h2>
+              <InfoHint text={COMPETITION_CONTACTS_HINT} />
+            </span>
+            <div className="cluster">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onCreate("contacts")}
+                loading={pendingDestination === "contacts"}
+                disabled={isCreating && pendingDestination !== "contacts"}
+                leadingIcon={<Icon name="plus" />}
+              >
+                Isi kontak panitia
+              </Button>
+            </div>
+          </section>
+        </div>
       </div>
 
-      <div className="create-reader-action">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => onCreate("reader")}
-          loading={pendingDestination === "reader"}
-          disabled={pendingDestination === "next-step"}
-        >
-          Isi dari poster atau buku panduan
-        </Button>
-      </div>
-
-      <FormActionBar>
+      <FormActionBar variant="page">
         <IconButton
           variant="plain"
           size="back"
@@ -221,9 +295,10 @@ export const InstitutionCompetitionCreateShell = ({
             type="button"
             onClick={() => onCreate("next-step")}
             loading={pendingDestination === "next-step"}
-            disabled={pendingDestination === "reader"}
+            disabled={isCreating && pendingDestination !== "next-step"}
           >
             Lanjut
+            <Icon name="arrow-right" size="sm" />
           </Button>
         </div>
       </FormActionBar>

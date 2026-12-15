@@ -36,7 +36,7 @@ const DRAFT_NOTICE =
 const LIVE_NOTICE =
   "Dengan menyimpan, Anda menyatakan setiap orang di daftar ini setuju kontaknya tampil untuk umum dan dapat muncul di mesin pencari.";
 const SAVE_FALLBACK = "Kontak gagal disimpan. Coba lagi.";
-const CONTACTS_HINT = `Orang yang bisa dihubungi peserta, sebanyak-banyaknya ${MAX_COMPETITION_CONTACTS}. Nomor tampil di halaman lomba dan membuka WhatsApp.`;
+export const COMPETITION_CONTACTS_HINT = `Orang yang bisa dihubungi peserta, sebanyak-banyaknya ${MAX_COMPETITION_CONTACTS}. Nomor tampil di halaman lomba dan membuka WhatsApp.`;
 
 const CONTACTS_REQUIRED_MESSAGE = "Tambahkan minimal satu kontak panitia.";
 const TOO_MANY_CONTACTS_MESSAGE = `Maksimal ${MAX_COMPETITION_CONTACTS} kontak panitia.`;
@@ -209,7 +209,7 @@ export const CompetitionContactsEditor = ({
           <h2 id="competition-contacts-heading" className="section-title">
             Kontak panitia
           </h2>
-          <InfoHint text={CONTACTS_HINT} />
+          <InfoHint text={COMPETITION_CONTACTS_HINT} />
         </span>
         {hasLoaded && !isLoading && rows.length < MAX_COMPETITION_CONTACTS ? (
           <IconButton
