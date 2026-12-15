@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
+  ButtonLink,
   Card,
   CheckboxField,
   DetailList,
@@ -505,6 +506,11 @@ function ClaimCard({
             </Button>
           </>
         )}
+        {claim.competition.channel === "staff_repost" ? (
+          <ButtonLink href={`/admin/reposts/${claim.competition.id}`} variant="link" size="sm">
+            Buka repost
+          </ButtonLink>
+        ) : null}
       </div>
     </Card>
   );

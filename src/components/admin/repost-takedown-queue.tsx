@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
+  ButtonLink,
   Card,
   CheckboxField,
   DetailList,
@@ -528,6 +529,11 @@ function RequestCard({
         <Button type="button" variant="outline" size="sm" onClick={onDismiss}>
           Tolak
         </Button>
+        {request.channel === "staff_repost" ? (
+          <ButtonLink href={`/admin/reposts/${request.competitionId}`} variant="link" size="sm">
+            Buka repost
+          </ButtonLink>
+        ) : null}
       </div>
     </Card>
   );

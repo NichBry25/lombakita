@@ -209,6 +209,16 @@ describe("what the queue shows", () => {
     expect(disputed.getByText("Budi Pertama, memindahkan repost")).toBeTruthy();
   });
 
+  it("links the claim on a staff repost to that repost's edit page, and shows no such link on a member's repost", async () => {
+    await showQueue(FULL_QUEUE);
+
+    const link = within(cardOf("Lomba Staf Uji")).getByRole("link", { name: "Buka repost" });
+    expect(link.getAttribute("href")).toBe("/admin/reposts/comp_staff");
+    expect(
+      within(cardOf("Lomba Pengunggah Uji")).queryByRole("link", { name: "Buka repost" }),
+    ).toBeNull();
+  });
+
   it("marks a manual repost and shows the staff check of each method", async () => {
     await showQueue(FULL_QUEUE);
 

@@ -896,6 +896,17 @@ export const listTakedownQueueSection = async (
     return { queue: { requests, takenDown: [] }, total };
   });
 
+/** How many takedown requests wait on staff. */
+export const countOpenTakedownRequests = async (
+  actorUserId: string,
+  db: Database = getDb(),
+): Promise<number> =>
+  db.transaction(async (tx) => {
+    await resolvePlatformOpsActor(tx, actorUserId);
+    const openRequests = await selectOpenRequests(tx);
+    return openRequests.length;
+  });
+
 /** The open takedown requests, oldest first, and the reposts that are taken down, newest first. */
 export const listTakedownQueue = async (
   actorUserId: string,

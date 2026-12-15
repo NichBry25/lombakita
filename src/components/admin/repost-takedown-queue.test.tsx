@@ -193,6 +193,24 @@ describe("what the queue shows", () => {
     ).toBeTruthy();
   });
 
+  it("links the request of a staff repost to that repost's edit page with Buka repost", async () => {
+    await showQueue(FULL_QUEUE);
+
+    const link = within(cardOf("Lomba Seluruh Uji")).getByRole("link", { name: "Buka repost" });
+    expect(link.getAttribute("href")).toBe("/admin/reposts/comp_whole");
+  });
+
+  it("shows no Buka repost on the request of a member's repost, and none on a repost that is taken down", async () => {
+    await showQueue(FULL_QUEUE);
+
+    expect(
+      within(cardOf("Lomba Kontak Uji")).queryByRole("link", { name: "Buka repost" }),
+    ).toBeNull();
+    expect(
+      within(cardOf("Repost Staf Turun")).queryByRole("link", { name: "Buka repost" }),
+    ).toBeNull();
+  });
+
   it("says nothing waits when both parts are empty", async () => {
     await showQueue({ requests: [], takenDown: [] });
 

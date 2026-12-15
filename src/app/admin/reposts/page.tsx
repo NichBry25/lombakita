@@ -1,4 +1,5 @@
 import {
+  ButtonLink,
   EmptyState,
   PageHeader,
   Table,
@@ -9,6 +10,8 @@ import {
 import { repostListStatusOf } from "@/components/reposts/repost-list-status";
 import { formatWib } from "@/lib/dates/date-format";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { countPendingClaims } from "@/server/reposts/repost-claim-staff-service";
+import { countOpenTakedownRequests } from "@/server/reposts/repost-moderation-service";
 import { listStaffReposts } from "@/server/reposts/repost-staff-service";
 
 const REPOST_COLUMNS: readonly TableColumn[] = [
@@ -19,9 +22,13 @@ const REPOST_COLUMNS: readonly TableColumn[] = [
 ];
 
 export default async function AdminRepostsPage() {
-  await requireRolePage("platform_ops", { callbackPath: "/admin/reposts" });
+  const session = await requireRolePage("platform_ops", { callbackPath: "/admin/reposts" });
 
-  const reposts = await listStaffReposts();
+  const [reposts, openTakedownRequestCount, pendingClaimCount] = await Promise.all([
+    listStaffReposts(),
+    countOpenTakedownRequests(session.user.id),
+    countPendingClaims(session.user.id),
+  ]);
   const now = new Date();
 
   const rows: TableRowData[] = reposts.map((repost) => {
@@ -54,6 +61,15 @@ export default async function AdminRepostsPage() {
         backName="Panel Platform Operations"
         action={{ kind: "text", href: "/admin/reposts/baru", label: "Repost baru", icon: "plus" }}
       />
+
+      <nav className="cluster" aria-label="Antrean repost">
+        <ButtonLink href="/admin/host-checks/penurunan/permintaan" variant="outline" size="sm">
+          Permintaan penurunan <span className="data-text">({openTakedownRequestCount})</span>
+        </ButtonLink>
+        <ButtonLink href="/admin/host-checks/klaim/menunggu" variant="outline" size="sm">
+          Klaim menunggu <span className="data-text">({pendingClaimCount})</span>
+        </ButtonLink>
+      </nav>
 
       {reposts.length === 0 ? (
         <EmptyState

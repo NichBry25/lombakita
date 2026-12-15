@@ -888,6 +888,14 @@ export const listClaimQueueSection = (
     return { claims, total };
   });
 
+/** How many claims wait on staff for a first decision. A disputed claim is not counted. */
+export const countPendingClaims = (actorUserId: string, db: Database = getDb()): Promise<number> =>
+  db.transaction(async (tx) => {
+    await resolvePlatformOpsActor(tx, actorUserId);
+    const openClaims = await selectOpenClaims(tx);
+    return openClaims.filter((claim) => claim.status === "pending").length;
+  });
+
 /** The claims that wait on staff and the disputed ones, oldest first. */
 export const listClaimQueue = (
   actorUserId: string,

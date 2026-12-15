@@ -98,7 +98,10 @@ import { POST as decideTakedownRoute } from "@/app/api/platform-ops/reposts/take
 import { GET as claimQueueRoute } from "@/app/api/platform-ops/reposts/claims/route";
 import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { GET as documentRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/documents/[documentIndex]/route";
-import { CLAIM_STAFF_AUDIT_EVENTS } from "@/server/reposts/repost-claim-staff-service";
+import {
+  CLAIM_STAFF_AUDIT_EVENTS,
+  countPendingClaims,
+} from "@/server/reposts/repost-claim-staff-service";
 import { findRedirectTarget } from "@/server/reposts/repost-public-read";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -577,6 +580,25 @@ const describeDb = describe.skipIf(skipWithoutDatabase);
 // ── Approval and refusal ─────────────────────────────────────────────────────────────────────
 
 describeDb("the approval and refusal of a waiting claim (real database)", () => {
+  it("the count of waiting claims rises with a filed claim, falls with its approval, and is refused to a member", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const staff = await seedStaff(tx);
+      const countBefore = await countPendingClaims(staff.id, tx);
+
+      const { claimId, claimant } = await fileWaitingMove(tx, competitionId, "penyelenggara");
+      const countWhileWaiting = await countPendingClaims(staff.id, tx);
+      actAs(staff, "platform_ops");
+      const approved = await decideClaim(claimId, { action: "approve", note: STAFF_NOTE });
+      const countAfterApproval = await countPendingClaims(staff.id, tx);
+
+      expect(approved.status).toBe(200);
+      expect(countWhileWaiting).toBe(countBefore + 1);
+      expect(countAfterApproval).toBe(countBefore);
+      await expect(countPendingClaims(claimant.user.id, tx)).rejects.toThrow();
+    });
+  });
+
   it("staff approve a pending claim", async () => {
     await inRollback(async (tx) => {
       const competitionId = await createStaffRepost(tx);
