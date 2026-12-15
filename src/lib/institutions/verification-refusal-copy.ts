@@ -19,6 +19,8 @@ export const VERIFICATION_REFUSAL_COPY: Record<string, string> = {
   verification_invalid_payload:
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   verification_reason_required: "Alasan wajib diisi.",
+  institution_tick_request_waiting:
+    "Permintaan centang institusi ini masih menunggu. Putuskan permintaan itu di antrean Centang.",
   verification_not_found: "Institusi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   institution_not_found: "Institusi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   institution_verification_not_applicable:

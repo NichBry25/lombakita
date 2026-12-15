@@ -149,6 +149,8 @@ const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
   institution_not_found: "Institusi tidak ditemukan, atau Anda bukan pemiliknya.",
   institution_verification_not_applicable: NOT_APPLICABLE_SENTENCE,
   institution_already_verified: "Institusi ini sudah terverifikasi.",
+  institution_tick_no_name_proof_asked:
+    "Institusi ini sudah bercentang dan staf tidak meminta bukti nama, jadi tidak ada dokumen yang perlu dikirim.",
   missing_required_documents: "Lengkapi semua dokumen yang dibutuhkan lalu kirim lagi.",
   verification_submission_already_pending:
     "Pengajuan verifikasi untuk institusi ini masih menunggu tinjauan.",
@@ -167,6 +169,7 @@ const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
 // A refusal after which the page shows something different from what the owner pressed against.
 const REFUSALS_THAT_RELOAD_THE_PAGE: readonly string[] = [
   "institution_already_verified",
+  "institution_tick_no_name_proof_asked",
   "verification_submission_already_pending",
   "institution_tick_path_a_closed",
   "institution_tick_closed_needs_documents",
@@ -556,13 +559,12 @@ export const InstitutionVerificationShell = ({
 
   const isPersonal = institutionType === "personal";
 
-  // The server accepts a document request only while there is something left to decide: a
-  // workspace whose tick came from Instagram, documents or staff has its answer, and one with a
-  // request in the queue has a reviewer holding it. It accepts an Instagram request only on a
-  // workspace with no tick, so on a domain tick the Instagram card shows the held-tick sentence
-  // instead of its form. These derivations decide what the page offers, and the refusal itself is
+  // The server accepts a document request from a workspace with no tick, and from a ticked one
+  // only as the name proof staff asked for. It accepts an Instagram request only on a workspace
+  // with no tick, so during a name proof the Instagram card shows the held-tick sentence instead
+  // of its form. These derivations decide what the page offers, and the refusal itself is
   // server-side.
-  const offersInstagramAndDocuments = !isVerified || tickPath === "domain";
+  const offersInstagramAndDocuments = !isVerified || nameProofDueAt !== null;
   const pendingSubmission = submissions.find((s) => s.status === "pending_review") ?? null;
   const approvedSubmission = submissions.find((s) => s.status === "approved") ?? null;
   const canSubmit = offersInstagramAndDocuments && !pendingSubmission;

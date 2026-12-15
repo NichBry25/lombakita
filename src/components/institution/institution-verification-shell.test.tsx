@@ -518,14 +518,9 @@ describe("the owner tick page", () => {
       const view = mount({ isVerified: true, tickPath });
 
       expect(screen.getByText(tickedLines[tickPath])).toBeTruthy();
-      if (tickPath === "domain") {
-        await waitForPathCards();
-        expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();
-      } else {
-        await screen.findByText("Belum ada pengajuan");
-        expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
-        expect(screen.queryByRole("heading", { name: "Dokumen" })).toBeNull();
-      }
+      await screen.findByText("Belum ada pengajuan");
+      expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Dokumen" })).toBeNull();
       expect(screen.queryByRole("heading", { name: "Email organisasi" })).toBeNull();
       view.unmount();
     }
@@ -533,13 +528,15 @@ describe("the owner tick page", () => {
 
   it("a Path A tick shows the name check, or the running proof with its date", async () => {
     const pendingView = mount({ isVerified: true, tickPath: "domain" });
-    await waitForPathCards();
+    await screen.findByText("Belum ada pengajuan");
     expect(screen.getByText(NAME_CHECK_PENDING_LINE)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Dokumen" })).toBeNull();
     pendingView.unmount();
 
     const checkedView = mount({ isVerified: true, tickPath: "domain", nameChecked: true });
-    await waitForPathCards();
+    await screen.findByText("Belum ada pengajuan");
     expect(screen.queryByText(NAME_CHECK_PENDING_LINE)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Dokumen" })).toBeNull();
     checkedView.unmount();
 
     mount({
@@ -561,7 +558,11 @@ describe("the owner tick page", () => {
   });
 
   it("the held-tick sentence is a plain note, and a line that blocks the social link stays a warning", async () => {
-    const held = mount({ isVerified: true, tickPath: "domain" });
+    const held = mount({
+      isVerified: true,
+      tickPath: "domain",
+      nameProofDueAt: "2026-12-31T00:00:00.000Z",
+    });
     await waitForPathCards();
 
     const heldLine = screen.getByText(REFUSAL_TICK_ALREADY_HELD);
@@ -579,8 +580,8 @@ describe("the owner tick page", () => {
     expect(blockLine.closest(".card-notice")).not.toBeNull();
   });
 
-  it("a Path A tick shows the held-tick sentence in place of the Instagram form", async () => {
-    mount({ isVerified: true, tickPath: "domain" });
+  it("a Path A tick with a running name proof shows the held-tick sentence in place of the Instagram form", async () => {
+    mount({ isVerified: true, tickPath: "domain", nameProofDueAt: "2026-12-31T00:00:00.000Z" });
     await waitForPathCards();
 
     expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();

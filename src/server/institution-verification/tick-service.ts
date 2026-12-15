@@ -162,6 +162,46 @@ export const hasPublishedPaidCompetition = async (
   return paidCompetition !== undefined;
 };
 
+// Serializes the open-submission guard of a single institution for the life of `tx`.
+//
+// Why this exists: "at most one submission awaiting review" is a cross-row predicate, not a state
+// transition on an existing row — the contended row does not exist yet, so there is nothing to
+// compare-and-set against. Under READ COMMITTED two concurrent submissions (a double-clicked submit
+// button is the realistic case) each take a snapshot that cannot see the other's uncommitted insert,
+// both pass the guard, and the ops queue gains a duplicate. A transaction-scoped advisory lock keyed
+// on the institution is the serialization point, matching the per-owner cap lock convention in
+// `institution-workspace/owner-cap-lock.ts` (DEC-0099).
+//
+// Keyed per institution, so one institution's submission never blocks another's. Transaction-scoped
+// and therefore safe under Neon's PgBouncer transaction-mode pooling; do not switch to the
+// session-scoped variant.
+export const acquireInstitutionSubmissionLock = async (
+  tx: TransactionClient,
+  institutionId: string,
+): Promise<void> => {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${`inst_verif_submit:${institutionId}`}))`,
+  );
+};
+
+/** Whether a tick request of the workspace waits for a staff decision. */
+export const hasTickRequestAwaitingReview = async (
+  tx: TransactionClient,
+  institutionId: string,
+): Promise<boolean> => {
+  const [waitingRequest] = await tx
+    .select({ id: institutionVerificationSubmissions.id })
+    .from(institutionVerificationSubmissions)
+    .where(
+      and(
+        eq(institutionVerificationSubmissions.institutionId, institutionId),
+        eq(institutionVerificationSubmissions.status, "pending_review"),
+      ),
+    )
+    .limit(1);
+  return waitingRequest !== undefined;
+};
+
 // Closes the workspace's one pending request, when there is one. Returns the closed row so a
 // caller can read who submitted it, and null when nothing was pending.
 export const closePendingRequestInTransaction = async (
@@ -230,7 +270,6 @@ export const trustTickSubmitterInTransaction = async (
     submissionId: string;
     submitterUserId: string | null;
     requestedPath: TickPath;
-    closedByStaffOverride?: true;
   },
 ): Promise<boolean> => {
   if (input.submitterUserId === null) return false;
@@ -248,7 +287,6 @@ export const trustTickSubmitterInTransaction = async (
       institutionId: input.institutionId,
       submissionId: input.submissionId,
       requestedPath: input.requestedPath,
-      ...(input.closedByStaffOverride ? { closedByStaffOverride: true } : {}),
     },
   });
   return true;

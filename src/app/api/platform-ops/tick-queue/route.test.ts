@@ -3,17 +3,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 
-const { requireSessionRole, listTickQueue, listTickQueueSection } = vi.hoisted(() => ({
-  requireSessionRole: vi.fn(),
-  listTickQueue: vi.fn(),
-  listTickQueueSection: vi.fn(),
-}));
+const { requireSessionRole, listTickQueue, listTickQueueSection, listWaitingRequestOfInstitution } =
+  vi.hoisted(() => ({
+    requireSessionRole: vi.fn(),
+    listTickQueue: vi.fn(),
+    listTickQueueSection: vi.fn(),
+    listWaitingRequestOfInstitution: vi.fn(),
+  }));
 
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
 vi.mock("@/server/institution-verification/name-check-service", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/server/institution-verification/name-check-service")>();
-  return { isTickQueueSection: actual.isTickQueueSection, listTickQueue, listTickQueueSection };
+  return {
+    isTickQueueSection: actual.isTickQueueSection,
+    listTickQueue,
+    listTickQueueSection,
+    listWaitingRequestOfInstitution,
+  };
 });
 
 import { GET } from "./route";
@@ -27,6 +34,7 @@ beforeEach(() => {
   requireSessionRole.mockResolvedValue(opsSession);
   listTickQueue.mockResolvedValue(QUEUE);
   listTickQueueSection.mockResolvedValue({ tickQueue: QUEUE, total: 21 });
+  listWaitingRequestOfInstitution.mockResolvedValue({ tickQueue: QUEUE, total: 1 });
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -47,6 +55,25 @@ describe("GET tick-queue", () => {
     expect(listTickQueue).not.toHaveBeenCalled();
   });
 
+  it("returns the one waiting request of an institution when the requests list is asked with its slug", async () => {
+    const response = await GET(requestFor("?section=requests&institution=komunitas-lama"));
+
+    expect(await response.json()).toEqual({ tickQueue: QUEUE, total: 1 });
+    expect(listWaitingRequestOfInstitution).toHaveBeenCalledWith("komunitas-lama");
+    expect(listTickQueueSection).not.toHaveBeenCalled();
+  });
+
+  it("reads the whole list when the slug comes with another list or is empty", async () => {
+    await GET(requestFor("?section=nameChecks&institution=komunitas-lama"));
+    await GET(requestFor("?section=requests&institution="));
+
+    expect(listWaitingRequestOfInstitution).not.toHaveBeenCalled();
+    expect(listTickQueueSection.mock.calls).toEqual([
+      ["nameChecks", 1],
+      ["requests", 1],
+    ]);
+  });
+
   it("returns 403 and reads nothing when the caller is not platform_ops", async () => {
     requireSessionRole.mockRejectedValueOnce(new AccessError("forbidden", 403, "no"));
 
@@ -55,5 +82,14 @@ describe("GET tick-queue", () => {
     expect(response.status).toBe(403);
     expect(listTickQueue).not.toHaveBeenCalled();
     expect(listTickQueueSection).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 and reads no institution's request when the caller is not platform_ops", async () => {
+    requireSessionRole.mockRejectedValueOnce(new AccessError("forbidden", 403, "no"));
+
+    const response = await GET(requestFor("?section=requests&institution=komunitas-lama"));
+
+    expect(response.status).toBe(403);
+    expect(listWaitingRequestOfInstitution).not.toHaveBeenCalled();
   });
 });

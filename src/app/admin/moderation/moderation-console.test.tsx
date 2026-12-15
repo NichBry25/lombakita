@@ -971,3 +971,34 @@ describe("the search tabs", () => {
     ).toBe("target@example.test");
   });
 });
+
+describe("the console opened on one institution", () => {
+  it("looks the institution up by the slug of the address and shows it", async () => {
+    lookedUpInstitution = institutionFixture();
+    render(
+      <UIPrimitivesProvider>
+        <ModerationConsole initialTabId="institusi" initialInstitutionSlug="komunitas-lama" />
+      </UIPrimitivesProvider>,
+    );
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url)).toContain(
+        "/api/platform-ops/institutions/lookup?slug=komunitas-lama",
+      ),
+    );
+    const field = screen.getByLabelText("Cari institusi berdasarkan slug atau nama");
+    expect((field as HTMLInputElement).value).toBe("komunitas-lama");
+    expect(await screen.findByText(lookedUpInstitution.name)).toBeTruthy();
+  });
+
+  it("looks nothing up without a slug in the address", async () => {
+    render(
+      <UIPrimitivesProvider>
+        <ModerationConsole initialTabId="institusi" />
+      </UIPrimitivesProvider>,
+    );
+
+    await screen.findByLabelText("Cari institusi berdasarkan slug atau nama");
+    expect(sent.filter((request) => request.url.includes("/institutions/lookup"))).toEqual([]);
+  });
+});

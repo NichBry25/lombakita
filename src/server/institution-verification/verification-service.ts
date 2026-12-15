@@ -17,8 +17,9 @@ import {
   VerificationError,
 } from "@/server/institution-verification/verification-core";
 import {
+  acquireInstitutionSubmissionLock,
   closePendingRequestInTransaction,
-  trustTickSubmitterInTransaction,
+  hasTickRequestAwaitingReview,
 } from "@/server/institution-verification/tick-service";
 import {
   writeTickTransition,
@@ -46,6 +47,9 @@ export type InstitutionListItem = {
   rejectionReason: string | null;
   createdAt: Date;
   adminEmail: string | null;
+  isSuspended: boolean;
+  // The tick request that waits for a staff decision, when there is one.
+  waitingRequestId: string | null;
 };
 
 export type VerificationAuditEntry = {
@@ -147,6 +151,15 @@ export const listInstitutionsForPlatformOps = async (options: {
         ORDER BY im.created_at ASC
         LIMIT 1
       )`,
+      isSuspended: sql<boolean>`${institutions.suspendedAt} IS NOT NULL`,
+      // At most one request of an institution waits at a time, so the subquery reads one row.
+      waitingRequestId: sql<string | null>`(
+        SELECT ivs.id
+        FROM institution_verification_submissions ivs
+        WHERE ivs.institution_id = institutions.id
+          AND ivs.status = 'pending_review'
+        LIMIT 1
+      )`,
     })
     .from(institutions)
     .where(statusWhere)
@@ -203,7 +216,6 @@ type StaffDecisionInput = {
   reason: string | null;
 };
 
-const STAFF_TICK_CLOSED_REQUEST_NOTE = "Ditutup karena staf memberi centang langsung.";
 const TICK_TAKEN_CLOSED_REQUEST_NOTE =
   "Ditutup karena centang institusi dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.";
 
@@ -225,12 +237,30 @@ const toStaffDecision = (written: TickTransitionResult): StaffDecision => ({
   },
 });
 
-// Staff give the tick directly. A request the owner still had open asked for the same thing, so it
-// is closed as approved and its submitter is trusted as an approval would trust it.
+// A request that waits holds the proof staff are meant to read, so it is decided in the Centang
+// queue and never passed over by a direct tick. The lock is the one a new request takes, so a
+// request cannot arrive between this read and the tick.
+const assertNoTickRequestWaits = async (
+  tx: TransactionClient,
+  institutionId: string,
+): Promise<void> => {
+  await acquireInstitutionSubmissionLock(tx, institutionId);
+  if (await hasTickRequestAwaitingReview(tx, institutionId)) {
+    throw new VerificationError(
+      "institution_tick_request_waiting",
+      409,
+      "A tick request of this institution waits in the Centang queue. Decide that request instead",
+    );
+  }
+};
+
+// Staff give the tick directly, which is refused while a request of the workspace waits.
 const grantStaffTick = async (
   tx: TransactionClient,
   input: StaffDecisionInput,
 ): Promise<StaffDecision> => {
+  await assertNoTickRequestWaits(tx, input.institutionId);
+
   const written = await writeTickTransition(tx, {
     institutionId: input.institutionId,
     from: input.fromStatus,
@@ -241,22 +271,6 @@ const grantStaffTick = async (
     actorUserId: input.actor.userId,
     reason: input.reason,
   });
-
-  const closedRequest = await closePendingRequestInTransaction(tx, {
-    institutionId: input.institutionId,
-    status: "approved",
-    reviewerUserId: input.actor.userId,
-    reviewerNotes: STAFF_TICK_CLOSED_REQUEST_NOTE,
-  });
-  if (closedRequest) {
-    await trustTickSubmitterInTransaction(tx, input.actor, {
-      institutionId: input.institutionId,
-      submissionId: closedRequest.id,
-      submitterUserId: closedRequest.submittedByUserId,
-      requestedPath: closedRequest.requestedPath,
-      closedByStaffOverride: true,
-    });
-  }
   return toStaffDecision(written);
 };
 

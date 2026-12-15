@@ -5,8 +5,8 @@ import { requireRolePage } from "@/server/auth/page-guard";
 const ADMIN_LINKS = [
   {
     href: "/admin/institutions",
-    label: "Verifikasi institusi",
-    description: "Kelola status dan riwayat verifikasi institusi.",
+    label: "Institusi",
+    description: "Lihat institusi terdaftar, centangnya, dan riwayat statusnya.",
     icon: "building" as const,
   },
   {

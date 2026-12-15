@@ -380,13 +380,17 @@ const clickControl = (selector) => async (page) => {
 
 const openInstitutionStatusFilter = clickControl("#institution-status-filter");
 
-// The table is redrawn for the filter once every badge reads the picked word and the skeleton is gone.
+// The table is redrawn for the filter once every row holds the Centang badge and the skeleton is gone.
 const filterInstitutionsByVerified = async (page) => {
   await openInstitutionStatusFilter(page);
   await page.getByRole("option", { name: "Terverifikasi", exact: true }).click();
   await page.waitForFunction(() => {
-    const badges = Array.from(document.querySelectorAll(".ui-table .status-badge"));
-    return badges.length > 0 && badges.every((badge) => badge.textContent === "Terverifikasi");
+    const statusCells = Array.from(document.querySelectorAll('.ui-table td[data-label="Status"]'));
+    const holdsTickBadge = (cell) =>
+      Array.from(cell.querySelectorAll(".status-badge")).some(
+        (badge) => badge.textContent === "Centang",
+      );
+    return statusCells.length > 0 && statusCells.every(holdsTickBadge);
   });
 };
 

@@ -104,12 +104,12 @@ describe("the name check refusal", () => {
 
 // The tick queue and the institutions page show these refusals, so both read the envelope through
 // the helper. The call sites are counted, not just detected: the tick queue resolves every refusal
-// in one function, and the institutions page has three (the transition, the reject form and the
-// rename). A file that went back to `error.message` at one of them would show the English again
+// in one function, and the institutions page has two (the tick decision form and the rename). A
+// file that went back to `error.message` at one of them would show the English again
 // while a presence check stayed green.
 const CALL_SITES: Array<{ path: string; expected: number }> = [
   { path: "src/components/admin/tick-queue.tsx", expected: 1 },
-  { path: "src/app/admin/institutions/page.tsx", expected: 3 },
+  { path: "src/app/admin/institutions/page.tsx", expected: 2 },
 ];
 
 describe("the operator verification surfaces", () => {

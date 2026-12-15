@@ -1173,15 +1173,17 @@ const MODERATION_TAB_QUERY_KEY = "cari";
 
 export function ModerationConsole({
   initialEmail,
+  initialInstitutionSlug,
   initialTabId = "pengguna",
 }: {
   initialEmail?: string;
+  initialInstitutionSlug?: string;
   initialTabId?: ModerationTabId;
 }) {
   const [tabId, setTabId] = useState<ModerationTabId>(initialTabId);
 
   const [email, setEmail] = useState(initialEmail ?? "");
-  const [institutionQuery, setInstitutionQuery] = useState("");
+  const [institutionQuery, setInstitutionQuery] = useState(initialInstitutionSlug ?? "");
   const [institutionSlug, setInstitutionSlug] = useState("");
   const [competitionSlug, setCompetitionSlug] = useState("");
 
@@ -1193,6 +1195,12 @@ export function ModerationConsole({
   // the only way that entry can render the looked-up panel.
   useEffect(() => {
     if (initialEmail) void userSearch.lookup();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // `?slug=` is how the staff directory of institutions opens this page on one institution.
+  useEffect(() => {
+    if (initialInstitutionSlug) void institutionSearch.lookup();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

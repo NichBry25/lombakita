@@ -129,13 +129,62 @@ describe("PATCH /api/admin/institutions/[id]/verify", () => {
     );
 
     const response = await PATCH(
-      makeRequest({ targetStatus: "verified" }) as never,
+      makeRequest({ targetStatus: "verified", reason: "Dikenal tim." }) as never,
       makeParams("inst_1"),
     );
     const body = await response.json();
 
     expect(response.status).toBe(409);
     expect(body.error.code).toBe("verification_invalid_transition");
+  });
+
+  it("refuses to give a tick without a reason, before the service is called", async () => {
+    requireSessionRole.mockResolvedValue(platformOpsSession);
+
+    const response = await PATCH(
+      makeRequest({ targetStatus: "verified" }) as never,
+      makeParams("inst_1"),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(body.error.code).toBe("verification_reason_required");
+    expect(verifyInstitution).not.toHaveBeenCalled();
+  });
+
+  it("hands the reason of a given tick to the service", async () => {
+    requireSessionRole.mockResolvedValue(platformOpsSession);
+    verifyInstitution.mockResolvedValue({ institution: {}, auditEntry: {} });
+
+    const response = await PATCH(
+      makeRequest({ targetStatus: "verified", reason: "Dikenal tim." }) as never,
+      makeParams("inst_1"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(verifyInstitution).toHaveBeenCalledWith(
+      expect.objectContaining({ targetStatus: "verified", reason: "Dikenal tim." }),
+    );
+  });
+
+  it("answers 409 institution_tick_request_waiting when a request of the institution waits", async () => {
+    requireSessionRole.mockResolvedValue(platformOpsSession);
+    verifyInstitution.mockRejectedValue(
+      new VerificationError(
+        "institution_tick_request_waiting",
+        409,
+        "A tick request of this institution waits in the Centang queue. Decide that request instead",
+      ),
+    );
+
+    const response = await PATCH(
+      makeRequest({ targetStatus: "verified", reason: "Dikenal tim." }) as never,
+      makeParams("inst_1"),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body.error.code).toBe("institution_tick_request_waiting");
   });
 
   it("returns 409 verification_invalid_transition for the automatic removal move", async () => {

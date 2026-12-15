@@ -1620,6 +1620,12 @@ describe.skipIf(skipWithoutDatabase)(
         const owner = await seedCommittedPathATick();
         const staffId = await seedCommittedStaff();
         const database = asDatabase(control);
+        await decideNameCheck(
+          staffId,
+          owner.institutionId,
+          { decision: "require_proof", reason: PROOF_REASON },
+          database,
+        );
         const requestId = await submitDocuments(database, owner);
         const holderPid = await backendPidOf(holder);
         const racerPid = await backendPidOf(racer);
@@ -1653,6 +1659,12 @@ describe.skipIf(skipWithoutDatabase)(
         );
 
         const renamed = await seedCommittedPathATick();
+        await decideNameCheck(
+          staffId,
+          renamed.institutionId,
+          { decision: "require_proof", reason: PROOF_REASON },
+          database,
+        );
         const renameRequestId = await submitDocuments(database, renamed);
         const before = await readWorkspace(database, renamed.institutionId);
 

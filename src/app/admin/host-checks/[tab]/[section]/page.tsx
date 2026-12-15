@@ -43,14 +43,28 @@ const SECTION_VIEWS: Record<string, Record<string, ReactNode>> = {
   },
 };
 
+// The staff directory of institutions links one institution's waiting request with ?institusi=.
+const waitingRequestViewOf = (
+  tabId: string,
+  sectionId: string,
+  institutionSlug: string | undefined,
+): ReactNode | undefined => {
+  if (tabId !== "centang" || sectionId !== "permintaan" || !institutionSlug) return undefined;
+  return <TickQueue section="requests" institutionSlug={institutionSlug} />;
+};
+
 export default async function AdminHostChecksSectionPage(props: {
   params: Promise<{ tab: string; section: string }>;
+  searchParams?: Promise<{ institusi?: string }>;
 }) {
   await requireRolePage("platform_ops", { callbackPath: "/admin/host-checks" });
   const { tab: tabId, section: sectionId } = await props.params;
   const tab = queueTabOf(tabId);
   const section = tab?.sections.find((entry) => entry.id === sectionId);
-  const view = SECTION_VIEWS[tabId]?.[sectionId];
+  const searchParams = await props.searchParams;
+  const view =
+    waitingRequestViewOf(tabId, sectionId, searchParams?.institusi) ??
+    SECTION_VIEWS[tabId]?.[sectionId];
   if (!tab || !section || view === undefined) notFound();
 
   return (

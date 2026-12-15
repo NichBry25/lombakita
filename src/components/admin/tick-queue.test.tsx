@@ -987,3 +987,40 @@ describe("one list of the queue on its own page", () => {
     });
   });
 });
+
+describe("the one waiting request of an institution", () => {
+  it("reads the request of that institution only and links the whole list", async () => {
+    const narrowedUrl = `${QUEUE_URL}?section=requests&page=1&institution=komunitas-lama`;
+    answerRequest = (request) =>
+      request.url === narrowedUrl
+        ? jsonResponse({ tickQueue: queueOf({ requests: [requestFixture()] }), total: 1 })
+        : jsonResponse({});
+    render(
+      <UIPrimitivesProvider>
+        <TickQueue section="requests" institutionSlug="komunitas-lama" />
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("heading", { level: 2, name: "Permintaan centang" });
+
+    expect(sent[0]?.url).toBe(narrowedUrl);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Permintaan centang dari komunitas-lamaTampilkan semua",
+    );
+    expect(screen.getByRole("link", { name: "Tampilkan semua" }).getAttribute("href")).toBe(
+      "/admin/host-checks/centang/permintaan",
+    );
+    expect(screen.getAllByRole("button", { name: "Tinjau" })).toHaveLength(1);
+  });
+
+  it("shows no narrowing line on the whole list", async () => {
+    answerRequest = () => jsonResponse({ tickQueue: queueOf(), total: 0 });
+    render(
+      <UIPrimitivesProvider>
+        <TickQueue section="requests" />
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("heading", { level: 2, name: "Permintaan centang" });
+
+    expect(screen.queryByRole("link", { name: "Tampilkan semua" })).toBeNull();
+  });
+});

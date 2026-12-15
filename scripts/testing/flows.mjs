@@ -354,8 +354,8 @@ const main = async () => {
 
   await runFlow(browser, "ops-institutions", "ops", async (page, capture) => {
     await visit(page, "/admin/institutions");
-    await capture("table", "institution verification table with transition controls");
-    const revoke = page.getByRole("button", { name: /cabut verifikasi/i }).first();
+    await capture("table", "institution directory with its tick controls");
+    const revoke = page.getByRole("button", { name: /cabut centang/i }).first();
     if (await revoke.count()) {
       await revoke.click();
       await capture("revoke-modal", "revocation modal — states that it is not a takedown");

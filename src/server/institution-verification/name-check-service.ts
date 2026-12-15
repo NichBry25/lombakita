@@ -730,6 +730,7 @@ const listPendingRequests = async (
   tx: TransactionClient,
   now: Date,
   page?: number,
+  onlyInstitutionSlug?: string,
 ): Promise<ListedPage<TickQueueRequest>> => {
   const allRows = await tx
     .select({
@@ -750,7 +751,12 @@ const listPendingRequests = async (
     .from(institutionVerificationSubmissions)
     .innerJoin(institutions, eq(institutions.id, institutionVerificationSubmissions.institutionId))
     .leftJoin(users, eq(users.id, institutionVerificationSubmissions.submittedByUserId))
-    .where(eq(institutionVerificationSubmissions.status, "pending_review"))
+    .where(
+      and(
+        eq(institutionVerificationSubmissions.status, "pending_review"),
+        onlyInstitutionSlug === undefined ? undefined : eq(institutions.slug, onlyInstitutionSlug),
+      ),
+    )
     .orderBy(asc(institutionVerificationSubmissions.submittedAt), asc(institutions.id));
   const { entries: rows, total } = keepPage(allRows, page);
 
@@ -1026,6 +1032,21 @@ export const isTickQueueSection = (value: unknown): value is TickQueueSection =>
  * One page of one list of the Centang queue, the other lists left empty, and how many entries the
  * list holds. The reads per entry run only for the page.
  */
+/** The tick request of one institution that waits for a staff decision, as a list of one or none. */
+export const listWaitingRequestOfInstitution = async (
+  institutionSlug: string,
+  db: Database = getDb(),
+): Promise<{ tickQueue: TickQueue; total: number }> => {
+  const now = new Date();
+  return db.transaction(async (tx) => {
+    const listed = await listPendingRequests(tx, now, undefined, institutionSlug);
+    return {
+      tickQueue: { requests: listed.entries, nameChecks: [], runningProofs: [] },
+      total: listed.total,
+    };
+  });
+};
+
 export const listTickQueueSection = async (
   section: TickQueueSection,
   page: number,

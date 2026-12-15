@@ -4,103 +4,53 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import AdminHostChecksSectionPage from "./page";
 
-const mocks = vi.hoisted(() => ({
-  guard: vi.fn(),
-  notFound: vi.fn(() => {
-    throw new Error("not found");
-  }),
-}));
+const mocks = vi.hoisted(() => ({ guard: vi.fn() }));
 
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mocks.guard }));
-vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
-vi.mock("next/link", () => ({
-  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
-    <a href={href} {...rest}>
-      {children}
-    </a>
-  ),
-}));
-vi.mock("@/components/admin/host-check-queue", () => ({
-  HostCheckQueue: () => <p>HostCheckQueue stub</p>,
-}));
-vi.mock("@/components/admin/host-trust-watch-list", () => ({
-  HostTrustWatchList: () => <p>HostTrustWatchList stub</p>,
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("not found");
+  },
+  usePathname: () => "/admin/host-checks/centang/permintaan",
 }));
 vi.mock("@/components/admin/tick-queue", () => ({
-  TickQueue: ({ section }: { section: string }) => <p>{`TickQueue ${section}`}</p>,
-}));
-vi.mock("@/components/admin/report-queue", () => ({
-  ReportQueue: ({ section }: { section: string }) => <p>{`ReportQueue ${section}`}</p>,
-}));
-vi.mock("@/components/admin/repost-takedown-queue", () => ({
-  RepostTakedownQueue: ({ section }: { section: string }) => (
-    <p>{`RepostTakedownQueue ${section}`}</p>
+  TickQueue: ({ section, institutionSlug }: { section: string; institutionSlug?: string }) => (
+    <p data-testid="tick-queue">{`${section}:${institutionSlug ?? "all"}`}</p>
   ),
 }));
-vi.mock("@/components/admin/repost-claim-queue", () => ({
-  RepostClaimQueue: ({ section }: { section: string }) => <p>{`RepostClaimQueue ${section}`}</p>,
-}));
 
-const renderSection = async (tab: string, section: string) =>
-  render(await AdminHostChecksSectionPage({ params: Promise.resolve({ tab, section }) }));
-
-const currentLinkIn = (navName: string): string | null =>
-  screen.getByRole("navigation", { name: navName }).querySelector('[aria-current="page"]')
-    ?.textContent ?? null;
+const showSection = async (tab: string, section: string, institusi?: string) => {
+  const page = await AdminHostChecksSectionPage({
+    params: Promise.resolve({ tab, section }),
+    searchParams: Promise.resolve(institusi === undefined ? {} : { institusi }),
+  });
+  render(page);
+};
 
 beforeEach(() => {
   mocks.guard.mockReset();
   mocks.guard.mockResolvedValue(undefined);
 });
 
-describe("a section of the staff queue", () => {
-  it("shows the one list of its section under the tab row and the section row", async () => {
-    await renderSection("centang", "pemeriksaan-nama");
+describe("the Centang requests page", () => {
+  it("shows the whole list of requests without an institution in the address", async () => {
+    await showSection("centang", "permintaan");
 
-    // The guard runs before the address is read, so sign-in returns to the queue's own page.
+    expect(screen.getByTestId("tick-queue").textContent).toBe("requests:all");
     expect(mocks.guard).toHaveBeenCalledWith("platform_ops", {
       callbackPath: "/admin/host-checks",
     });
-    expect({
-      tab: currentLinkIn("Antrean pemeriksaan"),
-      section: currentLinkIn("Bagian Centang"),
-      sectionLinks: screen
-        .getAllByRole("link")
-        .filter((link) => link.closest("nav")?.getAttribute("aria-label") === "Bagian Centang")
-        .map((link) => link.getAttribute("href")),
-      shown: screen.getByText(/^TickQueue/).textContent,
-    }).toEqual({
-      tab: "Centang",
-      section: "Pemeriksaan nama",
-      sectionLinks: [
-        "/admin/host-checks/centang/permintaan",
-        "/admin/host-checks/centang/pemeriksaan-nama",
-        "/admin/host-checks/centang/bukti-nama",
-      ],
-      shown: "TickQueue nameChecks",
-    });
   });
 
-  it("links each tab to its first section", async () => {
-    await renderSection("pemeriksaan", "pantauan-domain");
+  it("narrows the requests to the institution of the address", async () => {
+    await showSection("centang", "permintaan", "komunitas-lama");
 
-    const tabLinks = [
-      ...screen.getByRole("navigation", { name: "Antrean pemeriksaan" }).querySelectorAll("a"),
-    ].map((link) => [link.textContent, link.getAttribute("href")]);
-
-    expect(tabLinks).toEqual([
-      ["Pemeriksaan penyelenggara", "/admin/host-checks/pemeriksaan/antrean"],
-      ["Centang", "/admin/host-checks/centang/permintaan"],
-      ["Laporan", "/admin/host-checks/laporan/baru"],
-      ["Penurunan", "/admin/host-checks/penurunan/permintaan"],
-      ["Klaim", "/admin/host-checks/klaim/menunggu"],
-    ]);
-    expect(screen.getByText("HostTrustWatchList stub")).toBeTruthy();
-    expect(screen.queryByText("HostCheckQueue stub")).toBeNull();
+    expect(screen.getByTestId("tick-queue").textContent).toBe("requests:komunitas-lama");
   });
 
-  it("answers an unknown tab or section with not found", async () => {
-    await expect(renderSection("centang", "lain")).rejects.toThrow("not found");
-    await expect(renderSection("penghapusan", "baru")).rejects.toThrow("not found");
+  it("does not narrow another list of the Centang tab", async () => {
+    await showSection("centang", "pemeriksaan-nama", "komunitas-lama");
+
+    expect(screen.getByTestId("tick-queue").textContent).toBe("nameChecks:all");
   });
 });

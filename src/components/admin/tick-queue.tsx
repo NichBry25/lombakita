@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
+  ButtonLink,
   DetailList,
   EmptyState,
   Feedback,
@@ -748,21 +749,38 @@ function TickSection({
   );
 }
 
+const ALL_REQUESTS_HREF = "/admin/host-checks/centang/permintaan";
+
+const queueUrlOf = (
+  section: TickQueueSection | undefined,
+  page: number,
+  institutionSlug: string | undefined,
+): string => {
+  if (section === undefined) return QUEUE_URL;
+  const params = new URLSearchParams({ section, page: String(page) });
+  if (institutionSlug !== undefined) params.set("institution", institutionSlug);
+  return `${QUEUE_URL}?${params}`;
+};
+
 // The staff Centang queue: tick requests, name checks and running name proofs, each decided
 // through its own route.
 // The three lists of the Centang queue, each on its own page.
 export type TickQueueSection = "requests" | "nameChecks" | "runningProofs";
 
-export function TickQueue({ section }: { section?: TickQueueSection } = {}) {
+export function TickQueue({
+  section,
+  institutionSlug,
+}: {
+  section?: TickQueueSection;
+  // Narrows the list of requests to the one waiting request of this institution.
+  institutionSlug?: string;
+} = {}) {
   const { addToast } = useToast();
   const { openModal, closeModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingReviewId, setOpeningReviewId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const queueUrl =
-    section === undefined
-      ? QUEUE_URL
-      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
+  const queueUrl = queueUrlOf(section, page, institutionSlug);
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
   // It sets no state, so the mount effect and the reload can both await it.
@@ -970,6 +988,14 @@ export function TickQueue({ section }: { section?: TickQueueSection } = {}) {
 
   return (
     <div className="stack-md">
+      {institutionSlug === undefined ? null : (
+        <p className="search-result-line" role="status">
+          {`Permintaan centang dari ${institutionSlug}`}
+          <ButtonLink href={ALL_REQUESTS_HREF} variant="link" size="sm">
+            Tampilkan semua
+          </ButtonLink>
+        </p>
+      )}
       {shows("requests") ? (
         <TickSection title="Permintaan centang" isEmpty={requests.length === 0}>
           {requests.map((item) => (

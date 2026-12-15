@@ -1160,11 +1160,19 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("a workspace that holds a Path A tick still sends documents", async () => {
+    it("a workspace that holds a Path A tick sends documents only while staff ask for a name proof", async () => {
       await inRollback(async (tx) => {
         const owner = await buildTickOwner(tx);
         await pressPathA(tx, owner.ownerId, owner.slug);
 
+        const unasked = await submit(tx, owner.ownerId, owner.slug, {
+          documents: COMPANY_DOCUMENTS,
+        });
+
+        expectRefusal(unasked, 409, "institution_tick_no_name_proof_asked");
+        expect(await submissionRowsOf(tx, owner.institutionId)).toEqual([]);
+
+        await startNameProof(tx, owner.institutionId);
         await submitDocuments(tx, owner);
 
         const rows = await submissionRowsOf(tx, owner.institutionId);

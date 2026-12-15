@@ -12,8 +12,9 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 // The request that a decision closes and the trust of its submitter are read through the real
 // database in tick-staff-db.integration.test.ts. Here no request is pending.
 vi.mock("@/server/institution-verification/tick-service", () => ({
+  acquireInstitutionSubmissionLock: vi.fn(async () => undefined),
   closePendingRequestInTransaction: vi.fn(async () => null),
-  trustTickSubmitterInTransaction: vi.fn(async () => false),
+  hasTickRequestAwaitingReview: vi.fn(async () => false),
 }));
 
 import { VerificationError } from "./verification-core";

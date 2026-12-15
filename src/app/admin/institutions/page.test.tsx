@@ -22,13 +22,26 @@ const rowFixture = (overrides: { id?: string; slug?: string; tickPath?: TickPath
   slug: "komunitas-lama",
   verificationStatus: "verified",
   tickPath: null as TickPath,
-  verifiedAt: "2026-11-01T03:00:00.000Z",
+  verifiedAt: "2026-11-01T03:00:00.000Z" as string | null,
   rejectedAt: null,
   rejectionReason: null,
   createdAt: "2026-10-01T03:00:00.000Z",
   adminEmail: "rina@acme.example",
+  isSuspended: false,
+  waitingRequestId: null as string | null,
   ...overrides,
 });
+
+const untickedRow = (overrides: Partial<ReturnType<typeof rowFixture>> = {}) => ({
+  ...rowFixture(),
+  verificationStatus: "pending_verification",
+  verifiedAt: null,
+  ...overrides,
+});
+
+const VERIFY_URL = "/api/admin/institutions/inst_1/verify";
+
+const verifyRequests = (): SentRequest[] => sent.filter((request) => request.url === VERIFY_URL);
 
 type SentRequest = { url: string; method: string; body: unknown };
 
@@ -110,8 +123,7 @@ describe("the table", () => {
   it("shows the page title without a count badge", async () => {
     await showPage([rowFixture()]);
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Verifikasi institusi");
-    expect(screen.getByRole("heading", { level: 1, name: "Verifikasi institusi" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Institusi");
     expect(screen.queryByText("1 institusi")).toBeNull();
   });
 
@@ -125,26 +137,28 @@ describe("the table", () => {
     }
   });
 
-  it("shows the short status words", async () => {
+  it("shows a badge for a tick, a suspension and a waiting request, and none for a row with nothing decided", async () => {
     await showPage([
       rowFixture({ id: "inst_1" }),
-      { ...rowFixture({ id: "inst_2" }), verificationStatus: "pending_verification" },
+      untickedRow({ id: "inst_2" }),
       { ...rowFixture({ id: "inst_3" }), verificationStatus: "under_review" },
       { ...rowFixture({ id: "inst_4" }), verificationStatus: "rejected" },
+      { ...rowFixture({ id: "inst_5" }), isSuspended: true },
+      untickedRow({ id: "inst_6", waitingRequestId: "request_6" }),
     ]);
 
-    const badges = Array.from(document.querySelectorAll(".status-badge")).map(
-      (badge) => badge.textContent,
+    const badgesOfRow = Array.from(document.querySelectorAll('td[data-label="Status"]')).map(
+      (cell) =>
+        Array.from(cell.querySelectorAll(".status-badge")).map((badge) => badge.textContent),
     );
-    expect(badges).toEqual(["Terverifikasi", "Menunggu", "Ditinjau", "Ditolak"]);
-    for (const oldWords of [
-      "Menunggu Verifikasi",
-      "Sedang Ditinjau",
-      "Terverifikasi Admin",
-      "Ditolak Admin",
-    ]) {
-      expect(badges).not.toContain(oldWords);
-    }
+    expect(badgesOfRow).toEqual([
+      ["Centang"],
+      [],
+      ["Ditinjau"],
+      ["Ditolak"],
+      ["Centang", "Ditangguhkan"],
+      ["Menunggu"],
+    ]);
   });
 
   it("keeps Lihat log in the Aksi cell and opens the history of its row", async () => {
@@ -183,11 +197,148 @@ describe("the table", () => {
     const optionNames = screen.getAllByRole("option").map((option) => option.textContent);
     expect(optionNames).toEqual([
       "Semua Institusi",
-      "Menunggu",
+      "Belum bercentang",
       "Ditinjau",
       "Terverifikasi",
       "Ditolak",
     ]);
+  });
+});
+
+describe("the actions of a directory row", () => {
+  const actionNamesOf = (rowIndex: number): string[] => {
+    const cell = document.querySelectorAll('td[data-label="Aksi"]')[rowIndex] as HTMLElement;
+    return within(cell)
+      .queryAllByRole("button")
+      .concat(within(cell).queryAllByRole("link"))
+      .map((control) => control.textContent || control.getAttribute("aria-label") || "");
+  };
+
+  it("offers Beri Centang without a tick, Cabut centang with one, and Buka only while a request waits", async () => {
+    await showPage([
+      untickedRow({ id: "inst_1" }),
+      rowFixture({ id: "inst_2" }),
+      untickedRow({ id: "inst_3", waitingRequestId: "request_3" }),
+    ]);
+
+    expect(actionNamesOf(0)).toEqual([
+      "Beri Centang",
+      "Ubah nama Komunitas Lama",
+      "Lihat log",
+      "Moderasi",
+    ]);
+    expect(actionNamesOf(1)).toEqual([
+      "Cabut centang",
+      "Ubah nama Komunitas Lama",
+      "Lihat log",
+      "Moderasi",
+    ]);
+    expect(actionNamesOf(2)).toEqual(["Ubah nama Komunitas Lama", "Lihat log", "Buka", "Moderasi"]);
+    for (const removedButton of [
+      "Tinjau",
+      "Tolak",
+      "Verifikasi",
+      "Cabut verifikasi",
+      "Tinjau ulang",
+    ]) {
+      expect(screen.queryByRole("button", { name: removedButton })).toBeNull();
+    }
+  });
+
+  it("links the waiting request in the Centang queue and the institution in Moderasi", async () => {
+    await showPage([untickedRow({ waitingRequestId: "request_1" })]);
+
+    expect(screen.getByRole("link", { name: "Buka" }).getAttribute("href")).toBe(
+      "/admin/host-checks/centang/permintaan?institusi=komunitas-lama",
+    );
+    expect(screen.getByRole("link", { name: "Moderasi" }).getAttribute("href")).toBe(
+      "/admin/moderation?cari=institusi&slug=komunitas-lama",
+    );
+  });
+});
+
+describe("the Beri Centang dialog", () => {
+  const openDialog = (): HTMLElement => {
+    fireEvent.click(screen.getByRole("button", { name: "Beri Centang" }));
+    return screen.getByRole("dialog", { name: "Beri Centang" });
+  };
+
+  it("sends nothing without a reason and says the reason is required", async () => {
+    await showPage([untickedRow()]);
+    const dialog = openDialog();
+
+    typeInto(dialog, /^Alasan memberi centang/, "   ");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Beri Centang" }));
+
+    expect(await within(dialog).findByText("Alasan memberi centang wajib diisi.")).toBeTruthy();
+    expect(fieldOf(dialog, /^Alasan memberi centang/).getAttribute("aria-invalid")).toBe("true");
+    expect(verifyRequests()).toEqual([]);
+  });
+
+  it("gives the tick with the trimmed reason, says so and reads the list again", async () => {
+    await showPage([untickedRow()]);
+    const dialog = openDialog();
+
+    typeInto(dialog, /^Alasan memberi centang/, "  Dikenal tim.  ");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Beri Centang" }));
+
+    await waitFor(() => {
+      expect(verifyRequests()).toEqual([
+        {
+          url: VERIFY_URL,
+          method: "PATCH",
+          body: { targetStatus: "verified", reason: "Dikenal tim." },
+        },
+      ]);
+    });
+    await waitFor(() => {
+      const toast = screen.getByText("Centang diberikan.").closest("[data-toast-type]");
+      expect(toast?.getAttribute("data-toast-type")).toBe("success");
+    });
+    await waitFor(() => {
+      expect(listReads()).toHaveLength(2);
+    });
+  });
+
+  it("says in the dialog that a request waits when the server refuses for that", async () => {
+    await showPage([untickedRow()]);
+    answerIdentity = () => refusal("institution_tick_request_waiting", 409);
+    const dialog = openDialog();
+
+    typeInto(dialog, /^Alasan memberi centang/, "Dikenal tim.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Beri Centang" }));
+
+    await waitFor(() => {
+      expect(failureOf(dialog)).toBe(
+        "Permintaan centang institusi ini masih menunggu. Putuskan permintaan itu di antrean Centang.",
+      );
+    });
+    expect(listReads()).toHaveLength(1);
+  });
+});
+
+describe("the Cabut centang dialog", () => {
+  it("removes the tick with its reason, and sends nothing without one", async () => {
+    await showPage([rowFixture()]);
+    fireEvent.click(screen.getByRole("button", { name: "Cabut centang" }));
+    const dialog = screen.getByRole("dialog", { name: "Cabut centang" });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cabut centang" }));
+    expect(await within(dialog).findByText("Alasan pencabutan wajib diisi.")).toBeTruthy();
+    expect(verifyRequests()).toEqual([]);
+
+    typeInto(dialog, /^Alasan pencabutan/, "Nama dipakai pihak lain.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cabut centang" }));
+
+    await waitFor(() => {
+      expect(verifyRequests()).toEqual([
+        {
+          url: VERIFY_URL,
+          method: "PATCH",
+          body: { targetStatus: "rejected", reason: "Nama dipakai pihak lain." },
+        },
+      ]);
+    });
   });
 });
 

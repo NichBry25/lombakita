@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/ui";
 import { requireRolePage } from "@/server/auth/page-guard";
 
 export default async function AdminModerationPage(props: {
-  searchParams?: Promise<{ email?: string; cari?: string }>;
+  searchParams?: Promise<{ email?: string; cari?: string; slug?: string }>;
 }) {
   await requireRolePage("platform_ops", { callbackPath: "/admin/moderation" });
 
@@ -17,6 +17,7 @@ export default async function AdminModerationPage(props: {
       />
       <ModerationConsole
         initialEmail={searchParams?.email}
+        initialInstitutionSlug={searchParams?.slug}
         initialTabId={moderationTabIdOf(searchParams?.cari)}
       />
     </main>

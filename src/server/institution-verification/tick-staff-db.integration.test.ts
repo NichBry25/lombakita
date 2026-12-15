@@ -142,10 +142,15 @@ import {
   HostIdentityKeyError,
 } from "@/server/host-trust/removed-host-identity";
 import { enqueueInstitutionTickNotice } from "@/server/async/enqueue";
-import { decideNameCheck, listTickQueue, listTickQueueSection } from "./name-check-service";
+import {
+  decideNameCheck,
+  listTickQueue,
+  listTickQueueSection,
+  listWaitingRequestOfInstitution,
+} from "./name-check-service";
 import { reviewVerificationSubmission, SubmissionError } from "./submission-service";
 import { tickByOrganizationDomain } from "./tick-service";
-import { verifyInstitution } from "./verification-service";
+import { listInstitutionsForPlatformOps, verifyInstitution } from "./verification-service";
 import { VerificationError } from "./verification-core";
 import { POST as submitRoute } from "@/app/api/v1/institutions/[institutionSlug]/verification/submit/route";
 import { PATCH as settingsRoute } from "@/app/api/v1/institutions/[institutionSlug]/settings/route";
@@ -736,34 +741,122 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("a staff override closes a pending request and trusts its submitter", async () => {
+    it("a staff override is refused while a request of the workspace waits, and nothing changes", async () => {
       await inRollback(async (tx) => {
         const owner = await buildUntrustedOwner(tx);
         const staffId = await seedStaff(tx);
         const requestId = await submitInstagram(tx, owner);
+        const before = {
+          row: await readWorkspace(tx, owner.institutionId),
+          audit: await auditRowsOf(tx, owner.institutionId),
+          requests: await submissionRowsOf(tx, owner.institutionId),
+        };
+
+        const refused = await refusalOf(
+          verifyInstitution({
+            institutionId: owner.institutionId,
+            targetStatus: "verified",
+            reason: "Dikenal tim.",
+            actorUserId: staffId,
+            db: tx,
+          }),
+        );
+
+        expect(refused).toBeInstanceOf(VerificationError);
+        expect(refused).toMatchObject({ code: "institution_tick_request_waiting", status: 409 });
+        expect({
+          row: await readWorkspace(tx, owner.institutionId),
+          audit: await auditRowsOf(tx, owner.institutionId),
+          requests: await submissionRowsOf(tx, owner.institutionId),
+        }).toEqual(before);
+        expect(await tierOf(tx, owner.ownerId)).toBe("minimal");
+        expect(await raisedByTickRowsOf(tx, owner.ownerId)).toEqual([]);
+
+        // The request is still there to decide, and deciding it gives the tick.
+        await approve(tx, staffId, requestId);
+        expect((await readWorkspace(tx, owner.institutionId)).tickPath).toBe("instagram");
+      });
+    });
+
+    it("a staff override goes through once the waiting request is decided, with its reason on the audit row", async () => {
+      await inRollback(async (tx) => {
+        const owner = await buildUntrustedOwner(tx);
+        const staffId = await seedStaff(tx);
+        const requestId = await submitDocuments(tx, owner);
+        await reviewVerificationSubmission(requestId, "rejected", "Dokumen buram.", staffId, tx);
 
         await verifyInstitution({
           institutionId: owner.institutionId,
           targetStatus: "verified",
+          reason: "Dikenal tim.",
           actorUserId: staffId,
           db: tx,
         });
 
-        expect((await readWorkspace(tx, owner.institutionId)).tickPath).toBe("staff");
-        const [request] = await submissionRowsOf(tx, owner.institutionId);
-        expect(request).toMatchObject({
-          status: "approved",
-          reviewerUserId: staffId,
-          reviewerNotes: "Ditutup karena staf memberi centang langsung.",
-        });
-        expect(await tierOf(tx, owner.ownerId)).toBe("elevated");
-        const raised = await raisedByTickRowsOf(tx, owner.ownerId);
-        expect(raised).toHaveLength(1);
-        expect(raised[0]?.metadata).toMatchObject({ closedByStaffOverride: true });
+        const row = await readWorkspace(tx, owner.institutionId);
+        expect(row.verificationStatus).toBe("verified");
+        expect(row.tickPath).toBe("staff");
+        const audit = await auditRowsOf(tx, owner.institutionId);
+        expect(audit.at(-1)).toMatchObject({ toStatus: "verified", reason: "Dikenal tim." });
+      });
+    });
 
-        const later = await refusalOf(approve(tx, staffId, requestId));
-        expect(later).toBeInstanceOf(SubmissionError);
-        expect(later).toMatchObject({ code: "submission_already_reviewed", status: 409 });
+    it("the staff directory says which institution has a request waiting and which is suspended", async () => {
+      await inRollback(async (tx) => {
+        const waiting = await buildUntrustedOwner(tx);
+        const quiet = await buildUntrustedOwner(tx);
+        const staffId = await seedStaff(tx);
+        const requestId = await submitInstagram(tx, waiting);
+        await tx
+          .update(schema.institutions)
+          .set({ suspendedAt: new Date() })
+          .where(eq(schema.institutions.id, quiet.institutionId));
+        const directoryRowOf = async (slug: string) => {
+          const listed = await listInstitutionsForPlatformOps({
+            actorRole: "platform_ops",
+            slug,
+            db: tx,
+          });
+          return listed.institutions.map((row) => ({
+            id: row.id,
+            isSuspended: row.isSuspended,
+            waitingRequestId: row.waitingRequestId,
+          }));
+        };
+
+        expect(await directoryRowOf(waiting.slug)).toEqual([
+          { id: waiting.institutionId, isSuspended: false, waitingRequestId: requestId },
+        ]);
+        expect(await directoryRowOf(quiet.slug)).toEqual([
+          { id: quiet.institutionId, isSuspended: true, waitingRequestId: null },
+        ]);
+
+        await approve(tx, staffId, requestId);
+        expect(await directoryRowOf(waiting.slug)).toEqual([
+          { id: waiting.institutionId, isSuspended: false, waitingRequestId: null },
+        ]);
+      });
+    });
+
+    it("the one waiting request of an institution is listed alone, and no longer once decided", async () => {
+      await inRollback(async (tx) => {
+        const asked = await buildUntrustedOwner(tx);
+        const other = await buildUntrustedOwner(tx);
+        const staffId = await seedStaff(tx);
+        const requestId = await submitInstagram(tx, asked);
+        await submitInstagram(tx, other);
+
+        const listed = await listWaitingRequestOfInstitution(asked.slug, tx);
+
+        expect(listed.total).toBe(1);
+        expect(listed.tickQueue.requests.map((request) => request.submissionId)).toEqual([
+          requestId,
+        ]);
+        expect([listed.tickQueue.nameChecks, listed.tickQueue.runningProofs]).toEqual([[], []]);
+
+        await approve(tx, staffId, requestId);
+        const afterDecision = await listWaitingRequestOfInstitution(asked.slug, tx);
+        expect(afterDecision).toMatchObject({ total: 0, tickQueue: { requests: [] } });
       });
     });
 
@@ -791,35 +884,6 @@ describe.skipIf(skipWithoutDatabase)(
         expect(row.verificationStatus).toBe("verified");
         expect(row.tickPath).toBe("instagram");
         expect(result.trustedSubmitter).toBe(false);
-      });
-    });
-
-    it("a staff override closes a matched submitter's pending request and does not trust them", async () => {
-      await inRollback(async (tx) => {
-        const staffId = await seedStaff(tx);
-        const removed = await buildTickOwner(tx);
-        await removeHostTrust(staffId, removed.ownerId, "Hadiah tidak sesuai.", tx);
-        const owner = await buildUntrustedOwner(tx);
-        await submitInstagram(tx, owner);
-
-        await verifyInstitution({
-          institutionId: owner.institutionId,
-          targetStatus: "verified",
-          actorUserId: staffId,
-          db: tx,
-        });
-
-        const row = await readWorkspace(tx, owner.institutionId);
-        expect(row.verificationStatus).toBe("verified");
-        expect(row.tickPath).toBe("staff");
-        const [request] = await submissionRowsOf(tx, owner.institutionId);
-        expect(request).toMatchObject({
-          status: "approved",
-          reviewerUserId: staffId,
-          reviewerNotes: "Ditutup karena staf memberi centang langsung.",
-        });
-        expect(await tierOf(tx, owner.ownerId)).toBe("minimal");
-        expect(await raisedByTickRowsOf(tx, owner.ownerId)).toEqual([]);
       });
     });
 
