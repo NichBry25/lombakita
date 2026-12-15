@@ -1754,6 +1754,12 @@ svg {
   background: var(--color-surface);
 }
 
+/* The pinned cells of a highlighted row carry its tint too, over the same opaque fill. */
+.ui-table > tbody > tr[data-highlighted]:not([data-band-row]) > td:first-child,
+.ui-table > tbody > tr[data-highlighted]:not([data-band-row]) > td[data-pin="end"] {
+  background: color-mix(in srgb, var(--color-highlight) 14%, var(--color-surface));
+}
+
 /* The same space on both sides, so the gap from the divider line to the first control equals the
    gap from the last control to the frame border. */
 .ui-table > thead > tr > th[data-pin="end"],
@@ -10977,7 +10983,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .topic-picker-field {
   display: flex;
-  min-height: var(--touch-target);
+  min-height: var(--control-height-md);
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-1-5);
@@ -11014,7 +11020,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-1);
+  height: var(--pill-height);
+  padding: var(--space-0) var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--brand-palm);
   color: var(--brand-paper);
@@ -11034,12 +11041,13 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-micro);
 }
 
-/* Drawn at 20 px. Its 44 px press area stays as an invisible band. */
+/* Drawn at 20 px, and the arrow at 32 px. Each keeps a 44 px press area as an invisible band. */
 .topic-picker-remove {
   position: relative;
   display: inline-grid;
   width: var(--space-5);
   height: var(--space-5);
+  min-height: var(--space-5);
   place-items: center;
   padding: var(--space-0);
   border: 0;
@@ -11049,7 +11057,8 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   cursor: pointer;
 }
 
-.topic-picker-remove::after {
+.topic-picker-remove::after,
+.topic-picker-toggle::after {
   content: "";
   position: absolute;
   inset-inline-start: 50%;
@@ -11066,6 +11075,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .topic-picker-search {
   min-width: var(--edit-topic-search-width);
+  min-height: var(--pill-height);
   flex: 1;
   padding: var(--space-1) var(--space-2);
   border: 0;
@@ -11076,9 +11086,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 .topic-picker-toggle {
+  position: relative;
   display: inline-grid;
   width: var(--space-8);
   height: var(--space-8);
+  min-height: var(--space-8);
   place-items: center;
   padding: var(--space-0);
   border: 0;
