@@ -473,7 +473,10 @@ const stubFetchSequence = (responses: Array<() => Response>) => {
   return calls;
 };
 
-const shellWithContactAt = (step: 1 | 5, initialPublishReadiness: CompetitionPublishReadiness) => (
+const shellWithContactAt = (
+  step: 1 | 2 | 5,
+  initialPublishReadiness: CompetitionPublishReadiness,
+) => (
   <UIPrimitivesProvider>
     <PageTransitionProvider>
       <InstitutionCompetitionEditShell
@@ -493,68 +496,58 @@ const readinessNote = () => document.getElementById("publish-readiness-message")
 const publishButton = () => screen.getByRole("button", { name: "Terbitkan" });
 
 const COMPETITION_URL = "GET /api/v1/competitions/comp_1";
+const COMPETITION_PATCH = "PATCH /api/v1/competitions/comp_1";
 const CONTACTS_GET = "GET /api/v1/competitions/comp_1/contacts";
 const CONTACTS_PUT = "PUT /api/v1/competitions/comp_1/contacts";
 const PUBLISH_POST = "POST /api/v1/institutions/institusi-contoh/competitions/comp_1/publish";
 
 describe("the contact persons part in the edit shell", () => {
-  it("fills the contacts on step 5 and saves them before publishing", async () => {
+  const STEP_ONE_HREF =
+    "/institution/institusi-contoh/competitions/lomba-contoh-2026/edit?langkah=1";
+  const summaryValueOf = (term: string): string | null | undefined =>
+    [...document.querySelectorAll(".edit-summary-rows dt")].find(
+      (element) => element.textContent === term,
+    )?.nextElementSibling?.textContent;
+
+  it("fills the contacts on step 1 of a draft and saves them with Lanjut", async () => {
     const calls = stubFetchSequence([
       () => loadOk(CONTACT_MISSING),
       () => draftContacts("0812-3456-7890"),
+      () => okShellJson({ competition: COMPETITION }),
       SAVED_CONTACTS,
-      () => okShellJson({ competition: { ...COMPETITION, status: "published" } }),
+      () => loadOk(READY),
+      () => okShellJson({ contacts: [STORED_BUDI], isDraft: true, suggestion: null }),
     ]);
 
-    render(shellWithContactAt(5, CONTACT_MISSING));
+    render(shellWithContactAt(1, CONTACT_MISSING));
 
     const phone = (await screen.findByLabelText(PHONE_LABEL)) as HTMLInputElement;
     expect(phone.value).toBe("0812-3456-7890");
-    // The sign-up number alone is not a contact: the name and the role make the row one.
-    expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByText(CONTACT_MISSING_REASON)).toBeTruthy();
+    expect(screen.getByText(DRAFT_NOTICE)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText(NAME_LABEL), { target: { value: "Budi Santoso" } });
     fireEvent.change(screen.getByLabelText(ROLE_LABEL), { target: { value: "Ketua panitia" } });
-    await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
-    expect(screen.queryByText(CONTACT_MISSING_REASON)).toBeNull();
-    // Nothing blocks publishing, so the bar holds Terbitkan and no sentence.
-    expect(readinessNote()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
-    fireEvent.click(publishButton());
-
-    await waitFor(() =>
-      expect(mockPush).toHaveBeenCalledWith(
-        "/institution/institusi-contoh/competitions/lomba-contoh-2026",
-      ),
-    );
-    expect(calls).toEqual([COMPETITION_URL, CONTACTS_GET, CONTACTS_PUT, PUBLISH_POST]);
+    // Lanjut saves the step's own fields, then the contact card.
+    await waitFor(() => expect(calls).toContain(CONTACTS_PUT));
+    expect(calls.slice(0, 4)).toEqual([
+      COMPETITION_URL,
+      CONTACTS_GET,
+      COMPETITION_PATCH,
+      CONTACTS_PUT,
+    ]);
     const putCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
     expect(JSON.parse(putCall![1]!.body as string)).toEqual({
       contacts: [{ name: "Budi Santoso", phone: "0812-3456-7890", roleLabel: "Ketua panitia" }],
     });
   });
 
-  it("names the missing contact and holds Terbitkan back while no row is filled", async () => {
-    stubFetchSequence([() => loadOk(CONTACT_MISSING), () => draftContacts(null)]);
-
-    render(shellWithContactAt(5, CONTACT_MISSING));
-
-    const phone = (await screen.findByLabelText(PHONE_LABEL)) as HTMLInputElement;
-    expect(phone.value).toBe("");
-    expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
-    // The notice names the reason, and the bar says only that publishing is not possible yet.
-    expect(screen.getByText(CONTACT_MISSING_REASON)).toBeTruthy();
-    expect(document.querySelector(".form-action-bar-panel .bar-note")?.textContent).toBe(
-      "Belum bisa diterbitkan",
-    );
-    expect(screen.queryByRole("link", { name: "Isi kontak panitia" })).toBeNull();
-  });
-
-  it("publishes nothing when the contacts are refused", async () => {
+  it("keeps a draft on step 1 when the contacts are refused", async () => {
     const calls = stubFetchSequence([
       () => loadOk(CONTACT_MISSING),
       () => draftContacts("+1 555 123 4567"),
+      () => okShellJson({ competition: COMPETITION }),
       () =>
         new Response(
           JSON.stringify({
@@ -567,41 +560,114 @@ describe("the contact persons part in the edit shell", () => {
         ),
     ]);
 
-    render(shellWithContactAt(5, CONTACT_MISSING));
+    render(shellWithContactAt(1, CONTACT_MISSING));
 
     await screen.findByLabelText(PHONE_LABEL);
     fireEvent.change(screen.getByLabelText(NAME_LABEL), { target: { value: "Budi Santoso" } });
     fireEvent.change(screen.getByLabelText(ROLE_LABEL), { target: { value: "Ketua panitia" } });
-    await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
-    fireEvent.click(publishButton());
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
     expect(
       await screen.findByText(`Kontak panitia belum tersimpan. ${PHONE_INVALID_MESSAGE}`),
     ).toBeTruthy();
-    expect(calls).toEqual([COMPETITION_URL, CONTACTS_GET, CONTACTS_PUT]);
+    expect(calls).toEqual([COMPETITION_URL, CONTACTS_GET, COMPETITION_PATCH, CONTACTS_PUT]);
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("reloads the readiness when the publish is refused after the contacts were saved", async () => {
-    const calls = stubFetchSequence([
-      () => loadOk(CONTACT_MISSING),
-      () => draftContacts("0812-3456-7890"),
-      SAVED_CONTACTS,
-      () => failedJson({ error: { code: "institution_suspended" } }),
-      () => loadOk({ canPublish: false, blockers: ["institution_suspended"] }),
-      () => okShellJson({ contacts: [STORED_BUDI], isDraft: true, suggestion: null }),
-    ]);
+  it("names the missing contact on step 5 with a link to its card on step 1, and holds Terbitkan back", async () => {
+    stubFetchSequence([() => loadOk(CONTACT_MISSING), () => draftContacts(null)]);
 
     render(shellWithContactAt(5, CONTACT_MISSING));
 
-    await screen.findByLabelText(PHONE_LABEL);
-    fireEvent.change(screen.getByLabelText(NAME_LABEL), { target: { value: "Budi Santoso" } });
-    fireEvent.change(screen.getByLabelText(ROLE_LABEL), { target: { value: "Ketua panitia" } });
+    expect(await screen.findByText(CONTACT_MISSING_REASON)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
+    // The notice names the reason, and the bar says only that publishing is not possible yet.
+    expect(document.querySelector(".form-action-bar-panel .bar-note")?.textContent).toBe(
+      "Belum bisa diterbitkan",
+    );
+    expect(screen.getByRole("link", { name: "Isi kontak panitia" }).getAttribute("href")).toBe(
+      `${STEP_ONE_HREF}#kontak-peserta`,
+    );
+    // Step 5 sums the contact up. Its fields are on step 1.
+    expect(screen.queryByLabelText(PHONE_LABEL)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Kontak panitia" })).toBeNull();
+    expect(summaryValueOf("Kontak panitia")).toBe("Belum diisi");
+  });
+
+  it("sums the saved contacts up in the first summary card of step 5", async () => {
+    stubFetchSequence([
+      () => loadOk(READY),
+      () =>
+        okShellJson({
+          contacts: [
+            STORED_BUDI,
+            { id: "contact_2", name: "Sari", phone: "628111222333", roleLabel: "Humas" },
+          ],
+          isDraft: true,
+          suggestion: null,
+        }),
+    ]);
+
+    render(shellWithContactAt(5, { canPublish: true, blockers: [] }));
+
+    await screen.findByRole("button", { name: "Terbitkan" });
+    await waitFor(() =>
+      expect(summaryValueOf("Kontak panitia")).toBe(
+        "Budi Santoso (Ketua panitia) +6281234567890, Sari (Humas) +628111222333",
+      ),
+    );
+    const firstCard = document.querySelector("#ringkasan section");
+    expect(firstCard?.textContent).toContain("Kontak panitia");
+    expect(firstCard?.querySelector("a")?.getAttribute("href")).toBe(STEP_ONE_HREF);
+  });
+
+  it("shows no contact row on step 5 while the saved contacts cannot be read", async () => {
+    stubFetchSequence([() => loadOk(READY), () => failedJson({ error: { code: "forbidden" } })]);
+
+    render(shellWithContactAt(5, { canPublish: true, blockers: [] }));
+
+    await screen.findByRole("button", { name: "Terbitkan" });
+    expect(summaryValueOf("Judul")).toBe(COMPETITION.title);
+    expect(summaryValueOf("Kontak panitia")).toBeUndefined();
+  });
+
+  it("publishes from step 5 without sending the contacts again", async () => {
+    const calls = stubFetchSequence([
+      () => loadOk(READY),
+      () => okShellJson({ contacts: [STORED_BUDI], isDraft: true, suggestion: null }),
+      () => okShellJson({ competition: { ...COMPETITION, status: "published" } }),
+    ]);
+
+    render(shellWithContactAt(5, { canPublish: true, blockers: [] }));
+
+    await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+    // Nothing blocks publishing, so the bar holds Terbitkan and no sentence.
+    expect(readinessNote()).toBeNull();
+    fireEvent.click(publishButton());
+
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(
+        "/institution/institusi-contoh/competitions/lomba-contoh-2026",
+      ),
+    );
+    expect(calls).toEqual([COMPETITION_URL, CONTACTS_GET, PUBLISH_POST]);
+  });
+
+  it("reloads the readiness when the publish is refused", async () => {
+    const calls = stubFetchSequence([
+      () => loadOk(READY),
+      () => okShellJson({ contacts: [STORED_BUDI], isDraft: true, suggestion: null }),
+      () => failedJson({ error: { code: "institution_suspended" } }),
+      () => loadOk({ canPublish: false, blockers: ["institution_suspended"] }),
+    ]);
+
+    render(shellWithContactAt(5, { canPublish: true, blockers: [] }));
+
     await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
     fireEvent.click(publishButton());
 
-    await waitFor(() => expect(calls).toHaveLength(6));
-    expect(calls[4]).toBe(COMPETITION_URL);
+    await waitFor(() => expect(calls).toHaveLength(4));
+    expect(calls).toEqual([COMPETITION_URL, CONTACTS_GET, PUBLISH_POST, COMPETITION_URL]);
     // The toast says the same sentence, so the notice's list is read by itself.
     const reasonsList = () => document.querySelector(".publish-reasons-list")?.textContent;
     await waitFor(() =>
@@ -609,7 +675,6 @@ describe("the contact persons part in the edit shell", () => {
         "Institusi ini sedang ditangguhkan oleh tim Lombakita. Lomba tidak dapat diterbitkan.",
       ),
     );
-    expect(reasonsList()).not.toContain(CONTACT_MISSING_REASON);
   });
 
   describe("when the press may open a host check", () => {
@@ -680,7 +745,7 @@ describe("the contact persons part in the edit shell", () => {
 
       fireEvent.click(waitingButton);
 
-      expect(calls).toEqual([COMPETITION_URL, CONTACTS_GET]);
+      await waitFor(() => expect(calls).toEqual([COMPETITION_URL, CONTACTS_GET]));
     });
   });
 
@@ -740,13 +805,28 @@ describe("the contact persons part in the edit shell", () => {
     expect(screen.queryByText("Kontak gagal disimpan. Coba lagi.")).toBeNull();
   });
 
-  it("shows no contacts on a draft's earlier steps", async () => {
+  it("shows the contacts on step 1 of a draft, under Informasi utama, and marks the step while none is saved", async () => {
+    stubFetchSequence([() => loadOk(CONTACT_MISSING), () => draftContacts(null)]);
+
+    render(shellWithContactAt(1, CONTACT_MISSING));
+
+    const basics = await screen.findByRole("heading", { name: "Informasi utama" });
+    const contacts = await screen.findByRole("heading", { name: "Kontak panitia" });
+    expect(
+      basics.compareDocumentPosition(contacts) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(document.getElementById("kontak-peserta")?.contains(contacts)).toBe(true);
+  });
+
+  it("shows no contact fields on a later step of a draft", async () => {
     const calls = stubFetchSequence([() => loadOk(READY)]);
 
-    render(shellWithContactAt(1, { canPublish: true, blockers: [] }));
+    render(shellWithContactAt(2, { canPublish: true, blockers: [] }));
 
-    expect(await screen.findByRole("heading", { name: "Informasi utama" })).toBeTruthy();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(document.querySelector(".skeleton")).toBeNull());
     expect(screen.queryByRole("heading", { name: "Kontak panitia" })).toBeNull();
+    expect(screen.queryByLabelText(PHONE_LABEL)).toBeNull();
     expect(calls).toHaveLength(1);
   });
 });

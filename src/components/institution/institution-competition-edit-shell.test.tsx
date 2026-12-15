@@ -173,11 +173,15 @@ const CATEGORIES_FREE = {
 
 const CATEGORIES_URL = "/api/v1/competitions/comp_1/categories";
 const ROUNDS_URL = "/api/v1/competitions/comp_1/rounds";
+const CONTACTS_URL = "/api/v1/competitions/comp_1/contacts";
+
+// The saved contacts step 5 reads for its summary: none, so the row reads Belum diisi.
+const SAVED_CONTACTS_ANSWER = { contacts: [], isDraft: true, suggestion: null };
 
 // Answers in the order the shell asks, and records what it asked, so a test that drifts out of
 // sequence fails loudly instead of silently reading the wrong response. The stored cabang the shell
-// reads beside its own reads, and the stages of the Linimasa, are answered outside the queue and the
-// calls list.
+// reads beside its own reads, the stages of the Linimasa and the saved contacts of step 5's
+// summary are answered outside the queue and the calls list.
 const stubFetchSequence = (
   responses: Array<() => Response>,
   categories: unknown = CATEGORIES_FREE,
@@ -190,6 +194,9 @@ const stubFetchSequence = (
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === CATEGORIES_URL && init?.method === undefined) return okJson(categories);
       if (String(input) === ROUNDS_URL && init?.method === undefined) return okJson({ rounds: [] });
+      if (String(input) === CONTACTS_URL && init?.method === undefined) {
+        return okJson(SAVED_CONTACTS_ANSWER);
+      }
       calls.push(`${init?.method ?? "GET"} ${String(input)}`);
       const next = queue.shift();
       if (!next) throw new Error(`unexpected request: ${calls[calls.length - 1]}`);
@@ -1588,6 +1595,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       "Deskripsi",
       "Slug",
       "Buku panduan",
+      "Kontak panitia",
       "Lokasi",
       "Pendaftaran mulai",
       "Acara mulai",

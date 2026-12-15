@@ -97,7 +97,11 @@ import {
   type CompetitionTimelineError,
   type CompetitionTimelineField,
 } from "@/lib/competitions/competition-timeline";
-import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
+import {
+  CONTACT_REQUIRED_TO_SAVE_MESSAGE,
+  formatContactPhone,
+  type CompetitionContactView,
+} from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 import {
@@ -109,6 +113,7 @@ import {
   resolvePublishReasonHref,
   resolvePublishRefusalToastText,
   type PublishBlockerReason,
+  type PublishReasonLinkKind,
 } from "@/components/institution/competition-publish-messages";
 import { useDraftAutosave, type AutosaveOutcome, type AutosaveState } from "./use-draft-autosave";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
@@ -517,10 +522,45 @@ type SectionStep = (typeof SECTION_STEPS)[number];
 
 type SummaryRow = { term: string; value: string; isLongText?: boolean };
 
+const CONTACT_MISSING_BLOCKER = "competition_organizer_contact_missing";
+const CONTACT_SECTION_ID = "kontak-peserta";
+const CONTACT_TERM = "Kontak panitia";
+
+const contactSummaryOf = (contact: CompetitionContactView): string =>
+  `${contact.name} (${contact.roleLabel}) ${formatContactPhone(contact.phone)}`;
+
+// The contact row of step 5's summary. The saved contacts are read after the page shows, so until
+// they arrive the row shows only for a draft the server already says has none.
+const getContactSummaryRows = (
+  savedContacts: CompetitionContactView[] | null,
+  contactIsMissing: boolean,
+): SummaryRow[] => {
+  if (savedContacts === null) return contactIsMissing ? [{ term: CONTACT_TERM, value: "" }] : [];
+  return [{ term: CONTACT_TERM, value: savedContacts.map(contactSummaryOf).join(", ") }];
+};
+
+// Resolves to the saved contacts of a competition, or to null when they cannot be read.
+const readSavedContacts = async (
+  competitionId: string,
+): Promise<CompetitionContactView[] | null> => {
+  try {
+    const response = await fetch(
+      `/api/v1/competitions/${encodeURIComponent(competitionId)}/contacts`,
+      { cache: "no-store", credentials: "include" },
+    );
+    if (!response.ok) return null;
+    const loaded = (await response.json()) as { contacts: CompetitionContactView[] };
+    return loaded.contacts;
+  } catch {
+    return null;
+  }
+};
+
 // The summary rows a draft cannot be published without. An empty one is marked in orange.
 const REQUIRED_SUMMARY_TERMS = new Set([
   "Judul",
   "Deskripsi",
+  CONTACT_TERM,
   "Lokasi",
   "Kota",
   "Pendaftaran mulai",
@@ -814,6 +854,21 @@ export const InstitutionCompetitionEditShell = ({
 
   const isDirty = savedSnapshot !== null && !snapshotEquals(currentSnapshot(), savedSnapshot);
 
+  // The saved contacts, read for the summary of step 5 once the competition has loaded. Null until
+  // read and when the read fails.
+  const [savedContacts, setSavedContacts] = useState<CompetitionContactView[] | null>(null);
+  const competitionHasLoaded = competition !== null;
+  useEffect(() => {
+    if (step !== COMPETITION_STEP_COUNT || !competitionHasLoaded) return;
+    let isCurrent = true;
+    void readSavedContacts(competitionId).then((contacts) => {
+      if (isCurrent) setSavedContacts(contacts);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [step, competitionId, competitionHasLoaded]);
+
   const [editorParts, setEditorParts] = useState<
     Partial<Record<CompetitionEditorPartKey, CompetitionEditorPart>>
   >({});
@@ -832,11 +887,7 @@ export const InstitutionCompetitionEditShell = ({
   const partsBlockSave = orderedPartKeys(editorParts).some(
     (key) => editorParts[key]?.blocksSave === true,
   );
-  // Step 5 holds only the contact part, and Terbitkan is what saves it, so a contact waiting
-  // there neither blocks publishing nor asks before leaving.
-  const publishSavesParts = activeStep === COMPETITION_STEP_COUNT;
-  const hasUnsavedChanges = isDirty || (!publishSavesParts && partsHaveUnsavedChanges);
-  const contactAwaitsPublish = publishSavesParts && editorParts.contact?.isDirty === true;
+  const hasUnsavedChanges = isDirty || partsHaveUnsavedChanges;
   const missingPublishFields = getMissingCompetitionPublishFields({
     title,
     description,
@@ -892,13 +943,7 @@ export const InstitutionCompetitionEditShell = ({
   // The server's reasons for refusing a publish, in the publish path's order. No reasons are shown
   // against an unknown answer: a reason is a claim about what the server will do, and the shell has
   // just failed to ask it.
-  // The server still names a missing contact while the one on step 5 waits for Terbitkan to
-  // save it, so that reason is set aside until then.
-  const serverBlockers = readinessIsKnown
-    ? publishReadiness.blockers.filter(
-        (code) => code !== "competition_organizer_contact_missing" || !contactAwaitsPublish,
-      )
-    : [];
+  const serverBlockers = readinessIsKnown ? publishReadiness.blockers : [];
   const serverPublishReasons = serverBlockers
     // Dropped only when the sentence above really is on screen. The server's checklist can
     // refuse for reasons this form has no check for, and dropping the reason there would leave
@@ -908,9 +953,11 @@ export const InstitutionCompetitionEditShell = ({
         code !== "competition_publish_validation_failed" || !clientChecklistReasonIsRendered,
     )
     // This shell IS the page an edit link points at, so such a link is dropped rather than
-    // rendered as a control that sends the user to the page they are already on.
+    // rendered as a control that sends the user to the page they are already on. The contact's
+    // link stays: it leads to the contact card of step 1.
     .map((code) => {
       const reason = getPublishBlockerReason(code);
+      if (code === CONTACT_MISSING_BLOCKER) return reason;
       return reason.link?.kind === "edit" ? { ...reason, link: null } : reason;
     });
 
@@ -956,9 +1003,7 @@ export const InstitutionCompetitionEditShell = ({
   // while the control is enabled. When a server refusal is what blocks, that refusal is on screen
   // above this line instead of a sentence here — there is always one, because a block with no client
   // check behind it is a server refusal.
-  const readyStatusMessage = contactAwaitsPublish
-    ? "Siap diterbitkan. Kontak tersimpan saat Anda menekan Terbitkan."
-    : "Semua perubahan tersimpan dan siap diterbitkan";
+  const readyStatusMessage = "Semua perubahan tersimpan dan siap diterbitkan";
   // A host check sentence is too long for the fixed action bar, so it sits in the page flow
   // (showsHostCheckNote) and the bar says nothing beside the button.
   let editorStatusMessage: string | null =
@@ -1367,6 +1412,11 @@ export const InstitutionCompetitionEditShell = ({
   // URLs of this competition follow the last saved slug, which a step-1 save may have just changed.
   // The step controls render only after the load, so the id fallback is never shown.
   const savedCompetitionSlug = savedSnapshot?.slug ?? competitionId;
+  const contactCardHref = `${getCompetitionStepHref(institutionSlug, savedCompetitionSlug, 1)}#${CONTACT_SECTION_ID}`;
+  const hrefOfPublishReasonLink = (code: string, kind: PublishReasonLinkKind): string =>
+    code === CONTACT_MISSING_BLOCKER
+      ? contactCardHref
+      : resolvePublishReasonHref(kind, { institutionSlug, competitionSlug: savedCompetitionSlug });
 
   const onNextStep = async () => {
     if (isSubmitting) return;
@@ -1431,10 +1481,6 @@ export const InstitutionCompetitionEditShell = ({
     setIsPublishing(true);
     const url = `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionId)}/publish`;
     try {
-      if (publishSavesParts) {
-        const partsSaved = await saveChangedParts();
-        if (!partsSaved) return false;
-      }
       const response = await sessionFetch(expectedUserId, url, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -1456,8 +1502,8 @@ export const InstitutionCompetitionEditShell = ({
             ),
           ),
         });
-        // The readiness on screen was read before this attempt saved the contact.
-        if (publishSavesParts) void load().catch(endThrownReload);
+        // The refusal may name a reason newer than the readiness on screen.
+        if (activeStep === COMPETITION_STEP_COUNT) void load().catch(endThrownReload);
         return false;
       }
       // A 202 is the host check the press opened instead of publishing.
@@ -1591,9 +1637,7 @@ export const InstitutionCompetitionEditShell = ({
     cancellationRightIsLocked && savedSnapshot ? cutoffOrNull(savedSnapshot.cutoffDays) : null;
   const cutoffLockIsBroken = brokenPublishLocks.includes("cancellationCutoffDays");
   const showsStep = (blockStep: CompetitionStep) => activeStep === null || activeStep === blockStep;
-  const showsContactEditor =
-    contactEditor !== undefined &&
-    ((isDraft && activeStep === COMPETITION_STEP_COUNT) || (isPublished && activeStep === 1));
+  const showsContactEditor = contactEditor !== undefined && activeStep === 1;
 
   const titleField = (
     <label className="form-field">
@@ -1680,12 +1724,7 @@ export const InstitutionCompetitionEditShell = ({
               {reason.link ? (
                 <>
                   {" "}
-                  <Link
-                    href={resolvePublishReasonHref(reason.link.kind, {
-                      institutionSlug,
-                      competitionSlug: savedCompetitionSlug,
-                    })}
-                  >
+                  <Link href={hrefOfPublishReasonLink(reason.code, reason.link.kind)}>
                     {reason.link.label}
                   </Link>
                 </>
@@ -1702,15 +1741,12 @@ export const InstitutionCompetitionEditShell = ({
   // missing fields.
   const stepsWithMissingFields = getCompetitionStepsWithMissingFields(missingPublishFields);
   const contactIsMissing =
-    readinessIsKnown &&
-    publishReadiness.blockers.includes("competition_organizer_contact_missing") &&
-    !contactAwaitsPublish;
-  const contactStep: CompetitionStep = isDraft ? COMPETITION_STEP_COUNT : 1;
+    readinessIsKnown && publishReadiness.blockers.includes(CONTACT_MISSING_BLOCKER);
   const navSteps: CompetitionStep[] = isDraft ? [1, 2, 3, 4, 5] : [...SECTION_STEPS];
   const stepLinks: EditStepLink[] = navSteps.map((navStep) => ({
     step: navStep,
     href: getCompetitionStepHref(institutionSlug, savedCompetitionSlug, navStep),
-    isMissing: stepsWithMissingFields.has(navStep) || (contactIsMissing && navStep === contactStep),
+    isMissing: stepsWithMissingFields.has(navStep) || (contactIsMissing && navStep === 1),
   }));
   const isMissingField = (label: string) => missingPublishFields.includes(label);
   const sectionLinksByStep: Record<CompetitionStep, EditSectionLink[]> = {
@@ -1724,7 +1760,7 @@ export const InstitutionCompetitionEditShell = ({
         ? [{ id: "dokumen-kompetisi", label: "Dokumen lomba", isMissing: false }]
         : []),
       ...(showsContactEditor
-        ? [{ id: "kontak-peserta", label: "Kontak panitia", isMissing: contactIsMissing }]
+        ? [{ id: CONTACT_SECTION_ID, label: CONTACT_TERM, isMissing: contactIsMissing }]
         : []),
     ],
     2: [
@@ -1740,7 +1776,6 @@ export const InstitutionCompetitionEditShell = ({
     ],
     5: [
       { id: "ringkasan", label: "Ringkasan", isMissing: false },
-      { id: "kontak-peserta", label: "Kontak panitia", isMissing: contactIsMissing },
       ...(feeConsentIsRequired
         ? [{ id: "persetujuan-biaya", label: "Persetujuan biaya", isMissing: feeConsentIsMissing }]
         : []),
@@ -1770,11 +1805,16 @@ export const InstitutionCompetitionEditShell = ({
   const cabangTitles = [...storedCabang]
     .sort((first, second) => first.position - second.position)
     .map((cabang) => cabang.title);
+  const contactSummaryRows = getContactSummaryRows(savedContacts, contactIsMissing);
+  const summaryRowsOf = (summaryStep: SectionStep): SummaryRow[] => {
+    const rows = SUMMARY_ROWS_BY_STEP[summaryStep](formValues, cabangTitles);
+    return summaryStep === 1 ? [...rows, ...contactSummaryRows] : rows;
+  };
   const stepSummarySections = SECTION_STEPS.map((summaryStep) => (
     <StepSummarySection
       key={summaryStep}
       step={summaryStep}
-      rows={SUMMARY_ROWS_BY_STEP[summaryStep](formValues, cabangTitles)}
+      rows={summaryRowsOf(summaryStep)}
       editHref={getCompetitionStepHref(institutionSlug, savedCompetitionSlug, summaryStep)}
     />
   ));
@@ -1793,7 +1833,7 @@ export const InstitutionCompetitionEditShell = ({
   const editorPartsNode = showsContactEditor ? (
     <>
       {stepPartsNode}
-      <div id="kontak-peserta">{contactEditor}</div>
+      <div id={CONTACT_SECTION_ID}>{contactEditor}</div>
     </>
   ) : (
     stepPartsNode
@@ -2094,10 +2134,7 @@ export const InstitutionCompetitionEditShell = ({
                         {" "}
                         <ButtonLink
                           variant="link"
-                          href={resolvePublishReasonHref(reason.link.kind, {
-                            institutionSlug,
-                            competitionSlug: savedCompetitionSlug,
-                          })}
+                          href={hrefOfPublishReasonLink(reason.key, reason.link.kind)}
                         >
                           {reason.link.label}
                         </ButtonLink>
