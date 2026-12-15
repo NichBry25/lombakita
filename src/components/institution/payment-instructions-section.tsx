@@ -19,7 +19,7 @@ import { QRIS_FORMAT_HINT, QRIS_MAX_BYTES, qrisMimeTypeForFileName } from "@/lib
 import { formatFileSize } from "@/lib/text/format-file-size";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
 
-type RefusalAction = "grant" | "save";
+type RefusalAction = "grant" | "save" | "view";
 
 const PAYMENT_INSTRUCTIONS_ERROR_COPY: Partial<Record<string, string>> = {
   rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
@@ -27,6 +27,8 @@ const PAYMENT_INSTRUCTIONS_ERROR_COPY: Partial<Record<string, string>> = {
   payment_instructions_qris_format_unsupported: `Format tidak didukung. Gunakan ${QRIS_FORMAT_HINT}.`,
   payment_instructions_upload_unavailable:
     "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
+  payment_instructions_qris_missing: "Belum ada QRIS yang tersimpan.",
+  payment_instructions_view_unavailable: "QRIS sedang tidak dapat dibuka. Coba lagi nanti.",
   payment_instructions_incomplete:
     "Isi nama bank, nomor rekening, dan nama pemilik rekening, atau unggah QRIS.",
   payment_instructions_qris_key_invalid: "Berkas QRIS tidak valid. Unggah ulang QRIS lalu simpan.",
@@ -37,6 +39,7 @@ const PAYMENT_INSTRUCTIONS_ERROR_COPY: Partial<Record<string, string>> = {
 const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
   grant: "QRIS gagal diunggah. Coba lagi.",
   save: "Informasi pembayaran gagal disimpan. Coba lagi.",
+  view: "QRIS gagal dibuka. Coba lagi.",
 };
 
 type Instructions = {
@@ -103,6 +106,9 @@ export function PaymentInstructionsSection({
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isOpeningQris, setIsOpeningQris] = useState(false);
+  // The link opens the QRIS the server holds, so it is offered only while the form shows that one.
+  const showsSavedQris = savedForm.qrisR2Key !== null && form.qrisR2Key === savedForm.qrisR2Key;
 
   const base = `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/payment-instructions`;
 
@@ -136,6 +142,29 @@ export function PaymentInstructionsSection({
 
   const update = (field: keyof Instructions) => (value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }));
+
+  const openSavedQris = async () => {
+    setIsOpeningQris(true);
+    try {
+      const response = await fetch(`${base}/qris-view-url`, { credentials: "include" });
+
+      if (!response.ok) {
+        const code = await readErrorCode(response);
+        addToast({
+          type: "error",
+          message: errorMessageFor(code, PAYMENT_INSTRUCTIONS_ERROR_COPY, REFUSAL_FALLBACK.view),
+        });
+        return;
+      }
+
+      const { url } = (await response.json()) as { url: string };
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch {
+      addToast({ type: "error", message: "QRIS gagal dibuka karena gangguan koneksi." });
+    } finally {
+      setIsOpeningQris(false);
+    }
+  };
 
   const uploadQris = async (file: File) => {
     // Both checks are repeated on the server. They run here as well so the organiser is told before
@@ -357,13 +386,26 @@ export function PaymentInstructionsSection({
               onClick={() => fileInputRef.current?.click()}
               leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
             >
-              Pilih berkas
+              Pilih
             </Button>
             <span className="form-help">
               {form.qrisR2Key
                 ? "QRIS tersimpan. Pilih berkas baru untuk menggantinya."
                 : "Belum ada QRIS."}
             </span>
+            {showsSavedQris ? (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
+                loading={isOpeningQris}
+                aria-label="Lihat QRIS"
+                onClick={() => void openSavedQris()}
+              >
+                Lihat
+              </Button>
+            ) : null}
           </div>
           <input
             ref={fileInputRef}
