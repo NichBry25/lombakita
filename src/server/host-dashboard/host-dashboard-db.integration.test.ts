@@ -1,0 +1,286 @@
+// @vitest-environment node
+
+// The read behind the organizer dashboard, against real rows in a rolled-back transaction. Every
+// row is planted directly: the read only selects, and the services that write these rows need
+// sessions, payments and storage this file does not drive.
+
+import { TransactionRollbackError } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { afterAll, describe, expect, it } from "vitest";
+import type { Database } from "@/server/db/client";
+import * as schema from "@/server/db/schema";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
+import { readHostDashboard } from "./host-dashboard-service";
+
+const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
+const db = client ? drizzle(client, { schema }) : null;
+
+afterAll(async () => {
+  await client?.end();
+});
+
+const inRollback = async (body: (tx: Database) => Promise<void>): Promise<void> => {
+  if (!db) throw new Error("no database");
+  try {
+    await db.transaction(async (tx) => {
+      await body(tx as unknown as Database);
+      tx.rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  }
+};
+
+const HOUR_MS = 60 * 60 * 1000;
+const CONFIRMED_AT = new Date("2026-01-01T00:00:00Z");
+let plantedCount = 0;
+const freshPart = (): string => `${Date.now().toString(36)}${(plantedCount += 1)}`;
+
+const plantUser = async (tx: Database, label: string): Promise<string> => {
+  const part = freshPart();
+  const [row] = await tx
+    .insert(schema.users)
+    .values({
+      email: `${label}.${part}@example.test`,
+      username: `${label}_${part}`,
+      role: "recruiter",
+      emailVerified: CONFIRMED_AT,
+      candidateVerifiedAt: CONFIRMED_AT,
+      recruiterVerifiedAt: CONFIRMED_AT,
+      recruiterVerificationTier: "minimal",
+    })
+    .returning({ id: schema.users.id });
+  if (!row) throw new Error("No user row");
+  return row.id;
+};
+
+type MembershipRole = "institution_owner" | "institution_staff" | "institution_member";
+
+const plantInstitution = async (
+  tx: Database,
+  displayName: string,
+  members: { userId: string; role: MembershipRole; status?: "active" | "revoked" }[],
+): Promise<string> => {
+  const [institution] = await tx
+    .insert(schema.institutions)
+    .values({ slug: `dash-inst-${freshPart()}`, displayName, institutionType: "company" })
+    .returning({ id: schema.institutions.id });
+  if (!institution) throw new Error("No institution row");
+  for (const member of members) {
+    await tx.insert(schema.institutionMemberships).values({
+      institutionId: institution.id,
+      userId: member.userId,
+      membershipRole: member.role,
+      status: member.status ?? "active",
+    });
+  }
+  return institution.id;
+};
+
+const plantLomba = async (
+  tx: Database,
+  institutionId: string,
+  title: string,
+  patch: Partial<typeof schema.competitions.$inferInsert> = {},
+): Promise<string> => {
+  const [lomba] = await tx
+    .insert(schema.competitions)
+    .values({
+      institutionId,
+      slug: `dash-lomba-${freshPart()}`,
+      title,
+      status: "published",
+      publishedAt: new Date(),
+      ...patch,
+    })
+    .returning({ id: schema.competitions.id });
+  if (!lomba) throw new Error("No lomba row");
+  return lomba.id;
+};
+
+const plantRegistration = async (
+  tx: Database,
+  competitionId: string,
+  categoryId: string,
+  status: "confirmed" | "cancelled",
+): Promise<string> => {
+  const studentId = await plantUser(tx, "peserta");
+  const [registration] = await tx
+    .insert(schema.competitionRegistrations)
+    .values({ competitionId, categoryId, studentId, registrationType: "individual", status })
+    .returning({ id: schema.competitionRegistrations.id });
+  if (!registration) throw new Error("No registration row");
+  return registration.id;
+};
+
+const plantSubmittedDocument = async (
+  tx: Database,
+  registrationId: string,
+  submittedAt: Date,
+): Promise<void> => {
+  await tx.insert(schema.competitionDocumentRequests).values({
+    registrationId,
+    title: "Kartu pelajar",
+    dueAt: new Date(submittedAt.getTime() + 24 * HOUR_MS),
+    status: "submitted",
+    submittedAt,
+  });
+};
+
+const plantStaffCheck = async (
+  tx: Database,
+  hostId: string,
+  competitionId: string,
+  patch: Partial<typeof schema.recruiterVerificationSubmissions.$inferInsert>,
+): Promise<void> => {
+  await tx.insert(schema.recruiterVerificationSubmissions).values({
+    userId: hostId,
+    competitionId,
+    fullName: "Sari Wulandari",
+    mobileNumber: "0812345678",
+    submittedAt: new Date(Date.now() - 48 * HOUR_MS),
+    ...patch,
+  });
+};
+
+const TURNED_DOWN = {
+  status: "rejected",
+  guidelineItem: "kontak-nyata",
+  rejectionReason: "Kontak penyelenggara tidak dapat dihubungi.",
+} as const;
+
+describe.skipIf(skipWithoutDatabase)(
+  "the organizer dashboard read, against a real database",
+  () => {
+    it("returns the lomba of the institutions the account runs and of no other", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+        const stranger = await plantUser(tx, "stranger");
+        const owned = await plantInstitution(tx, "Milik Sendiri", [
+          { userId: host, role: "institution_owner" },
+        ]);
+        const staffed = await plantInstitution(tx, "Sebagai Staf", [
+          { userId: stranger, role: "institution_owner" },
+          { userId: host, role: "institution_staff" },
+        ]);
+        const memberOnly = await plantInstitution(tx, "Hanya Anggota", [
+          { userId: stranger, role: "institution_owner" },
+          { userId: host, role: "institution_member" },
+        ]);
+        const leftBehind = await plantInstitution(tx, "Sudah Keluar", [
+          { userId: stranger, role: "institution_owner" },
+          { userId: host, role: "institution_staff", status: "revoked" },
+        ]);
+        const foreign = await plantInstitution(tx, "Milik Orang Lain", [
+          { userId: stranger, role: "institution_owner" },
+        ]);
+        const ownedLomba = await plantLomba(tx, owned, "Lomba Milik Sendiri");
+        const staffedLomba = await plantLomba(tx, staffed, "Lomba Sebagai Staf");
+        await plantLomba(tx, memberOnly, "Lomba Hanya Anggota");
+        await plantLomba(tx, leftBehind, "Lomba Sudah Keluar");
+        await plantLomba(tx, foreign, "Lomba Orang Lain");
+
+        const dashboard = await readHostDashboard(host, tx);
+
+        expect(dashboard.institutions.map((institution) => institution.institutionId)).toEqual([
+          owned,
+          staffed,
+        ]);
+        expect(dashboard.lomba.map((lomba) => lomba.id).sort()).toEqual(
+          [ownedLomba, staffedLomba].sort(),
+        );
+      });
+    });
+
+    it("leaves out an archived lomba and a deleted one, and keeps a draft", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+        const owned = await plantInstitution(tx, "Milik Sendiri", [
+          { userId: host, role: "institution_owner" },
+        ]);
+        const draft = await plantLomba(tx, owned, "Draf", { status: "draft", publishedAt: null });
+        await plantLomba(tx, owned, "Arsip", { status: "archived" });
+        await plantLomba(tx, owned, "Terhapus", { deletedAt: new Date() });
+
+        const dashboard = await readHostDashboard(host, tx);
+
+        expect(dashboard.lomba).toHaveLength(1);
+        expect(dashboard.lomba[0]).toMatchObject({ id: draft, status: "draft", staffCheck: null });
+      });
+    });
+
+    it("counts the registrations and answered documents that are not cancelled", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+        const owned = await plantInstitution(tx, "Milik Sendiri", [
+          { userId: host, role: "institution_owner" },
+        ]);
+        const lombaId = await plantLomba(tx, owned, "Lomba Esai");
+        const categoryId = await plantCabangFromCompetition(tx, lombaId);
+        const first = await plantRegistration(tx, lombaId, categoryId, "confirmed");
+        const second = await plantRegistration(tx, lombaId, categoryId, "confirmed");
+        const cancelled = await plantRegistration(tx, lombaId, categoryId, "cancelled");
+        const olderAnswer = new Date(Date.now() - 5 * HOUR_MS);
+        const newerAnswer = new Date(Date.now() - 2 * HOUR_MS);
+        await plantSubmittedDocument(tx, first, olderAnswer);
+        await plantSubmittedDocument(tx, second, newerAnswer);
+        await plantSubmittedDocument(tx, cancelled, new Date());
+
+        const dashboard = await readHostDashboard(host, tx);
+
+        expect(dashboard.lomba).toHaveLength(1);
+        expect(dashboard.lomba[0]).toMatchObject({
+          id: lombaId,
+          participantCount: 2,
+          submittedDocumentCount: 2,
+          newestSubmittedDocumentAt: newerAnswer,
+          awaitingProofCount: 0,
+          newestAwaitingProofAt: null,
+          hasPublishedResult: false,
+        });
+        expect(dashboard.lomba[0]?.newestRegistrationAt).toBeInstanceOf(Date);
+      });
+    });
+
+    it("reads where each draft stands with staff from its open check or its newest decision", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+        // An account holds one open check at a time, so the second open check is a colleague's.
+        const colleague = await plantUser(tx, "colleague");
+        const owned = await plantInstitution(tx, "Milik Sendiri", [
+          { userId: host, role: "institution_owner" },
+          { userId: colleague, role: "institution_staff" },
+        ]);
+        const draftPatch = { status: "draft", publishedAt: null } as const;
+        const inCheck = await plantLomba(tx, owned, "Sedang Diperiksa", draftPatch);
+        const turnedDown = await plantLomba(tx, owned, "Dikembalikan", draftPatch);
+        const sentAgain = await plantLomba(tx, owned, "Dikirim Lagi", draftPatch);
+        const untouched = await plantLomba(tx, owned, "Belum Dikirim", draftPatch);
+        const yesterday = new Date(Date.now() - 24 * HOUR_MS);
+        await plantStaffCheck(tx, host, inCheck, { status: "pending_review" });
+        await plantStaffCheck(tx, host, turnedDown, { ...TURNED_DOWN, reviewedAt: yesterday });
+        await plantStaffCheck(tx, host, sentAgain, { ...TURNED_DOWN, reviewedAt: yesterday });
+        await plantStaffCheck(tx, colleague, sentAgain, { status: "pending_review" });
+
+        const dashboard = await readHostDashboard(host, tx);
+
+        const staffCheckOf = (id: string) =>
+          dashboard.lomba.find((lomba) => lomba.id === id)?.staffCheck;
+        expect(staffCheckOf(inCheck)).toBe("pending");
+        expect(staffCheckOf(turnedDown)).toBe("turned_down");
+        expect(staffCheckOf(sentAgain)).toBe("pending");
+        expect(staffCheckOf(untouched)).toBeNull();
+      });
+    });
+
+    it("returns no institution and no lomba for an account that runs none", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+
+        expect(await readHostDashboard(host, tx)).toEqual({ institutions: [], lomba: [] });
+      });
+    });
+  },
+);

@@ -83,12 +83,23 @@ afterEach(() => {
 });
 
 describe("the host status card", () => {
-  it("says a trusted host publishes at once", () => {
+  it("says in one line without a heading that a trusted host publishes at once", () => {
     renderCard({ state: "trusted" });
 
-    expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
-    expect(screen.getByText(withGuideLink(TRUSTED_SENTENCE))).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Status penyelenggara" })).toBeNull();
+    const sentence = screen.getByText(withGuideLink(TRUSTED_SENTENCE));
+    expect(sentence.parentElement?.textContent).toBe(
+      `Status penyelenggara: ${TRUSTED_SENTENCE} Pelajari status tepercaya.`,
+    );
+    expect(sentence.parentElement?.id).toBe("status-penyelenggara");
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
+  });
+
+  it("carries the address the dashboard's Email organisasi task leads to", () => {
+    renderCard({ state: "not_trusted" });
+
+    const card = screen.getByRole("heading", { name: "Status penyelenggara" }).closest("section");
+    expect(card?.id).toBe("status-penyelenggara");
   });
 
   it("links the trusted status section of the guide in every state", () => {

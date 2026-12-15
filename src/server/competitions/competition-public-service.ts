@@ -104,7 +104,7 @@ export type PublicCompetitionChannel = (typeof competitions.$inferSelect)["chann
 // Whether the competition has any published result. A correlated EXISTS rather than a join, so a
 // listing page costs one extra scalar per row instead of a second query per competition. The outer
 // reference must be the literal `competitions.id`, for the reason given in mfa-factor-sql.ts.
-const competitionHasPublishedResultSql = sql<boolean>`exists (
+export const competitionHasPublishedResultSql = sql<boolean>`exists (
   select 1 from ${competitionResults}
   where ${competitionResults.competitionId} = competitions.id
     and ${competitionResults.resultStatus} = 'published'

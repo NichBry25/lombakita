@@ -1,0 +1,274 @@
+import { HOST_STATUS_ANCHOR } from "@/components/host/host-status-anchor";
+import { resolveResultAnnouncement } from "@/lib/competitions/competition-phase";
+import { getCompetitionStatusLabel } from "@/lib/competitions/status-labels";
+import {
+  deriveUpcomingDeadlines,
+  type UpcomingDeadline,
+} from "@/server/candidate-registrations/deadline-utils";
+import type {
+  HostDashboard,
+  HostDashboardLomba,
+} from "@/server/host-dashboard/host-dashboard-service";
+import type { HostStatus } from "@/server/host-trust/host-check-service";
+import type { UserInstitutionMembership } from "@/server/institution-workspace/institution-service";
+
+export type HostTaskKind =
+  | "results_due"
+  | "name_proof"
+  | "draft_turned_down"
+  | "transfer_proofs"
+  | "documents"
+  | "draft_in_check"
+  | "organization_email";
+
+// One thing that waits on the organizer, with the page where it is done.
+export type HostTask = {
+  key: string;
+  kind: HostTaskKind;
+  text: string;
+  // The lomba or the institution the task belongs to. Null for a task of the account itself.
+  subject: string | null;
+  href: string;
+  // The date the task is due by, as an ISO string, when it has one.
+  dueAt: string | null;
+};
+
+export type DashboardLombaRow = {
+  id: string;
+  title: string;
+  institutionName: string;
+  logoUrl: string | null;
+  status: "draft" | "published";
+  statusLabel: string;
+  statusTone: "open" | "awaiting" | "closed";
+  // The next date of the lomba that has not passed, as an ISO string.
+  nextDate: string | null;
+  participantCount: number;
+  activity: { label: string; at: string } | null;
+  // The activity is something that still waits on the organizer.
+  isNew: boolean;
+  manageHref: string;
+};
+
+// A task without a date keeps the order of this list, after every task that has a date.
+const UNDATED_KIND_ORDER: readonly HostTaskKind[] = [
+  "draft_turned_down",
+  "transfer_proofs",
+  "documents",
+  "draft_in_check",
+  "organization_email",
+];
+
+const manageHrefOf = (institution: UserInstitutionMembership, lomba: HostDashboardLomba): string =>
+  `/institution/${institution.slug}/competitions/${lomba.slug}`;
+
+// Results are due once the announcement date has passed. A lomba whose organizer named no date owes
+// them on the date the public page derives from the end of the event. A lomba nobody joined has no
+// result to publish.
+const resultDueDateOf = (lomba: HostDashboardLomba, now: Date): Date | null => {
+  if (lomba.status !== "published" || lomba.cancelledAt !== null) return null;
+  if (lomba.hasPublishedResult || lomba.participantCount === 0) return null;
+  const due = resolveResultAnnouncement(lomba).at;
+  return due !== null && due.getTime() < now.getTime() ? due : null;
+};
+
+const tasksOfLomba = (
+  lomba: HostDashboardLomba,
+  institution: UserInstitutionMembership,
+  now: Date,
+): HostTask[] => {
+  const manageHref = manageHrefOf(institution, lomba);
+  const taskOf = (kind: HostTaskKind, text: string, href: string, dueAt: Date | null = null) => ({
+    key: `${kind}:${lomba.id}`,
+    kind,
+    text,
+    subject: lomba.title,
+    href,
+    dueAt: dueAt?.toISOString() ?? null,
+  });
+
+  const tasks: HostTask[] = [];
+  const resultDueDate = resultDueDateOf(lomba, now);
+  if (resultDueDate !== null) {
+    const participantsHref = `${manageHref}/participants`;
+    tasks.push(taskOf("results_due", "Hasil belum diterbitkan", participantsHref, resultDueDate));
+  }
+  if (lomba.staffCheck === "turned_down") {
+    tasks.push(taskOf("draft_turned_down", "Draf dikembalikan staf", manageHref));
+  }
+  if (lomba.awaitingProofCount > 0) {
+    const text = `${lomba.awaitingProofCount} bukti transfer menunggu keputusan`;
+    tasks.push(taskOf("transfer_proofs", text, `${manageHref}/payments`));
+  }
+  if (lomba.submittedDocumentCount > 0) {
+    const text = `${lomba.submittedDocumentCount} dokumen peserta menunggu diperiksa`;
+    tasks.push(taskOf("documents", text, `${manageHref}/participants`));
+  }
+  if (lomba.staffCheck === "pending") {
+    tasks.push(taskOf("draft_in_check", "Draf sedang diperiksa staf", manageHref));
+  }
+  return tasks;
+};
+
+const nameProofTaskOf = (institution: UserInstitutionMembership): HostTask | null => {
+  if (institution.nameProofDueAt === null) return null;
+  return {
+    key: `name_proof:${institution.institutionId}`,
+    kind: "name_proof",
+    text: "Kirim bukti nama institusi",
+    subject: institution.displayName,
+    href: `/institution/${institution.slug}/verification`,
+    dueAt: institution.nameProofDueAt.toISOString(),
+  };
+};
+
+// The Email organisasi field is on the status card of this page, so the task leads there.
+const organizationEmailTaskOf = (hostStatus: HostStatus): HostTask | null => {
+  if (hostStatus.state !== "not_trusted" || hostStatus.organizationEmailConfirmed) return null;
+  return {
+    key: "organization_email",
+    kind: "organization_email",
+    text: "Konfirmasi email organisasi agar lomba Anda langsung tayang",
+    subject: null,
+    href: `#${HOST_STATUS_ANCHOR}`,
+    dueAt: null,
+  };
+};
+
+// Dated tasks first, the earliest date first, so an overdue result leads. Then the undated ones.
+const byUrgency = (first: HostTask, second: HostTask): number => {
+  if (first.dueAt !== null && second.dueAt !== null) {
+    return Date.parse(first.dueAt) - Date.parse(second.dueAt);
+  }
+  if (first.dueAt !== null) return -1;
+  if (second.dueAt !== null) return 1;
+  return UNDATED_KIND_ORDER.indexOf(first.kind) - UNDATED_KIND_ORDER.indexOf(second.kind);
+};
+
+const workableInstitutionsOf = (dashboard: HostDashboard): Map<string, UserInstitutionMembership> =>
+  new Map(
+    dashboard.institutions
+      .filter((institution) => !institution.isSuspended)
+      .map((institution) => [institution.institutionId, institution]),
+  );
+
+/**
+ * What waits on the organizer, most urgent first. A suspended institution refuses every action, so
+ * neither it nor its lomba gives a task.
+ */
+export const hostTasksOf = (
+  dashboard: HostDashboard,
+  hostStatus: HostStatus,
+  now: Date,
+): HostTask[] => {
+  const workable = workableInstitutionsOf(dashboard);
+  const tasks: HostTask[] = [];
+  for (const institution of workable.values()) {
+    const nameProofTask = nameProofTaskOf(institution);
+    if (nameProofTask !== null) tasks.push(nameProofTask);
+  }
+  for (const lomba of dashboard.lomba) {
+    const institution = workable.get(lomba.institutionId);
+    if (institution !== undefined) tasks.push(...tasksOfLomba(lomba, institution, now));
+  }
+  const organizationEmailTask = organizationEmailTaskOf(hostStatus);
+  if (organizationEmailTask !== null) tasks.push(organizationEmailTask);
+  return tasks.sort(byUrgency);
+};
+
+/** The coming dates of the lomba that are on the public site, nearest first. */
+export const hostDeadlinesOf = (dashboard: HostDashboard, now: Date): UpcomingDeadline[] => {
+  const workable = workableInstitutionsOf(dashboard);
+  const liveLomba = dashboard.lomba.filter(
+    (lomba) =>
+      lomba.status === "published" &&
+      lomba.cancelledAt === null &&
+      workable.has(lomba.institutionId),
+  );
+  return deriveUpcomingDeadlines(
+    liveLomba.map((lomba) => ({
+      registrationStatus: "confirmed",
+      registrationEndAt: lomba.registrationEndAt,
+      eventStartAt: lomba.eventStartAt,
+      competitionTitle: lomba.title,
+      cabangTitle: null,
+    })),
+    now,
+    Number.POSITIVE_INFINITY,
+  );
+};
+
+const nextDateOf = (lomba: HostDashboardLomba, now: Date): Date | null => {
+  if (lomba.registrationEndAt && lomba.registrationEndAt > now) return lomba.registrationEndAt;
+  if (lomba.eventStartAt && lomba.eventStartAt > now) return lomba.eventStartAt;
+  return null;
+};
+
+const statusOf = (
+  lomba: HostDashboardLomba,
+  now: Date,
+): Pick<DashboardLombaRow, "statusLabel" | "statusTone"> => {
+  if (lomba.status === "draft") {
+    return { statusLabel: getCompetitionStatusLabel("draft"), statusTone: "awaiting" };
+  }
+  if (lomba.cancelledAt !== null) return { statusLabel: "Dibatalkan", statusTone: "closed" };
+  if (lomba.eventEndAt !== null && lomba.eventEndAt < now) {
+    return { statusLabel: "Selesai", statusTone: "closed" };
+  }
+  return { statusLabel: getCompetitionStatusLabel("published"), statusTone: "open" };
+};
+
+type Activity = { label: string; at: Date };
+
+const newestOf = (activities: Activity[]): Activity | null =>
+  activities.reduce<Activity | null>(
+    (newest, activity) => (newest === null || activity.at > newest.at ? activity : newest),
+    null,
+  );
+
+// What still waits on the organizer outranks a registration that only came in.
+const waitingActivityOf = (lomba: HostDashboardLomba): Activity | null => {
+  const waiting: Activity[] = [];
+  if (lomba.awaitingProofCount > 0 && lomba.newestAwaitingProofAt !== null) {
+    waiting.push({ label: "Bukti transfer masuk", at: lomba.newestAwaitingProofAt });
+  }
+  if (lomba.submittedDocumentCount > 0 && lomba.newestSubmittedDocumentAt !== null) {
+    waiting.push({ label: "Dokumen peserta masuk", at: lomba.newestSubmittedDocumentAt });
+  }
+  return newestOf(waiting);
+};
+
+const activityOf = (lomba: HostDashboardLomba): Pick<DashboardLombaRow, "activity" | "isNew"> => {
+  const waiting = waitingActivityOf(lomba);
+  if (waiting !== null) {
+    return { activity: { label: waiting.label, at: waiting.at.toISOString() }, isNew: true };
+  }
+  if (lomba.newestRegistrationAt === null) return { activity: null, isNew: false };
+  const at = lomba.newestRegistrationAt.toISOString();
+  return { activity: { label: "Pendaftaran masuk", at }, isNew: false };
+};
+
+/** The rows of Lomba Anda. A lomba whose institution the account no longer runs has no row. */
+export const lombaRowsOf = (dashboard: HostDashboard, now: Date): DashboardLombaRow[] => {
+  const institutionById = new Map(
+    dashboard.institutions.map((institution) => [institution.institutionId, institution]),
+  );
+  const rows: DashboardLombaRow[] = [];
+  for (const lomba of dashboard.lomba) {
+    const institution = institutionById.get(lomba.institutionId);
+    if (institution === undefined) continue;
+    rows.push({
+      id: lomba.id,
+      title: lomba.title,
+      institutionName: institution.displayName,
+      logoUrl: institution.logoUrl,
+      status: lomba.status,
+      ...statusOf(lomba, now),
+      nextDate: nextDateOf(lomba, now)?.toISOString() ?? null,
+      participantCount: lomba.participantCount,
+      ...activityOf(lomba),
+      manageHref: manageHrefOf(institution, lomba),
+    });
+  }
+  return rows;
+};

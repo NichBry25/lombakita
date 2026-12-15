@@ -10,6 +10,7 @@ import {
   PageSection,
 } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
+import { firstNameOf } from "@/lib/text/first-name";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
 import {
@@ -28,13 +29,9 @@ import {
   type SavedCompetitionItem,
 } from "@/server/saved-competitions/saved-competition-service";
 import { isSubmissionWindowOpen } from "@/server/submissions/submission-core";
-import {
-  countdownLabelOf,
-  daysFromToday,
-  isNearDeadline,
-  relativeDayPhraseOf,
-} from "./dashboard-dates";
+import { countdownLabelOf, daysFromToday, isNearDeadline } from "./dashboard-dates";
 import { DeadlineTimeline, type TimelineDeadline } from "./deadline-timeline";
+import { NearestDeadline } from "./nearest-deadline";
 import { registrationActivityOf } from "./registration-activity";
 import { registrationRowOpenHrefOf } from "./registration-row-links";
 import { RegistrationTable, type DashboardRegistrationRow } from "./registration-table";
@@ -123,24 +120,10 @@ function DeadlineSummary({ deadlines, now }: { deadlines: UpcomingDeadline[]; no
   if (!nearest) {
     return <p className="dashboard-summary">Tidak ada tenggat dalam dua minggu ke depan.</p>;
   }
-  const what =
-    nearest.label === "registration_closes"
-      ? `pendaftaran ${deadlineTitleOf(nearest)} tutup`
-      : `acara ${deadlineTitleOf(nearest)} dimulai`;
-  const phrase = relativeDayPhraseOf(nearest.date, now);
   return (
     <p className="dashboard-summary">
       Ada <strong>{`${soon.length} tenggat`}</strong> dalam dua minggu ke depan. Yang paling dekat:{" "}
-      {what}{" "}
-      {phrase ? (
-        <>
-          <mark className="dashboard-summary-when">{phrase}</mark> (
-          <LocalDate value={nearest.date} format="dayMonthShort" />)
-        </>
-      ) : (
-        <LocalDate value={nearest.date} format="dayMonthShort" />
-      )}
-      .
+      <NearestDeadline deadline={nearest} now={now} />.
     </p>
   );
 }
@@ -222,11 +205,6 @@ function SavedCard({
     </li>
   );
 }
-
-const firstNameOf = (name: string | null | undefined): string | null => {
-  const first = name?.trim().split(/\s+/)[0];
-  return first ? first : null;
-};
 
 export default async function CandidateDashboardPage() {
   const session = await requireRolePage("candidate", {

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Feedback } from "@/components/ui";
+import { HOST_STATUS_ANCHOR } from "@/components/host/host-status-anchor";
 import { OrganizationEmailField } from "@/components/host/organization-email-field";
 import type { HostStatus } from "@/server/host-trust/host-check-service";
 
@@ -70,8 +71,24 @@ export function HostStatusCard({ expectedUserId, status }: HostStatusCardProps) 
   const showsConfirmedSentence =
     confirmedWithoutTrust || status.organizationEmailConfirmed === true;
 
+  // An account that arrives tepercaya has nothing to do here, so its status is one quiet line.
+  if (status.state === "trusted") {
+    return (
+      <p className="record-meta host-status-line" id={HOST_STATUS_ANCHOR}>
+        <strong>Status penyelenggara:</strong>{" "}
+        <span>
+          <WithTrustGuideLink>{TRUSTED_SENTENCE}</WithTrustGuideLink>
+        </span>
+      </p>
+    );
+  }
+
   return (
-    <section className="content-section recruiter-tier-card" aria-labelledby="host-status-heading">
+    <section
+      id={HOST_STATUS_ANCHOR}
+      className="content-section recruiter-tier-card"
+      aria-labelledby="host-status-heading"
+    >
       <div className="section-heading">
         <div>
           <h2 id="host-status-heading">Status penyelenggara</h2>
