@@ -1028,10 +1028,6 @@ export type TickQueueSection = keyof TickQueue;
 export const isTickQueueSection = (value: unknown): value is TickQueueSection =>
   value === "requests" || value === "nameChecks" || value === "runningProofs";
 
-/**
- * One page of one list of the Centang queue, the other lists left empty, and how many entries the
- * list holds. The reads per entry run only for the page.
- */
 /** The tick request of one institution that waits for a staff decision, as a list of one or none. */
 export const listWaitingRequestOfInstitution = async (
   institutionSlug: string,
@@ -1047,6 +1043,10 @@ export const listWaitingRequestOfInstitution = async (
   });
 };
 
+/**
+ * One page of one list of the Centang queue, the other lists left empty, and how many entries the
+ * list holds. The reads per entry run only for the page.
+ */
 export const listTickQueueSection = async (
   section: TickQueueSection,
   page: number,

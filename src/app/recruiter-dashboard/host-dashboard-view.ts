@@ -197,17 +197,24 @@ export const hostDeadlinesOf = (dashboard: HostDashboard, now: Date): UpcomingDe
       lomba.cancelledAt === null &&
       workable.has(lomba.institutionId),
   );
-  return deriveUpcomingDeadlines(
-    liveLomba.map((lomba) => ({
-      registrationStatus: "confirmed",
-      registrationEndAt: lomba.registrationEndAt,
-      eventStartAt: lomba.eventStartAt,
-      competitionTitle: lomba.title,
-      cabangTitle: null,
-    })),
-    now,
-    Number.POSITIVE_INFINITY,
+  // Read one lomba at a time: read together, two lomba that close at the same minute count as one
+  // date and the second is left out.
+  const deadlines = liveLomba.flatMap((lomba) =>
+    deriveUpcomingDeadlines(
+      [
+        {
+          registrationStatus: "confirmed",
+          registrationEndAt: lomba.registrationEndAt,
+          eventStartAt: lomba.eventStartAt,
+          competitionTitle: lomba.title,
+          cabangTitle: null,
+        },
+      ],
+      now,
+      Number.POSITIVE_INFINITY,
+    ),
   );
+  return deadlines.sort((first, second) => first.date.getTime() - second.date.getTime());
 };
 
 const nextDateOf = (lomba: HostDashboardLomba, now: Date): Date | null => {

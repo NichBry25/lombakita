@@ -256,6 +256,16 @@ describe("the tasks that wait on an organizer", () => {
 });
 
 describe("the coming dates of an organizer's lomba", () => {
+  it("keeps both lomba when two close at the same minute", () => {
+    const second = lombaOf({ id: "lomba-2", slug: "lomba-puisi", title: "Lomba Puisi" });
+
+    const closing = hostDeadlinesOf(dashboardOf([lombaOf(), second]), NOW)
+      .filter((deadline) => deadline.label === "registration_closes")
+      .map((deadline) => deadline.competitionTitle);
+
+    expect(closing).toEqual(["Lomba Esai", "Lomba Puisi"]);
+  });
+
   it("holds the close of registration and the start of the event, nearest first", () => {
     const deadlines = hostDeadlinesOf(dashboardOf([lombaOf()]), NOW);
 
