@@ -11,11 +11,14 @@ import { MAX_REPOST_IMAGES } from "@/lib/reposts/repost-limits";
 
 export type CompetitionImageItem = { id: string; previewUrl: string | null };
 
-type CompetitionImageSectionProps = {
-  competitionId: string | null;
-  // Creates the lomba the first image is attached to, for a form whose lomba is not saved yet.
-  // Resolves to null when the creation was refused, and the form shows why.
-  createCompetitionId?: () => Promise<string | null>;
+// The lomba the images belong to. A form whose lomba is not saved yet has no id and passes the
+// function that creates it for the first image. It resolves to null when the creation was refused,
+// and the form shows why.
+type LombaOfImages =
+  | { competitionId: string; createCompetitionId?: undefined }
+  | { competitionId: string | null; createCompetitionId: () => Promise<string | null> };
+
+type CompetitionImageSectionProps = LombaOfImages & {
   apiBasePath: string;
   heading: string;
   helpText: string;
@@ -208,76 +211,70 @@ export function CompetitionImageSection({
         </span>
       </div>
       <p className="form-help">{helpText}</p>
-      {competitionId === null && createCompetitionId === undefined ? (
-        <p className="form-help">Gambar bisa diunggah setelah draf pertama tersimpan.</p>
+      {images.length > 0 ? (
+        <ul className="repost-image-grid">
+          {images.map((image, index) => (
+            <li key={image.id} className="repost-image-tile">
+              {image.previewUrl ? (
+                // The address is a short-lived presigned link, so the optimiser cannot cache it.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={image.previewUrl} alt={`Gambar ${index + 1}`} loading="lazy" />
+              ) : (
+                <span className="muted-copy">Pratinjau tidak tersedia.</span>
+              )}
+              <div className="repost-image-tile-actions">
+                <IconButton
+                  variant="outline"
+                  icon="arrow-left"
+                  label={`Geser gambar ${index + 1} ke kiri`}
+                  disabled={index === 0 || isBusy}
+                  loading={pendingAction === `move:${image.id}:left`}
+                  onClick={() => void move(index, index - 1)}
+                />
+                <IconButton
+                  variant="outline"
+                  icon="arrow-right"
+                  label={`Geser gambar ${index + 1} ke kanan`}
+                  disabled={index === images.length - 1 || isBusy}
+                  loading={pendingAction === `move:${image.id}:right`}
+                  onClick={() => void move(index, index + 1)}
+                />
+                <IconButton
+                  variant="outline"
+                  icon="trash"
+                  label={`Hapus gambar ${index + 1}`}
+                  disabled={isBusy}
+                  onClick={() => openRemove(image.id, index + 1)}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : (
-        <>
-          {images.length > 0 ? (
-            <ul className="repost-image-grid">
-              {images.map((image, index) => (
-                <li key={image.id} className="repost-image-tile">
-                  {image.previewUrl ? (
-                    // The address is a short-lived presigned link, so the optimiser cannot cache it.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={image.previewUrl} alt={`Gambar ${index + 1}`} loading="lazy" />
-                  ) : (
-                    <span className="muted-copy">Pratinjau tidak tersedia.</span>
-                  )}
-                  <div className="repost-image-tile-actions">
-                    <IconButton
-                      variant="outline"
-                      icon="arrow-left"
-                      label={`Geser gambar ${index + 1} ke kiri`}
-                      disabled={index === 0 || isBusy}
-                      loading={pendingAction === `move:${image.id}:left`}
-                      onClick={() => void move(index, index - 1)}
-                    />
-                    <IconButton
-                      variant="outline"
-                      icon="arrow-right"
-                      label={`Geser gambar ${index + 1} ke kanan`}
-                      disabled={index === images.length - 1 || isBusy}
-                      loading={pendingAction === `move:${image.id}:right`}
-                      onClick={() => void move(index, index + 1)}
-                    />
-                    <IconButton
-                      variant="outline"
-                      icon="trash"
-                      label={`Hapus gambar ${index + 1}`}
-                      disabled={isBusy}
-                      onClick={() => openRemove(image.id, index + 1)}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted-copy">Belum ada gambar.</p>
-          )}
-          <input
-            id={IMAGE_INPUT_ID}
-            ref={fileInputRef}
-            type="file"
-            hidden
-            multiple
-            accept={REPOST_IMAGE_RULES.mimeTypes.join(",")}
-            onChange={chooseFiles}
-          />
-          <div className="cluster">
-            <Button
-              variant="outline"
-              leadingIcon={<Icon name="upload" />}
-              loading={pendingAction === "upload"}
-              disabled={isFull || (isBusy && pendingAction !== "upload")}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              Unggah
-            </Button>
-          </div>
-          <p className="form-help">JPEG, PNG, atau WebP, maksimal 8 MB per gambar.</p>
-          {error ? <FormError id="repost-image-error">{error}</FormError> : null}
-        </>
+        <p className="muted-copy">Belum ada gambar.</p>
       )}
+      <input
+        id={IMAGE_INPUT_ID}
+        ref={fileInputRef}
+        type="file"
+        hidden
+        multiple
+        accept={REPOST_IMAGE_RULES.mimeTypes.join(",")}
+        onChange={chooseFiles}
+      />
+      <div className="cluster">
+        <Button
+          variant="outline"
+          leadingIcon={<Icon name="upload" />}
+          loading={pendingAction === "upload"}
+          disabled={isFull || (isBusy && pendingAction !== "upload")}
+          onClick={() => fileInputRef.current?.click()}
+        >
+          Unggah
+        </Button>
+      </div>
+      <p className="form-help">JPEG, PNG, atau WebP, maksimal 8 MB per gambar.</p>
+      {error ? <FormError id="repost-image-error">{error}</FormError> : null}
     </Wrapper>
   );
 }
