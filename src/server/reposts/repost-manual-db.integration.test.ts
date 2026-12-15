@@ -90,6 +90,7 @@ vi.mock("@/server/redis/rate-limit", () => ({
 }));
 
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { MAX_SLUG_ATTEMPTS } from "@/server/competitions/competition-service";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
 import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
@@ -1296,6 +1297,83 @@ describeDb("the audit of a poster's actions (real database)", () => {
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_not_draft");
       expect((await rowOf(tx, publishedId)).deletedAt).toBeNull();
+    });
+  });
+});
+
+describeDb("the address of a draft (real database)", () => {
+  const slugOf = async (tx: Database, competitionId: string): Promise<string> =>
+    (await rowOf(tx, competitionId)).slug;
+
+  it("gives every untitled draft an address of its own, past the count one word allows", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const untitledDraftCount = MAX_SLUG_ATTEMPTS + 2;
+
+      const slugs: string[] = [];
+      for (let made = 0; made < untitledDraftCount; made += 1) {
+        const created = await postDraft({});
+        expect(created.status, `draft ${made + 1}`).toBe(201);
+        slugs.push(await slugOf(tx, created.body.repost.id));
+      }
+
+      expect(new Set(slugs).size).toBe(untitledDraftCount);
+      expect(slugs.every((slug) => /^draf-[0-9a-f]{8}$/.test(slug))).toBe(true);
+    });
+  });
+
+  it("follows the title of a draft and stays once the repost is published", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const part = freshPart();
+      const created = await postDraft({});
+      const draftId = created.body.repost.id;
+
+      const titled = await patchRepost(draftId, lombaFields({ title: `Lomba Esai ${part}` }));
+      const afterTitle = await slugOf(tx, draftId);
+      const retitled = await patchRepost(draftId, { title: `Lomba Puisi ${part}` });
+      const afterRetitle = await slugOf(tx, draftId);
+      await uploadAndAttachImage(draftId);
+      const published = await publishRepost(draftId);
+      const edited = await patchRepost(draftId, { title: `Lomba Cerpen ${part}` });
+
+      expect([titled.status, retitled.status, published.status, edited.status]).toEqual([
+        200, 200, 200, 200,
+      ]);
+      expect(afterTitle).toBe(`lomba-esai-${part}`);
+      expect(afterRetitle).toBe(`lomba-puisi-${part}`);
+      expect(await rowOf(tx, draftId)).toMatchObject({
+        title: `Lomba Cerpen ${part}`,
+        slug: `lomba-puisi-${part}`,
+      });
+    });
+  });
+
+  it("takes the next free address when another lomba of the institution holds the title's", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const title = `Lomba Debat ${freshPart()}`;
+      const firstId = await createBaseDraft(lombaFields({ title }));
+      const second = await postDraft({});
+
+      const saved = await patchRepost(second.body.repost.id, { title });
+
+      const firstSlug = await slugOf(tx, firstId);
+      expect(saved.status).toBe(200);
+      expect(await slugOf(tx, second.body.repost.id)).toBe(`${firstSlug}-2`);
+    });
+  });
+
+  it("keeps the address of a draft whose title is cleared", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const draftId = await createBaseDraft(lombaFields({ title: `Lomba Poster ${freshPart()}` }));
+      const before = await slugOf(tx, draftId);
+
+      const saved = await patchRepost(draftId, { title: "" });
+
+      expect(saved.status).toBe(200);
+      expect(await slugOf(tx, draftId)).toBe(before);
     });
   });
 });

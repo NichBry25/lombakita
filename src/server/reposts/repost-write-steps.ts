@@ -2,15 +2,16 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-write-steps");
 
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
 import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
 import {
   buildSlugCandidate,
-  deriveSlugBaseFromTitle,
   isCompetitionSlugUniqueViolation,
   MAX_SLUG_ATTEMPTS,
+  slugBaseNamedByTitle,
 } from "@/server/competitions/competition-service";
 import type { Database } from "@/server/db/client";
 import { competitions, competitionContacts } from "@/server/db/schema";
@@ -57,6 +58,13 @@ export const isSlugCollision = (error: unknown): boolean =>
   isCompetitionSlugUniqueViolation(error) ||
   (error instanceof Error && isCompetitionSlugUniqueViolation(error.cause));
 
+const TITLE_ADDRESS_TAKEN_MESSAGE = "Judul ini sudah dipakai. Ubah judul lalu coba lagi.";
+
+// A draft without a usable title gets an address of its own, so untitled drafts never share the few
+// numbered addresses of one fallback word. The address follows the title once the draft has one.
+const slugBaseOfDraftTitle = (title: string): string =>
+  slugBaseNamedByTitle(title) ?? `draf-${randomUUID().slice(0, 8)}`;
+
 /**
  * Runs one attempt per slug candidate of the title and moves to the next candidate when the address
  * is taken in the workspace, by a competition or by an old address that redirects. Each attempt is
@@ -68,7 +76,7 @@ export const createDraftWithFreeSlug = async <T>(
   db: Database,
   attempt: (slug: string) => Promise<T>,
 ): Promise<T> => {
-  const baseSlug = deriveSlugBaseFromTitle(title);
+  const baseSlug = slugBaseOfDraftTitle(title);
 
   for (let candidate = 0; candidate < MAX_SLUG_ATTEMPTS; candidate += 1) {
     const slug = buildSlugCandidate(baseSlug, candidate);
@@ -81,7 +89,57 @@ export const createDraftWithFreeSlug = async <T>(
     }
   }
 
-  throw invalidRepostValue("title", "Judul ini sudah dipakai. Ubah judul lalu coba lagi.");
+  throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+};
+
+const findFreeSlugOfTitle = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  titleSlugBase: string,
+): Promise<string | null> => {
+  for (let candidate = 0; candidate < MAX_SLUG_ATTEMPTS; candidate += 1) {
+    const slug = buildSlugCandidate(titleSlugBase, candidate);
+    if (!(await isCompetitionAddressTaken(tx, repost.institutionId, slug, repost.id))) return slug;
+  }
+  return null;
+};
+
+// A draft has never had a public address, so its address follows its title until it is first
+// published. A published repost keeps the address people already hold.
+const addressPatchOfRetitledDraft = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  patch: RepostPatch,
+): Promise<{ slug?: string }> => {
+  if (repost.status !== "draft") return {};
+  if (patch.title === undefined || patch.title === repost.title) return {};
+  const titleSlugBase = slugBaseNamedByTitle(patch.title);
+  if (titleSlugBase === null) return {};
+
+  const slug = await findFreeSlugOfTitle(tx, repost, titleSlugBase);
+  if (slug === null) throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+  return { slug };
+};
+
+// Two drafts saved at once can pick the same free address. The unique index refuses the second,
+// and its poster is told the same thing a taken title tells.
+const updateRepostRow = async (
+  tx: TransactionClient,
+  repostId: string,
+  values: RepostPatch,
+): Promise<RepostRow> => {
+  try {
+    const [updated] = await tx
+      .update(competitions)
+      .set(values)
+      .where(eq(competitions.id, repostId))
+      .returning();
+    if (!updated) throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
+    return updated;
+  } catch (error) {
+    if (isSlugCollision(error)) throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+    throw error;
+  }
 };
 
 // Only the keys this save writes are checked against the reposts that hold links: an untouched
@@ -230,13 +288,8 @@ export const writeRepostInput = async (
   await assertWrittenLinksFree(tx, repost.id, patch);
 
   const changedFields = changedLombaFields(repost, patch);
-  const [updated] = await tx
-    .update(competitions)
-    .set(patch)
-    .where(eq(competitions.id, repost.id))
-    .returning();
-  if (!updated) throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
-  let saved = updated;
+  const addressPatch = await addressPatchOfRetitledDraft(tx, repost, patch);
+  let saved = await updateRepostRow(tx, repost.id, { ...patch, ...addressPatch });
   const auditMetadata: Record<string, unknown> = {};
 
   if (input.contacts !== undefined) {

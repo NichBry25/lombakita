@@ -180,10 +180,14 @@ export const buildSlugCandidate = (base: string, attempt: number): string => {
   return `${safeBase.replace(/-+$/g, "")}${suffix}`;
 };
 
-export const deriveSlugBaseFromTitle = (title: string): string => {
+// Null when the title is too short to name an address.
+export const slugBaseNamedByTitle = (title: string): string | null => {
   const normalized = normalizeCompetitionSlug(title);
-  return normalized.length >= 3 ? normalized : FALLBACK_SLUG_BASE;
+  return normalized.length >= 3 ? normalized : null;
 };
+
+export const deriveSlugBaseFromTitle = (title: string): string =>
+  slugBaseNamedByTitle(title) ?? FALLBACK_SLUG_BASE;
 
 // Resolves an institution by slug, then verifies that the given competition belongs to it.
 // Used by the institution-scoped publish/unpublish/archive routes to defend against URL
