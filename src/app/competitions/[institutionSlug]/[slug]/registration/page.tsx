@@ -245,12 +245,12 @@ export default async function CompetitionRegistrationPage(props: {
 
   const removedByHostReason = await findOpenRemovalReason(getDb(), session.user.id, competition.id);
   const registrationOpen = ctaState === "open";
-  // Closed by its dates, the page offers no way to start a registration: a person who has none
-  // sees the closed sentence alone, and a person who has one still sees its state.
-  const closedByDates =
-    ctaState === "closed" && !competition.underReview && !competition.registrationPaused;
-  const offersIndividual = !closedByDates || initialRegistration !== null;
-  const offersTeam = !closedByDates || teamSnapshot !== null;
+  // Closed by its dates, paused or under review, the page offers no way to start a registration:
+  // a person who has none sees the sentence that says why alone, and a person who has one still
+  // sees its state.
+  const closedToNewRegistrations = ctaState === "closed";
+  const offersIndividual = !closedToNewRegistrations || initialRegistration !== null;
+  const offersTeam = !closedToNewRegistrations || teamSnapshot !== null;
   const hasMinimum = (minimumParticipantEntries ?? 0) >= 1;
   const headerNamesCabang = cabang !== null && competition.cabang.length >= 2;
 

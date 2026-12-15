@@ -22,6 +22,7 @@ vi.mock("@/server/notifications/inbox-service", () => ({
 }));
 vi.mock("./invite-actions", () => ({ InboxInviteActions: () => null }));
 vi.mock("./mark-read-button", () => ({ MarkReadButton: () => null }));
+vi.mock("./mark-all-read-button", () => ({ MarkAllReadButton: () => "[mark-all-read]" }));
 vi.mock("./delete-notification-button", () => ({ DeleteNotificationButton: () => null }));
 
 import InboxPage from "@/app/inbox/page";
@@ -108,5 +109,28 @@ describe("the inbox page", () => {
       saysExpiry: markup.includes("Kedaluwarsa"),
       saysOpenUntilClose: markup.includes("sampai pendaftaran ditutup"),
     }).toEqual({ saysExpiry: true, saysOpenUntilClose: false });
+  });
+
+  const notice = (id: string, readAt: Date | null): InboxItem => ({
+    kind: "notification",
+    id,
+    type: "result_published",
+    title: `Kabar ${id}`,
+    body: "Isi",
+    readAt,
+    createdAt: CLOSE,
+  });
+
+  it("offers Tandai semua dibaca in the Notifikasi card while a notice is unread", async () => {
+    const markup = await renderInboxWith([notice("n_1", CLOSE), notice("n_2", null)]);
+
+    const card = markup.slice(markup.indexOf("inbox-notification-card"));
+    expect(card).toContain("[mark-all-read]");
+  });
+
+  it("offers no Tandai semua dibaca when every notice is read", async () => {
+    const markup = await renderInboxWith([notice("n_1", CLOSE), notice("n_2", CLOSE)]);
+
+    expect(markup).not.toContain("[mark-all-read]");
   });
 });

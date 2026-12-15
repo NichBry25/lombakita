@@ -106,6 +106,21 @@ export const markNotificationAsRead = async (
   return { found: true };
 };
 
+// Marks every unread notification of one account as read and says how many it marked. The
+// `IS NULL` filter leaves read rows and their read times alone, so a repeat marks nothing.
+export const markAllNotificationsAsRead = async (
+  userId: string,
+  db: Database = getDb(),
+): Promise<{ markedCount: number }> => {
+  const marked = await db
+    .update(notifications)
+    .set({ readAt: new Date() })
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)))
+    .returning({ id: notifications.id });
+
+  return { markedCount: marked.length };
+};
+
 // Delete one of the caller's own notifications. Same ownership+existence collapse as
 // markNotificationAsRead: the DELETE filters on `id AND user_id`, so a foreign-owned or absent id
 // removes nothing and returns `{ found: false }` (route → 404, no information leak). Invitations are

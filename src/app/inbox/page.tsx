@@ -6,6 +6,7 @@ import {
   listUserInbox,
   type InboxItem,
 } from "@/server/notifications/inbox-service";
+import { MarkAllReadButton } from "./mark-all-read-button";
 import { MarkReadButton } from "./mark-read-button";
 import { DeleteNotificationButton } from "./delete-notification-button";
 import { InboxInviteActions } from "./invite-actions";
@@ -78,6 +79,11 @@ export default async function InboxPage() {
         >
           <div className="page-card-head">
             <h2 id="inbox-notes-heading">Notifikasi</h2>
+            {notifications.some((item) => item.readAt === null) ? (
+              <span className="page-card-head-action">
+                <MarkAllReadButton expectedUserId={session.user.id} />
+              </span>
+            ) : null}
           </div>
           <ul className="inbox-rows">
             {notifications.map((item) => (

@@ -19,6 +19,7 @@ import {
   RepostChoiceField,
   RepostTextField,
   fieldIdOf,
+  helpIdOf,
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
 import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
@@ -126,16 +127,21 @@ function LombaTextField({
 function FormCard({
   headingId,
   heading,
+  hint,
   children,
 }: {
   headingId: string;
   heading: string;
+  hint?: string;
   children: ReactNode;
 }) {
   return (
     <section className="content-section stack-md" aria-labelledby={headingId}>
       <div className="section-heading">
-        <h2 id={headingId}>{heading}</h2>
+        <span className="form-label-row">
+          <h2 id={headingId}>{heading}</h2>
+          {hint ? <InfoHint text={hint} /> : null}
+        </span>
       </div>
       {children}
     </section>
@@ -172,6 +178,9 @@ function SourcePlatformField({
     />
   );
 }
+
+const CAPTION_HINT =
+  "Tempel keterangan dari postingan di sini. Teks ini tidak disimpan di listing.";
 
 function SourceGroup({
   caption,
@@ -219,19 +228,19 @@ function SourceGroup({
         <LombaTextField {...sectionProps} field="sourceTakenOn" type="date" required />
       </div>
       <FormField>
-        <FormLabel htmlFor={fieldIdOf("caption")} optional>
-          Keterangan postingan
-        </FormLabel>
+        <span className="form-label-row">
+          <FormLabel htmlFor={fieldIdOf("caption")} optional>
+            Keterangan postingan
+          </FormLabel>
+          <InfoHint id={helpIdOf("caption")} text={CAPTION_HINT} />
+        </span>
         <FormTextarea
           id={fieldIdOf("caption")}
           rows={5}
           value={caption}
           onChange={(event) => onCaptionChange(event.target.value)}
-          aria-describedby={`${fieldIdOf("caption")}-help`}
+          aria-describedby={helpIdOf("caption")}
         />
-        <p className="form-help" id={`${fieldIdOf("caption")}-help`}>
-          Tempel keterangan dari postingan di sini. Teks ini tidak disimpan di listing.
-        </p>
       </FormField>
       {readingControl}
     </FormCard>
@@ -324,10 +333,17 @@ function AboutGroup({
   );
 }
 
+const CABANG_CLOSING_HINT =
+  "Tanggal penutupan pendaftaran diisi pada setiap cabang lomba. Lomba ditutup pada penutupan cabang yang paling akhir.";
+
 function ScheduleGroup(sectionProps: RepostSectionProps) {
   const hasSeveralCabang = sectionProps.values.categories.length >= 2;
   return (
-    <FormCard headingId="repost-schedule-heading" heading="Pendaftaran dan jadwal">
+    <FormCard
+      headingId="repost-schedule-heading"
+      heading="Pendaftaran dan jadwal"
+      hint={hasSeveralCabang ? CABANG_CLOSING_HINT : undefined}
+    >
       <LombaTextField
         {...sectionProps}
         field="registrationUrl"
@@ -342,12 +358,6 @@ function ScheduleGroup(sectionProps: RepostSectionProps) {
         <LombaTextField {...sectionProps} field="eventEndDate" type="date" />
         <LombaTextField {...sectionProps} field="resultAnnouncementDate" type="date" />
       </div>
-      {hasSeveralCabang ? (
-        <p className="form-help">
-          Tanggal penutupan pendaftaran diisi pada setiap cabang lomba. Lomba ditutup pada penutupan
-          cabang yang paling akhir.
-        </p>
-      ) : null}
     </FormCard>
   );
 }

@@ -271,12 +271,35 @@ describe("the registration page of a competition closed by its dates", () => {
     expect(html).not.toContain("TEAM SECTION");
   });
 
-  it("keeps both ways on a competition that is only paused", async () => {
+  it("offers neither way on a paused competition, and keeps the sentence that says why", async () => {
     const html = await renderPage({ ...CLOSED, registrationPaused: true });
 
-    expect(html).toContain("INDIVIDUAL SECTION");
-    expect(html).toContain("TEAM SECTION");
+    expect(html).toContain(REGISTRATION_PAUSED_NOTE);
+    expect(html).not.toContain("INDIVIDUAL SECTION");
+    expect(html).not.toContain("TEAM SECTION");
   });
+
+  it("offers neither way on a competition under review, and keeps the sentence that says why", async () => {
+    const html = await renderPage({ ...CLOSED, underReview: true });
+
+    expect(html).toContain(COMPETITION_UNDER_REVIEW_TITLE);
+    expect(html).not.toContain("INDIVIDUAL SECTION");
+    expect(html).not.toContain("TEAM SECTION");
+  });
+
+  it.each([{ registrationPaused: true }, { underReview: true }])(
+    "still shows the registration a person already has when %o",
+    async (state) => {
+      mocks.getStudentRegistration.mockResolvedValueOnce({
+        id: "registration-1",
+        status: "confirmed",
+      });
+      const html = await renderPage({ ...CLOSED, ...state });
+
+      expect(html).toContain("INDIVIDUAL SECTION");
+      expect(html).not.toContain("TEAM SECTION");
+    },
+  );
 
   it("names the page Status pendaftaran for a team competition too", async () => {
     const html = await renderPage({ ...COMPETITION, mode: "team" });

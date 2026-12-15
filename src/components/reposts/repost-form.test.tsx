@@ -1193,7 +1193,7 @@ describe("the Isian AI control", () => {
     );
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(websiteInput().getAttribute("aria-invalid")).toBe("true");
-    expect(websiteInput().getAttribute("aria-describedby")).toBe(error.id);
+    expect(websiteInput().getAttribute("aria-describedby")?.split(" ")).toContain(error.id);
     expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
 
     fireEvent.change(websiteInput(), { target: { value: "https://lomba.example.org/" } });
@@ -1730,5 +1730,29 @@ describe("a publish the server refuses as incomplete", () => {
     const [publishUrl, publishInit] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(publishUrl).toBe("/api/v1/reposts/repost-1/publish");
     expect(publishInit.method).toBe("POST");
+  });
+});
+
+describe("the help texts of the repost form's fields", () => {
+  it.each([
+    "Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi.",
+    "Tempel keterangan dari postingan di sini. Teks ini tidak disimpan di listing.",
+    CABANG_DATE_HELP,
+  ])("keeps %j in an info bubble beside its label, not as a paragraph", (helpText) => {
+    renderFormWithTwoCabang();
+
+    const help = screen.getByText(helpText);
+    expect(help.closest(".info-hint")).not.toBeNull();
+    expect(help.closest(".form-help")).toBeNull();
+  });
+
+  it("names the bubble of a field as the description of its input", () => {
+    renderForm();
+
+    const input = screen.getByLabelText(/Akun sumber/);
+    const bubble = screen.getByText(
+      "Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi.",
+    );
+    expect(input.getAttribute("aria-describedby")).toBe(bubble.id);
   });
 });
