@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import {
+  DEFAULT_PAGE_SIZE,
+  SegmentedCountFilter,
+  TablePaging,
+} from "@/components/dashboard/table-parts";
+import {
   ButtonLink,
   EmptyState,
   Icon,
   IconButtonLink,
-  Pagination,
-  SelectField,
   Table,
   type TableColumn,
   type TableRowData,
@@ -40,9 +43,6 @@ export type DashboardRegistrationRow = {
 
 type KindFilter = "all" | "individual" | "team";
 type SortDirection = "ascending" | "descending";
-
-const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
-const DEFAULT_PAGE_SIZE = 10;
 
 const KIND_FILTERS: { id: KindFilter; label: string }[] = [
   { id: "all", label: "Semua" },
@@ -171,32 +171,6 @@ const tableRowOf = (row: DashboardRegistrationRow, now: Date): TableRowData => (
   },
 });
 
-function KindFilterBar({
-  filter,
-  counts,
-  onChange,
-}: {
-  filter: KindFilter;
-  counts: Record<KindFilter, number>;
-  onChange: (filter: KindFilter) => void;
-}) {
-  return (
-    <div className="segmented-filter" role="group" aria-label="Jenis pendaftaran">
-      {KIND_FILTERS.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          aria-pressed={filter === option.id}
-          onClick={() => onChange(option.id)}
-        >
-          {option.label}
-          <span className="data-text">{counts[option.id]}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Pendaftaran Anda: every registration of the candidate in one table, filtered, ordered and paged. */
 export function RegistrationTable({
   rows,
@@ -273,32 +247,20 @@ export function RegistrationTable({
           </button>
         ) : null}
       </div>
-      <div className="registration-table-paging">
-        {ordered.length > 0 ? (
-          <span className="record-meta data-text">
-            {`${firstIndex + 1}–${firstIndex + pageRows.length} dari ${ordered.length}`}
-          </span>
-        ) : null}
-        <Pagination
-          page={currentPage}
-          totalPages={totalPages}
-          label="Halaman pendaftaran"
-          onPageChange={setPage}
-        />
-        <SelectField
-          className="registration-table-page-size"
-          label="Baris per halaman"
-          options={PAGE_SIZE_OPTIONS.map((size) => ({
-            value: String(size),
-            label: `${size} baris`,
-          }))}
-          value={String(pageSize)}
-          onChange={(value) => {
-            setPageSize(Number(value));
-            setPage(1);
-          }}
-        />
-      </div>
+      <TablePaging
+        label="Halaman pendaftaran"
+        firstIndex={firstIndex}
+        shownCount={pageRows.length}
+        total={ordered.length}
+        page={currentPage}
+        totalPages={totalPages}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+      />
       <ButtonLink href="/candidate-dashboard/results" variant="link" size="sm">
         Lihat riwayat lomba
         <Icon name="chevron-right" size="sm" />
@@ -315,7 +277,13 @@ export function RegistrationTable({
             <span className="registration-table-news">{`${newCount} pembaruan`}</span>
           ) : null}
         </div>
-        <KindFilterBar filter={filter} counts={counts} onChange={changeFilter} />
+        <SegmentedCountFilter
+          label="Jenis pendaftaran"
+          options={KIND_FILTERS}
+          counts={counts}
+          selected={filter}
+          onChange={changeFilter}
+        />
       </div>
       {filtered.length === 0 ? (
         <EmptyState
