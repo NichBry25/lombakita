@@ -24,14 +24,14 @@ export function DevPrimitivesClient() {
 
   function openTwoActionModal() {
     openModal({
-      title: "Hapus draf kompetisi ini?",
+      title: "Hapus draf lomba ini?",
       body: "“Seed Draft Competition” akan dihapus dan tidak dapat dikembalikan.",
       alert: true,
       onClose: () => console.log("[dev] modal onClose fired"),
       actions: [
         { label: "Batal", onClick: () => console.log("[dev] Cancel clicked") },
         {
-          label: "Hapus kompetisi",
+          label: "Hapus lomba",
           variant: "primary",
           onClick: () => console.log("[dev] Confirm clicked"),
         },
@@ -144,7 +144,7 @@ export function DevPrimitivesClient() {
             <div className="stack-md">
               <FormField>
                 <FormLabel htmlFor="dev-name" required>
-                  Nama kompetisi
+                  Nama lomba
                 </FormLabel>
                 <FormInput id="dev-name" placeholder="Contoh: Lomba Esai Nusantara" />
                 <FormHelp>Gunakan nama publik yang mudah dikenali.</FormHelp>

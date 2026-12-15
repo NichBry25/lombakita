@@ -21,7 +21,7 @@ const RESULT_ERROR_MESSAGES: Partial<Record<ResultErrorCode, string>> = {
   result_registration_cancelled:
     "Pendaftaran ini dibatalkan, jadi hasilnya tidak dapat diterbitkan.",
   result_competition_cancelled:
-    "Kompetisi ini dibatalkan, jadi hasilnya tidak dapat disimpan atau diterbitkan.",
+    "Lomba ini dibatalkan, jadi hasilnya tidak dapat disimpan atau diterbitkan.",
   result_already_published: "Hasil sudah diterbitkan. Batalkan publikasi sebelum mengubahnya.",
   result_label_required: "Simpan label hasil sebagai draf sebelum menerbitkan.",
   result_own_place: OWN_RESULT_MESSAGE,
@@ -156,7 +156,7 @@ export function ResultForm({
     return (
       <section className="brand-band palm-block result-block" aria-labelledby={headingId}>
         <div className="result-block-head">
-          <h2 id={headingId}>Hasil kompetisi</h2>
+          <h2 id={headingId}>Hasil lomba</h2>
           <span className="result-block-status">
             <Icon name="check" size="sm" aria-hidden="true" />
             Dipublikasikan
@@ -191,7 +191,7 @@ export function ResultForm({
   return (
     <section className="page-card participant-result-card" aria-labelledby={headingId}>
       <div className="page-card-head">
-        <h2 id={headingId}>Hasil kompetisi</h2>
+        <h2 id={headingId}>Hasil lomba</h2>
         <span className="page-card-head-action">
           <span className="status-badge" data-status="awaiting">
             Draf

@@ -973,7 +973,7 @@ const assertSoleOwnedSetUnchangedSinceRehearsal = (
   throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_RETRY_MESSAGE);
 };
 
-const DEIDENTIFIED_REPOST_TAKEDOWN_REASON = "Pemilik ruang kerja menghapus akunnya.";
+const DEIDENTIFIED_REPOST_TAKEDOWN_REASON = "Pemilik institusi menghapus akunnya.";
 
 // The objects under the account's claim prefix are deleted by the storage stage, so the keys that
 // named them go too.

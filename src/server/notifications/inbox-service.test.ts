@@ -48,7 +48,7 @@ const notifRow = (overrides: Record<string, unknown> = {}) => ({
   id: "n1",
   type: "registration_confirmed",
   title: "Pendaftaran dikonfirmasi",
-  body: "Pendaftaranmu telah dikonfirmasi.",
+  body: "Pendaftaran Anda telah dikonfirmasi.",
   readAt: null,
   createdAt: new Date("2026-06-01T00:00:00.000Z"),
   ...overrides,

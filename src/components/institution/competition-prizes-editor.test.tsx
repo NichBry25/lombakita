@@ -16,9 +16,9 @@ import {
   type ReportCompetitionEditorPart,
 } from "./competition-editor-parts";
 
-const LOCK_SENTENCE = "Hadiah tidak dapat diubah setelah kompetisi terbit.";
+const LOCK_SENTENCE = "Hadiah tidak dapat diubah setelah lomba terbit.";
 const REGISTRATIONS_SENTENCE =
-  "Hadiah tidak dapat diubah karena kompetisi ini masih memiliki pendaftar aktif. Hubungi tim Lombakita.";
+  "Hadiah tidak dapat diubah karena lomba ini masih memiliki pendaftar aktif. Hubungi tim Lombakita.";
 
 const STORED_PRIZE = {
   id: "prize_1",

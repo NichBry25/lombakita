@@ -75,7 +75,7 @@ export const processRegistrationConfirmedJob = async (
   // A failed read throws before any row is written and BullMQ retries the job.
   const groupLink =
     categoryId === undefined ? null : await getGroupLinkForUserInCabang(studentId, categoryId, db);
-  const confirmedBody = `Pendaftaranmu untuk kompetisi "${competition.title}" telah dikonfirmasi.`;
+  const confirmedBody = `Pendaftaran Anda untuk lomba "${competition.title}" telah dikonfirmasi.`;
 
   // Dual-channel (DEC-0076): write the in-app notification row FIRST, in its own isolated
   // try/catch (the helper swallows failure, warns notification.inbox.failed, never rethrows).

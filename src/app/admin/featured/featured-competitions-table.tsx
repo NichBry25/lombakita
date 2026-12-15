@@ -36,7 +36,7 @@ const FEATURED_COLUMNS: readonly TableColumn[] = [
 ];
 
 const INSTITUTION_PREFIX = "institusi:";
-const COMPETITION_PREFIX = "kompetisi:";
+const COMPETITION_PREFIX = "lomba:";
 
 const institutionFields = (row: FeaturedCompetitionRow) => [
   row.institutionName,
@@ -63,7 +63,7 @@ const suggestionsFor = (
     .filter((row) => fieldsMatchQuery([row.title, ...institutionFields(row)], query))
     .map((row) => ({
       id: `${COMPETITION_PREFIX}${row.id}`,
-      kind: "Kompetisi",
+      kind: "Lomba",
       label: row.title,
       detail: row.institutionName,
     }));
@@ -132,8 +132,8 @@ export function FeaturedCompetitionsTable({ rows }: { rows: FeaturedCompetitionR
   return (
     <div className="stack-md">
       <SearchSuggest
-        label="Cari kompetisi atau institusi"
-        placeholder="Judul kompetisi, nama institusi, atau keduanya"
+        label="Cari lomba atau institusi"
+        placeholder="Judul lomba, nama institusi, atau keduanya"
         value={typed}
         onValueChange={setTyped}
         suggestions={suggestions}
@@ -146,7 +146,7 @@ export function FeaturedCompetitionsTable({ rows }: { rows: FeaturedCompetitionR
       />
       {searchedFor === null ? null : (
         <p className="search-result-line" role="status">
-          {`${keptRows.length} dari ${rows.length} kompetisi untuk “${searchedFor}”`}
+          {`${keptRows.length} dari ${rows.length} lomba untuk “${searchedFor}”`}
           <Button variant="link" size="sm" onClick={showAll}>
             Tampilkan semua
           </Button>
@@ -154,13 +154,13 @@ export function FeaturedCompetitionsTable({ rows }: { rows: FeaturedCompetitionR
       )}
       {keptRows.length > 0 ? (
         <Table
-          label="Kompetisi unggulan"
+          label="Lomba unggulan"
           columns={FEATURED_COLUMNS}
           rows={keptRows.map(tableRowOf)}
           stacked
         />
       ) : (
-        <p className="muted-copy">Tidak ada kompetisi yang cocok dengan pencarian ini.</p>
+        <p className="muted-copy">Tidak ada lomba yang cocok dengan pencarian ini.</p>
       )}
     </div>
   );

@@ -21,7 +21,7 @@ const institutionRow = (overrides: Record<string, unknown> = {}) => ({
   slug: "kampus-merdeka",
   displayName: "Kampus Merdeka",
   institutionType: "university",
-  description: "Penyelenggara kompetisi mahasiswa.",
+  description: "Penyelenggara lomba mahasiswa.",
   about: "Tentang kami.",
   verificationStatus: "verified",
   suspendedAt: null,

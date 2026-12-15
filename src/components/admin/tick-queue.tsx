@@ -171,27 +171,27 @@ const REQUIRE_PROOF_FALLBACK = "Bukti nama gagal diminta. Coba lagi.";
 const REVOKE_FALLBACK = "Centang gagal dicabut. Coba lagi.";
 
 const APPROVED_TRUSTED_MESSAGE =
-  "Disetujui. Ruang kerja ini kini mendapat centang dan pengirimnya tepercaya.";
-const APPROVED_MESSAGE = "Disetujui. Ruang kerja ini kini mendapat centang.";
+  "Disetujui. Institusi ini kini mendapat centang dan pengirimnya tepercaya.";
+const APPROVED_MESSAGE = "Disetujui. Institusi ini kini mendapat centang.";
 const TURNED_DOWN_MESSAGE = "Permintaan ditolak dan keluar dari antrean.";
 const NAME_OK_MESSAGE = "Nama ditandai sesuai.";
 const REQUIRE_PROOF_MESSAGE = "Bukti nama diminta. Batasnya 28 hari dari sekarang.";
 const REVOKE_MESSAGE = "Centang dicabut.";
 
-const NAME_OK_SENTENCE = "Centang tetap ada, dan kompetisi berbayar ruang kerja ini dapat tayang.";
+const NAME_OK_SENTENCE = "Centang tetap ada, dan lomba berbayar institusi ini dapat tayang.";
 const REQUIRE_PROOF_SENTENCE =
   "Pemilik punya 28 hari untuk mengirim bukti nama lewat dokumen. Jika tidak ada bukti, centang hilang pada hari ke-29.";
 const REVOKE_SENTENCE =
-  "Ruang kerja ini kehilangan centang dan hanya bisa mendapatkannya lagi lewat dokumen.";
+  "Institusi ini kehilangan centang dan hanya bisa mendapatkannya lagi lewat dokumen.";
 
 const TRUSTED_ON_APPROVAL_NOTE = "Jika disetujui, pengirim juga menjadi penyelenggara tepercaya.";
 const LINK_COPIED_MESSAGE = "Tautan disalin.";
 const LINK_COPY_FAILED_MESSAGE = "Tautan gagal disalin. Salin dengan tangan.";
 const LAST_LEFT_VERIFIED_HEADING = "Terakhir kehilangan centang";
 const SIBLING_CLOSED_BY_STAFF =
-  "Ruang kerja lain milik pemilik yang sama dicabut centangnya oleh staf.";
+  "Institusi lain milik pemilik yang sama dicabut centangnya oleh staf.";
 const SIBLING_CLOSED_AUTOMATICALLY =
-  "Ruang kerja lain milik pemilik yang sama kehilangan centang secara otomatis.";
+  "Institusi lain milik pemilik yang sama kehilangan centang secara otomatis.";
 
 const DOCUMENT_COLUMNS: readonly TableColumn[] = [
   { key: "type", header: "Tipe", kind: "name" },
@@ -225,13 +225,13 @@ const approvalMessageOf = (trustedSubmitter: boolean | undefined): string =>
 
 const paidDraftRowOf = (draft: NonNullable<TickNameCheckItem["paidDraft"]>) => {
   const fee = formatRupiah(draft.feeAmount, draft.feeCurrency ?? "IDR");
-  return { label: "Kompetisi berbayar", value: `${draft.title} · ${fee}` };
+  return { label: "Lomba berbayar", value: `${draft.title} · ${fee}` };
 };
 
 const nameCheckReasonRowsOf = (item: TickNameCheckItem) => {
   if (item.paidDraft !== null) return [paidDraftRowOf(item.paidDraft)];
   if (item.reportedCompetition !== null) {
-    return [{ label: "Kompetisi dilaporkan", value: item.reportedCompetition.title }];
+    return [{ label: "Lomba dilaporkan", value: item.reportedCompetition.title }];
   }
   return [];
 };

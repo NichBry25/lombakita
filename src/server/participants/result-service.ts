@@ -300,7 +300,7 @@ const assertActorHoldsNoEntryInCompetition = async (
     throw new ResultError(
       "result_actor_is_entrant",
       403,
-      "Anda terdaftar di kompetisi ini, jadi tidak dapat mengubah atau menerbitkan hasil peserta lain.",
+      "Anda terdaftar di lomba ini, jadi tidak dapat mengubah atau menerbitkan hasil peserta lain.",
     );
   }
 };

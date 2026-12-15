@@ -44,7 +44,7 @@ const assertAccountEmailConfirmed = async (accountUserId: string, db: Database):
   throw new RepostError(
     "repost_email_not_confirmed",
     403,
-    "Konfirmasi email kamu dulu sebelum menambahkan lomba.",
+    "Konfirmasi email Anda dulu sebelum menambahkan lomba.",
   );
 };
 

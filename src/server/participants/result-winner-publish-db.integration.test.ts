@@ -467,7 +467,7 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
     {
       institutionSlug: host.institutionSlug,
       title: COMPETITION_TITLE,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay"],
       mode: "team",
@@ -682,11 +682,11 @@ const runResultPublishedJobFor = async (tx: Database, nthPublish: number): Promi
 
 const FIRST_NOTICE = {
   title: "Hasil diumumkan",
-  body: `Hasil kompetisi "${COMPETITION_TITLE}" telah diumumkan.`,
+  body: `Hasil lomba "${COMPETITION_TITLE}" telah diumumkan.`,
 };
 const REPUBLISH_NOTICE = {
   title: "Hasil diperbarui",
-  body: `Hasil kompetisi "${COMPETITION_TITLE}" diperbarui.`,
+  body: `Hasil lomba "${COMPETITION_TITLE}" diperbarui.`,
 };
 
 // ── The tests ────────────────────────────────────────────────────────────────────────────────

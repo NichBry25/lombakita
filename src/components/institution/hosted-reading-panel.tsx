@@ -72,12 +72,12 @@ import type {
 } from "@/server/competitions/hosted-reading-proposal";
 import type { HostedReadingResult } from "@/server/competitions/hosted-reading-service";
 
-const HEADING = "Dokumen kompetisi";
+const HEADING = "Dokumen lomba";
 const HEADING_ID = "hosted-reading-heading";
 const READER_PART_HEADING = "Buku panduan dan situs lomba";
 const HELP_LINE =
   "Unggah poster, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.";
-const READ_BUTTON_LABEL = "Baca";
+const READ_BUTTON_LABEL = "Isian AI";
 const SAVE_BUTTON_LABEL = "Simpan yang dipilih";
 const NEXT_PAGE_LABEL = "Berikutnya";
 const PREVIOUS_PAGE_LABEL = "Sebelumnya";
@@ -448,7 +448,7 @@ type HostedReadingPanelProps = {
 };
 
 // One section for everything a reading reads: the posters, a guidebook document and a website.
-// Baca proposes values, which open in a pop-up, a page per group, for the organizer to keep or
+// Isian AI proposes values, which open in a pop-up, a page per group, for the organizer to keep or
 // leave out. Nothing is written before the press of Simpan yang dipilih.
 export function HostedReadingPanel({
   competitionId,

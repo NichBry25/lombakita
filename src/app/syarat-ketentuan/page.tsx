@@ -5,7 +5,7 @@ import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 
 const TITLE = "Syarat & Ketentuan · Lombakita";
 const DESCRIPTION =
-  "Ketentuan penggunaan Lombakita: siapa yang dapat mendaftar, bagaimana biaya pendaftaran bekerja, dan apa yang menjadi tanggung jawab penyelenggara kompetisi.";
+  "Ketentuan penggunaan Lombakita: siapa yang dapat mendaftar, bagaimana biaya pendaftaran bekerja, dan apa yang menjadi tanggung jawab penyelenggara lomba.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -30,8 +30,7 @@ export default function TermsPage() {
         <div className="content-shell document-hero-inner">
           <h1>Syarat & Ketentuan</h1>
           <p>
-            Ketentuan ini mengatur penggunaan Lombakita oleh kandidat dan oleh penyelenggara
-            kompetisi.
+            Ketentuan ini mengatur penggunaan Lombakita oleh kandidat dan oleh penyelenggara lomba.
           </p>
           <p className="document-meta">
             <span>Versi {LEGAL_DOCUMENT.version}</span>
@@ -56,7 +55,7 @@ export default function TermsPage() {
               <a href="#akun-nama-pengguna">Akun dan nama pengguna</a>
             </li>
             <li>
-              <a href="#peran-penyelenggara-kompetisi">Peran penyelenggara kompetisi</a>
+              <a href="#peran-penyelenggara-kompetisi">Peran penyelenggara lomba</a>
             </li>
             <li>
               <a href="#biaya-pendaftaran">Biaya pendaftaran dan cara pembayaran</a>
@@ -67,7 +66,7 @@ export default function TermsPage() {
               </a>
             </li>
             <li>
-              <a href="#pembatalan-kompetisi">Pembatalan kompetisi oleh penyelenggara</a>
+              <a href="#pembatalan-kompetisi">Pembatalan lomba oleh penyelenggara</a>
             </li>
             <li>
               <a href="#dokumen-peserta">Dokumen peserta</a>
@@ -82,10 +81,10 @@ export default function TermsPage() {
               <a href="#batas-tanggung-jawab">Batas tanggung jawab</a>
             </li>
             <li>
-              <a href="#status-tepercaya-pedoman">Status tepercaya dan pedoman kompetisi</a>
+              <a href="#status-tepercaya-pedoman">Status tepercaya dan pedoman lomba</a>
             </li>
             <li>
-              <a href="#ruang-kerja-centang">Ruang kerja dan centang</a>
+              <a href="#ruang-kerja-centang">Institusi dan centang</a>
             </li>
             <li>
               <a href="#laporan-pemeriksaan-pembatalan-penipuan">
@@ -108,13 +107,13 @@ export default function TermsPage() {
             1. Tentang layanan ini
           </h2>
           <p>
-            Lombakita adalah platform yang mempertemukan kandidat dengan kompetisi yang
-            diselenggarakan oleh institusi. Layanan ini dioperasikan oleh tim Lombakita, yang dapat
-            dihubungi melalui <a href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a>.
+            Lombakita adalah platform yang mempertemukan kandidat dengan lomba yang diselenggarakan
+            oleh institusi. Layanan ini dioperasikan oleh tim Lombakita, yang dapat dihubungi
+            melalui <a href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a>.
           </p>
           <p>
-            Lombakita menyediakan tempat kompetisi diumumkan, didaftari, dan dikelola. Kompetisi itu
-            sendiri dijalankan oleh penyelenggaranya, termasuk penilaian dan penentuan pemenang.
+            Lombakita menyediakan tempat lomba diumumkan, didaftari, dan dikelola. Lomba itu sendiri
+            dijalankan oleh penyelenggaranya, termasuk penilaian dan penentuan pemenang.
           </p>
         </section>
 
@@ -130,10 +129,10 @@ export default function TermsPage() {
           <p>
             Saat mendaftar, Anda melengkapi profil berisi nama lengkap, nomor telepon, status saat
             ini, dan tanggal lahir. Data ini dicatat sebagai keterangan diri Anda dan tidak
-            digunakan untuk membatasi kompetisi yang boleh Anda ikuti.
+            digunakan untuk membatasi lomba yang boleh Anda ikuti.
           </p>
           <p>
-            Penyelenggara kompetisi dapat menetapkan persyaratannya sendiri di halaman kompetisi.
+            Penyelenggara lomba dapat menetapkan persyaratannya sendiri di halaman lomba.
             Persyaratan itu milik penyelenggara dan dinilai oleh penyelenggara.
           </p>
         </section>
@@ -156,41 +155,41 @@ export default function TermsPage() {
 
         <section className="stack-md document-clause">
           <h2 id="peran-penyelenggara-kompetisi" className="section-title">
-            4. Peran penyelenggara kompetisi
+            4. Peran penyelenggara lomba
           </h2>
           <p>
-            Setiap akun dapat menjadi penyelenggara lewat langkah Mulai menyelenggarakan kompetisi,
-            tanpa membuat akun baru. Penyelenggara menerbitkan kompetisi lewat ruang kerja, atas
-            nama sendiri dengan ruang kerja Pribadi atau atas nama organisasi.
+            Setiap akun dapat menjadi penyelenggara lewat langkah Mulai menyelenggarakan lomba,
+            tanpa membuat akun baru. Penyelenggara menerbitkan lomba lewat institusi, atas nama
+            sendiri dengan institusi Pribadi atau atas nama organisasi.
           </p>
           <p>
-            Penyelenggara yang menentukan isi kompetisi: jadwal, tahapan, hadiah, persyaratan, biaya
+            Penyelenggara yang menentukan isi lomba: jadwal, tahapan, hadiah, persyaratan, biaya
             pendaftaran, dan siapa yang menang. Lombakita tidak menilai peserta dan tidak ikut
             menentukan hasil.
           </p>
           <p>
-            Pertanyaan dan keberatan tentang jalannya sebuah kompetisi ditujukan kepada
-            penyelenggara kompetisi tersebut.
+            Pertanyaan dan keberatan tentang jalannya sebuah lomba ditujukan kepada penyelenggara
+            lomba tersebut.
           </p>
           <p>
-            Saat menerbitkan kompetisi, penyelenggara mencantumkan satu sampai sepuluh kontak
-            panitia, masing-masing dengan nama, nomor WhatsApp atau telepon, dan peran.
-            Penyelenggara hanya boleh mencantumkan orang yang sudah setuju kontaknya tampil, dan
-            dengan menerbitkan, penyelenggara menyatakan persetujuan itu ada serta menyetujui kontak
-            tersebut tampil untuk umum di halaman kompetisi dan dapat muncul di mesin pencari.
-            Kontak dihapus dari kompetisi jika akun yang pendaftaran penyelenggaranya dengan nomor
-            tersebut sudah disetujui dihapus, jika penyelenggara terverifikasi yang mencantumkan
-            nomor tersebut dalam pendaftaran penyelenggaranya dihapus, atau jika orang yang
-            tercantum meminta tim Lombakita menghapusnya.
+            Saat menerbitkan lomba, penyelenggara mencantumkan satu sampai sepuluh kontak panitia,
+            masing-masing dengan nama, nomor WhatsApp atau telepon, dan peran. Penyelenggara hanya
+            boleh mencantumkan orang yang sudah setuju kontaknya tampil, dan dengan menerbitkan,
+            penyelenggara menyatakan persetujuan itu ada serta menyetujui kontak tersebut tampil
+            untuk umum di halaman lomba dan dapat muncul di mesin pencari. Kontak dihapus dari lomba
+            jika akun yang pendaftaran penyelenggaranya dengan nomor tersebut sudah disetujui
+            dihapus, jika penyelenggara terverifikasi yang mencantumkan nomor tersebut dalam
+            pendaftaran penyelenggaranya dihapus, atau jika orang yang tercantum meminta tim
+            Lombakita menghapusnya.
           </p>
           <p>
-            Penyelenggara dapat menandai pemenang yang namanya tampil untuk umum di halaman
-            kompetisi setelah hasil diumumkan.
+            Penyelenggara dapat menandai pemenang yang namanya tampil untuk umum di halaman lomba
+            setelah hasil diumumkan.
           </p>
           <p>
-            Penyelenggara dapat menghapus seorang peserta atau seluruh tim dari kompetisinya sampai
+            Penyelenggara dapat menghapus seorang peserta atau seluruh tim dari lombanya sampai
             acara dimulai, dengan alasan yang ditampilkan kepada peserta tersebut. Peserta yang
-            dihapus tidak dapat mendaftar lagi pada kompetisi itu dan tidak dapat memberi ulasan.
+            dihapus tidak dapat mendaftar lagi pada lomba itu dan tidak dapat memberi ulasan.
             Penyelenggara dapat membatalkan penghapusan dalam 24 jam selama pendaftaran belum
             ditutup. Setelah acara dimulai, penyelenggara tidak dapat menghapus peserta. Setiap
             penghapusan dan pembatalannya dicatat dan dapat diperiksa oleh tim Lombakita.
@@ -202,7 +201,7 @@ export default function TermsPage() {
             5. Biaya pendaftaran dan cara pembayaran
           </h2>
           <p>
-            Sebagian kompetisi memungut biaya pendaftaran. Besaran biaya ditetapkan oleh institusi
+            Sebagian lomba memungut biaya pendaftaran. Besaran biaya ditetapkan oleh institusi
             penyelenggara dan dibayarkan langsung kepada institusi tersebut. Lombakita tidak
             menampung, menyimpan, atau meneruskan uang pendaftaran Anda.
           </p>
@@ -247,33 +246,33 @@ export default function TermsPage() {
           </p>
           <p>
             Uangnya ada pada penyelenggara, bukan pada Lombakita. Jika Anda merasa ada kekeliruan,
-            hubungi penyelenggara kompetisi. Bila penyelenggara tidak dapat dihubungi, hubungi kami
+            hubungi penyelenggara lomba. Bila penyelenggara tidak dapat dihubungi, hubungi kami
             melalui jalur pada bagian 16.
           </p>
           <p>
-            Jika penyelenggara menghapus Anda dari kompetisi setelah Anda membayar, uangnya tetap
-            ada pada penyelenggara. Hubungi penyelenggara tentang pengembalian dana. Lombakita tidak
+            Jika penyelenggara menghapus Anda dari lomba setelah Anda membayar, uangnya tetap ada
+            pada penyelenggara. Hubungi penyelenggara tentang pengembalian dana. Lombakita tidak
             menjanjikan pengembalian dana.
           </p>
         </section>
 
         <section className="stack-md document-clause">
           <h2 id="pembatalan-kompetisi" className="section-title">
-            7. Pembatalan kompetisi oleh penyelenggara
+            7. Pembatalan lomba oleh penyelenggara
           </h2>
           <p>
-            Penyelenggara tidak dapat menarik atau membatalkan sendiri sebuah kompetisi yang sudah
+            Penyelenggara tidak dapat menarik atau membatalkan sendiri sebuah lomba yang sudah
             memiliki pendaftaran berbayar. Sistem menolak tindakan itu.
           </p>
           <p>
-            Kompetisi semacam itu hanya dapat dihentikan melalui tim operasional Lombakita, supaya
-            ada pihak yang mencatat dan menangani peserta yang sudah membayar.
+            Lomba semacam itu hanya dapat dihentikan melalui tim operasional Lombakita, supaya ada
+            pihak yang mencatat dan menangani peserta yang sudah membayar.
           </p>
           <p>
             Keadaan ini berbeda dari bagian 6 dan tidak diatur olehnya. Bagian 6 berlaku ketika Anda
-            sendiri yang membatalkan; di sini Anda tidak membatalkan apa pun, melainkan kompetisi
-            yang Anda bayar tidak jadi berjalan. Karena itu bagian 6 tidak dapat dipakai untuk
-            menolak pengembalian biaya Anda dalam keadaan ini.
+            sendiri yang membatalkan; di sini Anda tidak membatalkan apa pun, melainkan lomba yang
+            Anda bayar tidak jadi berjalan. Karena itu bagian 6 tidak dapat dipakai untuk menolak
+            pengembalian biaya Anda dalam keadaan ini.
           </p>
           <p>
             Uang pendaftaran ada pada penyelenggara, bukan pada Lombakita, sehingga penyelesaiannya
@@ -282,10 +281,10 @@ export default function TermsPage() {
             penyelesaian dilakukan per kasus. Hubungi kami melalui jalur pada bagian 16.
           </p>
           <p>
-            Jika penyelenggara menetapkan jumlah peserta minimum, kompetisi hanya dipastikan
-            berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran ditutup,
-            Anda tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat lagi
-            menarik kompetisi dari penayangan.
+            Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan berjalan
+            jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran ditutup, Anda
+            tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat lagi menarik
+            lomba dari penayangan.
           </p>
         </section>
 
@@ -294,9 +293,9 @@ export default function TermsPage() {
             8. Dokumen peserta
           </h2>
           <p>
-            Penyelenggara dapat meminta dokumen kepada peserta pada sebuah kompetisi, misalnya untuk
-            memeriksa identitas atau memenuhi persyaratan lomba. Permintaan itu berlaku per
-            kompetisi dan hanya muncul jika penyelenggara memintanya.
+            Penyelenggara dapat meminta dokumen kepada peserta pada sebuah lomba, misalnya untuk
+            memeriksa identitas atau memenuhi persyaratan lomba. Permintaan itu berlaku per lomba
+            dan hanya muncul jika penyelenggara memintanya.
           </p>
           <p>
             Penyelenggara dapat menetapkan daftar dokumen yang diminta saat Anda mendaftar. Pada
@@ -306,7 +305,7 @@ export default function TermsPage() {
           </p>
           <p>
             Status pemeriksaan dokumen tidak membuka atau menutup akses Anda ke bagian mana pun di
-            Lombakita. Dokumen yang diminta adalah urusan antara Anda dan penyelenggara kompetisi
+            Lombakita. Dokumen yang diminta adalah urusan antara Anda dan penyelenggara lomba
             tersebut.
           </p>
         </section>
@@ -326,10 +325,10 @@ export default function TermsPage() {
             pada sistem kami.
           </p>
           <p>
-            Tim Lombakita juga dapat menangguhkan sebuah ruang kerja, dengan alasan yang dicatat.
-            Halaman ruang kerja yang ditangguhkan dan kompetisinya tidak tampil untuk umum,
-            kompetisinya tidak dapat diterbitkan, dan data pesertanya tidak dapat diekspor.
-            Penyelenggara tetap dapat melihat nama dan status peserta.
+            Tim Lombakita juga dapat menangguhkan sebuah institusi, dengan alasan yang dicatat.
+            Halaman institusi yang ditangguhkan dan lombanya tidak tampil untuk umum, lombanya tidak
+            dapat diterbitkan, dan data pesertanya tidak dapat diekspor. Penyelenggara tetap dapat
+            melihat nama dan status peserta.
           </p>
         </section>
 
@@ -359,9 +358,9 @@ export default function TermsPage() {
             11. Batas tanggung jawab
           </h2>
           <p>
-            Lombakita menyediakan tempat kompetisi diumumkan dan dikelola. Kami tidak menampung uang
-            pendaftaran, tidak menjalankan penilaian, dan tidak menjamin sebuah kompetisi akan
-            berjalan sesuai rencana penyelenggaranya.
+            Lombakita menyediakan tempat lomba diumumkan dan dikelola. Kami tidak menampung uang
+            pendaftaran, tidak menjalankan penilaian, dan tidak menjamin sebuah lomba akan berjalan
+            sesuai rencana penyelenggaranya.
           </p>
           <p>
             Kami berusaha menjaga layanan tetap dapat diakses, tetapi tidak menjanjikan layanan
@@ -371,79 +370,78 @@ export default function TermsPage() {
 
         <section className="stack-md document-clause">
           <h2 id="status-tepercaya-pedoman" className="section-title">
-            12. Status tepercaya dan pedoman kompetisi
+            12. Status tepercaya dan pedoman lomba
           </h2>
           <p>
-            Kompetisi dari penyelenggara tepercaya langsung tayang saat diterbitkan. Penyelenggara
+            Lomba dari penyelenggara tepercaya langsung tayang saat diterbitkan. Penyelenggara
             menjadi tepercaya jika mengonfirmasi Email organisasi pada domain organisasi dengan kode
             yang kami kirim ke alamat itu, jika email akunnya sudah terkonfirmasi dan berada pada
-            domain organisasi, jika staf Lombakita menyetujui kompetisi pertamanya, atau jika ruang
-            kerjanya mendapat centang lewat media sosial atau dokumen. Email dari layanan email
+            domain organisasi, jika staf Lombakita menyetujui lomba pertamanya, atau jika
+            institusinya mendapat centang lewat media sosial atau dokumen. Email dari layanan email
             gratis atau sekali pakai tidak membuat penyelenggara tepercaya. Satu Email organisasi
             hanya dapat dipakai untuk satu akun.
           </p>
           <p>
-            Anggota ruang kerja yang pemiliknya tepercaya dapat langsung menerbitkan kompetisi di
-            ruang kerja itu.
+            Anggota institusi yang pemiliknya tepercaya dapat langsung menerbitkan lomba di
+            institusi itu.
           </p>
           <p>
-            Kompetisi pertama dari penyelenggara yang belum tepercaya diperiksa staf sebelum tayang.
-            Jika staf menolaknya, staf menyebut pedoman kompetisi yang belum dipenuhi beserta
-            catatan. Penyelenggara dapat memperbaiki draf lalu mengirimnya lagi tanpa batas.
+            Lomba pertama dari penyelenggara yang belum tepercaya diperiksa staf sebelum tayang.
+            Jika staf menolaknya, staf menyebut pedoman lomba yang belum dipenuhi beserta catatan.
+            Penyelenggara dapat memperbaiki draf lalu mengirimnya lagi tanpa batas.
           </p>
           <p>
-            Setiap kompetisi yang tayang di Lombakita wajib memenuhi{" "}
-            <Link href="/panduan#pedoman">Pedoman kompetisi</Link> yang tercantum di halaman
-            Panduan. Staf memakai pedoman itu saat memeriksa kompetisi pertama penyelenggara, saat
-            menindaklanjuti laporan, dan saat membekukan atau membatalkan kompetisi.
+            Setiap lomba yang tayang di Lombakita wajib memenuhi{" "}
+            <Link href="/panduan#pedoman">Pedoman lomba</Link> yang tercantum di halaman Panduan.
+            Staf memakai pedoman itu saat memeriksa lomba pertama penyelenggara, saat
+            menindaklanjuti laporan, dan saat membekukan atau membatalkan lomba.
           </p>
           <p>
             Staf Lombakita dapat mencabut status tepercaya penyelenggara dengan alasan yang dicatat.
-            Kompetisi yang sudah tayang tetap tayang dan tetap dapat dijalankan, termasuk memeriksa
+            Lomba yang sudah tayang tetap tayang dan tetap dapat dijalankan, termasuk memeriksa
             bukti transfer, mengirim pengumuman, dan mengisi hasil, tetapi judul, deskripsi, hadiah,
-            biaya, dan jadwalnya tidak dapat diubah oleh penyelenggara itu. Kompetisi berikutnya
+            biaya, dan jadwalnya tidak dapat diubah oleh penyelenggara itu. Lomba berikutnya
             diperiksa staf sebelum tayang.
           </p>
           <p>
             Jika status tepercaya Anda dicabut, jangan membuat akun baru untuk menghindari
             pemeriksaan staf. Akun baru dengan email atau nomor ponsel yang sama tetap diperiksa
-            staf sebelum kompetisinya tayang. Keberatan atas pencabutan dapat dikirim ke{" "}
+            staf sebelum lombanya tayang. Keberatan atas pencabutan dapat dikirim ke{" "}
             <a href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a>.
           </p>
         </section>
 
         <section className="stack-md document-clause">
           <h2 id="ruang-kerja-centang" className="section-title">
-            13. Ruang kerja dan centang
+            13. Institusi dan centang
           </h2>
           <p>
-            Semua ruang kerja memiliki aturan yang sama. Jenis yang dipilih saat membuat ruang
-            kerja, seperti Pribadi atau Perusahaan, hanya label, kecuali ruang kerja Pribadi tidak
-            dapat meminta centang lewat dokumen. Satu akun dapat memiliki paling banyak 3 ruang
-            kerja. Setiap ruang kerja yang tidak ditangguhkan memiliki halaman publik yang dapat
-            muncul di mesin pencari.
+            Semua institusi memiliki aturan yang sama. Jenis yang dipilih saat membuat institusi,
+            seperti Pribadi atau Perusahaan, hanya label, kecuali institusi Pribadi tidak dapat
+            meminta centang lewat dokumen. Satu akun dapat memiliki paling banyak 3 institusi.
+            Setiap institusi yang tidak ditangguhkan memiliki halaman publik yang dapat muncul di
+            mesin pencari.
           </p>
           <p>
-            Centang menunjukkan bahwa ruang kerja itu benar milik organisasi yang namanya dipakai.
-            Kompetisi gratis dapat tayang tanpa centang. Kompetisi berbayar hanya dapat diterbitkan
-            oleh ruang kerja yang bercentang.
+            Centang menunjukkan bahwa institusi itu benar milik organisasi yang namanya dipakai.
+            Lomba gratis dapat tayang tanpa centang. Lomba berbayar hanya dapat diterbitkan oleh
+            institusi yang bercentang.
           </p>
           <p>
             Centang didapat lewat salah satu jalur berikut: domain Email organisasi pemilik sama
-            dengan domain situs web resmi ruang kerja, tautan ke halaman ruang kerja di Lombakita
+            dengan domain situs web resmi institusi, tautan ke halaman institusi di Lombakita
             dipasang di bio akun media sosial resmi organisasi (Instagram, TikTok, X, Facebook,
             LinkedIn, YouTube, atau Threads) atau di halaman tautan yang ditautkan dari bio itu lalu
             diperiksa staf, atau dokumen yang diperiksa staf.
           </p>
           <p>
-            Mengubah situs web atau nama ruang kerja yang bercentang menghapus centangnya sampai
-            ruang kerja itu lolos lagi. Staf dapat memeriksa nama ruang kerja yang bercentang lewat
-            domain, yaitu sebelum kompetisi berbayar pertamanya tayang, saat ada laporan, atau saat
-            ada keluhan dari organisasi yang namanya dipakai, lalu dapat meminta bukti nama. Jika
-            bukti tidak dikirim dalam 28 hari, centang hilang dengan sendirinya. Keluhan dari
-            pemilik sah nama itu memungkinkan staf bertindak sebelum 28 hari berakhir. Staf juga
-            dapat mencabut centang, serta mengubah nama atau alamat ruang kerja, dengan alasan yang
-            dicatat.
+            Mengubah situs web atau nama institusi yang bercentang menghapus centangnya sampai
+            institusi itu lolos lagi. Staf dapat memeriksa nama institusi yang bercentang lewat
+            domain, yaitu sebelum lomba berbayar pertamanya tayang, saat ada laporan, atau saat ada
+            keluhan dari organisasi yang namanya dipakai, lalu dapat meminta bukti nama. Jika bukti
+            tidak dikirim dalam 28 hari, centang hilang dengan sendirinya. Keluhan dari pemilik sah
+            nama itu memungkinkan staf bertindak sebelum 28 hari berakhir. Staf juga dapat mencabut
+            centang, serta mengubah nama atau alamat institusi, dengan alasan yang dicatat.
           </p>
         </section>
 
@@ -452,20 +450,20 @@ export default function TermsPage() {
             14. Laporan, pemeriksaan, dan pembatalan karena penipuan
           </h2>
           <p>
-            Akun yang sudah masuk dapat melaporkan sebuah kompetisi satu kali, dengan memilih alasan
+            Akun yang sudah masuk dapat melaporkan sebuah lomba satu kali, dengan memilih alasan
             Penipuan, Informasi palsu, Konten tidak pantas, atau Lainnya dengan catatan.
-            Penyelenggara tidak dapat melaporkan kompetisinya sendiri. Laporan dibaca staf
-            Lombakita, dan penyelenggara tidak diberi tahu siapa yang melapor.
+            Penyelenggara tidak dapat melaporkan lombanya sendiri. Laporan dibaca staf Lombakita,
+            dan penyelenggara tidak diberi tahu siapa yang melapor.
           </p>
           <p>
-            Jika staf menduga sebuah kompetisi melanggar pedoman kompetisi, staf dapat membekukannya
-            dengan menyebut pedoman yang dilanggar dan catatan untuk penyelenggara. Selama
-            dibekukan, halaman kompetisi tetap dapat dibuka dengan pemberitahuan bahwa kompetisi
-            sedang diperiksa, kompetisi tidak tampil di daftar dan pencarian, pendaftaran baru,
-            pembentukan tim, bergabung ke tim, dan pengiriman bukti transfer ditutup, serta unggahan
-            dokumen dan karya dijeda. Pendaftaran yang sudah ada dan berkas yang sudah dikirim tetap
-            tersimpan. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti
-            transfer yang sudah dikirim, dan tidak dapat menarik kompetisi itu.
+            Jika staf menduga sebuah lomba melanggar pedoman lomba, staf dapat membekukannya dengan
+            menyebut pedoman yang dilanggar dan catatan untuk penyelenggara. Selama dibekukan,
+            halaman lomba tetap dapat dibuka dengan pemberitahuan bahwa lomba sedang diperiksa,
+            lomba tidak tampil di daftar dan pencarian, pendaftaran baru, pembentukan tim, bergabung
+            ke tim, dan pengiriman bukti transfer ditutup, serta unggahan dokumen dan karya dijeda.
+            Pendaftaran yang sudah ada dan berkas yang sudah dikirim tetap tersimpan. Penyelenggara
+            hanya dapat melihat data serta memverifikasi atau menolak bukti transfer yang sudah
+            dikirim, dan tidak dapat menarik lomba itu.
           </p>
           <p>
             Selama dibekukan, batas hari pembatalan sebelum acara tidak berlaku, sehingga
@@ -474,19 +472,18 @@ export default function TermsPage() {
           </p>
           <p>
             Staf menargetkan keputusan paling lambat 7 hari setelah pembekuan: mencabut pembekuan,
-            atau membatalkan kompetisi karena penipuan. Jika pembekuan dicabut, kompetisi kembali
-            seperti semula. Jika ada tanggal yang terlewat selama pembekuan, kompetisi tetap terbit
-            tetapi tidak tampil di daftar dan tidak menerima pendaftaran baru sampai penyelenggara
-            memperbarui jadwal lalu menekan Tampilkan lagi. Batas waktu pembayaran yang sedang
-            berjalan diperpanjang sebanyak hari pembekuan.
+            atau membatalkan lomba karena penipuan. Jika pembekuan dicabut, lomba kembali seperti
+            semula. Jika ada tanggal yang terlewat selama pembekuan, lomba tetap terbit tetapi tidak
+            tampil di daftar dan tidak menerima pendaftaran baru sampai penyelenggara memperbarui
+            jadwal lalu menekan Tampilkan lagi. Batas waktu pembayaran yang sedang berjalan
+            diperpanjang sebanyak hari pembekuan.
           </p>
           <p>
-            Jika penipuan terbukti, staf dapat membatalkan kompetisi itu, juga jika sudah ada bukti
+            Jika penipuan terbukti, staf dapat membatalkan lomba itu, juga jika sudah ada bukti
             transfer yang menunggu pemeriksaan atau sudah diverifikasi. Semua pendaftaran
-            dibatalkan, tim dibubarkan, ruang kerja penyelenggaranya ditangguhkan, dan kompetisi
-            lain dari ruang kerja itu yang masih berjalan ikut dibekukan sampai staf memutuskan.
-            Halaman kompetisi menyebut bahwa kompetisi dibatalkan oleh Lombakita karena melanggar
-            pedoman kompetisi.
+            dibatalkan, tim dibubarkan, institusi penyelenggaranya ditangguhkan, dan lomba lain dari
+            institusi itu yang masih berjalan ikut dibekukan sampai staf memutuskan. Halaman lomba
+            menyebut bahwa lomba dibatalkan oleh Lombakita karena melanggar pedoman lomba.
           </p>
           <p>
             Uang pendaftaran yang sudah ditransfer ada pada penyelenggara, bukan pada Lombakita.

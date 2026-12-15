@@ -349,7 +349,7 @@ const createPublishableDraft = async (
     {
       institutionSlug: owner.slug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -370,7 +370,7 @@ const createPublishableDraft = async (
 };
 
 const createPublishedCompetition = async (tx: Database, owner: Owner): Promise<string> => {
-  const competitionId = await createPublishableDraft(tx, owner, `Kompetisi ${freshPart()}`);
+  const competitionId = await createPublishableDraft(tx, owner, `Lomba ${freshPart()}`);
   await transitionCompetitionStatus(owner.ownerId, competitionId, "published", tx);
   return competitionId;
 };

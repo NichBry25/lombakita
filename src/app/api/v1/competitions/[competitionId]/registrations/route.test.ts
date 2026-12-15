@@ -166,7 +166,7 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
     createIndividualRegistration.mockRejectedValueOnce(
       new RegistrationPaymentError(
         "registration_payment_unavailable",
-        "Kompetisi ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
+        "Lomba ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
       ),
     );
     const res = await POST(makeRequest(), makeContext());
@@ -174,7 +174,7 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
     expect(await res.json()).toEqual({
       error: {
         code: "registration_payment_unavailable",
-        message: "Kompetisi ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
+        message: "Lomba ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
       },
     });
   });
@@ -193,7 +193,7 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
     createIndividualRegistration.mockRejectedValueOnce(
       new RegistrationError(
         "institution_suspended",
-        "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
+        "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
       ),
     );
     const res = await POST(makeRequest(), makeContext());
@@ -202,7 +202,7 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
       error: {
         code: "institution_suspended",
         message:
-          "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
+          "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
         details: {},
       },
     });

@@ -22,7 +22,7 @@ export function BackToListingLink() {
       icon="arrow-left"
       variant="plain"
       size="back"
-      label="Kembali ke Kompetisi"
+      label="Kembali ke Lomba"
     />
   );
 }

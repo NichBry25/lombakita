@@ -99,7 +99,7 @@ describe("the workspace create form", () => {
   it("links the workspace section of the guide under the kind help", () => {
     renderForm();
 
-    const link = screen.getByRole("link", { name: "Tentang ruang kerja" });
+    const link = screen.getByRole("link", { name: "Tentang institusi" });
     expect(link.getAttribute("href")).toBe("/panduan#ruang-kerja");
   });
 

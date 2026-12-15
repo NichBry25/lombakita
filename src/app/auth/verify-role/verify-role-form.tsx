@@ -141,7 +141,7 @@ export function VerifyRoleForm({
       return (
         <div ref={trustedNoticeRef} tabIndex={-1} className="stack-md">
           <Feedback tone="success">
-            Akun Anda tepercaya. Kompetisi yang Anda terbitkan langsung tayang.
+            Akun Anda tepercaya. Lomba yang Anda terbitkan langsung tayang.
           </Feedback>
           <ButtonLink href={trustedContinueHref} variant="primary" size="md">
             Lanjut
@@ -187,7 +187,7 @@ export function VerifyRoleForm({
         <p className="form-help">
           {organizationEmailConfirmed
             ? null
-            : "Pakai email dengan domain organisasi agar kompetisi Anda langsung tayang tanpa menunggu pemeriksaan staf. Jika tidak menggunakan email organisasi yang terkonfirmasi, kompetisi pertama Anda akan diperiksa staf terlebih dahulu sebelum tayang. "}
+            : "Pakai email dengan domain organisasi agar lomba Anda langsung tayang tanpa menunggu pemeriksaan staf. Jika tidak menggunakan email organisasi yang terkonfirmasi, lomba pertama Anda akan diperiksa staf terlebih dahulu sebelum tayang. "}
           Baca <Link href="/panduan#tepercaya">cara kerja status tepercaya</Link>.
         </p>
 

@@ -374,7 +374,7 @@ export const countOpsBarredProofs = async (
 };
 
 export type OpsPaymentSearchSuggestion = {
-  kind: "Kompetisi" | "Peserta";
+  kind: "Lomba" | "Peserta";
   label: string;
   detail: string;
 };
@@ -396,12 +396,12 @@ export const suggestOpsPaymentSearches = async (
   ]);
   const candidates: OpsPaymentSearchSuggestion[] = [
     ...blocked.map((entry) => ({
-      kind: "Kompetisi" as const,
+      kind: "Lomba" as const,
       label: entry.title,
       detail: entry.institutionSlug,
     })),
     ...barred.map((proof) => ({
-      kind: "Kompetisi" as const,
+      kind: "Lomba" as const,
       label: proof.competitionTitle,
       detail: proof.institutionSlug,
     })),

@@ -1683,7 +1683,7 @@ export const unpublishCompetition = async (
       throw new CompetitionError(
         "competition_unpublish_blocked_payment_in_flight",
         409,
-        "Kompetisi tidak dapat ditarik selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Verifikasi atau tolak dulu setiap bukti yang menunggu. Kompetisi dengan transfer yang sudah diverifikasi tidak dapat ditarik.",
+        "Lomba tidak dapat ditarik selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Verifikasi atau tolak dulu setiap bukti yang menunggu. Lomba dengan transfer yang sudah diverifikasi tidak dapat ditarik.",
       );
     }
 

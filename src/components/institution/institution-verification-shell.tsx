@@ -121,9 +121,9 @@ type InstitutionVerificationShellProps = {
   isSuspended: boolean;
 };
 
-const SUSPENDED_WORKSPACE_TITLE = "Ruang kerja ditangguhkan";
+const SUSPENDED_WORKSPACE_TITLE = "Institusi ditangguhkan";
 const SUSPENDED_WORKSPACE_BODY =
-  "Staf Lombakita menangguhkan ruang kerja ini. Halaman publik dan kompetisinya tidak tampil untuk umum selama penangguhan.";
+  "Staf Lombakita menangguhkan institusi ini. Halaman publik dan lombanya tidak tampil untuk umum selama penangguhan.";
 
 const SUBMIT_FALLBACK = "Pengajuan gagal dikirim. Coba lagi.";
 
@@ -135,11 +135,11 @@ const NAME_PROOF_NEEDS_DOCUMENTS_SENTENCE = verificationSentence(
   "institution_name_proof_needs_documents",
 );
 const TICK_ALREADY_HELD_SENTENCE =
-  "Ruang kerja ini sudah memiliki centang. Kirim dokumen bila staf meminta bukti nama.";
+  "Institusi ini sudah memiliki centang. Kirim dokumen bila staf meminta bukti nama.";
 const DOMAIN_MISMATCH_SENTENCE =
-  "Domain email organisasi Anda tidak sama dengan domain situs web ruang kerja ini.";
+  "Domain email organisasi Anda tidak sama dengan domain situs web institusi ini.";
 const NOT_APPLICABLE_SENTENCE =
-  "Ruang kerja pribadi mendapat centang lewat email organisasi atau media sosial.";
+  "Institusi pribadi mendapat centang lewat email organisasi atau media sosial.";
 
 const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
   forbidden: "Hanya akun penyelenggara yang dapat mengajukan verifikasi institusi.",
@@ -153,7 +153,7 @@ const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
   verification_submission_already_pending:
     "Pengajuan verifikasi untuk institusi ini masih menunggu tinjauan.",
   institution_tick_no_organization_email: "Konfirmasi email organisasi Anda dulu.",
-  institution_tick_no_website: "Isi situs web resmi ruang kerja dulu.",
+  institution_tick_no_website: "Isi situs web resmi institusi dulu.",
   institution_tick_domain_mismatch: DOMAIN_MISMATCH_SENTENCE,
   institution_tick_owner_trust_removed:
     "Status tepercaya akun Anda dicabut staf, jadi centang tidak dapat didapat lewat email organisasi.",
@@ -183,8 +183,8 @@ const CLOSURE_REFUSALS: readonly string[] = [
   "institution_tick_closed_needs_documents",
 ];
 
-const THIS_WORKSPACE_SUBJECT = "Centang ruang kerja ini";
-const OTHER_WORKSPACE_SUBJECT = "Centang ruang kerja lain milik Anda";
+const THIS_WORKSPACE_SUBJECT = "Centang institusi ini";
+const OTHER_WORKSPACE_SUBJECT = "Centang institusi lain milik Anda";
 const CLOSURE_REMEDY = ", jadi centang hanya bisa didapat lagi lewat dokumen.";
 const PERSONAL_CLOSURE_REMEDY =
   ". Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.";
@@ -203,26 +203,26 @@ const closureLineOf = (
   return options.isPersonal ? subject.replace(CLOSURE_REMEDY, PERSONAL_CLOSURE_REMEDY) : subject;
 };
 
-const PAGE_SUB_LINE = "Centang menunjukkan bahwa ruang kerja ini benar milik organisasinya.";
+const PAGE_SUB_LINE = "Centang menunjukkan bahwa institusi ini benar milik organisasinya.";
 const PAGE_NOTE =
-  "Kompetisi gratis tetap bisa tayang tanpa centang. Kompetisi berbayar membutuhkan centang.";
+  "Lomba gratis tetap bisa tayang tanpa centang. Lomba berbayar membutuhkan centang.";
 const EMAIL_ORGANISATION_TEXT =
-  "Cocok bila domain email organisasi Anda sama dengan domain situs web ruang kerja ini.";
+  "Cocok bila domain email organisasi Anda sama dengan domain situs web institusi ini.";
 const NO_ORGANIZATION_EMAIL_LINE = "Konfirmasi email organisasi Anda dulu di Dasbor penyelenggara.";
-const NO_WEBSITE_LINE = "Isi situs web resmi di pengaturan profil ruang kerja.";
+const NO_WEBSITE_LINE = "Isi situs web resmi di pengaturan profil institusi.";
 const PENDING_REQUEST_LINE =
   "Permintaan Anda sedang diperiksa staf. Perkiraan 1x24 jam pada hari kerja.";
 const NAME_CHECK_PENDING_LINE =
-  "Nama ruang kerja diperiksa staf sebelum kompetisi berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.";
-const DOMAIN_TICKED_TOAST = "Domain cocok. Ruang kerja ini kini mendapat centang.";
+  "Nama institusi diperiksa staf sebelum lomba berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.";
+const DOMAIN_TICKED_TOAST = "Domain cocok. Institusi ini kini mendapat centang.";
 const INSTAGRAM_SENT_TOAST =
   "Tautan terkirim. Staf akan memeriksanya dalam 1x24 jam pada hari kerja.";
 
 const TICKED_LINES: Record<TickPath, string> = {
-  domain: "Ruang kerja ini terverifikasi lewat email organisasi.",
-  instagram: "Ruang kerja ini terverifikasi lewat media sosial.",
-  documents: "Ruang kerja ini terverifikasi lewat dokumen.",
-  staff: "Ruang kerja ini terverifikasi lewat keputusan staf.",
+  domain: "Institusi ini terverifikasi lewat email organisasi.",
+  instagram: "Institusi ini terverifikasi lewat media sosial.",
+  documents: "Institusi ini terverifikasi lewat dokumen.",
+  staff: "Institusi ini terverifikasi lewat keputusan staf.",
 };
 
 const UNLABELLED_DOCUMENT_LABEL = "Dokumen lainnya";
@@ -321,7 +321,7 @@ const NameStateNotice = ({
     return (
       <Feedback tone="warning">
         <p>
-          Staf meminta bukti bahwa ruang kerja ini berhak memakai nama {displayName}. Kirim dokumen
+          Staf meminta bukti bahwa institusi ini berhak memakai nama {displayName}. Kirim dokumen
           sebagai bukti sebelum <LocalDate value={nameProofDueAt} format="longDate" />. Tanpa bukti,
           centang dicabut otomatis.
         </p>

@@ -1776,7 +1776,7 @@ const seedCommittedPublishablePricedCompetition = async (status: "draft" | "publ
       institutionId: institution!.id,
       slug: `${MARKER}-comp-${id}`,
       title: `Race close ${id}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "individual",
       location: "online",
       audience: ["umum"],

@@ -418,7 +418,7 @@ const createPublishableDraft = async (
     {
       institutionSlug: owner.slug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -1281,7 +1281,7 @@ describe.skipIf(skipWithoutDatabase)("the staff name decision (real database)", 
         updateData: async () => undefined,
       } as unknown as InstitutionTickNoticeJob);
 
-      const title = "Ruang kerja Anda terverifikasi";
+      const title = "Institusi Anda terverifikasi";
       const body = `${workspace.displayName} kini memiliki centang terverifikasi.`;
       const inbox = await tx
         .select({

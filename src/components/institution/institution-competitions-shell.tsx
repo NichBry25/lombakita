@@ -78,7 +78,7 @@ const matchesCompetitionSearch = (competition: Competition, query: string): bool
 };
 
 const COMPETITION_LIST_ERROR_MESSAGES: Record<string, string> = {
-  forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
+  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
 };
 
 const extractErrorMessage = async (response: Response): Promise<string> => {
@@ -157,8 +157,8 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
   return (
     <main className="page-shell app-page competition-management-page">
       <PageHeader
-        title="Kompetisi"
-        description={`Kelola seluruh kompetisi yang diterbitkan melalui ${institutionSlug}.`}
+        title="Lomba"
+        description={`Kelola seluruh lomba yang diterbitkan melalui ${institutionSlug}.`}
         backHref={`/institution/${institutionSlug}`}
         action={{
           kind: "icon",
@@ -166,7 +166,7 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
             <IconButtonLink
               href={`/institution/${institutionSlug}/competitions/new`}
               icon="plus"
-              label="Buat kompetisi"
+              label="Buat lomba"
               variant="fill"
             />
           ),
@@ -174,7 +174,7 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
       />
 
       <PageSection
-        title="Kompetisi tersimpan"
+        title="Daftar lomba"
         action={
           <div className="competition-list-controls">
             <FilterDropdown
@@ -198,14 +198,14 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
             placeholder="Cari judul atau slug…"
-            aria-label="Cari kompetisi"
+            aria-label="Cari lomba"
           />
           <Button type="submit" variant="primary" size="sm">
             Cari
           </Button>
         </form>
         {isLoading ? (
-          <div className="stack-sm" aria-label="Memuat kompetisi">
+          <div className="stack-sm" aria-label="Memuat lomba">
             <Skeleton variant="media" />
             <Skeleton variant="media" />
           </div>
@@ -214,8 +214,8 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
             <EmptyState
               kind="nothing-yet"
               size="compact"
-              title="Belum ada kompetisi"
-              description="Draf kompetisi yang kamu buat akan muncul di sini."
+              title="Belum ada lomba"
+              description="Draf lomba yang Anda buat akan muncul di sini."
               action={{
                 label: "Buat draf pertama",
                 href: `/institution/${institutionSlug}/competitions/new`,
@@ -225,7 +225,7 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
             <EmptyState
               kind="no-match"
               size="compact"
-              title="Belum ada kompetisi yang cocok"
+              title="Belum ada lomba yang cocok"
               description={
                 appliedSearch === "" ? "Coba pilih status lain." : "Coba kata atau status lain."
               }

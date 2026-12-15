@@ -28,7 +28,7 @@ export function OpsPaymentSearch({ query }: { query: string }) {
   return (
     <SearchSuggest
       label="Cari pembayaran tertahan"
-      placeholder="Kompetisi, institusi, atau nama peserta"
+      placeholder="Lomba, institusi, atau nama peserta"
       value={typed}
       onValueChange={setTyped}
       suggestions={suggestions}

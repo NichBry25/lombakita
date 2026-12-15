@@ -37,8 +37,8 @@ const FUTURE = new Date("2026-12-01T00:00:00.000Z");
 const featuredItem = (n: number) => ({
   id: `comp_${n}`,
   slug: `featured-${n}`,
-  title: `Kompetisi Unggulan ${n}`,
-  description: "Deskripsi kompetisi.",
+  title: `Lomba Unggulan ${n}`,
+  description: "Deskripsi lomba.",
   primaryTopic: "hackathon" as const,
   mode: "individual" as const,
   minTeamSize: null,
@@ -68,7 +68,7 @@ describe("HomePage", () => {
     const html = renderToStaticMarkup(await HomePage());
 
     expect(mockListFeaturedCompetitions).toHaveBeenCalledWith(4);
-    expect(html).toContain("Cari kompetisi, cek tenggat");
+    expect(html).toContain("Cari lomba, cek tenggat");
     expect(html).toContain("Mulai mencari");
   });
 
@@ -89,8 +89,8 @@ describe("HomePage", () => {
 
     const html = renderToStaticMarkup(await HomePage());
 
-    expect(html).toContain("Kompetisi Unggulan 1");
-    expect(html).toContain("Kompetisi unggulan");
+    expect(html).toContain("Lomba Unggulan 1");
+    expect(html).toContain("Lomba unggulan");
   });
 
   it("renders cleanly with no broken carousel when there are no featured competitions", async () => {
@@ -98,7 +98,7 @@ describe("HomePage", () => {
 
     const html = renderToStaticMarkup(await HomePage());
 
-    expect(html).not.toContain("Kompetisi unggulan");
+    expect(html).not.toContain("Lomba unggulan");
     expect(html).not.toContain("featured-carousel");
     // Rest of the page still renders.
     expect(html).toContain("Tambah lomba");
@@ -109,7 +109,7 @@ describe("HomePage", () => {
 
     const html = renderToStaticMarkup(await HomePage());
 
-    expect(html).not.toContain("Kategori kompetisi");
+    expect(html).not.toContain("Kategori lomba");
     expect(html).not.toContain("home-category");
     expect(html).not.toContain("/competitions?category=");
   });
@@ -140,11 +140,11 @@ describe("HomePage", () => {
 
     const html = renderToStaticMarkup(await HomePage());
 
-    expect(html).toContain("Kompetisi Unggulan 1");
-    expect(html).not.toContain("Deskripsi kompetisi.");
+    expect(html).toContain("Lomba Unggulan 1");
+    expect(html).not.toContain("Deskripsi lomba.");
     expect(html).not.toContain("competition-description");
     expect(html).not.toContain("competition-card-arrow");
-    expect(html).toContain('aria-label="Lihat semua kompetisi"');
+    expect(html).toContain('aria-label="Lihat semua lomba"');
   });
 
   it("keeps the all-competitions link going to /competitions, named in full beside its arrow", async () => {
@@ -152,7 +152,7 @@ describe("HomePage", () => {
 
     const html = renderToStaticMarkup(await HomePage());
 
-    const link = html.match(/<a[^>]*aria-label="Lihat semua kompetisi"[^>]*>/)?.[0];
+    const link = html.match(/<a[^>]*aria-label="Lihat semua lomba"[^>]*>/)?.[0];
     expect(link).toContain('href="/competitions"');
     expect(html).toContain("featured-view-all-arrow");
   });
@@ -162,7 +162,7 @@ describe("HomePage", () => {
 
     const html = renderToStaticMarkup(await HomePage());
 
-    expect(html).toContain("Kompetisi Unggulan 1");
+    expect(html).toContain("Lomba Unggulan 1");
     expect(html).not.toContain("Pilihan Editor");
     expect(html).not.toContain('data-status="featured"');
   });
@@ -188,7 +188,7 @@ describe("HomePage", () => {
 
     const html = renderToStaticMarkup(await HomePage());
 
-    expect(html).toContain("Tambahkan lomba yang kamu kelola atau temukan");
+    expect(html).toContain("Tambahkan lomba yang Anda kelola atau temukan");
     const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
     const addLink = anchors.find((anchor) => anchor.includes("Tambah lomba"));
     expect(addLink).toContain('href="/tambah-lomba"');
@@ -200,9 +200,9 @@ describe("HomePage", () => {
     // The decorative featured rail failing must not take down the whole public homepage.
     const html = renderToStaticMarkup(await HomePage());
 
-    expect(html).toContain("Cari kompetisi, cek tenggat");
+    expect(html).toContain("Cari lomba, cek tenggat");
     expect(html).toContain("Tambah lomba");
-    expect(html).not.toContain("Kompetisi unggulan");
+    expect(html).not.toContain("Lomba unggulan");
 
     // Degraded, but not silently — the failure is logged for observability.
     expect(mockLoggerError).toHaveBeenCalledWith(

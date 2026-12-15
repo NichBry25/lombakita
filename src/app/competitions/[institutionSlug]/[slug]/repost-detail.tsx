@@ -261,7 +261,7 @@ export function RepostDetail({
             icon="arrow-left"
             variant="plain"
             size="back"
-            label="Kembali ke Kompetisi"
+            label="Kembali ke Lomba"
           />
           <div className="detail-hero-content stack-md">
             <h1>{competition.title}</h1>
@@ -325,7 +325,7 @@ export function RepostDetail({
             </div>
             {!viewer ? (
               <p className="detail-rail-note">
-                <Link href={signInPath}>Masuk</Link> untuk menyimpan kompetisi ini.
+                <Link href={signInPath}>Masuk</Link> untuk menyimpan lomba ini.
               </p>
             ) : null}
             <div className="cluster">

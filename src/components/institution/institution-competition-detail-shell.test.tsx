@@ -5,7 +5,7 @@
 // question and never learned it, so a failed refetch left the last answer standing and the control
 // disabled on a reason nobody had been shown.
 //
-// WHY THE SEQUENCE IS DRIVEN BY "Batalkan kompetisi" RATHER THAN BY Terbitkan. The refetch this test
+// WHY THE SEQUENCE IS DRIVEN BY "Batalkan lomba" RATHER THAN BY Terbitkan. The refetch this test
 // has to fail runs after a successful lifecycle action, and the only other readiness-gated control on
 // a draft is Terbitkan itself — which is DISABLED while the readiness is blocked, by the very rule
 // under test. A blocked draft therefore has no clickable path to a refetch except the participation
@@ -48,7 +48,7 @@ const COMPETITION = {
   institutionId: "inst_1",
   slug: "lomba-contoh-2026",
   title: "Lomba Contoh 2026",
-  description: "Deskripsi kompetisi untuk pengujian.",
+  description: "Deskripsi lomba untuk pengujian.",
   status: "draft",
   mode: "individual",
   registrationStartAt: new Date(now() - 30 * DAY).toISOString(),
@@ -83,10 +83,10 @@ const BLOCKED = {
 
 // The exact sentence `competition-publish-messages.ts` renders for that code.
 const UNVERIFIED_REASON =
-  "Kompetisi berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.";
+  "Lomba berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.";
 // The server's message is never shown: a refused load with no known code shows the load fallback.
-const SERVER_LOAD_FAILED_MESSAGE = "Gagal memuat kompetisi.";
-const LOAD_FAILED_MESSAGE = "Data kompetisi gagal dimuat. Muat ulang halaman lalu coba lagi.";
+const SERVER_LOAD_FAILED_MESSAGE = "Gagal memuat lomba.";
+const LOAD_FAILED_MESSAGE = "Data lomba gagal dimuat. Muat ulang halaman lalu coba lagi.";
 
 const okJson = (body: unknown): Response =>
   ({ ok: true, json: async () => body }) as unknown as Response;
@@ -224,12 +224,12 @@ describe("InstitutionCompetitionDetailShell publish readiness", () => {
 });
 
 describe("InstitutionCompetitionDetailShell guidelines panel", () => {
-  it("shows the Pedoman kompetisi panel in the status actions of a draft", async () => {
+  it("shows the Pedoman lomba panel in the status actions of a draft", async () => {
     stubFetchSequence([() => loadOk(BLOCKED)]);
 
     mount();
 
-    const heading = await screen.findByRole("heading", { level: 3, name: "Pedoman kompetisi" });
+    const heading = await screen.findByRole("heading", { level: 3, name: "Pedoman lomba" });
     const statusActions = screen.getByRole("heading", { level: 2, name: "Aksi status" });
     const statusSection = statusActions.closest("section");
     expect(statusSection?.contains(heading)).toBe(true);
@@ -240,13 +240,13 @@ describe("InstitutionCompetitionDetailShell guidelines panel", () => {
     ).toBe("/panduan#pedoman");
   });
 
-  it("shows no Pedoman kompetisi panel on a published competition", async () => {
+  it("shows no Pedoman lomba panel on a published competition", async () => {
     stubFetchSequence([() => loadOk(BLOCKED, PUBLISHED_COMPETITION)]);
 
     mount("acme");
 
     expect(await screen.findByText("Tautan publik")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Pedoman kompetisi" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Pedoman lomba" })).toBeNull();
   });
 });
 
@@ -325,11 +325,11 @@ describe("InstitutionCompetitionDetailShell share panel", () => {
 
 describe("InstitutionCompetitionDetailShell host check", () => {
   const WAIT_SENTENCE = "Perkiraan 1x24 jam pada hari kerja.";
-  const NEEDED_SENTENCE = `Kompetisi pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
-  const PENDING_SENTENCE = `Staf Lombakita sedang memeriksa kompetisi ini. ${WAIT_SENTENCE}`;
-  const SENT_TOAST = `Kompetisi dikirim untuk diperiksa. ${WAIT_SENTENCE}`;
+  const NEEDED_SENTENCE = `Lomba pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
+  const PENDING_SENTENCE = `Staf Lombakita sedang memeriksa lomba ini. ${WAIT_SENTENCE}`;
+  const SENT_TOAST = `Lomba dikirim untuk diperiksa. ${WAIT_SENTENCE}`;
   const OTHER_DRAFT_SENTENCE =
-    'Kompetisi "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim kompetisi lain.';
+    'Lomba "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.';
   const TURNED_DOWN_SENTENCE =
     "Belum dapat tayang. Pedoman: Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta. Catatan staf: Nomor kontak tidak aktif. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.";
   const GET_COMPETITION = "GET /api/v1/competitions/comp_1";
@@ -366,7 +366,7 @@ describe("InstitutionCompetitionDetailShell host check", () => {
     fireEvent.click(sendButton());
 
     expect(await screen.findByText(SENT_TOAST)).toBeTruthy();
-    expect(screen.queryByText("Kompetisi diterbitkan.")).toBeNull();
+    expect(screen.queryByText("Lomba diterbitkan.")).toBeNull();
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Sedang diperiksa" }).hasAttribute("disabled"),
@@ -502,9 +502,7 @@ describe("InstitutionCompetitionDetailShell withdrawal", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Tarik" }));
 
     expect(
-      await within(dialog).findByText(
-        "Hanya pemilik dan staf institusi yang dapat menarik kompetisi.",
-      ),
+      await within(dialog).findByText("Hanya pemilik dan staf institusi yang dapat menarik lomba."),
     ).toBeTruthy();
     expect(calls).toEqual([
       "GET /api/v1/competitions/comp_1",
@@ -535,7 +533,7 @@ describe("InstitutionCompetitionDetailShell withdrawal", () => {
 
     expect(
       await within(dialog).findByText(
-        "Status tepercaya akun Anda dicabut staf, jadi kompetisi yang sudah terbit tidak dapat Anda tarik. Minta pemilik atau staf lain di ruang kerja ini menariknya, atau hubungi staf Lombakita lewat halaman Kontak.",
+        "Status tepercaya akun Anda dicabut staf, jadi lomba yang sudah terbit tidak dapat Anda tarik. Minta pemilik atau staf lain di institusi ini menariknya, atau hubungi staf Lombakita lewat halaman Kontak.",
       ),
     ).toBeTruthy();
     expect(calls).toEqual([
@@ -547,7 +545,7 @@ describe("InstitutionCompetitionDetailShell withdrawal", () => {
 
 describe("InstitutionCompetitionDetailShell freeze", () => {
   const GUIDELINE_TEXT =
-    "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman kompetisi.";
+    "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman lomba.";
   const STAFF_NOTE = "Diminta transfer di luar rekening yang tertulis.";
   const DECISION_DUE_AT = "2027-01-12T03:00:00.000Z";
   const NOTICE: OrganizerFreezeNoticeView = {
@@ -709,7 +707,7 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
 
     expect(await within(dialog).findByText(ORGANIZER_COMPETITION_FROZEN_MESSAGE)).toBeTruthy();
     expect(
-      screen.queryByText("Kompetisi ditarik ke draft dan semua pendaftaran dibatalkan."),
+      screen.queryByText("Lomba ditarik ke draft dan semua pendaftaran dibatalkan."),
     ).toBeNull();
   });
 
@@ -726,7 +724,7 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
 
     const dialog = await screen.findByRole("alertdialog");
     expect(await within(dialog).findByText(ORGANIZER_COMPETITION_FROZEN_MESSAGE)).toBeTruthy();
-    expect(screen.queryByText("Kompetisi dibatalkan.")).toBeNull();
+    expect(screen.queryByText("Lomba dibatalkan.")).toBeNull();
   });
 
   it("offers Tampilkan lagi on a competition waiting for the date check", async () => {
@@ -745,7 +743,7 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Tampilkan lagi" }));
 
-    expect(await screen.findByText("Kompetisi tampil lagi di daftar.")).toBeTruthy();
+    expect(await screen.findByText("Lomba tampil lagi di daftar.")).toBeTruthy();
     await waitFor(() => expect(calls).toHaveLength(3));
     expect(calls).toEqual([
       { method: "GET", url: GET_COMPETITION, expectedUserId: null },
@@ -762,7 +760,7 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
       },
       {
         answer: () => refusedWith(409, "competition_not_waiting_for_date_check"),
-        message: "Kompetisi ini tidak sedang menunggu untuk ditampilkan lagi.",
+        message: "Lomba ini tidak sedang menunggu untuk ditampilkan lagi.",
       },
       {
         answer: () => refusedWith(409, "session_user_mismatch"),
@@ -770,7 +768,7 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
       },
       {
         answer: () => refusedWith(500, "unexpected_code"),
-        message: "Kompetisi gagal ditampilkan lagi. Coba lagi.",
+        message: "Lomba gagal ditampilkan lagi. Coba lagi.",
       },
       {
         answer: () => {
@@ -951,7 +949,7 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     const withdraw = (await screen.findByRole("button", { name: "Tarik" })) as HTMLButtonElement;
     expect(withdraw.disabled).toBe(true);
     expect(document.getElementById("unpublish-blocked-reason")?.textContent).toBe(
-      "Pendaftaran sudah ditutup. Kompetisi tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia.",
+      "Pendaftaran sudah ditutup. Lomba tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia.",
     );
   });
 
@@ -1061,7 +1059,7 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
 
   it("shows the participation decision buttons and no owner-only sentence", async () => {
     const OWNER_ONLY_NOTE =
-      "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan kompetisi.";
+      "Hanya pemilik institusi yang dapat memilih untuk tetap menjalankan atau membatalkan lomba.";
     const loadDecisionDue = () =>
       okJson({
         competition: PUBLISHED_COMPETITION,

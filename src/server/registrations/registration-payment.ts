@@ -163,7 +163,7 @@ export const createRegistrationPayment = async (
     });
     throw new RegistrationPaymentError(
       "registration_payment_unavailable",
-      "Kompetisi ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
+      "Lomba ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
       error,
     );
   }

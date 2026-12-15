@@ -31,8 +31,8 @@ export default async function AdminFeaturedPage() {
   return (
     <main className="page-shell app-page admin-page">
       <PageHeader
-        title="Kompetisi unggulan"
-        description="Atur kompetisi yang tampil lebih dulu di halaman kompetisi."
+        title="Lomba unggulan"
+        description="Atur lomba yang tampil lebih dulu di halaman lomba."
         titleMark={
           rows.length > 0 ? (
             <span className="status-badge data-text">{rows.length} terbit</span>
@@ -43,8 +43,8 @@ export default async function AdminFeaturedPage() {
       {rows.length === 0 && (
         <EmptyState
           kind="nothing-yet"
-          title="Belum ada kompetisi yang terbit"
-          description="Kompetisi bisa dipilih setelah statusnya Terbit."
+          title="Belum ada lomba yang terbit"
+          description="Lomba bisa dipilih setelah statusnya Terbit."
         />
       )}
 

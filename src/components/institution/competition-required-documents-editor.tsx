@@ -32,7 +32,7 @@ const MAX_DOCUMENTS = 10;
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
+  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
   competition_documents_invalid_payload:
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   competition_documents_invalid_value:

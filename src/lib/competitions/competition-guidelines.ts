@@ -1,4 +1,4 @@
-// Pedoman kompetisi. A staff turn-down of a host check stores the code, so a code never changes.
+// Pedoman lomba. A staff turn-down of a host check stores the code, so a code never changes.
 export const COMPETITION_GUIDELINE_CODES = [
   "kontak-nyata",
   "hadiah-jujur",
@@ -31,15 +31,15 @@ export const COMPETITION_GUIDELINES: readonly CompetitionGuideline[] = [
   },
   {
     code: "bukan-undian",
-    text: "Kompetisi dinilai dari karya atau kemampuan peserta, bukan dari undian berbayar.",
+    text: "Lomba dinilai dari karya atau kemampuan peserta, bukan dari undian berbayar.",
   },
   {
     code: "tanpa-kata-sandi",
-    text: "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman kompetisi.",
+    text: "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman lomba.",
   },
   {
     code: "data-secukupnya",
-    text: "Dokumen dan data pribadi diminta hanya sejauh dibutuhkan untuk kompetisi.",
+    text: "Dokumen dan data pribadi diminta hanya sejauh dibutuhkan untuk lomba.",
   },
   {
     code: "bukan-skema-rekrutmen",

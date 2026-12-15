@@ -74,11 +74,11 @@ export default async function CandidateResultDetailPage({ params }: Props) {
         title={registration.competitionTitle}
         titleLead={<InstitutionLogoTile logoUrl={logoUrl} />}
         backHref="/candidate-dashboard/results"
-        backName="Hasil kompetisi"
+        backName="Riwayat lomba"
         action={{
           kind: "text",
           href: `/competitions/${registration.institutionSlug}/${registration.competitionSlug}`,
-          label: "Lihat kompetisi",
+          label: "Lihat lomba",
           icon: "eye",
         }}
       />

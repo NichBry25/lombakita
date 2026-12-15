@@ -207,25 +207,22 @@ type RefusalAction = "load" | "save";
 
 const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
   load: {
-    competition_not_found: "Kompetisi tidak ditemukan.",
-    forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
+    competition_not_found: "Lomba tidak ditemukan.",
+    forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
   },
   save: {
-    competition_not_found: "Kompetisi tidak ditemukan.",
-    forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
+    competition_not_found: "Lomba tidak ditemukan.",
+    forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
     competition_invalid_payload:
       "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
     competition_invalid_value: "Periksa isian formulir lalu coba lagi.",
-    competition_field_immutable:
-      "Beberapa bidang tidak dapat diubah setelah kompetisi diterbitkan.",
-    competition_post_publish_blocked:
-      "Perubahan ini tidak dapat disimpan setelah kompetisi terbit.",
+    competition_field_immutable: "Beberapa bidang tidak dapat diubah setelah lomba diterbitkan.",
+    competition_post_publish_blocked: "Perubahan ini tidak dapat disimpan setelah lomba terbit.",
     competition_close_waits_for_transfer_review: CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
     competition_changed_during_edit: COMPETITION_CHANGED_DURING_EDIT_REASON,
     competition_publish_validation_failed:
-      "Bidang wajib pada kompetisi yang sudah terbit tidak dapat dikosongkan.",
-    competition_slug_taken:
-      "Slug ini sudah dipakai kompetisi lain di institusi ini. Pilih slug lain.",
+      "Bidang wajib pada lomba yang sudah terbit tidak dapat dikosongkan.",
+    competition_slug_taken: "Slug ini sudah dipakai lomba lain di institusi ini. Pilih slug lain.",
     competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
     competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
     competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
@@ -246,7 +243,7 @@ const invalidValueCopyOf = (fields: string[] | undefined): string | null => {
 };
 
 const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
-  load: "Data kompetisi gagal dimuat. Muat ulang halaman lalu coba lagi.",
+  load: "Data lomba gagal dimuat. Muat ulang halaman lalu coba lagi.",
   save: "Perubahan gagal disimpan. Coba lagi.",
 };
 
@@ -310,7 +307,7 @@ const getTimelineFieldError = (
 
 // The sentences for the problems this form can see by itself. The toast of a refused save or
 // Terbitkan and the notice on step 5 say them in the same words.
-const UNSAVED_PUBLISH_REASON = "Simpan perubahan sebelum menerbitkan kompetisi.";
+const UNSAVED_PUBLISH_REASON = "Simpan perubahan sebelum menerbitkan lomba.";
 const missingFieldsPublishReason = (fieldLabels: string[]): string =>
   `Lengkapi bidang wajib sebelum menerbitkan: ${fieldLabels.join(", ")}.`;
 // The card each missing field sits in, for the step 5 notice's links.
@@ -1094,7 +1091,7 @@ export const InstitutionCompetitionEditShell = ({
     if (competition && competition.status !== "draft" && competition.status !== "published") {
       addToast({
         type: "error",
-        message: `Kompetisi berstatus ${getCompetitionStatusLabel(competition.status)} tidak dapat diubah.`,
+        message: `Lomba berstatus ${getCompetitionStatusLabel(competition.status)} tidak dapat diubah.`,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1239,8 +1236,8 @@ export const InstitutionCompetitionEditShell = ({
             <div className="stack-sm">
               <p>
                 {code === "competition_field_immutable"
-                  ? "Bidang berikut tidak dapat diubah setelah kompetisi diterbitkan:"
-                  : "Perubahan berikut tidak dapat disimpan setelah kompetisi terbit:"}
+                  ? "Bidang berikut tidak dapat diubah setelah lomba diterbitkan:"
+                  : "Perubahan berikut tidak dapat disimpan setelah lomba terbit:"}
               </p>
               <ul>
                 {fields.map((f) => (
@@ -1248,7 +1245,7 @@ export const InstitutionCompetitionEditShell = ({
                 ))}
               </ul>
               <p className="form-help">
-                Untuk mengubah bidang ini, batalkan publikasi kompetisi terlebih dahulu (ini akan
+                Untuk mengubah bidang ini, batalkan publikasi lomba terlebih dahulu (ini akan
                 membatalkan semua pendaftaran yang ada).
               </p>
             </div>
@@ -1377,7 +1374,7 @@ export const InstitutionCompetitionEditShell = ({
     const nextStep = (activeStep + 1) as CompetitionStep;
     setInvalidFieldsMessage("");
     setPendingStepAction("next");
-    begin("Menyimpan kompetisi…");
+    begin("Menyimpan lomba…");
     await autosave.waitForSave();
     const savedValues = await saveCurrentStep();
     setPendingStepAction(null);
@@ -1407,7 +1404,7 @@ export const InstitutionCompetitionEditShell = ({
         router.push(listHref);
         return true;
       },
-      { message: "Menyimpan kompetisi…" },
+      { message: "Menyimpan lomba…" },
     );
 
   // Resolves to whether the press went through: the competition published, or a host check opened.
@@ -1425,7 +1422,7 @@ export const InstitutionCompetitionEditShell = ({
               : missingPublishFields.length > 0
                 ? missingFieldsPublishReason(missingPublishFields)
                 : FEE_CONSENT_REQUIRED_REASON
-          : (serverPublishReasons[0]?.text ?? "Kompetisi belum dapat diterbitkan saat ini."),
+          : (serverPublishReasons[0]?.text ?? "Lomba belum dapat diterbitkan saat ini."),
       });
       return false;
     }
@@ -1472,7 +1469,7 @@ export const InstitutionCompetitionEditShell = ({
         }
         return true;
       }
-      addToast({ type: "success", message: "Kompetisi diterbitkan." });
+      addToast({ type: "success", message: "Lomba diterbitkan." });
       return true;
     } catch {
       addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
@@ -1500,7 +1497,7 @@ export const InstitutionCompetitionEditShell = ({
         );
         return true;
       },
-      { message: "Menerbitkan kompetisi…" },
+      { message: "Menerbitkan lomba…" },
     );
 
   // Page routes are slug-keyed, so the back control follows the last saved slug, which a save can
@@ -1539,7 +1536,7 @@ export const InstitutionCompetitionEditShell = ({
     if (!hasUnsavedChanges || isCurrentSection) return;
     event.preventDefault();
     confirmLeavingUnsavedChanges(() => {
-      begin("Membuka bagian kompetisi…");
+      begin("Membuka bagian lomba…");
       router.push(href);
     });
   };
@@ -1553,7 +1550,7 @@ export const InstitutionCompetitionEditShell = ({
   if (isLoading || isAwaitingResumeStep || isAwaitingFirstSection) {
     return (
       <main className="page-shell app-page competition-form-page">
-        <div className="stack-md" aria-label="Memuat formulir kompetisi">
+        <div className="stack-md" aria-label="Memuat formulir lomba">
           <Skeleton variant="title" />
           <Skeleton variant="media" />
           <Skeleton variant="media" />
@@ -1568,8 +1565,8 @@ export const InstitutionCompetitionEditShell = ({
         <EmptyState
           kind="not-found"
           titleIsPageHeading
-          title="Kompetisi tidak ditemukan"
-          description="Formulir kompetisi tidak dapat dimuat."
+          title="Lomba tidak ditemukan"
+          description="Formulir lomba tidak dapat dimuat."
           action={{
             label: "Kembali ke daftar",
             href: `/institution/${institutionSlug}/competitions`,
@@ -1724,7 +1721,7 @@ export const InstitutionCompetitionEditShell = ({
         isMissing: isMissingField("Judul") || isMissingField("Deskripsi"),
       },
       ...(initialImages !== undefined
-        ? [{ id: "dokumen-kompetisi", label: "Dokumen kompetisi", isMissing: false }]
+        ? [{ id: "dokumen-kompetisi", label: "Dokumen lomba", isMissing: false }]
         : []),
       ...(showsContactEditor
         ? [{ id: "kontak-peserta", label: "Kontak panitia", isMissing: contactIsMissing }]
@@ -1747,7 +1744,7 @@ export const InstitutionCompetitionEditShell = ({
       ...(feeConsentIsRequired
         ? [{ id: "persetujuan-biaya", label: "Persetujuan biaya", isMissing: feeConsentIsMissing }]
         : []),
-      { id: "pedoman-kompetisi", label: "Pedoman kompetisi", isMissing: false },
+      { id: "pedoman-kompetisi", label: "Pedoman lomba", isMissing: false },
     ],
   };
   const editNav =

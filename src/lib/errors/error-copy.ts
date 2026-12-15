@@ -38,21 +38,21 @@ export const PAYMENT_INSTRUCTIONS_MISSING_TEXT =
 // Both the competition page's note to its institution's owner and staff, and the refusal they get
 // when they try to take a place in the competition.
 export const COMPETITION_HOST_CANNOT_JOIN_MESSAGE =
-  "Anda pemilik atau staf penyelenggara kompetisi ini, jadi tidak dapat ikut mendaftar.";
+  "Anda pemilik atau staf penyelenggara lomba ini, jadi tidak dapat ikut mendaftar.";
 
 // The refusal of a new registration, a new team or a team join on a competition whose institution is
 // suspended, by staff or by an account deletion that anonymised it. The server sends it and each
 // registration surface maps the code to it.
 export const INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE =
-  "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.";
+  "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.";
 
 // One refusal code, two sentences: the owner promoting someone and the invitee accepting are told
 // the same fact from their own side, so each surface maps the code to its own sentence.
 export const MEMBER_HOLDS_PLACE_MESSAGE =
-  "Anggota ini masih terdaftar di kompetisi lembaga ini yang belum selesai, jadi belum dapat dijadikan pemilik atau staf.";
+  "Anggota ini masih terdaftar di lomba lembaga ini yang belum selesai, jadi belum dapat dijadikan pemilik atau staf.";
 
 export const INVITEE_HOLDS_PLACE_MESSAGE =
-  "Anda masih terdaftar di kompetisi lembaga ini yang belum selesai, jadi belum dapat menerima undangan sebagai pemilik atau staf.";
+  "Anda masih terdaftar di lomba lembaga ini yang belum selesai, jadi belum dapat menerima undangan sebagai pemilik atau staf.";
 
 export const OWN_PROOF_VERDICT_MESSAGE =
   "Anda tidak dapat memeriksa bukti transfer untuk pendaftaran Anda sendiri. Minta pemilik atau staf lain untuk memeriksanya.";
@@ -61,10 +61,10 @@ export const OWN_RESULT_MESSAGE =
   "Anda tidak dapat mengubah atau menerbitkan hasil untuk pendaftaran Anda sendiri. Minta pemilik atau staf lain untuk melakukannya.";
 
 export const ENTRANT_RESULT_MESSAGE =
-  "Anda terdaftar di kompetisi ini, jadi tidak dapat mengubah atau menerbitkan hasil peserta lain. Minta pemilik atau staf lain untuk melakukannya.";
+  "Anda terdaftar di lomba ini, jadi tidak dapat mengubah atau menerbitkan hasil peserta lain. Minta pemilik atau staf lain untuk melakukannya.";
 
 export const COMPETITIONS_CHANGING_RETRY_MESSAGE =
-  "Sedang ada perubahan lain pada kompetisi lembaga ini. Coba lagi.";
+  "Sedang ada perubahan lain pada lomba lembaga ini. Coba lagi.";
 
 // A key "<code>.<field>" holds the sentence for a refusal about one field.
 export const ONBOARDING_FIELD_REFUSAL_COPY: Partial<Record<string, string>> = {

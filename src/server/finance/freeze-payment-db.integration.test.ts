@@ -442,7 +442,7 @@ const createPublishableDraft = async (
     {
       institutionSlug: owner.slug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -1010,9 +1010,9 @@ describe.skipIf(skipWithoutDatabase)("the money lane under a freeze (real databa
         .orderBy(asc(schema.notifications.createdAt));
       const bodyOf = (userId: string) => notices.find((notice) => notice.userId === userId)?.body;
       const title = (await competitionRowOf(tx, pc)).title;
-      const plainBody = `"${title}" selesai diperiksa. Pendaftaranmu tetap tersimpan.`;
+      const plainBody = `"${title}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`;
       expect(bodyOf(h1.candidateId)).toBe(
-        `${plainBody} Kamu bisa melanjutkan pembayaran sampai ${formatWib(movedDeadline, "longDate")}.`,
+        `${plainBody} Anda bisa melanjutkan pembayaran sampai ${formatWib(movedDeadline, "longDate")}.`,
       );
       expect(bodyOf(h2.candidateId)).toBe(plainBody);
       expect(bodyOf(h3.candidateId)).toBe(plainBody);

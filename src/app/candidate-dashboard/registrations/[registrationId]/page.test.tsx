@@ -224,7 +224,7 @@ describe("the registration-detail page of a participant the host removed", () =>
     const html = await renderPage();
 
     expect(noticesOfTone(html, "warning").join(" ")).toContain(
-      "Anda dihapus dari kompetisi ini oleh penyelenggara. Alasan: Karya bukan buatan sendiri",
+      "Anda dihapus dari lomba ini oleh penyelenggara. Alasan: Karya bukan buatan sendiri",
     );
     expect(mocks.findOpenRemovalReason).toHaveBeenCalledWith({}, "user-7", "comp-1");
   });
@@ -235,7 +235,7 @@ describe("the registration-detail page of a participant the host removed", () =>
 
     const html = await renderPage();
 
-    expect(html).not.toContain("Anda dihapus dari kompetisi ini");
+    expect(html).not.toContain("Anda dihapus dari lomba ini");
   });
 });
 

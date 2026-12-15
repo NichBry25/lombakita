@@ -194,7 +194,7 @@ const trustByOrganizationEmail = async (
   await confirmOrganizationEmailCode(userId, latestOrganizationCode(), tx);
 };
 
-const REASON = "Kontak palsu di beberapa kompetisi.";
+const REASON = "Kontak palsu di beberapa lomba.";
 
 const removeTrust = async (tx: Database, operatorId: string, userId: string): Promise<void> => {
   await removeHostTrust(operatorId, userId, REASON, tx);

@@ -35,18 +35,17 @@ export default function ContactPage() {
       <div className="page-shell document-page">
         <section className="stack-md">
           <div className="stack-xs">
-            <h2 className="section-title">Hal yang diurus penyelenggara kompetisi</h2>
+            <h2 className="section-title">Hal yang diurus penyelenggara lomba</h2>
           </div>
           <div className="document-clause stack-sm">
             <p>
-              Biaya pendaftaran ditetapkan dan diterima langsung oleh institusi penyelenggara
-              kompetisi, bukan oleh Lombakita. Pertanyaan tentang jumlah biaya, verifikasi bukti
-              transfer, jadwal, penilaian, dan hasil lomba dijawab oleh penyelenggara kompetisi yang
-              bersangkutan.
+              Biaya pendaftaran ditetapkan dan diterima langsung oleh institusi penyelenggara lomba,
+              bukan oleh Lombakita. Pertanyaan tentang jumlah biaya, verifikasi bukti transfer,
+              jadwal, penilaian, dan hasil lomba dijawab oleh penyelenggara lomba yang bersangkutan.
             </p>
             <p>
               Hubungi kami untuk hal yang berkaitan dengan akun, penangguhan akun, data pribadi
-              Anda, atau jika penyelenggara kompetisi tidak dapat dihubungi.
+              Anda, atau jika penyelenggara lomba tidak dapat dihubungi.
             </p>
           </div>
         </section>

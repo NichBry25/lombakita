@@ -26,7 +26,7 @@ export default function AddCompetitionPage() {
           </span>
           <h2 id="showcase-choice-heading">Repost</h2>
           <p id="showcase-choice-line">
-            Kamu bagikan info lomba dari luar. Pendaftaran tetap di situs penyelenggara.
+            Anda bagikan info lomba dari luar. Pendaftaran tetap di situs penyelenggara.
           </p>
         </Link>
 

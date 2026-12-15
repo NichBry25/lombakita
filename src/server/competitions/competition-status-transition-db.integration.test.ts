@@ -188,8 +188,8 @@ const seedPricedCompetition = async (tx: Tx, status: "draft" | "published"): Pro
     .values({
       institutionId: institution!.id,
       slug: `transition-comp-${suffix}`,
-      title: `Kompetisi ${suffix}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba ${suffix}`,
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "individual",
       location: "online",
       audience: ["umum"],

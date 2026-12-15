@@ -246,8 +246,8 @@ const seedCompetition = async (tx: Tx, input: SeedInput): Promise<Seed> => {
     .values({
       institutionId: owner.institutionId,
       slug: `listing-comp-${uniqueSuffix()}`,
-      title: "Kompetisi lokasi dan untuk",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: "Lomba lokasi dan untuk",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "individual",
       minTeamSize: 1,
       maxTeamSize: 1,

@@ -35,7 +35,7 @@ type ClaimRow = typeof repostClaims.$inferSelect;
 type Reader = Pick<Database, "select">;
 
 export const targetSlugUnavailableError = (): RepostError =>
-  invalidRepostValue("slug", "Alamat lomba tidak tersedia di ruang kerja ini.");
+  invalidRepostValue("slug", "Alamat lomba tidak tersedia di institusi ini.");
 
 export const repostNotFoundError = (): RepostError =>
   new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
@@ -44,7 +44,7 @@ export const claimTargetInvalidError = (): RepostError =>
   new RepostError(
     "repost_claim_target_invalid",
     409,
-    "Kamu tidak bisa memindahkan lomba ke ruang kerja ini.",
+    "Anda tidak bisa memindahkan lomba ke institusi ini.",
   );
 
 export const claimNotOpenError = (): RepostError =>

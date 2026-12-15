@@ -75,7 +75,7 @@ const openDialog = (contacts = CONTACTS): HTMLElement => {
 };
 
 const fillEmailAndReason = (dialog: HTMLElement) => {
-  fireEvent.change(within(dialog).getByLabelText(/^Email kamu/), {
+  fireEvent.change(within(dialog).getByLabelText(/^Email Anda/), {
     target: { value: EMAIL_TYPED },
   });
   fireEvent.change(within(dialog).getByLabelText(/^Alasan/), { target: { value: REASON_TYPED } });
@@ -90,7 +90,7 @@ describe("the takedown request dialog", () => {
     const dialog = openDialog();
 
     expect(within(dialog).getByRole("heading", { name: "Minta penurunan" })).toBeTruthy();
-    expect(within(dialog).getByLabelText(/^Email kamu/)).toBeTruthy();
+    expect(within(dialog).getByLabelText(/^Email Anda/)).toBeTruthy();
     expect(within(dialog).getByLabelText(/^Alasan/)).toBeTruthy();
     expect(within(dialog).getByRole("radio", { name: WHOLE_LISTING_LABEL })).toBeTruthy();
     expect(within(dialog).getByRole("radio", { name: OWN_CONTACT_LABEL })).toBeTruthy();

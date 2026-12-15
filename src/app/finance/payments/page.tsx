@@ -20,7 +20,7 @@ export const metadata = {
 
 const PAYMENT_COLUMNS: readonly TableColumn[] = [
   { key: "payer", header: "Peserta", kind: "name" },
-  { key: "competition", header: "Kompetisi", kind: "long" },
+  { key: "competition", header: "Lomba", kind: "long" },
   { key: "institution", header: "Lembaga", kind: "text" },
   { key: "amount", header: "Jumlah", kind: "number" },
   { key: "proof", header: "Status", kind: "pill" },

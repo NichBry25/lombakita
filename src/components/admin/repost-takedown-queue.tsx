@@ -162,7 +162,7 @@ export const TAKEDOWN_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   repost_link_exists:
     "Tautan repost ini sudah dipakai repost lain, jadi repost tidak bisa tayang lagi.",
   operator_actor_conflicted:
-    "Anda tidak bisa memutuskan repost ini karena Anda terkait dengan ruang kerjanya. Panggil staf lain.",
+    "Anda tidak bisa memutuskan repost ini karena Anda terkait dengan institusinya. Panggil staf lain.",
   operator_actor_is_target: "Akun ini tidak bisa memutuskan repost yang diunggahnya sendiri.",
   operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
   operator_actor_not_platform_ops:

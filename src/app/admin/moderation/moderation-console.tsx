@@ -111,8 +111,8 @@ const OPERATOR_ACTION_ERROR_COPY: Partial<Record<string, string>> = {
     "Pengguna ini tidak sedang ditangguhkan. Muat ulang halaman untuk melihat status terbaru.",
   slug_required: "Masukkan nama institusi terlebih dahulu.",
   institution_not_found: "Tidak ada institusi yang cocok dengan pencarian itu.",
-  competition_slugs_required: "Masukkan slug institusi dan slug kompetisi.",
-  competition_not_found: "Tidak ada kompetisi dengan slug itu.",
+  competition_slugs_required: "Masukkan slug institusi dan slug lomba.",
+  competition_not_found: "Tidak ada lomba dengan slug itu.",
   institution_already_suspended:
     "Institusi ini sudah ditangguhkan. Muat ulang halaman untuk melihat status terbaru.",
   institution_not_suspended:
@@ -134,7 +134,7 @@ const HOST_TRUST_REMOVAL_FALLBACK = "Status tepercaya gagal dicabut. Coba lagi."
 const DEIDENTIFY_FALLBACK = "Data akun gagal dihapus. Muat ulang halaman lalu periksa statusnya.";
 const USER_LOOKUP_FALLBACK = "Pencarian pengguna gagal. Coba lagi.";
 const INSTITUTION_LOOKUP_FALLBACK = "Pencarian institusi gagal. Coba lagi.";
-const COMPETITION_LOOKUP_FALLBACK = "Pencarian kompetisi gagal. Coba lagi.";
+const COMPETITION_LOOKUP_FALLBACK = "Pencarian lomba gagal. Coba lagi.";
 
 const USER_ACTION_FALLBACK: Record<"suspend" | "unsuspend", string> = {
   suspend: "Pengguna gagal ditangguhkan. Coba lagi.",
@@ -311,7 +311,7 @@ function RecruiterTierAction({ account, onDone }: { account: UserResult; onDone:
       onClick={() =>
         openModal({
           title: "Naikkan tingkat rekruter?",
-          body: "Akun ini akan dapat membuat institusi dan menerbitkan kompetisi.",
+          body: "Akun ini akan dapat membuat institusi dan menerbitkan lomba.",
           actions: [{ label: "Batal" }, { label: "Naikkan", variant: "primary", onClick: elevate }],
         })
       }
@@ -348,8 +348,8 @@ function HostTrustRemovalForm({
   return (
     <form id={HOST_TRUST_REMOVAL_FORM_ID} noValidate onSubmit={submit} className="stack-md">
       <p>
-        Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya dari akun ini diperiksa staf
-        sebelum tayang.
+        Lomba yang sudah tayang tetap tayang. Lomba berikutnya dari akun ini diperiksa staf sebelum
+        tayang.
       </p>
       <FormField>
         <FormLabel htmlFor="host-trust-removal-reason" required>
@@ -922,19 +922,19 @@ function CompetitionSearchForm({
             value={institutionSlug}
             onChange={(e) => onInstitutionSlugChange(e.target.value)}
             placeholder="nama-institusi"
-            aria-label="Cari kompetisi berdasarkan slug institusi"
+            aria-label="Cari lomba berdasarkan slug institusi"
           />
         </FormField>
         <FormField>
           <FormLabel htmlFor="competition-lookup-slug" required>
-            Slug kompetisi
+            Slug lomba
           </FormLabel>
           <SearchInput
             id="competition-lookup-slug"
             value={competitionSlug}
             onChange={(e) => onCompetitionSlugChange(e.target.value)}
             placeholder="nama-kompetisi"
-            aria-label="Cari kompetisi berdasarkan slug kompetisi"
+            aria-label="Cari lomba berdasarkan slug lomba"
           />
         </FormField>
         <SearchButton searching={search.searching} />
@@ -1215,7 +1215,7 @@ export function ModerationConsole({
     },
     {
       id: "kompetisi",
-      label: "Kompetisi",
+      label: "Lomba",
       panel: (
         <CompetitionSearchForm
           institutionSlug={institutionSlug}

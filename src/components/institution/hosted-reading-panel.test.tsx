@@ -143,7 +143,7 @@ const mountPanel = (
 
 // Opens the result pop-up on its first page.
 const readFiles = async () => {
-  fireEvent.click(screen.getByRole("button", { name: "Baca" }));
+  fireEvent.click(screen.getByRole("button", { name: "Isian AI" }));
   await screen.findByText(/^Halaman 1 dari/);
 };
 
@@ -168,16 +168,16 @@ afterEach(() => {
 });
 
 describe("the hosted reading panel", () => {
-  it("shows the Dokumen kompetisi section with its help in the ⓘ, the website field and Baca", () => {
+  it("shows the Dokumen lomba section with its help in the ⓘ, the website field and Baca", () => {
     mountPanel();
 
-    expect(screen.getByRole("heading", { name: "Dokumen kompetisi" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Dokumen lomba" })).toBeTruthy();
     expect(
       screen.getByText(
         "Unggah poster, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.",
       ),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Baca" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Isian AI" })).toBeTruthy();
     expect(screen.getByLabelText(/Tautan situs lomba/)).toBeTruthy();
   });
 
@@ -186,9 +186,9 @@ describe("the hosted reading panel", () => {
 
     const controls = [...container.querySelectorAll(".ui-button, input[type='url']")];
     const names = controls.map((control) => control.textContent || control.getAttribute("type"));
-    const read = screen.getByRole("button", { name: "Baca" });
+    const read = screen.getByRole("button", { name: "Isian AI" });
     expect({ names, variant: read.getAttribute("data-variant") }).toEqual({
-      names: ["Pilih", "url", "Baca"],
+      names: ["Pilih", "url", "Isian AI"],
       variant: "primary",
     });
   });
@@ -197,13 +197,15 @@ describe("the hosted reading panel", () => {
     const { container } = mountPanel({ startsOpen: false });
 
     expect(container.querySelector("details")).toBeNull();
-    expect(screen.getByRole("button", { name: "Baca" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Isian AI" })).toBeTruthy();
   });
 
   it("cannot start a reading while the competition is frozen or a host check is pending", () => {
     mountPanel({ isReadOnly: true });
 
-    expect((screen.getByRole("button", { name: "Baca" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Isian AI" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 
   it("pages through the three groups after a proposal, each value ticked, and writes nothing yet", async () => {

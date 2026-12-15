@@ -179,7 +179,7 @@ function InviteRow({ item, userId }: { item: InviteItem; userId: string }) {
       />
       <div className="inbox-row-text">
         <h3>{item.teamName}</h3>
-        <p>Kompetisi: {item.competitionTitle}</p>
+        <p>Lomba: {item.competitionTitle}</p>
       </div>
       <InboxInviteActions kind="team" invitationId={item.id} expectedUserId={userId} />
     </li>

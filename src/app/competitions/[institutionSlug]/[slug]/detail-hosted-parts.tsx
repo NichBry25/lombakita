@@ -154,7 +154,7 @@ export type FactCell = { label: string; value: ReactNode };
 /** The figures under the hero: three large ones, then the smaller ones in a row. */
 export function DetailFacts({ main, more }: { main: FactCell[]; more: FactCell[] }) {
   return (
-    <section className="detail-facts" aria-label="Ringkasan kompetisi">
+    <section className="detail-facts" aria-label="Ringkasan lomba">
       <dl className="detail-facts-main">
         {main.map((cell) => (
           <div key={cell.label}>

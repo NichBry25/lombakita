@@ -148,12 +148,7 @@ export function ApplicationHeader() {
 
         <div className="header-actions">
           {isOperationalAccount ? null : (
-            <IconButtonLink
-              href="/saved"
-              icon="bookmark"
-              label="Kompetisi tersimpan"
-              variant="plain"
-            />
+            <IconButtonLink href="/saved" icon="bookmark" label="Lomba tersimpan" variant="plain" />
           )}
           {isAuthenticated ? (
             <NotificationBell isCurrentPage={pathname.startsWith("/inbox")} />

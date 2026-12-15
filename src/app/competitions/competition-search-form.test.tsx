@@ -32,7 +32,7 @@ describe("the home search form", () => {
     expect(form.getAttribute("action")).toBe("/competitions");
     const field = document.getElementById("home-search") as HTMLInputElement;
     expect(field.name).toBe("q");
-    expect(screen.getByLabelText("Cari kompetisi")).toBe(field);
+    expect(screen.getByLabelText("Cari lomba")).toBe(field);
     expect(screen.getByRole("button", { name: "Mulai mencari" })).toBeTruthy();
   });
 
@@ -40,10 +40,10 @@ describe("the home search form", () => {
     const { container } = render(<CompetitionSearchForm params={{}} variant="home" />);
 
     const field = document.getElementById("home-search") as HTMLInputElement;
-    expect(field.getAttribute("aria-label")).toBe("Cari kompetisi");
+    expect(field.getAttribute("aria-label")).toBe("Cari lomba");
     expect(field.placeholder).toBe("Cari judul atau kata kunci…");
     expect(container.querySelector("label")).toBeNull();
-    expect(screen.queryByText("Cari kompetisi")).toBeNull();
+    expect(screen.queryByText("Cari lomba")).toBeNull();
   });
 
   it("opens the list with the typed term", () => {

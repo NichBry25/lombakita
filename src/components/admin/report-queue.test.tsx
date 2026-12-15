@@ -21,20 +21,20 @@ import {
 const QUEUE_URL = "/api/platform-ops/reports";
 const COMPETITIONS_URL = "/api/platform-ops/competitions";
 const GUIDELINE_TEXT =
-  "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman kompetisi.";
-const NOTE_TYPED = "  Rekening tertulis di halaman kompetisi, sesuai pedoman.  ";
-const NOTE_TRIMMED = "Rekening tertulis di halaman kompetisi, sesuai pedoman.";
+  "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman lomba.";
+const NOTE_TYPED = "  Rekening tertulis di halaman lomba, sesuai pedoman.  ";
+const NOTE_TRIMMED = "Rekening tertulis di halaman lomba, sesuai pedoman.";
 
 const NO_REPORTS_MESSAGE = "Tidak ada laporan yang menunggu.";
-const NO_FROZEN_MESSAGE = "Tidak ada kompetisi yang sedang dibekukan.";
+const NO_FROZEN_MESSAGE = "Tidak ada lomba yang sedang dibekukan.";
 const TRANSFER_IN_FLIGHT_LINE = "Ada bukti transfer yang menunggu atau sudah diverifikasi.";
 const NAME_CHECK_PENDING_BADGE = "Nama belum diperiksa";
 const VIEWER_CONFLICTED_LINE =
-  "Anda tidak bisa menangani laporan ini karena Anda terkait dengan ruang kerja ini. Panggil staf lain.";
+  "Anda tidak bisa menangani laporan ini karena Anda terkait dengan institusi ini. Panggil staf lain.";
 const WORKSPACE_SUSPENDED_LINE =
-  "Ruang kerja ini ditangguhkan. Pulihkan di Moderasi, atau batalkan kompetisi ini karena penipuan.";
+  "Institusi ini ditangguhkan. Pulihkan di Moderasi, atau batalkan lomba ini karena penipuan.";
 const FRAUD_RETRY_MESSAGE =
-  "Ruang kerja ini sedang membuat atau mengubah kompetisi. Coba lagi. Jika tetap gagal, tangguhkan dulu ruang kerja ini di Moderasi.";
+  "Institusi ini sedang membuat atau mengubah lomba. Coba lagi. Jika tetap gagal, tangguhkan dulu institusi ini di Moderasi.";
 const NOTE_TO_ORGANIZER_HELP =
   "Catatan ini dikirim ke penyelenggara. Jangan tulis nama atau isi laporan pelapor.";
 const GUIDELINE_MISSING_MESSAGE = "Pilih pedoman yang dilanggar.";
@@ -43,33 +43,32 @@ const QUEUE_LOAD_FALLBACK = "Gagal memuat antrean laporan.";
 const QUEUE_LOAD_NETWORK_MESSAGE = "Gagal memuat antrean karena gangguan koneksi.";
 
 const COMPETITION_STATE_LINES = {
-  frozen: "Kompetisi ini sudah dibekukan.",
-  cancelled: "Kompetisi ini sudah dibatalkan.",
-  unavailable: "Kompetisi ini tidak lagi terbit.",
+  frozen: "Lomba ini sudah dibekukan.",
+  cancelled: "Lomba ini sudah dibatalkan.",
+  unavailable: "Lomba ini tidak lagi terbit.",
 } as const;
 
 const CLOSE_SENTENCE =
   "Laporan yang Anda lihat ditutup tanpa tindakan. Laporan baru tetap terbuka.";
 const FREEZE_SENTENCE =
-  "Kompetisi keluar dari daftar dan pencarian. Pendaftaran baru dan bukti transfer baru ditolak. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer. Peserta dan penyelenggara diberi tahu.";
+  "Lomba keluar dari daftar dan pencarian. Pendaftaran baru dan bukti transfer baru ditolak. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer. Peserta dan penyelenggara diberi tahu.";
 const LIFT_SENTENCE =
-  "Kompetisi kembali tampil, kecuali batas pendaftaran terlewat selama pemeriksaan. Peserta dan penyelenggara diberi tahu.";
+  "Lomba kembali tampil, kecuali batas pendaftaran terlewat selama pemeriksaan. Peserta dan penyelenggara diberi tahu.";
 const FRAUD_SENTENCE =
-  "Semua pendaftaran dibatalkan, semua tim dibubarkan dan ruang kerja penyelenggara ditangguhkan. Bukti transfer tidak diubah. Kompetisi lain yang masih berjalan dari ruang kerja ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
+  "Semua pendaftaran dibatalkan, semua tim dibubarkan dan institusi penyelenggara ditangguhkan. Bukti transfer tidak diubah. Lomba lain yang masih berjalan dari institusi ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
 
 const CLOSED_MESSAGE = "Laporan ditutup.";
-const FROZEN_MESSAGE = "Kompetisi dibekukan.";
-const LIFTED_MESSAGE = "Pembekuan dicabut. Kompetisi tampil lagi di daftar.";
+const FROZEN_MESSAGE = "Lomba dibekukan.";
+const LIFTED_MESSAGE = "Pembekuan dicabut. Lomba tampil lagi di daftar.";
 const LIFTED_WAITING_MESSAGE =
-  "Pembekuan dicabut. Kompetisi menunggu penyelenggara memperbarui jadwal.";
-const FRAUD_CANCELLED_MESSAGE =
-  "Kompetisi dibatalkan karena penipuan. Ruang kerjanya ditangguhkan.";
+  "Pembekuan dicabut. Lomba menunggu penyelenggara memperbarui jadwal.";
+const FRAUD_CANCELLED_MESSAGE = "Lomba dibatalkan karena penipuan. Institusinya ditangguhkan.";
 
 const DECISION_FALLBACK = {
   close: "Laporan gagal ditutup. Coba lagi.",
-  freeze: "Kompetisi gagal dibekukan. Coba lagi.",
+  freeze: "Lomba gagal dibekukan. Coba lagi.",
   lift: "Pembekuan gagal dicabut. Coba lagi.",
-  fraud: "Kompetisi gagal dibatalkan. Coba lagi.",
+  fraud: "Lomba gagal dibatalkan. Coba lagi.",
 } as const;
 
 type ActionName = keyof typeof DECISION_FALLBACK;
@@ -97,7 +96,7 @@ const ACTIONS: Record<
   },
   freeze: {
     cardButton: "Bekukan",
-    dialogTitle: "Bekukan kompetisi ini?",
+    dialogTitle: "Bekukan lomba ini?",
     primary: "Bekukan",
     route: "freeze",
     competitionId: "comp_a",
@@ -115,7 +114,7 @@ const ACTIONS: Record<
   },
   fraud: {
     cardButton: "Batalkan karena penipuan",
-    dialogTitle: "Batalkan kompetisi karena penipuan?",
+    dialogTitle: "Batalkan lomba karena penipuan?",
     primary: "Batalkan karena penipuan",
     route: "fraud-cancel",
     competitionId: "comp_b",
@@ -985,13 +984,13 @@ const REFUSALS: RefusalRow[] = [
     action: "freeze",
     code: "competition_already_frozen",
     status: 409,
-    copy: "Kompetisi ini sudah dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
+    copy: "Lomba ini sudah dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
   },
   {
     action: "freeze",
     code: "competition_not_freezable",
     status: 409,
-    copy: "Kompetisi ini tidak lagi terbit atau sudah dibatalkan, jadi tidak dapat dibekukan.",
+    copy: "Lomba ini tidak lagi terbit atau sudah dibatalkan, jadi tidak dapat dibekukan.",
   },
   {
     action: "freeze",
@@ -1009,14 +1008,14 @@ const REFUSALS: RefusalRow[] = [
     action: "lift",
     code: "competition_not_frozen",
     status: 409,
-    copy: "Kompetisi ini tidak lagi dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
+    copy: "Lomba ini tidak lagi dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
   },
   { action: "fraud", code: "fraud_cancel_retry", status: 409, copy: FRAUD_RETRY_MESSAGE },
   {
     action: "fraud",
     code: "competition_already_cancelled",
     status: 409,
-    copy: "Kompetisi ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
+    copy: "Lomba ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
   },
   {
     action: "close",
@@ -1034,13 +1033,13 @@ const REFUSALS: RefusalRow[] = [
     action: "close",
     code: "report_competition_not_found",
     status: 404,
-    copy: "Kompetisi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+    copy: "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   },
   {
     action: "lift",
     code: "competition_not_found",
     status: 404,
-    copy: "Kompetisi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+    copy: "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   },
   {
     action: "freeze",

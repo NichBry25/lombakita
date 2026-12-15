@@ -287,7 +287,7 @@ describe("what a repost page leaves out", () => {
       user: { id: "user-42", role: "candidate", verifiedRoles: ["candidate"] },
     });
 
-    expect(html).not.toContain("Daftar kompetisi");
+    expect(html).not.toContain("Daftar lomba");
     expect(html).not.toContain("Ulasan");
     expect(html).not.toContain("Institusi terverifikasi");
     expect(html).not.toContain("Belum terverifikasi");

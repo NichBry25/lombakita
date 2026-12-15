@@ -13,7 +13,7 @@ export default async function AdminModerationPage(props: {
     <main className="page-shell app-page admin-page admin-moderation-page">
       <PageHeader
         title="Moderasi & dukungan"
-        description="Cari pengguna atau institusi untuk menangguhkan, memulihkan, dan menambah catatan internal. Cari kompetisi untuk membaca log penghapusan pesertanya."
+        description="Cari pengguna atau institusi untuk menangguhkan, memulihkan, dan menambah catatan internal. Cari lomba untuk membaca log penghapusan pesertanya."
       />
       <ModerationConsole
         initialEmail={searchParams?.email}

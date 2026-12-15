@@ -207,7 +207,7 @@ describe("CabangParticipationPanel", () => {
 
     expect(
       await within(dialog).findByText(
-        "Hanya pemilik dan staf institusi yang dapat memutuskan kelanjutan kompetisi.",
+        "Hanya pemilik dan staf institusi yang dapat memutuskan kelanjutan lomba.",
       ),
     ).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();

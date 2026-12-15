@@ -86,8 +86,8 @@ const noticeFor = (
   republish: boolean,
 ): { title: string; body: string } =>
   republish
-    ? { title: "Hasil diperbarui", body: `Hasil kompetisi "${competitionTitle}" diperbarui.` }
-    : { title: "Hasil diumumkan", body: `Hasil kompetisi "${competitionTitle}" telah diumumkan.` };
+    ? { title: "Hasil diperbarui", body: `Hasil lomba "${competitionTitle}" diperbarui.` }
+    : { title: "Hasil diumumkan", body: `Hasil lomba "${competitionTitle}" telah diumumkan.` };
 
 export const processResultPublishedJob = async (job: ResultPublishedJob): Promise<void> => {
   const { registrationId, competitionId, teamId } = job.data;

@@ -130,45 +130,45 @@ type RefusalAction = "load" | "unpublish" | "decision" | "delete" | "showAgain";
 
 const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
   load: {
-    competition_not_found: "Kompetisi tidak ditemukan.",
-    forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
+    competition_not_found: "Lomba tidak ditemukan.",
+    forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
   },
   unpublish: {
-    competition_not_found: "Kompetisi tidak ditemukan.",
-    forbidden: "Hanya pemilik dan staf institusi yang dapat menarik kompetisi.",
+    competition_not_found: "Lomba tidak ditemukan.",
+    forbidden: "Hanya pemilik dan staf institusi yang dapat menarik lomba.",
     competition_invalid_transition:
-      "Status kompetisi sudah berubah. Muat ulang halaman lalu coba lagi.",
-    competition_already_cancelled: "Kompetisi ini sudah dibatalkan.",
+      "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.",
+    competition_already_cancelled: "Lomba ini sudah dibatalkan.",
     competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
     competition_unpublish_blocked_after_registration_close:
-      "Kompetisi tidak dapat ditarik setelah pendaftaran ditutup.",
+      "Lomba tidak dapat ditarik setelah pendaftaran ditutup.",
     competition_unpublish_blocked_payment_in_flight:
-      "Kompetisi tidak dapat ditarik selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Verifikasi atau tolak dulu setiap bukti yang menunggu. Kompetisi dengan transfer yang sudah diverifikasi tidak dapat ditarik.",
+      "Lomba tidak dapat ditarik selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Verifikasi atau tolak dulu setiap bukti yang menunggu. Lomba dengan transfer yang sudah diverifikasi tidak dapat ditarik.",
     competition_unpublish_blocked_after_start:
-      "Kompetisi yang sudah dimulai dan masih memiliki peserta tidak dapat ditarik. Ubah data kompetisi sebagai gantinya.",
+      "Lomba yang sudah dimulai dan masih memiliki peserta tidak dapat ditarik. Ubah data lomba sebagai gantinya.",
     competition_unpublish_blocked_trust_removed:
-      "Status tepercaya akun Anda dicabut staf, jadi kompetisi yang sudah terbit tidak dapat Anda tarik. Minta pemilik atau staf lain di ruang kerja ini menariknya, atau hubungi staf Lombakita lewat halaman Kontak.",
+      "Status tepercaya akun Anda dicabut staf, jadi lomba yang sudah terbit tidak dapat Anda tarik. Minta pemilik atau staf lain di institusi ini menariknya, atau hubungi staf Lombakita lewat halaman Kontak.",
   },
   decision: PARTICIPATION_DECISION_REFUSAL_COPY,
   delete: {
-    competition_not_found: "Kompetisi tidak ditemukan.",
-    forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
-    competition_delete_not_allowed: "Hanya kompetisi berstatus draf yang dapat dihapus.",
+    competition_not_found: "Lomba tidak ditemukan.",
+    forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
+    competition_delete_not_allowed: "Hanya lomba berstatus draf yang dapat dihapus.",
   },
   showAgain: {
     competition_dates_still_passed:
       "Batas pendaftaran masih terlewat. Majukan dulu batas pendaftaran.",
     competition_not_waiting_for_date_check:
-      "Kompetisi ini tidak sedang menunggu untuk ditampilkan lagi.",
+      "Lomba ini tidak sedang menunggu untuk ditampilkan lagi.",
   },
 };
 
 const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
-  load: "Data kompetisi gagal dimuat. Muat ulang halaman lalu coba lagi.",
-  unpublish: "Kompetisi gagal ditarik. Coba lagi atau hubungi dukungan Lombakita.",
+  load: "Data lomba gagal dimuat. Muat ulang halaman lalu coba lagi.",
+  unpublish: "Lomba gagal ditarik. Coba lagi atau hubungi dukungan Lombakita.",
   decision: PARTICIPATION_DECISION_REFUSAL_FALLBACK,
   delete: "Draf gagal dihapus. Coba lagi.",
-  showAgain: "Kompetisi gagal ditampilkan lagi. Coba lagi.",
+  showAgain: "Lomba gagal ditampilkan lagi. Coba lagi.",
 };
 
 const extractError = async (
@@ -199,8 +199,8 @@ type ActionKind = "publish" | "unpublish";
 type ParticipationDecision = "cancel" | "proceed";
 
 const actionLabel: Record<ActionKind, string> = {
-  publish: "Kompetisi diterbitkan.",
-  unpublish: "Kompetisi ditarik ke draft dan semua pendaftaran dibatalkan.",
+  publish: "Lomba diterbitkan.",
+  unpublish: "Lomba ditarik ke draft dan semua pendaftaran dibatalkan.",
 };
 
 export const InstitutionCompetitionDetailShell = ({
@@ -378,7 +378,7 @@ export const InstitutionCompetitionDetailShell = ({
         });
         return;
       }
-      addToast({ type: "success", message: "Kompetisi tampil lagi di daftar." });
+      addToast({ type: "success", message: "Lomba tampil lagi di daftar." });
       void load();
     } catch {
       addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
@@ -405,8 +405,7 @@ export const InstitutionCompetitionDetailShell = ({
     }
     addToast({
       type: "success",
-      message:
-        decision === "cancel" ? "Kompetisi dibatalkan." : "Kompetisi dikonfirmasi tetap berjalan.",
+      message: decision === "cancel" ? "Lomba dibatalkan." : "Lomba dikonfirmasi tetap berjalan.",
     });
     void load();
     return { ok: true };
@@ -434,7 +433,7 @@ export const InstitutionCompetitionDetailShell = ({
   const confirmDelete = () => {
     if (!competition) return;
     openModal({
-      title: "Hapus draf kompetisi ini?",
+      title: "Hapus draf lomba ini?",
       body: `“${competition.title}” akan dihapus dan tidak dapat dikembalikan.`,
       alert: true,
       actions: [{ label: "Batal" }, { label: "Hapus", variant: "primary", onClick: requestDelete }],
@@ -444,7 +443,7 @@ export const InstitutionCompetitionDetailShell = ({
   const confirmWithdrawPublication = () => {
     if (!competition) return;
     openModal({
-      title: "Tarik publikasi kompetisi?",
+      title: "Tarik publikasi lomba?",
       body: `Semua pendaftaran peserta untuk “${competition.title}” akan dibatalkan dan setiap peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.`,
       alert: true,
       actions: [
@@ -456,8 +455,8 @@ export const InstitutionCompetitionDetailShell = ({
 
   const confirmProceedDespiteMinimum = () => {
     openModal({
-      title: "Tetap jalankan kompetisi?",
-      body: "Kompetisi akan dikonfirmasi tetap berjalan meskipun minimum peserta belum tercapai. Setelah dikonfirmasi, kompetisi tidak dapat dibatalkan karena kekurangan peserta.",
+      title: "Tetap jalankan lomba?",
+      body: "Lomba akan dikonfirmasi tetap berjalan meskipun minimum peserta belum tercapai. Setelah dikonfirmasi, lomba tidak dapat dibatalkan karena kekurangan peserta.",
       actions: [
         { label: "Batal" },
         {
@@ -471,8 +470,8 @@ export const InstitutionCompetitionDetailShell = ({
 
   const confirmCancelForMinimum = () => {
     openModal({
-      title: "Batalkan kompetisi?",
-      body: "Minimum peserta belum tercapai. Kompetisi akan tetap terlihat dengan status Dibatalkan, semua pendaftaran aktif dibatalkan, dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
+      title: "Batalkan lomba?",
+      body: "Minimum peserta belum tercapai. Lomba akan tetap terlihat dengan status Dibatalkan, semua pendaftaran aktif dibatalkan, dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
       alert: true,
       actions: [
         { label: "Kembali" },
@@ -488,7 +487,7 @@ export const InstitutionCompetitionDetailShell = ({
   if (isLoading) {
     return (
       <main className="page-shell app-page competition-management-page">
-        <div className="stack-md" aria-label="Memuat kompetisi">
+        <div className="stack-md" aria-label="Memuat lomba">
           <Skeleton variant="title" />
           <Skeleton variant="media" />
           <Skeleton variant="media" />
@@ -503,8 +502,8 @@ export const InstitutionCompetitionDetailShell = ({
         <EmptyState
           kind="not-found"
           titleIsPageHeading
-          title="Kompetisi tidak ditemukan"
-          description="Data kompetisi tidak dapat dimuat."
+          title="Lomba tidak ditemukan"
+          description="Data lomba tidak dapat dimuat."
           action={{
             label: "Kembali ke daftar",
             href: `/institution/${institutionSlug}/competitions`,
@@ -582,8 +581,8 @@ export const InstitutionCompetitionDetailShell = ({
     : canWithdraw
       ? null
       : withdrawalClosesAt && new Date() >= new Date(withdrawalClosesAt)
-        ? "Pendaftaran sudah ditutup. Kompetisi tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia."
-        : "Kompetisi sudah dimulai dan pesertanya sudah terdaftar. Menarik publikasi akan membatalkan pendaftaran mereka semua, jadi tombol ini terkunci. Untuk memperbaiki informasi yang keliru, ubah lewat halaman edit. Semua peserta akan diberi tahu.";
+        ? "Pendaftaran sudah ditutup. Lomba tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia."
+        : "Lomba sudah dimulai dan pesertanya sudah terdaftar. Menarik publikasi akan membatalkan pendaftaran mereka semua, jadi tombol ini terkunci. Untuk memperbaiki informasi yang keliru, ubah lewat halaman edit. Semua peserta akan diberi tahu.";
 
   // A frozen competition carries the public page's own status, so the organiser and the public
   // never read two different statuses for the same competition.
@@ -607,7 +606,7 @@ export const InstitutionCompetitionDetailShell = ({
         title={competition.title}
         mark={headerPill}
         backHref={`/institution/${institutionSlug}/competitions`}
-        backName="Kompetisi"
+        backName="Lomba"
       />
 
       {isFrozen ? (
@@ -693,7 +692,7 @@ export const InstitutionCompetitionDetailShell = ({
               href={editPath}
               variant="link"
               leadingIcon={<Icon name="edit" size="sm" />}
-              aria-label="Ubah informasi kompetisi"
+              aria-label="Ubah informasi lomba"
             >
               Ubah
             </ButtonLink>
@@ -720,7 +719,7 @@ export const InstitutionCompetitionDetailShell = ({
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
-              ) ?? "Kompetisi dibatalkan."}
+              ) ?? "Lomba dibatalkan."}
             </p>
           ) : null}
           {cabang.map((card) => (
@@ -741,7 +740,7 @@ export const InstitutionCompetitionDetailShell = ({
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
-              ) ?? "Kompetisi dibatalkan."}
+              ) ?? "Lomba dibatalkan."}
             </p>
           ) : null}
           <CabangDashboardCard
@@ -772,7 +771,7 @@ export const InstitutionCompetitionDetailShell = ({
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
-              ) ?? "Kompetisi dibatalkan."}
+              ) ?? "Lomba dibatalkan."}
             </p>
           ) : null}
           {participation.canCancel || participation.canConfirmProceed ? (

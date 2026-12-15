@@ -22,7 +22,7 @@ type Props = { params: Promise<{ institutionSlug: string }> };
 
 const LINE_COLUMNS: readonly TableColumn[] = [
   { key: "date", header: "Tanggal", kind: "date" },
-  { key: "competition", header: "Kompetisi", kind: "long" },
+  { key: "competition", header: "Lomba", kind: "long" },
   { key: "grossAmount", header: "Biaya pendaftaran", kind: "number" },
   { key: "rate", header: "Tarif saat itu", kind: "number" },
   { key: "fee", header: "Biaya layanan", kind: "number" },
@@ -197,7 +197,7 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
             kind="nothing-yet"
             size="compact"
             title="Belum ada persetujuan tarif"
-            description="Tercatat saat Anda mengaktifkan pendaftaran berbayar pada sebuah kompetisi."
+            description="Tercatat saat Anda mengaktifkan pendaftaran berbayar pada sebuah lomba."
           />
         ) : (
           <>

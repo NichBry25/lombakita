@@ -549,7 +549,7 @@ describeDb("who may post (real database)", () => {
       expect(refused.status).toBe(403);
       expect(refused.body.error.code).toBe("repost_email_not_confirmed");
       expect(refused.body.error.message).toBe(
-        "Konfirmasi email kamu dulu sebelum menambahkan lomba.",
+        "Konfirmasi email Anda dulu sebelum menambahkan lomba.",
       );
       expect(await competitionsOf(tx, poster.id)).toHaveLength(0);
     });

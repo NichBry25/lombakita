@@ -87,8 +87,8 @@ const seedHostedDraft = async (tx: Database): Promise<Seed> => {
     .values({
       institutionId: institution!.id,
       slug: `rounds-comp-${id}`,
-      title: "Kompetisi tahapan",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: "Lomba tahapan",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "individual",
       minTeamSize: 1,
       maxTeamSize: 1,

@@ -397,7 +397,7 @@ export const CASES = [
     id: "fee-disclosure-withheld-on-free-competition",
     as: "recElev",
     path: `/institution/${INST.a.slug}/competitions/${COMP.draft.slug}/edit?langkah=5`,
-    present: ["Pedoman kompetisi"],
+    present: ["Pedoman lomba"],
     // Paired with fee-disclosure-on-paid-competition. A free competition has no amount, so there is
     // nothing to disclose and nothing to consent to, so the acknowledgement must not be reachable.
     absentTables: ["Rincian per pendaftaran"],
@@ -441,7 +441,7 @@ export const CASES = [
     // A closed proof is not in flight and never blocked anything, so it must not appear here as
     // though an operator had something to resolve. `seed-proof-c` is the rejected one. The
     // operator's competition cancellation has no control on this page.
-    absent: ["bukti-transfer-cindy.jpg", "Batalkan kompetisi"],
+    absent: ["bukti-transfer-cindy.jpg", "Batalkan lomba"],
     why: "the void is the only way to release a transfer no organiser will rule on, so unreachable means the hatch does not exist",
   },
   {

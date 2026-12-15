@@ -140,7 +140,7 @@ const COMPETITION: PublicCompetitionDetail = {
 
 const CLOSED_BY_DATES_SENTENCE = "Pendaftaran sudah ditutup.";
 const MINIMUM_WARNING =
-  "Kompetisi ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
+  "Lomba ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
 
 const renderPage = async (
   competition: PublicCompetitionDetail,
@@ -177,7 +177,7 @@ describe("the registration page of a person the host removed", () => {
     const html = await renderPage({ ...COMPETITION, mode: "both" });
 
     expect(noticesOfTone(html, "warning").join(" ")).toContain(
-      "Anda dihapus dari kompetisi ini oleh penyelenggara. Alasan: Karya bukan buatan sendiri",
+      "Anda dihapus dari lomba ini oleh penyelenggara. Alasan: Karya bukan buatan sendiri",
     );
     expect(html).not.toContain("INDIVIDUAL SECTION");
     expect(html).not.toContain("TEAM SECTION");
@@ -190,7 +190,7 @@ describe("the registration page of a person the host removed", () => {
 
     expect(html).toContain("INDIVIDUAL SECTION");
     expect(html).toContain("TEAM SECTION");
-    expect(html).not.toContain("Anda dihapus dari kompetisi ini");
+    expect(html).not.toContain("Anda dihapus dari lomba ini");
   });
 });
 
@@ -405,7 +405,7 @@ describe("the registration page of a competition with cabang", () => {
   it("withholds a paid cabang whose organiser cannot take payment", async () => {
     mocks.chargingReady.ready = false;
     const paidMessage =
-      "Kompetisi ini berbayar, tetapi penyelenggaranya belum dapat menerima pembayaran.";
+      "Lomba ini berbayar, tetapi penyelenggaranya belum dapat menerima pembayaran.";
 
     const paidHtml = await renderPage(competitionWith([BIOLOGI, FISIKA]), { cabang: "cat_fis" });
     const freeHtml = await renderPage(competitionWith([BIOLOGI, FISIKA]), { cabang: "cat_bio" });

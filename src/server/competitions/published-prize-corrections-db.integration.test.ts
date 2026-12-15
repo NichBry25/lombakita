@@ -232,7 +232,7 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
     {
       institutionSlug: host.institutionSlug,
       title: "Olimpiade Sains Nasional",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay", "debate"],
       mode: "individual",
@@ -940,8 +940,7 @@ describe.skipIf(skipWithoutDatabase)("a prize correction on a published competit
         injectedWrites: 1,
         status: 409,
         code: "competition_changed_during_edit",
-        message:
-          "Kompetisi ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
+        message: "Lomba ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
         rows: before,
       });
     });

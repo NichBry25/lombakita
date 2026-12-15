@@ -15,7 +15,7 @@ export default async function CandidateProfilePage() {
     <main className="page-shell app-page candidate-dashboard">
       <PageHeader
         title="Data kandidat"
-        description="Perbarui data yang kamu isi saat mendaftar sebagai kandidat."
+        description="Perbarui data yang Anda isi saat mendaftar sebagai kandidat."
         backHref="/candidate-dashboard"
         backName="Dasbor kandidat"
       />

@@ -28,14 +28,14 @@ const REPORT_FORM_ID = "report-competition-form";
 
 const NOTE_REQUIRED_MESSAGE = "Tulis catatan untuk alasan Lainnya.";
 
-const ALREADY_REPORTED_MESSAGE = "Kamu sudah melaporkan kompetisi ini.";
+const ALREADY_REPORTED_MESSAGE = "Anda sudah melaporkan lomba ini.";
 
 const REPORT_ERROR_COPY: Partial<Record<string, string>> = {
   report_note_required: NOTE_REQUIRED_MESSAGE,
   report_note_too_long: "Catatan terlalu panjang. Maksimal 1000 karakter.",
   report_already_sent: ALREADY_REPORTED_MESSAGE,
-  report_by_host: "Penyelenggara tidak dapat melaporkan kompetisinya sendiri.",
-  report_competition_not_found: "Kompetisi ini tidak dapat dilaporkan.",
+  report_by_host: "Penyelenggara tidak dapat melaporkan lombanya sendiri.",
+  report_competition_not_found: "Lomba ini tidak dapat dilaporkan.",
 };
 
 const REPORT_FALLBACK = "Laporan gagal dikirim. Coba lagi.";
@@ -79,7 +79,7 @@ function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<Mo
       <p>
         Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor.{" "}
         <Link href="/panduan#pedoman" target="_blank" rel="noopener noreferrer">
-          Baca pedoman kompetisi
+          Baca pedoman lomba
         </Link>
         .
       </p>
@@ -165,7 +165,7 @@ export function ReportCompetitionButton({
 
   const openReport = () => {
     openModal({
-      title: "Laporkan kompetisi ini",
+      title: "Laporkan lomba ini",
       wide: true,
       formId: REPORT_FORM_ID,
       body: <ReportForm onSubmit={sendReport} />,

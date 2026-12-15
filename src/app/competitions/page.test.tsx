@@ -37,12 +37,12 @@ const renderPage = async () => {
 describe("the competition list page", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("has one visually hidden h1, Kompetisi, and no visible heading text above the search field", async () => {
+  it("has one visually hidden h1, Lomba, and no visible heading text above the search field", async () => {
     const html = await renderPage();
 
-    expect(html).toContain('<h1 class="sr-only">Kompetisi</h1>');
+    expect(html).toContain('<h1 class="sr-only">Lomba</h1>');
     expect(html.split("<h1").length - 1).toBe(1);
-    expect(html).not.toContain("Temukan kompetisi yang layak kamu kejar");
+    expect(html).not.toContain("Temukan lomba yang layak Anda kejar");
     expect(html).not.toContain("Cari berdasarkan judul, lalu saring arena");
   });
 
@@ -60,7 +60,7 @@ describe("the competition list page", () => {
   it("puts the result count on its own line above the filter row", async () => {
     const html = await renderPage();
 
-    const countAt = html.indexOf("0 kompetisi ditemukan");
+    const countAt = html.indexOf("0 lomba ditemukan");
     const rowAt = html.indexOf("filter-toolbar-filters");
 
     expect(countAt).toBeGreaterThan(-1);

@@ -73,7 +73,7 @@ const postAsRefusedError = (): RepostError =>
   new RepostError(
     "repost_post_as_refused",
     403,
-    "Kamu tidak bisa memposting atas nama ruang kerja ini.",
+    "Anda tidak bisa memposting atas nama institusi ini.",
   );
 
 /** The workspaces the poster may post as: active owner or staff, not suspended, and trusted to publish. */

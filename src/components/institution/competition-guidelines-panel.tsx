@@ -7,7 +7,7 @@ import { COMPETITION_GUIDELINES_SHORT_LINE } from "@/components/institution/comp
 export function CompetitionGuidelinesPanel() {
   return (
     <Panel as="section" className="stack-sm" aria-labelledby="competition-guidelines-heading">
-      <h3 id="competition-guidelines-heading">Pedoman kompetisi</h3>
+      <h3 id="competition-guidelines-heading">Pedoman lomba</h3>
       <p>
         {COMPETITION_GUIDELINES_SHORT_LINE}{" "}
         <Link href="/panduan#pedoman">Baca panduan lengkap</Link>.

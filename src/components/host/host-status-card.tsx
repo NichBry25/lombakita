@@ -6,20 +6,20 @@ import { Feedback } from "@/components/ui";
 import { OrganizationEmailField } from "@/components/host/organization-email-field";
 import type { HostStatus } from "@/server/host-trust/host-check-service";
 
-const TRUSTED_SENTENCE = "Akun Anda tepercaya. Kompetisi yang Anda terbitkan langsung tayang.";
+const TRUSTED_SENTENCE = "Akun Anda tepercaya. Lomba yang Anda terbitkan langsung tayang.";
 const WAIT_SENTENCE = "Perkiraan 1x24 jam pada hari kerja.";
-const NOT_TRUSTED_SENTENCE = `Kompetisi pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE} Agar lebih cepat, gunakan email organisasi agar langsung tayang, misalnya nama@kampus.ac.id. Begitu kodenya cocok, kompetisi Anda langsung tayang tanpa pemeriksaan staf.`;
+const NOT_TRUSTED_SENTENCE = `Lomba pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE} Agar lebih cepat, gunakan email organisasi agar langsung tayang, misalnya nama@kampus.ac.id. Begitu kodenya cocok, lomba Anda langsung tayang tanpa pemeriksaan staf.`;
 const TRUST_REMOVED_SENTENCE =
-  "Status tepercaya akun Anda dicabut staf. Kompetisi berikutnya diperiksa staf sebelum tayang.";
-const TRUSTED_WORKSPACE_STATUS_SENTENCE = `Kompetisi yang Anda terbitkan di ruang kerja dengan pemilik tepercaya langsung tayang. Di ruang kerja lain, kompetisi pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
-const TRUSTED_WORKSPACE_SENTENCE = `${TRUSTED_WORKSPACE_STATUS_SENTENCE} Konfirmasi email organisasi agar langsung tayang di semua ruang kerja, misalnya nama@kampus.ac.id. Begitu kodenya cocok, kompetisi Anda langsung tayang tanpa pemeriksaan staf.`;
-const ORGANIZATION_EMAIL_CONFIRMED_SENTENCE = `Email organisasi Anda sudah terkonfirmasi. Kompetisi pertama Anda tetap diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
+  "Status tepercaya akun Anda dicabut staf. Lomba berikutnya diperiksa staf sebelum tayang.";
+const TRUSTED_WORKSPACE_STATUS_SENTENCE = `Lomba yang Anda terbitkan di institusi dengan pemilik tepercaya langsung tayang. Di institusi lain, lomba pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
+const TRUSTED_WORKSPACE_SENTENCE = `${TRUSTED_WORKSPACE_STATUS_SENTENCE} Konfirmasi email organisasi agar langsung tayang di semua institusi, misalnya nama@kampus.ac.id. Begitu kodenya cocok, lomba Anda langsung tayang tanpa pemeriksaan staf.`;
+const ORGANIZATION_EMAIL_CONFIRMED_SENTENCE = `Email organisasi Anda sudah terkonfirmasi. Lomba pertama Anda tetap diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
 
 // The server gives the title of the waiting draft only while the host still runs its institution.
 const pendingSentence = (competitionTitle: string | undefined): string =>
   competitionTitle === undefined
-    ? `Kompetisi Anda sedang diperiksa staf Lombakita. ${WAIT_SENTENCE}`
-    : `Kompetisi "${competitionTitle}" sedang diperiksa staf Lombakita. ${WAIT_SENTENCE}`;
+    ? `Lomba Anda sedang diperiksa staf Lombakita. ${WAIT_SENTENCE}`
+    : `Lomba "${competitionTitle}" sedang diperiksa staf Lombakita. ${WAIT_SENTENCE}`;
 
 // Every status sentence ends with this link, inside the same sentence and panel.
 function WithTrustGuideLink({ children }: { children: string }) {

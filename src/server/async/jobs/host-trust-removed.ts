@@ -23,7 +23,7 @@ const TRUST_REMOVED_TITLE = "Status tepercaya Anda dicabut";
 
 // A reason is free staff text, so one without a closing full stop gets one before the next sentence.
 const trustRemovedBodyOf = (reason: string): string =>
-  `Alasan: ${asSentence(reason)} Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya diperiksa staf sebelum tayang.`;
+  `Alasan: ${asSentence(reason)} Lomba yang sudah tayang tetap tayang. Lomba berikutnya diperiksa staf sebelum tayang.`;
 
 // Tells a host that staff removed their trust. The reason comes from the payload, and only the
 // recipient's address is looked up.

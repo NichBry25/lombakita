@@ -83,10 +83,10 @@ describe("toCompetitionIndexDocument", () => {
 
   it("names the document by the institution's stored name", () => {
     const document = toCompetitionIndexDocument(
-      row({ institutionDisplayName: "Ruang kerja pribadi" }),
+      row({ institutionDisplayName: "Institusi pribadi" }),
     );
 
-    expect(document.institutionName).toBe("Ruang kerja pribadi");
+    expect(document.institutionName).toBe("Institusi pribadi");
   });
 
   it("keeps featured ordering", () => {

@@ -28,7 +28,7 @@ afterEach(() => {
 const renderBar = (params: CompetitionSearchParams = {}) =>
   render(
     <UIPrimitivesProvider>
-      <CompetitionFilterBar params={params} resultCount={<h2>40 kompetisi ditemukan</h2>} />
+      <CompetitionFilterBar params={params} resultCount={<h2>40 lomba ditemukan</h2>} />
     </UIPrimitivesProvider>,
   );
 

@@ -49,7 +49,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PROOF_REQUESTED_CLOSES_PATH_B_NOTE =
   "Ditutup karena staf meminta bukti nama. Bukti nama hanya dapat dikirim lewat dokumen.";
 const REMOVAL_CLOSES_PATH_B_NOTE =
-  "Ditutup karena centang ruang kerja dicabut otomatis. Centang hanya dapat didapat lagi lewat dokumen.";
+  "Ditutup karena centang institusi dicabut otomatis. Centang hanya dapat didapat lagi lewat dokumen.";
 
 export type NameCheckDecision =
   | { decision: "name_ok"; reason?: string }

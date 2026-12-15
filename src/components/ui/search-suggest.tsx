@@ -8,7 +8,7 @@ import { nextActiveIndex } from "./list-keys";
 export type SearchSuggestion = {
   id: string;
   label: string;
-  // What the suggestion is, such as Institusi or Kompetisi, shown as a small tag before it.
+  // What the suggestion is, such as Institusi or Lomba, shown as a small tag before it.
   kind: string;
   detail?: string;
 };

@@ -284,7 +284,7 @@ describe.skipIf(skipWithoutDatabase)("the create route on real accounts (rolled 
         tx,
       );
       const operator = await plantOperator(tx, "uji.staf@acme.example");
-      await removeHostTrust(operator, host, "Kontak palsu di beberapa kompetisi.", tx);
+      await removeHostTrust(operator, host, "Kontak palsu di beberapa lomba.", tx);
 
       const refused = await postCreate(tx, host, {
         displayName: "Ruang Uji Cabut",

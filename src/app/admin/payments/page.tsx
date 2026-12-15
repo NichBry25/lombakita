@@ -12,7 +12,7 @@ import { requireRolePage } from "@/server/auth/page-guard";
 
 export const metadata = {
   title: "Pembayaran tertahan",
-  description: "Batalkan bukti transfer yang menahan kompetisi atau menghalangi pengiriman ulang.",
+  description: "Batalkan bukti transfer yang menahan lomba atau menghalangi pengiriman ulang.",
 };
 
 /**
@@ -96,7 +96,7 @@ export default async function AdminBlockedPaymentsPage({
 
       {query === "" ? null : (
         <p className="search-result-line" role="status">
-          {`${foundBlocked.competitions} kompetisi tertahan dan ${foundBarred} peserta terhalang untuk “${query}”`}
+          {`${foundBlocked.competitions} lomba tertahan dan ${foundBarred} peserta terhalang untuk “${query}”`}
           <ButtonLink variant="link" size="sm" href="/admin/payments">
             Tampilkan semua
           </ButtonLink>
@@ -109,7 +109,7 @@ export default async function AdminBlockedPaymentsPage({
           <Pagination
             page={blockedPage}
             totalPages={pageCountOf(foundBlocked.competitions)}
-            label="Halaman kompetisi tertahan"
+            label="Halaman lomba tertahan"
             hrefFor={(page) => hrefFor({ page: String(page) })}
           />
         }

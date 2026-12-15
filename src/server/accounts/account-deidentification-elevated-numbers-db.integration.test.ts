@@ -158,7 +158,7 @@ const seedCompetition = async (
     id: competitionId,
     institutionId,
     slug: `elevnum-comp-${suffix}`,
-    title: `Kompetisi ${suffix}`,
+    title: `Lomba ${suffix}`,
     status,
     publishedAt: status === "published" ? new Date() : null,
   });

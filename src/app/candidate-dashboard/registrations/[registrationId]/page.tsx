@@ -75,7 +75,7 @@ export default async function SubmissionPage({
   return (
     <main className="page-shell app-page submission-page">
       <PageHeader
-        title={`Submission ${view.competitionTitle}`}
+        title={`Karya ${view.competitionTitle}`}
         titleLead={<InstitutionLogoTile logoUrl={logoUrl} />}
         description={view.cabangTitle !== null ? `Cabang ${view.cabangTitle}.` : undefined}
         backHref="/candidate-dashboard"

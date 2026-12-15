@@ -252,22 +252,22 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
     });
 
     expect(html).toContain(`href="/institution/${NORMALISED_SLUG}/team"`);
-    expect(html).toContain("<h2>Tim</h2>");
+    expect(html).toContain("<h2>Anggota</h2>");
     expect(html).toContain(
       `<a href="/institution/${NORMALISED_SLUG}?tampilan=publik">Lihat halaman publik</a>`,
     );
     expect(html).not.toContain("Tingkatkan level institusi");
     expect(html).toContain(`href="/institution/${NORMALISED_SLUG}/verification"`);
-    expect(html).toContain("<h2>Verifikasi ruang kerja</h2>");
+    expect(html).toContain("<h2>Centang terverifikasi</h2>");
   });
 
   it("keeps the verification card on the hub of a university workspace", async () => {
     const html = await renderPage("user_owner");
 
     expect(html).toContain(`href="/institution/${NORMALISED_SLUG}/verification"`);
-    expect(html).toContain("<h2>Verifikasi ruang kerja</h2>");
+    expect(html).toContain("<h2>Centang terverifikasi</h2>");
     expect(html).toContain(
-      "Ruang kerja ini sudah terverifikasi. Lihat jalur centang dan riwayatnya.",
+      "Institusi ini sudah terverifikasi. Lihat jalur centang dan riwayatnya.",
     );
     expect(html).toContain(`href="/institution/${NORMALISED_SLUG}/team"`);
     expect(html).toContain(
@@ -285,7 +285,7 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
 
     expect(html).toContain("Dapatkan centang lewat email organisasi, media sosial, atau dokumen.");
     expect(html).not.toContain(
-      "Ruang kerja ini sudah terverifikasi. Lihat jalur centang dan riwayatnya.",
+      "Institusi ini sudah terverifikasi. Lihat jalur centang dan riwayatnya.",
     );
   });
 

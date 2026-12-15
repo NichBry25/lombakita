@@ -18,7 +18,7 @@ const readPostAsInstitutionId = (body: unknown): string | null => {
   const value = (body as Record<string, unknown>).postAsInstitutionId;
   if (value === undefined || value === null) return null;
   if (typeof value === "string") return value;
-  throw invalidRepostValue("postAsInstitutionId", "Ruang kerja tidak valid.");
+  throw invalidRepostValue("postAsInstitutionId", "Institusi tidak valid.");
 };
 
 // POST: any signed-in account with a confirmed email starts a repost draft, in the house workspace or

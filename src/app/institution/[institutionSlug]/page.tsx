@@ -90,7 +90,7 @@ export async function generateMetadata({ params }: InstitutionHubPageProps): Pro
 
   const title = `${institution.name} · Lombakita`;
   const description =
-    institution.description ?? `Kompetisi yang diselenggarakan ${institution.name} di Lombakita.`;
+    institution.description ?? `Lomba yang diselenggarakan ${institution.name} di Lombakita.`;
   const path = `/institution/${institution.slug}`;
 
   return {
@@ -167,13 +167,13 @@ export default async function InstitutionHubPage({
   const links = [
     {
       href: `${base}/competitions`,
-      label: "Kompetisi",
-      description: "Buat, terbitkan, dan tinjau partisipasi kompetisi.",
+      label: "Lomba",
+      description: "Buat, terbitkan, dan tinjau partisipasi lomba.",
       icon: "trophy" as const,
     },
     {
       href: `${base}/team`,
-      label: "Tim",
+      label: "Anggota",
       description: "Kelola anggota, peran, dan undangan pengelola.",
       icon: "users" as const,
     },
@@ -189,9 +189,9 @@ export default async function InstitutionHubPage({
       : []),
     {
       href: `${base}/verification`,
-      label: "Verifikasi ruang kerja",
+      label: "Centang terverifikasi",
       description: isVerified
-        ? "Ruang kerja ini sudah terverifikasi. Lihat jalur centang dan riwayatnya."
+        ? "Institusi ini sudah terverifikasi. Lihat jalur centang dan riwayatnya."
         : "Dapatkan centang lewat email organisasi, media sosial, atau dokumen.",
       icon: "check" as const,
     },
@@ -287,7 +287,7 @@ async function renderPublicView(
             listing={listing}
             resultCount={
               <p className="filter-result-title">
-                <span role="status">{meta.total} kompetisi ditemukan</span>
+                <span role="status">{meta.total} lomba ditemukan</span>
               </p>
             }
           />
@@ -297,7 +297,7 @@ async function renderPublicView(
         <Pagination
           page={meta.page}
           totalPages={meta.totalPages}
-          label="Halaman kompetisi penyelenggara"
+          label="Halaman lomba penyelenggara"
           hrefFor={(target) => competitionsHref(params, { page: String(target) }, listing)}
         />
       }

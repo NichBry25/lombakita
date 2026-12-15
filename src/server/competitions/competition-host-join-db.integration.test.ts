@@ -182,8 +182,8 @@ const seedCompetition = async (tx: Tx): Promise<SeededCompetition> => {
     .values({
       institutionId,
       slug: `host-comp-${id}`,
-      title: `Kompetisi penyelenggara ${id}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba penyelenggara ${id}`,
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "both",
       minTeamSize: 1,
       maxTeamSize: 5,

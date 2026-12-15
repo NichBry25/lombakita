@@ -32,23 +32,23 @@ export const VERIFICATION_REFUSAL_COPY: Record<string, string> = {
     "Pengajuan ini sudah ditinjau. Muat ulang halaman untuk melihat hasilnya.",
   // A closure refusal has one sentence per cause, under the key <code>:<cause>.
   "institution_tick_closed_needs_documents:staff":
-    "Centang ruang kerja ini dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.",
+    "Centang institusi ini dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.",
   "institution_tick_closed_needs_documents:automatic":
-    "Centang ruang kerja ini hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu, jadi centang hanya bisa didapat lagi lewat dokumen.",
+    "Centang institusi ini hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu, jadi centang hanya bisa didapat lagi lewat dokumen.",
   "institution_tick_path_a_closed:staff":
-    "Centang ruang kerja ini dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.",
+    "Centang institusi ini dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.",
   "institution_tick_path_a_closed:automatic":
-    "Centang ruang kerja ini hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu, jadi centang hanya bisa didapat lagi lewat dokumen.",
+    "Centang institusi ini hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu, jadi centang hanya bisa didapat lagi lewat dokumen.",
   institution_tick_live_paid_competition:
-    "Ruang kerja ini punya kompetisi berbayar yang sedang tayang, jadi centang hanya bisa didapat lagi lewat dokumen agar staf memeriksa namanya.",
+    "Institusi ini punya lomba berbayar yang sedang tayang, jadi centang hanya bisa didapat lagi lewat dokumen agar staf memeriksa namanya.",
   institution_name_proof_needs_documents:
-    "Selama bukti nama berjalan, nama ruang kerja hanya dapat dibuktikan lewat dokumen. Kirim dokumen sebelum batas waktunya.",
+    "Selama bukti nama berjalan, nama institusi hanya dapat dibuktikan lewat dokumen. Kirim dokumen sebelum batas waktunya.",
   institution_name_check_reason_required:
     "Tulis alasan menerima nama ini, karena bukti nama sedang berjalan.",
   institution_name_check_not_applicable:
-    "Ruang kerja ini tidak lagi perlu diperiksa namanya. Muat ulang halaman untuk melihat antrean terbaru.",
+    "Institusi ini tidak lagi perlu diperiksa namanya. Muat ulang halaman untuk melihat antrean terbaru.",
   institution_name_proof_running:
-    "Bukti nama ruang kerja ini sudah berjalan. Muat ulang halaman untuk melihat antrean terbaru.",
+    "Bukti nama institusi ini sudah berjalan. Muat ulang halaman untuk melihat antrean terbaru.",
   institution_name_check_reason_invalid: "Isi alasan, maksimal 1000 karakter.",
 };
 

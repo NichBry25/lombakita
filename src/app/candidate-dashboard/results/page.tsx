@@ -24,7 +24,7 @@ export default async function CandidateResultsPage() {
   return (
     <main className="page-shell app-page candidate-results-page">
       <PageHeader
-        title="Hasil kompetisi"
+        title="Riwayat lomba"
         backHref="/candidate-dashboard"
         backName="Dasbor kandidat"
       />

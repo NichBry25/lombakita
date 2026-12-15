@@ -76,7 +76,7 @@ const seedCompetition = async (
       institutionId: institution!.id,
       slug: `saved-filter-${suffix}`,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "individual",
       status: "published",
       publishedAt: new Date("2026-11-01T00:00:00Z"),

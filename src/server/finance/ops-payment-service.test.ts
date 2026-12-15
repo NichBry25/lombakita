@@ -215,7 +215,7 @@ describe("cancelCompetitionAsOps operator integrity", () => {
         code: "ops_competition_payment_in_flight",
         status: 409,
         message:
-          "Kompetisi tidak dapat dibatalkan selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Selesaikan dulu setiap bukti yang menunggu: penyelenggara memverifikasi atau menolaknya, atau Anda membatalkan bukti itu. Kompetisi dengan transfer yang sudah diverifikasi tidak dapat dibatalkan.",
+          "Lomba tidak dapat dibatalkan selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Selesaikan dulu setiap bukti yang menunggu: penyelenggara memverifikasi atau menolaknya, atau Anda membatalkan bukti itu. Lomba dengan transfer yang sudah diverifikasi tidak dapat dibatalkan.",
       },
       inFlightReads: [["comp_1", tx]],
       updates: 0,

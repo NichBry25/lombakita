@@ -300,13 +300,13 @@ describe("enqueueHostTrustRemoved", () => {
 
     await enqueueHostTrustRemoved({
       userId: "u_1",
-      reason: "Kontak palsu di beberapa kompetisi.",
+      reason: "Kontak palsu di beberapa lomba.",
       epoch: 1700000000000,
     });
 
     expect(queue.add).toHaveBeenCalledWith(
       ASYNC_JOB_NAMES.hostTrustRemoved,
-      { userId: "u_1", reason: "Kontak palsu di beberapa kompetisi.", epoch: 1700000000000 },
+      { userId: "u_1", reason: "Kontak palsu di beberapa lomba.", epoch: 1700000000000 },
       { jobId: "host.trust.removed__u_1__1700000000000" },
     );
   });

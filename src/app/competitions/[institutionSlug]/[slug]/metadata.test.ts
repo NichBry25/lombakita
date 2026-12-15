@@ -40,7 +40,7 @@ const params = (institutionSlug: string, slug: string) =>
 
 const competition = (overrides: Record<string, unknown> = {}) => ({
   title: "Hackathon Nusantara",
-  description: "Kompetisi membangun produk digital selama 48 jam.",
+  description: "Lomba membangun produk digital selama 48 jam.",
   organizer: { name: "Seed Academy", logoUrl: "https://cdn.example.test/logo.png" },
   images: [],
   underReview: false,
@@ -69,14 +69,14 @@ describe("competition detail metadata", () => {
   it("describes the competition rather than the site", async () => {
     const metadata = await generateMetadata({ params: params("seed-academy", "seed-open") });
 
-    expect(metadata.description).toBe("Kompetisi membangun produk digital selama 48 jam.");
+    expect(metadata.description).toBe("Lomba membangun produk digital selama 48 jam.");
   });
 
   it("carries Open Graph tags naming this competition, which is what a link preview reads", async () => {
     const { openGraph } = await generateMetadata({ params: params("seed-academy", "seed-open") });
 
     expect(openGraph?.title).toBe("Hackathon Nusantara · Seed Academy · Lombakita");
-    expect(openGraph?.description).toBe("Kompetisi membangun produk digital selama 48 jam.");
+    expect(openGraph?.description).toBe("Lomba membangun produk digital selama 48 jam.");
     expect(openGraph?.url).toBe("/competitions/seed-academy/seed-open");
     expect((openGraph as { images?: Array<{ url: string }> })?.images).toEqual([
       { url: "https://cdn.example.test/logo.png" },
@@ -117,7 +117,7 @@ describe("competition detail metadata", () => {
     const metadata = await generateMetadata({ params: params("seed-academy", "draft-only") });
 
     expect(metadata.robots).toBeUndefined();
-    expect(metadata.title).toBe("Kompetisi tidak ditemukan · Lombakita");
+    expect(metadata.title).toBe("Lomba tidak ditemukan · Lombakita");
     expect(metadata.openGraph).toBeUndefined();
   });
 

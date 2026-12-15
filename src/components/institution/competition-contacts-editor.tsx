@@ -52,8 +52,8 @@ const PHONE_REMOVED_MESSAGE =
 const SAVE_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_host_check_pending: HOST_CHECK_PENDING_LOCK_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
-  competition_not_found: "Kompetisi tidak ditemukan.",
+  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
+  competition_not_found: "Lomba tidak ditemukan.",
   competition_invalid_payload:
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   competition_contacts_required: CONTACTS_REQUIRED_MESSAGE,

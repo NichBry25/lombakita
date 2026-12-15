@@ -55,15 +55,15 @@ export const sendRegistrationConfirmedEmail = async (options: {
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Pendaftaran kamu berhasil — ${options.competitionTitle}`,
+    subject: `Pendaftaran Anda berhasil — ${options.competitionTitle}`,
     text: [
-      `Pendaftaran kamu untuk kompetisi "${options.competitionTitle}" telah berhasil.`,
+      `Pendaftaran Anda untuk lomba "${options.competitionTitle}" telah berhasil.`,
       "",
       `Jenis pendaftaran: ${typeLabel}`,
       `Tanggal daftar: ${dateFormatted}`,
       ...groupLinkLines(options.groupLink),
       "",
-      `Pantau perkembangan kompetisi kamu di ${resolveBaseUrl()}.`,
+      `Pantau perkembangan lomba Anda di ${resolveBaseUrl()}.`,
     ].join("\n"),
   });
 
@@ -96,11 +96,11 @@ export const sendRegistrationCancelledEmail = async (options: {
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Pendaftaran kamu dibatalkan — ${options.competitionTitle}`,
+    subject: `Pendaftaran Anda dibatalkan — ${options.competitionTitle}`,
     text: [
-      `Pendaftaran ${typeLabel} kamu untuk kompetisi "${options.competitionTitle}" telah dibatalkan.`,
+      `Pendaftaran ${typeLabel} Anda untuk lomba "${options.competitionTitle}" telah dibatalkan.`,
       "",
-      `Kunjungi ${resolveBaseUrl()} untuk melihat kompetisi lainnya.`,
+      `Kunjungi ${resolveBaseUrl()} untuk melihat lomba lainnya.`,
     ].join("\n"),
   });
 
@@ -136,7 +136,7 @@ export const sendSubmissionReceivedEmail = async (options: {
     text: [
       options.body,
       "",
-      `Lihat pendaftaranmu di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
+      `Lihat pendaftaran Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
     ].join("\n"),
   });
 
@@ -169,13 +169,13 @@ export const sendResultPublishedEmail = async (options: {
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Hasil kompetisi telah diumumkan — ${options.competitionTitle}`,
+    subject: `Hasil lomba telah diumumkan — ${options.competitionTitle}`,
     text: [
       greeting,
       "",
-      `Hasil kompetisi "${options.competitionTitle}" telah diumumkan.`,
+      `Hasil lomba "${options.competitionTitle}" telah diumumkan.`,
       "",
-      `Cek hasilmu di ${resolveBaseUrl()}.`,
+      `Cek hasil Anda di ${resolveBaseUrl()}.`,
     ].join("\n"),
   });
 
@@ -211,15 +211,15 @@ export const sendCompetitionEditedEmail = async (options: {
   const changeLine =
     categories.length > 0
       ? `Bagian yang berubah: ${categories.join(", ")}.`
-      : "Beberapa detail kompetisi diperbarui.";
+      : "Beberapa detail lomba diperbarui.";
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Kompetisi diperbarui — ${options.competitionTitle}`,
+    subject: `Lomba diperbarui — ${options.competitionTitle}`,
     text: [
-      `Kompetisi "${options.competitionTitle}" yang kamu daftarkan diperbarui oleh penyelenggara.`,
+      `Lomba "${options.competitionTitle}" yang Anda daftarkan diperbarui oleh penyelenggara.`,
       "",
       changeLine,
       "",
@@ -278,7 +278,7 @@ const wordFraudCancelledEmailText = (competitionTitle: string, isPayer: boolean)
     fraudCancellationNoticeOpening(competitionTitle),
     ...(isPayer ? ["", FRAUD_CANCELLATION_MONEY_NOTICE, `${resolveBaseUrl()}/kontak`] : []),
     "",
-    `Lihat kompetisi lainnya di ${resolveBaseUrl()}.`,
+    `Lihat lomba lainnya di ${resolveBaseUrl()}.`,
   ].join("\n");
 
 const publicCompetitionUrlOf = (publicCompetition: {
@@ -318,25 +318,25 @@ export const sendCompetitionCancelledEmail = async (options: {
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Kompetisi dibatalkan — ${options.competitionTitle}`,
+    subject: `Lomba dibatalkan — ${options.competitionTitle}`,
     text: options.cancelledForFraud
       ? wordFraudCancelledEmailText(options.competitionTitle, options.transferRefundNotice === true)
       : [
-          `Kompetisi "${options.competitionTitle}" yang kamu daftarkan telah dibatalkan oleh penyelenggara.`,
+          `Lomba "${options.competitionTitle}" yang Anda daftarkan telah dibatalkan oleh penyelenggara.`,
           ...(options.cancellationReason ? ["", `Alasan: ${options.cancellationReason}`] : []),
           // DEC-0130: the transfer went to the organiser's account and Lombakita never held it, so the
           // only honest thing this notice can do is say who has the money.
           ...(options.transferRefundNotice
             ? [
                 "",
-                "Jika kamu sudah melakukan transfer, dana tersebut ada di rekening penyelenggara. Hubungi penyelenggara secara langsung untuk pengembaliannya. Ketentuan lengkapnya ada di Syarat & Ketentuan Lombakita.",
+                "Jika Anda sudah melakukan transfer, dana tersebut ada di rekening penyelenggara. Hubungi penyelenggara secara langsung untuk pengembaliannya. Ketentuan lengkapnya ada di Syarat & Ketentuan Lombakita.",
                 `${resolveBaseUrl()}/syarat-ketentuan#pembatalan-kompetisi`,
               ]
             : []),
           "",
           publicCompetitionUrl
-            ? `Lihat status kompetisi di ${publicCompetitionUrl}.`
-            : `Lihat kompetisi lainnya di ${resolveBaseUrl()}.`,
+            ? `Lihat status lomba di ${publicCompetitionUrl}.`
+            : `Lihat lomba lainnya di ${resolveBaseUrl()}.`,
         ].join("\n"),
   });
 
@@ -379,7 +379,7 @@ export const sendCompetitionCategoryCancelledEmail = async (options: {
       cabangCancellationNoticeOpening(options.categoryTitle, options.competitionTitle),
       ...(options.transferRefundNotice ? ["", CABANG_CANCELLATION_REFUND_NOTICE] : []),
       "",
-      `Lihat status kompetisi di ${publicCompetitionUrl}.`,
+      `Lihat status lomba di ${publicCompetitionUrl}.`,
     ].join("\n"),
   });
 
@@ -566,8 +566,8 @@ export const sendRepostNoticeEmail = async (options: {
 
   const linkLine =
     options.audience === "poster"
-      ? `Lihat repost kamu di ${resolveBaseUrl()}/repost.`
-      : `Lihat pemberitahuanmu di ${resolveBaseUrl()}/inbox.`;
+      ? `Lihat repost Anda di ${resolveBaseUrl()}/repost.`
+      : `Lihat pemberitahuan Anda di ${resolveBaseUrl()}/inbox.`;
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
@@ -683,8 +683,8 @@ export const sendCompetitionFreezeNoticeEmail = async (options: {
   const base = resolveBaseUrl();
   const linkLine =
     options.audience === "organizer"
-      ? `Buka kompetisi Anda di ${base}/institution/${options.institutionSlug}/competitions/${options.competitionSlug}.`
-      : `Lihat pendaftaranmu di ${base}/candidate-dashboard.`;
+      ? `Buka lomba Anda di ${base}/institution/${options.institutionSlug}/competitions/${options.competitionSlug}.`
+      : `Lihat pendaftaran Anda di ${base}/candidate-dashboard.`;
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({

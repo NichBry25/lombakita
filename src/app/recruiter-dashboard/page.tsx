@@ -20,7 +20,7 @@ export default async function RecruiterDashboardPage() {
     <main className="page-shell app-page recruiter-dashboard">
       <PageHeader
         title="Dasbor penyelenggara"
-        description="Kelola identitas penyelenggara dan buka ruang kerja institusi Anda."
+        description="Kelola identitas penyelenggara dan buka institusi Anda."
       />
 
       <section className="hub-grid" aria-label="Akses penyelenggara">

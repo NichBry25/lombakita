@@ -101,7 +101,7 @@ describe("POST /api/v1/me/invitations/team/[invitationId]/accept", () => {
     acceptTeamInvitationForUser.mockRejectedValue(
       new TeamError(
         "institution_suspended",
-        "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
+        "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
       ),
     );
     const res = await POST(makeRequest(), makeContext());
@@ -110,7 +110,7 @@ describe("POST /api/v1/me/invitations/team/[invitationId]/accept", () => {
       error: {
         code: "institution_suspended",
         message:
-          "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
+          "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
         details: {},
       },
     });

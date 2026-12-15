@@ -33,7 +33,7 @@ const suggestionsFor = (
   return [
     ...names.titles
       .filter(matches)
-      .map((title) => ({ id: `title:${title}`, label: title, kind: "Kompetisi" })),
+      .map((title) => ({ id: `title:${title}`, label: title, kind: "Lomba" })),
     ...names.organizers.filter(matches).map((organizer) => ({
       id: `organizer:${organizer}`,
       label: organizer,
@@ -64,7 +64,7 @@ export function SavedControls({
       <div className="admin-list-controls">
         <SearchSuggest
           label="Cari"
-          placeholder="Judul kompetisi atau penyelenggara"
+          placeholder="Judul lomba atau penyelenggara"
           value={typed}
           onValueChange={setTyped}
           suggestions={suggestionsFor(typed, names)}
@@ -92,7 +92,7 @@ export function SavedControls({
       </div>
       {hasSavedFilters(filters) ? (
         <p className="search-result-line" role="status">
-          {`${matchCount} kompetisi cocok`}
+          {`${matchCount} lomba cocok`}
           <Button
             variant="link"
             size="sm"

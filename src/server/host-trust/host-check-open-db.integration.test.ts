@@ -282,7 +282,7 @@ const createPublishableDraft = async (
     {
       institutionSlug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -313,7 +313,7 @@ const createIncompleteDraft = async (
     {
       institutionSlug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
     },
@@ -510,7 +510,7 @@ const createDraftMissing = async (
     {
       institutionSlug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -1527,7 +1527,7 @@ describe.skipIf(skipWithoutDatabase)("the publish press (rolled back)", () => {
         {
           institutionSlug: workspace.slug,
           title: FIRST_TITLE,
-          description: "Deskripsi kompetisi untuk pengujian.",
+          description: "Deskripsi lomba untuk pengujian.",
           slug: null,
           topics: ["hackathon"],
           mode: "team",
@@ -1826,7 +1826,7 @@ const seedRaceDraft = async (): Promise<{
       institutionId: institution!.id,
       slug: "race-draft",
       title: "Lomba Esai Nasional",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "individual",
       location: "online",
       audience: ["umum"],

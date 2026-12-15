@@ -129,10 +129,9 @@ const APPROVE_FALLBACK = "Pemeriksaan gagal disetujui. Coba lagi.";
 const TURN_DOWN_FALLBACK = "Pemeriksaan gagal ditolak. Coba lagi.";
 const GUIDELINE_MISSING_MESSAGE = "Pilih pedoman yang tidak dipenuhi.";
 const NOTE_MISSING_MESSAGE = "Isi catatan untuk penyelenggara.";
-const APPROVED_PUBLISHED_MESSAGE =
-  "Disetujui. Akun ini kini tepercaya dan kompetisinya sudah tayang.";
+const APPROVED_PUBLISHED_MESSAGE = "Disetujui. Akun ini kini tepercaya dan lombanya sudah tayang.";
 const APPROVED_NOT_PUBLISHED_MESSAGE =
-  "Disetujui. Akun ini kini tepercaya, tetapi kompetisinya belum dapat tayang. Penyelenggara diminta menerbitkannya sendiri.";
+  "Disetujui. Akun ini kini tepercaya, tetapi lombanya belum dapat tayang. Penyelenggara diminta menerbitkannya sendiri.";
 const CLOSED_DRAFT_GONE_MESSAGE =
   "Draf ini sudah tidak tersedia, jadi pemeriksaan ditutup tanpa persetujuan.";
 const TURNED_DOWN_MESSAGE = "Pemeriksaan ditolak dan keluar dari antrean.";
@@ -156,7 +155,7 @@ const HOST_CHECK_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   operator_actor_not_platform_ops:
     "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
   operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
-  operator_actor_is_target: "Anda tidak dapat memeriksa kompetisi akun Anda sendiri.",
+  operator_actor_is_target: "Anda tidak dapat memeriksa lomba akun Anda sendiri.",
 };
 
 const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
@@ -729,7 +728,7 @@ export function HostCheckQueue() {
       <EmptyState
         kind="queue-clear"
         title="Antrean sudah bersih"
-        description="Tidak ada kompetisi yang menunggu pemeriksaan."
+        description="Tidak ada lomba yang menunggu pemeriksaan."
       />
     );
   }

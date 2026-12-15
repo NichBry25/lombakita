@@ -232,7 +232,7 @@ describe("the competition page's rail of other competitions", () => {
 });
 
 const HOST_NOTE =
-  "Anda pemilik atau staf penyelenggara kompetisi ini, jadi tidak dapat ikut mendaftar.";
+  "Anda pemilik atau staf penyelenggara lomba ini, jadi tidak dapat ikut mendaftar.";
 
 const registerSurfaceIn = (html: string) => ({
   registerControls: html.split(/>Daftar</).length - 1,
@@ -240,7 +240,7 @@ const registerSurfaceIn = (html: string) => ({
   registrationLinks: html.split('/lomba-1/registration"').length - 1,
   stickyBars: html.split("register-sticky-bar").length - 1,
   hostNotes: html.split(HOST_NOTE).length - 1,
-  reviewInvitations: html.split("Daftar dan ikuti kompetisi ini untuk memberi ulasan.").length - 1,
+  reviewInvitations: html.split("Daftar dan ikuti lomba ini untuk memberi ulasan.").length - 1,
 });
 
 describe("the competition page for the owner and staff of its institution", () => {
@@ -288,7 +288,7 @@ describe("the competition page for the owner and staff of its institution", () =
 
 const REVIEW_FORM_MARKER = "review-form-rendered";
 const NOT_OPEN_NOTE = "Ulasan dibuka setelah hasil diumumkan.";
-const CANCELLED_NOTE = "Kompetisi ini dibatalkan, jadi tidak menerima ulasan.";
+const CANCELLED_NOTE = "Lomba ini dibatalkan, jadi tidak menerima ulasan.";
 
 describe("the review section of the competition page for a candidate", () => {
   it("says reviews open after the results and shows no form when it is not open yet", async () => {
@@ -299,7 +299,7 @@ describe("the review section of the competition page for a candidate", () => {
     expect({
       notOpenNote: html.includes(NOT_OPEN_NOTE),
       cancelledNote: html.includes(CANCELLED_NOTE),
-      invitation: html.includes("Daftar dan ikuti kompetisi ini untuk memberi ulasan."),
+      invitation: html.includes("Daftar dan ikuti lomba ini untuk memberi ulasan."),
       form: html.includes(REVIEW_FORM_MARKER),
     }).toEqual({ notOpenNote: true, cancelledNote: false, invitation: false, form: false });
   });
@@ -324,7 +324,7 @@ describe("the review section of the competition page for a candidate", () => {
     expect({
       notOpenNote: html.includes(NOT_OPEN_NOTE),
       cancelledNote: html.includes(CANCELLED_NOTE),
-      invitation: html.includes("Daftar dan ikuti kompetisi ini untuk memberi ulasan."),
+      invitation: html.includes("Daftar dan ikuti lomba ini untuk memberi ulasan."),
       form: html.includes(REVIEW_FORM_MARKER),
     }).toEqual({ notOpenNote: false, cancelledNote: true, invitation: false, form: false });
   });

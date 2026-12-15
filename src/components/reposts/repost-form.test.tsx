@@ -722,11 +722,11 @@ describe("the refusal a forbidden save shows", () => {
 
     const refusal = await toRefusal(response, "Gagal menyimpan.");
 
-    expect(refusal.message).toBe("Kamu tidak punya akses untuk mengubah repost ini.");
+    expect(refusal.message).toBe("Anda tidak punya akses untuk mengubah repost ini.");
   });
 });
 
-const READ_BUTTON_NAME = "Isi dari postingan";
+const READ_BUTTON_NAME = "Isian AI";
 const READING_HEADING = "Hasil baca postingan";
 const UPLOAD_URL = "https://storage.example/reading-document";
 
@@ -828,7 +828,7 @@ const sourceFieldValues = (): Record<string, string> => {
   );
 };
 
-describe("the Isi dari postingan control", () => {
+describe("the Isian AI control", () => {
   it("is absent before the first save and says it can be used after the first draft is saved", () => {
     renderForm();
 
@@ -1273,7 +1273,7 @@ describe("the copy of every reading and upload address refusal", () => {
       "Pembacaan postingan sudah terlalu sering. Coba lagi nanti.",
     ],
     ["repost_already_taken_down", 409, "Repost ini sudah diturunkan."],
-    ["repost_email_not_confirmed", 403, "Konfirmasi email kamu dulu sebelum melanjutkan."],
+    ["repost_email_not_confirmed", 403, "Konfirmasi email Anda dulu sebelum melanjutkan."],
     ["host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba."],
     ["repost_storage_unavailable", 503, "Unggahan berkas sedang tidak tersedia. Coba lagi nanti."],
     ["repost_not_found", 404, "Repost tidak ditemukan."],

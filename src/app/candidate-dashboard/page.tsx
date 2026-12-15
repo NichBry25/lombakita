@@ -294,7 +294,7 @@ export default async function CandidateDashboardPage() {
             kind="nothing-yet"
             size="compact"
             title="Tidak ada tenggat mendatang"
-            description="Daftar kompetisi untuk melihat tenggatnya di sini."
+            description="Daftar lomba untuk melihat tenggatnya di sini."
           />
         </PageSection>
       ) : (
@@ -318,12 +318,12 @@ export default async function CandidateDashboardPage() {
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada kompetisi yang disimpan"
+            title="Belum ada lomba yang disimpan"
             description="Simpan peluang dari halaman detail untuk membacanya kembali di sini."
           />
         ) : (
           <>
-            <p className="record-meta">{`${savedResult.meta.total} kompetisi`}</p>
+            <p className="record-meta">{`${savedResult.meta.total} lomba`}</p>
             <ul className="saved-card-grid">
               {savedCards.map((item) => (
                 <SavedCard

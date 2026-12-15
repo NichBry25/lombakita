@@ -59,7 +59,7 @@ export function CompetitionSearchForm({
       // searched for, while typing between submits stays untouched.
       key={params.q ?? ""}
       defaultValue={params.q ?? ""}
-      aria-label="Cari kompetisi"
+      aria-label="Cari lomba"
     />
   );
 
@@ -105,7 +105,7 @@ export function CompetitionSearchForm({
     >
       <Icon name="search" size="lg" />
       <label className="sr-only" htmlFor={fieldId}>
-        Cari kompetisi
+        Cari lomba
       </label>
       {field}
       {carriedFilterInputs}

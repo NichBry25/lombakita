@@ -78,9 +78,9 @@ const TEAM_ERROR_COPY: Partial<Record<string, string>> = {
   invitation_not_found: "Undangan tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   invitation_not_actionable: "Undangan ini sudah tidak aktif, jadi tidak dapat dibatalkan.",
   invitation_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat mengundang pemilik atau staf. Minta pemilik atau staf lain di ruang kerja ini mengirim undangannya, atau hubungi staf Lombakita lewat halaman Kontak.",
+    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat mengundang pemilik atau staf. Minta pemilik atau staf lain di institusi ini mengirim undangannya, atau hubungi staf Lombakita lewat halaman Kontak.",
   member_role_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat menjadikan siapa pun pemilik atau staf. Minta pemilik atau staf lain di ruang kerja ini mengubah perannya, atau hubungi staf Lombakita lewat halaman Kontak.",
+    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat menjadikan siapa pun pemilik atau staf. Minta pemilik atau staf lain di institusi ini mengubah perannya, atau hubungi staf Lombakita lewat halaman Kontak.",
 };
 
 const TEAM_FALLBACK: Record<RefusalAction, string> = {
@@ -379,7 +379,7 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
 
   return (
     <main className="page-shell app-page institution-team-page">
-      <PageHeader title="Tim institusi" backHref={`/institution/${institutionSlug}`} />
+      <PageHeader title="Anggota institusi" backHref={`/institution/${institutionSlug}`} />
 
       <section className="content-section">
         <div className="section-heading">

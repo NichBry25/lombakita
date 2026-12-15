@@ -196,7 +196,7 @@ function KindFilterBar({
   );
 }
 
-/** Pendaftaranmu: every registration of the candidate in one table, filtered, ordered and paged. */
+/** Pendaftaran Anda: every registration of the candidate in one table, filtered, ordered and paged. */
 export function RegistrationTable({
   rows,
   nowIso,
@@ -233,7 +233,7 @@ export function RegistrationTable({
   };
 
   const columns: TableColumn[] = [
-    { key: "competition", header: "Kompetisi", kind: "name", wide: true },
+    { key: "competition", header: "Lomba", kind: "name", wide: true },
     { key: "kind", header: "Jenis" },
     {
       key: "date",
@@ -299,7 +299,7 @@ export function RegistrationTable({
         />
       </div>
       <ButtonLink href="/candidate-dashboard/results" variant="link" size="sm">
-        Lihat riwayat kompetisi
+        Lihat riwayat lomba
         <Icon name="chevron-right" size="sm" />
       </ButtonLink>
     </div>
@@ -309,7 +309,7 @@ export function RegistrationTable({
     <section className="content-section registration-table" aria-labelledby="registrations-heading">
       <div className="section-heading registration-table-heading">
         <div className="registration-table-title-row">
-          <h2 id="registrations-heading">Pendaftaranmu</h2>
+          <h2 id="registrations-heading">Pendaftaran Anda</h2>
           {newCount > 0 ? (
             <span className="registration-table-news">{`${newCount} pembaruan`}</span>
           ) : null}
@@ -321,7 +321,7 @@ export function RegistrationTable({
           kind="nothing-yet"
           size="compact"
           title="Belum ada pendaftaran"
-          description="Kompetisi yang kamu ikuti, sendiri atau bersama tim, akan muncul di sini."
+          description="Lomba yang Anda ikuti, sendiri atau bersama tim, akan muncul di sini."
         />
       ) : pageRows.length === 0 ? (
         // Every registration of this filter is cancelled and hidden: the bar still offers them.
@@ -331,7 +331,7 @@ export function RegistrationTable({
         </div>
       ) : (
         <Table
-          label="Pendaftaranmu"
+          label="Pendaftaran Anda"
           columns={columns}
           rows={pageRows.map((row) => tableRowOf(row, now))}
           stacked

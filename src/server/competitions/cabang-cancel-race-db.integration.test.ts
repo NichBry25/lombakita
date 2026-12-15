@@ -261,7 +261,7 @@ const seedTwoCabangCompetition = async (): Promise<TwoCabangCompetition> => {
       institutionId: institution!.id,
       slug: `${MARKER}-comp-${id}`,
       title: `Cabang Race ${id}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       channel: "hosted",
       mode: "individual",
       status: "published",

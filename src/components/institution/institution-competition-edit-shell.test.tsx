@@ -81,7 +81,7 @@ const COMPETITION = {
   id: "comp_1",
   slug: "lomba-contoh-2026",
   title: "Lomba Contoh 2026",
-  description: "Deskripsi kompetisi untuk pengujian.",
+  description: "Deskripsi lomba untuk pengujian.",
   mode: "individual",
   location: "online",
   minTeamSize: null,
@@ -101,11 +101,11 @@ const READY = { canPublish: true, blockers: [] as const };
 
 // The exact sentence `competition-publish-messages.ts` renders for that code.
 const UNVERIFIED_REASON =
-  "Kompetisi berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.";
-const VALIDATION_REASON = "Data kompetisi belum lengkap atau belum valid.";
+  "Lomba berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.";
+const VALIDATION_REASON = "Data lomba belum lengkap atau belum valid.";
 // The server's message is never shown: a refused load with no known code shows the load fallback.
-const SERVER_LOAD_FAILED_MESSAGE = "Gagal memuat kompetisi.";
-const LOAD_FAILED_MESSAGE = "Data kompetisi gagal dimuat. Muat ulang halaman lalu coba lagi.";
+const SERVER_LOAD_FAILED_MESSAGE = "Gagal memuat lomba.";
+const LOAD_FAILED_MESSAGE = "Data lomba gagal dimuat. Muat ulang halaman lalu coba lagi.";
 
 const BLOCKED_BY_CHECKLIST = {
   canPublish: false,
@@ -449,7 +449,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
   };
   const loadPublishedTeam = () => okJson({ competition: PUBLISHED_TEAM, publishReadiness: READY });
   const SLUG_REASON =
-    "Slug tidak dapat diubah setelah kompetisi terbit, agar tautan yang sudah dibagikan tetap berfungsi.";
+    "Slug tidak dapat diubah setelah lomba terbit, agar tautan yang sudah dibagikan tetap berfungsi.";
   const PUBLISHED_TEAM_AWAITING_DATE_CHECK = {
     ...PUBLISHED_TEAM,
     dateCheckRequiredAt: new Date().toISOString(),
@@ -457,8 +457,8 @@ describe("InstitutionCompetitionEditShell after publish", () => {
   const loadPublishedTeamAwaitingDateCheck = () =>
     okJson({ competition: PUBLISHED_TEAM_AWAITING_DATE_CHECK, publishReadiness: READY });
   const START_REASON =
-    "Setelah kompetisi terbit, tanggal mulai acara hanya dapat diundur, selama acara belum dimulai.";
-  const CUTOFF_REASON = "Setelah kompetisi terbit, batas pembatalan hanya dapat dikurangi.";
+    "Setelah lomba terbit, tanggal mulai acara hanya dapat diundur, selama acara belum dimulai.";
+  const CUTOFF_REASON = "Setelah lomba terbit, batas pembatalan hanya dapat dikurangi.";
   const toLocalInput = (date: Date): string => {
     const local = new Date(date);
     local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
@@ -480,7 +480,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
 
   describe("the location", () => {
     const LOCATION_REASON =
-      "Setelah kompetisi terbit, lokasi tidak dapat dikosongkan atau dipersempit. Memilih Hybrid selalu diizinkan.";
+      "Setelah lomba terbit, lokasi tidak dapat dikosongkan atau dipersempit. Memilih Hybrid selalu diizinkan.";
     const loadPublishedAt = (location: string | null) => () =>
       okJson({
         competition: { ...COMPETITION, status: "published", location },
@@ -745,7 +745,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
     fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value: "Deskripsi baru" } });
     fireEvent.click(saveButton());
     const toast = await screen.findByText(
-      "Kompetisi ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
+      "Lomba ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
     );
 
     expect({
@@ -753,7 +753,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       fallback: screen.queryByText("Perubahan gagal disimpan. Coba lagi."),
       dialog: screen.queryByRole("alertdialog"),
     }).toEqual({
-      toast: "Kompetisi ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
+      toast: "Lomba ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
       fallback: null,
       dialog: null,
     });
@@ -770,7 +770,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
     fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value: "Deskripsi baru" } });
     fireEvent.click(saveButton());
     const toast = await screen.findByText(
-      "Status tepercaya akun Anda dicabut staf, jadi isi kompetisi yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
+      "Status tepercaya akun Anda dicabut staf, jadi isi lomba yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
     );
 
     expect({
@@ -779,7 +779,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       dialog: screen.queryByRole("alertdialog"),
     }).toEqual({
       toast:
-        "Status tepercaya akun Anda dicabut staf, jadi isi kompetisi yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
+        "Status tepercaya akun Anda dicabut staf, jadi isi lomba yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
       fallback: null,
       dialog: null,
     });
@@ -1030,7 +1030,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
   const clickPreviousStepArrow = () => {
     fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
   };
-  const sectionNav = () => screen.getByRole("navigation", { name: "Bagian kompetisi" });
+  const sectionNav = () => screen.getByRole("navigation", { name: "Bagian lomba" });
   const summaryTerms = () =>
     [...document.querySelectorAll(".edit-summary-rows dt")].map((term) => term.textContent);
   const summaryValue = (term: string) => {
@@ -1091,13 +1091,13 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(screen.queryByText(ALL_CHILDREN_TEXT)).toBeNull();
   });
 
-  it("the hosted editor shows the posters inside Dokumen kompetisi on step 1", async () => {
+  it("the hosted editor shows the posters inside Dokumen lomba on step 1", async () => {
     stubFetchSequence([() => loadOk(READY)]);
 
     render(shellAt(1, []));
 
     await screen.findByRole("button", { name: "Lanjut" });
-    const section = screen.getByRole("heading", { level: 2, name: "Dokumen kompetisi" });
+    const section = screen.getByRole("heading", { level: 2, name: "Dokumen lomba" });
     const posters = screen.getByRole("heading", { level: 3, name: "Poster lomba" });
     expect(section.closest("section")?.contains(posters)).toBe(true);
     expect(
@@ -1247,7 +1247,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       STEP_TITLES[2],
       STEP_TITLES[3],
       STEP_TITLES[4],
-      "Pedoman kompetisi",
+      "Pedoman lomba",
     ]);
     expect(fieldLabels()).toEqual([]);
     for (const text of [...Object.values(STEP_CHILD_TEXT), ALL_CHILDREN_TEXT]) {
@@ -1264,12 +1264,12 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(screen.queryByText("Draf belum bisa diterbitkan.")).toBeNull();
   });
 
-  it("shows the Pedoman kompetisi panel on step 5 of a draft", async () => {
+  it("shows the Pedoman lomba panel on step 5 of a draft", async () => {
     stubFetchSequence([() => loadOk(READY)]);
 
     render(shellAt(5));
 
-    const heading = await screen.findByRole("heading", { level: 2, name: "Pedoman kompetisi" });
+    const heading = await screen.findByRole("heading", { level: 2, name: "Pedoman lomba" });
     const panel = heading.closest("section") as HTMLElement;
     expect(within(panel).queryAllByRole("listitem")).toHaveLength(0);
     expect(
@@ -1277,14 +1277,14 @@ describe("InstitutionCompetitionEditShell steps", () => {
     ).toBe("/panduan#pedoman");
   });
 
-  it("shows the Pedoman kompetisi panel on step 5 of a draft that cannot be published yet", async () => {
+  it("shows the Pedoman lomba panel on step 5 of a draft that cannot be published yet", async () => {
     const competition = { ...COMPETITION, category: null, mode: null };
     stubFetchSequence([() => okJson({ competition, publishReadiness: BLOCKED_BY_CHECKLIST })]);
 
     render(shellAt(5));
 
     expect(await screen.findByText("Draf belum bisa diterbitkan.")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "Pedoman kompetisi" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Pedoman lomba" })).toBeTruthy();
   });
 
   describe("the step 5 notice and review bar", () => {
@@ -1395,9 +1395,9 @@ describe("InstitutionCompetitionEditShell steps", () => {
     const view = render(shellAt(1));
 
     fireEvent.click(await screen.findByRole("button", { name: "Lanjut" }));
-    expect(transitionMessage("Menyimpan kompetisi…")).toBe(true);
+    expect(transitionMessage("Menyimpan lomba…")).toBe(true);
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=2`));
-    expect(transitionMessage("Menyimpan kompetisi…")).toBe(true);
+    expect(transitionMessage("Menyimpan lomba…")).toBe(true);
 
     view.rerender(shellAt(2));
 
@@ -1439,7 +1439,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(null));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${EDIT_URL}?langkah=2`));
-    expect(screen.getByLabelText("Memuat formulir kompetisi")).toBeTruthy();
+    expect(screen.getByLabelText("Memuat formulir lomba")).toBeTruthy();
     expect(document.querySelector("form")).toBeNull();
     for (const text of [...Object.values(STEP_CHILD_TEXT), ALL_CHILDREN_TEXT]) {
       expect(screen.queryByText(text), text).toBeNull();
@@ -1453,7 +1453,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(null));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${EDIT_URL}?langkah=1`));
-    expect(screen.getByLabelText("Memuat formulir kompetisi")).toBeTruthy();
+    expect(screen.getByLabelText("Memuat formulir lomba")).toBeTruthy();
     expect(document.querySelector("form")).toBeNull();
     for (const text of [...Object.values(STEP_CHILD_TEXT), ALL_CHILDREN_TEXT]) {
       expect(screen.queryByText(text), text).toBeNull();
@@ -1467,7 +1467,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(5));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${EDIT_URL}?langkah=1`));
-    expect(screen.getByLabelText("Memuat formulir kompetisi")).toBeTruthy();
+    expect(screen.getByLabelText("Memuat formulir lomba")).toBeTruthy();
     expect(document.querySelector("form")).toBeNull();
     expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
   });
@@ -1704,7 +1704,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Buang perubahan" }));
 
-    expect(transitionMessage("Membuka bagian kompetisi…")).toBe(true);
+    expect(transitionMessage("Membuka bagian lomba…")).toBe(true);
     expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=3`);
 
     view.rerender(shellAt(3));
@@ -1830,7 +1830,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
 
-    expect(await screen.findByText("Kompetisi diterbitkan.")).toBeTruthy();
+    expect(await screen.findByText("Lomba diterbitkan.")).toBeTruthy();
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith(
         "/institution/institusi-contoh/competitions/lomba-contoh-2026",
@@ -3241,7 +3241,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       expect(
         await screen.findByText(
-          "Tahapan & linimasa belum tersimpan. Status tepercaya akun Anda dicabut staf, jadi isi kompetisi yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
+          "Tahapan & linimasa belum tersimpan. Status tepercaya akun Anda dicabut staf, jadi isi lomba yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
         ),
       ).toBeTruthy();
       expect(
@@ -3522,11 +3522,11 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
 describe("InstitutionCompetitionEditShell host check on the whole-page editor", () => {
   const NEEDED_SENTENCE =
-    "Kompetisi pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja.";
+    "Lomba pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja.";
   const PENDING_SENTENCE =
-    "Staf Lombakita sedang memeriksa kompetisi ini. Perkiraan 1x24 jam pada hari kerja.";
+    "Staf Lombakita sedang memeriksa lomba ini. Perkiraan 1x24 jam pada hari kerja.";
   const OTHER_DRAFT_SENTENCE =
-    'Kompetisi "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim kompetisi lain.';
+    'Lomba "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.';
   const TURNED_DOWN_SENTENCE =
     "Belum dapat tayang. Pedoman: Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta. Catatan staf: Nomor kontak tidak aktif. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.";
   const GET_COMPETITION = "GET /api/v1/competitions/comp_1";
@@ -3642,33 +3642,33 @@ describe("InstitutionCompetitionEditShell host check on the whole-page editor", 
 
     expect(
       await screen.findByText(
-        "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim kompetisi.",
+        "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.",
       ),
     ).toBeTruthy();
     expect(calls).toEqual([GET_COMPETITION, POST_PUBLISH]);
   });
 });
 
-describe("the Pedoman kompetisi panel", () => {
-  it("shows the Pedoman kompetisi panel on the whole-page editor of a draft", async () => {
+describe("the Pedoman lomba panel", () => {
+  it("shows the Pedoman lomba panel on the whole-page editor of a draft", async () => {
     stubFetchSequence([() => loadOk(READY)]);
 
     mount();
 
-    const heading = await screen.findByRole("heading", { level: 2, name: "Pedoman kompetisi" });
+    const heading = await screen.findByRole("heading", { level: 2, name: "Pedoman lomba" });
     const panel = heading.closest("section") as HTMLElement;
     expect(
       within(panel).getByRole("link", { name: "Baca panduan lengkap" }).getAttribute("href"),
     ).toBe("/panduan#pedoman");
   });
 
-  it("shows no Pedoman kompetisi panel on a published competition", async () => {
+  it("shows no Pedoman lomba panel on a published competition", async () => {
     const competition = { ...COMPETITION, status: "published" };
     stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
 
     mount();
 
     await screen.findByRole("button", { name: "Simpan" });
-    expect(screen.queryByRole("heading", { name: "Pedoman kompetisi" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Pedoman lomba" })).toBeNull();
   });
 });

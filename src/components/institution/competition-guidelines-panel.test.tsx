@@ -20,10 +20,10 @@ import { CompetitionGuidelinesPanel } from "@/components/institution/competition
 const html = renderToStaticMarkup(<CompetitionGuidelinesPanel />);
 
 describe("CompetitionGuidelinesPanel", () => {
-  it("names its section by the Pedoman kompetisi heading", () => {
+  it("names its section by the Pedoman lomba heading", () => {
     expect(html).toContain('<section aria-labelledby="competition-guidelines-heading"');
     expect(html).toContain('class="ui-panel stack-sm"');
-    expect(html).toContain('<h3 id="competition-guidelines-heading">Pedoman kompetisi</h3>');
+    expect(html).toContain('<h3 id="competition-guidelines-heading">Pedoman lomba</h3>');
   });
 
   it("says in one line what the guidelines are and leaves the list to the guide page", () => {

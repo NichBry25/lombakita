@@ -171,7 +171,7 @@ export function DraftStepNav({
   onStepLinkClick: (event: MouseEvent<HTMLAnchorElement>, href: string, isCurrent: boolean) => void;
 }) {
   return (
-    <nav className="competition-edit-nav" data-kind="steps" aria-label="Langkah kompetisi">
+    <nav className="competition-edit-nav" data-kind="steps" aria-label="Langkah lomba">
       <ol>
         {steps.map(({ step, href, isMissing }) => {
           const state = stepStateOf(step, currentStep);
@@ -218,7 +218,7 @@ export function PublishedSectionNav({
   onStepLinkClick: (event: MouseEvent<HTMLAnchorElement>, href: string, isCurrent: boolean) => void;
 }) {
   return (
-    <nav className="competition-edit-nav" data-kind="steps" aria-label="Bagian kompetisi">
+    <nav className="competition-edit-nav" data-kind="steps" aria-label="Bagian lomba">
       <ol>
         {steps.map(({ step, href, isMissing }) => {
           const isCurrent = step === currentStep;

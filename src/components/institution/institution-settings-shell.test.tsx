@@ -175,7 +175,7 @@ describe("InstitutionSettingsShell payment instructions refusals", () => {
 
     expect(
       await screen.findByText(
-        "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di ruang kerja ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
+        "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di institusi ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText("Informasi pembayaran gagal disimpan. Coba lagi.")).toBeNull();
@@ -331,9 +331,9 @@ const WEBSITE_LABEL = /^Website(?: \* \(wajib\)| \(opsional\))?$/;
 
 const WARNING_TITLE = "Centang akan dicabut";
 const NAME_WARNING_BODY =
-  "Nama baru berbeda dari nama yang sudah diperiksa, jadi ruang kerja ini kehilangan centangnya. Selama itu, kompetisi berbayar baru tidak dapat diterbitkan dan peserta kompetisi berbayar yang sedang berjalan tidak dapat membayar.";
+  "Nama baru berbeda dari nama yang sudah diperiksa, jadi institusi ini kehilangan centangnya. Selama itu, lomba berbayar baru tidak dapat diterbitkan dan peserta lomba berbayar yang sedang berjalan tidak dapat membayar.";
 const WEBSITE_WARNING_BODY =
-  "Mengganti situs web ruang kerja yang terverifikasi mencabut centangnya sampai lolos pemeriksaan lagi. Selama itu, kompetisi berbayar baru tidak dapat diterbitkan dan peserta kompetisi berbayar yang sedang berjalan tidak dapat membayar.";
+  "Mengganti situs web institusi yang terverifikasi mencabut centangnya sampai lolos pemeriksaan lagi. Selama itu, lomba berbayar baru tidak dapat diterbitkan dan peserta lomba berbayar yang sedang berjalan tidak dapat membayar.";
 const REMOVAL_UNCONFIRMED_SENTENCE = "Perubahan ini mencabut centang. Setujui peringatannya dulu.";
 const INSTAGRAM_BIO_NOTE = "Perbarui juga tautan di bio media sosial Anda ke alamat baru.";
 

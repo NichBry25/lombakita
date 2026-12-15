@@ -130,8 +130,7 @@ describe("processInstitutionTickNoticeJob", () => {
   it("writes the words of every notice kind", async () => {
     const name = WORKSPACE_ROW.displayName;
     const date = formatWib(DUE_AT, "longDate");
-    const paidBlocked =
-      "Kompetisi berbayar baru tidak dapat diterbitkan sampai centang didapat lagi.";
+    const paidBlocked = "Lomba berbayar baru tidak dapat diterbitkan sampai centang didapat lagi.";
     const cases: Array<{
       kind: InstitutionTickNoticeKind;
       payload: Record<string, unknown>;
@@ -141,7 +140,7 @@ describe("processInstitutionTickNoticeJob", () => {
       {
         kind: "tick_granted",
         payload: {},
-        title: "Ruang kerja Anda terverifikasi",
+        title: "Institusi Anda terverifikasi",
         body: `${name} kini memiliki centang terverifikasi.`,
       },
       {
@@ -159,25 +158,25 @@ describe("processInstitutionTickNoticeJob", () => {
       {
         kind: "tick_revoked",
         payload: { reason: "Pengaduan dari institusi resmi." },
-        title: "Centang ruang kerja dicabut",
+        title: "Centang institusi dicabut",
         body: `Alasan: Pengaduan dari institusi resmi. ${paidBlocked}`,
       },
       {
         kind: "tick_removed_name_proof",
         payload: { dueAt: DUE_AT },
-        title: "Centang ruang kerja dicabut",
+        title: "Centang institusi dicabut",
         body: `Bukti nama ${name} tidak kami terima dalam 28 hari. ${paidBlocked}`,
       },
       {
         kind: "name_checked",
         payload: {},
-        title: "Nama ruang kerja sudah diperiksa",
-        body: `Kompetisi berbayar ${name} kini dapat diterbitkan. Buka drafnya lalu tekan Terbitkan.`,
+        title: "Nama institusi sudah diperiksa",
+        body: `Lomba berbayar ${name} kini dapat diterbitkan. Buka drafnya lalu tekan Terbitkan.`,
       },
       {
         kind: "name_proof_requested",
         payload: { reason: "Kirim akta pendirian", dueAt: DUE_AT },
-        title: "Buktikan nama ruang kerja Anda",
+        title: "Buktikan nama institusi Anda",
         body: `Staf meminta bukti bahwa ${name} berhak memakai nama ini. Catatan staf: Kirim akta pendirian. Kirim dokumen sebagai bukti sebelum ${date}. Tanpa bukti, centang dicabut otomatis.`,
       },
       {
@@ -189,7 +188,7 @@ describe("processInstitutionTickNoticeJob", () => {
       {
         kind: "renamed_by_staff",
         payload: { reason: "Nama sesuai akta" },
-        title: "Nama ruang kerja diubah staf",
+        title: "Nama institusi diubah staf",
         body: `Nama: ${name}. Alamat: ${absoluteSiteUrl(`/institution/${WORKSPACE_ROW.slug}`)}. Alasan: Nama sesuai akta.`,
       },
     ];

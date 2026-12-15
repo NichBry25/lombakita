@@ -16,7 +16,7 @@ afterEach(() => {
 
 // The card's description says the last upload is the one judged, so the closed line is short.
 const ENTRY_LOCKED_MESSAGE = "Pengumpulan karya sudah ditutup.";
-const WINDOW_CLOSED_MESSAGE = "Jendela submission belum dibuka atau sudah ditutup.";
+const WINDOW_CLOSED_MESSAGE = "Jendela pengumpulan karya belum dibuka atau sudah ditutup.";
 
 type ShellOverrides = {
   uploadsPaused?: boolean;

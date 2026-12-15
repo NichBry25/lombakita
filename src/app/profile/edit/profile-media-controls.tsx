@@ -28,7 +28,7 @@ export const BANNER_HINT = `JPG, PNG, atau WebP · maks 8 MB · dipotong ke ${BA
 const RESUME_OVERWRITE_NOTE =
   "Membaca CV mengganti bagian profil yang ditemukan di dalamnya: pendidikan, pengalaman, keahlian, sertifikasi, ringkasan diri, dan tautan. Unggah CV lebih dulu, lalu sunting profil Anda.";
 const RESUME_PRIVACY_NOTE =
-  "CV akan tampil publik di profilmu. Hapus nomor telepon dan alamat jika tidak ingin terlihat.";
+  "CV akan tampil publik di profil Anda. Hapus nomor telepon dan alamat jika tidak ingin terlihat.";
 
 function formatBytes(bytes: number | null): string {
   if (!bytes) return "";

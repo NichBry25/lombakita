@@ -225,7 +225,7 @@ const assertPaymentInstructionsSaveNotByRemovedHost = async (
   if (!trustRemoved) return;
   throw new PaymentInstructionsError(
     "payment_instructions_blocked_trust_removed",
-    "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di ruang kerja ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
+    "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di institusi ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
     403,
   );
 };

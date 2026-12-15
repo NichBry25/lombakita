@@ -47,7 +47,7 @@ const wordCancelledNoticeBody = (
 ): string => {
   const opening = cancellationReason
     ? `"${competitionTitle}" dibatalkan oleh penyelenggara. Alasan: ${cancellationReason}`
-    : `"${competitionTitle}" yang kamu daftarkan telah dibatalkan oleh penyelenggara.`;
+    : `"${competitionTitle}" yang Anda daftarkan telah dibatalkan oleh penyelenggara.`;
   return isPayer ? `${opening} ${TRANSFER_REFUND_NOTICE}` : opening;
 };
 
@@ -178,7 +178,7 @@ export const processCompetitionCancelledJob = async (
       {
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.competitionCancelled,
-        title: "Kompetisi dibatalkan",
+        title: "Lomba dibatalkan",
         body,
         registrationLink: { kind: "registration", registrationId: recipient.registrationId },
       },

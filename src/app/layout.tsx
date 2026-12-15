@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   // anywhere in the product, so the description names everyone who can register rather than
   // students alone.
   description:
-    "Temukan kompetisi, beasiswa, dan magang di Indonesia. Terbuka untuk pelajar, mahasiswa, lulusan baru, dan profesional.",
+    "Temukan lomba, beasiswa, dan magang di Indonesia. Terbuka untuk pelajar, mahasiswa, lulusan baru, dan profesional.",
   // Indexing is opt-in. Every page inherits this and only the pages in `STATIC_INDEXABLE_PATHS`
   // and the two public dynamic families override it, so a surface added later is withheld from
   // search until someone deliberately opens it. Withholding a page that should have been listed is

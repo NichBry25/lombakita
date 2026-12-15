@@ -322,7 +322,7 @@ describe.skipIf(skipWithoutDatabase)(
             racer.db as never,
             fixture.userA,
             "competition_cancelled",
-            "Kompetisi dibatalkan",
+            "Lomba dibatalkan",
             "Isi",
             { kind: "registration", registrationId: fixture.registrationA },
           ),

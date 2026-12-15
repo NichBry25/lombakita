@@ -30,7 +30,7 @@ import { IndividualRegistrationSection } from "./individual-section";
 import { CompetitionTeamSection } from "./team-section";
 
 const MINIMUM_PARTICIPANTS_WARNING =
-  "Kompetisi ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
+  "Lomba ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
 import { Feedback, PageHeader, TileHeader } from "@/components/ui";
 import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
 
@@ -118,12 +118,11 @@ export default async function CompetitionRegistrationPage(props: {
       <main className="page-shell app-page registration-page">
         <PageHeader
           title="Hanya kandidat yang dapat mendaftar"
-          description="Akun kandidat yang terverifikasi diperlukan untuk memulai pendaftaran kompetisi."
+          description="Akun kandidat yang terverifikasi diperlukan untuk memulai pendaftaran lomba."
           backHref={detailPath}
         />
         <p className="feedback" data-tone="warning">
-          Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk mendaftar ke kompetisi
-          ini.
+          Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk mendaftar ke lomba ini.
         </p>
       </main>
     );
@@ -281,8 +280,8 @@ export default async function CompetitionRegistrationPage(props: {
 
       {paidRegistrationUnavailable && (
         <div role="alert" className="feedback" data-tone="warning">
-          Kompetisi ini berbayar, tetapi penyelenggaranya belum dapat menerima pembayaran. Anda
-          belum dapat mendaftar sekarang. Hubungi penyelenggara atau periksa kembali nanti.
+          Lomba ini berbayar, tetapi penyelenggaranya belum dapat menerima pembayaran. Anda belum
+          dapat mendaftar sekarang. Hubungi penyelenggara atau periksa kembali nanti.
         </div>
       )}
 

@@ -143,7 +143,7 @@ export function OpsPaymentActions({
           // Both consequences, stated before the operator commits. The second is the one that is
           // easy to forget: a void releases the DEC-0132 block, so the organiser can then unpublish
           // this competition themselves.
-          warning="Bukti transfer ini akan dibatalkan tanpa keputusan apa pun mengenai dananya, dan peserta dapat mengirim bukti baru. Tidak ada catatan keuangan yang ditulis. Tindakan ini juga membuka kembali blokir penarikan kompetisi bagi penyelenggara."
+          warning="Bukti transfer ini akan dibatalkan tanpa keputusan apa pun mengenai dananya, dan peserta dapat mengirim bukti baru. Tidak ada catatan keuangan yang ditulis. Tindakan ini juga membuka kembali blokir penarikan lomba bagi penyelenggara."
           placeholder="Contoh: bukti transfer milik peserta lain, diunggah ke pendaftaran yang keliru."
           onSubmit={(reason) =>
             post(
@@ -191,7 +191,7 @@ export function OpsPaymentActions({
         <EmptyState
           kind="no-match"
           size="compact"
-          title="Tidak ada kompetisi tertahan yang cocok"
+          title="Tidak ada lomba tertahan yang cocok"
           description={`Tidak ada pembayaran tertahan untuk “${searchedFor}”.`}
         />
       ) : null}

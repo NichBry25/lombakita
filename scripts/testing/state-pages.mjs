@@ -559,7 +559,7 @@ const openBatchDocumentRequest = async (page) => {
 };
 
 const searchCompetitionsWithNoMatch = async (page) => {
-  await page.getByRole("searchbox", { name: "Cari kompetisi" }).fill("tidak ada yang cocok");
+  await page.getByRole("searchbox", { name: "Cari lomba" }).fill("tidak ada yang cocok");
   await page.getByRole("button", { name: "Cari", exact: true }).click();
 };
 

@@ -237,7 +237,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 const PROOF_REASON = "Kirim akta pendirian dan surat keputusan pengurus.";
 const PATH_B_CLOSED_BY_REMOVAL_NOTE =
-  "Ditutup karena centang ruang kerja dicabut otomatis. Centang hanya dapat didapat lagi lewat dokumen.";
+  "Ditutup karena centang institusi dicabut otomatis. Centang hanya dapat didapat lagi lewat dokumen.";
 const NOTICE_JOB_NAME = "institution.tick.notice";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
@@ -432,7 +432,7 @@ const createFreeDraft = async (tx: Database, owner: Owner, title: string): Promi
     {
       institutionSlug: owner.slug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",

@@ -13,9 +13,9 @@ import {
   type RawCompetitionSearchParams,
 } from "./search-params";
 
-const TITLE = "Kompetisi · Lombakita";
+const TITLE = "Lomba · Lombakita";
 const DESCRIPTION =
-  "Jelajahi kompetisi yang sedang dibuka di Indonesia. Saring berdasarkan topik, status, dan ukuran tim.";
+  "Jelajahi lomba yang sedang dibuka di Indonesia. Saring berdasarkan topik, status, dan ukuran tim.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -60,7 +60,7 @@ export default async function PublicCompetitionsPage({
 
   return (
     <main>
-      <h1 className="sr-only">Kompetisi</h1>
+      <h1 className="sr-only">Lomba</h1>
 
       <section className="brand-band listing-hero">
         <div className="content-shell listing-hero-inner">
@@ -82,7 +82,7 @@ export default async function PublicCompetitionsPage({
             params={params}
             resultCount={
               <h2 id="competition-results-title" className="filter-result-title">
-                <span role="status">{meta.total} kompetisi ditemukan</span>
+                <span role="status">{meta.total} lomba ditemukan</span>
               </h2>
             }
           />
@@ -91,7 +91,7 @@ export default async function PublicCompetitionsPage({
             <EmptyState
               kind="no-match"
               title="Belum ada hasil yang cocok"
-              description="Coba kata kunci yang lebih luas atau kembalikan kategori ke semua kompetisi."
+              description="Coba kata kunci yang lebih luas atau kembalikan kategori ke semua lomba."
               action={{ label: "Bersihkan filter", href: "/competitions" }}
             />
           ) : (
@@ -105,7 +105,7 @@ export default async function PublicCompetitionsPage({
           <Pagination
             page={meta.page}
             totalPages={meta.totalPages}
-            label="Halaman hasil kompetisi"
+            label="Halaman hasil lomba"
             hrefFor={(target) => competitionsHref(params, { page: String(target) })}
           />
         </section>

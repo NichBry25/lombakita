@@ -114,7 +114,7 @@ const cancelledIndReg = {
   id: "reg_i2",
   registrationStatus: "cancelled" as const,
   cancelledAt: NOW_TS,
-  competitionTitle: "Kompetisi Lama",
+  competitionTitle: "Lomba Lama",
   competitionSlug: "kompetisi-lama",
 };
 
@@ -228,7 +228,7 @@ describe("Content rendering — individual registrations", () => {
 
     const html = renderToStaticMarkup(await CandidateDashboardPage());
 
-    expect(html).not.toContain("Kompetisi Lama");
+    expect(html).not.toContain("Lomba Lama");
     expect(html).toContain("Tampilkan 1 pendaftaran yang dibatalkan");
     expect(html).toContain("Hackathon Nasional 2026");
   });
@@ -385,10 +385,10 @@ describe("Step 8 — Empty states", () => {
 
     expect(html).toContain("Tidak ada tenggat mendatang");
     expect(html).toContain("Belum ada pendaftaran");
-    expect(html).toContain("Belum ada kompetisi yang disimpan");
+    expect(html).toContain("Belum ada lomba yang disimpan");
   });
 
-  it("offers no Jelajahi kompetisi link and hides Lihat semua while every section is empty", async () => {
+  it("offers no Jelajahi lomba link and hides Lihat semua while every section is empty", async () => {
     setupValidCandidate();
     mockListIndividual.mockResolvedValue([]);
     mockListTeam.mockResolvedValue([]);
@@ -396,7 +396,7 @@ describe("Step 8 — Empty states", () => {
 
     const html = renderToStaticMarkup(await CandidateDashboardPage());
 
-    expect(html).not.toContain("Jelajahi kompetisi");
+    expect(html).not.toContain("Jelajahi lomba");
     expect(html).not.toContain("Lihat semua");
   });
 });

@@ -75,8 +75,8 @@ const seedCompetition = async (
     .values({
       institutionId,
       slug: `mig65-comp-${id}`,
-      title: `Kompetisi tim ${id}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba tim ${id}`,
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "team",
       minTeamSize: 2,
       maxTeamSize: 4,

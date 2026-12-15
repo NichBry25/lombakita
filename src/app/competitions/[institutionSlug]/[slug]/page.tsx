@@ -239,10 +239,10 @@ function ReviewNotice({
     return <p className="record-meta">Ulasan dibuka setelah hasil diumumkan.</p>;
   }
   if (eligibility === "competition_cancelled") {
-    return <p className="record-meta">Kompetisi ini dibatalkan, jadi tidak menerima ulasan.</p>;
+    return <p className="record-meta">Lomba ini dibatalkan, jadi tidak menerima ulasan.</p>;
   }
   if (isCandidate && !isHost) {
-    return <p className="record-meta">Daftar dan ikuti kompetisi ini untuk memberi ulasan.</p>;
+    return <p className="record-meta">Daftar dan ikuti lomba ini untuk memberi ulasan.</p>;
   }
   if (!isSignedIn) {
     return (
@@ -479,7 +479,7 @@ export async function generateMetadata({
     if (await isTakenDownRepostAt(institutionSlug, slug)) {
       return { title: REMOVED_REPOST_TITLE, robots: NON_INDEXABLE_ROBOTS };
     }
-    return { title: "Kompetisi tidak ditemukan · Lombakita" };
+    return { title: "Lomba tidak ditemukan · Lombakita" };
   }
 
   if (isRepostChannel(competition.channel)) {
@@ -594,7 +594,7 @@ async function renderRepostPage(
       {showsOrganizerRail ? (
         <CompetitionRail heading={`Lainnya dari ${repost.organizerLine}`} items={organizerRail} />
       ) : null}
-      <CompetitionRail heading="Kompetisi serupa" items={relatedRail} />
+      <CompetitionRail heading="Lomba serupa" items={relatedRail} />
     </main>
   );
 }
@@ -792,12 +792,12 @@ export default async function CompetitionDetailPage({
               data-tone="error"
               aria-labelledby="cancelled-title"
             >
-              <h2 id="cancelled-title">Kompetisi dibatalkan</h2>
+              <h2 id="cancelled-title">Lomba dibatalkan</h2>
               <p>
                 {getCompetitionCancellationReasonLabel(
                   competition.cancellationReason,
                   competition.cabang.length,
-                ) ?? "Kompetisi ini tidak akan dilaksanakan."}
+                ) ?? "Lomba ini tidak akan dilaksanakan."}
               </p>
               <p className="data-text">
                 Dibatalkan pada{" "}
@@ -915,7 +915,7 @@ export default async function CompetitionDetailPage({
             {!session?.user ? (
               <p className="detail-rail-note">
                 <Link href={signInPath}>Masuk</Link> sebagai kandidat untuk mendaftar dan menyimpan
-                kompetisi ini.
+                lomba ini.
               </p>
             ) : null}
             {session?.user && !isHostOfCompetition && !isCandidate && roleOfferPath === null ? (
@@ -980,7 +980,7 @@ export default async function CompetitionDetailPage({
         heading={`Lainnya dari ${competition.organizer.name}`}
         items={organizerRail}
       />
-      <CompetitionRail heading="Kompetisi serupa" items={relatedRail} />
+      <CompetitionRail heading="Lomba serupa" items={relatedRail} />
     </main>
   );
 }

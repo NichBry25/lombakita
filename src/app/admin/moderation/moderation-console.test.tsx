@@ -189,7 +189,7 @@ afterEach(() => {
   actionResponse = () => jsonResponse({});
 });
 
-// The console shows one search at a time, under the tabs Pengguna, Institusi and Kompetisi.
+// The console shows one search at a time, under the tabs Pengguna, Institusi and Lomba.
 const openTab = (name: string) => {
   const tab = screen.getByRole("tab", { name });
   if (tab.getAttribute("aria-selected") !== "true") fireEvent.click(tab);
@@ -206,16 +206,16 @@ const showInstitutionPanel = (): HTMLElement => {
 };
 
 const showCompetitionPanel = (): HTMLElement => {
-  openTab("Kompetisi");
+  openTab("Lomba");
   return document.body;
 };
 
 const searchCompetition = (institutionSlug: string, competitionSlug: string) => {
   const panel = within(showCompetitionPanel());
-  fireEvent.change(panel.getByLabelText("Cari kompetisi berdasarkan slug institusi"), {
+  fireEvent.change(panel.getByLabelText("Cari lomba berdasarkan slug institusi"), {
     target: { value: institutionSlug },
   });
-  fireEvent.change(panel.getByLabelText("Cari kompetisi berdasarkan slug kompetisi"), {
+  fireEvent.change(panel.getByLabelText("Cari lomba berdasarkan slug lomba"), {
     target: { value: competitionSlug },
   });
   fireEvent.click(panel.getByRole("button", { name: "Cari" }));
@@ -323,7 +323,7 @@ describe("elevating a recruiter to the full tier", () => {
 
     expect(screen.getByText("Naikkan tingkat rekruter?")).toBeTruthy();
     expect(
-      screen.getByText("Akun ini akan dapat membuat institusi dan menerbitkan kompetisi."),
+      screen.getByText("Akun ini akan dapat membuat institusi dan menerbitkan lomba."),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Naikkan" }));
@@ -732,7 +732,7 @@ describe("removing a host's trust", () => {
     expect(within(dialog).getByText("Cabut status tepercaya @bela_rahma?")).toBeTruthy();
     expect(
       within(dialog).getByText(
-        "Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya dari akun ini diperiksa staf sebelum tayang.",
+        "Lomba yang sudah tayang tetap tayang. Lomba berikutnya dari akun ini diperiksa staf sebelum tayang.",
       ),
     ).toBeTruthy();
     expect(
@@ -915,7 +915,7 @@ describe("the competition panel", () => {
     searchCompetition("seed-academy", "nope");
 
     await waitFor(() => {
-      expect(screen.getByText("Tidak ada kompetisi dengan slug itu.")).toBeTruthy();
+      expect(screen.getByText("Tidak ada lomba dengan slug itu.")).toBeTruthy();
     });
     expect(
       sent.some((request) => request.url.startsWith("/api/platform-ops/participant-removals")),

@@ -993,7 +993,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect((await auditRowsOf(tx, owner.institutionId)).at(-1)).toEqual({
           fromStatus: "verified",
           toStatus: "pending_verification",
-          reason: "Nama ruang kerja diubah.",
+          reason: "Nama institusi diubah.",
           actorUserId: owner.ownerId,
         });
 
@@ -1014,7 +1014,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect((await auditRowsOf(tx, slugOwner.institutionId)).at(-1)).toEqual({
           fromStatus: "verified",
           toStatus: "verified",
-          reason: "Alamat ruang kerja diubah.",
+          reason: "Alamat institusi diubah.",
           actorUserId: slugOwner.ownerId,
         });
       });
@@ -1186,7 +1186,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(closedRequest?.status).toBe("rejected");
         expect(closedRequest?.reviewerUserId).toBe(staffId);
         expect(closedRequest?.reviewerNotes).toBe(
-          "Ditutup karena centang ruang kerja dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.",
+          "Ditutup karena centang institusi dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.",
         );
         const afterRevocation = await snapshotOf(tx, owner.institutionId);
 
@@ -1237,7 +1237,7 @@ describe.skipIf(skipWithoutDatabase)(
           "pending_verification",
         );
         expect((await auditRowsOf(tx, renamed.institutionId)).at(-1)?.reason).toBe(
-          "Nama ruang kerja diubah selama bukti nama berjalan.",
+          "Nama institusi diubah selama bukti nama berjalan.",
         );
         expectRefusal(
           await pressPathA(tx, renamed.ownerId, renamed.slug),
@@ -1295,7 +1295,7 @@ describe.skipIf(skipWithoutDatabase)(
         });
         expect(rename.status).toBe(200);
         expect((await auditRowsOf(tx, owner.institutionId)).at(-1)?.reason).toBe(
-          "Nama ruang kerja diubah.",
+          "Nama institusi diubah.",
         );
         const afterRename = await snapshotOf(tx, owner.institutionId);
 
@@ -1516,8 +1516,8 @@ const publishPaidCompetition = async (tx: Database, owner: TickOwner): Promise<s
     owner.ownerId,
     {
       institutionSlug: owner.slug,
-      title: `Kompetisi ${freshPart()}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba ${freshPart()}`,
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -1570,8 +1570,8 @@ const createCompleteDraft = async (tx: Database, owner: TickOwner): Promise<stri
     owner.ownerId,
     {
       institutionSlug: owner.slug,
-      title: `Kompetisi ${freshPart()}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba ${freshPart()}`,
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",

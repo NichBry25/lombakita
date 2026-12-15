@@ -30,7 +30,7 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
   draft: {
     competitionId: "comp_1",
     title: "Lomba Esai Nasional",
-    description: "Deskripsi kompetisi untuk pengujian.",
+    description: "Deskripsi lomba untuk pengujian.",
     cabang: [
       { title: "Esai Umum", mode: "individual", topics: ["essay", "law"], firstWaveAmount: null },
     ],
@@ -178,7 +178,7 @@ describe("what the queue shows", () => {
     expect(factOf("Kontak panitia")).toBe(
       "Budi Santoso · Ketua panitia · +6281234567890Sari Dewi · Sekretaris · +6281298765432",
     );
-    expect(screen.getByText("Deskripsi kompetisi untuk pengujian.")).toBeTruthy();
+    expect(screen.getByText("Deskripsi lomba untuk pengujian.")).toBeTruthy();
     expect(screen.queryByText("Penolakan sebelumnya")).toBeNull();
   });
 
@@ -189,7 +189,7 @@ describe("what the queue shows", () => {
       .getByRole("heading", { level: 2, name: "Lomba Esai Nasional" })
       .closest("header");
     expect(
-      within(header as HTMLElement).getByText("Deskripsi kompetisi untuk pengujian."),
+      within(header as HTMLElement).getByText("Deskripsi lomba untuk pengujian."),
     ).toBeTruthy();
   });
 
@@ -521,7 +521,7 @@ describe("what the queue shows", () => {
     renderQueue();
 
     expect(await screen.findByText("Antrean sudah bersih")).toBeTruthy();
-    expect(screen.getByText("Tidak ada kompetisi yang menunggu pemeriksaan.")).toBeTruthy();
+    expect(screen.getByText("Tidak ada lomba yang menunggu pemeriksaan.")).toBeTruthy();
   });
 
   it("says the queue could not load, and loads it again on Muat ulang", async () => {
@@ -554,7 +554,7 @@ describe("approving a host check", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
 
-    const message = "Disetujui. Akun ini kini tepercaya dan kompetisinya sudah tayang.";
+    const message = "Disetujui. Akun ini kini tepercaya dan lombanya sudah tayang.";
     await waitFor(() => {
       expect(screen.getByText(message)).toBeTruthy();
     });
@@ -575,7 +575,7 @@ describe("approving a host check", () => {
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Disetujui. Akun ini kini tepercaya, tetapi kompetisinya belum dapat tayang. Penyelenggara diminta menerbitkannya sendiri.",
+          "Disetujui. Akun ini kini tepercaya, tetapi lombanya belum dapat tayang. Penyelenggara diminta menerbitkannya sendiri.",
         ),
       ).toBeTruthy();
     });
@@ -671,7 +671,7 @@ const DECISION_REFUSALS: { code: string; status: number; message: string; copy: 
     code: "operator_actor_is_target",
     status: 403,
     message: "A platform-ops account cannot decide its own host check",
-    copy: "Anda tidak dapat memeriksa kompetisi akun Anda sendiri.",
+    copy: "Anda tidak dapat memeriksa lomba akun Anda sendiri.",
   },
   {
     code: "operator_actor_not_platform_ops",

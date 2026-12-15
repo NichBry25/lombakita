@@ -40,7 +40,7 @@ type LogPage = { removals: ParticipantRemovalLogItem[]; hasMore: boolean; page: 
 const LOG_URL = "/api/platform-ops/participant-removals";
 const LOAD_FALLBACK = "Gagal memuat log penghapusan peserta.";
 const LOAD_NETWORK_MESSAGE = "Gagal memuat log karena gangguan koneksi.";
-const EMPTY_MESSAGE = "Belum ada penghapusan peserta di kompetisi ini.";
+const EMPTY_MESSAGE = "Belum ada penghapusan peserta di lomba ini.";
 const DELETED_ACCOUNT_NAME = "Akun dihapus";
 
 const SCOPE_LABELS: Record<ParticipantRemovalLogItem["scope"], string> = {

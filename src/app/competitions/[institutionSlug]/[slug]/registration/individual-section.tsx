@@ -59,18 +59,18 @@ const TEAM_ROW_CANCEL_MESSAGE =
   "Pendaftaran ini terdaftar sebagai tim. Hanya ketua tim yang dapat membatalkan pendaftaran tim, lewat bagian Tim di halaman ini.";
 
 const ERROR_MESSAGES: Record<string, string> = {
-  competition_not_published: "Kompetisi tidak tersedia untuk pendaftaran.",
-  competition_wrong_mode: "Kompetisi ini hanya menerima pendaftaran tim.",
+  competition_not_published: "Lomba tidak tersedia untuk pendaftaran.",
+  competition_wrong_mode: "Lomba ini hanya menerima pendaftaran tim.",
   registration_deadline_passed: "Batas waktu pendaftaran telah terlewat.",
   registration_category_required: "Pilih cabang lomba yang ingin diikuti.",
   registration_category_not_found: "Cabang tidak ditemukan di lomba ini.",
   cabang_cancelled: "Cabang ini dibatalkan penyelenggara.",
   registration_already_exists:
-    "Anda sudah pernah mendaftar untuk kompetisi ini. Pendaftaran ulang tidak tersedia.",
+    "Anda sudah pernah mendaftar untuk lomba ini. Pendaftaran ulang tidak tersedia.",
   registration_host_of_competition: COMPETITION_HOST_CANNOT_JOIN_MESSAGE,
   institution_suspended: INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
   ...COMPETITION_FREEZE_REFUSAL_COPY,
-  competition_not_found: "Kompetisi tidak ditemukan.",
+  competition_not_found: "Lomba tidak ditemukan.",
   registration_not_found: "Pendaftaran tidak ditemukan.",
   registration_not_owner: "Anda tidak dapat membatalkan pendaftaran orang lain.",
   registration_wrong_status: "Pendaftaran ini sudah dibatalkan.",
@@ -81,11 +81,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   // in force. All three collapse to one code server-side so none of them leaks, and none of them is
   // the candidate's to fix. A generic "coba lagi" message would invite a retry that cannot succeed.
   registration_payment_unavailable:
-    "Penyelenggara kompetisi ini belum dapat menerima pembayaran, jadi pendaftaran berbayar belum bisa diproses. Hubungi penyelenggara.",
+    "Penyelenggara lomba ini belum dapat menerima pembayaran, jadi pendaftaran berbayar belum bisa diproses. Hubungi penyelenggara.",
   cancellation_not_supported_for_paid:
     "Pendaftaran tidak dapat dibatalkan setelah bukti transfer dikirim.",
   cancellation_disabled_by_institution:
-    "Penyelenggara tidak mengizinkan pembatalan untuk kompetisi ini.",
+    "Penyelenggara tidak mengizinkan pembatalan untuk lomba ini.",
   cancellation_window_closed: "Batas waktu pembatalan telah terlewat.",
   [SESSION_MISMATCH_CODE]: SESSION_MISMATCH_MESSAGE,
 };

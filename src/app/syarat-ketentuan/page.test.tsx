@@ -81,12 +81,12 @@ describe("TermsPage", () => {
     const html = renderToStaticMarkup(TermsPage());
 
     expect(html).toContain(
-      "Saat menerbitkan kompetisi, penyelenggara mencantumkan satu sampai sepuluh kontak " +
+      "Saat menerbitkan lomba, penyelenggara mencantumkan satu sampai sepuluh kontak " +
         "panitia, masing-masing dengan nama, nomor WhatsApp atau telepon, dan peran. " +
         "Penyelenggara hanya boleh mencantumkan orang yang sudah setuju kontaknya tampil, dan " +
         "dengan menerbitkan, penyelenggara menyatakan persetujuan itu ada serta menyetujui " +
-        "kontak tersebut tampil untuk umum di halaman kompetisi dan dapat muncul di mesin " +
-        "pencari. Kontak dihapus dari kompetisi jika akun yang pendaftaran penyelenggaranya " +
+        "kontak tersebut tampil untuk umum di halaman lomba dan dapat muncul di mesin " +
+        "pencari. Kontak dihapus dari lomba jika akun yang pendaftaran penyelenggaranya " +
         "dengan nomor tersebut sudah disetujui dihapus, jika penyelenggara terverifikasi yang " +
         "mencantumkan nomor tersebut dalam pendaftaran penyelenggaranya dihapus, atau jika " +
         "orang yang tercantum meminta tim Lombakita menghapusnya.",
@@ -105,7 +105,7 @@ describe("TermsPage", () => {
     const html = renderToStaticMarkup(TermsPage());
     const sentence =
       "Penyelenggara dapat menandai pemenang yang namanya tampil untuk umum di halaman " +
-      "kompetisi setelah hasil diumumkan.";
+      "lomba setelah hasil diumumkan.";
     const sectionStart = html.indexOf('id="peran-penyelenggara-kompetisi"');
     const sectionEnd = html.indexOf('id="biaya-pendaftaran"');
     const section = html.slice(sectionStart, sectionEnd);
@@ -118,9 +118,9 @@ describe("TermsPage", () => {
     const html = renderToStaticMarkup(TermsPage());
 
     expect(html).toContain(
-      "Penyelenggara dapat menghapus seorang peserta atau seluruh tim dari kompetisinya sampai " +
+      "Penyelenggara dapat menghapus seorang peserta atau seluruh tim dari lombanya sampai " +
         "acara dimulai, dengan alasan yang ditampilkan kepada peserta tersebut. Peserta yang " +
-        "dihapus tidak dapat mendaftar lagi pada kompetisi itu dan tidak dapat memberi ulasan. " +
+        "dihapus tidak dapat mendaftar lagi pada lomba itu dan tidak dapat memberi ulasan. " +
         "Penyelenggara dapat membatalkan penghapusan dalam 24 jam selama pendaftaran belum " +
         "ditutup. Setelah acara dimulai, penyelenggara tidak dapat menghapus peserta. Setiap " +
         "penghapusan dan pembatalannya dicatat dan dapat diperiksa oleh tim Lombakita.",
@@ -141,7 +141,7 @@ describe("TermsPage", () => {
     const html = renderToStaticMarkup(TermsPage());
 
     expect(html).toContain(
-      "Jika penyelenggara menghapus Anda dari kompetisi setelah Anda membayar, uangnya tetap " +
+      "Jika penyelenggara menghapus Anda dari lomba setelah Anda membayar, uangnya tetap " +
         "ada pada penyelenggara. Hubungi penyelenggara tentang pengembalian dana. Lombakita " +
         "tidak menjanjikan pengembalian dana.",
     );
@@ -151,10 +151,10 @@ describe("TermsPage", () => {
     const html = renderToStaticMarkup(TermsPage());
 
     expect(html).toContain(
-      "Jika penyelenggara menetapkan jumlah peserta minimum, kompetisi hanya dipastikan " +
+      "Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan " +
         "berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran " +
         "ditutup, Anda tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat " +
-        "lagi menarik kompetisi dari penayangan.",
+        "lagi menarik lomba dari penayangan.",
     );
   });
 
@@ -182,7 +182,7 @@ describe("TermsPage", () => {
   it("§12 and §13 name social media as a trusted-status and tick path across seven networks", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain("kerjanya mendapat centang lewat media sosial atau dokumen.");
+    expect(html).toContain("institusinya mendapat centang lewat media sosial atau dokumen.");
     expect(html).toContain(
       "dipasang di bio akun media sosial resmi organisasi (Instagram, TikTok, X, Facebook, " +
         "LinkedIn, YouTube, atau Threads) atau di halaman tautan yang ditautkan dari bio itu lalu " +
@@ -196,9 +196,9 @@ describe("TermsPage", () => {
     const html = renderToStaticMarkup(TermsPage());
 
     expect(html).toContain(
-      "Setiap akun dapat menjadi penyelenggara lewat langkah Mulai menyelenggarakan kompetisi, " +
-        "tanpa membuat akun baru. Penyelenggara menerbitkan kompetisi lewat ruang kerja, atas " +
-        "nama sendiri dengan ruang kerja Pribadi atau atas nama organisasi.",
+      "Setiap akun dapat menjadi penyelenggara lewat langkah Mulai menyelenggarakan lomba, " +
+        "tanpa membuat akun baru. Penyelenggara menerbitkan lomba lewat institusi, atas " +
+        "nama sendiri dengan institusi Pribadi atau atas nama organisasi.",
     );
   });
 
@@ -208,7 +208,7 @@ describe("TermsPage", () => {
     expect(html).toContain(
       "Jika status tepercaya Anda dicabut, jangan membuat akun baru untuk menghindari " +
         "pemeriksaan staf. Akun baru dengan email atau nomor ponsel yang sama tetap diperiksa " +
-        "staf sebelum kompetisinya tayang. Keberatan atas pencabutan dapat dikirim ke " +
+        "staf sebelum lombanya tayang. Keberatan atas pencabutan dapat dikirim ke " +
         `<a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a>.`,
     );
   });
@@ -217,7 +217,7 @@ describe("TermsPage", () => {
     const html = renderToStaticMarkup(TermsPage());
 
     expect(html).toContain(
-      'wajib memenuhi <a href="/panduan#pedoman">Pedoman kompetisi</a> yang tercantum di ' +
+      'wajib memenuhi <a href="/panduan#pedoman">Pedoman lomba</a> yang tercantum di ' +
         "halaman Panduan.",
     );
   });

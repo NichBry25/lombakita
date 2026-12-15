@@ -90,14 +90,14 @@ describe("processCompetitionFreezeNoticeJob", () => {
           note: FREEZE_NOTE,
         },
         audience: "organizer",
-        title: "Kompetisi Anda sedang diperiksa",
+        title: "Lomba Anda sedang diperiksa",
         body: `"${TITLE}" dibekukan untuk diperiksa. Pedoman: ${GUIDELINE_TEXT} Catatan staf: ${FREEZE_NOTE} Staf memutuskan paling lambat ${decisionDate}. Selama pemeriksaan Anda tetap dapat memverifikasi atau menolak bukti transfer.`,
       },
       {
         payload: { kind: "frozen", audience: "participants" },
         audience: "participants",
-        title: "Kompetisi sedang diperiksa",
-        body: `"${TITLE}" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaranmu tetap tersimpan.`,
+        title: "Lomba sedang diperiksa",
+        body: `"${TITLE}" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaran Anda tetap tersimpan.`,
       },
       {
         payload: {
@@ -125,7 +125,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
         payload: { kind: "lifted", audience: "participants", dateCheckRequired: false },
         audience: "participants",
         title: "Pemeriksaan selesai",
-        body: `"${TITLE}" selesai diperiksa. Pendaftaranmu tetap tersimpan.`,
+        body: `"${TITLE}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`,
         reads: liftedParticipantReads,
       },
       {
@@ -187,8 +187,8 @@ describe("processCompetitionFreezeNoticeJob", () => {
       }),
     );
 
-    const expectedTitle = "Kompetisi Anda dibatalkan";
-    const expectedBody = `"${TITLE}" dibatalkan oleh staf Lombakita karena penipuan. Pedoman: ${GUIDELINE_TEXT} Catatan staf: ${FREEZE_NOTE} Ruang kerja Anda ditangguhkan. Kompetisi Anda yang lain ikut dibekukan sampai staf memutuskan: "Lomba Puisi 2027", "Lomba Cerpen 2027". Jika keberatan, hubungi staf Lombakita lewat halaman kontak.`;
+    const expectedTitle = "Lomba Anda dibatalkan";
+    const expectedBody = `"${TITLE}" dibatalkan oleh staf Lombakita karena penipuan. Pedoman: ${GUIDELINE_TEXT} Catatan staf: ${FREEZE_NOTE} Institusi Anda ditangguhkan. Lomba Anda yang lain ikut dibekukan sampai staf memutuskan: "Lomba Puisi 2027", "Lomba Cerpen 2027". Jika keberatan, hubungi staf Lombakita lewat halaman kontak.`;
     expect(mockWriteNotification).toHaveBeenCalledTimes(2);
     for (const call of mockWriteNotification.mock.calls) {
       expect(call[3]).toBe(expectedTitle);
@@ -223,7 +223,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
       }),
     );
 
-    const expectedBody = `"${TITLE}" dibatalkan oleh staf Lombakita karena penipuan. Pedoman: ${GUIDELINE_TEXT} Catatan staf: ${FREEZE_NOTE} Ruang kerja Anda ditangguhkan. Jika keberatan, hubungi staf Lombakita lewat halaman kontak.`;
+    const expectedBody = `"${TITLE}" dibatalkan oleh staf Lombakita karena penipuan. Pedoman: ${GUIDELINE_TEXT} Catatan staf: ${FREEZE_NOTE} Institusi Anda ditangguhkan. Jika keberatan, hubungi staf Lombakita lewat halaman kontak.`;
     expect(mockWriteNotification).toHaveBeenCalledTimes(2);
     for (const call of mockWriteNotification.mock.calls) {
       expect(call[4]).toBe(expectedBody);

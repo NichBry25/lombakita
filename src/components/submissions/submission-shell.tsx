@@ -48,8 +48,8 @@ const SUBMISSION_ERROR_COPY: Partial<Record<string, string>> = {
   submission_invalid_file_key:
     "Unggahan tidak cocok dengan pendaftaran ini. Muat ulang halaman lalu unggah ulang.",
   submission_registration_not_found: "Pendaftaran tidak ditemukan.",
-  submission_registration_cancelled: "Pendaftaran dibatalkan, jadi submission ditutup.",
-  submission_window_closed: "Jendela submission belum dibuka atau sudah ditutup.",
+  submission_registration_cancelled: "Pendaftaran dibatalkan, jadi pengumpulan karya ditutup.",
+  submission_window_closed: "Jendela pengumpulan karya belum dibuka atau sudah ditutup.",
   submission_file_missing: "Berkas belum selesai terunggah. Unggah ulang berkas Anda.",
   submission_upload_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
   competition_frozen: UPLOADS_PAUSED_FOR_REVIEW_MESSAGE,
@@ -75,7 +75,7 @@ const RECORD_FALLBACK = "Gagal menyimpan berkas. Coba lagi.";
 const ENTRY_LOCKED_MESSAGE = "Pengumpulan karya sudah ditutup.";
 const SUBMISSION_DESCRIPTION =
   "Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai.";
-const WINDOW_CLOSED_MESSAGE = "Jendela submission belum dibuka atau sudah ditutup.";
+const WINDOW_CLOSED_MESSAGE = "Jendela pengumpulan karya belum dibuka atau sudah ditutup.";
 // DEC-0344: at most 2,000 characters, and any active member may edit it until the window closes.
 const DESCRIPTION_MAX_LENGTH = 2000;
 const DESCRIPTION_FALLBACK = "Gagal menyimpan deskripsi. Coba lagi.";
@@ -111,7 +111,10 @@ export const SubmissionShell = ({
 
   useEffect(() => {
     if (registrationCancelled) {
-      addToast({ type: "error", message: "Pendaftaran dibatalkan, jadi submission ditutup." });
+      addToast({
+        type: "error",
+        message: "Pendaftaran dibatalkan, jadi pengumpulan karya ditutup.",
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registrationCancelled]);
@@ -301,7 +304,7 @@ export const SubmissionShell = ({
   return (
     <StepCard
       step={step}
-      title="Status submission"
+      title="Status karya"
       headingId={`submission-heading-${registrationId}`}
       description={SUBMISSION_DESCRIPTION}
       footer={footer}
@@ -342,7 +345,7 @@ export const SubmissionShell = ({
       ) : (
         <p className="step-card-empty">
           <Icon name="file" size="sm" aria-hidden="true" />
-          Belum ada submission.
+          Belum ada karya.
         </p>
       )}
 

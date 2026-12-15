@@ -163,7 +163,7 @@ const CLAIM_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   repost_claim_not_open: `Klaim ini sudah diputuskan. ${RELOAD_HINT}`,
   repost_claim_not_disputed: `Klaim ini tidak sedang disengketakan. ${RELOAD_HINT}`,
   repost_claim_target_invalid:
-    "Pemohon tidak lagi menjalankan ruang kerja tujuan, jadi klaim ini tidak bisa disetujui.",
+    "Pemohon tidak lagi menjalankan institusi tujuan, jadi klaim ini tidak bisa disetujui.",
   host_trust_removed:
     "Kepercayaan penyelenggara pemohon sudah dicabut, jadi klaim ini tidak bisa disetujui.",
   repost_claim_document_not_found: `Dokumen tidak ditemukan. ${RELOAD_HINT}`,
@@ -373,7 +373,7 @@ const claimantLineOf = (claim: ClaimQueueItem): string =>
 
 function ActionValue({ claim }: { claim: ClaimQueueItem }) {
   if (claim.claimAction === "take_down") return <>Turunkan sekarang</>;
-  if (claim.target === null) return <>Pindahkan ke ruang kerja yang sudah tidak ada</>;
+  if (claim.target === null) return <>Pindahkan ke institusi yang sudah tidak ada</>;
   return (
     <>
       {"Pindahkan ke "}

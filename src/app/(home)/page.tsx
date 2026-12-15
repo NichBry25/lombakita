@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Lombakita",
     description:
-      "Temukan kompetisi, beasiswa, dan magang di Indonesia. Terbuka untuk pelajar, mahasiswa, lulusan baru, dan profesional.",
+      "Temukan lomba, beasiswa, dan magang di Indonesia. Terbuka untuk pelajar, mahasiswa, lulusan baru, dan profesional.",
     url: "/",
     type: "website",
   },
@@ -63,7 +63,7 @@ export default async function HomePage() {
           <div className="home-hero-main" data-hero-clearing>
             <div className="home-hero-copy stack-md">
               <h1>
-                Cari kompetisi, cek tenggat, dan daftar dari{" "}
+                Cari lomba, cek tenggat, dan daftar dari{" "}
                 <span className="lime-marker">satu tempat</span>
               </h1>
             </div>
@@ -93,7 +93,7 @@ export default async function HomePage() {
         <div className="content-shell">
           <div className="brand-band home-organizer-cta">
             <div className="stack-sm">
-              <h2>Tambahkan lomba yang kamu kelola atau temukan</h2>
+              <h2>Tambahkan lomba yang Anda kelola atau temukan</h2>
             </div>
             <ButtonLink href="/tambah-lomba" variant="primary" size="lg" prefetch={false}>
               Tambah lomba

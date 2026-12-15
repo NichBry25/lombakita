@@ -46,7 +46,7 @@ const mount = () =>
     </UIPrimitivesProvider>,
   );
 
-const field = () => screen.getByRole("combobox", { name: "Cari kompetisi atau institusi" });
+const field = () => screen.getByRole("combobox", { name: "Cari lomba atau institusi" });
 const shownTitles = () =>
   ["Olimpiade Sains", "Lomba Esai", "Hackathon Nusantara"].filter(
     (title) => screen.queryByText(title, { selector: "td *, td, th *, th" }) !== null,
@@ -65,8 +65,8 @@ describe("the featured competitions search", () => {
     expect(optionLabels()).toEqual([
       "InstitusiUniversitas Indonesiauniversitas-indonesia",
       "InstitusiInstitut Teknologi Indonesiainstitut-teknologi-indonesia",
-      "KompetisiOlimpiade SainsUniversitas Indonesia",
-      "KompetisiLomba EsaiInstitut Teknologi Indonesia",
+      "LombaOlimpiade SainsUniversitas Indonesia",
+      "LombaLomba EsaiInstitut Teknologi Indonesia",
     ]);
   });
 
@@ -81,7 +81,7 @@ describe("the featured competitions search", () => {
 
     expect({ afterPick, line, afterReset: shownTitles() }).toEqual({
       afterPick: ["Hackathon Nusantara"],
-      line: "1 dari 3 kompetisi untuk “Juara Nusantara”Tampilkan semua",
+      line: "1 dari 3 lomba untuk “Juara Nusantara”Tampilkan semua",
       afterReset: ["Olimpiade Sains", "Lomba Esai", "Hackathon Nusantara"],
     });
   });

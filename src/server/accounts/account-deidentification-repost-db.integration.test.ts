@@ -95,7 +95,7 @@ import { POST as staffAttachImageRoute } from "@/app/api/platform-ops/reposts/[c
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ORGANIZER_DOMAIN = "himti.org";
-const WORKSPACE_TAKEDOWN_REASON = "Pemilik ruang kerja menghapus akunnya.";
+const WORKSPACE_TAKEDOWN_REASON = "Pemilik institusi menghapus akunnya.";
 const DELETION_REASON = "Permintaan penghapusan akun dari pemilik akun.";
 const REQUESTER_EMAIL = "penyelenggara.nyata@contoh.test";
 const REQUEST_REASON = "Kami penyelenggara asli dan tidak mengizinkan unggahan ulang ini.";

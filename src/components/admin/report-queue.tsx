@@ -119,35 +119,35 @@ const QUEUE_LOAD_NETWORK_MESSAGE = "Gagal memuat antrean karena gangguan koneksi
 const NEW_REPORTS_HEADING = "Laporan baru";
 const FROZEN_HEADING = "Sedang dibekukan";
 const NO_REPORTS_MESSAGE = "Tidak ada laporan yang menunggu.";
-const NO_FROZEN_MESSAGE = "Tidak ada kompetisi yang sedang dibekukan.";
+const NO_FROZEN_MESSAGE = "Tidak ada lomba yang sedang dibekukan.";
 const TRANSFER_IN_FLIGHT_LINE = "Ada bukti transfer yang menunggu atau sudah diverifikasi.";
 const NAME_CHECK_PENDING_BADGE = "Nama belum diperiksa";
 const FROZEN_AUTOMATICALLY_WORDS = "Dibekukan otomatis";
 const VIEWER_CONFLICTED_LINE =
-  "Anda tidak bisa menangani laporan ini karena Anda terkait dengan ruang kerja ini. Panggil staf lain.";
+  "Anda tidak bisa menangani laporan ini karena Anda terkait dengan institusi ini. Panggil staf lain.";
 const WORKSPACE_SUSPENDED_LINE =
-  "Ruang kerja ini ditangguhkan. Pulihkan di Moderasi, atau batalkan kompetisi ini karena penipuan.";
+  "Institusi ini ditangguhkan. Pulihkan di Moderasi, atau batalkan lomba ini karena penipuan.";
 const FRAUD_RETRY_MESSAGE =
-  "Ruang kerja ini sedang membuat atau mengubah kompetisi. Coba lagi. Jika tetap gagal, tangguhkan dulu ruang kerja ini di Moderasi.";
+  "Institusi ini sedang membuat atau mengubah lomba. Coba lagi. Jika tetap gagal, tangguhkan dulu institusi ini di Moderasi.";
 const NOTE_TO_ORGANIZER_HELP =
   "Catatan ini dikirim ke penyelenggara. Jangan tulis nama atau isi laporan pelapor.";
 const GUIDELINE_MISSING_MESSAGE = "Pilih pedoman yang dilanggar.";
 const NOTE_MISSING_MESSAGE = "Isi catatan, maksimal 1000 karakter.";
 
 const COMPETITION_STATE_LINES: Record<"frozen" | "cancelled" | "unavailable", string> = {
-  frozen: "Kompetisi ini sudah dibekukan.",
-  cancelled: "Kompetisi ini sudah dibatalkan.",
-  unavailable: "Kompetisi ini tidak lagi terbit.",
+  frozen: "Lomba ini sudah dibekukan.",
+  cancelled: "Lomba ini sudah dibatalkan.",
+  unavailable: "Lomba ini tidak lagi terbit.",
 };
 
 const CLOSE_SENTENCE =
   "Laporan yang Anda lihat ditutup tanpa tindakan. Laporan baru tetap terbuka.";
 const FREEZE_SENTENCE =
-  "Kompetisi keluar dari daftar dan pencarian. Pendaftaran baru dan bukti transfer baru ditolak. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer. Peserta dan penyelenggara diberi tahu.";
+  "Lomba keluar dari daftar dan pencarian. Pendaftaran baru dan bukti transfer baru ditolak. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer. Peserta dan penyelenggara diberi tahu.";
 const LIFT_SENTENCE =
-  "Kompetisi kembali tampil, kecuali batas pendaftaran terlewat selama pemeriksaan. Peserta dan penyelenggara diberi tahu.";
+  "Lomba kembali tampil, kecuali batas pendaftaran terlewat selama pemeriksaan. Peserta dan penyelenggara diberi tahu.";
 const FRAUD_SENTENCE =
-  "Semua pendaftaran dibatalkan, semua tim dibubarkan dan ruang kerja penyelenggara ditangguhkan. Bukti transfer tidak diubah. Kompetisi lain yang masih berjalan dari ruang kerja ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
+  "Semua pendaftaran dibatalkan, semua tim dibubarkan dan institusi penyelenggara ditangguhkan. Bukti transfer tidak diubah. Lomba lain yang masih berjalan dari institusi ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
 
 const REPOST_TAKEDOWN_SENTENCE =
   "Repost keluar dari daftar, halaman dan pencarian. Semua kontaknya dihapus dan semua laporan yang masih terbuka ditandai sudah ditindak.";
@@ -156,18 +156,17 @@ const CONTACT_REMOVE_FALLBACK = "Kontak gagal dihapus. Coba lagi.";
 
 const CLOSED_MESSAGE = "Laporan ditutup.";
 const REPOST_TAKEN_DOWN_MESSAGE = "Repost diturunkan.";
-const FROZEN_MESSAGE = "Kompetisi dibekukan.";
-const LIFTED_MESSAGE = "Pembekuan dicabut. Kompetisi tampil lagi di daftar.";
+const FROZEN_MESSAGE = "Lomba dibekukan.";
+const LIFTED_MESSAGE = "Pembekuan dicabut. Lomba tampil lagi di daftar.";
 const LIFTED_WAITING_MESSAGE =
-  "Pembekuan dicabut. Kompetisi menunggu penyelenggara memperbarui jadwal.";
-const FRAUD_CANCELLED_MESSAGE =
-  "Kompetisi dibatalkan karena penipuan. Ruang kerjanya ditangguhkan.";
+  "Pembekuan dicabut. Lomba menunggu penyelenggara memperbarui jadwal.";
+const FRAUD_CANCELLED_MESSAGE = "Lomba dibatalkan karena penipuan. Institusinya ditangguhkan.";
 
 const DECISION_FALLBACK = {
   close: "Laporan gagal ditutup. Coba lagi.",
-  freeze: "Kompetisi gagal dibekukan. Coba lagi.",
+  freeze: "Lomba gagal dibekukan. Coba lagi.",
   lift: "Pembekuan gagal dicabut. Coba lagi.",
-  fraud: "Kompetisi gagal dibatalkan. Coba lagi.",
+  fraud: "Lomba gagal dibatalkan. Coba lagi.",
   repostTakedown: "Repost gagal diturunkan. Coba lagi.",
 } as const;
 
@@ -181,16 +180,16 @@ const REPORT_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   report_guideline_required: GUIDELINE_MISSING_MESSAGE,
   report_guideline_unknown:
     "Pedoman itu tidak ada dalam daftar. Muat ulang halaman lalu pilih lagi.",
-  report_competition_not_found: "Kompetisi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  competition_not_found: "Kompetisi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+  report_competition_not_found: "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+  competition_not_found: "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   competition_not_freezable:
-    "Kompetisi ini tidak lagi terbit atau sudah dibatalkan, jadi tidak dapat dibekukan.",
+    "Lomba ini tidak lagi terbit atau sudah dibatalkan, jadi tidak dapat dibekukan.",
   competition_already_frozen:
-    "Kompetisi ini sudah dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
+    "Lomba ini sudah dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
   competition_not_frozen:
-    "Kompetisi ini tidak lagi dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
+    "Lomba ini tidak lagi dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
   competition_already_cancelled:
-    "Kompetisi ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
+    "Lomba ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
   freeze_lift_workspace_suspended: WORKSPACE_SUSPENDED_LINE,
   fraud_cancel_retry: FRAUD_RETRY_MESSAGE,
   repost_invalid_value: NOTE_MISSING_MESSAGE,
@@ -831,7 +830,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
 
   const openFreeze = (group: ReportQueueGroup) => {
     openModal({
-      title: "Bekukan kompetisi ini?",
+      title: "Bekukan lomba ini?",
       wide: true,
       formId: FREEZE_FORM_ID,
       body: (
@@ -912,7 +911,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
 
   const openFraudCancel = (item: ReportQueueFrozen) => {
     openModal({
-      title: "Batalkan kompetisi karena penipuan?",
+      title: "Batalkan lomba karena penipuan?",
       wide: true,
       formId: FRAUD_FORM_ID,
       body: (

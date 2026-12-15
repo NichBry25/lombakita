@@ -121,7 +121,7 @@ const main = async () => {
     await visit(page, "/competitions/seed-academy/seed-closing");
     await capture("detail-before", "detail page, competition not yet saved");
     await page
-      .getByRole("button", { name: /simpan kompetisi/i })
+      .getByRole("button", { name: /simpan lomba/i })
       .first()
       .click();
     await capture("after-save", "save control reacts (bookmark filled / label flips)");

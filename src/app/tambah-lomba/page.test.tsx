@@ -35,7 +35,7 @@ describe("the add competition page", () => {
     expect(html).toContain("Pendaftaran, tim dan pembayaran berjalan di Lombakita.");
     expect(html).toMatch(/<h2[^>]*>Repost<\/h2>/);
     expect(html).toContain(
-      "Kamu bagikan info lomba dari luar. Pendaftaran tetap di situs penyelenggara.",
+      "Anda bagikan info lomba dari luar. Pendaftaran tetap di situs penyelenggara.",
     );
   });
 

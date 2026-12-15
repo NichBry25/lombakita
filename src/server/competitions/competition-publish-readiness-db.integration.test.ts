@@ -356,7 +356,7 @@ const seedCompetition = async (
       // The column is NOT NULL DEFAULT '', so a draft that names no description holds an empty
       // string rather than a null — and `findMissingPublishFields` reads `''` as missing, which is
       // the state a half-filled draft is actually in.
-      description: input.validChecklist ? "Deskripsi kompetisi untuk pengujian." : "",
+      description: input.validChecklist ? "Deskripsi lomba untuk pengujian." : "",
       mode: input.mode,
       // Every fixture names a location, so a gate case fails the one gate it is about. The
       // location itself is part of the checklist, which its own suite covers.
@@ -1015,7 +1015,7 @@ const createPublishableDraft = async (
     {
       institutionSlug: owner.slug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",

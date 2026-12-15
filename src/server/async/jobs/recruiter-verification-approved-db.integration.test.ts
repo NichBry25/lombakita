@@ -217,7 +217,7 @@ describe.skipIf(skipWithoutDatabase)(
           .where(eq(notifications.userId, hostU));
         expect(inbox).toEqual([
           {
-            body: 'Anda sekarang dapat menerbitkan kompetisi. Buka draf "Draf Baru" lalu tekan Terbitkan.',
+            body: 'Anda sekarang dapat menerbitkan lomba. Buka draf "Draf Baru" lalu tekan Terbitkan.',
           },
         ]);
       });
@@ -271,7 +271,7 @@ describe.skipIf(skipWithoutDatabase)(
         ]);
         expect(mockSendApproved).toHaveBeenCalledWith(
           expect.objectContaining({
-            title: "Kompetisi Anda lolos pemeriksaan",
+            title: "Lomba Anda lolos pemeriksaan",
             path: `/competitions/${institutionSlug}/lomba-terbit`,
           }),
         );

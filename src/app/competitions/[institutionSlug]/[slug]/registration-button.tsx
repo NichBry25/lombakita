@@ -38,7 +38,7 @@ export function RegistrationButton({
   if (isCancelled) {
     return (
       <Button disabled size="lg" fullWidth>
-        Kompetisi dibatalkan
+        Lomba dibatalkan
       </Button>
     );
   }

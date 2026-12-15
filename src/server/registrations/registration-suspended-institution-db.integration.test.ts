@@ -78,7 +78,7 @@ const uniqueSuffix = (): string => `${Date.now()}-${seq++}`;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const SUSPENDED_COPY =
-  "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.";
+  "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.";
 
 // The deletion runs its own transactions as savepoints of the test's transaction, so nothing commits.
 const savepointShimFor = (tx: Tx): Database =>

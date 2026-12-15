@@ -205,7 +205,7 @@ type StaffDecisionInput = {
 
 const STAFF_TICK_CLOSED_REQUEST_NOTE = "Ditutup karena staf memberi centang langsung.";
 const TICK_TAKEN_CLOSED_REQUEST_NOTE =
-  "Ditutup karena centang ruang kerja dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.";
+  "Ditutup karena centang institusi dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.";
 
 const toStaffDecision = (written: TickTransitionResult): StaffDecision => ({
   institution: {

@@ -594,7 +594,7 @@ type WorkspaceSettingsUpdates = {
   updatedAt?: ReturnType<typeof sql>;
 };
 
-const SLUG_CHANGE_AUDIT_REASON = "Alamat ruang kerja diubah.";
+const SLUG_CHANGE_AUDIT_REASON = "Alamat institusi diubah.";
 
 const buildTickRemovalUnconfirmedError = (): VerificationError =>
   new VerificationError(

@@ -33,14 +33,14 @@ const OPEN_PROFILE_NAME = "Buka profil Instagram Komunitas UI";
 const COPY_LINK_NAME = "Salin tautan halaman Komunitas UI";
 const TRUSTED_NOTE = "Jika disetujui, pengirim juga menjadi penyelenggara tepercaya.";
 const OLD_NOT_TRUSTED_NOTE = "Persetujuan ini tidak membuat pengirim menjadi tepercaya.";
-const SIBLING_STAFF = "Ruang kerja lain milik pemilik yang sama dicabut centangnya oleh staf.";
+const SIBLING_STAFF = "Institusi lain milik pemilik yang sama dicabut centangnya oleh staf.";
 const SIBLING_AUTOMATIC =
-  "Ruang kerja lain milik pemilik yang sama kehilangan centang secara otomatis.";
-const NAME_OK_SENTENCE = "Centang tetap ada, dan kompetisi berbayar ruang kerja ini dapat tayang.";
+  "Institusi lain milik pemilik yang sama kehilangan centang secara otomatis.";
+const NAME_OK_SENTENCE = "Centang tetap ada, dan lomba berbayar institusi ini dapat tayang.";
 const REQUIRE_PROOF_SENTENCE =
   "Pemilik punya 28 hari untuk mengirim bukti nama lewat dokumen. Jika tidak ada bukti, centang hilang pada hari ke-29.";
 const REVOKE_SENTENCE =
-  "Ruang kerja ini kehilangan centang dan hanya bisa mendapatkannya lagi lewat dokumen.";
+  "Institusi ini kehilangan centang dan hanya bisa mendapatkannya lagi lewat dokumen.";
 
 const STAFF_CLOSURE_COPY =
   VERIFICATION_REFUSAL_COPY["institution_tick_closed_needs_documents:staff"];
@@ -472,10 +472,8 @@ describe("what the queue shows", () => {
     expect(sinceLine.querySelector("time")?.getAttribute("datetime")).toBe(
       "2026-11-18T03:00:00.000Z",
     );
-    expect(factOf("Kompetisi berbayar")).toBe(
-      `Lomba Esai Nasional · ${formatRupiah(50000, "IDR")}`,
-    );
-    expect(screen.queryByText("Kompetisi dilaporkan", { selector: "dt" })).toBeNull();
+    expect(factOf("Lomba berbayar")).toBe(`Lomba Esai Nasional · ${formatRupiah(50000, "IDR")}`);
+    expect(screen.queryByText("Lomba dilaporkan", { selector: "dt" })).toBeNull();
     expect(screen.getByText(SIBLING_STAFF)).toBeTruthy();
     const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
@@ -485,13 +483,13 @@ describe("what the queue shows", () => {
     ]);
   });
 
-  it("shows the reason of a paid draft as a pair with the label Kompetisi berbayar", async () => {
+  it("shows the reason of a paid draft as a pair with the label Lomba berbayar", async () => {
     await showQueue(queueOf({ nameChecks: [nameCheckFixture()] }));
 
     const header = screen
       .getByRole("heading", { level: 2, name: "Komunitas A" })
       .closest("header") as HTMLElement;
-    const label = within(header).getByText("Kompetisi berbayar", { selector: "dt" });
+    const label = within(header).getByText("Lomba berbayar", { selector: "dt" });
     expect(label.nextElementSibling?.textContent).toContain("Lomba Esai Nasional");
     expect(label.nextElementSibling?.textContent).toContain(formatRupiah(50000, "IDR"));
   });
@@ -503,7 +501,7 @@ describe("what the queue shows", () => {
       .getByRole("heading", { level: 2, name: "Komunitas A" })
       .closest("header") as HTMLElement;
     const domain = within(header).getByText("Domain centang", { selector: "dt" });
-    const paid = within(header).getByText("Kompetisi berbayar", { selector: "dt" });
+    const paid = within(header).getByText("Lomba berbayar", { selector: "dt" });
     const row = domain.closest(".queue-card-pairs");
     expect(row).not.toBeNull();
     expect(paid.closest(".queue-card-pairs")).toBe(row);
@@ -524,8 +522,8 @@ describe("what the queue shows", () => {
       }),
     );
 
-    expect(factOf("Kompetisi dilaporkan")).toBe("Lomba Puisi");
-    expect(screen.queryByText("Kompetisi berbayar", { selector: "dt" })).toBeNull();
+    expect(factOf("Lomba dilaporkan")).toBe("Lomba Puisi");
+    expect(screen.queryByText("Lomba berbayar", { selector: "dt" })).toBeNull();
     const buttons = within(cardOf("Komunitas A")).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
       "Cabut centang",
@@ -772,7 +770,7 @@ describe("the review of a request", () => {
       ]);
     });
     const trustedMessage =
-      "Disetujui. Ruang kerja ini kini mendapat centang dan pengirimnya tepercaya.";
+      "Disetujui. Institusi ini kini mendapat centang dan pengirimnya tepercaya.";
     await waitFor(() => {
       expect(toastOf(trustedMessage)?.getAttribute("data-toast-type")).toBe("success");
     });
@@ -805,9 +803,7 @@ describe("the review of a request", () => {
     fireEvent.click(within(untrustedDialog).getByRole("button", { name: "Setujui" }));
     await waitFor(() => {
       expect(
-        toastOf("Disetujui. Ruang kerja ini kini mendapat centang.")?.getAttribute(
-          "data-toast-type",
-        ),
+        toastOf("Disetujui. Institusi ini kini mendapat centang.")?.getAttribute("data-toast-type"),
       ).toBe("success");
     });
     await waitForDialogToClose();
@@ -840,7 +836,7 @@ describe("every refusal of the decision routes", () => {
       ],
       [
         refusal("institution_name_check_not_applicable", 409),
-        "Ruang kerja ini tidak lagi perlu diperiksa namanya. Muat ulang halaman untuk melihat antrean terbaru.",
+        "Institusi ini tidak lagi perlu diperiksa namanya. Muat ulang halaman untuk melihat antrean terbaru.",
       ],
       [refusal("unknown_code", 500), "Nama gagal ditandai sesuai. Coba lagi."],
     ];
@@ -863,7 +859,7 @@ describe("every refusal of the decision routes", () => {
     const proofAnswers: [Response, string][] = [
       [
         refusal("institution_name_proof_running", 409),
-        "Bukti nama ruang kerja ini sudah berjalan. Muat ulang halaman untuk melihat antrean terbaru.",
+        "Bukti nama institusi ini sudah berjalan. Muat ulang halaman untuk melihat antrean terbaru.",
       ],
       [
         refusal("institution_name_check_reason_invalid", 400),

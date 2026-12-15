@@ -7,15 +7,15 @@ import { sessionFetch } from "@/lib/session/session-fetch";
 import { useToast } from "@/components/ui/primitives";
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
-  competition_not_found: "Kompetisi tidak ditemukan.",
-  competition_not_saveable: "Kompetisi ini sudah tidak tersedia.",
+  competition_not_found: "Lomba tidak ditemukan.",
+  competition_not_saveable: "Lomba ini sudah tidak tersedia.",
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
 };
 
-const SAVE_FALLBACK = "Gagal menyimpan kompetisi. Silakan coba lagi.";
-const UNSAVE_FALLBACK = "Gagal menghapus kompetisi dari daftar tersimpan. Coba lagi.";
-const SAVE_SUCCESS = "Kompetisi disimpan.";
-const UNSAVE_SUCCESS = "Kompetisi dihapus dari daftar tersimpan.";
+const SAVE_FALLBACK = "Gagal menyimpan lomba. Silakan coba lagi.";
+const UNSAVE_FALLBACK = "Gagal menghapus lomba dari daftar tersimpan. Coba lagi.";
+const SAVE_SUCCESS = "Lomba disimpan.";
+const UNSAVE_SUCCESS = "Lomba dihapus dari daftar tersimpan.";
 
 type Props = {
   competitionId: string;
@@ -60,8 +60,8 @@ export function SaveButton({ competitionId, initialSaved, expectedUserId }: Prop
       size="lg"
       className="detail-save-action"
       icon="bookmark"
-      label="Simpan kompetisi"
-      tooltip={saved ? "Hapus dari tersimpan" : "Simpan kompetisi"}
+      label="Simpan lomba"
+      tooltip={saved ? "Hapus dari tersimpan" : "Simpan lomba"}
       aria-pressed={saved}
       data-saved={saved ? "true" : "false"}
       onClick={handleToggle}

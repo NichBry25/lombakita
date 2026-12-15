@@ -310,7 +310,7 @@ const createPublishableDraft = async (
     {
       institutionSlug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -714,7 +714,7 @@ const createIncompleteDraft = async (
     {
       institutionSlug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
     },
@@ -846,8 +846,8 @@ const NOTE = "Nomor kontak tidak aktif.";
 const TURN_DOWN = { decision: "turn_down", guidelineItem: "kontak-nyata", note: NOTE };
 const APPROVE = { decision: "approve" };
 const KONTAK_TEXT = "Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta.";
-const FALLBACK_BODY = "Akun Anda kini tepercaya. Kompetisi yang Anda terbitkan langsung tayang.";
-const RAISE_FALLBACK_BODY = "Anda sekarang dapat menerbitkan kompetisi dari dasbor penyelenggara.";
+const FALLBACK_BODY = "Akun Anda kini tepercaya. Lomba yang Anda terbitkan langsung tayang.";
+const RAISE_FALLBACK_BODY = "Anda sekarang dapat menerbitkan lomba dari dasbor penyelenggara.";
 
 describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled back)", () => {
   it("approves a host check the press opened, publishes its draft as the host and trusts the host", async () => {
@@ -916,14 +916,14 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
 
       expect(await inboxOf(tx, host)).toEqual([
         {
-          title: "Kompetisi Anda lolos pemeriksaan",
+          title: "Lomba Anda lolos pemeriksaan",
           body: 'Akun Anda kini tepercaya dan "Lomba Esai Nasional" sudah tayang.',
         },
       ]);
       expect(mocks.sendApprovedEmail).toHaveBeenCalledWith({
         toEmail: UNTRUSTED_HOST_ADDRESS,
         recipientId: host,
-        title: "Kompetisi Anda lolos pemeriksaan",
+        title: "Lomba Anda lolos pemeriksaan",
         body: 'Akun Anda kini tepercaya dan "Lomba Esai Nasional" sudah tayang.',
         path: `/competitions/${workspace.slug}/${await competitionSlugOf(tx, draft)}`,
       });
@@ -982,7 +982,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
 
       expect(await inboxOf(tx, host)).toEqual([
         {
-          title: "Kompetisi Anda belum dapat tayang",
+          title: "Lomba Anda belum dapat tayang",
           body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
         },
       ]);
@@ -992,7 +992,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         rejectionReason: NOTE,
         resubmissionAllowed: false,
         hostCheckTurnDown: {
-          title: "Kompetisi Anda belum dapat tayang",
+          title: "Lomba Anda belum dapat tayang",
           body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
         },
       });
@@ -1165,7 +1165,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
 
       expect(await inboxOf(tx, host)).toEqual([
         {
-          title: "Kompetisi Anda lolos pemeriksaan",
+          title: "Lomba Anda lolos pemeriksaan",
           body: 'Akun Anda kini tepercaya. Buka draf "Lomba Esai Nasional" lalu tekan Terbitkan.',
         },
       ]);
@@ -1449,7 +1449,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         draft: {
           competitionId: draftA,
           title: FIRST_TITLE,
-          description: "Deskripsi kompetisi untuk pengujian.",
+          description: "Deskripsi lomba untuk pengujian.",
           cabang: [
             {
               title: FIRST_TITLE,
@@ -1593,12 +1593,12 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
       await runApprovalJob(mocks.enqueueApproved.mock.calls[0]![0]);
 
       expect(await inboxOf(tx, host)).toEqual([
-        { title: "Kompetisi Anda lolos pemeriksaan", body: FALLBACK_BODY },
+        { title: "Lomba Anda lolos pemeriksaan", body: FALLBACK_BODY },
       ]);
       expect(mocks.sendApprovedEmail).toHaveBeenCalledWith({
         toEmail: UNTRUSTED_HOST_ADDRESS,
         recipientId: host,
-        title: "Kompetisi Anda lolos pemeriksaan",
+        title: "Lomba Anda lolos pemeriksaan",
         body: FALLBACK_BODY,
         path: "/recruiter-dashboard",
       });
@@ -1629,12 +1629,12 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
       await runApprovalJob(mocks.enqueueApproved.mock.calls[0]![0]);
 
       expect(await inboxOf(tx, host)).toEqual([
-        { title: "Kompetisi Anda lolos pemeriksaan", body: FALLBACK_BODY },
+        { title: "Lomba Anda lolos pemeriksaan", body: FALLBACK_BODY },
       ]);
       expect(mocks.sendApprovedEmail).toHaveBeenCalledWith({
         toEmail: UNTRUSTED_HOST_ADDRESS,
         recipientId: host,
-        title: "Kompetisi Anda lolos pemeriksaan",
+        title: "Lomba Anda lolos pemeriksaan",
         body: FALLBACK_BODY,
         path: "/recruiter-dashboard",
       });
@@ -2072,7 +2072,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
       await suspendInstitution(
         operator,
         ownerWorkspace.institutionId,
-        "Pemeriksaan kompetisi palsu.",
+        "Pemeriksaan lomba palsu.",
         tx,
       );
 
@@ -2194,7 +2194,7 @@ describe.skipIf(skipWithoutDatabase)("staff approval of a paid draft (rolled bac
       await runApprovalJob(mocks.enqueueApproved.mock.calls[0]![0]);
 
       expect(await inboxOf(tx, owner)).toEqual([
-        { title: "Kompetisi Anda lolos pemeriksaan", body: PAID_DRAFT_NOTICE_BODY },
+        { title: "Lomba Anda lolos pemeriksaan", body: PAID_DRAFT_NOTICE_BODY },
       ]);
     });
   });

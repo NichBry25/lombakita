@@ -30,7 +30,7 @@ type Props = {
 
 export const metadata = {
   title: "Verifikasi pembayaran",
-  description: "Tinjau bukti transfer peserta untuk kompetisi berbayar.",
+  description: "Tinjau bukti transfer peserta untuk lomba berbayar.",
 };
 
 /**

@@ -17,15 +17,15 @@ const INVALID_PAYLOAD_MESSAGE =
   "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.";
 
 export const PARTICIPATION_DECISION_REFUSAL_COPY: Partial<Record<string, string>> = {
-  competition_not_found: "Kompetisi tidak ditemukan.",
-  forbidden: "Hanya pemilik dan staf institusi yang dapat memutuskan kelanjutan kompetisi.",
-  competition_already_cancelled: "Kompetisi ini sudah dibatalkan.",
+  competition_not_found: "Lomba tidak ditemukan.",
+  forbidden: "Hanya pemilik dan staf institusi yang dapat memutuskan kelanjutan lomba.",
+  competition_already_cancelled: "Lomba ini sudah dibatalkan.",
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_invalid_payload: INVALID_PAYLOAD_MESSAGE,
   competition_participation_decision_unavailable:
     "Keputusan kelanjutan belum tersedia atau sudah diambil. Muat ulang halaman lalu coba lagi.",
   competition_participation_not_configured:
-    "Kompetisi ini tidak memiliki syarat minimum peserta, jadi tidak perlu keputusan kelanjutan.",
+    "Lomba ini tidak memiliki syarat minimum peserta, jadi tidak perlu keputusan kelanjutan.",
 };
 
 export const PARTICIPATION_DECISION_REFUSAL_FALLBACK = "Keputusan gagal disimpan. Coba lagi.";

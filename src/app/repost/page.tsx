@@ -65,7 +65,7 @@ export default async function MyRepostsPage() {
       {reposts.length === 0 ? (
         <EmptyState
           kind="nothing-yet"
-          title="Belum ada lomba yang kamu tambahkan"
+          title="Belum ada lomba yang Anda tambahkan"
           description="Mulai dari tombol Tambah lomba, isi datanya, lalu tayangkan."
         />
       ) : (

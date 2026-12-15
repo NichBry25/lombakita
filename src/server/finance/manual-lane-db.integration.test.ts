@@ -3197,7 +3197,7 @@ describe.skipIf(skipWithoutDatabase)("the charging gate at PUBLISH (real databas
       .update(competitions)
       .set({
         status: "draft",
-        description: "Deskripsi kompetisi yang cukup panjang untuk lolos validasi publikasi.",
+        description: "Deskripsi lomba yang cukup panjang untuk lolos validasi publikasi.",
         mode: "individual",
         // Publishing needs a location and an audience.
         location: "online",

@@ -532,7 +532,7 @@ const createPublishableDraft = async (
     {
       institutionSlug: owner.slug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -1520,7 +1520,7 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
 
       const payerInbox = await inboxRowsOf(tx, payer.candidateId);
       expect(payerInbox).toHaveLength(1);
-      expect(payerInbox[0]?.title).toBe("Kompetisi dibatalkan");
+      expect(payerInbox[0]?.title).toBe("Lomba dibatalkan");
       expect(payerInbox[0]?.body).toBe(
         `${fraudCancellationNoticeOpening("Lomba Bayar")} ${FRAUD_CANCELLATION_MONEY_NOTICE}`,
       );

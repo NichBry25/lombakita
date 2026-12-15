@@ -38,7 +38,7 @@ describe("what an operator can do on a blocked competition", () => {
     );
 
     expect(screen.getByRole("button", { name: "Batalkan bukti transfer" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Batalkan kompetisi" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Batalkan lomba" })).toBeNull();
   });
 
   it("offers no competition cancellation on a competition that is no longer published", () => {
@@ -49,7 +49,7 @@ describe("what an operator can do on a blocked competition", () => {
     );
 
     expect(screen.getByText("Tidak terbit")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Batalkan kompetisi" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Batalkan lomba" })).toBeNull();
   });
 
   it("folds a competition's proofs away and opens them again", () => {

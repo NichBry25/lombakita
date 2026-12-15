@@ -117,14 +117,14 @@ const emailMismatchError = (): RepostError =>
   new RepostError(
     "repost_claim_email_mismatch",
     422,
-    "Domain email organisasi kamu tidak cocok dengan situs penyelenggara.",
+    "Domain email organisasi Anda tidak cocok dengan situs penyelenggara.",
   );
 
 const openClaimExistsError = (): RepostError =>
   new RepostError(
     "repost_claim_open_exists",
     409,
-    "Kamu sudah punya klaim yang menunggu untuk lomba ini.",
+    "Anda sudah punya klaim yang menunggu untuk lomba ini.",
   );
 
 const documentLimitError = (): RepostError =>
@@ -255,7 +255,7 @@ const parseFiling = (input: ClaimFilingInput): ParsedFiling => {
 
   const target = input.targetInstitutionId;
   if (typeof target !== "string" || target === "") {
-    throw invalidRepostValue("targetInstitutionId", "Pilih ruang kerja tujuan.");
+    throw invalidRepostValue("targetInstitutionId", "Pilih institusi tujuan.");
   }
   return { method, claimAction, targetInstitutionId: target };
 };

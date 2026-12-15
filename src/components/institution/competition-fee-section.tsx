@@ -26,14 +26,14 @@ type LoadFailure = { code: string | null };
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  competition_not_found: "Kompetisi tidak ditemukan.",
+  competition_not_found: "Lomba tidak ditemukan.",
   forbidden: "Anda tidak punya akses untuk mengatur biaya pendaftaran.",
   competition_invalid_value: "Periksa biaya, mata uang, dan batas waktu pembayaran lalu coba lagi.",
   competition_fee_locked_after_publish: PUBLISH_LOCK_REASONS.feeAmount,
   competition_fee_blocked_active_registrations: DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
   competition_changed_during_edit: COMPETITION_CHANGED_DURING_EDIT_REASON,
   competition_institution_not_verified:
-    "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Kompetisi gratis tetap dapat dipublikasikan.",
+    "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Lomba gratis tetap dapat dipublikasikan.",
   payment_instructions_missing: PAYMENT_INSTRUCTIONS_MISSING_TEXT,
   fee_rule_not_in_force:
     "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",

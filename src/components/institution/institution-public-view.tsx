@@ -137,7 +137,7 @@ export function InstitutionPublicView({
       <section className="content-section stack-lg">
         <div className="section-heading">
           <div>
-            <h2>Kompetisi</h2>
+            <h2>Lomba</h2>
           </div>
         </div>
         {listingControls}
@@ -159,8 +159,8 @@ export function InstitutionPublicView({
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada kompetisi yang terbit"
-            description="Kompetisi dari penyelenggara ini akan tampil di sini setelah dipublikasikan."
+            title="Belum ada lomba yang terbit"
+            description="Lomba dari penyelenggara ini akan tampil di sini setelah dipublikasikan."
           />
         )}
         {listingPagination}

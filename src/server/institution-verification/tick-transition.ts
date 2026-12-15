@@ -20,10 +20,9 @@ export type TickPath = (typeof institutionTickPathEnum.enumValues)[number];
 export type TickNameState = "keep" | "cleared" | "checked" | "proofStarted";
 
 export const TICK_REMOVED_WEBSITE = "Situs web diubah.";
-export const TICK_REMOVED_RENAME = "Nama ruang kerja diubah.";
+export const TICK_REMOVED_RENAME = "Nama institusi diubah.";
 export const TICK_REMOVED_WEBSITE_DURING_PROOF = "Situs web diubah selama bukti nama berjalan.";
-export const TICK_REMOVED_RENAME_DURING_PROOF =
-  "Nama ruang kerja diubah selama bukti nama berjalan.";
+export const TICK_REMOVED_RENAME_DURING_PROOF = "Nama institusi diubah selama bukti nama berjalan.";
 export const TICK_REMOVED_NAME_PROOF = "Bukti nama tidak dikirim dalam 28 hari.";
 
 type InstitutionRow = typeof institutions.$inferSelect;

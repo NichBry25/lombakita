@@ -9,7 +9,7 @@ const LINKED_NOTICE_LABELS: Partial<Record<NotificationType, string>> = {
   registration_document_reviewed: "Dokumen ditinjau",
   payment_outcome: "Hasil pembayaran",
   participant_removed: "Dihapus penyelenggara",
-  competition_cancelled: "Kompetisi dibatalkan",
+  competition_cancelled: "Lomba dibatalkan",
   competition_event_start_moved: "Jadwal acara berubah",
 };
 

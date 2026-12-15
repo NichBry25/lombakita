@@ -477,7 +477,7 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
     {
       institutionSlug: host.institutionSlug,
       title: "Olimpiade Sains Nasional",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay"],
       mode: "team",
@@ -1257,7 +1257,7 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
 
       expect(await cancelNoticesOf(tx, entrant.candidate.id)).toEqual([
         {
-          title: "Kompetisi dibatalkan",
+          title: "Lomba dibatalkan",
           body: '"Olimpiade Sains Nasional" dibatalkan oleh penyelenggara. Alasan: Minimum peserta tidak tercapai.',
         },
       ]);

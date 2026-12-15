@@ -165,7 +165,7 @@ export const probes = [
   params: Promise<{ institutionSlug: string; slug: string }>;
 }) {
   return (
-    <Suspense fallback={<p>Memuat detail kompetisi…</p>}>
+    <Suspense fallback={<p>Memuat detail lomba…</p>}>
       <StreamedCompetitionDetail {...props} />
     </Suspense>
   );

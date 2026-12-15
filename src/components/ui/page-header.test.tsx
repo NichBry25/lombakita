@@ -27,7 +27,7 @@ describe("PageHeader back arrow", () => {
 describe("PageHeader title mark", () => {
   it("sits with the last word of the title inside the heading", () => {
     const { container } = render(
-      <PageHeader title="Kompetisi unggulan baru" titleMark={<span>Draf</span>} />,
+      <PageHeader title="Lomba unggulan baru" titleMark={<span>Draf</span>} />,
     );
 
     const lastWord = container.querySelector(".page-heading-last-word");
@@ -37,10 +37,10 @@ describe("PageHeader title mark", () => {
   });
 
   it("adds nothing when there is no mark", () => {
-    const { container } = render(<PageHeader title="Kompetisi" titleMark={null} />);
+    const { container } = render(<PageHeader title="Lomba" titleMark={null} />);
 
     expect(container.querySelector(".page-heading-mark")).toBeNull();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Kompetisi");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Lomba");
   });
 });
 
@@ -48,8 +48,8 @@ describe("PageHeader action", () => {
   it("puts an icon action on the title line", () => {
     const { container } = render(
       <PageHeader
-        title="Kompetisi"
-        action={{ kind: "icon", control: <button type="button">Buat kompetisi</button> }}
+        title="Lomba"
+        action={{ kind: "icon", control: <button type="button">Buat lomba</button> }}
       />,
     );
 

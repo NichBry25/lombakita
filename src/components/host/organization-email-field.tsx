@@ -242,7 +242,7 @@ export function OrganizationEmailField({
         {showsHelp ? (
           <p id="organization-email-help" className="form-help">
             Pakai email berdomain organisasi Anda, misalnya nama@kampus.ac.id. Begitu kodenya cocok,
-            kompetisi Anda langsung tayang tanpa pemeriksaan staf.{" "}
+            lomba Anda langsung tayang tanpa pemeriksaan staf.{" "}
             <Link href="/panduan#tepercaya">Pelajari status tepercaya</Link>.
           </p>
         ) : null}

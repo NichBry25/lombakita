@@ -255,7 +255,7 @@ const seedCompetition = async (tx: Tx, input: CompetitionSeed): Promise<SeededCo
       institutionId: institution!.id,
       slug: competitionSlug,
       title: competitionTitle,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "team",
       minTeamSize: input.minTeamSize,
       maxTeamSize: input.maxTeamSize,

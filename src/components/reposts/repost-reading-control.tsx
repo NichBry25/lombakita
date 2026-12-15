@@ -369,7 +369,7 @@ export function RepostReadingControl({
           loading={isReading}
           onClick={() => void readPost()}
         >
-          Isi dari postingan
+          Isian AI
         </Button>
       </ReadingStartRow>
       {openReading ? (

@@ -83,7 +83,7 @@ describe("the audience of the eligibility part", () => {
     expect(result).toEqual({
       ok: false,
       errorMessage:
-        "Kompetisi ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
+        "Lomba ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
     });
   });
 
@@ -106,7 +106,7 @@ describe("the audience of the eligibility part", () => {
     expect(result).toEqual({
       ok: false,
       errorMessage:
-        "Untuk tidak bisa dikosongkan setelah kompetisi terbit. Biarkan minimal satu pilihan.",
+        "Untuk tidak bisa dikosongkan setelah lomba terbit. Biarkan minimal satu pilihan.",
     });
   });
 
@@ -129,7 +129,7 @@ describe("the audience of the eligibility part", () => {
     expect(result).toEqual({
       ok: false,
       errorMessage:
-        "Status tepercaya akun Anda dicabut staf, jadi isi kompetisi yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
+        "Status tepercaya akun Anda dicabut staf, jadi isi lomba yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
     });
   });
 });

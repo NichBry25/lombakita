@@ -446,7 +446,7 @@ describe("the organizer participants page per cabang", () => {
     expect(mockTileHeader).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Peserta Lomba Puisi 2027",
-        subLine: "Tinjau pendaftaran, submission, dan hasil.",
+        subLine: "Tinjau pendaftaran, karya, dan hasil.",
       }),
     );
     const exportHrefs = exportHrefsIn(html);
@@ -479,7 +479,7 @@ describe("the organizer participants page per cabang", () => {
     expect(mockTileHeader).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Fisika",
-        subLine: "Cabang Fisika di Lomba Puisi 2027. Tinjau pendaftaran, submission, dan hasil.",
+        subLine: "Cabang Fisika di Lomba Puisi 2027. Tinjau pendaftaran, karya, dan hasil.",
         backHref: COMPETITION_PATH,
         backName: "Lomba Puisi 2027",
       }),

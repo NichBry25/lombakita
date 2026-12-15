@@ -15,7 +15,7 @@ import { VerifyRoleForm, type RegisteredContact } from "./verify-role-form";
 
 const ROLE_HEADLINE: Record<VerifiableRole, string> = {
   candidate: "Daftar sebagai kandidat",
-  recruiter: "Mulai menyelenggarakan kompetisi",
+  recruiter: "Mulai menyelenggarakan lomba",
 };
 
 // The host step shows only the name and phone from sign-up, so no other profile field reaches the

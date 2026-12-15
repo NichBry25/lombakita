@@ -106,21 +106,21 @@ const TEAM_ERROR_COPY: SurfaceCopy = {
   team_invalid_name: "Nama tim harus 2 sampai 80 karakter.",
   team_invalid_identifier: "Masukkan username atau alamat email yang valid.",
   team_invite_recipient_not_found: "Tidak ada akun dengan username tersebut.",
-  team_competition_not_found: "Kompetisi tidak ditemukan.",
-  team_competition_not_published: "Kompetisi tidak tersedia untuk pendaftaran.",
-  team_competition_mode_not_allowed: "Kompetisi ini hanya menerima pendaftaran individu.",
-  team_registration_not_allowed: "Kompetisi ini hanya menerima pendaftaran individu.",
+  team_competition_not_found: "Lomba tidak ditemukan.",
+  team_competition_not_published: "Lomba tidak tersedia untuk pendaftaran.",
+  team_competition_mode_not_allowed: "Lomba ini hanya menerima pendaftaran individu.",
+  team_registration_not_allowed: "Lomba ini hanya menerima pendaftaran individu.",
   team_competition_registration_closed: "Batas waktu pendaftaran telah terlewat.",
   registration_window_closed: "Batas waktu pendaftaran telah terlewat.",
-  registration_not_yet_open: "Pendaftaran kompetisi ini belum dibuka.",
+  registration_not_yet_open: "Pendaftaran lomba ini belum dibuka.",
   team_not_found: "Tim ini sudah tidak ada. Muat ulang halaman.",
   team_not_captain: "Hanya kapten tim yang dapat melakukan tindakan ini.",
   team_not_forming: "Tim ini sudah tidak dalam tahap pembentukan. Muat ulang halaman.",
-  team_name_taken: "Nama tim ini sudah dipakai di kompetisi ini. Pilih nama lain.",
-  team_candidate_already_member: "Anda sudah tergabung dalam tim untuk kompetisi ini.",
+  team_name_taken: "Nama tim ini sudah dipakai di lomba ini. Pilih nama lain.",
+  team_candidate_already_member: "Anda sudah tergabung dalam tim untuk lomba ini.",
   team_host_of_competition: COMPETITION_HOST_CANNOT_JOIN_MESSAGE,
   team_member_host_of_competition:
-    "Tim ini memiliki anggota yang merupakan pemilik atau staf penyelenggara kompetisi ini, jadi tim belum dapat didaftarkan. Keluarkan anggota tersebut, lalu daftarkan tim lagi.",
+    "Tim ini memiliki anggota yang merupakan pemilik atau staf penyelenggara lomba ini, jadi tim belum dapat didaftarkan. Keluarkan anggota tersebut, lalu daftarkan tim lagi.",
   institution_suspended: INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
   ...COMPETITION_FREEZE_REFUSAL_COPY,
   team_at_capacity: "Tim telah mencapai kapasitas maksimum.",
@@ -132,7 +132,7 @@ const TEAM_ERROR_COPY: SurfaceCopy = {
   team_captain_cannot_leave:
     "Kapten tidak dapat meninggalkan tim. Bubarkan tim jika ingin berhenti.",
   team_forbidden: "Hanya kapten atau anggota itu sendiri yang dapat mengeluarkan anggota.",
-  team_member_already_registered: "Satu atau lebih anggota tim sudah terdaftar di kompetisi ini.",
+  team_member_already_registered: "Satu atau lebih anggota tim sudah terdaftar di lomba ini.",
   team_state_conflict: "Status tim baru saja berubah. Muat ulang halaman lalu coba lagi.",
   team_not_submitted: "Tim ini belum didaftarkan, jadi tidak ada pendaftaran yang bisa dibatalkan.",
   team_register_again_closed_by_payment_proof: TEAM_REGISTER_AGAIN_CLOSED_MESSAGE,
@@ -140,7 +140,7 @@ const TEAM_ERROR_COPY: SurfaceCopy = {
   // in force. All three collapse to one code server-side so none of them leaks, and none of them is
   // the candidate's to fix. A generic "coba lagi" message would invite a retry that cannot succeed.
   registration_payment_unavailable:
-    "Penyelenggara kompetisi ini belum dapat menerima pembayaran, jadi pendaftaran berbayar belum bisa diproses. Hubungi penyelenggara.",
+    "Penyelenggara lomba ini belum dapat menerima pembayaran, jadi pendaftaran berbayar belum bisa diproses. Hubungi penyelenggara.",
 };
 
 // On an invitation the already-member refusal is about the invitee, not the caller.
@@ -329,7 +329,7 @@ const TEAM_CANCEL_MESSAGE: Record<string, string> = {
   cancellation_not_supported_for_paid:
     "Pendaftaran tidak dapat dibatalkan setelah bukti transfer dikirim.",
   cancellation_disabled_by_institution:
-    "Penyelenggara tidak mengizinkan pembatalan untuk kompetisi ini.",
+    "Penyelenggara tidak mengizinkan pembatalan untuk lomba ini.",
   cancellation_window_closed: "Batas waktu pembatalan telah terlewat.",
 };
 
@@ -368,7 +368,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
   const sizeAboveMax = props.maxTeamSize !== null && registrationSeatCount > props.maxTeamSize;
   const submitDisabledReason = (() => {
     if (status !== "forming") return `Tim sudah berstatus '${getTeamStatusLabel(status)}'`;
-    if (!props.registrationOpen) return "Pendaftaran kompetisi belum dibuka atau sudah ditutup";
+    if (!props.registrationOpen) return "Pendaftaran lomba belum dibuka atau sudah ditutup";
     if (sizeBelowMin) {
       return props.isFreeCompetition
         ? `Tim membutuhkan minimal ${props.minTeamSize} orang, dihitung dari anggota dan undangan yang masih berlaku`

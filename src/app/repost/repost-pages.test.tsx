@@ -59,7 +59,7 @@ import EditStaffLoading from "../admin/reposts/[competitionId]/loading";
 const COMPETITION_ID = "11111111-1111-4111-8111-111111111111";
 const POSTER_ID = "poster-1";
 const WORKSPACE_NAME = "Himpunan Mahasiswa Informatika";
-const NOT_CONFIRMED_MESSAGE = "Konfirmasi email kamu dulu sebelum menambahkan lomba.";
+const NOT_CONFIRMED_MESSAGE = "Konfirmasi email Anda dulu sebelum menambahkan lomba.";
 const CLAIMED_MESSAGE = "Repost ini sudah diklaim penyelenggara dan tidak bisa diubah dari sini.";
 const TAKEN_DOWN_MESSAGE = "Repost ini sudah diturunkan dan tidak bisa diubah.";
 

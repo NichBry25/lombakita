@@ -189,7 +189,7 @@ const seedHostedCompetition = async (tx: Database, registrationEndAt: Date) => {
       institutionId: institution.id,
       slug: `reminder-comp-${suffix}`,
       title: `Lomba Hosted ${suffix}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "team",
       minTeamSize: 2,
       maxTeamSize: 4,

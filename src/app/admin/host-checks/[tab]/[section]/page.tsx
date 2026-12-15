@@ -11,7 +11,7 @@ import { requireRolePage } from "@/server/auth/page-guard";
 import { QUEUE_TABS, queueTabOf, sectionHrefOf } from "../../queue-sections";
 
 const QUEUE_TITLE = "Antrean pemeriksaan";
-const QUEUE_DESCRIPTION = "Periksa penyelenggara baru, centang ruang kerja, dan laporan kompetisi.";
+const QUEUE_DESCRIPTION = "Periksa penyelenggara baru, centang institusi, dan laporan lomba.";
 
 export const metadata = {
   title: QUEUE_TITLE,

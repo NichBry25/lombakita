@@ -21,8 +21,8 @@ export type LinimasaNode = {
 export const LINIMASA_LABELS = {
   registrationStart: "Pendaftaran dibuka",
   registrationClose: "Batas pendaftaran",
-  eventStart: "Mulai kompetisi",
-  eventEnd: "Akhir kompetisi",
+  eventStart: "Mulai lomba",
+  eventEnd: "Akhir lomba",
   results: "Pengumuman hasil",
 } as const;
 

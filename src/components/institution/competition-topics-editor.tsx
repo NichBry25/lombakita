@@ -38,7 +38,7 @@ import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
+  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
   competition_topics_invalid: "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   competition_topics_invalid_value: "Pilih topik dari daftar yang tersedia.",
   competition_topics_duplicate: "Satu topik hanya dapat dipilih sekali.",

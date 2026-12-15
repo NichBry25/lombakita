@@ -36,7 +36,7 @@ export default async function SavedCompetitionsPage({
 
   return (
     <main className="page-shell app-page saved-page">
-      <PageHeader title="Kompetisi tersimpan" />
+      <PageHeader title="Lomba tersimpan" />
 
       {hasAnySaved ? (
         <SavedControls filters={filters} names={names} matchCount={result.meta.total} />
@@ -45,14 +45,14 @@ export default async function SavedCompetitionsPage({
       {result.data.length === 0 && !isFiltered ? (
         <EmptyState
           kind="nothing-yet"
-          title="Belum ada kompetisi tersimpan"
-          description="Gunakan tombol simpan di halaman detail kompetisi untuk mengisi daftar ini."
-          action={{ label: "Jelajahi kompetisi", href: "/competitions" }}
+          title="Belum ada lomba tersimpan"
+          description="Gunakan tombol simpan di halaman detail lomba untuk mengisi daftar ini."
+          action={{ label: "Jelajahi lomba", href: "/competitions" }}
         />
       ) : result.data.length === 0 ? (
         <EmptyState
           kind="no-match"
-          title="Tidak ada kompetisi yang cocok"
+          title="Tidak ada lomba yang cocok"
           description="Coba kata kunci lain atau pilih status lain."
         />
       ) : (
@@ -82,7 +82,7 @@ export default async function SavedCompetitionsPage({
                 ) : null}
                 {item.savedStatus === "unavailable" ? (
                   <p className="record-note record-note-error">
-                    Kompetisi ini tidak lagi tersedia untuk pendaftaran.
+                    Lomba ini tidak lagi tersedia untuk pendaftaran.
                   </p>
                 ) : null}
               </div>
@@ -99,7 +99,7 @@ export default async function SavedCompetitionsPage({
           <Pagination
             page={result.meta.page}
             totalPages={result.meta.totalPages}
-            label="Halaman kompetisi tersimpan"
+            label="Halaman lomba tersimpan"
             hrefFor={(target) => savedHref(filters, target)}
           />
           <SavedPageSize filters={filters} />

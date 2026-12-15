@@ -296,7 +296,7 @@ const createDraft = async (tx: Database, host: Host, input: DraftInput = {}): Pr
     {
       institutionSlug: host.institutionSlug,
       title: input.title ?? "Olimpiade Sains Nasional",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay", "debate"],
       mode: input.mode ?? "individual",
@@ -1867,7 +1867,7 @@ const createFourCabangDraft = async (tx: Database, host: Host): Promise<string> 
     {
       institutionSlug: host.institutionSlug,
       title: "Olimpiade Sains Nasional",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay"],
       mode: "team",

@@ -18,11 +18,11 @@ export type Refusal = {
 const REQUIRED_FIELD_MESSAGE = "Wajib diisi.";
 
 const REFUSAL_COPY: Partial<Record<string, string>> = {
-  forbidden: "Kamu tidak punya akses untuk mengubah repost ini.",
+  forbidden: "Anda tidak punya akses untuk mengubah repost ini.",
   repost_not_found: "Repost tidak ditemukan.",
   repost_storage_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
   repost_already_taken_down: "Repost ini sudah diturunkan.",
-  repost_email_not_confirmed: "Konfirmasi email kamu dulu sebelum melanjutkan.",
+  repost_email_not_confirmed: "Konfirmasi email Anda dulu sebelum melanjutkan.",
   host_trust_removed: "Akun ini tidak bisa menambahkan lomba.",
   competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
   repost_reading_unavailable:

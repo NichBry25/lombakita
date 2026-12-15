@@ -57,15 +57,15 @@ const createWorkspaceHrefReturningTo = (competitionId: string): string => {
 };
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
-const MOVED_TEXT = "Lomba ini sudah dipindahkan ke ruang kerja kamu.";
+const MOVED_TEXT = "Lomba ini sudah dipindahkan ke institusi Anda.";
 const TAKEN_DOWN_TEXT = "Lomba ini sudah diturunkan.";
-const PENDING_TEXT = "Klaim kamu menunggu pemeriksaan tim Lombakita.";
-const DISPUTED_TEXT = "Repost ini sudah diklaim. Tim Lombakita akan memeriksa klaim kamu.";
+const PENDING_TEXT = "Klaim Anda menunggu pemeriksaan tim Lombakita.";
+const DISPUTED_TEXT = "Repost ini sudah diklaim. Tim Lombakita akan memeriksa klaim Anda.";
 
 const SEND_FALLBACK = "Klaim gagal dikirim. Coba lagi.";
 const UPLOAD_FALLBACK = "Dokumen gagal diunggah. Coba lagi.";
-const ACTION_MISSING_MESSAGE = "Pilih apa yang ingin kamu lakukan.";
-const TARGET_MISSING_MESSAGE = "Pilih ruang kerja tujuan.";
+const ACTION_MISSING_MESSAGE = "Pilih apa yang ingin Anda lakukan.";
+const TARGET_MISSING_MESSAGE = "Pilih institusi tujuan.";
 const METHOD_MISSING_MESSAGE = "Pilih bukti.";
 
 const DOCUMENT_INPUT_ID = "repost-claim-document-input";
@@ -119,11 +119,11 @@ function ActionChoice({
   return (
     <FormField>
       <FormLabelText as="p" id="repost-claim-action-label" required>
-        Apa yang ingin kamu lakukan?
+        Apa yang ingin Anda lakukan?
       </FormLabelText>
       <div role="radiogroup" aria-labelledby="repost-claim-action-label" className="stack-sm">
         <ChoiceCard
-          title="Pindahkan ke ruang kerja saya"
+          title="Pindahkan ke institusi saya"
           selected={action === "move"}
           disabled={!hasTargets}
           onSelect={() => onChooseAction("move")}
@@ -137,14 +137,14 @@ function ActionChoice({
       {hasTargets ? null : (
         <p className="form-help">
           <ButtonLink href={createWorkspaceHrefReturningTo(competitionId)} variant="link" size="sm">
-            Buat ruang kerja dulu, lalu kembali ke halaman ini.
+            Buat institusi dulu, lalu kembali ke halaman ini.
           </ButtonLink>
         </p>
       )}
       {action === "move" && hasTargets ? (
         <SelectField
           id="repost-claim-target"
-          label="Ruang kerja tujuan"
+          label="Institusi tujuan"
           options={options}
           value={targetId ?? ""}
           onChange={onChooseTarget}
@@ -166,7 +166,7 @@ function BioAddress({
 }) {
   if (action === null) return null;
   if (action === "move" && target === undefined) {
-    return <p className="form-help">Pilih ruang kerja tujuan dulu untuk melihat alamatnya.</p>;
+    return <p className="form-help">Pilih institusi tujuan dulu untuk melihat alamatnya.</p>;
   }
   const address = action === "move" ? target?.workspaceUrl : repostUrl;
   return (

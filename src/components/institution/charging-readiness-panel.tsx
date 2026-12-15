@@ -58,8 +58,8 @@ export function ChargingReadinessPanel({
       <details className="reading-fold readiness-fold">
         <summary>
           <span>
-            <strong>Pendaftaran berbayar belum dapat diaktifkan.</strong> Kompetisi yang terbit
-            tetap tayang dan tidak diturunkan.
+            <strong>Pendaftaran berbayar belum dapat diaktifkan.</strong> Lomba yang terbit tetap
+            tayang dan tidak diturunkan.
           </span>
           <span className="reading-fold-chevron" aria-hidden="true" />
         </summary>

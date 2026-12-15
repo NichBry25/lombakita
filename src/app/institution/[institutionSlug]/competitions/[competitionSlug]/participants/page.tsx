@@ -95,7 +95,7 @@ const PARTICIPANT_COLUMNS: readonly TableColumn[] = [
   { key: "type", header: "Tipe", kind: "text" },
   { key: "status", header: "Status", kind: "pill" },
   { key: "members", header: "Anggota", kind: "number" },
-  { key: "submission", header: "Submission", kind: "text" },
+  { key: "submission", header: "Karya", kind: "text" },
   { key: "review", header: "Tinjauan", kind: "pill" },
   { key: "documents", header: "Dokumen", kind: "pill" },
   { key: "registeredAt", header: "Terdaftar", kind: "date" },
@@ -375,7 +375,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         <TileHeader
           tile={<CompetitionTopicTile topic={primaryTopic} />}
           title={truncateText(cabang.title, 38)}
-          subLine={`Cabang ${cabang.title} di ${competitionTitle}. Tinjau pendaftaran, submission, dan hasil.`}
+          subLine={`Cabang ${cabang.title} di ${competitionTitle}. Tinjau pendaftaran, karya, dan hasil.`}
           backHref={competitionPath}
           backName={competitionTitle}
         />
@@ -384,7 +384,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           tile={<CompetitionTopicTile topic={primaryTopic} />}
           // The name is capped so a long title cannot push the heading across the whole page.
           title={`Peserta ${truncateText(competitionTitle, 38)}`}
-          subLine="Tinjau pendaftaran, submission, dan hasil."
+          subLine="Tinjau pendaftaran, karya, dan hasil."
           backHref={competitionPath}
           backName={competitionTitle}
         />
@@ -428,7 +428,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             <dd>{result.counts.removed}</dd>
           </div>
           <div>
-            <dt>Ada submission</dt>
+            <dt>Ada karya</dt>
             <dd>{result.counts.withSubmissions}</dd>
           </div>
         </dl>
@@ -439,7 +439,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
               {SUSPENDED_WORKSPACE_EXPORTS_MESSAGE}
             </p>
           ) : (
-            <nav className="participant-summary-exports" aria-label="Ekspor data kompetisi">
+            <nav className="participant-summary-exports" aria-label="Ekspor data lomba">
               <span>Ekspor</span>
               <ExportDownloadLink
                 href={`${exportBasePath}/registrants${exportQuery}`}
@@ -447,7 +447,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
               />
               <ExportDownloadLink
                 href={`${exportBasePath}/submissions${exportQuery}`}
-                label="Submission"
+                label="Karya"
               />
               <ExportDownloadLink href={`${exportBasePath}/results${exportQuery}`} label="Hasil" />
             </nav>

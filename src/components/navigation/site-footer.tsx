@@ -60,7 +60,7 @@ export function SiteFooter() {
         <div className="stack-sm">
           <span className="footer-wordmark" aria-hidden="true" />
           <p className="footer-copy">
-            Temukan kompetisi yang tepat, pahami persyaratannya, lalu melangkah dengan yakin.
+            Temukan lomba yang tepat, pahami persyaratannya, lalu melangkah dengan yakin.
           </p>
         </div>
         <div className="footer-info">

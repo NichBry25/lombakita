@@ -323,7 +323,7 @@ const createPublishableDraft = async (
     {
       institutionSlug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -761,9 +761,9 @@ const SECOND_HOST_ADDRESS = "sari.host@acme.example";
 const OPERATOR_ADDRESS = "ops.staf@acme.example";
 const OTHER_ADDRESS = "dina@example.test";
 const ORGANIZATION_ADDRESS = "budi.kerja@acme.example";
-const REASON = "Kontak palsu di beberapa kompetisi.";
+const REASON = "Kontak palsu di beberapa lomba.";
 const REMOVED_TITLE = "Status tepercaya Anda dicabut";
-const REMOVED_BODY = `Alasan: ${REASON} Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya diperiksa staf sebelum tayang.`;
+const REMOVED_BODY = `Alasan: ${REASON} Lomba yang sudah tayang tetap tayang. Lomba berikutnya diperiksa staf sebelum tayang.`;
 
 describe.skipIf(skipWithoutDatabase)("the staff removal of a host's trust (rolled back)", () => {
   it("removes the trust of a trusted host through the route, keeps its published competition and sends the notice", async () => {
@@ -777,7 +777,7 @@ describe.skipIf(skipWithoutDatabase)("the staff removal of a host's trust (rolle
       const operator = await plantOperator(tx, OPERATOR_ADDRESS);
 
       const removed = await removeThroughRoute(tx, operator, host, {
-        reason: "  Kontak palsu di beberapa kompetisi.  ",
+        reason: "  Kontak palsu di beberapa lomba.  ",
       });
 
       expect(removed.status).toBe(200);
@@ -1497,7 +1497,7 @@ describe.skipIf(skipWithoutDatabase)(
 
     const HELD_FIELD_ROWS: HeldFieldRow[] = [
       { field: "title", value: () => NEW_TITLE },
-      { field: "description", value: () => "Deskripsi kompetisi yang diubah." },
+      { field: "description", value: () => "Deskripsi lomba yang diubah." },
       { field: "location", value: () => "offline" },
       { field: "registrationStartAt", value: (before) => dayAfter(before.registrationStartAt) },
       { field: "eventStartAt", value: (before) => dayAfter(before.eventStartAt) },

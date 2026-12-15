@@ -135,8 +135,8 @@ function RemovalForm({
   return (
     <form id={REMOVE_FORM_ID} noValidate onSubmit={submit} className="stack-md">
       <p>
-        {state.participantName} dihapus dari kompetisi ini dan diberi tahu beserta alasannya. Orang
-        ini tidak dapat mendaftar lagi.
+        {state.participantName} dihapus dari lomba ini dan diberi tahu beserta alasannya. Orang ini
+        tidak dapat mendaftar lagi.
       </p>
 
       {state.isTeamMember ? (
@@ -282,7 +282,7 @@ function useParticipantRemovalDialogs({
   const openUndo = () => {
     openModal({
       title: "Batalkan penghapusan?",
-      body: "Peserta kembali ke kompetisi ini dan diberi tahu. Seluruh tim kembali bila tim ikut dihapus.",
+      body: "Peserta kembali ke lomba ini dan diberi tahu. Seluruh tim kembali bila tim ikut dihapus.",
       alert: true,
       actions: [
         { label: "Batal" },

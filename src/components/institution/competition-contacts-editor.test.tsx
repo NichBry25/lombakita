@@ -377,7 +377,7 @@ const COMPETITION = {
   id: "comp_1",
   slug: "lomba-contoh-2026",
   title: "Lomba Contoh 2026",
-  description: "Deskripsi kompetisi untuk pengujian.",
+  description: "Deskripsi lomba untuk pengujian.",
   mode: "individual",
   location: "online",
   minTeamSize: null,
@@ -606,7 +606,7 @@ describe("the contact persons part in the edit shell", () => {
     const reasonsList = () => document.querySelector(".publish-reasons-list")?.textContent;
     await waitFor(() =>
       expect(reasonsList()).toContain(
-        "Institusi ini sedang ditangguhkan oleh tim Lombakita. Kompetisi tidak dapat diterbitkan.",
+        "Institusi ini sedang ditangguhkan oleh tim Lombakita. Lomba tidak dapat diterbitkan.",
       ),
     );
     expect(reasonsList()).not.toContain(CONTACT_MISSING_REASON);
@@ -614,9 +614,9 @@ describe("the contact persons part in the edit shell", () => {
 
   describe("when the press may open a host check", () => {
     const WAIT_SENTENCE = "Perkiraan 1x24 jam pada hari kerja.";
-    const NEEDED_SENTENCE = `Kompetisi pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
-    const PENDING_SENTENCE = `Staf Lombakita sedang memeriksa kompetisi ini. ${WAIT_SENTENCE}`;
-    const SENT_TOAST = `Kompetisi dikirim untuk diperiksa. ${WAIT_SENTENCE}`;
+    const NEEDED_SENTENCE = `Lomba pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
+    const PENDING_SENTENCE = `Staf Lombakita sedang memeriksa lomba ini. ${WAIT_SENTENCE}`;
+    const SENT_TOAST = `Lomba dikirim untuk diperiksa. ${WAIT_SENTENCE}`;
 
     const neededReadiness: CompetitionPublishReadiness = {
       canPublish: true,
@@ -659,7 +659,7 @@ describe("the contact persons part in the edit shell", () => {
       fireEvent.click(sendButton());
 
       expect(await screen.findByText(SENT_TOAST)).toBeTruthy();
-      expect(screen.queryByText("Kompetisi diterbitkan.")).toBeNull();
+      expect(screen.queryByText("Lomba diterbitkan.")).toBeNull();
       await waitFor(() =>
         expect(mockPush).toHaveBeenCalledWith(
           "/institution/institusi-contoh/competitions/lomba-contoh-2026",

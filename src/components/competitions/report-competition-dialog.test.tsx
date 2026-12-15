@@ -13,7 +13,7 @@ import { ReportCompetitionButton } from "./report-competition-dialog";
 
 const REPORTS_URL = "/api/v1/competitions/comp_1/reports";
 const SENT_TOAST = "Laporan terkirim. Staf Lombakita akan memeriksanya.";
-const DIALOG_NAME = "Laporkan kompetisi ini";
+const DIALOG_NAME = "Laporkan lomba ini";
 
 type SentRequest = { url: string; method: string; userHeader: string | null; body: unknown };
 
@@ -161,7 +161,7 @@ describe("the dialog", () => {
     renderButton();
     const dialog = openDialog();
 
-    const link = within(dialog).getByRole("link", { name: "Baca pedoman kompetisi" });
+    const link = within(dialog).getByRole("link", { name: "Baca pedoman lomba" });
     expect(link.getAttribute("href")).toBe("/panduan#pedoman");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
@@ -176,7 +176,7 @@ describe("the dialog", () => {
         (_, element) =>
           element?.tagName === "P" &&
           element.textContent ===
-            "Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor. Baca pedoman kompetisi.",
+            "Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor. Baca pedoman lomba.",
       ),
     ).toBeTruthy();
     const group = within(dialog).getByRole("radiogroup", { name: "Alasan (wajib)" });
@@ -242,8 +242,8 @@ describe("a refused report", () => {
   const REFUSALS: Array<[string, number, string]> = [
     ["report_note_required", 400, "Tulis catatan untuk alasan Lainnya."],
     ["report_note_too_long", 400, "Catatan terlalu panjang. Maksimal 1000 karakter."],
-    ["report_by_host", 403, "Penyelenggara tidak dapat melaporkan kompetisinya sendiri."],
-    ["report_competition_not_found", 404, "Kompetisi ini tidak dapat dilaporkan."],
+    ["report_by_host", 403, "Penyelenggara tidak dapat melaporkan lombanya sendiri."],
+    ["report_competition_not_found", 404, "Lomba ini tidak dapat dilaporkan."],
     ["session_user_mismatch", 409, SESSION_MISMATCH_MESSAGE],
     ["unexpected_code", 500, "Laporan gagal dikirim. Coba lagi."],
   ];
@@ -272,7 +272,7 @@ describe("a refused report", () => {
 
     pressSend(dialog);
 
-    await within(dialog).findByText("Kamu sudah melaporkan kompetisi ini.");
+    await within(dialog).findByText("Anda sudah melaporkan lomba ini.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: DIALOG_NAME })).toBeNull();
@@ -311,7 +311,7 @@ describe("an account that already reported", () => {
     expect(reportedButton.textContent).toBe("");
     fireEvent.click(reportedButton);
 
-    await screen.findByText("Kamu sudah melaporkan kompetisi ini.");
+    await screen.findByText("Anda sudah melaporkan lomba ini.");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(sent).toHaveLength(0);
   });

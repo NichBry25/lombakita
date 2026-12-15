@@ -6,7 +6,7 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { DetailActions } from "./detail-actions";
 
 // jsdom has no object URLs, and the download itself is not what these tests read.
-const createObjectURL = vi.fn(() => "blob:kompetisi");
+const createObjectURL = vi.fn(() => "blob:lomba");
 vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
 // jsdom cannot follow the download link it clicks.
 vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});

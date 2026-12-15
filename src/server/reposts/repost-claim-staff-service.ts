@@ -93,7 +93,7 @@ const STAFF_CHECK_LINES = {
   instagramBio:
     "Pastikan sendiri lewat pencarian bahwa akun sumber milik penyelenggara, lalu buka unggahan asli dan bio akun itu.",
   staffCheckOnManualRepost:
-    "Hubungi penyelenggara hanya lewat kanal yang kamu temukan sendiri, bukan yang disebut di listing.",
+    "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing.",
   staffCheckOnStaffRepost: "Hubungi penyelenggara lewat kanal yang ditunjukkan unggahan asli.",
 } as const;
 

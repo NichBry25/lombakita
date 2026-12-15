@@ -25,15 +25,14 @@ import { CompetitionTopicsEditor } from "@/components/institution/competition-to
 
 const COMPETITION_CREATE_ERROR_MESSAGES: Record<string, string> = {
   recruiter_role_not_verified:
-    "Verifikasi akun penyelenggara Anda terlebih dahulu untuk membuat kompetisi.",
-  recruiter_tier_insufficient: "Selesaikan verifikasi penyelenggara untuk dapat membuat kompetisi.",
+    "Verifikasi akun penyelenggara Anda terlebih dahulu untuk membuat lomba.",
+  recruiter_tier_insufficient: "Selesaikan verifikasi penyelenggara untuk dapat membuat lomba.",
   competition_invalid_value: "Periksa judul, slug, dan topik lalu coba lagi.",
   competition_topics_invalid: "Pilih minimal satu topik.",
   competition_topics_invalid_value: "Pilih topik dari daftar yang tersedia.",
   competition_topics_duplicate: "Satu topik hanya dapat dipilih sekali.",
   competition_topics_too_many: "Maksimal 5 topik.",
-  competition_slug_taken:
-    "Slug ini sudah dipakai kompetisi lain di institusi ini. Pilih slug lain.",
+  competition_slug_taken: "Slug ini sudah dipakai lomba lain di institusi ini. Pilih slug lain.",
   institution_suspended: "Institusi ini sedang ditangguhkan oleh tim Lombakita.",
 };
 
@@ -133,7 +132,7 @@ export const InstitutionCompetitionCreateShell = ({
       addToast({ type: "error", message: "Pilih minimal satu topik." });
       return;
     }
-    void runAndNavigate(() => createAndOpen(destination), { message: "Membuat kompetisi…" });
+    void runAndNavigate(() => createAndOpen(destination), { message: "Membuat lomba…" });
   };
 
   const goBackToList = () => router.push(backHref);
@@ -148,7 +147,7 @@ export const InstitutionCompetitionCreateShell = ({
 
   return (
     <main className="page-shell app-page competition-form-page">
-      <PageHeader title="Buat kompetisi" />
+      <PageHeader title="Buat lomba" />
       <StepIndicator
         currentStep={1}
         totalSteps={COMPETITION_STEP_COUNT}
@@ -214,7 +213,7 @@ export const InstitutionCompetitionCreateShell = ({
           variant="plain"
           size="back"
           icon="arrow-left"
-          label="Kembali ke Kompetisi"
+          label="Kembali ke Lomba"
           onClick={onBack}
         />
         <div className="form-action-bar-end">

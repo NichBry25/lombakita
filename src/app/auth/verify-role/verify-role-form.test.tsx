@@ -17,7 +17,7 @@ const CODE_URL = "/api/v1/me/organization-email/code";
 const CONFIRM_URL = "/api/v1/me/organization-email/confirm";
 const ADDRESS = "sekretaris@kampus.example";
 const STAFF_CHECK_SENTENCE =
-  "Jika tidak menggunakan email organisasi yang terkonfirmasi, kompetisi pertama Anda akan diperiksa staf terlebih dahulu sebelum tayang.";
+  "Jika tidak menggunakan email organisasi yang terkonfirmasi, lomba pertama Anda akan diperiksa staf terlebih dahulu sebelum tayang.";
 const REGISTERED_CONTACT = { fullName: "Andi Saputra", phoneNumber: "081234567890" };
 
 const fetchMock = vi.fn();
@@ -189,9 +189,7 @@ describe("where the role form goes once the role is added", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mulai menyelenggarakan" }));
 
     expect(
-      await screen.findByText(
-        "Akun Anda tepercaya. Kompetisi yang Anda terbitkan langsung tayang.",
-      ),
+      await screen.findByText("Akun Anda tepercaya. Lomba yang Anda terbitkan langsung tayang."),
     ).toBeTruthy();
     expect(assign).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "Lanjut" }).getAttribute("href")).toBe(

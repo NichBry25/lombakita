@@ -968,7 +968,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
       );
       for (const userId of [world.captainId, world.memberBId, world.memberCId]) {
         const [notice] = await inboxOf(tx, userId);
-        expect(notice?.body, userId).toContain("Kamu bisa melanjutkan pembayaran sampai");
+        expect(notice?.body, userId).toContain("Anda bisa melanjutkan pembayaran sampai");
       }
     });
   });

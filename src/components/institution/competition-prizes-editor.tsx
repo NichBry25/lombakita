@@ -32,7 +32,7 @@ import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 const PRIZES_LOCKED_CODE = "competition_prizes_locked_after_publish";
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
-  forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
+  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
   competition_prizes_invalid_payload:
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   competition_prizes_invalid_value: "Periksa data hadiah lalu coba lagi.",

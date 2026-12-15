@@ -87,7 +87,7 @@ describe("InstitutionCompetitionsShell search", () => {
     ]);
     await screen.findByText("Judul lomba-poster");
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "Cari kompetisi" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari lomba" }), {
       target: { value: "SAINS" },
     });
     expect(screen.getByText("Judul lomba-poster")).toBeTruthy();
@@ -102,7 +102,7 @@ describe("InstitutionCompetitionsShell search", () => {
     mountWith([competition("lomba-poster", "draft")]);
     await screen.findByText("Judul lomba-poster");
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "Cari kompetisi" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari lomba" }), {
       target: { value: "tidak ada" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Cari" }));
@@ -111,8 +111,8 @@ describe("InstitutionCompetitionsShell search", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tampilkan semua" }));
 
     expect(screen.getByText("Judul lomba-poster")).toBeTruthy();
-    expect(
-      (screen.getByRole("searchbox", { name: "Cari kompetisi" }) as HTMLInputElement).value,
-    ).toBe("");
+    expect((screen.getByRole("searchbox", { name: "Cari lomba" }) as HTMLInputElement).value).toBe(
+      "",
+    );
   });
 });

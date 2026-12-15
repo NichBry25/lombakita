@@ -55,7 +55,7 @@ const COMPETITION = {
   id: "comp_1",
   slug: "lomba-contoh-2026",
   title: "Lomba Contoh 2026",
-  description: "Deskripsi kompetisi untuk pengujian.",
+  description: "Deskripsi lomba untuk pengujian.",
   mode: "individual",
   location: "online",
   minTeamSize: null,
