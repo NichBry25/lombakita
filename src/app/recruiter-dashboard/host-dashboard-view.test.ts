@@ -55,7 +55,8 @@ const lombaOf = (patch: Partial<HostDashboardLomba> = {}): HostDashboardLomba =>
 const dashboardOf = (
   lomba: HostDashboardLomba[],
   institutions: UserInstitutionMembership[] = [institutionOf()],
-): HostDashboard => ({ institutions, lomba });
+  institutionIdsWithDocumentsInReview: string[] = [],
+): HostDashboard => ({ institutions, institutionIdsWithDocumentsInReview, lomba });
 
 const TRUSTED = { state: "trusted" } as const;
 const NOT_TRUSTED = { state: "not_trusted" } as const;
@@ -177,6 +178,12 @@ describe("the tasks that wait on an organizer", () => {
     });
 
     expect(hostTasksOf(dashboardOf([], [staffed]), TRUSTED, NOW)).toEqual([]);
+  });
+
+  it("asks for no name proof while the owner's documents are with staff", () => {
+    const institution = institutionOf({ nameProofDueAt: daysFromNow(12) });
+
+    expect(hostTasksOf(dashboardOf([], [institution], ["inst-1"]), TRUSTED, NOW)).toEqual([]);
   });
 
   describe("Email organisasi", () => {

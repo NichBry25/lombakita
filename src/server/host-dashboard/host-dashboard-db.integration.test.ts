@@ -279,7 +279,40 @@ describe.skipIf(skipWithoutDatabase)(
       await inRollback(async (tx) => {
         const host = await plantUser(tx, "host");
 
-        expect(await readHostDashboard(host, tx)).toEqual({ institutions: [], lomba: [] });
+        expect(await readHostDashboard(host, tx)).toEqual({
+          institutions: [],
+          institutionIdsWithDocumentsInReview: [],
+          lomba: [],
+        });
+      });
+    });
+
+    it("names the institutions whose documents wait for staff, and not one staff already decided", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+        const members = [{ userId: host, role: "institution_owner" as const }];
+        const waiting = await plantInstitution(tx, "Dokumen menunggu", members);
+        const decided = await plantInstitution(tx, "Dokumen diputuskan", members);
+        const viaLink = await plantInstitution(tx, "Tautan menunggu", members);
+        const requestOf = (institutionId: string) => ({
+          institutionId,
+          submittedByUserId: host,
+          targetInstitutionType: "company" as const,
+        });
+        await tx.insert(schema.institutionVerificationSubmissions).values([
+          { ...requestOf(waiting), requestedPath: "documents", status: "pending_review" },
+          { ...requestOf(decided), requestedPath: "documents", status: "rejected" },
+          {
+            ...requestOf(viaLink),
+            requestedPath: "instagram",
+            instagramUrl: "https://www.instagram.com/tautan.menunggu/",
+            status: "pending_review",
+          },
+        ]);
+
+        const dashboard = await readHostDashboard(host, tx);
+
+        expect(dashboard.institutionIdsWithDocumentsInReview).toEqual([waiting]);
       });
     });
   },

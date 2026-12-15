@@ -112,9 +112,14 @@ const tasksOfLomba = (
   return tasks;
 };
 
-// Only the owner may send the documents, so staff of the institution get no task.
-const nameProofTaskOf = (institution: UserInstitutionMembership): HostTask | null => {
+// Only the owner may send the documents, so staff of the institution get no task. Documents that
+// are with staff already leave nothing for the owner to do.
+const nameProofTaskOf = (
+  institution: UserInstitutionMembership,
+  hasDocumentsInReview: boolean,
+): HostTask | null => {
   if (institution.nameProofDueAt === null || !institution.isOwner) return null;
+  if (hasDocumentsInReview) return null;
   return {
     key: `name_proof:${institution.institutionId}`,
     kind: "name_proof",
@@ -167,7 +172,10 @@ export const hostTasksOf = (
   const workable = workableInstitutionsOf(dashboard);
   const tasks: HostTask[] = [];
   for (const institution of workable.values()) {
-    const nameProofTask = nameProofTaskOf(institution);
+    const hasDocumentsInReview = dashboard.institutionIdsWithDocumentsInReview.includes(
+      institution.institutionId,
+    );
+    const nameProofTask = nameProofTaskOf(institution, hasDocumentsInReview);
     if (nameProofTask !== null) tasks.push(nameProofTask);
   }
   for (const lomba of dashboard.lomba) {

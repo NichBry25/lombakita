@@ -98,7 +98,11 @@ const renderDashboard = async ({
   lomba?: unknown[];
 } = {}) => {
   mockReadHostStatusForAccount.mockResolvedValue(hostStatus);
-  mockReadHostDashboard.mockResolvedValue({ institutions, lomba });
+  mockReadHostDashboard.mockResolvedValue({
+    institutions,
+    institutionIdsWithDocumentsInReview: [],
+    lomba,
+  });
   mockGetCandidateProfile.mockResolvedValue(profile);
   return renderToStaticMarkup(await RecruiterDashboardPage());
 };

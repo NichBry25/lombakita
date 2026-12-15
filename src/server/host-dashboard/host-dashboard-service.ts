@@ -6,6 +6,7 @@ import {
   competitionRegistrations,
   competitions,
   financeManualPaymentProofs,
+  institutionVerificationSubmissions,
   recruiterVerificationSubmissions,
 } from "@/server/db/schema";
 import {
@@ -43,6 +44,8 @@ export type HostDashboardLomba = {
 
 export type HostDashboard = {
   institutions: UserInstitutionMembership[];
+  // Institutions whose documents are with staff now, so nothing more is asked of their owner.
+  institutionIdsWithDocumentsInReview: string[];
   lomba: HostDashboardLomba[];
 };
 
@@ -189,6 +192,23 @@ const readStaffCheckOfDrafts = async (
   return stateByDraft;
 };
 
+const readInstitutionIdsWithDocumentsInReview = async (
+  db: Database,
+  institutionIds: string[],
+): Promise<string[]> => {
+  const rows = await db
+    .selectDistinct({ institutionId: institutionVerificationSubmissions.institutionId })
+    .from(institutionVerificationSubmissions)
+    .where(
+      and(
+        inArray(institutionVerificationSubmissions.institutionId, institutionIds),
+        eq(institutionVerificationSubmissions.status, "pending_review"),
+        eq(institutionVerificationSubmissions.requestedPath, "documents"),
+      ),
+    );
+  return rows.map((row) => row.institutionId);
+};
+
 /**
  * The organizer dashboard of one account: the institutions it runs as owner or staff, and every
  * hosted lomba of those institutions with what waits on its organizer. The institutions come from
@@ -199,11 +219,16 @@ export const readHostDashboard = async (
   db: Database = getDb(),
 ): Promise<HostDashboard> => {
   const institutions = await listUserInstitutionMemberships(userId, db);
-  if (institutions.length === 0) return { institutions, lomba: [] };
+  if (institutions.length === 0) {
+    return { institutions, institutionIdsWithDocumentsInReview: [], lomba: [] };
+  }
 
   const institutionIds = institutions.map((institution) => institution.institutionId);
-  const rows = await readHostedLomba(db, institutionIds);
-  if (rows.length === 0) return { institutions, lomba: [] };
+  const [rows, institutionIdsWithDocumentsInReview] = await Promise.all([
+    readHostedLomba(db, institutionIds),
+    readInstitutionIdsWithDocumentsInReview(db, institutionIds),
+  ]);
+  if (rows.length === 0) return { institutions, institutionIdsWithDocumentsInReview, lomba: [] };
 
   const lombaIds = rows.map((row) => row.id);
   const draftIds = rows.filter((row) => row.status === "draft").map((row) => row.id);
@@ -233,5 +258,5 @@ export const readHostDashboard = async (
       staffCheck: staffCheckByDraft.get(row.id) ?? null,
     };
   });
-  return { institutions, lomba };
+  return { institutions, institutionIdsWithDocumentsInReview, lomba };
 };
