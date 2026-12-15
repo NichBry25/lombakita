@@ -9,7 +9,7 @@ import {
   type RepostFormStatus,
   type RepostPoster,
 } from "@/components/reposts/repost-form";
-import { STALE_CATEGORY_CLOSE_MESSAGE } from "@/components/reposts/repost-category-card";
+import { STALE_CATEGORY_CLOSE_MESSAGE } from "@/components/reposts/repost-categories-section";
 import { toRefusal } from "@/components/reposts/repost-form-refusal";
 import {
   EMPTY_REPOST_FORM_VALUES,
@@ -26,6 +26,7 @@ const routerPush = vi.fn();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/reposts/baru",
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: routerPush, refresh: vi.fn() }),
 }));
 
@@ -72,7 +73,11 @@ const chooseOption = (comboboxName: RegExp, optionName: RegExp) => {
   fireEvent.click(screen.getByRole("option", { name: optionName }));
 };
 
-const categoryCards = () => screen.getAllByRole("article");
+// One group per cabang. From the second cabang each is a tab panel, and only the open one shows.
+const categoryCards = () =>
+  screen.getAllByRole("group", { name: /^(Detail lomba|Cabang \d+)$/, hidden: true });
+
+const ADD_CABANG = "Tambah cabang lomba";
 
 const renderFormWithTwoCabang = (values: Partial<RepostFormValues> = {}) =>
   renderForm({ categories: [emptyCategory(), emptyCategory()], ...values });
@@ -112,20 +117,20 @@ describe("the required and optional markers", () => {
     expect(screen.getByRole("combobox", { name: "Lokasi (opsional)" })).toBeTruthy();
   });
 
-  it("marks a cabang field the publish needs as wajib and one it does not need as opsional", () => {
+  it("marks a cabang field the publish needs as wajib, and a row field it does not need carries no marker", () => {
     renderFormWithTwoCabang();
     const card = within(categoryCards()[0]!);
+    const rowTitle = (name: string) => card.getByText(name, { selector: ".cabang-row-title" });
 
     expect(card.getByLabelText(labelWithMarker("Nama cabang", "wajib"))).toBeTruthy();
     expect(card.getByLabelText(labelWithMarker("Pendaftaran ditutup", "wajib"))).toBeTruthy();
     expect(card.getByText(/^Audiens/).textContent).toContain("(wajib)");
-    expect(card.getByText(/^Biaya pendaftaran/).textContent).toContain("(wajib)");
-    expect(card.getByText(/^Topik/).textContent).toContain("(wajib)");
+    expect(rowTitle("Biaya pendaftaran").textContent).toContain("(wajib)");
+    expect(rowTitle("Topik").textContent).toContain("(wajib)");
 
-    expect(card.getByLabelText(labelWithMarker("Jam penutupan", "opsional"))).toBeTruthy();
-    expect(
-      card.getByLabelText(labelWithMarker("Batas pengumpulan karya", "opsional")),
-    ).toBeTruthy();
+    expect(card.getByLabelText("Jam penutupan")).toBeTruthy();
+    expect(card.getByLabelText("Batas pengumpulan karya")).toBeTruthy();
+    expect(rowTitle("Deskripsi cabang").textContent).toBe("Deskripsi cabang");
     expect(card.getByRole("combobox", { name: "Individu atau tim (opsional)" })).toBeTruthy();
     expect(
       card.getByLabelText(labelWithMarker("Total hadiah \\(rupiah\\)", "opsional")),
@@ -141,21 +146,24 @@ describe("the cabang cards", () => {
     expect(screen.queryByRole("button", { name: /^Hapus cabang/ })).toBeNull();
   });
 
-  it("adds a card for each press of Tambah cabang, up to 20, and then offers no more", () => {
+  it("adds a cabang for each press of the add button, up to 20, and then the button is off", () => {
     renderForm();
 
     for (let added = 1; added < 20; added += 1) {
-      fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+      fireEvent.click(screen.getByRole("button", { name: ADD_CABANG }));
     }
 
     expect(categoryCards()).toHaveLength(20);
-    expect(screen.queryByRole("button", { name: "Tambah cabang" })).toBeNull();
+    const addButton = screen.getByRole("button", { name: ADD_CABANG }) as HTMLButtonElement;
+    expect(addButton.disabled).toBe(true);
+    expect(addButton.getAttribute("data-tooltip")).toBe("Paling banyak 20 cabang");
+    expect(screen.getByText("20/20")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Hapus cabang 20" })).toBeTruthy();
   });
 
   it("removes a card once there are two", () => {
     renderForm();
-    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+    fireEvent.click(screen.getByRole("button", { name: ADD_CABANG }));
 
     fireEvent.click(screen.getByRole("button", { name: "Hapus cabang 2" }));
 
@@ -192,6 +200,45 @@ describe("the cabang cards", () => {
     fireEvent.change(cabangTitle(), { target: { value: "Poster remaja" } });
     fireEvent.change(lombaTitle, { target: { value: "Lomba Desain Nasional" } });
     expect(cabangTitle().value).toBe("Poster remaja");
+  });
+});
+
+describe("the cabang card, drawn as the competition editor draws it", () => {
+  it("adds a cabang from the plus button on the heading's line and opens the new one", () => {
+    renderForm();
+    const heading = screen.getByRole("heading", { name: "Detail lomba" });
+    const addButton = screen.getByRole("button", { name: ADD_CABANG });
+    expect(heading.closest(".cabang-card-heading")?.contains(addButton)).toBe(true);
+
+    fireEvent.click(addButton);
+
+    expect(screen.getByRole("heading", { name: "Cabang lomba" })).toBeTruthy();
+    expect(screen.getByText("2/20")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Cabang 2" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  it("picks the topics of a cabang from the list with a search box, and sends them in order", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ repost: { id: "repost-1" } }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+    const card = within(categoryCards()[0]!);
+
+    expect(card.getByRole("combobox", { name: /^Topik/ })).toBeTruthy();
+    expect(card.queryByRole("checkbox", { name: "Esai" })).toBeNull();
+    fireEvent.click(card.getByRole("option", { name: "Esai", hidden: true }));
+    fireEvent.click(card.getByRole("option", { name: "Hukum", hidden: true }));
+
+    expect(card.getByText("2/5")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).categories[0].topics).toEqual(["essay", "law"]);
   });
 });
 
@@ -434,7 +481,7 @@ describe("saving a new repost", () => {
       ),
     );
     renderForm({ title: "Lomba Desain Poster Nasional" });
-    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+    fireEvent.click(screen.getByRole("button", { name: ADD_CABANG }));
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
@@ -1593,7 +1640,7 @@ describe("a repost with one cabang", () => {
   it("shows no cabang wording", () => {
     renderForm({ title: "Lomba Desain Poster" });
 
-    expect(wordingWithCabang()).toEqual(["Tambah cabang"]);
+    expect(wordingWithCabang()).toEqual([ADD_CABANG]);
     const card = within(categoryCards()[0]!);
     expect(categoryCards()[0]!.getAttribute("aria-label")).toBe("Detail lomba");
     expect(card.getByLabelText(/^Deskripsi singkat/)).toBeTruthy();
@@ -1604,8 +1651,9 @@ describe("a repost with one cabang", () => {
     renderFormWithTwoCabang({ title: "Lomba Desain Poster" });
 
     expect(screen.getByRole("heading", { name: "Cabang lomba" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Cabang 1" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Cabang 2" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Cabang 1" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Cabang 2" })).toBeTruthy();
     expect(screen.getByText(CABANG_DATE_HELP)).toBeTruthy();
   });
 
@@ -1621,6 +1669,7 @@ describe("a repost with one cabang", () => {
       labelWithMarker("Nama cabang", "wajib"),
     );
     fireEvent.change(firstTitle, { target: { value: "Poster remaja" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Cabang 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Hapus cabang 2" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));

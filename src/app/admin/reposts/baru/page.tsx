@@ -15,7 +15,7 @@ export default async function NewRepostPage() {
   };
 
   return (
-    <main className="page-shell app-page admin-page">
+    <main className="page-shell app-page admin-page competition-form-page" data-layout="steps">
       <PageHeader
         title="Repost baru"
         description="Simpan sebagai draf kapan saja. Tayangkan setelah semua isian wajib terisi."

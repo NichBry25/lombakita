@@ -12,7 +12,7 @@ import {
 } from "@/components/ui";
 import type { HostedCabangValues } from "@/components/institution/competition-cabang-values";
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
-import { AudiencePicker, FeeWaveList } from "@/components/reposts/repost-category-card";
+import { AudiencePicker, FeeWaveList } from "@/components/reposts/repost-cabang-controls";
 import {
   describedByOf,
   FieldError,
@@ -680,14 +680,18 @@ export function CabangCard<T extends RepostCategoryValues>({
                     {position + 1}
                   </span>
                   <h3 className="cabang-panel-title">{tabLabelOf(entry, position)}</h3>
-                  {panelActionsOf?.(position)}
-                  {locked ? null : (
-                    <IconButton
-                      variant="outline"
-                      icon="trash"
-                      label={`Hapus cabang ${position + 1}`}
-                      onClick={() => onRemove(position)}
-                    />
+                  {locked && !panelActionsOf ? null : (
+                    <span className="cabang-card-actions">
+                      {panelActionsOf?.(position)}
+                      {locked ? null : (
+                        <IconButton
+                          variant="outline"
+                          icon="trash"
+                          label={`Hapus cabang ${position + 1}`}
+                          onClick={() => onRemove(position)}
+                        />
+                      )}
+                    </span>
                   )}
                 </div>
                 {fieldsOf(entry, position, true)}

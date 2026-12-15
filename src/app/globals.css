@@ -10838,10 +10838,16 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-meta);
 }
 
+/* A cabang's number and name, then its controls. On a narrow card the controls go under the name. */
 .cabang-panel-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+}
+
+.cabang-panel-head > .cabang-card-actions {
+  margin-inline-start: auto;
 }
 
 .cabang-panel-title {
@@ -10974,6 +10980,13 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .segmented-choice-option:focus-visible {
   outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--border-strong);
+}
+
+/* Three options are wider than a phone's card, so their side room narrows there. */
+@media (max-width: 640px) {
+  .segmented-choice:has(> :nth-child(3)) > .segmented-choice-option {
+    padding-inline: var(--space-2);
+  }
 }
 
 /* Topik: the picked topics as chips inside one field, the list of topics under it. */

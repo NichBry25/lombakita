@@ -54,7 +54,7 @@ export default async function EditManualRepostPage({
 
   const { repost } = detail;
   return (
-    <main className="page-shell app-page admin-page">
+    <main className="page-shell app-page admin-page competition-form-page" data-layout="steps">
       <PageHeader
         title={repost.title === "" ? "Repost tanpa judul" : repost.title}
         backHref={LIST_HREF}

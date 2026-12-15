@@ -1,42 +1,300 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Button, Icon } from "@/components/ui";
-import { RepostCategoryCard } from "@/components/reposts/repost-category-card";
-import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
-import { FieldError } from "@/components/reposts/repost-field-controls";
-import { emptyCategory, type RepostCategoryValues } from "@/components/reposts/repost-form-values";
-import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
+import { Button, Feedback, FormInput, FormTextareaWithLimit } from "@/components/ui";
+import {
+  CabangCard,
+  CabangFeeFields,
+  CabangRow,
+  CabangScheduleTable,
+  closeAndSubmissionLinesOf,
+} from "@/components/institution/competition-cabang-section";
+import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
+import { AudiencePicker } from "@/components/reposts/repost-cabang-controls";
+import {
+  describedByOf,
+  FieldError,
+  fieldIdOf,
+  RepostChoiceField,
+  RepostTextField,
+  type RepostFieldErrors,
+} from "@/components/reposts/repost-field-controls";
+import {
+  REPOST_FEE_BASIS_OPTIONS,
+  REPOST_FEE_STATE_OPTIONS,
+} from "@/components/reposts/repost-form-options";
+import {
+  emptyCategory,
+  modeHasTeamSize,
+  type RepostCategoryValues,
+} from "@/components/reposts/repost-form-values";
+import { COMPETITION_MODE_OPTIONS } from "@/lib/competitions/modes";
+import { categoryFieldKey, REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
+import { MAX_REPOST_CATEGORIES, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 
-type RepostCategoriesSectionProps<T extends RepostCategoryValues> = {
-  categories: T[];
+export const STALE_CATEGORY_CLOSE_MESSAGE =
+  "Tanggal penutupan cabang ini sudah lewat. Periksa apakah post ini masih berlaku.";
+
+const STALE_ONLY_CABANG_CLOSE_MESSAGE =
+  "Tanggal penutupan pendaftaran sudah lewat. Periksa apakah post ini masih berlaku.";
+
+const CABANG_HINT = `Satu cabang untuk setiap lomba yang disebut di post, sebanyak-banyaknya ${MAX_REPOST_CATEGORIES}.`;
+
+const HEADING_ID = "repost-categories-heading";
+
+type CategoryField = keyof typeof REPOST_CATEGORY_FIELD_LABELS;
+
+const keyOf = (position: number, field: CategoryField): string => categoryFieldKey(position, field);
+
+type CabangFieldsProps = {
+  category: RepostCategoryValues;
+  position: number;
   errors: RepostFieldErrors;
-  today: string;
-  // A card was added, removed or moved: errors filed under a position no longer point at the same card.
-  onStructureChange: (categories: T[]) => void;
-  onCategoryChange: (position: number, patch: Partial<RepostCategoryValues>) => void;
-  kind?: "repost" | "hosted";
-  locked?: boolean;
-  newCategory?: () => T;
-  extraFieldsOf?: (category: T, position: number) => ReactNode;
+  onChange: (patch: Partial<RepostCategoryValues>) => void;
 };
 
-export function RepostCategoriesSection<T extends RepostCategoryValues = RepostCategoryValues>({
+function NumberField({
+  position,
+  errors,
+  field,
+  value,
+  onChange,
+}: Pick<CabangFieldsProps, "position" | "errors"> & {
+  field: CategoryField;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <RepostTextField
+      errorKey={keyOf(position, field)}
+      errors={errors}
+      label={REPOST_CATEGORY_FIELD_LABELS[field]}
+      value={value}
+      onChange={onChange}
+      type="number"
+      inputMode="numeric"
+    />
+  );
+}
+
+/** Peserta: who may join, and whether alone or as a team of what size. */
+function ParticipantFields({ category, position, errors, onChange }: CabangFieldsProps) {
+  return (
+    <div className="stack-md">
+      <AudiencePicker position={position} category={category} errors={errors} onChange={onChange} />
+      <div className="form-grid">
+        <RepostChoiceField
+          errorKey={keyOf(position, "mode")}
+          errors={errors}
+          label={REPOST_CATEGORY_FIELD_LABELS.mode}
+          value={category.mode}
+          onChange={(mode) => onChange({ mode })}
+          options={COMPETITION_MODE_OPTIONS}
+        />
+        {modeHasTeamSize(category.mode) ? (
+          <>
+            <NumberField
+              position={position}
+              errors={errors}
+              field="minTeamSize"
+              value={category.minTeamSize}
+              onChange={(minTeamSize) => onChange({ minTeamSize })}
+            />
+            <NumberField
+              position={position}
+              errors={errors}
+              field="maxTeamSize"
+              value={category.maxTeamSize}
+              onChange={(maxTeamSize) => onChange({ maxTeamSize })}
+            />
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function PrizeFields({ category, position, errors, onChange }: CabangFieldsProps) {
+  return (
+    <div className="form-grid">
+      <NumberField
+        position={position}
+        errors={errors}
+        field="prizeTotalAmount"
+        value={category.prizeTotalAmount}
+        onChange={(prizeTotalAmount) => onChange({ prizeTotalAmount })}
+      />
+      <NumberField
+        position={position}
+        errors={errors}
+        field="prizeFirstAmount"
+        value={category.prizeFirstAmount}
+        onChange={(prizeFirstAmount) => onChange({ prizeFirstAmount })}
+      />
+    </div>
+  );
+}
+
+const isCloseInThePast = (category: RepostCategoryValues, today: string): boolean =>
+  category.registrationEndDate !== "" && category.registrationEndDate < today;
+
+/** Every field of one repost cabang, as the label-column rows of the competition editor. */
+function RepostCabangFields({
+  category,
+  position,
+  errors,
+  onChange,
+  today,
+  showsName,
+}: CabangFieldsProps & {
+  // Today as a WIB calendar date, for the warning on a close that has passed.
+  today: string;
+  showsName: boolean;
+}) {
+  const fieldProps = { category, position, errors, onChange };
+  const titleKey = keyOf(position, "title");
+  const topicKey = keyOf(position, "topics");
+  const topicLabelId = `${fieldIdOf(topicKey)}-label`;
+  const feeLabelId = `${fieldIdOf(keyOf(position, "feeState"))}-label`;
+  const descriptionKey = keyOf(position, "description");
+  return (
+    <div className="stack-md">
+      {isCloseInThePast(category, today) ? (
+        <Feedback tone="warning">
+          {showsName ? STALE_CATEGORY_CLOSE_MESSAGE : STALE_ONLY_CABANG_CLOSE_MESSAGE}
+        </Feedback>
+      ) : null}
+      <div className="cabang-rows">
+        {showsName ? (
+          <CabangRow
+            label={REPOST_CATEGORY_FIELD_LABELS.title}
+            labelFor={fieldIdOf(titleKey)}
+            required
+          >
+            <FormInput
+              id={fieldIdOf(titleKey)}
+              value={category.title}
+              onChange={(event) => onChange({ title: event.target.value, titleEdited: true })}
+              aria-invalid={errors[titleKey] ? true : undefined}
+              aria-describedby={describedByOf(titleKey, errors)}
+            />
+            <FieldError errorKey={titleKey} errors={errors} />
+          </CabangRow>
+        ) : null}
+        <CabangRow label={showsName ? "Jadwal cabang" : "Jadwal"}>
+          <CabangScheduleTable
+            lines={closeAndSubmissionLinesOf(category)}
+            position={position}
+            errors={errors}
+            onChange={onChange}
+          />
+        </CabangRow>
+        <CabangRow label="Peserta">
+          <ParticipantFields {...fieldProps} />
+        </CabangRow>
+        <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.feeState} labelId={feeLabelId} required>
+          <CabangFeeFields
+            cabang={category}
+            position={position}
+            errors={errors}
+            locked={false}
+            onChange={onChange}
+            labelId={feeLabelId}
+            choices={REPOST_FEE_STATE_OPTIONS}
+            paidDetails={
+              <RepostChoiceField
+                errorKey={keyOf(position, "feeBasis")}
+                errors={errors}
+                label={REPOST_CATEGORY_FIELD_LABELS.feeBasis}
+                value={category.feeBasis}
+                onChange={(feeBasis) => onChange({ feeBasis })}
+                options={REPOST_FEE_BASIS_OPTIONS}
+              />
+            }
+          />
+        </CabangRow>
+        <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.topics} labelId={topicLabelId} required>
+          <TopicFieldHead pickedCount={category.topics.length} />
+          <TopicPicker
+            picked={category.topics}
+            onChange={(topics) => onChange({ topics })}
+            labelId={topicLabelId}
+            describedBy={describedByOf(topicKey, errors)}
+            invalid={Boolean(errors[topicKey])}
+          />
+          <FieldError errorKey={topicKey} errors={errors} />
+        </CabangRow>
+        <CabangRow
+          label={showsName ? REPOST_CATEGORY_FIELD_LABELS.description : "Deskripsi singkat"}
+          labelFor={fieldIdOf(descriptionKey)}
+        >
+          <FormTextareaWithLimit
+            id={fieldIdOf(descriptionKey)}
+            rows={4}
+            value={category.description}
+            maxLength={MAX_REPOST_DESCRIPTION_LENGTH}
+            error={errors[descriptionKey]}
+            onChange={(event) => onChange({ description: event.target.value })}
+          />
+        </CabangRow>
+        <CabangRow label="Hadiah">
+          <PrizeFields {...fieldProps} />
+        </CabangRow>
+      </div>
+    </div>
+  );
+}
+
+/** Naik and Turun of one cabang: the order of the cabang is the order the listing shows them in. */
+function MoveButtons({
+  position,
+  total,
+  onMove,
+}: {
+  position: number;
+  total: number;
+  onMove: (direction: -1 | 1) => void;
+}) {
+  const number = position + 1;
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={`Naikkan cabang ${number}`}
+        disabled={position === 0}
+        onClick={() => onMove(-1)}
+      >
+        Naik
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={`Turunkan cabang ${number}`}
+        disabled={position === total - 1}
+        onClick={() => onMove(1)}
+      >
+        Turun
+      </Button>
+    </>
+  );
+}
+
+/** The cabang of a repost, in the cabang card of the competition editor. */
+export function RepostCategoriesSection({
   categories,
   errors,
   today,
   onStructureChange,
   onCategoryChange,
-  kind = "repost",
-  locked = false,
-  newCategory,
-  extraFieldsOf,
-}: RepostCategoriesSectionProps<T>) {
-  const hosted = kind === "hosted";
-  const isOnlyCabang = categories.length === 1;
-  const headingId = hosted ? "hosted-categories-heading" : "repost-categories-heading";
-  const addCategory = () =>
-    onStructureChange([...categories, newCategory ? newCategory() : (emptyCategory() as T)]);
+}: {
+  categories: RepostCategoryValues[];
+  errors: RepostFieldErrors;
+  today: string;
+  // A cabang was added, removed or moved: errors filed under a position no longer point at the same cabang.
+  onStructureChange: (categories: RepostCategoryValues[]) => void;
+  onCategoryChange: (position: number, patch: Partial<RepostCategoryValues>) => void;
+}) {
+  const addCategory = () => onStructureChange([...categories, emptyCategory()]);
   const removeCategory = (position: number) =>
     onStructureChange(categories.filter((_, at) => at !== position));
   const moveCategory = (position: number, direction: -1 | 1) => {
@@ -50,49 +308,31 @@ export function RepostCategoriesSection<T extends RepostCategoryValues = RepostC
   };
 
   return (
-    <section
-      className="content-section stack-lg"
-      aria-labelledby={isOnlyCabang ? undefined : headingId}
-    >
-      {isOnlyCabang ? null : (
-        <>
-          <div className="section-heading">
-            <div>
-              <h2 id={headingId}>Cabang lomba</h2>
-            </div>
-          </div>
-          <p className="form-help">
-            {hosted
-              ? `Satu cabang untuk setiap lomba yang diikuti peserta, sebanyak-banyaknya ${MAX_REPOST_CATEGORIES}. Daftar cabang terkunci setelah lomba tayang.`
-              : `Satu cabang untuk setiap lomba yang disebut di post, sebanyak-banyaknya ${MAX_REPOST_CATEGORIES}.`}
-          </p>
-        </>
-      )}
-      <FieldError errorKey="categories" errors={errors} />
-      {categories.map((category, position) => (
-        <RepostCategoryCard
-          key={category.key}
+    <CabangCard
+      cabang={categories}
+      errors={errors}
+      locked={false}
+      headingId={HEADING_ID}
+      hint={categories.length === 1 ? undefined : CABANG_HINT}
+      onAdd={addCategory}
+      onRemove={removeCategory}
+      panelActionsOf={(position) => (
+        <MoveButtons
           position={position}
           total={categories.length}
-          category={category}
-          errors={errors}
-          today={today}
-          onChange={(patch) => onCategoryChange(position, patch)}
-          onRemove={() => removeCategory(position)}
-          onMove={hosted ? undefined : (direction) => moveCategory(position, direction)}
-          kind={kind}
-          locked={locked}
-          isOnlyCabang={isOnlyCabang}
-          extraFields={extraFieldsOf?.(category, position)}
+          onMove={(direction) => moveCategory(position, direction)}
         />
-      ))}
-      {categories.length < MAX_REPOST_CATEGORIES && !locked ? (
-        <div>
-          <Button variant="outline" leadingIcon={<Icon name="plus" />} onClick={addCategory}>
-            Tambah cabang
-          </Button>
-        </div>
-      ) : null}
-    </section>
+      )}
+      fieldsOf={(category, position, showsName) => (
+        <RepostCabangFields
+          category={category}
+          position={position}
+          errors={errors}
+          onChange={(patch) => onCategoryChange(position, patch)}
+          today={today}
+          showsName={showsName}
+        />
+      )}
+    />
   );
 }

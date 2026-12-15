@@ -47,7 +47,7 @@ export default async function NewManualRepostPage() {
   };
 
   return (
-    <main className="page-shell app-page admin-page">
+    <main className="page-shell app-page admin-page competition-form-page" data-layout="steps">
       <PageHeader title="Tambah lomba" />
       <RepostForm
         competitionId={null}

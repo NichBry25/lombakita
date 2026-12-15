@@ -421,61 +421,63 @@ export function RepostForm({
       ref={formRef}
       noValidate
       onSubmit={submit}
-      className="competition-edit-form stack-lg"
+      className="competition-edit-form"
     >
-      {formRefusal ? (
-        <Feedback tone="error" id="repost-form-refusal">
-          {formRefusal.message}
-          {formRefusal.listingPath ? (
-            <>
-              {" "}
-              <a href={formRefusal.listingPath}>Lihat listing</a>
-            </>
-          ) : null}
-        </Feedback>
-      ) : null}
-      {isPublished ? (
-        <Feedback tone="info">
-          Repost ini tayang. Perubahan langsung terlihat di halaman publik.
-        </Feedback>
-      ) : null}
-      <RepostLombaSection
-        values={values}
-        errors={errors}
-        onChange={changeValue}
-        caption={caption}
-        onCaptionChange={setCaption}
-        readingControl={
-          <RepostReadingControl
-            apiBasePath={apiBasePath}
-            competitionId={competitionId}
-            expectedUserId={expectedUserId}
-            caption={caption}
-            currentValues={values}
-            isOrganizerNameLocked={isOrganizerNameLocked}
-            areSourceFieldsLocked={areSourceFieldsLocked}
-            onUseValues={applyReadingValues}
-          />
-        }
-        postAs={postAsControl}
-        isOrganizerNameLocked={isOrganizerNameLocked}
-        areSourceFieldsLocked={areSourceFieldsLocked}
-      />
-      <RepostCategoriesSection
-        categories={values.categories}
-        errors={errors}
-        today={today}
-        onStructureChange={changeCategoryStructure}
-        onCategoryChange={changeCategory}
-      />
-      <CompetitionImageSection
-        competitionId={competitionId}
-        apiBasePath={apiBasePath}
-        heading="Gambar"
-        helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
-        initialImages={initialImages}
-        expectedUserId={expectedUserId}
-      />
+      <div className="competition-edit-content">
+        {formRefusal ? (
+          <Feedback tone="error" id="repost-form-refusal">
+            {formRefusal.message}
+            {formRefusal.listingPath ? (
+              <>
+                {" "}
+                <a href={formRefusal.listingPath}>Lihat listing</a>
+              </>
+            ) : null}
+          </Feedback>
+        ) : null}
+        {isPublished ? (
+          <Feedback tone="info">
+            Repost ini tayang. Perubahan langsung terlihat di halaman publik.
+          </Feedback>
+        ) : null}
+        <RepostLombaSection
+          values={values}
+          errors={errors}
+          onChange={changeValue}
+          caption={caption}
+          onCaptionChange={setCaption}
+          readingControl={
+            <RepostReadingControl
+              apiBasePath={apiBasePath}
+              competitionId={competitionId}
+              expectedUserId={expectedUserId}
+              caption={caption}
+              currentValues={values}
+              isOrganizerNameLocked={isOrganizerNameLocked}
+              areSourceFieldsLocked={areSourceFieldsLocked}
+              onUseValues={applyReadingValues}
+            />
+          }
+          postAs={postAsControl}
+          isOrganizerNameLocked={isOrganizerNameLocked}
+          areSourceFieldsLocked={areSourceFieldsLocked}
+        />
+        <RepostCategoriesSection
+          categories={values.categories}
+          errors={errors}
+          today={today}
+          onStructureChange={changeCategoryStructure}
+          onCategoryChange={changeCategory}
+        />
+        <CompetitionImageSection
+          competitionId={competitionId}
+          apiBasePath={apiBasePath}
+          heading="Gambar"
+          helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
+          initialImages={initialImages}
+          expectedUserId={expectedUserId}
+        />
+      </div>
       {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
       <FormActionBar>
         <IconButtonLink

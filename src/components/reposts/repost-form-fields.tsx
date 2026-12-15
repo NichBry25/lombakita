@@ -9,6 +9,7 @@ import {
   FormTextarea,
   FormTextareaWithLimit,
   IconButton,
+  InfoHint,
 } from "@/components/ui";
 import {
   ContactRowsEditor,
@@ -121,6 +122,26 @@ function LombaTextField({
   );
 }
 
+/** One card of the form: its heading, then its fields. */
+function FormCard({
+  headingId,
+  heading,
+  children,
+}: {
+  headingId: string;
+  heading: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="content-section stack-md" aria-labelledby={headingId}>
+      <div className="section-heading">
+        <h2 id={headingId}>{heading}</h2>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function SourcePlatformField({
   isLocked,
   ...sectionProps
@@ -168,8 +189,7 @@ function SourceGroup({
   const linkIsOptional = originalPostLinkIsOptional(values.sourcePlatform);
 
   return (
-    <div className="stack-md">
-      <h3 className="section-title">Postingan asli</h3>
+    <FormCard headingId="repost-source-heading" heading="Postingan asli">
       <div className="form-grid">
         <SourcePlatformField {...sectionProps} isLocked={areSourceFieldsLocked} />
         {values.sourcePlatform === "other" ? (
@@ -214,7 +234,7 @@ function SourceGroup({
         </p>
       </FormField>
       {readingControl}
-    </div>
+    </FormCard>
   );
 }
 
@@ -254,8 +274,7 @@ function AboutGroup({
   const isOnline = values.location === "online";
 
   return (
-    <div className="stack-md">
-      <h3 className="section-title">Tentang lomba</h3>
+    <FormCard headingId="repost-about-heading" heading="Tentang lomba">
       <LombaTextField {...sectionProps} field="title" required />
       {postAs ? (
         <RepostChoiceField
@@ -301,15 +320,14 @@ function AboutGroup({
           <LombaTextField {...sectionProps} field="locationCity" />
         )}
       </div>
-    </div>
+    </FormCard>
   );
 }
 
 function ScheduleGroup(sectionProps: RepostSectionProps) {
   const hasSeveralCabang = sectionProps.values.categories.length >= 2;
   return (
-    <div className="stack-md">
-      <h3 className="section-title">Pendaftaran dan jadwal</h3>
+    <FormCard headingId="repost-schedule-heading" heading="Pendaftaran dan jadwal">
       <LombaTextField
         {...sectionProps}
         field="registrationUrl"
@@ -330,9 +348,11 @@ function ScheduleGroup(sectionProps: RepostSectionProps) {
           cabang yang paling akhir.
         </p>
       ) : null}
-    </div>
+    </FormCard>
   );
 }
+
+const CONTACTS_HINT = `Orang yang bisa dihubungi, sebanyak-banyaknya ${MAX_REPOST_CONTACTS}.`;
 
 const REPOST_CONTACT_LABELS = {
   name: (position: number) => `Nama kontak ${position}`,
@@ -341,23 +361,27 @@ const REPOST_CONTACT_LABELS = {
 };
 
 function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
+  const isFull = values.contacts.length >= MAX_REPOST_CONTACTS;
   return (
-    <div className="stack-md">
-      <div className="fee-wave-head">
-        <h3 className="section-title">{REPOST_FIELD_LABELS.contacts}</h3>
-        {values.contacts.length < MAX_REPOST_CONTACTS ? (
+    <section className="content-section stack-md" aria-labelledby="repost-contacts-heading">
+      <div className="section-heading cabang-card-heading">
+        <span className="form-label-row">
+          <h2 id="repost-contacts-heading">{REPOST_FIELD_LABELS.contacts}</h2>
+          <InfoHint text={CONTACTS_HINT} />
+        </span>
+        <span className="cabang-card-actions">
+          <span className="form-counter">{`${values.contacts.length}/${MAX_REPOST_CONTACTS}`}</span>
           <IconButton
             type="button"
             variant="outline"
             icon="plus"
             label="Tambah kontak"
+            tooltip={isFull ? `Paling banyak ${MAX_REPOST_CONTACTS} kontak` : undefined}
+            disabled={isFull}
             onClick={() => onChange("contacts", [...values.contacts, EMPTY_CONTACT_ROW])}
           />
-        ) : null}
+        </span>
       </div>
-      <p className="form-help">
-        Orang yang bisa dihubungi, sebanyak-banyaknya {MAX_REPOST_CONTACTS}.
-      </p>
       <ContactRowsEditor
         rows={values.contacts}
         errors={errors}
@@ -366,7 +390,7 @@ function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
         phoneAndRoleRequired={false}
         labels={REPOST_CONTACT_LABELS}
       />
-    </div>
+    </section>
   );
 }
 
@@ -387,12 +411,7 @@ export function RepostLombaSection({
   areSourceFieldsLocked?: boolean;
 }) {
   return (
-    <section className="content-section stack-lg" aria-labelledby="repost-lomba-heading">
-      <div className="section-heading">
-        <div>
-          <h2 id="repost-lomba-heading">Info lomba</h2>
-        </div>
-      </div>
+    <>
       {areSourceFieldsLocked ? (
         <Feedback tone="info">{SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE}</Feedback>
       ) : null}
@@ -411,6 +430,6 @@ export function RepostLombaSection({
       />
       <ScheduleGroup {...sectionProps} />
       <ContactsGroup {...sectionProps} />
-    </section>
+    </>
   );
 }
