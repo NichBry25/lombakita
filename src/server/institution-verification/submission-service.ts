@@ -366,6 +366,22 @@ const writeApprovedTick = async (
 // review has a reviewer holding its evidence — in both cases another request adds a queue row nobody
 // can act on. Both refusals are server-side because the page hiding the form is a courtesy, not a
 // guard. A workspace ticked by Path A is the one verified workspace that may still submit.
+const readTickStateOf = async (tx: Database, institutionId: string) => {
+  const [institution] = await tx
+    .select({
+      verificationStatus: institutions.verificationStatus,
+      tickPath: institutions.tickPath,
+      nameProofDueAt: institutions.nameProofDueAt,
+    })
+    .from(institutions)
+    .where(eq(institutions.id, institutionId))
+    .limit(1);
+  if (!institution) {
+    throw new SubmissionError("institution_not_found", 404, "Institution not found");
+  }
+  return institution;
+};
+
 export const createVerificationSubmission = async (
   institutionSlug: string,
   documents: DocumentInput[],
@@ -419,6 +435,16 @@ export const createVerificationSubmission = async (
   // leaving a queue row whose evidence is incomplete.
   const { submissionId, documentResults } = await db.transaction(async (tx) => {
     await acquireInstitutionSubmissionLock(tx, institutionId);
+
+    // A staff tick or a settled name check that committed after the read above the transaction is
+    // seen only here, so both rules are judged again on the row as it stands under the lock.
+    const lockedInstitution = await readTickStateOf(tx, institutionId);
+    assertCanSubmitTickRequest(lockedInstitution.verificationStatus, lockedInstitution.tickPath);
+    assertTickedWorkspaceOwesNameProof(
+      lockedInstitution.verificationStatus,
+      lockedInstitution.nameProofDueAt,
+    );
+
     await assertNoSubmissionAwaitingReview(tx, institutionId);
 
     // Insert submission row first so we have the submissionId for R2 keys.
@@ -496,19 +522,7 @@ export const createInstagramTickRequest = async (
 
   const submissionId = await db.transaction(async (tx) => {
     await acquireInstitutionSubmissionLock(tx, institutionId);
-
-    const [institution] = await tx
-      .select({
-        verificationStatus: institutions.verificationStatus,
-        tickPath: institutions.tickPath,
-        nameProofDueAt: institutions.nameProofDueAt,
-      })
-      .from(institutions)
-      .where(eq(institutions.id, institutionId))
-      .limit(1);
-    if (!institution) {
-      throw new SubmissionError("institution_not_found", 404, "Institution not found");
-    }
+    const institution = await readTickStateOf(tx, institutionId);
 
     // A Path A tick does not take this lock, so one that committed after the read above the
     // transaction is seen only here and refused the same way. A tick that commits after this read
