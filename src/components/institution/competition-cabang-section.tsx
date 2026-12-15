@@ -19,7 +19,11 @@ import {
   fieldIdOf,
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
-import { emptyFeeWave, modeHasTeamSize } from "@/components/reposts/repost-form-values";
+import {
+  emptyFeeWave,
+  modeHasTeamSize,
+  type RepostCategoryValues,
+} from "@/components/reposts/repost-form-values";
 import { COMPETITION_MODE_OPTIONS } from "@/lib/competitions/modes";
 import {
   CABANG_LIST_LOCK_REASON,
@@ -58,7 +62,7 @@ type CabangFieldsProps = {
 const keyOf = (position: number, field: string): string => categoryFieldKey(position, field);
 
 // One ⓘ for a label: its help, then a lock reason the field points at through the bubble's id.
-function LabelHint({
+export function LabelHint({
   hint,
   lockReason,
   lockId,
@@ -73,7 +77,7 @@ function LabelHint({
 }
 
 /** One group of a cabang: its name in the left column and its fields at the right. */
-function CabangRow({
+export function CabangRow({
   label,
   labelFor,
   labelId,
@@ -121,18 +125,24 @@ function CabangRow({
   );
 }
 
-type ScheduleLine = {
-  field: "registrationEnd" | "submissionDeadline" | "resultAnnouncement";
+/** One date of a cabang's schedule with its optional time, filed under the request key `field`. */
+export type CabangScheduleLine<T> = {
+  field: string;
+  label: string;
   required: boolean;
   timeLabel: string;
   date: string;
   time: string;
-  patchOf: (date: string, time: string) => Partial<HostedCabangValues>;
+  patchOf: (date: string, time: string) => Partial<T>;
 };
 
-const scheduleLinesOf = (cabang: HostedCabangValues): ScheduleLine[] => [
+/** The two dates every cabang has: when its registration closes and when its work is due. */
+export const closeAndSubmissionLinesOf = (
+  cabang: RepostCategoryValues,
+): CabangScheduleLine<RepostCategoryValues>[] => [
   {
     field: "registrationEnd",
+    label: REPOST_CATEGORY_FIELD_LABELS.registrationEnd,
     required: true,
     timeLabel: "Jam penutupan",
     date: cabang.registrationEndDate,
@@ -144,14 +154,22 @@ const scheduleLinesOf = (cabang: HostedCabangValues): ScheduleLine[] => [
   },
   {
     field: "submissionDeadline",
+    label: REPOST_CATEGORY_FIELD_LABELS.submissionDeadline,
     required: false,
     timeLabel: "Jam pengumpulan",
     date: cabang.submissionDate,
     time: cabang.submissionTime,
     patchOf: (submissionDate, submissionTime) => ({ submissionDate, submissionTime }),
   },
+];
+
+const hostedScheduleLinesOf = (
+  cabang: HostedCabangValues,
+): CabangScheduleLine<HostedCabangValues>[] => [
+  ...closeAndSubmissionLinesOf(cabang),
   {
     field: "resultAnnouncement",
+    label: "Pengumuman hasil",
     required: true,
     timeLabel: "Jam pengumuman",
     date: cabang.resultAnnouncementDate,
@@ -163,14 +181,18 @@ const scheduleLinesOf = (cabang: HostedCabangValues): ScheduleLine[] => [
   },
 ];
 
-const SCHEDULE_LABELS: Record<ScheduleLine["field"], string> = {
-  registrationEnd: REPOST_CATEGORY_FIELD_LABELS.registrationEnd,
-  submissionDeadline: REPOST_CATEGORY_FIELD_LABELS.submissionDeadline,
-  resultAnnouncement: "Pengumuman hasil",
-};
-
-/** Jadwal cabang: three dates, each with an optional time, under one Tanggal and Jam header. */
-function ScheduleTable({ cabang, position, errors, onChange }: CabangFieldsProps) {
+/** A cabang's dates, each with an optional time, under one Tanggal and Jam header. */
+export function CabangScheduleTable<T>({
+  lines,
+  position,
+  errors,
+  onChange,
+}: {
+  lines: CabangScheduleLine<T>[];
+  position: number;
+  errors: RepostFieldErrors;
+  onChange: (patch: Partial<T>) => void;
+}) {
   return (
     <div className="cabang-schedule">
       <div className="cabang-schedule-head" aria-hidden="true">
@@ -181,10 +203,10 @@ function ScheduleTable({ cabang, position, errors, onChange }: CabangFieldsProps
           <InfoHint text={TIME_HINT} />
         </span>
       </div>
-      {scheduleLinesOf(cabang).map((line) => {
+      {lines.map((line) => {
         const dateKey = keyOf(position, line.field);
         const timeKey = `${dateKey}-time`;
-        const label = SCHEDULE_LABELS[line.field];
+        const label = line.label;
         return (
           <div key={line.field} className="cabang-schedule-line">
             <label className="cabang-schedule-label" htmlFor={fieldIdOf(dateKey)}>
@@ -350,14 +372,34 @@ function ParticipantFields(props: CabangFieldsProps) {
 // The fee's lock reason sits in the row label's ⓘ, and the switch points at it by this id.
 const feeLockIdOf = (position: number): string => `${fieldIdOf(keyOf(position, "feeState"))}-lock`;
 
-const FEE_CHOICES = [
+const HOSTED_FEE_CHOICES = [
   { value: "free", label: "Gratis" },
   { value: "stated", label: "Berbayar" },
 ] as const;
 
-/** Biaya pendaftaran: one Gratis or Berbayar switch, then the price waves of a paid cabang. */
-function FeeFields(props: CabangFieldsProps & { labelId: string }) {
-  const { cabang, position, errors, locked, onChange, labelId } = props;
+/**
+ * Biaya pendaftaran: one switch between the fee choices, then the price waves of a paid cabang.
+ * `paidDetails` goes above the waves, for what a paid cabang states besides its prices.
+ */
+export function CabangFeeFields({
+  cabang,
+  position,
+  errors,
+  locked,
+  onChange,
+  labelId,
+  choices,
+  paidDetails,
+}: {
+  cabang: RepostCategoryValues;
+  position: number;
+  errors: RepostFieldErrors;
+  locked: boolean;
+  onChange: (patch: Partial<RepostCategoryValues>) => void;
+  labelId: string;
+  choices: ReadonlyArray<{ value: string; label: string }>;
+  paidDetails?: ReactNode;
+}) {
   const feeKey = keyOf(position, "feeState");
   const lockId = feeLockIdOf(position);
   const chooseFee = (feeState: string) => {
@@ -378,7 +420,7 @@ function FeeFields(props: CabangFieldsProps & { labelId: string }) {
         }
         className="segmented-choice"
       >
-        {FEE_CHOICES.map((choice) => {
+        {choices.map((choice) => {
           const isChosen = cabang.feeState === choice.value;
           return (
             <button
@@ -398,13 +440,16 @@ function FeeFields(props: CabangFieldsProps & { labelId: string }) {
       </div>
       <FieldError errorKey={feeKey} errors={errors} />
       {cabang.feeState === "stated" ? (
-        <FeeWaveList
-          position={position}
-          category={cabang}
-          errors={errors}
-          onChange={onChange}
-          locked={locked}
-        />
+        <>
+          {paidDetails}
+          <FeeWaveList
+            position={position}
+            category={cabang}
+            errors={errors}
+            onChange={onChange}
+            locked={locked}
+          />
+        </>
       ) : null}
     </div>
   );
@@ -452,7 +497,12 @@ function CabangFields({
         </CabangRow>
       ) : null}
       <CabangRow label="Jadwal cabang">
-        <ScheduleTable {...fieldProps} />
+        <CabangScheduleTable
+          lines={hostedScheduleLinesOf(cabang)}
+          position={position}
+          errors={errors}
+          onChange={onChange}
+        />
       </CabangRow>
       <CabangRow label="Peserta">
         <ParticipantFields {...fieldProps} />
@@ -481,7 +531,15 @@ function CabangFields({
         lockReason={locked ? PUBLISH_LOCK_REASONS.feeAmount : undefined}
         lockId={feeLockIdOf(position)}
       >
-        <FeeFields {...fieldProps} labelId={feeLabelId} />
+        <CabangFeeFields
+          cabang={cabang}
+          position={position}
+          errors={errors}
+          locked={locked}
+          onChange={onChange}
+          labelId={feeLabelId}
+          choices={HOSTED_FEE_CHOICES}
+        />
       </CabangRow>
       <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.topics} labelId={topicLabelId} required>
         <TopicFieldHead pickedCount={cabang.topics.length} />
@@ -513,7 +571,7 @@ function CabangFields({
 }
 
 /** The name a tab shows: the cabang's own name, or its number while it has none. */
-const tabLabelOf = (cabang: HostedCabangValues, position: number): string =>
+const tabLabelOf = (cabang: RepostCategoryValues, position: number): string =>
   cabang.title.trim() === "" ? `Cabang ${position + 1}` : cabang.title;
 
 // The first cabang with a refusal, so a save that fails opens the tab holding the field.
@@ -526,10 +584,125 @@ const firstPositionWithError = (errors: RepostFieldErrors): number | null => {
 };
 
 /**
- * The cabang of a hosted competition in one card. With one cabang the card is "Detail lomba" and
- * the cabang has no name of its own. From the second cabang the card is "Cabang lomba" with one
- * tab per cabang, each with its name field.
+ * The cabang of a competition in one card. With one cabang the card is "Detail lomba" and the
+ * cabang has no name of its own. From the second cabang the card is "Cabang lomba" with one tab
+ * per cabang, each with its name field.
  */
+export function CabangCard<T extends RepostCategoryValues>({
+  cabang,
+  errors,
+  locked,
+  headingId,
+  hint,
+  lockReason,
+  onAdd,
+  onRemove,
+  fieldsOf,
+  panelActionsOf,
+}: {
+  cabang: T[];
+  errors: RepostFieldErrors;
+  // The list of cabang no longer changes: no cabang is added or removed.
+  locked: boolean;
+  headingId: string;
+  // The ⓘ beside the heading: what a cabang is, then why the list is locked.
+  hint?: string;
+  lockReason?: string;
+  onAdd: () => void;
+  onRemove: (position: number) => void;
+  fieldsOf: (entry: T, position: number, showsName: boolean) => ReactNode;
+  // Controls of one cabang that sit before its bin, at the end of its heading line.
+  panelActionsOf?: (position: number) => ReactNode;
+}) {
+  const isOnlyCabang = cabang.length === 1;
+  const isFull = cabang.length >= MAX_REPOST_CATEGORIES;
+  const [openKey, setOpenKey] = useState(cabang[0]?.key ?? "");
+  const errorPosition = firstPositionWithError(errors);
+  const errorKey = errorPosition === null ? null : (cabang[errorPosition]?.key ?? null);
+  const [shownErrorKey, setShownErrorKey] = useState<string | null>(null);
+  if (errorKey !== shownErrorKey) {
+    setShownErrorKey(errorKey);
+    if (errorKey !== null) setOpenKey(errorKey);
+  }
+  // A cabang just added opens at once, so its fields are in front of the organiser.
+  const [shownCount, setShownCount] = useState(cabang.length);
+  if (cabang.length !== shownCount) {
+    setShownCount(cabang.length);
+    const added = cabang.at(-1);
+    if (cabang.length > shownCount && added) setOpenKey(added.key);
+  }
+  const openPosition = Math.max(
+    0,
+    cabang.findIndex((entry) => entry.key === openKey),
+  );
+
+  return (
+    <section className="content-section cabang-card" aria-labelledby={headingId}>
+      <div className="section-heading cabang-card-heading">
+        <span className="form-label-row">
+          <h2 id={headingId}>{isOnlyCabang ? "Detail lomba" : "Cabang lomba"}</h2>
+          <LabelHint hint={hint} lockReason={lockReason} lockId={`${headingId}-lock`} />
+        </span>
+        {locked ? null : (
+          <span className="cabang-card-actions">
+            {isOnlyCabang ? null : (
+              <span className="form-counter">{`${cabang.length}/${MAX_REPOST_CATEGORIES}`}</span>
+            )}
+            <IconButton
+              variant="outline"
+              icon="plus"
+              label="Tambah cabang lomba"
+              tooltip={isFull ? `Paling banyak ${MAX_REPOST_CATEGORIES} cabang` : undefined}
+              disabled={isFull}
+              onClick={onAdd}
+            />
+          </span>
+        )}
+      </div>
+      <FieldError errorKey="categories" errors={errors} />
+      {isOnlyCabang && cabang[0] ? (
+        <div role="group" aria-label="Detail lomba">
+          {fieldsOf(cabang[0], 0, false)}
+        </div>
+      ) : (
+        <Tabs
+          label="Cabang lomba"
+          selectedId={cabang[openPosition]?.key ?? ""}
+          onSelect={setOpenKey}
+          keepsHiddenPanels
+          tabs={cabang.map((entry, position) => ({
+            id: entry.key,
+            label: tabLabelOf(entry, position),
+            panel: (
+              <div className="stack-md" role="group" aria-label={`Cabang ${position + 1}`}>
+                <div className="cabang-panel-head">
+                  <span className="edit-number-mark" aria-hidden="true">
+                    {position + 1}
+                  </span>
+                  <h3 className="cabang-panel-title">{tabLabelOf(entry, position)}</h3>
+                  {panelActionsOf?.(position)}
+                  {locked ? null : (
+                    <IconButton
+                      variant="outline"
+                      icon="trash"
+                      label={`Hapus cabang ${position + 1}`}
+                      onClick={() => onRemove(position)}
+                    />
+                  )}
+                </div>
+                {fieldsOf(entry, position, true)}
+              </div>
+            ),
+          }))}
+        />
+      )}
+    </section>
+  );
+}
+
+const HOSTED_HEADING_ID = "hosted-categories-heading";
+
+/** The cabang card of a hosted competition, whose list of cabang locks once it is published. */
 export function HostedCabangSection({
   cabang,
   errors,
@@ -553,105 +726,30 @@ export function HostedCabangSection({
   prizeLockReasonOf: (cabang: HostedCabangValues) => string | null;
 }) {
   const isOnlyCabang = cabang.length === 1;
-  const isFull = cabang.length >= MAX_REPOST_CATEGORIES;
-  const headingId = "hosted-categories-heading";
-  const [openKey, setOpenKey] = useState(cabang[0]?.key ?? "");
-  const errorPosition = firstPositionWithError(errors);
-  const errorKey = errorPosition === null ? null : (cabang[errorPosition]?.key ?? null);
-  const [shownErrorKey, setShownErrorKey] = useState<string | null>(null);
-  if (errorKey !== shownErrorKey) {
-    setShownErrorKey(errorKey);
-    if (errorKey !== null) setOpenKey(errorKey);
-  }
-  // A cabang just added opens at once, so its fields are in front of the organiser.
-  const [shownCount, setShownCount] = useState(cabang.length);
-  if (cabang.length !== shownCount) {
-    setShownCount(cabang.length);
-    const added = cabang.at(-1);
-    if (cabang.length > shownCount && added) setOpenKey(added.key);
-  }
-  const openPosition = Math.max(
-    0,
-    cabang.findIndex((entry) => entry.key === openKey),
-  );
-
-  const fieldsOf = (entry: HostedCabangValues, position: number) => (
-    <CabangFields
-      cabang={entry}
-      position={position}
+  const cabangHint = locked ? CABANG_HINT : CABANG_DRAFT_HINT;
+  return (
+    <CabangCard
+      cabang={cabang}
       errors={errors}
       locked={locked}
-      minimum={minimumOf(entry)}
-      onChange={(patch) => onCabangChange(position, patch)}
-      showsName={!isOnlyCabang}
-      prizes={prizesOf(entry, position)}
-      prizeLockReason={prizeLockReasonOf(entry)}
-    />
-  );
-
-  return (
-    <section className="content-section cabang-card" aria-labelledby={headingId}>
-      <div className="section-heading cabang-card-heading">
-        <span className="form-label-row">
-          <h2 id={headingId}>{isOnlyCabang ? "Detail lomba" : "Cabang lomba"}</h2>
-          <LabelHint
-            hint={isOnlyCabang ? undefined : locked ? CABANG_HINT : CABANG_DRAFT_HINT}
-            lockReason={locked ? CABANG_LIST_LOCK_REASON : undefined}
-            lockId={`${headingId}-lock`}
-          />
-        </span>
-        {locked ? null : (
-          <span className="cabang-card-actions">
-            {isOnlyCabang ? null : (
-              <span className="form-counter">{`${cabang.length}/${MAX_REPOST_CATEGORIES}`}</span>
-            )}
-            <IconButton
-              variant="outline"
-              icon="plus"
-              label="Tambah cabang lomba"
-              tooltip={isFull ? `Paling banyak ${MAX_REPOST_CATEGORIES} cabang` : undefined}
-              disabled={isFull}
-              onClick={onAdd}
-            />
-          </span>
-        )}
-      </div>
-      <FieldError errorKey="categories" errors={errors} />
-      {isOnlyCabang && cabang[0] ? (
-        <div role="group" aria-label="Detail lomba">
-          {fieldsOf(cabang[0], 0)}
-        </div>
-      ) : (
-        <Tabs
-          label="Cabang lomba"
-          selectedId={cabang[openPosition]?.key ?? ""}
-          onSelect={setOpenKey}
-          keepsHiddenPanels
-          tabs={cabang.map((entry, position) => ({
-            id: entry.key,
-            label: tabLabelOf(entry, position),
-            panel: (
-              <div className="stack-md" role="group" aria-label={`Cabang ${position + 1}`}>
-                <div className="cabang-panel-head">
-                  <span className="edit-number-mark" aria-hidden="true">
-                    {position + 1}
-                  </span>
-                  <h3 className="cabang-panel-title">{tabLabelOf(entry, position)}</h3>
-                  {locked ? null : (
-                    <IconButton
-                      variant="outline"
-                      icon="trash"
-                      label={`Hapus cabang ${position + 1}`}
-                      onClick={() => onRemove(position)}
-                    />
-                  )}
-                </div>
-                {fieldsOf(entry, position)}
-              </div>
-            ),
-          }))}
+      headingId={HOSTED_HEADING_ID}
+      hint={isOnlyCabang ? undefined : cabangHint}
+      lockReason={locked ? CABANG_LIST_LOCK_REASON : undefined}
+      onAdd={onAdd}
+      onRemove={onRemove}
+      fieldsOf={(entry, position, showsName) => (
+        <CabangFields
+          cabang={entry}
+          position={position}
+          errors={errors}
+          locked={locked}
+          minimum={minimumOf(entry)}
+          onChange={(patch) => onCabangChange(position, patch)}
+          showsName={showsName}
+          prizes={prizesOf(entry, position)}
+          prizeLockReason={prizeLockReasonOf(entry)}
         />
       )}
-    </section>
+    />
   );
 }
