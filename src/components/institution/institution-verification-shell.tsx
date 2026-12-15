@@ -245,18 +245,25 @@ const emailCardBlockOf = (tickState: TickPageState, isPersonal: boolean): string
 // The social link card is offered only before any tick, so it never meets a name proof.
 // The server refuses a social link request from a workspace that holds any tick (DEC-0347), so
 // a ticked workspace sees that refusal's sentence in place of the form.
+// A tick already held is nothing to act on, so its line is a note. The other lines say why the
+// owner cannot get what they came for, so they are warnings.
+type InstagramCardBlock = { tone: "warning" | "note"; line: string };
+
 const instagramCardBlockOf = (
   tickState: TickPageState,
   options: { isVerified: boolean; isPersonal: boolean },
-): string | null => {
+): InstagramCardBlock | null => {
   if (tickState.workspaceClosure) {
-    return closureLineOf(tickState.workspaceClosure, {
+    const line = closureLineOf(tickState.workspaceClosure, {
       ofOtherWorkspace: false,
       isPersonal: options.isPersonal,
     });
+    return { tone: "warning", line };
   }
-  if (!options.isVerified && tickState.hasPublishedPaidCompetition) return LIVE_PAID_SENTENCE;
-  if (options.isVerified) return TICK_ALREADY_HELD_SENTENCE;
+  if (!options.isVerified && tickState.hasPublishedPaidCompetition) {
+    return { tone: "warning", line: LIVE_PAID_SENTENCE };
+  }
+  if (options.isVerified) return { tone: "note", line: TICK_ALREADY_HELD_SENTENCE };
   return null;
 };
 
@@ -373,15 +380,22 @@ const EmailOrganisationCard = ({
   );
 };
 
+const InstagramCardBlockLine = ({ block }: { block: InstagramCardBlock }) =>
+  block.tone === "note" ? (
+    <p className="muted-copy">{block.line}</p>
+  ) : (
+    <CardNotice>{block.line}</CardNotice>
+  );
+
 const InstagramCard = ({
-  blockingLine,
+  block,
   pageUrl,
   instagramUrl,
   onInstagramUrlChange,
   onCopyPageUrl,
   action,
 }: {
-  blockingLine: string | null;
+  block: InstagramCardBlock | null;
   pageUrl: string;
   instagramUrl: string;
   onInstagramUrlChange: (value: string) => void;
@@ -392,8 +406,8 @@ const InstagramCard = ({
     <div className="page-card-head">
       <h2>Media sosial resmi</h2>
     </div>
-    {blockingLine !== null ? (
-      <CardNotice>{blockingLine}</CardNotice>
+    {block !== null ? (
+      <InstagramCardBlockLine block={block} />
     ) : (
       <>
         <div className="form-field">
@@ -851,7 +865,7 @@ export const InstitutionVerificationShell = ({
       {!loadingHistory && canSubmit && (
         <>
           <InstagramCard
-            blockingLine={instagramCardBlockOf(tickState, { isVerified, isPersonal })}
+            block={instagramCardBlockOf(tickState, { isVerified, isPersonal })}
             pageUrl={pageUrl}
             instagramUrl={instagramUrl}
             onInstagramUrlChange={setInstagramUrl}

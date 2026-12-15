@@ -560,6 +560,25 @@ describe("the owner tick page", () => {
     expect(screen.getByRole("button", { name: "Kirim" })).toBeTruthy();
   });
 
+  it("the held-tick sentence is a plain note, and a line that blocks the social link stays a warning", async () => {
+    const held = mount({ isVerified: true, tickPath: "domain" });
+    await waitForPathCards();
+
+    const heldLine = screen.getByText(REFUSAL_TICK_ALREADY_HELD);
+    expect(heldLine.className).toBe("muted-copy");
+    expect(heldLine.closest(".card-notice")).toBeNull();
+    held.unmount();
+
+    mount({ tickState: tickStateWith({ hasPublishedPaidCompetition: true }) });
+    await waitForPathCards();
+
+    const socialCard = screen
+      .getByRole("heading", { name: "Media sosial resmi" })
+      .closest("section");
+    const blockLine = within(socialCard as HTMLElement).getByText(REFUSAL_LIVE_PAID);
+    expect(blockLine.closest(".card-notice")).not.toBeNull();
+  });
+
   it("a Path A tick shows the held-tick sentence in place of the Instagram form", async () => {
     mount({ isVerified: true, tickPath: "domain" });
     await waitForPathCards();
