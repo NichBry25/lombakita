@@ -27,8 +27,9 @@ export type DashboardRegistrationRow = {
   cancelled: boolean;
   // The next date of the registration that has not passed, as an ISO string.
   nextDate: string | null;
-  registrationHref: string;
-  detailHref: string;
+  // Where the row's arrow leads, and the Karya tab of the registration's page.
+  openHref: string;
+  submissionHref: string;
   submissionOpen: boolean;
   logoUrl: string | null;
   // The newest thing that happened to the registration, as an ISO date with its label.
@@ -140,7 +141,7 @@ function ActivityCell({ row }: { row: DashboardRegistrationRow }) {
 function SubmissionLink({ row }: { row: DashboardRegistrationRow }) {
   return (
     <ButtonLink
-      href={row.detailHref}
+      href={row.submissionHref}
       variant="link"
       size="sm"
       leadingIcon={<Icon name={row.submissionOpen ? "upload" : "eye"} size="sm" />}
@@ -161,7 +162,7 @@ const tableRowOf = (row: DashboardRegistrationRow, now: Date): TableRowData => (
     submission: <SubmissionLink row={row} />,
     open: (
       <IconButtonLink
-        href={row.registrationHref}
+        href={row.openHref}
         icon="chevron-right"
         variant="plain"
         label={`Buka ${row.competitionTitle}`}

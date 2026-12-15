@@ -294,7 +294,7 @@ describe("Content rendering — registrations by cabang", () => {
     ]);
 
     expect(html).toContain('<span class="record-meta">Biologi</span>');
-    expect(html).toContain('href="/competitions/ui/hackathon-2026/registration/?cabang=cat_1"');
+    expect(html).toContain('href="/candidate-dashboard/registrations/reg_i1"');
   });
 
   it("names the cabang of an upcoming deadline", async () => {
@@ -317,7 +317,7 @@ describe("Content rendering — registrations by cabang", () => {
       { ...confirmedIndReg, categoryId: "cat_1", cabangTitle: null },
     ]);
 
-    expect(html).toContain('href="/competitions/ui/hackathon-2026/registration/"');
+    expect(html).toContain('href="/candidate-dashboard/registrations/reg_i1"');
     expect(html).not.toContain("?cabang=");
     expect(html).not.toContain("Biologi");
   });
@@ -404,7 +404,7 @@ describe("Step 8 — Empty states", () => {
 describe("Step 11 — Link hrefs", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("individual registration row: the row opens the registration page and the link action opens the submission page", async () => {
+  it("individual registration row: the arrow opens the registration's page and the link action opens its Karya tab", async () => {
     setupValidCandidate();
     mockListIndividual.mockResolvedValue([confirmedIndReg]);
     mockListTeam.mockResolvedValue([]);
@@ -412,12 +412,13 @@ describe("Step 11 — Link hrefs", () => {
 
     const html = renderToStaticMarkup(await CandidateDashboardPage());
 
-    expect(html).toContain('href="/competitions/ui/hackathon-2026/registration/"');
     expect(html).toContain('href="/candidate-dashboard/registrations/reg_i1"');
+    expect(html).toContain('href="/candidate-dashboard/registrations/reg_i1?tab=karya"');
+    expect(html).not.toContain('href="/competitions/ui/hackathon-2026/registration/"');
     expect(html).not.toContain('href="/competitions/ui/hackathon-2026"');
   });
 
-  it("team registration row: the row opens the registration page and the link action opens the submission page", async () => {
+  it("team registration row: the arrow opens the registration's page and the link action opens its Karya tab", async () => {
     setupValidCandidate();
     mockListIndividual.mockResolvedValue([]);
     mockListTeam.mockResolvedValue([captainTeamReg]);
@@ -425,8 +426,9 @@ describe("Step 11 — Link hrefs", () => {
 
     const html = renderToStaticMarkup(await CandidateDashboardPage());
 
-    expect(html).toContain('href="/competitions/itb/battle-of-minds/registration/"');
     expect(html).toContain('href="/candidate-dashboard/registrations/reg_t1"');
+    expect(html).toContain('href="/candidate-dashboard/registrations/reg_t1?tab=karya"');
+    expect(html).not.toContain('href="/competitions/itb/battle-of-minds/registration/"');
     expect(html).not.toContain('href="/competitions/itb/battle-of-minds"');
   });
 
@@ -458,9 +460,7 @@ describe("Step 11 — Link hrefs", () => {
 
       const html = renderToStaticMarkup(await CandidateDashboardPage());
 
-      const titleLinkStart = html.indexOf(
-        '<a href="/competitions/ui/hackathon-2026/registration/"',
-      );
+      const titleLinkStart = html.indexOf('<a href="/candidate-dashboard/registrations/reg_i1"');
       expect(titleLinkStart).toBeGreaterThan(-1);
       const titleLinkEnd = html.indexOf("</a>", titleLinkStart);
       const titleLinkMarkup = html.slice(titleLinkStart, titleLinkEnd);

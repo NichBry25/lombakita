@@ -82,6 +82,9 @@ export type RegistrationCardsState = {
   supportsTeams: boolean;
   supportsIndividual: boolean;
   ownRegistration: OwnRegistration;
+  // The registration the candidate holds now, their own row or their row of a registered team.
+  // Null when they hold none: never registered, cancelled, or a team still forming.
+  heldRegistrationId: string | null;
   registerAgainClosedByPaymentProof: boolean;
   ownTeam: OwnTeam;
   teamRegisterAgainClosedByPaymentProof: boolean;
@@ -112,10 +115,13 @@ export const loadRegistrationCardsState = async (input: {
   const supportsTeams = mode === "team" || mode === "both";
   const supportsIndividual = mode === "individual" || mode === "both";
 
-  // Individual side: load the calling candidate's existing registration (if any).
-  const ownRegistration = supportsIndividual
-    ? await readOwnRegistration(userId, competition.id, cabang)
-    : null;
+  // A member of a registered team holds a row of their own, so this is read for every mode.
+  const latestRegistration = await readOwnRegistration(userId, competition.id, cabang);
+  const heldRegistrationId =
+    latestRegistration !== null && latestRegistration.status !== "cancelled"
+      ? latestRegistration.id
+      : null;
+  const ownRegistration = supportsIndividual ? latestRegistration : null;
   const registerAgainClosedByPaymentProof =
     supportsIndividual && (await readCancelledProofBlock(userId, competition.id, cabang));
 
@@ -172,6 +178,7 @@ export const loadRegistrationCardsState = async (input: {
     supportsTeams,
     supportsIndividual,
     ownRegistration,
+    heldRegistrationId,
     registerAgainClosedByPaymentProof,
     ownTeam,
     teamRegisterAgainClosedByPaymentProof,

@@ -2,7 +2,18 @@ import { notFound } from "next/navigation";
 import { SubmissionShell } from "@/components/submissions/submission-shell";
 import { CandidateDocumentRequestPanel } from "@/components/registration-documents/candidate-document-request-panel";
 import { CandidatePaymentPanel } from "@/components/finance/candidate-payment-panel";
-import { ButtonLink, Feedback, PageHeader, StepCard } from "@/components/ui";
+import { ButtonLink, Feedback, PageHeader, StepCard, Tabs, type TabItem } from "@/components/ui";
+import {
+  loadRegistrationCardsState,
+  RegistrationAdvisories,
+  RegistrationSections,
+  RegistrationWindowNotice,
+  type RegistrationCardsState,
+} from "@/app/competitions/[institutionSlug]/[slug]/registration/registration-cards";
+import { getPublicCompetitionDetail } from "@/server/competitions/competition-public-service";
+import { getPublishedResultForCandidate } from "@/server/participants/result-service";
+import { REGISTRATION_TAB_QUERY_KEY } from "./registration-tabs";
+import { ResultHero } from "./result-hero";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   COMPETITION_UNDER_REVIEW_BODY,
@@ -11,7 +22,10 @@ import {
 import { logger } from "@/lib/logger";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { markOwnRegistrationSeen } from "@/server/candidate-registrations/registration-seen-service";
-import { getSubmissionViewForRegistration } from "@/server/submissions/submission-service";
+import {
+  getSubmissionViewForRegistration,
+  type SubmissionView,
+} from "@/server/submissions/submission-service";
 import { getGroupLinkForRegistration } from "@/server/registrations/group-link-service";
 import { listDocumentRequestsForRegistration } from "@/server/registration-documents/registration-document-service";
 import { loadCandidatePaymentView } from "@/server/finance/candidate-payment-view";
@@ -20,10 +34,96 @@ import { findOpenRemovalReason } from "@/server/participants/participant-removal
 import { removedByHostNotice } from "@/server/participants/participant-removal-core";
 import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 
-export default async function SubmissionPage({
+const LOMBA_NOT_PUBLIC_NOTE =
+  "Lomba ini sudah tidak tayang, jadi pendaftaran tidak dapat diubah dari sini.";
+const SUPERSEDED_REGISTRATION_NOTE =
+  "Pendaftaran ini sudah dibatalkan, dan Anda sudah mendaftar lagi ke lomba ini.";
+
+// The registration cards of the lomba page's own Daftar address, for this registration's lomba and
+// cabang. Null when the lomba is no longer public, which leaves nothing to register or cancel.
+const loadRegistrationCards = async (
+  view: SubmissionView,
+  userId: string,
+): Promise<RegistrationCardsState | null> => {
+  if (view.institutionSlug === null) return null;
+  const competition = await getPublicCompetitionDetail(view.institutionSlug, view.competitionSlug);
+  if (!competition) return null;
+  const cabang = competition.cabang.find((entry) => entry.id === view.cabangId) ?? null;
+  if (view.cabangId !== null && cabang === null) return null;
+  return loadRegistrationCardsState({
+    competition,
+    cabang,
+    institutionSlug: view.institutionSlug,
+    userId,
+    now: new Date(),
+  });
+};
+
+function RegistrationTabPanel({
+  cards,
+  registrationId,
+  registrationCancelled,
+  competitionUnderReview,
+}: {
+  cards: RegistrationCardsState | null;
+  registrationId: string;
+  registrationCancelled: boolean;
+  // The page says so above its tabs, so the panel does not say it again.
+  competitionUnderReview: boolean;
+}) {
+  if (cards === null) {
+    return <Feedback tone="info">{LOMBA_NOT_PUBLIC_NOTE}</Feedback>;
+  }
+  // The cards show the registration the candidate holds now. On the page of an older, cancelled
+  // one they would show another registration's state, so the page points to that one instead.
+  const { heldRegistrationId } = cards;
+  if (
+    registrationCancelled &&
+    heldRegistrationId !== null &&
+    heldRegistrationId !== registrationId
+  ) {
+    return (
+      <Feedback tone="info">
+        {SUPERSEDED_REGISTRATION_NOTE}{" "}
+        <ButtonLink
+          variant="link"
+          size="sm"
+          href={`/candidate-dashboard/registrations/${heldRegistrationId}`}
+        >
+          Buka pendaftaran aktif
+        </ButtonLink>
+      </Feedback>
+    );
+  }
+  return (
+    <div className="registration-tab-cards">
+      {competitionUnderReview ? null : <RegistrationWindowNotice state={cards} />}
+      <RegistrationAdvisories state={cards} />
+      <RegistrationSections state={cards} />
+    </div>
+  );
+}
+
+// The tab the address names, when the page shows it. Otherwise the payment while it is still owed,
+// because its deadline ends the registration, and Pendaftaran in every other case.
+const openTabIdOf = (
+  value: string | string[] | undefined,
+  shownIds: readonly string[],
+  paymentIsOwed: boolean,
+): string => {
+  const asked = Array.isArray(value) ? value[0] : value;
+  if (asked !== undefined && shownIds.includes(asked)) return asked;
+  return paymentIsOwed && shownIds.includes("pembayaran-dokumen")
+    ? "pembayaran-dokumen"
+    : "pendaftaran";
+};
+
+export default async function RegistrationPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ registrationId: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const session = await requireRolePage("candidate", {
     callbackPath: "/candidate-dashboard",
@@ -66,35 +166,24 @@ export default async function SubmissionPage({
     view.competitionId,
   );
   const logoUrl = await resolveInstitutionMediaUrl(view.institutionLogoR2Key);
+  const cards = await loadRegistrationCards(view, session.user.id);
+  // Null for a teammate's row and for a registration without a published result.
+  const result = await getPublishedResultForCandidate(
+    session.user.id,
+    view.competitionId,
+    registrationId,
+  );
 
-  // The cards are numbered in the order they show: payment, then documents, then the submission.
+  // The cards of a tab are numbered in the order they show: payment, then documents.
   const paymentStep = payment ? 1 : 0;
   const documentsStep = documentRequests.length > 0 ? paymentStep + 1 : paymentStep;
-  const submissionStep = documentsStep + 1;
+  const hasPaymentOrDocuments =
+    payment !== null || groupLink !== null || documentRequests.length > 0;
 
-  return (
-    <main className="page-shell app-page submission-page">
-      <PageHeader
-        title={`Karya ${view.competitionTitle}`}
-        titleLead={<InstitutionLogoTile logoUrl={logoUrl} />}
-        description={view.cabangTitle !== null ? `Cabang ${view.cabangTitle}.` : undefined}
-        backHref="/candidate-dashboard"
-        backName="Dasbor kandidat"
-      />
-
-      {removedByHostReason === null ? null : (
-        <Feedback tone="warning">{removedByHostNotice(removedByHostReason)}</Feedback>
-      )}
-
-      {view.competitionUnderReview ? (
-        <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
-          {COMPETITION_UNDER_REVIEW_BODY}
-        </Feedback>
-      ) : null}
-
-      {/* PAYMENT LEADS. All three panels below are time-bound, but this is the only one whose
-          deadline ENDS the registration when it passes. A document request gates nothing and the
-          submission window closes without cancelling anyone. */}
+  const paymentAndDocumentsPanel = (
+    <div className="stack-md">
+      {/* PAYMENT LEADS. All the panels of this tab are time-bound, but this is the only one whose
+          deadline ENDS the registration when it passes. A document request gates nothing. */}
       {payment ? (
         <CandidatePaymentPanel
           step={paymentStep}
@@ -151,8 +240,6 @@ export default async function SubmissionPage({
         />
       )}
 
-      {/* Rendered above the submission form: a document request is time-bound and the submission
-          window usually is not, so the thing with a deadline goes first. It gates nothing. */}
       <CandidateDocumentRequestPanel
         step={documentsStep}
         expectedUserId={session.user.id}
@@ -177,25 +264,108 @@ export default async function SubmissionPage({
           })),
         }))}
       />
+    </div>
+  );
 
-      <SubmissionShell
-        step={submissionStep}
-        expectedUserId={session.user.id}
-        competitionId={view.competitionId}
-        registrationId={registrationId}
-        windowOpen={view.windowOpen}
-        registrationCancelled={view.registrationStatus === "cancelled"}
-        uploadsPaused={view.competitionUnderReview}
-        initialSubmission={
-          view.submission
-            ? {
-                fileName: view.submission.fileName,
-                fileKey: view.submission.fileKey,
-                version: view.submission.version,
-                description: view.submission.description,
+  const submissionPanel = (
+    <SubmissionShell
+      step={1}
+      expectedUserId={session.user.id}
+      competitionId={view.competitionId}
+      registrationId={registrationId}
+      windowOpen={view.windowOpen}
+      registrationCancelled={view.registrationStatus === "cancelled"}
+      uploadsPaused={view.competitionUnderReview}
+      initialSubmission={
+        view.submission
+          ? {
+              fileName: view.submission.fileName,
+              fileKey: view.submission.fileKey,
+              version: view.submission.version,
+              description: view.submission.description,
+            }
+          : null
+      }
+    />
+  );
+
+  // A tab shows only while it holds something: a free lomba with no document request has no
+  // payment tab, and Hasil appears once the organizer has published the result.
+  const tabs: TabItem[] = [
+    {
+      id: "pendaftaran",
+      label: "Pendaftaran",
+      panel: (
+        <RegistrationTabPanel
+          cards={cards}
+          registrationId={registrationId}
+          registrationCancelled={view.registrationStatus === "cancelled"}
+          competitionUnderReview={view.competitionUnderReview}
+        />
+      ),
+    },
+    ...(hasPaymentOrDocuments
+      ? [
+          {
+            id: "pembayaran-dokumen",
+            label: "Pembayaran dan dokumen",
+            panel: paymentAndDocumentsPanel,
+          },
+        ]
+      : []),
+    { id: "karya", label: "Karya", panel: submissionPanel },
+    ...(result
+      ? [
+          {
+            id: "hasil",
+            label: "Hasil",
+            panel: <ResultHero resultLabel={result.resultLabel} resultNotes={result.resultNotes} />,
+          },
+        ]
+      : []),
+  ];
+  const shownTabIds = tabs.map((tab) => tab.id);
+  const { tab: askedTab } = await searchParams;
+
+  return (
+    <main className="page-shell app-page submission-page">
+      <PageHeader
+        title={`Pendaftaran ${view.competitionTitle}`}
+        titleLead={<InstitutionLogoTile logoUrl={logoUrl} />}
+        description={view.cabangTitle !== null ? `Cabang ${view.cabangTitle}.` : undefined}
+        backHref="/candidate-dashboard"
+        backName="Dasbor kandidat"
+        action={
+          view.institutionSlug === null
+            ? undefined
+            : {
+                kind: "text",
+                href: `/competitions/${view.institutionSlug}/${view.competitionSlug}`,
+                label: "Lihat lomba",
+                icon: "eye",
               }
-            : null
         }
+      />
+
+      {removedByHostReason === null ? null : (
+        <Feedback tone="warning">{removedByHostNotice(removedByHostReason)}</Feedback>
+      )}
+
+      {view.competitionUnderReview ? (
+        <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
+          {COMPETITION_UNDER_REVIEW_BODY}
+        </Feedback>
+      ) : null}
+
+      <Tabs
+        label="Bagian pendaftaran"
+        tabs={tabs}
+        selectedId={openTabIdOf(
+          askedTab,
+          shownTabIds,
+          view.registrationStatus === "pending_payment",
+        )}
+        queryKey={REGISTRATION_TAB_QUERY_KEY}
       />
     </main>
   );

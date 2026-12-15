@@ -1,10 +1,12 @@
 // @vitest-environment node
 
-// The registration-detail page of a participant, with the notice and the paused panels of a
-// competition under staff review. The page is rendered for real; the services it reads, the three
-// panels and the page header are doubles, and each panel double prints the value the page handed it.
+// The registration-detail page of a participant: its tabs, and the notice and the paused panels of
+// a competition under staff review. The page is rendered for real. The services it reads, the
+// panels, the registration cards, the tab bar and the page header are doubles. Each double prints
+// the value the page handed it, and the tab bar double prints every panel under its tab's id.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   COMPETITION_UNDER_REVIEW_BODY,
@@ -21,6 +23,11 @@ const mocks = vi.hoisted(() => ({
   getGroupLink: vi.fn(),
   markSeen: vi.fn(),
   notFound: vi.fn(),
+  getPublicDetail: vi.fn(),
+  loadCards: vi.fn(),
+  // The registration the candidate holds now, as the registration cards read it.
+  held: { registrationId: "reg-1" as string | null },
+  getPublishedResult: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
@@ -36,7 +43,56 @@ vi.mock("@/server/participants/participant-removal-service", () => ({
 }));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  PageHeader: ({ description }: { description?: string }) => <p>{`HEADER:${description}`}</p>,
+  PageHeader: ({
+    title,
+    description,
+    action,
+  }: {
+    title: string;
+    description?: string;
+    action?: { href: string; label: string };
+  }) => (
+    <>
+      <p>{`TITLE:${title}`}</p>
+      <p>{`HEADER:${description}`}</p>
+      <p>{`ACTION:${action ? `${action.label}=${action.href}` : "none"}`}</p>
+    </>
+  ),
+  Tabs: ({
+    tabs,
+    selectedId,
+    queryKey,
+  }: {
+    tabs: { id: string; label: string; panel: ReactNode }[];
+    selectedId: string;
+    queryKey?: string;
+  }) => (
+    <div>
+      <p>{`TABS:${tabs.map((tab) => `${tab.id}=${tab.label}`).join("|")}`}</p>
+      <p>{`OPEN:${selectedId} KEY:${queryKey}`}</p>
+      {tabs.map((tab) => (
+        <div key={tab.id}>
+          <p>{`PANEL:${tab.id}`}</p>
+          {tab.panel}
+          <p>{`END:${tab.id}`}</p>
+        </div>
+      ))}
+    </div>
+  ),
+}));
+vi.mock("@/server/competitions/competition-public-service", () => ({
+  getPublicCompetitionDetail: mocks.getPublicDetail,
+}));
+vi.mock("@/server/participants/result-service", () => ({
+  getPublishedResultForCandidate: mocks.getPublishedResult,
+}));
+vi.mock("@/app/competitions/[institutionSlug]/[slug]/registration/registration-cards", () => ({
+  loadRegistrationCardsState: mocks.loadCards,
+  RegistrationWindowNotice: () => <div>WINDOW-NOTICE</div>,
+  RegistrationAdvisories: () => <div>ADVISORIES</div>,
+  RegistrationSections: ({ state }: { state: { marker: string } }) => (
+    <div>{`CARDS:${state.marker}`}</div>
+  ),
 }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mocks.requireRolePage }));
 vi.mock("@/server/submissions/submission-service", () => ({
@@ -64,12 +120,15 @@ vi.mock("@/components/submissions/submission-shell", () => ({
   ),
 }));
 
-import SubmissionPage from "./page";
+import RegistrationPage from "./page";
 
 const viewOf = (competitionUnderReview: boolean) => ({
   competitionId: "comp-1",
   competitionTitle: "Lomba Desain Poster",
-  cabangTitle: null,
+  competitionSlug: "lomba-desain-poster",
+  institutionSlug: "acme" as string | null,
+  cabangId: null as string | null,
+  cabangTitle: null as string | null,
   registrationStatus: "confirmed",
   registrationType: "individual",
   eventStartAt: null,
@@ -77,6 +136,19 @@ const viewOf = (competitionUnderReview: boolean) => ({
   windowOpen: true,
   competitionUnderReview,
   submission: null,
+});
+
+const documentRequestFixture = () => ({
+  id: "request-1",
+  title: "Kartu pelajar",
+  instructions: null,
+  dueAt: new Date("2026-12-31T00:00:00.000Z"),
+  status: "open",
+  scope: "registration",
+  display: { status: "open", isOverdue: false, isLate: false },
+  uploadsClosedAtStart: false,
+  reviewNote: null,
+  files: [],
 });
 
 const paymentViewOf = (competitionUnderReview: boolean) => ({
@@ -97,10 +169,23 @@ const paymentViewOf = (competitionUnderReview: boolean) => ({
   canResubmitProof: false,
 });
 
-const renderPage = async (): Promise<string> => {
-  const element = await SubmissionPage({ params: Promise.resolve({ registrationId: "reg-1" }) });
+const renderPage = async (tab?: string): Promise<string> => {
+  const element = await RegistrationPage({
+    params: Promise.resolve({ registrationId: "reg-1" }),
+    searchParams: Promise.resolve(tab === undefined ? {} : { tab }),
+  });
   return renderToStaticMarkup(element);
 };
+
+// What the page put in one tab, or null when the page shows no such tab.
+const panelOf = (html: string, tabId: string): string | null => {
+  const start = html.indexOf(`<p>PANEL:${tabId}</p>`);
+  if (start === -1) return null;
+  return html.slice(start, html.indexOf(`<p>END:${tabId}</p>`));
+};
+
+const lineOf = (html: string, prefix: string): string | undefined =>
+  html.match(new RegExp(`<p>${prefix}:([^<]*)</p>`))?.[1];
 
 // The notice of one tone: from its data-tone attribute to the end of its body.
 const noticesOfTone = (html: string, tone: string): string[] =>
@@ -118,6 +203,16 @@ beforeEach(() => {
   mocks.markSeen.mockReset();
   mocks.markSeen.mockResolvedValue(undefined);
   mocks.notFound.mockReset();
+  mocks.getPublicDetail.mockReset();
+  mocks.getPublicDetail.mockResolvedValue({ id: "comp-1", cabang: [{ id: "cat-1" }] });
+  mocks.loadCards.mockReset();
+  mocks.held.registrationId = "reg-1";
+  mocks.loadCards.mockImplementation(async (input: { cabang: { id: string } | null }) => ({
+    marker: `cabang=${input.cabang?.id ?? "none"}`,
+    heldRegistrationId: mocks.held.registrationId,
+  }));
+  mocks.getPublishedResult.mockReset();
+  mocks.getPublishedResult.mockResolvedValue(null);
 });
 
 describe("the registration-detail page marks the registration seen", () => {
@@ -280,6 +375,7 @@ describe("the registration-detail page of a competition under staff review", () 
   it("shows the banner on a free competition, which has no payment panel", async () => {
     mocks.getView.mockResolvedValue(viewOf(true));
     mocks.loadPayment.mockResolvedValue(null);
+    mocks.listDocumentRequests.mockResolvedValue([documentRequestFixture()]);
 
     const html = await renderPage();
 
@@ -287,5 +383,186 @@ describe("the registration-detail page of a competition under staff review", () 
     expect(html).not.toContain("PAY:");
     expect(html).toContain("DOCS:true");
     expect(html).toContain("SHELL:true");
+  });
+});
+
+describe("the tabs of the registration page", () => {
+  it("is titled by the lomba and links the lomba's public page", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const html = await renderPage();
+
+    expect(lineOf(html, "TITLE")).toBe("Pendaftaran Lomba Desain Poster");
+    expect(lineOf(html, "ACTION")).toBe("Lihat lomba=/competitions/acme/lomba-desain-poster");
+  });
+
+  it("shows Pendaftaran and Karya for a free lomba with nothing asked and no result", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const html = await renderPage();
+
+    expect(lineOf(html, "TABS")).toBe("pendaftaran=Pendaftaran|karya=Karya");
+    expect(lineOf(html, "OPEN")).toBe("pendaftaran KEY:tab");
+    expect(panelOf(html, "karya")).toContain("SHELL:false");
+    expect(html).not.toContain("DOCS:");
+  });
+
+  it.each([
+    ["a payment", { payment: true, groupLink: null, requests: 0 }],
+    [
+      "a group link",
+      { payment: false, groupLink: "https://chat.whatsapp.com/ABC123", requests: 0 },
+    ],
+    ["a document request", { payment: false, groupLink: null, requests: 1 }],
+  ])("shows Pembayaran dan dokumen once it holds %s", async (_name, held) => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(held.payment ? paymentViewOf(false) : null);
+    mocks.getGroupLink.mockResolvedValue(held.groupLink);
+    mocks.listDocumentRequests.mockResolvedValue(
+      Array.from({ length: held.requests }, documentRequestFixture),
+    );
+
+    const html = await renderPage();
+
+    expect(lineOf(html, "TABS")).toBe(
+      "pendaftaran=Pendaftaran|pembayaran-dokumen=Pembayaran dan dokumen|karya=Karya",
+    );
+    const panel = panelOf(html, "pembayaran-dokumen") ?? "";
+    expect(panel.includes("PAY:false")).toBe(held.payment);
+    expect(panel.includes("Grup peserta")).toBe(held.groupLink !== null);
+    expect(panel).toContain("DOCS:false");
+    expect(panelOf(html, "karya")).not.toContain("PAY:");
+  });
+
+  it("shows Hasil last once the organizer published a result, read for this registration and this user", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.getPublishedResult.mockResolvedValue({
+      resultLabel: "Juara 1",
+      resultNotes: "Karya yang rapi.",
+    });
+
+    const html = await renderPage("hasil");
+
+    expect(lineOf(html, "TABS")).toBe("pendaftaran=Pendaftaran|karya=Karya|hasil=Hasil");
+    expect(lineOf(html, "OPEN")).toBe("hasil KEY:tab");
+    expect(panelOf(html, "hasil")).toContain("Karya yang rapi.");
+    expect(panelOf(html, "hasil")).toContain('<span class="result-hero-rank">1</span>');
+    expect(mocks.getPublishedResult.mock.calls).toEqual([["user-7", "comp-1", "reg-1"]]);
+  });
+
+  it("opens the payment first while it is still owed, unless the address names another tab", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), registrationStatus: "pending_payment" });
+    mocks.loadPayment.mockResolvedValue(paymentViewOf(false));
+
+    expect(lineOf(await renderPage(), "OPEN")).toBe("pembayaran-dokumen KEY:tab");
+    expect(lineOf(await renderPage("pendaftaran"), "OPEN")).toBe("pendaftaran KEY:tab");
+    expect(lineOf(await renderPage("hasil"), "OPEN")).toBe("pembayaran-dokumen KEY:tab");
+  });
+
+  it("opens Pendaftaran first once the payment is settled", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(paymentViewOf(false));
+
+    expect(lineOf(await renderPage(), "OPEN")).toBe("pendaftaran KEY:tab");
+  });
+
+  it("opens Pendaftaran when the address names a tab the page does not show", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    expect(lineOf(await renderPage("hasil"), "OPEN")).toBe("pendaftaran KEY:tab");
+    expect(lineOf(await renderPage("pembayaran-dokumen"), "OPEN")).toBe("pendaftaran KEY:tab");
+    expect(lineOf(await renderPage("lain"), "OPEN")).toBe("pendaftaran KEY:tab");
+    expect(lineOf(await renderPage("karya"), "OPEN")).toBe("karya KEY:tab");
+  });
+});
+
+describe("the Pendaftaran tab", () => {
+  it("shows the registration cards of this registration's lomba and cabang", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), cabangId: "cat-1", cabangTitle: "Fisika" });
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const html = await renderPage();
+
+    const panel = panelOf(html, "pendaftaran");
+    expect(panel).toContain("CARDS:cabang=cat-1");
+    expect(panel).toContain("WINDOW-NOTICE");
+    expect(panel).toContain("ADVISORIES");
+    expect(mocks.getPublicDetail.mock.calls).toEqual([["acme", "lomba-desain-poster"]]);
+    expect(mocks.loadCards.mock.calls[0]?.[0]).toMatchObject({
+      institutionSlug: "acme",
+      userId: "user-7",
+    });
+  });
+
+  it("does not repeat the under-review notice the page shows above its tabs", async () => {
+    mocks.getView.mockResolvedValue(viewOf(true));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const panel = panelOf(await renderPage(), "pendaftaran");
+
+    expect(panel).toContain("CARDS:cabang=none");
+    expect(panel).not.toContain("WINDOW-NOTICE");
+  });
+
+  it.each([
+    ["the lomba is no longer public", () => mocks.getPublicDetail.mockResolvedValue(null)],
+    [
+      "the registration's cabang is gone from the lomba",
+      () => mocks.getView.mockResolvedValue({ ...viewOf(false), cabangId: "cat-gone" }),
+    ],
+    [
+      "the institution cannot be read",
+      () => mocks.getView.mockResolvedValue({ ...viewOf(false), institutionSlug: null }),
+    ],
+  ])("shows one sentence and no cards when %s", async (_name, arrange) => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+    arrange();
+
+    const html = await renderPage();
+
+    const panel = panelOf(html, "pendaftaran");
+    expect(panel).toContain(
+      "Lomba ini sudah tidak tayang, jadi pendaftaran tidak dapat diubah dari sini.",
+    );
+    expect(panel).not.toContain("CARDS:");
+    expect(mocks.loadCards).not.toHaveBeenCalled();
+  });
+
+  it("points to the registration the candidate holds now from the page of an older one", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), registrationStatus: "cancelled" });
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.held.registrationId = "reg-2";
+
+    const panel = panelOf(await renderPage(), "pendaftaran");
+
+    expect(panel).toContain(
+      "Pendaftaran ini sudah dibatalkan, dan Anda sudah mendaftar lagi ke lomba ini.",
+    );
+    expect(panel).toContain('href="/candidate-dashboard/registrations/reg-2"');
+    expect(panel).not.toContain("CARDS:");
+  });
+
+  it("shows the cards on the page of a cancelled registration with no newer one", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), registrationStatus: "cancelled" });
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.held.registrationId = null;
+
+    expect(panelOf(await renderPage(), "pendaftaran")).toContain("CARDS:cabang=none");
+  });
+
+  it("shows the cards to a teammate, whose own row of the same team is another one", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), registrationType: "team" });
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.held.registrationId = "reg-of-the-viewer";
+
+    const panel = panelOf(await renderPage(), "pendaftaran");
+
+    expect(panel).toContain("CARDS:cabang=none");
+    expect(panel).not.toContain("Pendaftaran ini sudah dibatalkan");
   });
 });

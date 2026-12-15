@@ -260,10 +260,10 @@ describe("the registration page of a competition closed by its dates", () => {
     expect(html).not.toContain("TEAM SECTION");
   });
 
-  it("still shows the registration a person already has", async () => {
+  it("still shows the cancelled registration a person has", async () => {
     mocks.getStudentRegistration.mockResolvedValueOnce({
       id: "registration-1",
-      status: "confirmed",
+      status: "cancelled",
     });
     const html = await renderPage(CLOSED);
 
@@ -288,11 +288,11 @@ describe("the registration page of a competition closed by its dates", () => {
   });
 
   it.each([{ registrationPaused: true }, { underReview: true }])(
-    "still shows the registration a person already has when %o",
+    "still shows the cancelled registration a person has when %o",
     async (state) => {
       mocks.getStudentRegistration.mockResolvedValueOnce({
         id: "registration-1",
-        status: "confirmed",
+        status: "cancelled",
       });
       const html = await renderPage({ ...CLOSED, ...state });
 
@@ -301,11 +301,85 @@ describe("the registration page of a competition closed by its dates", () => {
     },
   );
 
-  it("names the page Status pendaftaran for a team competition too", async () => {
+  it("names the page Daftar for a team competition too", async () => {
     const html = await renderPage({ ...COMPETITION, mode: "team" });
 
-    expect(html).toContain("Status pendaftaran");
+    expect(html).toMatch(/<h1[^>]*>Daftar<\/h1>/);
+    expect(html).not.toContain("Status pendaftaran");
     expect(html).not.toContain("Daftarkan");
+  });
+});
+
+describe("the registration address of a candidate who holds a registration", () => {
+  const forwardOf = (render: Promise<string>): Promise<string | null> =>
+    render.then(
+      () => null,
+      (error: unknown) => (error as Error).message,
+    );
+
+  it.each(["confirmed", "pending_payment"])(
+    "forwards to the page of a %s registration",
+    async (status) => {
+      mocks.getStudentRegistration.mockResolvedValueOnce({ id: "registration-1", status });
+
+      expect(await forwardOf(renderPage(COMPETITION))).toBe(
+        "NEXT_REDIRECT /candidate-dashboard/registrations/registration-1",
+      );
+    },
+  );
+
+  it("forwards a member of a registered team in a lomba for teams only", async () => {
+    mocks.getStudentRegistration.mockResolvedValueOnce({
+      id: "registration-of-member",
+      status: "confirmed",
+    });
+
+    expect(await forwardOf(renderPage({ ...COMPETITION, mode: "team" }))).toBe(
+      "NEXT_REDIRECT /candidate-dashboard/registrations/registration-of-member",
+    );
+  });
+
+  it("forwards while registration is closed by its dates", async () => {
+    mocks.getStudentRegistration.mockResolvedValueOnce({
+      id: "registration-1",
+      status: "confirmed",
+    });
+
+    expect(await forwardOf(renderPage({ ...COMPETITION, ctaState: "closed" }))).toBe(
+      "NEXT_REDIRECT /candidate-dashboard/registrations/registration-1",
+    );
+  });
+
+  it("forwards to the registration of the cabang named in the address", async () => {
+    mocks.getStudentRegistration.mockResolvedValueOnce({
+      id: "registration-bio",
+      status: "confirmed",
+    });
+
+    const forward = await forwardOf(
+      renderPage(competitionWith([BIOLOGI, FISIKA]), { cabang: "cat_bio" }),
+    );
+
+    expect(forward).toBe("NEXT_REDIRECT /candidate-dashboard/registrations/registration-bio");
+    expect(mocks.getStudentRegistration.mock.calls[0]).toEqual([
+      "user-42",
+      "competition-1",
+      expect.anything(),
+      "cat_bio",
+    ]);
+  });
+
+  it("keeps a candidate with a cancelled registration on the address, to register again", async () => {
+    mocks.getStudentRegistration.mockResolvedValueOnce({
+      id: "registration-1",
+      status: "cancelled",
+    });
+
+    expect(await renderPage(COMPETITION)).toContain("INDIVIDUAL SECTION");
+  });
+
+  it("keeps a candidate with no registration on the address", async () => {
+    expect(await renderPage(COMPETITION)).toContain("INDIVIDUAL SECTION");
   });
 });
 
@@ -429,7 +503,7 @@ describe("the registration page of a competition with cabang", () => {
     const pastBiologi = { ...BIOLOGI, registrationEndAt: PAST_CLOSE };
     mocks.getStudentRegistration.mockResolvedValueOnce({
       id: "registration-1",
-      status: "confirmed",
+      status: "cancelled",
     });
 
     const html = await renderPage(

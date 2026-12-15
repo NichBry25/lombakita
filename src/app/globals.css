@@ -7477,6 +7477,17 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   width: min(100%, var(--content-form));
 }
 
+/* The same cards inside the Pendaftaran tab of a registration's page: the width and the gap they
+   have on the register address, from the left edge of the tab. */
+.registration-tab-cards {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.registration-tab-cards > * {
+  width: min(100%, var(--content-form));
+}
+
 /* The registration cards. A team card carries its seat count and seat bar under the name, then
    rows with the label column of the edit pages: members, invites sent, and the invite field. */
 .registration-card-line {

@@ -69,7 +69,7 @@ export const CASES = [
   {
     id: "payment-awaiting-transfer",
     as: "candA",
-    path: "/candidate-dashboard/registrations/seed-reg-a-paid",
+    path: "/candidate-dashboard/registrations/seed-reg-a-paid?tab=pembayaran-dokumen",
     present: [
       "Pembayaran",
       "Rp 150.000",
@@ -86,7 +86,7 @@ export const CASES = [
   {
     id: "payment-awaiting-review",
     as: "candB",
-    path: "/candidate-dashboard/registrations/seed-reg-b-paid",
+    path: "/candidate-dashboard/registrations/seed-reg-b-paid?tab=pembayaran-dokumen",
     present: [
       "Menunggu verifikasi",
       "sedang ditinjau penyelenggara",
@@ -102,7 +102,7 @@ export const CASES = [
   {
     id: "payment-rejected-resubmittable",
     as: "candC",
-    path: "/candidate-dashboard/registrations/seed-reg-c-paid",
+    path: "/candidate-dashboard/registrations/seed-reg-c-paid?tab=pembayaran-dokumen",
     present: [
       // The state, in the notice rather than in the pill. The pill carries the countdown while
       // the clock is running, so the status label is not page text in this state; that the pill

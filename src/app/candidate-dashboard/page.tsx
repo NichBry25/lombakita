@@ -36,7 +36,9 @@ import {
 } from "./dashboard-dates";
 import { DeadlineTimeline, type TimelineDeadline } from "./deadline-timeline";
 import { registrationActivityOf } from "./registration-activity";
+import { registrationRowOpenHrefOf } from "./registration-row-links";
 import { RegistrationTable, type DashboardRegistrationRow } from "./registration-table";
+import { registrationTabHrefOf } from "./registrations/[registrationId]/registration-tabs";
 
 // The summary sentence counts the deadlines of the next two weeks.
 const SUMMARY_WINDOW_DAYS = 14;
@@ -54,13 +56,6 @@ const getNextUpcomingDate = (reg: IndividualRegistrationSummary, now: Date): Dat
 // A cancelled registration blocks every submission operation on the server, so it is never open.
 const isSubmissionOpenFor = (reg: IndividualRegistrationSummary): boolean =>
   reg.registrationStatus !== "cancelled" && isSubmissionWindowOpen(reg);
-
-const registrationHrefOf = (reg: IndividualRegistrationSummary): string => {
-  const registrationPath = `/competitions/${reg.institutionSlug}/${reg.competitionSlug}/registration/`;
-  return reg.cabangTitle !== null
-    ? `${registrationPath}?cabang=${reg.categoryId}`
-    : registrationPath;
-};
 
 // Each institution's logo key becomes one signed address, shared by every row that shows it.
 const resolveLogoUrls = async (keys: (string | null)[]): Promise<Map<string, string | null>> => {
@@ -106,8 +101,8 @@ const registrationRowOf = (
     teamRole: isTeam ? (reg.isCaptain ? "Kapten" : "Anggota") : null,
     cancelled: reg.registrationStatus === "cancelled",
     nextDate: getNextUpcomingDate(reg, now)?.toISOString() ?? null,
-    registrationHref: registrationHrefOf(reg),
-    detailHref: `/candidate-dashboard/registrations/${reg.id}`,
+    openHref: registrationRowOpenHrefOf(reg),
+    submissionHref: registrationTabHrefOf(reg.id, "karya"),
     submissionOpen: isSubmissionOpenFor(reg),
     logoUrl: logoUrlOf(logoUrls, reg.institutionLogoR2Key),
     activity: activity ? { label: activity.label, at: activity.at.toISOString() } : null,

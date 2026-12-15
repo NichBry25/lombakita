@@ -1,4 +1,5 @@
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
+import { registrationTabHrefOf } from "../registrations/[registrationId]/registration-tabs";
 import { EmptyState, Icon, LinkCard, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { requireRolePage } from "@/server/auth/page-guard";
@@ -42,7 +43,7 @@ export default async function CandidateResultsPage() {
               key={result.registrationId}
               as="li"
               className="result-row"
-              href={`/candidate-dashboard/results/${result.registrationId}`}
+              href={registrationTabHrefOf(result.registrationId, "hasil")}
               title={result.competitionTitle}
               leading={
                 <InstitutionLogoTile

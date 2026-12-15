@@ -169,7 +169,10 @@ const main = async () => {
   });
 
   await runFlow(browser, "document-request-respond", "candA", async (page, capture) => {
-    await visit(page, "/candidate-dashboard/registrations/seed-reg-a-inprog");
+    await visit(
+      page,
+      "/candidate-dashboard/registrations/seed-reg-a-inprog?tab=pembayaran-dokumen",
+    );
     await capture("open-request", "candidate side of an OPEN document request with a deadline");
   });
 

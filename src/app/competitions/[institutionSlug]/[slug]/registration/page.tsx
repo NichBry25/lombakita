@@ -126,13 +126,17 @@ export default async function CompetitionRegistrationPage(props: {
     userId: session.user.id,
     now,
   });
+  // This address only registers. A registration the candidate holds lives on its own page.
+  if (cards.heldRegistrationId !== null) {
+    redirect(`/candidate-dashboard/registrations/${cards.heldRegistrationId}`);
+  }
   const headerNamesCabang = cabang !== null && competition.cabang.length >= 2;
 
   return (
     <main className="page-shell app-page card-stack-page registration-page">
       <TileHeader
         tile={<CompetitionTopicTile topic={headerTopic} />}
-        title="Status pendaftaran"
+        title="Daftar"
         subLine={headerNamesCabang ? `${competition.title} · ${cabang.title}` : competition.title}
         backHref={headerNamesCabang ? registrationPath : detailPath}
         backName={headerNamesCabang ? CABANG_CHOICE_TITLE : competition.title}
