@@ -612,6 +612,43 @@ describe("InstitutionCompetitionEditShell after publish", () => {
     });
   });
 
+  it("brings the card its address names on screen once the form shows", async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    window.location.hash = "#kontak-peserta";
+    stubFetchSequence([loadPublishedTeam]);
+    render(
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <InstitutionCompetitionEditShell
+            institutionSlug="institusi-contoh"
+            competitionId="comp_1"
+            expectedUserId="org_1"
+            initialPublishReadiness={BLOCKED}
+            step={1}
+            contactEditor={<p>Kontak panitia uji</p>}
+          />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>,
+    );
+    const contactCard = (await screen.findByText("Kontak panitia uji")).parentElement;
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(contactCard?.id).toBe("kontak-peserta");
+    expect(scrollIntoView.mock.contexts[0]).toBe(contactCard);
+    window.location.hash = "";
+    scrollIntoView.mockRestore();
+  });
+
+  it("scrolls nowhere when the address names no card", async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    stubFetchSequence([loadPublishedTeam]);
+    mount();
+    await screen.findByRole("button", { name: "Simpan" });
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    scrollIntoView.mockRestore();
+  });
+
   it("moves focus to the first field in error and says how many when Simpan is pressed with one", async () => {
     const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
     stubFetchSequence([loadPublishedTeam]);

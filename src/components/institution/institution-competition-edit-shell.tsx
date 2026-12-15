@@ -764,6 +764,7 @@ export const InstitutionCompetitionEditShell = ({
   // Holding the last known value would disable the control on a reason nobody was shown.
   const [readinessIsKnown, setReadinessIsKnown] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
+  const hasShownAddressedCard = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Publish shares the submit lock with Save but needs its own flag so the spinner lands on the
   // button that was actually pressed.
@@ -1593,7 +1594,18 @@ export const InstitutionCompetitionEditShell = ({
   const isAwaitingFirstSection =
     competition?.status === "published" && (step === null || step === COMPETITION_STEP_COUNT);
 
-  if (isLoading || isAwaitingResumeStep || isAwaitingFirstSection) {
+  // The cards exist only after the competition is read, which is after the browser looked for the
+  // card its address names. That card is brought on screen once, when the form first shows.
+  const isShowingSkeleton = isLoading || isAwaitingResumeStep || isAwaitingFirstSection;
+  useEffect(() => {
+    if (isShowingSkeleton || hasShownAddressedCard.current) return;
+    hasShownAddressedCard.current = true;
+    const addressedCardId = window.location.hash.slice(1);
+    if (addressedCardId === "") return;
+    document.getElementById(addressedCardId)?.scrollIntoView({ block: "start" });
+  }, [isShowingSkeleton]);
+
+  if (isShowingSkeleton) {
     return (
       <main className="page-shell app-page competition-form-page">
         <div className="stack-md" aria-label="Memuat formulir lomba">
