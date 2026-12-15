@@ -579,7 +579,7 @@ const refreshStateEntries = [
     "/institution/seed-academy/competitions/seed-inprogress/participants/seed-reg-a-inprog",
     "recElev",
     "tarik-permintaan-modal",
-    openDialogWith("Tarik permintaan Proposal Sekolah"),
+    openDialogWith("Tarik Permintaan Proposal Sekolah"),
   ),
   entryFor(
     "/institution/seed-academy/competitions/seed-inprogress/participants/seed-reg-a-inprog",

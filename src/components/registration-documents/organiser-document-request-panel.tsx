@@ -276,7 +276,7 @@ export function OrganiserDocumentRequestPanel({
       actions: [
         { label: "Batal" },
         {
-          label: "Tarik permintaan",
+          label: "Tarik Permintaan",
           variant: "primary",
           onClick: () => sendRequestPatch(request.id, { action: "cancel" }, "Permintaan ditarik."),
         },
@@ -391,10 +391,10 @@ export function OrganiserDocumentRequestPanel({
                     <Button
                       type="button"
                       variant="outline"
-                      aria-label={`Tarik permintaan ${request.title}`}
+                      aria-label={`Tarik Permintaan ${request.title}`}
                       onClick={() => confirmCancel(request)}
                     >
-                      Tarik permintaan
+                      Tarik Permintaan
                     </Button>
                   </div>
                 ) : null}

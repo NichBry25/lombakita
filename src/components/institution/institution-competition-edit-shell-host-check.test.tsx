@@ -145,7 +145,7 @@ const mount = () =>
   );
 
 const isDisabled = (element: HTMLElement) => element.matches(":disabled");
-const withdrawIconButton = () => screen.getByRole("button", { name: "Tarik permintaan" });
+const withdrawIconButton = () => screen.getByRole("button", { name: "Tarik Permintaan" });
 
 const openWithdrawConfirm = async () => {
   fireEvent.click(withdrawIconButton());
@@ -173,7 +173,7 @@ describe("the edit shell while the host check of the draft is pending", () => {
 
     await screen.findByRole("button", { name: "Kirim untuk diperiksa" });
     expect(screen.queryByText(HOST_CHECK_PENDING_LOCK_NOTE)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Tarik permintaan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tarik Permintaan" })).toBeNull();
     expect(isDisabled(screen.getByRole("button", { name: "Simpan" }))).toBe(false);
   });
 
@@ -188,7 +188,7 @@ describe("the edit shell while the host check of the draft is pending", () => {
 
     const dialog = await openWithdrawConfirm();
     expect(within(dialog).getByRole("button", { name: "Batal" })).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Tarik permintaan" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tarik Permintaan" }));
 
     expect(await screen.findByText(HOST_CHECK_WITHDRAWN_TOAST_TEXT)).toBeTruthy();
     const deleteCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "DELETE");
@@ -222,7 +222,7 @@ describe("the edit shell while the host check of the draft is pending", () => {
     await screen.findByRole("button", { name: "Sedang diperiksa" });
 
     const dialog = await openWithdrawConfirm();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Tarik permintaan" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tarik Permintaan" }));
 
     expect(
       await within(screen.getByRole("alertdialog")).findByText(NOT_PENDING_MESSAGE),

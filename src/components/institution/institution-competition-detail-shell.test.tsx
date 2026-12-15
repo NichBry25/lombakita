@@ -399,13 +399,13 @@ describe("InstitutionCompetitionDetailShell host check", () => {
     mount();
     await screen.findByRole("button", { name: "Sedang diperiksa" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Tarik permintaan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tarik Permintaan" }));
     const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Tarik permintaan" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tarik Permintaan" }));
 
     expect(await screen.findByText("Permintaan ditarik. Draf bisa diubah lagi.")).toBeTruthy();
     await screen.findByRole("button", { name: "Kirim untuk diperiksa" });
-    expect(screen.queryByRole("button", { name: "Tarik permintaan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tarik Permintaan" })).toBeNull();
     expect(calls).toEqual([
       GET_COMPETITION,
       "DELETE /api/v1/institutions/institusi-contoh/competitions/comp_1/host-check",
@@ -417,7 +417,7 @@ describe("InstitutionCompetitionDetailShell host check", () => {
     stubFetchSequence([() => loadOk(readinessWith({ state: "needed" }))]);
     mount();
     await screen.findByRole("button", { name: "Kirim untuk diperiksa" });
-    expect(screen.queryByRole("button", { name: "Tarik permintaan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tarik Permintaan" })).toBeNull();
   });
 
   it("names the draft that holds the host check and keeps the button shut", async () => {

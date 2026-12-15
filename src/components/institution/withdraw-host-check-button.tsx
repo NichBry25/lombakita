@@ -62,14 +62,14 @@ export const WithdrawHostCheckButton = ({
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Tarik permintaan", variant: "primary", onClick: withdrawHostCheck },
+        { label: "Tarik Permintaan", variant: "primary", onClick: withdrawHostCheck },
       ],
     });
   };
 
   return (
     <IconButton
-      label="Tarik permintaan"
+      label="Tarik Permintaan"
       icon="close"
       variant="outline"
       disabled={disabled}
