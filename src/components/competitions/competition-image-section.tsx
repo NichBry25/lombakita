@@ -13,6 +13,9 @@ export type CompetitionImageItem = { id: string; previewUrl: string | null };
 
 type CompetitionImageSectionProps = {
   competitionId: string | null;
+  // Creates the lomba the first image is attached to, for a form whose lomba is not saved yet.
+  // Resolves to null when the creation was refused, and the form shows why.
+  createCompetitionId?: () => Promise<string | null>;
   apiBasePath: string;
   heading: string;
   helpText: string;
@@ -47,6 +50,7 @@ const movedImages = (
 
 export function CompetitionImageSection({
   competitionId,
+  createCompetitionId,
   apiBasePath,
   heading,
   helpText,
@@ -63,10 +67,10 @@ export function CompetitionImageSection({
   const isBusy = pendingAction !== null;
   const isFull = images.length >= MAX_REPOST_IMAGES;
 
-  const uploadOne = async (file: File): Promise<CompetitionImageItem | null> => {
+  const uploadOne = async (file: File, lombaId: string): Promise<CompetitionImageItem | null> => {
     const grantResponse = await repostApiFetch(
       expectedUserId,
-      `${apiBasePath}/${competitionId}/image-upload-url`,
+      `${apiBasePath}/${lombaId}/image-upload-url`,
       jsonRequest("POST", { mimeType: file.type, sizeBytes: file.size }),
     );
     if (!grantResponse.ok) {
@@ -85,7 +89,7 @@ export function CompetitionImageSection({
     }
     const attachResponse = await repostApiFetch(
       expectedUserId,
-      `${apiBasePath}/${competitionId}/images`,
+      `${apiBasePath}/${lombaId}/images`,
       jsonRequest("POST", { fileKey: grant.fileKey }),
     );
     if (!attachResponse.ok) {
@@ -100,6 +104,8 @@ export function CompetitionImageSection({
     setError(null);
     setPendingAction("upload");
     try {
+      const lombaId = competitionId ?? (await createCompetitionId?.()) ?? null;
+      if (lombaId === null) return;
       let count = images.length;
       for (const file of files) {
         if (count >= MAX_REPOST_IMAGES) {
@@ -111,7 +117,7 @@ export function CompetitionImageSection({
           setError(refusal);
           return;
         }
-        const image = await uploadOne(file);
+        const image = await uploadOne(file, lombaId);
         if (image === null) return;
         count += 1;
         setImages((previous) => [...previous, image]);
@@ -202,7 +208,7 @@ export function CompetitionImageSection({
         </span>
       </div>
       <p className="form-help">{helpText}</p>
-      {competitionId === null ? (
+      {competitionId === null && createCompetitionId === undefined ? (
         <p className="form-help">Gambar bisa diunggah setelah draf pertama tersimpan.</p>
       ) : (
         <>

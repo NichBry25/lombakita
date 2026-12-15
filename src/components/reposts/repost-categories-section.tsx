@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, Feedback, FormInput, FormTextareaWithLimit } from "@/components/ui";
+import { Feedback, FormInput, FormTextareaWithLimit, IconButton } from "@/components/ui";
+import { useModal } from "@/components/ui/primitives";
 import {
   CabangCard,
   CabangFeeFields,
@@ -244,7 +245,7 @@ function RepostCabangFields({
   );
 }
 
-/** Naik and Turun of one cabang: the order of the cabang is the order the listing shows them in. */
+/** The order buttons of one cabang: the order of the cabang is the order the listing shows them in. */
 function MoveButtons({
   position,
   total,
@@ -254,27 +255,22 @@ function MoveButtons({
   total: number;
   onMove: (direction: -1 | 1) => void;
 }) {
-  const number = position + 1;
   return (
     <>
-      <Button
+      <IconButton
         variant="outline"
-        size="sm"
-        aria-label={`Naikkan cabang ${number}`}
+        icon="arrow-left"
+        label="Geser cabang ke kiri"
         disabled={position === 0}
         onClick={() => onMove(-1)}
-      >
-        Naik
-      </Button>
-      <Button
+      />
+      <IconButton
         variant="outline"
-        size="sm"
-        aria-label={`Turunkan cabang ${number}`}
+        icon="arrow-right"
+        label="Geser cabang ke kanan"
         disabled={position === total - 1}
         onClick={() => onMove(1)}
-      >
-        Turun
-      </Button>
+      />
     </>
   );
 }
@@ -286,17 +282,32 @@ export function RepostCategoriesSection({
   today,
   onStructureChange,
   onCategoryChange,
+  confirmsRemoval = false,
 }: {
   categories: RepostCategoryValues[];
   errors: RepostFieldErrors;
   today: string;
+  // A cabang of a published repost is on the public page, so its removal is confirmed first.
+  confirmsRemoval?: boolean;
   // A cabang was added, removed or moved: errors filed under a position no longer point at the same cabang.
   onStructureChange: (categories: RepostCategoryValues[]) => void;
   onCategoryChange: (position: number, patch: Partial<RepostCategoryValues>) => void;
 }) {
+  const { openModal } = useModal();
   const addCategory = () => onStructureChange([...categories, emptyCategory()]);
   const removeCategory = (position: number) =>
     onStructureChange(categories.filter((_, at) => at !== position));
+  const confirmRemoval = (position: number) => {
+    openModal({
+      title: `Hapus cabang ${position + 1}`,
+      body: "Cabang ini hilang dari halaman publik setelah Anda menekan Simpan.",
+      alert: true,
+      actions: [
+        { label: "Batal" },
+        { label: "Hapus cabang", variant: "primary", onClick: () => removeCategory(position) },
+      ],
+    });
+  };
   const moveCategory = (position: number, direction: -1 | 1) => {
     const target = position + direction;
     if (target < 0 || target >= categories.length) return;
@@ -315,7 +326,7 @@ export function RepostCategoriesSection({
       headingId={HEADING_ID}
       hint={categories.length === 1 ? undefined : CABANG_HINT}
       onAdd={addCategory}
-      onRemove={removeCategory}
+      onRemove={confirmsRemoval ? confirmRemoval : removeCategory}
       panelActionsOf={(position) => (
         <MoveButtons
           position={position}

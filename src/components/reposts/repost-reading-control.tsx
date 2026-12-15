@@ -36,7 +36,6 @@ const DOCUMENT_UPLOAD_FALLBACK = "Dokumen gagal diunggah. Coba lagi.";
 const READING_FALLBACK = "Pembacaan postingan gagal. Coba lagi atau isi kolomnya secara manual.";
 export const NOTHING_FOUND_MESSAGE =
   "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.";
-const BEFORE_FIRST_SAVE_HINT = "Bisa dipakai setelah draf pertama tersimpan.";
 
 const READ_BUTTON_ID = "repost-reading-button";
 const DOCUMENT_INPUT_ID = "repost-reading-document";
@@ -208,7 +207,9 @@ type OpenReading = {
 
 type RepostReadingControlProps = {
   apiBasePath: string;
-  competitionId: string | null;
+  // The repost a reading is filed under. A form without a saved repost creates its draft here, and
+  // resolves to null when that was refused and the form shows why.
+  resolveCompetitionId: () => Promise<string | null>;
   expectedUserId: string | null;
   caption: string;
   currentValues: RepostFormValues;
@@ -221,7 +222,7 @@ type RepostReadingControlProps = {
 // offers what was read in a panel. The form is filled only by Pakai, and nothing is saved.
 export function RepostReadingControl({
   apiBasePath,
-  competitionId,
+  resolveCompetitionId,
   expectedUserId,
   caption,
   currentValues,
@@ -238,11 +239,6 @@ export function RepostReadingControl({
   const [refusal, setRefusal] = useState<string | null>(null);
   const [openReading, setOpenReading] = useState<OpenReading | null>(null);
   const [readingNumber, setReadingNumber] = useState(0);
-
-  if (competitionId === null) {
-    return <p className="form-help">{BEFORE_FIRST_SAVE_HINT}</p>;
-  }
-  const route: ReadingRoute = { expectedUserId, apiBasePath, competitionId };
 
   const chooseDocument = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
@@ -290,6 +286,9 @@ export function RepostReadingControl({
     setOpenReading(null);
     setIsReading(true);
     try {
+      const competitionId = await resolveCompetitionId();
+      if (competitionId === null) return;
+      const route: ReadingRoute = { expectedUserId, apiBasePath, competitionId };
       let documentKey: string | undefined;
       if (documentFile !== null) {
         const upload = await uploadReadingDocument(route, documentFile);

@@ -59,14 +59,19 @@ export default async function MyRepostsPage() {
     <main className="page-shell app-page admin-page">
       <PageHeader
         title="Repost saya"
-        action={{ kind: "text", href: "/repost/baru", label: "Tambah lomba", icon: "plus" }}
+        action={{
+          kind: "text",
+          href: "/repost/baru?dari=daftar",
+          label: "Repost baru",
+          icon: "plus",
+        }}
       />
 
       {reposts.length === 0 ? (
         <EmptyState
           kind="nothing-yet"
           title="Belum ada lomba yang Anda tambahkan"
-          description="Mulai dari tombol Tambah lomba, isi datanya, lalu tayangkan."
+          description="Mulai dari tombol Repost baru, isi datanya, lalu tayangkan."
         />
       ) : (
         <Table label="Repost saya" columns={REPOST_COLUMNS} rows={rows} stacked />

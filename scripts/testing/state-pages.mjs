@@ -528,7 +528,7 @@ const laterRouteEntries = [
   // No repost is seeded, so a claim address answers as not found.
   entryFor("/klaim/seed-comp-open", "candA"),
   entryFor("/admin/reposts", "ops"),
-  entryFor("/admin/reposts/baru", "ops"),
+  entryFor("/repost/baru", "ops"),
   ...HOST_CHECK_SECTIONS.map((section) => entryFor(`/admin/host-checks/${section}`, "ops")),
   ...stateEntries("/competitions/seed-academy/seed-open/ulasan", null, ["candA"], {
     withAnon: true,

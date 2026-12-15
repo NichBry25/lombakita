@@ -62,7 +62,12 @@ export default async function AdminRepostsPage() {
         description="Lomba dari postingan di platform lain yang Anda tayangkan atas nama Info Lomba."
         backHref="/admin"
         backName="Panel Platform Operations"
-        action={{ kind: "text", href: "/admin/reposts/baru", label: "Repost baru", icon: "plus" }}
+        action={{
+          kind: "text",
+          href: "/repost/baru?dari=daftar",
+          label: "Repost baru",
+          icon: "plus",
+        }}
       />
 
       <nav className="cluster" aria-label="Antrean repost">

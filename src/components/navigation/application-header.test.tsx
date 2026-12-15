@@ -268,6 +268,18 @@ describe("ApplicationHeader signed in", () => {
     );
   });
 
+  it("lists Repost saya as the third row of Dasbor, open to an account with one profile", () => {
+    signInAs("candidate", ["candidate"]);
+    render(<ApplicationHeader />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Dasbor" }));
+
+    const rows = screen.getAllByRole("menuitem").map((row) => row.textContent);
+    expect(rows[2]).toBe("Repost saya");
+    const ownReposts = screen.getByRole("menuitem", { name: "Repost saya" });
+    expect(ownReposts.getAttribute("href")).toBe("/repost");
+  });
+
   it("marks Jelajahi current under /competitions", () => {
     navigation.pathname = "/competitions/acme/lomba-1";
 
@@ -375,7 +387,7 @@ describe("ApplicationHeader phone sheet", () => {
 
     expect(groups).toEqual([
       ["Jelajahi"],
-      ["Dasbor kandidat", "Dasbor penyelenggara"],
+      ["Dasbor kandidat", "Dasbor penyelenggara", "Repost saya"],
       ["Profil", "Ubah Password", "Keluar"],
     ]);
   });

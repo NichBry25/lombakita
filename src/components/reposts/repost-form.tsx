@@ -9,6 +9,7 @@ import {
   FormField,
   FormLabel,
   FormTextareaWithLimit,
+  IconButton,
   IconButtonLink,
   focusFirstInvalidField,
   usePageTransition,
@@ -23,6 +24,7 @@ import {
 } from "@/components/reposts/repost-form-fields";
 import { jsonRequest, toRefusal, type Refusal } from "@/components/reposts/repost-form-refusal";
 import {
+  EMPTY_REPOST_FORM_VALUES,
   emptyCategory,
   toRepostRequestBody,
   type RepostCategoryValues,
@@ -58,9 +60,16 @@ type RepostFormProps = {
   apiBasePath: string;
   listHref: string;
   editHrefBase: string;
+  // Where the back button leads. Absent: the list.
+  back?: RepostFormBack;
   poster?: RepostPoster | null;
   areSourceFieldsLocked?: boolean;
 };
+
+export type RepostFormBack = { href: string; label: string };
+
+const LIST_BACK_LABEL = "Kembali ke daftar repost";
+const NOTHING_TO_SAVE_MESSAGE = "Belum ada isian yang bisa disimpan.";
 
 const POST_AS_NONE_LABEL = "Akun saya (nama tidak ditampilkan)";
 
@@ -111,6 +120,17 @@ const withCompetitionTitleWhenOnlyCabang = (values: RepostFormValues): RepostFor
   if (values.categories.length !== 1) return values;
   const categories = values.categories.map((category) => ({ ...category, title: values.title }));
   return { ...values, categories };
+};
+
+const requestBodyOf = (values: RepostFormValues) =>
+  toRepostRequestBody(withCompetitionTitleWhenOnlyCabang(values));
+
+// True while the form would send what a form nobody typed in sends. The page fills in the date the
+// source was taken on, so that date alone is not something typed.
+const isEmptyForm = (values: RepostFormValues): boolean => {
+  const untyped = { ...EMPTY_REPOST_FORM_VALUES, sourceTakenOn: values.sourceTakenOn };
+  const untypedBody = requestBodyOf(withAtLeastOneCategory(untyped));
+  return JSON.stringify(requestBodyOf(values)) === JSON.stringify(untypedBody);
 };
 
 const withLockedOrganizerName = (
@@ -174,6 +194,7 @@ export function RepostForm({
   apiBasePath,
   listHref,
   editHrefBase,
+  back,
   poster = null,
   areSourceFieldsLocked = false,
 }: RepostFormProps) {
@@ -183,9 +204,20 @@ export function RepostForm({
   const { runAndNavigate } = usePageTransition();
   const formRef = useRef<HTMLFormElement>(null);
   const expectedUserId = poster?.expectedUserId ?? null;
-  const [values, setValues] = useState(() =>
+  const [startValues] = useState(() =>
     withAtLeastOneCategory(withLockedOrganizerName(initialValues, poster)),
   );
+  const [values, setValues] = useState(startValues);
+  // A form opened as new has no repost until its first save, image, reading or publish creates the
+  // draft. The ref is what a handler reads, because a handler that awaits holds an earlier render.
+  const [repostId, setRepostId] = useState(competitionId);
+  const repostIdRef = useRef(competitionId);
+  const draftCreationRef = useRef<Promise<string | null> | null>(null);
+  const [repostStatus, setRepostStatus] = useState(status);
+  const [savedBodyText, setSavedBodyText] = useState(() =>
+    JSON.stringify(requestBodyOf(startValues)),
+  );
+  const hasUnsavedChanges = JSON.stringify(requestBodyOf(values)) !== savedBodyText;
   const [postAsInstitutionId, setPostAsInstitutionId] = useState("");
   const [today] = useState(() => formatWibDateStamp(new Date()));
   const [caption, setCaption] = useState("");
@@ -223,7 +255,7 @@ export function RepostForm({
   };
 
   const postAsOptions = poster?.postAsOptions ?? [];
-  const canChoosePostAs = status === "new" && postAsOptions.length > 0;
+  const canChoosePostAs = repostId === null && postAsOptions.length > 0;
   const isOrganizerNameLocked =
     poster !== null && (poster.lockedOrganizerName !== null || postAsInstitutionId !== "");
 
@@ -266,11 +298,12 @@ export function RepostForm({
     setErrors({});
   };
 
-  // Returns the id the repost was saved under, or null once the refusal is on screen.
-  const saveRepost = async (): Promise<string | null> => {
-    const isNew = competitionId === null;
-    const url = isNew ? apiBasePath : `${apiBasePath}/${competitionId}`;
-    const requestBody = toRepostRequestBody(withCompetitionTitleWhenOnlyCabang(values));
+  // Sends the form's values to the repost of this id, or as a new draft when the id is null.
+  // Returns the id they are saved under, or null once the refusal is on screen.
+  const sendValues = async (savedUnderId: string | null): Promise<string | null> => {
+    const isNew = savedUnderId === null;
+    const url = isNew ? apiBasePath : `${apiBasePath}/${savedUnderId}`;
+    const requestBody = requestBodyOf(values);
     const choosesWorkspace = isNew && postAsInstitutionId !== "";
     const body = choosesWorkspace ? { ...requestBody, postAsInstitutionId } : requestBody;
     try {
@@ -284,6 +317,7 @@ export function RepostForm({
         return null;
       }
       const payload = (await response.json()) as { repost: { id: string } };
+      setSavedBodyText(JSON.stringify(requestBody));
       return payload.repost.id;
     } catch {
       showRefusal({ message: NETWORK_ERROR_MESSAGE, fieldErrors: {}, listingPath: null });
@@ -291,14 +325,45 @@ export function RepostForm({
     }
   };
 
+  // The address becomes the draft's own, so a reload opens the draft and not a second empty form.
+  // It is rewritten in place, because a navigation would drop an upload or a reading in progress.
+  const createDraft = async (): Promise<string | null> => {
+    clearRefusal();
+    const createdId = await sendValues(null);
+    if (createdId === null) return null;
+    repostIdRef.current = createdId;
+    setRepostId(createdId);
+    setRepostStatus("draft");
+    window.history.replaceState(null, "", `${editHrefBase}/${createdId}`);
+    return createdId;
+  };
+
+  // One draft per form: an image, a reading and Simpan pressed together share one creation.
+  const ensureRepostId = (): Promise<string | null> => {
+    if (repostIdRef.current !== null) return Promise.resolve(repostIdRef.current);
+    draftCreationRef.current ??= createDraft().finally(() => {
+      draftCreationRef.current = null;
+    });
+    return draftCreationRef.current;
+  };
+
+  const saveRepost = (): Promise<string | null> =>
+    repostIdRef.current === null ? ensureRepostId() : sendValues(repostIdRef.current);
+
+  const isEmptyNewForm = repostId === null && isEmptyForm(values);
+
   const save = async () => {
     clearRefusal();
+    if (isEmptyNewForm) {
+      addToast({ type: "info", message: NOTHING_TO_SAVE_MESSAGE });
+      return;
+    }
     setIsSaving(true);
     try {
       const savedId = await saveRepost();
       if (savedId === null) return;
       addToast({ type: "success", message: "Repost tersimpan." });
-      if (competitionId === null) router.push(`${editHrefBase}/${savedId}`);
+      if (competitionId === null) router.replace(`${editHrefBase}/${savedId}`);
     } finally {
       setIsSaving(false);
     }
@@ -306,6 +371,10 @@ export function RepostForm({
 
   const publishAfterSave = async (): Promise<boolean> => {
     clearRefusal();
+    if (isEmptyNewForm) {
+      addToast({ type: "info", message: NOTHING_TO_SAVE_MESSAGE });
+      return false;
+    }
     const savedId = await saveRepost();
     if (savedId === null) return false;
     try {
@@ -335,7 +404,7 @@ export function RepostForm({
     try {
       const response = await repostApiFetch(
         expectedUserId,
-        `${apiBasePath}/${competitionId}/takedown`,
+        `${apiBasePath}/${repostId}/takedown`,
         jsonRequest("POST", body),
       );
       if (!response.ok) {
@@ -382,7 +451,7 @@ export function RepostForm({
     try {
       const response = await repostApiFetch(
         expectedUserId,
-        `${apiBasePath}/${competitionId}`,
+        `${apiBasePath}/${repostId}`,
         jsonRequest("DELETE"),
       );
       if (!response.ok) {
@@ -413,7 +482,25 @@ export function RepostForm({
     void save();
   };
 
-  const isPublished = status === "published";
+  const isPublished = repostStatus === "published";
+  const backHref = back?.href ?? listHref;
+  const backLabel = back?.label ?? LIST_BACK_LABEL;
+  // Leaving a draft keeps what was typed. A published repost is not saved on the way out, because
+  // its changes show on the public page at once.
+  const savesOnLeave = !isPublished && hasUnsavedChanges && !isEmptyNewForm;
+
+  const saveThenLeave = async (): Promise<boolean> => {
+    clearRefusal();
+    const savedId = await saveRepost();
+    if (savedId === null) return false;
+    addToast({ type: "success", message: "Repost tersimpan sebagai draf." });
+    router.push(backHref);
+    return true;
+  };
+
+  const leave = () => {
+    void runAndNavigate(saveThenLeave, { message: "Menyimpan draf" });
+  };
 
   return (
     <form
@@ -449,7 +536,7 @@ export function RepostForm({
           readingControl={
             <RepostReadingControl
               apiBasePath={apiBasePath}
-              competitionId={competitionId}
+              resolveCompetitionId={ensureRepostId}
               expectedUserId={expectedUserId}
               caption={caption}
               currentValues={values}
@@ -468,9 +555,11 @@ export function RepostForm({
           today={today}
           onStructureChange={changeCategoryStructure}
           onCategoryChange={changeCategory}
+          confirmsRemoval={isPublished}
         />
         <CompetitionImageSection
-          competitionId={competitionId}
+          competitionId={repostId}
+          createCompetitionId={ensureRepostId}
           apiBasePath={apiBasePath}
           heading="Gambar"
           helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
@@ -480,14 +569,19 @@ export function RepostForm({
       </div>
       {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
       <FormActionBar>
-        <IconButtonLink
-          href={listHref}
-          label="Kembali ke daftar repost"
-          icon="arrow-left"
-          variant="outline"
-        />
+        {savesOnLeave ? (
+          <IconButton
+            label={backLabel}
+            icon="arrow-left"
+            variant="outline"
+            disabled={isSaving}
+            onClick={leave}
+          />
+        ) : (
+          <IconButtonLink href={backHref} label={backLabel} icon="arrow-left" variant="outline" />
+        )}
         <div className="form-action-bar-end">
-          {status === "draft" ? (
+          {repostStatus === "draft" ? (
             <Button variant="outline" onClick={openDelete} disabled={isSaving}>
               Hapus draf
             </Button>
@@ -500,11 +594,11 @@ export function RepostForm({
           <Button type="submit" variant={isPublished ? "primary" : "outline"} loading={isSaving}>
             Simpan
           </Button>
-          {status === "draft" ? (
+          {isPublished ? null : (
             <Button variant="primary" onClick={publish} disabled={isSaving}>
               Tayangkan
             </Button>
-          ) : null}
+          )}
         </div>
       </FormActionBar>
     </form>
