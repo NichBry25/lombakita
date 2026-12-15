@@ -3,15 +3,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const { requireRolePage, listStaffReposts, countOpenTakedownRequests, countPendingClaims } =
-  vi.hoisted(() => ({
-    requireRolePage: vi.fn(),
-    listStaffReposts: vi.fn(),
-    countOpenTakedownRequests: vi.fn(),
-    countPendingClaims: vi.fn(),
-  }));
+const {
+  requireRolePage,
+  requireSessionRole,
+  listStaffReposts,
+  countOpenTakedownRequests,
+  countPendingClaims,
+} = vi.hoisted(() => ({
+  requireRolePage: vi.fn(),
+  requireSessionRole: vi.fn(),
+  listStaffReposts: vi.fn(),
+  countOpenTakedownRequests: vi.fn(),
+  countPendingClaims: vi.fn(),
+}));
 
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage }));
+vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
 vi.mock("@/server/reposts/repost-staff-service", () => ({ listStaffReposts }));
 vi.mock("@/server/reposts/repost-moderation-service", () => ({ countOpenTakedownRequests }));
 vi.mock("@/server/reposts/repost-claim-staff-service", () => ({ countPendingClaims }));
@@ -39,6 +46,7 @@ const textOfLinkTo = (html: string, href: string): string | undefined => {
 beforeEach(() => {
   vi.clearAllMocks();
   requireRolePage.mockResolvedValue({ user: { id: "staff-1", role: "platform_ops" } });
+  requireSessionRole.mockResolvedValue({ user: { id: "staff-1", role: "platform_ops" } });
   listStaffReposts.mockResolvedValue([]);
   countOpenTakedownRequests.mockResolvedValue(3);
   countPendingClaims.mockResolvedValue(0);
@@ -51,6 +59,10 @@ describe("the staff repost page", () => {
     expect(requireRolePage).toHaveBeenCalledWith("platform_ops", {
       callbackPath: "/admin/reposts",
     });
+    expect(requireSessionRole).toHaveBeenCalledWith(["platform_ops"]);
+    expect(requireRolePage.mock.invocationCallOrder[0]).toBeLessThan(
+      requireSessionRole.mock.invocationCallOrder[0] ?? 0,
+    );
     expect(countOpenTakedownRequests).toHaveBeenCalledWith("staff-1");
     expect(countPendingClaims).toHaveBeenCalledWith("staff-1");
   });

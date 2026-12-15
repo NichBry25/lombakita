@@ -10,6 +10,7 @@ import {
 import { repostListStatusOf } from "@/components/reposts/repost-list-status";
 import { formatWib } from "@/lib/dates/date-format";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { requireSessionRole } from "@/server/auth/session";
 import { countPendingClaims } from "@/server/reposts/repost-claim-staff-service";
 import { countOpenTakedownRequests } from "@/server/reposts/repost-moderation-service";
 import { listStaffReposts } from "@/server/reposts/repost-staff-service";
@@ -22,7 +23,9 @@ const REPOST_COLUMNS: readonly TableColumn[] = [
 ];
 
 export default async function AdminRepostsPage() {
-  const session = await requireRolePage("platform_ops", { callbackPath: "/admin/reposts" });
+  await requireRolePage("platform_ops", { callbackPath: "/admin/reposts" });
+  // The two counts check their reader again in the database, so they are given the staff account.
+  const session = await requireSessionRole(["platform_ops"]);
 
   const [reposts, openTakedownRequestCount, pendingClaimCount] = await Promise.all([
     listStaffReposts(),
