@@ -13883,7 +13883,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   padding: var(--space-0) var(--space-2) var(--space-0) var(--space-4);
   border-radius: var(--radius-pill);
   background: var(--brand-peach);
-  color: var(--brand-terracotta);
+  color: var(--brand-terracotta-ink);
   font-size: var(--text-body-sm);
   font-weight: 600;
   white-space: nowrap;
@@ -14096,6 +14096,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .saved-card-countdown[data-near] {
   color: var(--brand-terracotta);
   font-weight: 700;
+}
+
+/* Terracotta is too dark to read on the dark page, so a near deadline takes the warning ink there. */
+[data-theme="dark"] .registration-table-countdown[data-near],
+[data-theme="dark"] .saved-card-countdown[data-near] {
+  color: var(--color-warning-text);
 }
 
 .ui-table-footer {

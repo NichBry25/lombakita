@@ -3,15 +3,21 @@
 import type { Session } from "next-auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { redirectMock, getCurrentSessionMock, readHostStatusForAccountMock, readHostDashboardMock } =
-  vi.hoisted(() => ({
-    redirectMock: vi.fn((): never => {
-      throw new Error("NEXT_REDIRECT");
-    }),
-    getCurrentSessionMock: vi.fn<() => Promise<Session | null>>(),
-    readHostStatusForAccountMock: vi.fn(),
-    readHostDashboardMock: vi.fn(),
-  }));
+const {
+  redirectMock,
+  getCurrentSessionMock,
+  readHostStatusForAccountMock,
+  readHostDashboardMock,
+  getCandidateProfileMock,
+} = vi.hoisted(() => ({
+  redirectMock: vi.fn((): never => {
+    throw new Error("NEXT_REDIRECT");
+  }),
+  getCurrentSessionMock: vi.fn<() => Promise<Session | null>>(),
+  readHostStatusForAccountMock: vi.fn(),
+  readHostDashboardMock: vi.fn(),
+  getCandidateProfileMock: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({ redirect: redirectMock }));
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: getCurrentSessionMock }));
@@ -21,6 +27,9 @@ vi.mock("@/server/host-trust/host-check-service", () => ({
 }));
 vi.mock("@/server/host-dashboard/host-dashboard-service", () => ({
   readHostDashboard: readHostDashboardMock,
+}));
+vi.mock("@/server/candidate/candidate-profile-service", () => ({
+  getCandidateProfile: getCandidateProfileMock,
 }));
 vi.mock("@/components/host/host-status-card", () => ({ HostStatusCard: () => null }));
 
@@ -46,6 +55,7 @@ describe("the host dashboard page guard", () => {
 
     expect(redirectMock).toHaveBeenCalledWith("/auth/verify-role?as=recruiter");
     expect(readHostDashboardMock).not.toHaveBeenCalled();
+    expect(getCandidateProfileMock).not.toHaveBeenCalled();
     expect(readHostStatusForAccountMock).not.toHaveBeenCalled();
   });
 

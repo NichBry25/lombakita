@@ -16,6 +16,8 @@
   --brand-palm-ink: #0e332d;
   --brand-tangerine: #f4632a;
   --brand-terracotta: #c6491b;
+  /* Terracotta dark enough to read as text on Peach Glow in both themes. */
+  --brand-terracotta-ink: #8f3512;
   --brand-paper: #fbf6eb;
   --brand-lime: #d0f05e;
   --brand-lime-deep: #9db53c;

@@ -17,6 +17,7 @@ import {
 import { NearestDeadline } from "@/app/candidate-dashboard/nearest-deadline";
 import { firstNameOf } from "@/lib/text/first-name";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
 import type { UpcomingDeadline } from "@/server/candidate-registrations/deadline-utils";
 import { readHostDashboard } from "@/server/host-dashboard/host-dashboard-service";
 import { readHostStatusForAccount } from "@/server/host-trust/host-check-service";
@@ -95,9 +96,10 @@ export default async function RecruiterDashboardPage() {
   });
   const now = new Date();
 
-  const [hostStatus, dashboard] = await Promise.all([
+  const [hostStatus, dashboard, profile] = await Promise.all([
     readHostStatusForAccount(session.user.id),
     readHostDashboard(session.user.id),
+    getCandidateProfile(session.user.id),
   ]);
 
   const tasks = hostTasksOf(dashboard, hostStatus, now);
@@ -107,7 +109,7 @@ export default async function RecruiterDashboardPage() {
     date: deadline.date.toISOString(),
     title: deadline.competitionTitle,
   }));
-  const firstName = firstNameOf(session.user.name);
+  const firstName = firstNameOf(profile?.fullName ?? session.user.name);
 
   return (
     <main className="page-shell app-page recruiter-dashboard">

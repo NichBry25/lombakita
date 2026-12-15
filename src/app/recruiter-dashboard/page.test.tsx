@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const {
   mockReadHostStatusForAccount,
   mockReadHostDashboard,
+  mockGetCandidateProfile,
   mockHostStatusCard,
   mockLombaTable,
   mockHostTaskList,
@@ -13,6 +14,7 @@ const {
 } = vi.hoisted(() => ({
   mockReadHostStatusForAccount: vi.fn(),
   mockReadHostDashboard: vi.fn(),
+  mockGetCandidateProfile: vi.fn(),
   mockHostStatusCard: vi.fn<(props: unknown) => null>(() => null),
   mockLombaTable: vi.fn<(props: unknown) => null>(() => null),
   mockHostTaskList: vi.fn<(props: unknown) => null>(() => null),
@@ -21,7 +23,10 @@ const {
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/server/auth/page-guard", () => ({
-  requireRolePage: vi.fn().mockResolvedValue({ user: { id: "user_host", name: "Sari Wulandari" } }),
+  requireRolePage: vi.fn().mockResolvedValue({ user: { id: "user_host", name: "Akun Google" } }),
+}));
+vi.mock("@/server/candidate/candidate-profile-service", () => ({
+  getCandidateProfile: mockGetCandidateProfile,
 }));
 vi.mock("@/server/host-trust/host-check-service", () => ({
   readHostStatusForAccount: mockReadHostStatusForAccount,
@@ -85,13 +90,16 @@ const renderDashboard = async ({
   hostStatus = TRUSTED_STATUS,
   institutions = [INSTITUTION],
   lomba = [],
+  profile = { fullName: "Sari Wulandari" },
 }: {
+  profile?: { fullName: string } | null;
   hostStatus?: unknown;
   institutions?: unknown[];
   lomba?: unknown[];
 } = {}) => {
   mockReadHostStatusForAccount.mockResolvedValue(hostStatus);
   mockReadHostDashboard.mockResolvedValue({ institutions, lomba });
+  mockGetCandidateProfile.mockResolvedValue(profile);
   return renderToStaticMarkup(await RecruiterDashboardPage());
 };
 
@@ -120,6 +128,13 @@ describe("the organizer dashboard", () => {
       "1 hal menunggu Anda. Paling dekat: pendaftaran Lomba Esai tutup",
     );
     expect(html).not.toContain("Kelola institusi dan kompetisi Anda");
+  });
+
+  it("greets by the sign-in name when the account has no profile yet", async () => {
+    const html = await renderDashboard({ profile: null });
+
+    expect(mockGetCandidateProfile).toHaveBeenCalledWith("user_host");
+    expect(html).toContain("Halo, Akun.");
   });
 
   it("says there is no deadline in two weeks when the nearest one is later", async () => {
