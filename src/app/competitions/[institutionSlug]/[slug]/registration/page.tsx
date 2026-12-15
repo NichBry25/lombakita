@@ -243,6 +243,12 @@ export default async function CompetitionRegistrationPage(props: {
 
   const removedByHostReason = await findOpenRemovalReason(getDb(), session.user.id, competition.id);
   const registrationOpen = ctaState === "open";
+  // Closed by its dates, the page offers no way to start a registration: a person who has none
+  // sees the closed sentence alone, and a person who has one still sees its state.
+  const closedByDates =
+    ctaState === "closed" && !competition.underReview && !competition.registrationPaused;
+  const offersIndividual = !closedByDates || initialRegistration !== null;
+  const offersTeam = !closedByDates || teamSnapshot !== null;
   const hasMinimum = (minimumParticipantEntries ?? 0) >= 1;
   const headerNamesCabang = cabang !== null && competition.cabang.length >= 2;
 
@@ -255,7 +261,7 @@ export default async function CompetitionRegistrationPage(props: {
     <main className="page-shell app-page card-stack-page registration-page">
       <TileHeader
         tile={<CompetitionTopicTile topic={headerTopic} />}
-        title={mode === "team" ? "Daftarkan tim" : "Daftarkan diri"}
+        title="Status pendaftaran"
         subLine={headerNamesCabang ? `${competition.title} · ${cabang.title}` : competition.title}
         backHref={headerNamesCabang ? registrationPath : detailPath}
         backName={headerNamesCabang ? CABANG_CHOICE_TITLE : competition.title}
@@ -289,7 +295,7 @@ export default async function CompetitionRegistrationPage(props: {
         <Feedback tone="warning">{removedByHostNotice(removedByHostReason)}</Feedback>
       )}
 
-      {supportsIndividual && removedByHostReason === null && (
+      {supportsIndividual && offersIndividual && removedByHostReason === null && (
         <IndividualRegistrationSection
           competitionId={competition.id}
           competitionTitle={competition.title}
@@ -309,7 +315,7 @@ export default async function CompetitionRegistrationPage(props: {
         />
       )}
 
-      {supportsTeams && removedByHostReason === null && (
+      {supportsTeams && offersTeam && removedByHostReason === null && (
         <CompetitionTeamSection
           competitionId={competition.id}
           categoryId={cabang?.id ?? null}

@@ -222,6 +222,43 @@ describe("the registration page's notice about why registration is closed", () =
   });
 });
 
+describe("the registration page of a competition closed by its dates", () => {
+  const CLOSED = { ...COMPETITION, mode: "both" as const, ctaState: "closed" as const };
+
+  it("offers neither way to register to a person who has no registration and no team", async () => {
+    const html = await renderPage(CLOSED);
+
+    expect(html).toContain(CLOSED_BY_DATES_SENTENCE);
+    expect(html).not.toContain("INDIVIDUAL SECTION");
+    expect(html).not.toContain("TEAM SECTION");
+  });
+
+  it("still shows the registration a person already has", async () => {
+    mocks.getStudentRegistration.mockResolvedValueOnce({
+      id: "registration-1",
+      status: "confirmed",
+    });
+    const html = await renderPage(CLOSED);
+
+    expect(html).toContain("INDIVIDUAL SECTION");
+    expect(html).not.toContain("TEAM SECTION");
+  });
+
+  it("keeps both ways on a competition that is only paused", async () => {
+    const html = await renderPage({ ...CLOSED, registrationPaused: true });
+
+    expect(html).toContain("INDIVIDUAL SECTION");
+    expect(html).toContain("TEAM SECTION");
+  });
+
+  it("names the page Status pendaftaran for a team competition too", async () => {
+    const html = await renderPage({ ...COMPETITION, mode: "team" });
+
+    expect(html).toContain("Status pendaftaran");
+    expect(html).not.toContain("Daftarkan");
+  });
+});
+
 describe("the registration page's warning about the minimum", () => {
   it("shows the minimum warning when the competition has a minimum of 3", async () => {
     const html = await renderPage({ ...COMPETITION, minimumParticipantEntries: 3 });
@@ -340,6 +377,10 @@ describe("the registration page of a competition with cabang", () => {
 
   it("reads the cabang's close for the open state", async () => {
     const pastBiologi = { ...BIOLOGI, registrationEndAt: PAST_CLOSE };
+    mocks.getStudentRegistration.mockResolvedValueOnce({
+      id: "registration-1",
+      status: "confirmed",
+    });
 
     const html = await renderPage(
       { ...competitionWith([pastBiologi, FISIKA]), ctaState: "open" },
