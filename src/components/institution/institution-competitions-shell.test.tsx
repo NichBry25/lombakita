@@ -79,7 +79,6 @@ describe("InstitutionCompetitionsShell row action", () => {
 });
 
 describe("InstitutionCompetitionsShell search", () => {
-
   it("keeps the rows whose title or slug holds the searched words once Cari is pressed", async () => {
     mountWith([
       competition("olimpiade-sains", "published"),

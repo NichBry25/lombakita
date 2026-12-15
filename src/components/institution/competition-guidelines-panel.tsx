@@ -9,8 +9,8 @@ export function CompetitionGuidelinesPanel() {
     <Panel as="section" className="stack-sm" aria-labelledby="competition-guidelines-heading">
       <h3 id="competition-guidelines-heading">Pedoman kompetisi</h3>
       <p>
-        {COMPETITION_GUIDELINES_SHORT_LINE} <Link href="/panduan#pedoman">Baca panduan lengkap</Link>
-        .
+        {COMPETITION_GUIDELINES_SHORT_LINE}{" "}
+        <Link href="/panduan#pedoman">Baca panduan lengkap</Link>.
       </p>
     </Panel>
   );

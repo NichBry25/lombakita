@@ -12,8 +12,8 @@ export function CompetitionGuidelinesCard() {
         Pedoman kompetisi
       </h2>
       <p>
-        {COMPETITION_GUIDELINES_SHORT_LINE} <Link href="/panduan#pedoman">Baca panduan lengkap</Link>
-        .
+        {COMPETITION_GUIDELINES_SHORT_LINE}{" "}
+        <Link href="/panduan#pedoman">Baca panduan lengkap</Link>.
       </p>
     </section>
   );

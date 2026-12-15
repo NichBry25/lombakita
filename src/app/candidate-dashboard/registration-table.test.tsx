@@ -104,18 +104,16 @@ describe("the registrations table", () => {
 
 describe("the news of a registration", () => {
   it("puts rows with news first, marks them Baru and counts them beside the heading", () => {
-    const { container } = renderTable(
-      [
-        rowFixture({ id: "near", competitionTitle: "Dekat", nextDate: "2026-12-10T03:00:00.000Z" }),
-        rowFixture({
-          id: "news",
-          competitionTitle: "Berita",
-          nextDate: "2026-12-30T03:00:00.000Z",
-          isNew: true,
-          activity: { label: "Permintaan dokumen", at: "2026-12-08T02:00:00.000Z" },
-        }),
-      ],
-    );
+    const { container } = renderTable([
+      rowFixture({ id: "near", competitionTitle: "Dekat", nextDate: "2026-12-10T03:00:00.000Z" }),
+      rowFixture({
+        id: "news",
+        competitionTitle: "Berita",
+        nextDate: "2026-12-30T03:00:00.000Z",
+        isNew: true,
+        activity: { label: "Permintaan dokumen", at: "2026-12-08T02:00:00.000Z" },
+      }),
+    ]);
 
     expect(titlesInOrder()).toEqual(["Berita", "Dekat"]);
     expect(screen.getByText("1 pembaruan")).toBeTruthy();
@@ -132,7 +130,9 @@ describe("the news of a registration", () => {
     ]);
 
     expect(screen.getByText("1 pembaruan")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Tampilkan 1 pendaftaran yang dibatalkan/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Tampilkan 1 pendaftaran yang dibatalkan/ }),
+    );
     expect(screen.getByText("2 pembaruan")).toBeTruthy();
   });
 

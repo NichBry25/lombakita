@@ -112,9 +112,7 @@ import {
   createCompetitionDraft,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
-import {
-  listCandidateRegistrationsPage,
-} from "@/server/candidate-registrations/candidate-registration-service";
+import { listCandidateRegistrationsPage } from "@/server/candidate-registrations/candidate-registration-service";
 import { getStudentRegistration } from "@/server/registrations/registration-service";
 import { getSubmissionViewForRegistration } from "@/server/submissions/submission-service";
 import { getTeamForCompetitionAndCandidate } from "@/server/teams/team-service";
@@ -694,9 +692,9 @@ describe.skipIf(skipWithoutDatabase)(
         const submitted = await submitViaRoute(tx, captain.id, fixture.competitionId, teamId);
         expect(submitted.status).toBe(201);
 
-        const teamRows = (await listCandidateRegistrationsPage(captain.id, 1, tx)).registrations.filter(
-          (row) => row.competitionId === fixture.competitionId,
-        );
+        const teamRows = (
+          await listCandidateRegistrationsPage(captain.id, 1, tx)
+        ).registrations.filter((row) => row.competitionId === fixture.competitionId);
 
         expect(teamRows).toHaveLength(1);
         expect(teamRows[0]?.registrationType).toBe("team");

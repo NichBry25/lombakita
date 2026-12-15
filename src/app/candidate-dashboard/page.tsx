@@ -301,10 +301,7 @@ export default async function CandidateDashboardPage() {
         <DeadlineTimeline deadlines={timelineDeadlines} nowIso={now.toISOString()} />
       )}
 
-      <RegistrationTable
-        rows={registrationRows}
-        nowIso={now.toISOString()}
-      />
+      <RegistrationTable rows={registrationRows} nowIso={now.toISOString()} />
 
       <PageSection
         title="Tersimpan"

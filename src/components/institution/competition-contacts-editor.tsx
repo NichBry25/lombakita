@@ -235,7 +235,7 @@ export const CompetitionContactsEditor = ({
             idPrefix="competition-contact"
             phoneAndRoleRequired
             labels={HOSTED_CONTACT_LABELS}
-              />
+          />
           {/* The consent stays in view, last in the section, so nothing above it moves when it shows. */}
           <p className="form-help">{isDraft ? DRAFT_NOTICE : LIVE_NOTICE}</p>
         </div>
