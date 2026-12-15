@@ -59,6 +59,7 @@ const dashboardOf = (
 
 const TRUSTED = { state: "trusted" } as const;
 const NOT_TRUSTED = { state: "not_trusted" } as const;
+const NOT_TRUSTED_WITH_EMAIL = { state: "not_trusted", organizationEmailConfirmed: true } as const;
 
 const MANAGE = "/institution/seed-academy/competitions/lomba-esai";
 
@@ -101,9 +102,15 @@ describe("the tasks that wait on an organizer", () => {
   ] as const)("names a draft whose staff check is %s", (staffCheck, kind, text) => {
     const draft = lombaOf({ status: "draft", staffCheck });
 
-    expect(hostTasksOf(dashboardOf([draft]), TRUSTED, NOW)).toMatchObject([
+    expect(hostTasksOf(dashboardOf([draft]), NOT_TRUSTED_WITH_EMAIL, NOW)).toMatchObject([
       { kind, text, subject: "Lomba Esai", href: MANAGE },
     ]);
+  });
+
+  it("asks nothing of a tepercaya account about a draft staff turned down earlier", () => {
+    const draft = lombaOf({ status: "draft", staffCheck: "turned_down" });
+
+    expect(hostTasksOf(dashboardOf([draft]), TRUSTED, NOW)).toEqual([]);
   });
 
   describe("results that are due", () => {
@@ -160,6 +167,16 @@ describe("the tasks that wait on an organizer", () => {
         dueAt: daysFromNow(12).toISOString(),
       },
     ]);
+  });
+
+  it("gives the name proof task to the owner only, because staff cannot send the documents", () => {
+    const staffed = institutionOf({
+      role: "institution_staff",
+      isOwner: false,
+      nameProofDueAt: daysFromNow(12),
+    });
+
+    expect(hostTasksOf(dashboardOf([], [staffed]), TRUSTED, NOW)).toEqual([]);
   });
 
   describe("Email organisasi", () => {

@@ -31,7 +31,7 @@ const TITLE_ELEMENT_PATTERN = /<title[^>]*>([\s\S]*?)<\/title>/i;
 // seed-comp-personal-open's title and the stored name of its workspace seed-inst-p, the name
 // migration 0073 gave every personal workspace that stored none.
 const SEEDED_PERSONAL_OPEN_COMPETITION_TITLE = "Kuis Mingguan Rina";
-const SEEDED_PERSONAL_ORGANIZER_NAME = "Institusi pribadi";
+const SEEDED_PERSONAL_ORGANIZER_NAME = "Ruang kerja pribadi";
 
 const record = (id, name, expected, actual, pass, note = "") => {
   results.push({ id, name, expected, actual, pass, note });

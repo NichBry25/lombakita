@@ -75,6 +75,7 @@ const resultDueDateOf = (lomba: HostDashboardLomba, now: Date): Date | null => {
 const tasksOfLomba = (
   lomba: HostDashboardLomba,
   institution: UserInstitutionMembership,
+  hostStatus: HostStatus,
   now: Date,
 ): HostTask[] => {
   const manageHref = manageHrefOf(institution, lomba);
@@ -93,7 +94,8 @@ const tasksOfLomba = (
     const participantsHref = `${manageHref}/participants`;
     tasks.push(taskOf("results_due", "Hasil belum diterbitkan", participantsHref, resultDueDate));
   }
-  if (lomba.staffCheck === "turned_down") {
+  // A tepercaya account publishes without a staff check, so an old turn-down asks nothing of it.
+  if (lomba.staffCheck === "turned_down" && hostStatus.state !== "trusted") {
     tasks.push(taskOf("draft_turned_down", "Draf dikembalikan staf", manageHref));
   }
   if (lomba.awaitingProofCount > 0) {
@@ -110,8 +112,9 @@ const tasksOfLomba = (
   return tasks;
 };
 
+// Only the owner may send the documents, so staff of the institution get no task.
 const nameProofTaskOf = (institution: UserInstitutionMembership): HostTask | null => {
-  if (institution.nameProofDueAt === null) return null;
+  if (institution.nameProofDueAt === null || !institution.isOwner) return null;
   return {
     key: `name_proof:${institution.institutionId}`,
     kind: "name_proof",
@@ -169,7 +172,8 @@ export const hostTasksOf = (
   }
   for (const lomba of dashboard.lomba) {
     const institution = workable.get(lomba.institutionId);
-    if (institution !== undefined) tasks.push(...tasksOfLomba(lomba, institution, now));
+    if (institution === undefined) continue;
+    tasks.push(...tasksOfLomba(lomba, institution, hostStatus, now));
   }
   const organizationEmailTask = organizationEmailTaskOf(hostStatus);
   if (organizationEmailTask !== null) tasks.push(organizationEmailTask);
