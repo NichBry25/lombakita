@@ -301,15 +301,19 @@ describe("the organizer participants page unmet documents", () => {
     expect(html).not.toContain("sebelum acara dimulai.");
   });
 
-  it("links each member to their own page with Lihat, and offers no removal on the list", async () => {
+  it("links each member's name to their own page, and offers no removal on the list", async () => {
     mockListUnmetDocumentRegistrations.mockResolvedValue(unmetEntries);
 
     const html = await renderPage();
 
-    const [lihatLink] = html.match(/<a\b[^>]*aria-label="Lihat Rina"[^>]*>/) ?? [];
-    expect(lihatLink).toContain(
+    const section = html.slice(html.indexOf("Dokumen belum terpenuhi"));
+    const [nameLink] =
+      section.match(/<a\b[^>]*href="[^"]*\/participants\/reg-1"[^>]*>(?:(?!<\/a>).)*<\/a>/) ?? [];
+    expect(nameLink).toContain(
       'href="/institution/komunitas-pena/competitions/lomba-puisi-2027/participants/reg-1"',
     );
+    expect(nameLink).toContain(">Rina<");
+    expect(html).not.toContain('aria-label="Lihat Rina"');
     expect(html).not.toContain("Hapus peserta Rina");
     expect(html).not.toMatch(/<button[^>]*>Hapus<\/button>/);
   });

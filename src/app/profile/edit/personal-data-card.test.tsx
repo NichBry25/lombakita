@@ -76,6 +76,25 @@ describe("the Data pribadi card", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
+  it("says Belum disimpan while a field differs from the last save, and not after Simpan", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ profile: {} })));
+    renderCard();
+    expect(screen.queryByText("Belum disimpan")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/Nama lengkap/), { target: { value: "Dimas P." } });
+    expect(screen.getByText("Belum disimpan")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Nama lengkap/), {
+      target: { value: "Dimas Pratama" },
+    });
+    expect(screen.queryByText("Belum disimpan")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/Nama lengkap/), { target: { value: "Dimas P." } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(await screen.findByText("Data pribadi berhasil disimpan.")).toBeTruthy();
+    expect(screen.queryByText("Belum disimpan")).toBeNull();
+  });
+
   it("says the save failed and does not refresh when the server refuses", async () => {
     vi.stubGlobal(
       "fetch",

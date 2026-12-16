@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, FormInput, FormLabel, InfoHint, SelectField } from "@/components/ui";
+import { BarNote, Button, FormInput, FormLabel, InfoHint, SelectField } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
   readErrorCode,
@@ -46,6 +46,11 @@ export function PersonalDataCard({ expectedUserId, initial }: Props) {
   const [occupation, setOccupation] = useState(initial.occupation);
   const [dateOfBirth, setDateOfBirth] = useState(initial.dateOfBirth);
   const [isSaving, setIsSaving] = useState(false);
+  const [saved, setSaved] = useState(initial);
+  const current = { fullName, phoneNumber, occupation, dateOfBirth };
+  const hasUnsavedChanges = (Object.keys(saved) as (keyof PersonalDataValues)[]).some(
+    (key) => saved[key] !== current[key],
+  );
 
   const savePersonalData = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -73,6 +78,7 @@ export function PersonalDataCard({ expectedUserId, initial }: Props) {
         return;
       }
 
+      setSaved(current);
       addToast({ type: "success", message: "Data pribadi berhasil disimpan." });
       router.refresh();
     } catch {
@@ -148,6 +154,7 @@ export function PersonalDataCard({ expectedUserId, initial }: Props) {
           </div>
         </div>
         <div className="pf-editor-form-actions">
+          {hasUnsavedChanges ? <BarNote>Belum disimpan</BarNote> : null}
           <Button type="submit" variant="outline" size="sm" loading={isSaving}>
             Simpan
           </Button>

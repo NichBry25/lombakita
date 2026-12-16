@@ -20,7 +20,8 @@ type RegistrationWithDates = {
 // - Excludes cancelled registrations entirely.
 // - Excludes dates that are not strictly in the future relative to `now`.
 // - Carries the cabang title of the registration, null for a competition of one cabang.
-// - De-duplicates by label + date value (same date from two registrations → one entry).
+// - De-duplicates the same deadline of the same lomba and cabang (a team row and an own row), and
+//   keeps two lomba that share a date.
 // - Returns the nearest `limit` deadlines sorted ascending, 3 unless the caller asks for more.
 export const deriveUpcomingDeadlines = (
   registrations: RegistrationWithDates[],
@@ -35,7 +36,7 @@ export const deriveUpcomingDeadlines = (
 
     const add = (label: UpcomingDeadline["label"], date: Date | null) => {
       if (!date || date.getTime() <= now.getTime()) return;
-      const key = `${label}:${date.getTime()}`;
+      const key = `${label}:${date.getTime()}:${reg.competitionTitle}:${reg.cabangTitle ?? ""}`;
       if (seen.has(key)) return;
       seen.add(key);
       candidates.push({

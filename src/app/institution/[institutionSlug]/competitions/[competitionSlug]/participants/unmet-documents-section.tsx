@@ -1,5 +1,5 @@
 import type { UnmetDocumentEntry } from "@/server/registration-documents/registration-document-service";
-import { Icon, IconButtonLink } from "@/components/ui";
+import { Icon, TableNameLink } from "@/components/ui";
 import {
   DOCUMENT_REQUEST_STATUS_LABELS,
   DOCUMENT_REQUEST_STATUS_TONES,
@@ -38,7 +38,11 @@ export function UnmetDocumentsSection({
             <ul className="unmet-members">
               {entry.members.map((member) => (
                 <li className="unmet-row" key={member.registrationId}>
-                  <p className="unmet-row-name">{member.name}</p>
+                  <p className="unmet-row-name">
+                    <TableNameLink href={`${participantsPath}/${member.registrationId}`}>
+                      {member.name}
+                    </TableNameLink>
+                  </p>
                   <ul className="unmet-row-documents">
                     {member.documents.map((document, index) => (
                       <li key={`${document.title}-${index}`}>
@@ -52,14 +56,6 @@ export function UnmetDocumentsSection({
                       </li>
                     ))}
                   </ul>
-                  <span className="unmet-row-action">
-                    <IconButtonLink
-                      href={`${participantsPath}/${member.registrationId}`}
-                      icon="eye"
-                      variant="plain"
-                      label={`Lihat ${member.name}`}
-                    />
-                  </span>
                 </li>
               ))}
             </ul>

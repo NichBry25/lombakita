@@ -386,6 +386,8 @@ describe("the registration-detail page of a competition under staff review", () 
   });
 });
 
+const ALL_TABS = "pendaftaran=Pendaftaran|pembayaran-dokumen=Pembayaran dan dokumen|karya=Karya|hasil=Hasil";
+
 describe("the tabs of the registration page", () => {
   it("is titled by the lomba and links the lomba's public page", async () => {
     mocks.getView.mockResolvedValue(viewOf(false));
@@ -397,42 +399,48 @@ describe("the tabs of the registration page", () => {
     expect(lineOf(html, "ACTION")).toBe("Lihat lomba=/competitions/acme/lomba-desain-poster");
   });
 
-  it("shows Pendaftaran and Karya for a free lomba with nothing asked and no result", async () => {
+  it("shows every tab of a free lomba with nothing asked and no result, each empty one saying so", async () => {
     mocks.getView.mockResolvedValue(viewOf(false));
     mocks.loadPayment.mockResolvedValue(null);
 
     const html = await renderPage();
 
-    expect(lineOf(html, "TABS")).toBe("pendaftaran=Pendaftaran|karya=Karya");
+    expect(lineOf(html, "TABS")).toBe(ALL_TABS);
     expect(lineOf(html, "OPEN")).toBe("pendaftaran KEY:tab");
     expect(panelOf(html, "karya")).toContain("SHELL:false");
+    expect(panelOf(html, "pembayaran-dokumen")).toContain("Belum ada pembayaran atau dokumen");
+    expect(panelOf(html, "hasil")).toContain("Belum ada hasil");
     expect(html).not.toContain("DOCS:");
   });
 
+  it("shows the group link under the registration, and not with the payment", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(paymentViewOf(false));
+    mocks.getGroupLink.mockResolvedValue("https://chat.whatsapp.com/ABC123");
+
+    const html = await renderPage();
+
+    expect(panelOf(html, "pendaftaran")).toContain("Grup peserta");
+    expect(panelOf(html, "pembayaran-dokumen")).not.toContain("Grup peserta");
+  });
+
   it.each([
-    ["a payment", { payment: true, groupLink: null, requests: 0 }],
-    [
-      "a group link",
-      { payment: false, groupLink: "https://chat.whatsapp.com/ABC123", requests: 0 },
-    ],
-    ["a document request", { payment: false, groupLink: null, requests: 1 }],
-  ])("shows Pembayaran dan dokumen once it holds %s", async (_name, held) => {
+    ["a payment", { payment: true, requests: 0 }],
+    ["a document request", { payment: false, requests: 1 }],
+  ])("fills Pembayaran dan dokumen once it holds %s", async (_name, held) => {
     mocks.getView.mockResolvedValue(viewOf(false));
     mocks.loadPayment.mockResolvedValue(held.payment ? paymentViewOf(false) : null);
-    mocks.getGroupLink.mockResolvedValue(held.groupLink);
     mocks.listDocumentRequests.mockResolvedValue(
       Array.from({ length: held.requests }, documentRequestFixture),
     );
 
     const html = await renderPage();
 
-    expect(lineOf(html, "TABS")).toBe(
-      "pendaftaran=Pendaftaran|pembayaran-dokumen=Pembayaran dan dokumen|karya=Karya",
-    );
+    expect(lineOf(html, "TABS")).toBe(ALL_TABS);
     const panel = panelOf(html, "pembayaran-dokumen") ?? "";
     expect(panel.includes("PAY:false")).toBe(held.payment);
-    expect(panel.includes("Grup peserta")).toBe(held.groupLink !== null);
     expect(panel).toContain("DOCS:false");
+    expect(panel).not.toContain("Belum ada pembayaran atau dokumen");
     expect(panelOf(html, "karya")).not.toContain("PAY:");
   });
 
@@ -446,7 +454,7 @@ describe("the tabs of the registration page", () => {
 
     const html = await renderPage("hasil");
 
-    expect(lineOf(html, "TABS")).toBe("pendaftaran=Pendaftaran|karya=Karya|hasil=Hasil");
+    expect(lineOf(html, "TABS")).toBe(ALL_TABS);
     expect(lineOf(html, "OPEN")).toBe("hasil KEY:tab");
     expect(panelOf(html, "hasil")).toContain("Karya yang rapi.");
     expect(panelOf(html, "hasil")).toContain('<span class="result-hero-rank">1</span>');
@@ -459,7 +467,7 @@ describe("the tabs of the registration page", () => {
 
     expect(lineOf(await renderPage(), "OPEN")).toBe("pembayaran-dokumen KEY:tab");
     expect(lineOf(await renderPage("pendaftaran"), "OPEN")).toBe("pendaftaran KEY:tab");
-    expect(lineOf(await renderPage("hasil"), "OPEN")).toBe("pembayaran-dokumen KEY:tab");
+    expect(lineOf(await renderPage("hasil"), "OPEN")).toBe("hasil KEY:tab");
   });
 
   it("opens Pendaftaran first once the payment is settled", async () => {
@@ -469,12 +477,14 @@ describe("the tabs of the registration page", () => {
     expect(lineOf(await renderPage(), "OPEN")).toBe("pendaftaran KEY:tab");
   });
 
-  it("opens Pendaftaran when the address names a tab the page does not show", async () => {
+  it("opens Pendaftaran when the address names no tab of the page", async () => {
     mocks.getView.mockResolvedValue(viewOf(false));
     mocks.loadPayment.mockResolvedValue(null);
 
-    expect(lineOf(await renderPage("hasil"), "OPEN")).toBe("pendaftaran KEY:tab");
-    expect(lineOf(await renderPage("pembayaran-dokumen"), "OPEN")).toBe("pendaftaran KEY:tab");
+    expect(lineOf(await renderPage("hasil"), "OPEN")).toBe("hasil KEY:tab");
+    expect(lineOf(await renderPage("pembayaran-dokumen"), "OPEN")).toBe(
+      "pembayaran-dokumen KEY:tab",
+    );
     expect(lineOf(await renderPage("lain"), "OPEN")).toBe("pendaftaran KEY:tab");
     expect(lineOf(await renderPage("karya"), "OPEN")).toBe("karya KEY:tab");
   });

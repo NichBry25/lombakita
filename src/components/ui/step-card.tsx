@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icon";
 
 type StepCardProps = {
-  // The place of this card among the steps of its page, counted from 1. A card that comes before
-  // the numbered steps, such as the participant group link, is 0.
-  step: number;
+  // The place of this card among the steps of its page, counted from 1. Absent for a card that is
+  // no step, such as the participant group link: it has no number mark.
+  step?: number;
   title: string;
   headingId: string;
   description?: ReactNode;
@@ -31,10 +31,12 @@ export function StepCard({
   return (
     <section className="ui-card step-card" aria-labelledby={headingId}>
       <div className="step-card-body">
-        <header className="step-card-header">
-          <span className="step-card-number data-text" aria-hidden="true">
-            {step}
-          </span>
+        <header className="step-card-header" data-numbered={step === undefined ? "false" : "true"}>
+          {step === undefined ? null : (
+            <span className="step-card-number data-text" aria-hidden="true">
+              {step}
+            </span>
+          )}
           <div className="step-card-heading">
             <h2 id={headingId}>{title}</h2>
             {description ? <p className="step-card-description">{description}</p> : null}

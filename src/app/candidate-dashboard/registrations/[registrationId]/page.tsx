@@ -1,8 +1,17 @@
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { SubmissionShell } from "@/components/submissions/submission-shell";
 import { CandidateDocumentRequestPanel } from "@/components/registration-documents/candidate-document-request-panel";
 import { CandidatePaymentPanel } from "@/components/finance/candidate-payment-panel";
-import { ButtonLink, Feedback, PageHeader, StepCard, Tabs, type TabItem } from "@/components/ui";
+import {
+  ButtonLink,
+  EmptyState,
+  Feedback,
+  PageHeader,
+  StepCard,
+  Tabs,
+  type TabItem,
+} from "@/components/ui";
 import {
   loadRegistrationCardsState,
   RegistrationAdvisories,
@@ -64,11 +73,38 @@ function RegistrationTabPanel({
   registrationId,
   registrationCancelled,
   competitionUnderReview,
+  groupCard,
 }: {
   cards: RegistrationCardsState | null;
   registrationId: string;
   registrationCancelled: boolean;
   // The page says so above its tabs, so the panel does not say it again.
+  competitionUnderReview: boolean;
+  // The participant group link, under the registration once it is confirmed.
+  groupCard: ReactNode;
+}) {
+  return (
+    <div className="registration-tab-cards">
+      <RegistrationTabContent
+        cards={cards}
+        registrationId={registrationId}
+        registrationCancelled={registrationCancelled}
+        competitionUnderReview={competitionUnderReview}
+      />
+      {groupCard}
+    </div>
+  );
+}
+
+function RegistrationTabContent({
+  cards,
+  registrationId,
+  registrationCancelled,
+  competitionUnderReview,
+}: {
+  cards: RegistrationCardsState | null;
+  registrationId: string;
+  registrationCancelled: boolean;
   competitionUnderReview: boolean;
 }) {
   if (cards === null) {
@@ -96,11 +132,11 @@ function RegistrationTabPanel({
     );
   }
   return (
-    <div className="registration-tab-cards">
+    <>
       {competitionUnderReview ? null : <RegistrationWindowNotice state={cards} />}
       <RegistrationAdvisories state={cards} />
       <RegistrationSections state={cards} />
-    </div>
+    </>
   );
 }
 
@@ -177,10 +213,38 @@ export default async function RegistrationPage({
   // The cards of a tab are numbered in the order they show: payment, then documents.
   const paymentStep = payment ? 1 : 0;
   const documentsStep = documentRequests.length > 0 ? paymentStep + 1 : paymentStep;
-  const hasPaymentOrDocuments =
-    payment !== null || groupLink !== null || documentRequests.length > 0;
+  const hasPaymentOrDocuments = payment !== null || documentRequests.length > 0;
 
-  const paymentAndDocumentsPanel = (
+  const groupCard =
+    groupLink === null ? null : (
+      <StepCard
+        title="Grup peserta"
+        headingId="registration-group-heading"
+        status={
+          <ButtonLink
+            variant="link"
+            size="sm"
+            href={groupLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="step-card-group-link"
+          >
+            {groupLink}
+          </ButtonLink>
+        }
+      />
+    );
+
+  // Every tab shows from the start, so the candidate knows the parts of a registration. An empty
+  // one says what will come there.
+  const paymentAndDocumentsPanel = !hasPaymentOrDocuments ? (
+    <EmptyState
+      kind="nothing-yet"
+      size="compact"
+      title="Belum ada pembayaran atau dokumen"
+      description="Tagihan dan permintaan dokumen dari penyelenggara akan muncul di sini."
+    />
+  ) : (
     <div className="stack-md">
       {/* PAYMENT LEADS. All the panels of this tab are time-bound, but this is the only one whose
           deadline ENDS the registration when it passes. A document request gates nothing. */}
@@ -219,26 +283,6 @@ export default async function RegistrationPage({
           }}
         />
       ) : null}
-
-      {groupLink === null ? null : (
-        <StepCard
-          step={0}
-          title="Grup peserta"
-          headingId="registration-group-heading"
-          status={
-            <ButtonLink
-              variant="link"
-              size="sm"
-              href={groupLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="step-card-group-link"
-            >
-              {groupLink}
-            </ButtonLink>
-          }
-        />
-      )}
 
       <CandidateDocumentRequestPanel
         step={documentsStep}
@@ -289,8 +333,6 @@ export default async function RegistrationPage({
     />
   );
 
-  // A tab shows only while it holds something: a free lomba with no document request has no
-  // payment tab, and Hasil appears once the organizer has published the result.
   const tabs: TabItem[] = [
     {
       id: "pendaftaran",
@@ -301,28 +343,26 @@ export default async function RegistrationPage({
           registrationId={registrationId}
           registrationCancelled={view.registrationStatus === "cancelled"}
           competitionUnderReview={view.competitionUnderReview}
+          groupCard={groupCard}
         />
       ),
     },
-    ...(hasPaymentOrDocuments
-      ? [
-          {
-            id: "pembayaran-dokumen",
-            label: "Pembayaran dan dokumen",
-            panel: paymentAndDocumentsPanel,
-          },
-        ]
-      : []),
+    { id: "pembayaran-dokumen", label: "Pembayaran dan dokumen", panel: paymentAndDocumentsPanel },
     { id: "karya", label: "Karya", panel: submissionPanel },
-    ...(result
-      ? [
-          {
-            id: "hasil",
-            label: "Hasil",
-            panel: <ResultHero resultLabel={result.resultLabel} resultNotes={result.resultNotes} />,
-          },
-        ]
-      : []),
+    {
+      id: "hasil",
+      label: "Hasil",
+      panel: result ? (
+        <ResultHero resultLabel={result.resultLabel} resultNotes={result.resultNotes} />
+      ) : (
+        <EmptyState
+          kind="nothing-yet"
+          size="compact"
+          title="Belum ada hasil"
+          description="Hasil lomba ini akan muncul di sini setelah penyelenggara mengumumkannya."
+        />
+      ),
+    },
   ];
   const shownTabIds = tabs.map((tab) => tab.id);
   const { tab: askedTab } = await searchParams;
