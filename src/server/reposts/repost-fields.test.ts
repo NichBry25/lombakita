@@ -23,6 +23,7 @@ describe("parseRepostInput category validation", () => {
   it("the category validation texts name no cabang", () => {
     const closeOnTheTenth = { date: "2027-01-10", time: null };
     const waveAfterTheClose = { amount: 50_000, endsOn: "2027-01-20" };
+    const lastWave = { amount: 75_000, endsOn: null };
 
     expect({
       categoriesNotAList: refusalTextOf({ categories: "Fisika" }),
@@ -30,7 +31,10 @@ describe("parseRepostInput category validation", () => {
       paidWithNoWave: refusalTextOf({ categories: [statedCategory({ feeWaves: [] })] }),
       waveAfterTheClose: refusalTextOf({
         categories: [
-          statedCategory({ registrationEnd: closeOnTheTenth, feeWaves: [waveAfterTheClose] }),
+          statedCategory({
+            registrationEnd: closeOnTheTenth,
+            feeWaves: [waveAfterTheClose, lastWave],
+          }),
         ],
       }),
     }).toEqual({
@@ -39,5 +43,15 @@ describe("parseRepostInput category validation", () => {
       paidWithNoWave: "Isi minimal satu biaya.",
       waveAfterTheClose: "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
     });
+  });
+
+  it("refuses an end date on the last wave, so the prices cover the whole registration", () => {
+    const onlyWaveEnding = { amount: 50_000, endsOn: "2027-01-05" };
+
+    expect(
+      refusalTextOf({ categories: [statedCategory({ feeWaves: [onlyWaveEnding] })] }),
+    ).toBe(
+      "Gelombang terakhir tidak boleh punya tanggal akhir. Harga terakhir berlaku sampai pendaftaran cabang ditutup.",
+    );
   });
 });

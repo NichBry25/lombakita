@@ -6657,8 +6657,19 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   min-width: 0;
 }
 
-.fee-wave-row > :is(.checkbox-field, .ui-icon-button) {
+.fee-wave-row > .ui-icon-button {
   flex: none;
+}
+
+/* The last wave has no end date field: its price holds until registration closes. The line sits
+   at the height of the fields beside it. */
+.fee-wave-until-close {
+  flex: 1 1 12rem;
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height-md);
+  margin: 0;
+  color: var(--color-ink-soft);
 }
 
 /* The reject pop-up: one 16 px step between its rows. The participant's name sits right after its

@@ -154,8 +154,8 @@ const readFeeWave = (raw: unknown, position: number, wave: number): RepostFeeWav
   return { amount, endsOn: readDate(raw, "endsOn", endsOnRef) };
 };
 
-// The price list is checked as a whole: the open-ended row is the last, end dates rise, and none
-// falls after the cabang's close date.
+// The price list is checked as a whole: the last row is open-ended, so the prices cover the whole
+// registration, end dates rise, and none falls after the cabang's close date.
 const assertFeeWavesInOrder = (
   waves: readonly RepostFeeWaveInput[],
   position: number,
@@ -164,6 +164,12 @@ const assertFeeWavesInOrder = (
   let previousEnd: string | null = null;
   waves.forEach((wave, index) => {
     const endKey = feeWaveFieldKey(position, index, "endsOn");
+    if (index === waves.length - 1 && wave.endsOn !== null) {
+      throw invalidRepostValue(
+        endKey,
+        "Gelombang terakhir tidak boleh punya tanggal akhir. Harga terakhir berlaku sampai pendaftaran cabang ditutup.",
+      );
+    }
     if (wave.endsOn === null) {
       if (index !== waves.length - 1) {
         throw invalidRepostValue(

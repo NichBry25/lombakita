@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  CheckboxField,
   FormField,
   FormLabelText,
   IconButton,
@@ -97,9 +96,8 @@ function FeeWaveRow({
   onRemove,
   locked,
 }: FeeWaveRowProps) {
-  const endsOnKey = feeWaveFieldKey(position, wave, "endsOn");
-  const showsUntilClose = isLast;
-  // One compact line: the amount, the end date or the until-close box, and the bin beside them.
+  // One compact line: the amount, the end date (the last price holds until registration closes),
+  // and the bin beside them.
   return (
     <div className="fee-wave-row">
       <RepostTextField
@@ -114,9 +112,11 @@ function FeeWaveRow({
         disabled={locked}
         inputData={{ "data-fee-wave-amount": "" }}
       />
-      {showsUntilClose && value.untilClose ? null : (
+      {isLast ? (
+        <p className="fee-wave-until-close">sampai pendaftaran ditutup</p>
+      ) : (
         <RepostTextField
-          errorKey={endsOnKey}
+          errorKey={feeWaveFieldKey(position, wave, "endsOn")}
           errors={errors}
           label={`${REPOST_FEE_WAVE_FIELD_LABELS.endsOn} ${wave + 1}`}
           value={value.endsOn}
@@ -126,16 +126,6 @@ function FeeWaveRow({
           disabled={locked}
         />
       )}
-      {showsUntilClose ? (
-        <CheckboxField
-          id={`${fieldIdOf(endsOnKey)}-until-close`}
-          checked={value.untilClose}
-          disabled={locked}
-          onChange={(event) => onChange({ untilClose: event.target.checked })}
-        >
-          sampai pendaftaran ditutup
-        </CheckboxField>
-      ) : null}
       <IconButton
         variant="outline"
         icon="trash"

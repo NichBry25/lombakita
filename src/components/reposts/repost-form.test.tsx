@@ -268,10 +268,10 @@ describe("the fee of a cabang", () => {
   it("lets only the last wave run until the close and adds up to five waves", () => {
     renderForm();
     fireEvent.click(screen.getByRole("radio", { name: /Berbayar/ }));
-    const untilClose = () => screen.getAllByLabelText("sampai pendaftaran ditutup");
+    const untilClose = () => screen.getAllByText("sampai pendaftaran ditutup");
 
     expect(untilClose()).toHaveLength(1);
-    expect((untilClose()[0] as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByLabelText(labelWithMarker("Sampai tanggal 1", "wajib"))).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Tambah gelombang" }));
 

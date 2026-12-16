@@ -136,9 +136,10 @@ export const modeHasTeamSize = (mode: string): boolean => mode === "team" || mod
 
 const feeWavesOf = (category: RepostCategoryValues) => {
   if (category.feeState !== "stated") return [];
-  return category.feeWaves.map((wave) => ({
+  const lastIndex = category.feeWaves.length - 1;
+  return category.feeWaves.map((wave, index) => ({
     amount: amountOrNull(wave.amount),
-    endsOn: wave.untilClose ? null : textOrNull(wave.endsOn),
+    endsOn: index === lastIndex ? null : textOrNull(wave.endsOn),
   }));
 };
 

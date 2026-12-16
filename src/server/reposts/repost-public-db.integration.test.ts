@@ -616,6 +616,31 @@ describeDb("what the public reads return for a published repost", () => {
     });
   });
 
+  it("charges the last wave until the close though an older save gave it an end date that passed", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+      const categoryB = (await categoryRowsOf(tx, competitionId))[1];
+      if (!categoryB) throw new Error("No cabang B");
+      await tx
+        .update(schema.competitionCategoryFeeWaves)
+        .set({ endsOn: yesterdayInWib() })
+        .where(
+          and(
+            eq(schema.competitionCategoryFeeWaves.categoryId, categoryB.id),
+            eq(schema.competitionCategoryFeeWaves.position, 1),
+          ),
+        );
+
+      const teaser = await getPublicRepostTeaser(competitionId, tx);
+      const detail = await getPublicRepostDetail(competitionId, tx);
+
+      expect(teaser?.categories[1]?.todayPrice).toBe(75000);
+      expect(detail?.categories[1]?.todayPrice).toBe(75000);
+      expect(detail?.categories[1]?.feeWaves.map((wave) => wave.isCurrent)).toEqual([false, true]);
+    });
+  });
+
   it("repost teaser read holds the opening facts and none of what waits behind sign in", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
