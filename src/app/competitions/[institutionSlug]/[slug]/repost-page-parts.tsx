@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ButtonLink, Icon, IconButtonLink, LinkPendingSlot } from "@/components/ui";
+import { Button, ButtonLink, Icon, IconButtonLink, LinkPendingSlot } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
@@ -65,6 +65,25 @@ export function LombaCloseValue({
       value={closeAt}
       format={lombaCloseHasTime(closeAt, categories) ? "longDateTime" : "longDate"}
     />
+  );
+}
+
+/**
+ * What stands where a repost's register button would be when there is no button: "Pendaftaran
+ * ditutup" once the close has passed, else a line that the organiser gave no register link.
+ */
+export function RegistrationUnavailable({ isLombaClosed }: { isLombaClosed: boolean }) {
+  if (isLombaClosed) {
+    return (
+      <Button disabled size="lg" fullWidth>
+        Pendaftaran ditutup
+      </Button>
+    );
+  }
+  return (
+    <p className="detail-rail-note">
+      Tautan pendaftaran tidak tersedia. Cari cara mendaftar langsung dari penyelenggara.
+    </p>
   );
 }
 

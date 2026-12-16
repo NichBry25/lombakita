@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { RepostTakedownRequestButton } from "@/components/competitions/repost-takedown-request-dialog";
-import { Button, ButtonLink, DetailList, Feedback, Icon } from "@/components/ui";
+import { ButtonLink, DetailList, Feedback, Icon } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatRupiah } from "@/lib/finance/payment-display";
-import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
+import { REPOST_NOTICE_WITHOUT_LINK_REMINDER } from "@/lib/reposts/repost-notice";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type {
   PublicRepostTeaser,
@@ -25,8 +25,8 @@ import {
   ClaimLink,
   EventDatesValue,
   LombaCloseValue,
-  OrganizerValue,
   REPOST_LABEL,
+  RegistrationUnavailable,
   RepostPageFrame,
 } from "./repost-page-parts";
 
@@ -78,9 +78,8 @@ function TeaserLombaRows({
   const rows: { label: string; value: ReactNode }[] = [
     {
       label: "Penyelenggara",
-      value: (
-        <OrganizerValue organizerLine={teaser.organizerLine} organizer={competition.organizer} />
-      ),
+      // Plain text: the institution page lists the organiser's website, email and social links.
+      value: teaser.organizerLine,
     },
     {
       label: "Pendaftaran dibuka",
@@ -166,18 +165,14 @@ function TeaserCategoriesPart({
 
 function SignInAction({
   signInPath,
+  isLombaClosed,
   isRegistrationOpen,
 }: {
   signInPath: string;
+  isLombaClosed: boolean;
   isRegistrationOpen: boolean;
 }) {
-  if (!isRegistrationOpen) {
-    return (
-      <Button disabled size="lg" fullWidth>
-        Pendaftaran ditutup
-      </Button>
-    );
-  }
+  if (!isRegistrationOpen) return <RegistrationUnavailable isLombaClosed={isLombaClosed} />;
   return (
     <ButtonLink href={signInPath} variant="primary" size="lg" fullWidth>
       Masuk untuk mendaftar
@@ -218,7 +213,11 @@ export function RepostTeaser({
       firstTopic={teaser.categories[0]?.topics[0]}
       deadline={<LombaCloseValue closeAt={closeAt} categories={teaser.categories} />}
       primaryActions={
-        <SignInAction signInPath={signInPath} isRegistrationOpen={isRegistrationOpen} />
+        <SignInAction
+          signInPath={signInPath}
+          isLombaClosed={isLombaClosed}
+          isRegistrationOpen={isRegistrationOpen}
+        />
       }
       railNote={
         <p className="detail-rail-note">
@@ -270,7 +269,7 @@ export function RepostTeaser({
       />
       <section className="stack-md">
         <Feedback tone="info">
-          <p>{REPOST_PUBLIC_NOTICE}</p>
+          <p>{REPOST_NOTICE_WITHOUT_LINK_REMINDER}</p>
         </Feedback>
       </section>
     </RepostPageFrame>

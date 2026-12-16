@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
 import { RepostTakedownRequestButton } from "@/components/competitions/repost-takedown-request-dialog";
-import { Button, ButtonLink, DetailList, Feedback, Icon } from "@/components/ui";
+import { ButtonLink, DetailList, Feedback, Icon } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
@@ -16,6 +16,7 @@ import {
   LombaCloseValue,
   OrganizerValue,
   REPOST_LABEL,
+  RegistrationUnavailable,
   RepostPageFrame,
 } from "./repost-page-parts";
 import { SaveButton } from "./save-button";
@@ -125,11 +126,7 @@ function RegistrationAction({
   isLombaClosed: boolean;
 }) {
   if (isLombaClosed || !registrationUrl) {
-    return (
-      <Button disabled size="lg" fullWidth>
-        Pendaftaran ditutup
-      </Button>
-    );
+    return <RegistrationUnavailable isLombaClosed={isLombaClosed} />;
   }
   return (
     <ButtonLink

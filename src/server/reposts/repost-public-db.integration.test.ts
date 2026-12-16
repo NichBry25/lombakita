@@ -545,7 +545,7 @@ describeDb("what the public reads return for a published repost", () => {
     });
   });
 
-  it("list item of a repost carries no description, and a search for its words does not find it", async () => {
+  it("list item of a repost carries no description, and a search for its words still finds it", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const wordOnlyInDescription = `kataunik${freshPart()}`;
@@ -568,7 +568,8 @@ describeDb("what the public reads return for a published repost", () => {
       expect(item?.description).toBe("");
       expect(JSON.stringify(listed.data)).not.toContain(wordOnlyInDescription);
       expect(searched.meta.searchEngine).toBe("db");
-      expect(searched.data.map((foundItem) => foundItem.id)).not.toContain(competitionId);
+      const found = searched.data.find((foundItem) => foundItem.id === competitionId);
+      expect(found?.description).toBe("");
     });
   });
 

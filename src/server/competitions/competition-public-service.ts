@@ -661,14 +661,20 @@ const buildTopicCondition = (filters: PublicListingFilters): SQL | undefined => 
 };
 
 // A competition is also found by the title of any of its cabang, and a repost by the organiser it
-// names. A repost is never found by its description, which a search without a session would
-// otherwise give away one match at a time.
+// names. A repost is still found by its description, though the list does not hand that text out.
 const buildTextCondition = (term: string): SQL => {
-  const titleMatches = ilike(competitions.title, term);
+  const titleOrDescription = [
+    ilike(competitions.title, term),
+    ilike(competitions.description, term),
+  ];
   const anyCabangTitleMatches = anyCabangMeets(ilike(competitionCategories.title, term));
   return forEitherChannel(
-    or(titleMatches, ilike(competitions.description, term), anyCabangTitleMatches)!,
-    or(titleMatches, ilike(competitions.organizerDisplayName, term), anyCabangTitleMatches)!,
+    or(...titleOrDescription, anyCabangTitleMatches)!,
+    or(
+      ...titleOrDescription,
+      ilike(competitions.organizerDisplayName, term),
+      anyCabangTitleMatches,
+    )!,
   );
 };
 

@@ -93,8 +93,12 @@ import CompetitionDetailPage from "./page";
 const FUTURE_CLOSE = new Date("2099-12-01T16:59:00.000Z");
 const PAST_CLOSE = new Date("2020-12-01T16:59:00.000Z");
 const REGISTRATION_URL = "https://lomba.example/daftar/uji";
-const NOTICE =
-  "Lombakita menampilkan ulang info dari unggahan penyelenggara tanpa menambah atau mengurangi klaim penyelenggara, dan tidak mengelola pendaftarannya. Info bisa berubah sewaktu-waktu di pihak penyelenggara, dan Lombakita tidak bertanggung jawab atas perubahan tersebut. Selalu cek tautan resmi penyelenggara.";
+const NOTICE_WITHOUT_LINK_REMINDER =
+  "Lombakita menampilkan ulang info dari unggahan penyelenggara tanpa menambah atau mengurangi klaim penyelenggara, dan tidak mengelola pendaftarannya. Info bisa berubah sewaktu-waktu di pihak penyelenggara, dan Lombakita tidak bertanggung jawab atas perubahan tersebut.";
+const LINK_REMINDER = "Selalu cek tautan resmi penyelenggara.";
+const NOTICE = `${NOTICE_WITHOUT_LINK_REMINDER} ${LINK_REMINDER}`;
+const NO_LINK_LINE =
+  "Tautan pendaftaran tidak tersedia. Cari cara mendaftar langsung dari penyelenggara.";
 
 const COMPETITION: PublicCompetitionDetail = {
   id: "competition-1",
@@ -512,7 +516,15 @@ describe("a repost page for a visitor who is not signed in", () => {
     expect(html).toMatch(/Biaya<\/dt><dd>Gratis<\/dd>/);
     expect(html).toMatch(/Total hadiah<\/dt><dd>Tidak disebut<\/dd>/);
     expect(html).toContain("Dikelola di luar Lombakita");
-    expect(html).toContain(NOTICE);
+    expect(html).toContain(NOTICE_WITHOUT_LINK_REMINDER);
+    expect(html).not.toContain(LINK_REMINDER);
+  });
+
+  it("names the organiser without a link to the institution page", async () => {
+    const html = await renderPage(null);
+
+    expect(html).toMatch(/Penyelenggara<\/dt><dd>Himpunan Uji<\/dd>/);
+    expect(html).not.toContain('href="/institution/');
   });
 
   it("states today's price of a paid cabang with its basis", async () => {
@@ -559,14 +571,15 @@ describe("a repost page for a visitor who is not signed in", () => {
     expect(html).not.toContain("tautan pendaftaran");
   });
 
-  it("says Pendaftaran ditutup for a repost that holds no register link", async () => {
+  it("says the register link is not there while a repost with no link is open", async () => {
     mocks.repostTeaser.mockResolvedValue({ ...TEASER, hasRegistrationLink: false });
 
     const html = await renderPage(null);
 
     expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(0);
-    expect(hasDisabledButtonNamed(html, "Pendaftaran ditutup")).toBe(true);
-    expect(html).not.toContain("tautan pendaftaran");
+    expect(hasDisabledButtonNamed(html, "Pendaftaran ditutup")).toBe(false);
+    expect(html).toContain(NO_LINK_LINE);
+    expect(html).toContain("untuk melihat kontak, buku panduan, dan detail lengkap lomba ini.");
   });
 
   it("shows no disabled button while registration is open", async () => {
@@ -644,6 +657,16 @@ describe("the way out of a repost page", () => {
     expect(tags[0]).toContain(`href="${REGISTRATION_URL}"`);
     expect(tags[0]).toContain('target="_blank"');
     expect(tags[0]).toContain('rel="noopener noreferrer"');
+  });
+
+  it("says the register link is not there while a repost with no link is open", async () => {
+    mocks.repostDetail.mockResolvedValue({ ...REPOST, registrationUrl: null });
+
+    const html = await renderPage();
+
+    expect(anchorTagsNamed(html, "Daftar di situs penyelenggara")).toHaveLength(0);
+    expect(hasDisabledButtonNamed(html, "Pendaftaran ditutup")).toBe(false);
+    expect(html).toContain(NO_LINK_LINE);
   });
 
   it("offers no link and says Pendaftaran ditutup after the Lomba close", async () => {
