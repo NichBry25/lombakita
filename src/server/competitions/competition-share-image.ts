@@ -16,10 +16,12 @@ import { isR2Available } from "@/server/storage/r2.client";
 const SHARE_IMAGE_WIDTH_PX = 1200;
 const SHARE_IMAGE_JPEG_QUALITY = 85;
 
-// The blurred poster carries no more detail than a copy this many pixels wide, which keeps the
-// colours of a poster and none of its text or codes.
-export const BLURRED_POSTER_DETAIL_WIDTH_PX = 24;
-export const BLURRED_POSTER_WIDTH_PX = 1200;
+// The blurred poster carries no more detail than a copy that fits this box, which keeps the colours
+// of a poster and loses its print and codes. Only print with a handful of characters across the
+// whole poster can still be made out.
+const BLURRED_POSTER_DETAIL_BOX_PX = { width: 16, height: 20 };
+// The box the enlarged copy fits, so a very tall or very wide poster cannot ask for a huge picture.
+const BLURRED_POSTER_BOX_PX = { width: 1200, height: 2400 };
 const BLURRED_POSTER_JPEG_QUALITY = 70;
 
 // The first poster of a competition that its public page would show, so a taken-down, deleted,
@@ -62,16 +64,16 @@ const shrinkToShareJpeg = async (bytes: Uint8Array): Promise<Buffer | null> => {
 };
 
 // Null when sharp cannot decode the bytes or the image is over the pixel limit. The poster is
-// shrunk to the detail width first, so the enlarged copy can only spread what that small copy holds.
-const blurToUnreadableJpeg = async (bytes: Uint8Array): Promise<Buffer | null> => {
+// shrunk to the detail box first, so the enlarged copy can only spread what that small copy holds.
+const blurToJpeg = async (bytes: Uint8Array): Promise<Buffer | null> => {
   try {
     const smallCopy = await sharp(bytes, { limitInputPixels: MAX_STORED_IMAGE_INPUT_PIXELS })
       .rotate()
-      .resize({ width: BLURRED_POSTER_DETAIL_WIDTH_PX })
+      .resize({ ...BLURRED_POSTER_DETAIL_BOX_PX, fit: "inside" })
       .png()
       .toBuffer();
     return await sharp(smallCopy)
-      .resize({ width: BLURRED_POSTER_WIDTH_PX, kernel: "cubic" })
+      .resize({ ...BLURRED_POSTER_BOX_PX, fit: "inside", kernel: "cubic" })
       .jpeg({ quality: BLURRED_POSTER_JPEG_QUALITY })
       .toBuffer();
   } catch {
@@ -106,8 +108,8 @@ export const readPublicShareImage = async (
 };
 
 /**
- * The first poster of a publicly visible competition as a JPEG on which nothing can be read, for a
- * visitor who is not signed in. Null in every case readPublicShareImage answers null.
+ * The first poster of a publicly visible competition as a JPEG too blurred to read its print, for
+ * a visitor who is not signed in. Null in every case readPublicShareImage answers null.
  */
 export const readPublicBlurredPoster = async (
   competitionId: string,
@@ -116,5 +118,5 @@ export const readPublicBlurredPoster = async (
 ): Promise<Buffer | null> => {
   const bytes = await readPublicFirstPosterBytes(competitionId, imageId, db);
   if (bytes === null) return null;
-  return blurToUnreadableJpeg(bytes);
+  return blurToJpeg(bytes);
 };

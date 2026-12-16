@@ -73,7 +73,7 @@ import {
   type FactCell,
 } from "./detail-hosted-parts";
 import { ExternalLink, RepostDetail } from "./repost-detail";
-import { RepostTeaser } from "./repost-teaser";
+import { RepostTeaser, type RepostTeaserCompetition } from "./repost-teaser";
 import { RepostRemoved } from "./repost-removed";
 import { RegisterStickyBar } from "./register-sticky-bar";
 import { shouldShowRegisterBar } from "./register-bar-rule";
@@ -547,12 +547,11 @@ type RepostRails = {
 
 // The two rails under a repost: more from its organiser, and Lomba of its first topic.
 async function readRepostRails(
-  competition: PublicCompetitionDetail,
+  showsOrganizerRail: boolean,
   firstTopic: RepostTeaserCategoryView["topics"][number] | undefined,
   institutionSlug: string,
   slug: string,
 ): Promise<RepostRails> {
-  const showsOrganizerRail = !competition.organizer.isHouseWorkspace;
   const [organizerRailResult, relatedRailResult] = await Promise.all([
     showsOrganizerRail
       ? listPublicCompetitions({ institutionSlug, limit: 4 })
@@ -587,10 +586,26 @@ function RepostRailSections({
   );
 }
 
-// The page of a repost for a visitor who is not signed in. It reads only the teaser, so no link
-// that leaves for the organiser, no contact number and no description reaches the page.
+// Built value by value, so what the short page may not show is not on the object it is given.
+const teaserCompetitionOf = (competition: PublicCompetitionDetail): RepostTeaserCompetition => ({
+  id: competition.id,
+  title: competition.title,
+  registrationStartAt: competition.registrationStartAt,
+  registrationEndAt: competition.registrationEndAt,
+  eventStartAt: competition.eventStartAt,
+  eventEndAt: competition.eventEndAt,
+  location: competition.location,
+  organizer: {
+    slug: competition.organizer.slug,
+    isHouseWorkspace: competition.organizer.isHouseWorkspace,
+  },
+});
+
+// The page of a repost for a visitor who is not signed in. It is given the teaser and the few
+// competition values the short page shows, so no link that leaves for the organiser, no contact
+// number and no description is in its reach.
 async function renderRepostTeaserPage(
-  competition: PublicCompetitionDetail,
+  competition: RepostTeaserCompetition,
   institutionSlug: string,
   slug: string,
 ) {
@@ -600,7 +615,8 @@ async function renderRepostTeaserPage(
   const competitionPath = `/competitions/${institutionSlug}/${slug}`;
   const signInPath = `/auth/login?callbackUrl=${encodeURIComponent(competitionPath)}`;
   const firstTopic = teaser.categories[0]?.topics[0];
-  const rails = await readRepostRails(competition, firstTopic, institutionSlug, slug);
+  const showsOrganizerRail = !competition.organizer.isHouseWorkspace;
+  const rails = await readRepostRails(showsOrganizerRail, firstTopic, institutionSlug, slug);
 
   return (
     <main>
@@ -615,17 +631,26 @@ async function renderRepostTeaserPage(
   );
 }
 
+// The viewer who gets the full repost: one with a session whose account is not suspended. The
+// session carries the suspension as the database holds it at this request.
+const fullRepostViewerOf = (session: CurrentSession) => {
+  const user = session?.user;
+  return user && !user.suspendedAt ? user : null;
+};
+
 // The page of a repost. It reads and renders none of what only a hosted competition has: reviews,
-// the review form, the organizer verification, the register bar or a registration button. Only a
-// signed-in viewer gets the full repost.
+// the review form, the organizer verification, the register bar or a registration button. Everyone
+// but a signed-in viewer gets the short page.
 async function renderRepostPage(
   competition: PublicCompetitionDetail,
   session: CurrentSession,
   institutionSlug: string,
   slug: string,
 ) {
-  const user = session?.user;
-  if (!user) return renderRepostTeaserPage(competition, institutionSlug, slug);
+  const user = fullRepostViewerOf(session);
+  if (!user) {
+    return renderRepostTeaserPage(teaserCompetitionOf(competition), institutionSlug, slug);
+  }
 
   const repost = await getPublicRepostDetail(competition.id);
   if (!repost) notFound();
@@ -639,7 +664,8 @@ async function renderRepostPage(
   const viewer = { userId: user.id, canSave, initialSaved, viewerHasReported, isHost };
 
   const firstTopic = repost.categories[0]?.topics[0];
-  const rails = await readRepostRails(competition, firstTopic, institutionSlug, slug);
+  const showsOrganizerRail = !competition.organizer.isHouseWorkspace;
+  const rails = await readRepostRails(showsOrganizerRail, firstTopic, institutionSlug, slug);
 
   return (
     <main>

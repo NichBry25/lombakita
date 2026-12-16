@@ -43,7 +43,7 @@ export type RepostTeaserCompetition = Pick<
   | "location"
 > & { organizer: Pick<PublicCompetitionDetail["organizer"], "slug" | "isHouseWorkspace"> };
 
-export const blurredPosterPathOf = (competitionId: string, posterId: string): string =>
+const blurredPosterPathOf = (competitionId: string, posterId: string): string =>
   `/api/v1/competitions/${competitionId}/blurred-poster/${posterId}`;
 
 function BlurredPoster({
@@ -61,7 +61,7 @@ function BlurredPoster({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={blurredPosterPathOf(competitionId, posterId)}
-        alt={`Poster ${title}, disamarkan sebelum masuk`}
+        alt={`Poster ${title}, disamarkan sampai Anda masuk`}
       />
     </section>
   );
@@ -186,6 +186,13 @@ function SignInAction({
   );
 }
 
+// A closed Lomba, or one with no register link, shows none after sign in either, so the notice
+// does not promise one.
+const signInNoticeOf = (isRegistrationOpen: boolean): string =>
+  isRegistrationOpen
+    ? "untuk melihat tautan pendaftaran, kontak, buku panduan, dan detail lengkap lomba ini."
+    : "untuk melihat kontak, buku panduan, dan detail lengkap lomba ini.";
+
 /**
  * The body of the page of a published repost for a visitor who is not signed in: the first poster
  * blurred, the organiser, the dates, the place and the opening facts of each cabang lomba. Every
@@ -204,16 +211,14 @@ export function RepostTeaser({
 }) {
   const closeAt = competition.registrationEndAt;
   const isLombaClosed = closeAt !== null && closeAt.getTime() < now.getTime();
+  const isRegistrationOpen = !isLombaClosed && teaser.hasRegistrationLink;
   return (
     <RepostPageFrame
       title={competition.title}
       firstTopic={teaser.categories[0]?.topics[0]}
       deadline={<LombaCloseValue closeAt={closeAt} categories={teaser.categories} />}
       primaryActions={
-        <SignInAction
-          signInPath={signInPath}
-          isRegistrationOpen={!isLombaClosed && teaser.hasRegistrationLink}
-        />
+        <SignInAction signInPath={signInPath} isRegistrationOpen={isRegistrationOpen} />
       }
       railNote={
         <p className="detail-rail-note">
@@ -254,8 +259,7 @@ export function RepostTeaser({
         <TeaserLombaRows competition={competition} teaser={teaser} />
         <Feedback tone="info">
           <p>
-            <Link href={signInPath}>Masuk</Link> untuk melihat tautan pendaftaran, kontak, buku
-            panduan, dan detail lengkap lomba ini.
+            <Link href={signInPath}>Masuk</Link> {signInNoticeOf(isRegistrationOpen)}
           </p>
         </Feedback>
       </section>

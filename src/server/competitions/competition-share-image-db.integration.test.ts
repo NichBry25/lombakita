@@ -324,12 +324,16 @@ const getBlurredPoster = async (
   });
 };
 
-// A poster of black and white stripes two pixels wide, as fine as the strokes of small print.
-const stripedPng = async (width: number, height: number): Promise<Uint8Array> => {
+// A poster of black and white upright stripes, each the given number of pixels wide.
+const stripedPng = async (
+  width: number,
+  height: number,
+  stripeWidth: number,
+): Promise<Uint8Array> => {
   const pixels = Buffer.alloc(width * height);
   for (let index = 0; index < pixels.length; index += 1) {
     const column = index % width;
-    pixels[index] = Math.floor(column / 2) % 2 === 0 ? 0 : 255;
+    pixels[index] = Math.floor(column / stripeWidth) % 2 === 0 ? 0 : 255;
   }
   const png = await sharp(pixels, { raw: { width, height, channels: 1 } })
     .png()
@@ -554,22 +558,81 @@ describeDb("the blurred poster of a repost", () => {
       const metadata = await sharp(Buffer.from(await answer.arrayBuffer())).metadata();
       expect(metadata.format).toBe("jpeg");
       expect(metadata.width).toBe(1200);
-      expect(metadata.height).toBe(800);
+      // The 16 px wide copy of a 3:2 poster is 11 px high, so the enlarged copy is 825 and not 800.
+      expect(metadata.height).toBe(825);
     });
   });
 
-  it("flattens stripes as fine as small print, which the share image keeps", async () => {
+  // Stripes 2 px wide stand for small print. Stripes 50 px wide stand for print as large as 24
+  // characters across the poster, which a copy only a little sharper than the one served keeps
+  // at full contrast (measured: a spread of 249 at 24 px of detail against 82 at 16).
+  it.each([
+    { stripeWidth: 2, mostSpreadLeft: 40 },
+    { stripeWidth: 50, mostSpreadLeft: 110 },
+  ])(
+    "flattens stripes $stripeWidth px wide, which the share image keeps",
+    async ({ stripeWidth, mostSpreadLeft }) => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const competitionId = await createDraft();
+        await attachPoster(competitionId, await stripedPng(1200, 800, stripeWidth));
+        await publishRepost(competitionId);
+
+        const blurred = Buffer.from(await (await getBlurredPoster(competitionId)).arrayBuffer());
+        const shared = Buffer.from(await (await getShareImage(competitionId)).arrayBuffer());
+
+        expect(await brightnessSpreadOf(shared)).toBeGreaterThan(200);
+        expect(await brightnessSpreadOf(blurred)).toBeLessThan(mostSpreadLeft);
+      });
+    },
+  );
+
+  it("keeps the blurred copy of a very tall and of a very wide poster inside 1200 by 2400 px", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const tallId = await createDraft();
+      await attachPoster(tallId, await coloredPng(100, 8000));
+      await publishRepost(tallId);
+      const wideId = await createDraft();
+      await attachPoster(wideId, await coloredPng(3000, 300));
+      await publishRepost(wideId);
+
+      const tall = await getBlurredPoster(tallId);
+      const wide = await getBlurredPoster(wideId);
+
+      expect(tall.status).toBe(200);
+      expect(wide.status).toBe(200);
+      const tallSize = await sharp(Buffer.from(await tall.arrayBuffer())).metadata();
+      const wideSize = await sharp(Buffer.from(await wide.arrayBuffer())).metadata();
+      expect(tallSize.height).toBe(2400);
+      expect(tallSize.width).toBeLessThanOrEqual(1200);
+      expect(wideSize.width).toBe(1200);
+      expect(wideSize.height).toBeLessThanOrEqual(2400);
+    });
+  });
+
+  it("answers 404 for an id spelled another way than the database prints it, and for text that is no id", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const competitionId = await createDraft();
-      await attachPoster(competitionId, await stripedPng(1200, 800));
+      await attachPoster(competitionId, await coloredPng(1400, 900));
       await publishRepost(competitionId);
+      const imageId = await firstImageIdOf(competitionId);
+      expect((await getBlurredPoster(competitionId, imageId)).status).toBe(200);
 
-      const blurred = Buffer.from(await (await getBlurredPoster(competitionId)).arrayBuffer());
-      const shared = Buffer.from(await (await getShareImage(competitionId)).arrayBuffer());
-
-      expect(await brightnessSpreadOf(shared)).toBeGreaterThan(200);
-      expect(await brightnessSpreadOf(blurred)).toBeLessThan(16);
+      const otherSpellings = [
+        [competitionId.toUpperCase(), imageId],
+        [competitionId, imageId.toUpperCase()],
+        [`{${competitionId}}`, imageId],
+        [competitionId.replaceAll("-", ""), imageId],
+        ["bukan-id", imageId],
+        [competitionId, "bukan-id"],
+      ] as const;
+      for (const [spelledCompetitionId, spelledImageId] of otherSpellings) {
+        await expectNotFoundWithNoBody(
+          await getBlurredPoster(spelledCompetitionId, spelledImageId),
+        );
+      }
     });
   });
 

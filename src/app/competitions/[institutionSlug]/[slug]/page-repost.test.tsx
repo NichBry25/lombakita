@@ -262,6 +262,13 @@ const anchorTagsNamed = (html: string, text: string): string[] =>
     .filter((match) => match[2]?.replace(/<[^>]*>/g, "").trim() === text)
     .map((match) => match[1] ?? "");
 
+// True when a disabled button carries exactly this text.
+const hasDisabledButtonNamed = (html: string, text: string): boolean =>
+  [...html.matchAll(/<button ([^>]*)>([\s\S]*?)<\/button>/g)].some(
+    (match) =>
+      /\bdisabled\b/.test(match[1] ?? "") && match[2]?.replace(/<[^>]*>/g, "").trim() === text,
+  );
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.competition.mockResolvedValue(COMPETITION);
@@ -424,11 +431,70 @@ describe("a repost page for a visitor who is not signed in", () => {
     "Daftar di situs penyelenggara",
   ];
 
+  // The competition read is shared with the full page, so the description and the guidebook link
+  // do reach the page function. The other values prove only that the full read is not rendered.
   it("shows no outside link, no contact number, no description and no sharp poster", async () => {
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      guidebookUrl: "https://panduan.example/buku-uji.pdf",
+      organizer: { ...COMPETITION.organizer, websiteUrl: "https://situs-penyelenggara.example" },
+    });
+
     const html = await renderPage(null);
 
+    expect(html).not.toContain("Deskripsi lomba uji.");
+    expect(html).not.toContain("https://panduan.example/buku-uji.pdf");
+    expect(html).not.toContain("https://situs-penyelenggara.example");
     for (const hidden of HIDDEN_VALUES) expect(html).not.toContain(hidden);
     for (const label of HIDDEN_LABELS) expect(html).not.toContain(`>${label}<`);
+  });
+
+  it("gives a suspended account with a live session the short page", async () => {
+    const html = await renderPage({
+      user: { ...SIGNED_IN.user, suspendedAt: "2026-12-10T00:00:00.000Z" },
+    });
+
+    expect(html).not.toContain(REGISTRATION_URL);
+    expect(html).not.toContain("081234567890");
+    expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(1);
+    expect(mocks.repostDetail).not.toHaveBeenCalled();
+  });
+
+  it("shows two cabang under their titles, and the city of a Lomba held in a place", async () => {
+    mocks.competition.mockResolvedValue({ ...COMPETITION, location: "offline" });
+    mocks.repostTeaser.mockResolvedValue({
+      ...TEASER,
+      locationCity: "Bandung",
+      categories: [TEASER.categories[0]!, { ...TEASER.categories[0]!, title: "Cabang Dua" }],
+    });
+
+    const html = await renderPage(null);
+
+    expect(html).toContain("Cabang lomba");
+    expect(html).not.toContain("Detail lomba");
+    expect(html.indexOf("Cabang Dua")).toBeGreaterThan(html.indexOf("Cabang Satu"));
+    expect(html).toMatch(/Kota<\/dt><dd>Bandung<\/dd>/);
+  });
+
+  it("says Gambar: Tidak disebut for a repost with no poster", async () => {
+    mocks.repostTeaser.mockResolvedValue({ ...TEASER, firstPosterId: null });
+
+    const html = await renderPage(null);
+
+    expect(html).toContain("Gambar: Tidak disebut");
+    expect(html).not.toContain("blurred-poster");
+  });
+
+  it("hands the takedown form the contacts by name and role, and shows the organiser's rail", async () => {
+    mocks.listCompetitions.mockResolvedValue({ data: [RAIL_ITEM] });
+
+    const html = await renderPage(null);
+
+    expect(html).toContain(
+      'data-contacts="[{&quot;id&quot;:&quot;contact-1&quot;,&quot;name&quot;:&quot;Sari Panitia&quot;,&quot;roleLabel&quot;:&quot;Humas&quot;}]"',
+    );
+    expect(html).toContain("Lainnya dari Himpunan Uji");
+    expect(html).toContain("Lomba Lain");
   });
 
   it("never reads the full repost", async () => {
@@ -466,6 +532,7 @@ describe("a repost page for a visitor who is not signed in", () => {
     const html = await renderPage(null);
 
     expect(html).toContain('src="/api/v1/competitions/competition-1/blurred-poster/image-1"');
+    expect(html).toContain('alt="Poster Lomba Uji Cabang, disamarkan sampai Anda masuk"');
     expect(html).not.toContain("share-image");
   });
 
@@ -487,7 +554,9 @@ describe("a repost page for a visitor who is not signed in", () => {
     const html = await renderPage(null);
 
     expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(0);
-    expect(html).toContain("Pendaftaran ditutup");
+    expect(hasDisabledButtonNamed(html, "Pendaftaran ditutup")).toBe(true);
+    expect(html).toContain("untuk melihat kontak, buku panduan, dan detail lengkap lomba ini.");
+    expect(html).not.toContain("tautan pendaftaran");
   });
 
   it("says Pendaftaran ditutup for a repost that holds no register link", async () => {
@@ -496,7 +565,14 @@ describe("a repost page for a visitor who is not signed in", () => {
     const html = await renderPage(null);
 
     expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(0);
-    expect(html).toContain("Pendaftaran ditutup");
+    expect(hasDisabledButtonNamed(html, "Pendaftaran ditutup")).toBe(true);
+    expect(html).not.toContain("tautan pendaftaran");
+  });
+
+  it("shows no disabled button while registration is open", async () => {
+    const html = await renderPage(null);
+
+    expect(hasDisabledButtonNamed(html, "Pendaftaran ditutup")).toBe(false);
   });
 
   it("answers not found when the repost has no teaser to read", async () => {
@@ -517,6 +593,36 @@ describe("a repost page for a signed-in viewer", () => {
     expect(html).not.toContain("blurred-poster");
     expect(html).not.toContain("Masuk untuk mendaftar");
     expect(mocks.repostTeaser).not.toHaveBeenCalled();
+  });
+
+  it("offers a candidate the save and report controls and no sign-in note", async () => {
+    const html = await renderPage();
+
+    expect(html).toContain("SAVE");
+    expect(html).toContain("REPORT");
+    expect(html).not.toContain("untuk menyimpan lomba ini");
+    expect(anchorTagsNamed(html, "Masuk")).toHaveLength(0);
+  });
+
+  it("offers staff no save control and the host of the repost no report control", async () => {
+    const staffHtml = await renderPage({
+      user: { id: "ops-1", role: "platform_ops", verifiedRoles: ["platform_ops"] },
+    });
+    mocks.isHost.mockResolvedValue(true);
+    const hostHtml = await renderPage();
+
+    expect(staffHtml).not.toContain("SAVE");
+    expect(staffHtml).toContain("REPORT");
+    expect(hostHtml).not.toContain("REPORT");
+    expect(mocks.hasReported).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands the takedown form the contacts without their numbers", async () => {
+    const html = await renderPage();
+
+    expect(html).toContain(
+      'data-contacts="[{&quot;id&quot;:&quot;contact-1&quot;,&quot;name&quot;:&quot;Sari Panitia&quot;,&quot;roleLabel&quot;:&quot;Humas&quot;}]"',
+    );
   });
 
   it("shows the full page to a signed-in viewer of any role", async () => {

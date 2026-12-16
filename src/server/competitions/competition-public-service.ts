@@ -121,7 +121,8 @@ const PUBLIC_LISTING_COLUMNS = {
   id: competitions.id,
   slug: competitions.slug,
   title: competitions.title,
-  description: competitions.description,
+  // The description of a repost waits behind sign in, and the list is read without a session.
+  description: channelValueSql<string>(competitions.description, sql`''`),
   channel: competitions.channel,
   // A competition that holds cabang reads the values of its cabang: the first topic of the first
   // cabang and the mode they share. A repost also names its organiser in place of the house
@@ -255,6 +256,7 @@ export type PublicCompetitionItem = {
   id: string;
   slug: string;
   title: string;
+  // Empty on a repost.
   description: string;
   primaryTopic: CompetitionTopic | null;
   mode: CompetitionMode | null;
@@ -658,20 +660,15 @@ const buildTopicCondition = (filters: PublicListingFilters): SQL | undefined => 
   return anyCabangMeets(cabangHasTopic);
 };
 
-// A competition is also found by the title of any of its cabang, and a repost by the organiser it names.
+// A competition is also found by the title of any of its cabang, and a repost by the organiser it
+// names. A repost is never found by its description, which a search without a session would
+// otherwise give away one match at a time.
 const buildTextCondition = (term: string): SQL => {
-  const titleOrDescription = [
-    ilike(competitions.title, term),
-    ilike(competitions.description, term),
-  ];
+  const titleMatches = ilike(competitions.title, term);
   const anyCabangTitleMatches = anyCabangMeets(ilike(competitionCategories.title, term));
   return forEitherChannel(
-    or(...titleOrDescription, anyCabangTitleMatches)!,
-    or(
-      ...titleOrDescription,
-      ilike(competitions.organizerDisplayName, term),
-      anyCabangTitleMatches,
-    )!,
+    or(titleMatches, ilike(competitions.description, term), anyCabangTitleMatches)!,
+    or(titleMatches, ilike(competitions.organizerDisplayName, term), anyCabangTitleMatches)!,
   );
 };
 
