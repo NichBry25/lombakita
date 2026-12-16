@@ -43,6 +43,7 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
 }));
 vi.mock("@/server/reposts/repost-public-read", () => ({
   getPublicRepostDetail: vi.fn(),
+  getPublicRepostTeaser: vi.fn(),
   isTakenDownRepostAt: vi.fn(async () => false),
   findRedirectTarget: vi.fn(async () => null),
 }));

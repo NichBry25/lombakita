@@ -88,6 +88,7 @@ import {
 import {
   findRedirectTarget,
   getPublicRepostDetail,
+  getPublicRepostTeaser,
   isTakenDownRepostAt,
 } from "@/server/reposts/repost-public-read";
 
@@ -553,6 +554,63 @@ describeDb("what the public reads return for a published repost", () => {
       expect(categoryB?.todayPrice).toBe(75000);
       expect(categoryA?.todayPrice).toBe(0);
       expect(categoryC?.todayPrice).toBeNull();
+    });
+  });
+
+  it("repost teaser read holds the opening facts and none of what waits behind sign in", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const hidden = {
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+        originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+        organizerWebsiteUrl: `https://situs.example/${freshPart()}`,
+        guidebookUrl: `https://panduan.example/${freshPart()}`,
+        sourceAccount: "@akunsumberuji",
+        description: "Deskripsi yang hanya untuk pembaca yang masuk.",
+      };
+      const competitionId = await publishLomba({
+        ...hidden,
+        contacts: [{ name: "Panitia Uji", phone: "081299990000", roleLabel: "Ketua" }],
+      });
+      const full = await getPublicRepostDetail(competitionId, tx);
+      expect(full?.registrationUrl).toBe(hidden.registrationUrl);
+      expect(full?.contacts[0]?.phone).toBe("6281299990000");
+
+      const teaser = await getPublicRepostTeaser(competitionId, tx);
+
+      expect(teaser?.organizerLine).toBe("Himpunan Uji");
+      expect(teaser?.hasRegistrationLink).toBe(true);
+      expect(teaser?.firstPosterId).toBeNull();
+      expect(teaser?.takedownContacts).toEqual([
+        { id: full?.contacts[0]?.id, name: "Panitia Uji", roleLabel: "Ketua" },
+      ]);
+      const [categoryA, categoryB, categoryC] = teaser?.categories ?? [];
+      expect(Object.keys(categoryB ?? {}).sort()).toEqual([
+        "audience",
+        "feeBasis",
+        "feeState",
+        "id",
+        "mode",
+        "prizeTotalAmount",
+        "registrationEndAt",
+        "registrationEndHasTime",
+        "title",
+        "todayPrice",
+        "topics",
+      ]);
+      expect(categoryA?.todayPrice).toBe(0);
+      expect(categoryB?.todayPrice).toBe(75000);
+      expect(categoryC?.todayPrice).toBeNull();
+      const teaserText = JSON.stringify(teaser);
+      for (const value of [...Object.values(hidden), "81299990000"]) {
+        expect(teaserText).not.toContain(value);
+      }
+    });
+  });
+
+  it("repost teaser read answers null for an id that names no competition", async () => {
+    await inRollback(async (tx) => {
+      expect(await getPublicRepostTeaser(randomUUID(), tx)).toBeNull();
     });
   });
 

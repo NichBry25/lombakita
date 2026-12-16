@@ -10,6 +10,7 @@ import {
   competitionCategories,
   competitionCategoryFeeWaves,
   competitionCategoryTopics,
+  competitionImages,
   competitionPrizes,
   competitions,
   institutions,
@@ -100,6 +101,38 @@ export type PublicRepostDetail = {
   images: CompetitionImageView[];
   contacts: RepostContactView[];
   categories: RepostCategoryView[];
+};
+
+export type RepostTeaserCategoryView = Pick<
+  RepostCategoryView,
+  | "id"
+  | "title"
+  | "registrationEndAt"
+  | "registrationEndHasTime"
+  | "audience"
+  | "mode"
+  | "feeState"
+  | "feeBasis"
+  | "todayPrice"
+  | "prizeTotalAmount"
+  | "topics"
+>;
+
+export type RepostTakedownContactView = Pick<RepostContactView, "id" | "name" | "roleLabel">;
+
+/**
+ * What the page of a published repost shows a visitor who is not signed in. It holds no link that
+ * leaves for the organiser, no phone number, no description and no poster address, so a page built
+ * from it cannot show one.
+ */
+export type PublicRepostTeaser = {
+  organizerLine: string;
+  locationCity: string | null;
+  claimedAt: Date | null;
+  hasRegistrationLink: boolean;
+  firstPosterId: string | null;
+  takedownContacts: RepostTakedownContactView[];
+  categories: RepostTeaserCategoryView[];
 };
 
 const selectRepostColumns = (db: Database, competitionId: string) =>
@@ -264,6 +297,80 @@ export const getPublicRepostDetail = async (
     loadPublicCategoryViews(db, competitionId),
   ]);
   return { ...row, images, contacts, categories };
+};
+
+const selectTeaserColumns = (db: Database, competitionId: string) =>
+  db
+    .select({
+      organizerLine: sql<string>`${repostOrganizerLineSql}`,
+      locationCity: competitions.locationCity,
+      claimedAt: competitions.claimedAt,
+      hasRegistrationLink: sql<boolean>`${competitions.registrationUrl} is not null`,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+
+const selectFirstPosterId = async (db: Database, competitionId: string): Promise<string | null> => {
+  const [row] = await db
+    .select({ id: competitionImages.id })
+    .from(competitionImages)
+    .where(
+      and(eq(competitionImages.competitionId, competitionId), eq(competitionImages.position, 0)),
+    )
+    .limit(1);
+  return row?.id ?? null;
+};
+
+const selectTakedownContacts = (
+  db: Database,
+  competitionId: string,
+): Promise<RepostTakedownContactView[]> =>
+  db
+    .select({
+      id: competitionContacts.id,
+      name: competitionContacts.name,
+      roleLabel: competitionContacts.roleLabel,
+    })
+    .from(competitionContacts)
+    .where(eq(competitionContacts.competitionId, competitionId))
+    .orderBy(asc(competitionContacts.sortOrder));
+
+const toTeaserCategoryView = (category: RepostCategoryView): RepostTeaserCategoryView => ({
+  id: category.id,
+  title: category.title,
+  registrationEndAt: category.registrationEndAt,
+  registrationEndHasTime: category.registrationEndHasTime,
+  audience: category.audience,
+  mode: category.mode,
+  feeState: category.feeState,
+  feeBasis: category.feeBasis,
+  todayPrice: category.todayPrice,
+  prizeTotalAmount: category.prizeTotalAmount,
+  topics: category.topics,
+});
+
+/**
+ * The part of a published repost that a visitor who is not signed in may see. The caller has
+ * already shown the repost is public, so this read applies no visibility rule of its own.
+ */
+export const getPublicRepostTeaser = async (
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<PublicRepostTeaser | null> => {
+  const [row] = await selectTeaserColumns(db, competitionId);
+  if (!row) return null;
+
+  const [firstPosterId, takedownContacts, categories] = await Promise.all([
+    selectFirstPosterId(db, competitionId),
+    selectTakedownContacts(db, competitionId),
+    loadPublicCategoryViews(db, competitionId),
+  ]);
+  return {
+    ...row,
+    firstPosterId,
+    takedownContacts,
+    categories: categories.map(toTeaserCategoryView),
+  };
 };
 
 /** True when a repost that was taken down is the competition that holds this address. */

@@ -18,12 +18,12 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
 }));
 
 const isTakenDownRepostAt = vi.fn();
-const getPublicRepostDetail = vi.fn();
+const getPublicRepostTeaser = vi.fn();
 
 vi.mock("@/server/reposts/repost-public-read", () => ({
   isTakenDownRepostAt: (institutionSlug: string, slug: string) =>
     isTakenDownRepostAt(institutionSlug, slug),
-  getPublicRepostDetail: (competitionId: string) => getPublicRepostDetail(competitionId),
+  getPublicRepostTeaser: (competitionId: string) => getPublicRepostTeaser(competitionId),
   findRedirectTarget: vi.fn(),
 }));
 
@@ -53,8 +53,8 @@ beforeEach(() => {
   getPublicCompetitionDetail.mockResolvedValue(competition());
   isTakenDownRepostAt.mockReset();
   isTakenDownRepostAt.mockResolvedValue(false);
-  getPublicRepostDetail.mockReset();
-  getPublicRepostDetail.mockResolvedValue({ organizerLine: "Himpunan Uji", images: [] });
+  getPublicRepostTeaser.mockReset();
+  getPublicRepostTeaser.mockResolvedValue({ organizerLine: "Himpunan Uji", firstPosterId: null });
   loadPublicWinnerLines.mockReset();
   loadPublicWinnerLines.mockResolvedValue({});
 });
@@ -159,7 +159,7 @@ describe("competition detail metadata", () => {
     expect((metadata.twitter as { card?: string })?.card).toBe("summary");
   });
 
-  it("titles a repost after its organiser line", async () => {
+  it("titles a repost after its organiser line and keeps its description out of the preview", async () => {
     getPublicCompetitionDetail.mockResolvedValue(
       competition({ channel: "staff_repost", description: "Deskripsi repost." }),
     );
@@ -167,7 +167,8 @@ describe("competition detail metadata", () => {
     const metadata = await generateMetadata({ params: params("lombakita", "repost") });
 
     expect(metadata.title).toBe("Hackathon Nusantara · Himpunan Uji · Lombakita");
-    expect(metadata.description).toBe("Deskripsi repost.");
+    expect(metadata.description).toBe("Info lomba dari Himpunan Uji.");
+    expect(JSON.stringify(metadata)).not.toContain("Deskripsi repost.");
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
   });
 
@@ -175,9 +176,9 @@ describe("competition detail metadata", () => {
     getPublicCompetitionDetail.mockResolvedValue(
       competition({ id: "repost-1", channel: "staff_repost" }),
     );
-    getPublicRepostDetail.mockResolvedValue({
+    getPublicRepostTeaser.mockResolvedValue({
       organizerLine: "Himpunan Uji",
-      images: [{ id: "image-1", position: 0, previewUrl: null }],
+      firstPosterId: "image-1",
     });
 
     const metadata = await generateMetadata({ params: params("lombakita", "repost") });
@@ -217,16 +218,6 @@ describe("competition detail metadata", () => {
 
     expect((metadata.openGraph as { images?: unknown })?.images).toBeUndefined();
     expect((metadata.twitter as { card?: string })?.card).toBe("summary");
-  });
-
-  it("falls back to the organiser line when a repost has no description", async () => {
-    getPublicCompetitionDetail.mockResolvedValue(
-      competition({ channel: "staff_repost", description: "  " }),
-    );
-
-    const metadata = await generateMetadata({ params: params("lombakita", "repost") });
-
-    expect(metadata.description).toBe("Info lomba dari Himpunan Uji.");
   });
 
   it("withholds the page of a taken-down repost and titles it as removed", async () => {

@@ -65,6 +65,8 @@ const EXCEPTIONS: Record<string, string> = {
     "Public takedown request; the requester may hold no account.",
   "src/app/api/v1/competitions/[competitionId]/share-image/[imageId]/route.ts#GET":
     "Public share image of a public competition; it serves only the first poster the public page already shows.",
+  "src/app/api/v1/competitions/[competitionId]/blurred-poster/[imageId]/route.ts#GET":
+    "Public blurred poster of a public competition; nothing on it can be read, and the signed-out page of a repost shows it.",
   "src/app/api/v1/users/[username]/profile/route.ts#GET": "Public user profile.",
   "src/app/api/v1/competitions/route.ts#GET": "Public competition directory.",
   "src/app/api/v1/auth/mfa/challenge/route.ts#POST":

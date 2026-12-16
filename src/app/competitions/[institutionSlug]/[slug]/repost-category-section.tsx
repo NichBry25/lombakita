@@ -22,17 +22,17 @@ type CategoryKind = "repost" | "hosted";
 
 const PAYMENT_OUTSIDE_NOTE = "Pembayaran dilakukan di luar Lombakita.";
 
-const FEE_BASIS_TEXT = { per_person: "per orang", per_team: "per tim" } as const;
+export const FEE_BASIS_TEXT = { per_person: "per orang", per_team: "per tim" } as const;
 
 // A calendar day such as a fee wave end or the day a source was read. It is shown as that day in
 // WIB for every reader, where LocalDate would move it with the reader's time zone.
 export const formatCalendarDate = (dateStamp: string): string =>
   formatWib(new Date(`${dateStamp}T12:00:00+07:00`), "longDate");
 
-const moneyOrNotStated = (amount: number | null): string =>
+export const moneyOrNotStated = (amount: number | null): string =>
   amount === null ? NOT_STATED_TEXT : formatRupiah(amount, "IDR");
 
-function DateOrNotStated({ at, hasTime }: { at: Date | null; hasTime: boolean | null }) {
+export function DateOrNotStated({ at, hasTime }: { at: Date | null; hasTime: boolean | null }) {
   if (at === null) return <>{NOT_STATED_TEXT}</>;
   return <LocalDate value={at} format={hasTime === true ? "longDateTime" : "longDate"} />;
 }
@@ -163,7 +163,7 @@ function CategoryHeading({
 
 // A cabang whose registration closed while the competition still takes registrations elsewhere.
 export function cabangCloseBadgeOf(
-  category: RepostCategoryView,
+  category: Pick<RepostCategoryView, "registrationEndAt">,
   isLombaClosed: boolean,
   now: Date,
 ): ReactNode {

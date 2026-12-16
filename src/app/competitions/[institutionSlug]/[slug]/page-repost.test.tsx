@@ -1,19 +1,24 @@
 // @vitest-environment node
 
-// The competition page of a repost, of a taken-down repost and of an address that moved. The page
-// is rendered for real; only the services it reads and the two client controls it mounts are
-// doubles.
+// The competition page of a repost, for a signed-in viewer and for a visitor who is not signed in,
+// of a taken-down repost and of an address that moved. The page is rendered for real; only the
+// services it reads and the two client controls it mounts are doubles.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
-import type { PublicRepostDetail, RepostCategoryView } from "@/server/reposts/repost-public-read";
+import type {
+  PublicRepostDetail,
+  PublicRepostTeaser,
+  RepostCategoryView,
+} from "@/server/reposts/repost-public-read";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   competition: vi.fn(),
   listCompetitions: vi.fn(),
   repostDetail: vi.fn(),
+  repostTeaser: vi.fn(),
   isTakenDown: vi.fn(),
   redirectTarget: vi.fn(),
   permanentRedirect: vi.fn(),
@@ -42,6 +47,7 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
 }));
 vi.mock("@/server/reposts/repost-public-read", () => ({
   getPublicRepostDetail: mocks.repostDetail,
+  getPublicRepostTeaser: mocks.repostTeaser,
   isTakenDownRepostAt: mocks.isTakenDown,
   findRedirectTarget: mocks.redirectTarget,
 }));
@@ -186,6 +192,33 @@ const REPOST: PublicRepostDetail = {
   categories: [CATEGORY],
 };
 
+const TEASER: PublicRepostTeaser = {
+  organizerLine: "Himpunan Uji",
+  locationCity: null,
+  claimedAt: null,
+  hasRegistrationLink: true,
+  firstPosterId: "image-1",
+  takedownContacts: [{ id: "contact-1", name: "Sari Panitia", roleLabel: "Humas" }],
+  categories: [
+    {
+      id: "cat_1",
+      title: "Cabang Satu",
+      registrationEndAt: FUTURE_CLOSE,
+      registrationEndHasTime: false,
+      audience: ["umum"],
+      mode: "individual",
+      feeState: "free",
+      feeBasis: null,
+      todayPrice: 0,
+      prizeTotalAmount: null,
+      topics: ["olympiad"],
+    },
+  ],
+};
+
+const SIGNED_IN = { user: { id: "user-42", role: "candidate", verifiedRoles: ["candidate"] } };
+const SIGN_IN_PATH = "/auth/login?callbackUrl=%2Fcompetitions%2Flombakita%2Flomba-uji";
+
 const RAIL_ITEM = {
   id: "competition-2",
   slug: "lomba-lain",
@@ -215,7 +248,7 @@ const RAIL_ITEM = {
   coverImageUrl: null,
 };
 
-const renderPage = async (session: unknown = null): Promise<string> => {
+const renderPage = async (session: unknown = SIGNED_IN): Promise<string> => {
   mocks.session.mockResolvedValueOnce(session);
   const element = await CompetitionDetailPage({
     params: Promise.resolve({ institutionSlug: "lombakita", slug: "lomba-uji" }),
@@ -233,6 +266,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.competition.mockResolvedValue(COMPETITION);
   mocks.repostDetail.mockResolvedValue(REPOST);
+  mocks.repostTeaser.mockResolvedValue(TEASER);
   mocks.isTakenDown.mockResolvedValue(false);
   mocks.redirectTarget.mockResolvedValue(null);
   mocks.listCompetitions.mockResolvedValue({ data: [] });
@@ -283,9 +317,7 @@ describe("the cabang lomba of a repost page", () => {
 
 describe("what a repost page leaves out", () => {
   it("renders no registration button, no review section and no verification section", async () => {
-    const html = await renderPage({
-      user: { id: "user-42", role: "candidate", verifiedRoles: ["candidate"] },
-    });
+    const html = await renderPage();
 
     expect(html).not.toContain("Daftar lomba");
     expect(html).not.toContain("Ulasan");
@@ -356,7 +388,7 @@ describe("the claim link of a repost page", () => {
   });
 
   it("renders Ini lomba saya on a claimed repost that sits in a workspace", async () => {
-    mocks.repostDetail.mockResolvedValue({ ...REPOST, claimedAt: new Date("2026-12-02") });
+    mocks.repostTeaser.mockResolvedValue({ ...TEASER, claimedAt: new Date("2026-12-02") });
 
     const html = await renderPage(null);
 
@@ -368,6 +400,132 @@ describe("the claim link of a repost page", () => {
 
     expect(html).not.toContain("Ini lomba saya");
     expect(html).not.toContain("/klaim/");
+  });
+});
+
+describe("a repost page for a visitor who is not signed in", () => {
+  const HIDDEN_VALUES = [
+    REGISTRATION_URL,
+    "081234567890",
+    "https://instagram.com/p/uji",
+    "@himpunanuji",
+    "Deskripsi lomba uji.",
+    "https://files.test/poster.png",
+  ];
+  const HIDDEN_LABELS = [
+    "Situs penyelenggara",
+    "Sumber info",
+    "Tautan unggahan asli",
+    "Buku panduan",
+    "Deskripsi",
+    "Kontak",
+    "Batas pengumpulan karya",
+    "Hadiah juara 1",
+    "Daftar di situs penyelenggara",
+  ];
+
+  it("shows no outside link, no contact number, no description and no sharp poster", async () => {
+    const html = await renderPage(null);
+
+    for (const hidden of HIDDEN_VALUES) expect(html).not.toContain(hidden);
+    for (const label of HIDDEN_LABELS) expect(html).not.toContain(`>${label}<`);
+  });
+
+  it("never reads the full repost", async () => {
+    await renderPage(null);
+
+    expect(mocks.repostTeaser).toHaveBeenCalledWith("competition-1");
+    expect(mocks.repostDetail).not.toHaveBeenCalled();
+  });
+
+  it("shows the organiser, the place and the opening facts of the cabang", async () => {
+    const html = await renderPage(null);
+
+    expect(html).toMatch(/Penyelenggara<\/dt><dd>.*Himpunan Uji/);
+    expect(html).toMatch(/Lokasi<\/dt><dd>Online<\/dd>/);
+    expect(html).toMatch(/Biaya<\/dt><dd>Gratis<\/dd>/);
+    expect(html).toMatch(/Total hadiah<\/dt><dd>Tidak disebut<\/dd>/);
+    expect(html).toContain("Dikelola di luar Lombakita");
+    expect(html).toContain(NOTICE);
+  });
+
+  it("states today's price of a paid cabang with its basis", async () => {
+    mocks.repostTeaser.mockResolvedValue({
+      ...TEASER,
+      categories: [
+        { ...TEASER.categories[0]!, feeState: "stated", feeBasis: "per_team", todayPrice: 75000 },
+      ],
+    });
+
+    const html = await renderPage(null);
+
+    expect(html).toMatch(/Biaya<\/dt><dd>Rp\s?75\.000 per tim<\/dd>/);
+  });
+
+  it("shows the first poster through the blurred poster address only", async () => {
+    const html = await renderPage(null);
+
+    expect(html).toContain('src="/api/v1/competitions/competition-1/blurred-poster/image-1"');
+    expect(html).not.toContain("share-image");
+  });
+
+  it("sends the register button and the notice to sign in with the way back to this page", async () => {
+    const html = await renderPage(null);
+
+    const registerTags = anchorTagsNamed(html, "Masuk untuk mendaftar");
+    expect(registerTags).toHaveLength(1);
+    expect(registerTags[0]).toContain(`href="${SIGN_IN_PATH}"`);
+    expect(html).toContain(
+      "untuk melihat tautan pendaftaran, kontak, buku panduan, dan detail lengkap lomba ini.",
+    );
+    expect(anchorTagsNamed(html, "Masuk").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("says Pendaftaran ditutup after the Lomba close and offers no sign-in to register", async () => {
+    mocks.competition.mockResolvedValue({ ...COMPETITION, registrationEndAt: PAST_CLOSE });
+
+    const html = await renderPage(null);
+
+    expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(0);
+    expect(html).toContain("Pendaftaran ditutup");
+  });
+
+  it("says Pendaftaran ditutup for a repost that holds no register link", async () => {
+    mocks.repostTeaser.mockResolvedValue({ ...TEASER, hasRegistrationLink: false });
+
+    const html = await renderPage(null);
+
+    expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(0);
+    expect(html).toContain("Pendaftaran ditutup");
+  });
+
+  it("answers not found when the repost has no teaser to read", async () => {
+    mocks.repostTeaser.mockResolvedValue(null);
+
+    await expect(renderPage(null)).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});
+
+describe("a repost page for a signed-in viewer", () => {
+  it("shows the register link, the contact number, the description and the sharp poster", async () => {
+    const html = await renderPage();
+
+    expect(html).toContain(REGISTRATION_URL);
+    expect(html).toContain("081234567890");
+    expect(html).toContain("Deskripsi lomba uji.");
+    expect(html).toContain("https://files.test/poster.png");
+    expect(html).not.toContain("blurred-poster");
+    expect(html).not.toContain("Masuk untuk mendaftar");
+    expect(mocks.repostTeaser).not.toHaveBeenCalled();
+  });
+
+  it("shows the full page to a signed-in viewer of any role", async () => {
+    const html = await renderPage({
+      user: { id: "ops-1", role: "platform_ops", verifiedRoles: ["platform_ops"] },
+    });
+
+    expect(html).toContain(REGISTRATION_URL);
+    expect(html).toContain("081234567890");
   });
 });
 
