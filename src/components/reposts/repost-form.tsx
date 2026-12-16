@@ -46,11 +46,13 @@ export type RepostFormStatus = "new" | "draft" | "published";
 
 export type RepostPostAsOption = { institutionId: string; displayName: string };
 
-// The poster form: who the page was rendered for, the workspaces the poster may post as, and the
-// organiser name a saved workspace post is locked to. Staff pass no poster.
+// The poster form: who the page was rendered for, the workspaces the poster may post as, the one a
+// saved draft is posted as ("" for the poster's own account), and the organiser name a saved
+// workspace post is locked to. Staff pass no poster.
 export type RepostPoster = {
   expectedUserId: string;
   postAsOptions: RepostPostAsOption[];
+  postAsInstitutionId?: string;
   lockedOrganizerName: string | null;
 };
 
@@ -239,7 +241,9 @@ export function RepostForm({
     JSON.stringify(requestBodyOf(startValues)),
   );
   const hasUnsavedChanges = JSON.stringify(requestBodyOf(values)) !== savedBodyText;
-  const [postAsInstitutionId, setPostAsInstitutionId] = useState("");
+  const [postAsInstitutionId, setPostAsInstitutionId] = useState(
+    poster?.postAsInstitutionId ?? "",
+  );
   const [today] = useState(() => formatWibDateStamp(new Date()));
   const [caption, setCaption] = useState("");
   const [errors, setErrors] = useState<RepostFieldErrors>({});
@@ -278,9 +282,11 @@ export function RepostForm({
   };
 
   const postAsOptions = poster?.postAsOptions ?? [];
-  const canChoosePostAs = repostId === null && postAsOptions.length > 0;
+  // A draft may still change who it is posted as. Once published, it stays.
+  const canChoosePostAs = repostStatus !== "published" && postAsOptions.length > 0;
   const isOrganizerNameLocked =
-    poster !== null && (poster.lockedOrganizerName !== null || postAsInstitutionId !== "");
+    poster !== null &&
+    (canChoosePostAs ? postAsInstitutionId !== "" : poster.lockedOrganizerName !== null);
 
   const choosePostAs = (institutionId: string) => {
     setPostAsInstitutionId(institutionId);
@@ -327,8 +333,9 @@ export function RepostForm({
     const isNew = savedUnderId === null;
     const url = isNew ? apiBasePath : `${apiBasePath}/${savedUnderId}`;
     const requestBody = requestBodyOf(values);
-    const choosesWorkspace = isNew && postAsInstitutionId !== "";
-    const body = choosesWorkspace ? { ...requestBody, postAsInstitutionId } : requestBody;
+    const body = canChoosePostAs
+      ? { ...requestBody, postAsInstitutionId: postAsInstitutionId === "" ? null : postAsInstitutionId }
+      : requestBody;
     try {
       const response = await repostApiFetch(
         expectedUserId,

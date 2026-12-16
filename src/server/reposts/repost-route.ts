@@ -32,6 +32,21 @@ export const readRepostRequestBody = async (request: Request): Promise<unknown> 
   }
 };
 
+/**
+ * The "Posting sebagai" choice of a body: undefined when the body does not carry it, null for the
+ * house workspace, else the id of the workspace to post as. The service decides whether the poster
+ * may.
+ */
+export const readPostAsInstitutionId = (body: unknown): string | null | undefined => {
+  if (typeof body !== "object" || body === null) return undefined;
+  if (!("postAsInstitutionId" in body)) return undefined;
+  const value = (body as Record<string, unknown>).postAsInstitutionId;
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (typeof value === "string") return value;
+  throw invalidRepostValue("postAsInstitutionId", "Institusi tidak valid.");
+};
+
 export const toRepostSummary = (row: RepostRow) => ({
   id: row.id,
   slug: row.slug,

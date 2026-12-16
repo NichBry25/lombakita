@@ -98,12 +98,29 @@ const findFreeSlugOfTitle = async (
   tx: TransactionClient,
   repost: RepostRow,
   titleSlugBase: string,
+  institutionId: string = repost.institutionId,
 ): Promise<string | null> => {
   for (let candidate = 0; candidate < MAX_SLUG_ATTEMPTS; candidate += 1) {
     const slug = buildSlugCandidate(titleSlugBase, candidate);
-    if (!(await isCompetitionAddressTaken(tx, repost.institutionId, slug, repost.id))) return slug;
+    if (!(await isCompetitionAddressTaken(tx, institutionId, slug, repost.id))) return slug;
   }
   return null;
+};
+
+/** A free address for a draft that moves to another institution, made from its title there. */
+export const findFreeDraftAddressIn = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  institutionId: string,
+): Promise<string> => {
+  const slug = await findFreeSlugOfTitle(
+    tx,
+    repost,
+    slugBaseOfDraftTitle(repost.title),
+    institutionId,
+  );
+  if (slug === null) throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+  return slug;
 };
 
 // A draft has never had a public address, so its address follows its title until it is first

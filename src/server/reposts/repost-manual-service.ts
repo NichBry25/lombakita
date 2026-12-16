@@ -19,7 +19,7 @@ import {
 import { isPublishTrustSatisfied } from "@/server/host-trust/publish-trust";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
-import { RepostError } from "@/server/reposts/repost-error";
+import { RepostError, invalidRepostValue } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
@@ -46,6 +46,7 @@ import { hasOpenWholeListingRequest } from "@/server/reposts/repost-takedown-kin
 import {
   changedLombaFields,
   createDraftWithFreeSlug,
+  findFreeDraftAddressIn,
   loadRepostContacts,
   publishRepostDraft,
   requestSearchSync,
@@ -260,16 +261,62 @@ const assertSaveKeepsWhatStaffRemoved = async (
   if (locked.length > 0) throw fieldLockedError(locked);
 };
 
-/** Saves fields of a draft or a published repost. The source facts stay as they were while a claim stands. */
+const POST_AS_FIXED_MESSAGE = "Posting sebagai tidak bisa diubah setelah repost tayang.";
+
+/**
+ * Moves a draft to the institution its poster now posts as, or back to the house workspace, under a
+ * free address there. A posted-as workspace names the organiser. Only the draft's own poster moves
+ * it, and a published repost stays where it was published.
+ */
+const moveDraftToPostAsTarget = async (
+  tx: TransactionClient,
+  poster: RepostEditor,
+  repost: RepostRow,
+  target: DraftTarget,
+): Promise<RepostRow> => {
+  if (target.institutionId === repost.institutionId) return repost;
+  if (repost.status !== "draft") {
+    throw invalidRepostValue("postAsInstitutionId", POST_AS_FIXED_MESSAGE);
+  }
+  if (repost.createdByUserId !== poster.userId) throw postAsRefusedError();
+  const slug = await findFreeDraftAddressIn(tx, repost, target.institutionId);
+  const [moved] = await tx
+    .update(competitions)
+    .set({
+      institutionId: target.institutionId,
+      slug,
+      organizerDisplayName: target.lockedOrganizerName ?? repost.organizerDisplayName,
+    })
+    .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")))
+    .returning();
+  if (!moved) throw invalidRepostValue("postAsInstitutionId", POST_AS_FIXED_MESSAGE);
+  return moved;
+};
+
+/**
+ * Saves fields of a draft or a published repost. The source facts stay as they were while a claim
+ * stands. A `postAsInstitutionId` that is not undefined moves a draft first: null is the house
+ * workspace, a string the workspace to post as.
+ */
 export const updateManualRepost = (
   poster: RepostEditor,
   competitionId: string,
   input: RepostInput,
   db: Database = getDb(),
+  postAsInstitutionId?: string | null,
 ): Promise<RepostRow> =>
   runManualRepostMutation(poster, competitionId, db, async (mutation) => {
-    const { tx, repost } = mutation;
-    assertRepostNotTakenDown(repost);
+    const { tx } = mutation;
+    assertRepostNotTakenDown(mutation.repost);
+    const repost =
+      postAsInstitutionId === undefined
+        ? mutation.repost
+        : await moveDraftToPostAsTarget(
+            tx,
+            poster,
+            mutation.repost,
+            await resolveDraftTarget(poster.userId, postAsInstitutionId, db),
+          );
     const changedFields = changedLombaFields(repost, buildRepostPatch(repost, input));
     const isHouseWorkspace = await isHouseWorkspaceId(tx, repost.institutionId);
     assertOrganizerNameNotChangedInWorkspace(changedFields, isHouseWorkspace);
@@ -277,7 +324,14 @@ export const updateManualRepost = (
     await assertSaveKeepsWhatStaffRemoved(tx, repost, input, changedFields);
 
     const { saved, auditMetadata } = await writeRepostInput(tx, repost, input);
-    await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.updated, auditMetadata);
+    if (repost.institutionId !== mutation.repost.institutionId) {
+      auditMetadata.movedToInstitutionId = repost.institutionId;
+    }
+    await writeManualAuditRow(
+      { ...mutation, repost },
+      MANUAL_REPOST_AUDIT_ACTIONS.updated,
+      auditMetadata,
+    );
     if (saved.status === "published") requestSearchSync(saved.id, "upsert");
     return saved;
   });

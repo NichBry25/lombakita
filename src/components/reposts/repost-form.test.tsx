@@ -640,9 +640,19 @@ describe("posting as a workspace", () => {
     expect(bodyOf(0).organizerDisplayName).toBe(WORKSPACE.displayName);
   });
 
-  it("sends no postAsInstitutionId while the first option is chosen", async () => {
+  it("sends a null postAsInstitutionId while the poster's own account is chosen", async () => {
     fetchMock.mockResolvedValue(okResponse());
     renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }) });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).postAsInstitutionId).toBeNull();
+  });
+
+  it("sends no postAsInstitutionId from a form without workspaces", async () => {
+    fetchMock.mockResolvedValue(okResponse());
+    renderPosterForm({ poster: posterOf({ postAsOptions: [] }) });
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
@@ -650,13 +660,17 @@ describe("posting as a workspace", () => {
     expect(bodyOf(0)).not.toHaveProperty("postAsInstitutionId");
   });
 
-  it("the select is absent without workspaces and on a saved draft", () => {
+  it("the select is absent without workspaces and on a published repost, and stays on a draft", () => {
     renderPosterForm({ poster: posterOf({ postAsOptions: [] }), status: "new" });
     expect(screen.queryByRole("combobox", { name: /^Posting sebagai/ })).toBeNull();
     cleanup();
 
-    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }), status: "draft" });
+    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }), status: "published" });
     expect(screen.queryByRole("combobox", { name: /^Posting sebagai/ })).toBeNull();
+    cleanup();
+
+    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }), status: "draft" });
+    expect(screen.getByRole("combobox", { name: /^Posting sebagai/ })).toBeTruthy();
     cleanup();
 
     renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }), status: "new" });
@@ -2073,7 +2087,7 @@ describe("a new form creates its draft when it is first needed", () => {
     expect(requestedUrls().filter((url) => url === API_PATH)).toHaveLength(1);
   });
 
-  it("no longer lets a poster choose who to post as once the draft exists", async () => {
+  it("still lets a poster choose who to post as once the draft exists", async () => {
     answerByUrl({
       "/api/v1/reposts": createdResponse,
       [`/api/v1/reposts/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
@@ -2084,7 +2098,7 @@ describe("a new form creates its draft when it is first needed", () => {
     fireEvent.click(readButton());
 
     await readingPanel();
-    expect(screen.queryByRole("combobox", { name: /^Posting sebagai/ })).toBeNull();
+    expect(screen.getByRole("combobox", { name: /^Posting sebagai/ })).toBeTruthy();
   });
 });
 

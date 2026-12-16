@@ -8,6 +8,7 @@ import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import { RepostError } from "@/server/reposts/repost-error";
 import {
   getManualRepostDetail,
+  listPostAsWorkspaces,
   type ManualRepostDetail,
 } from "@/server/reposts/repost-manual-service";
 
@@ -53,6 +54,9 @@ export default async function EditManualRepostPage({
   }
 
   const { repost } = detail;
+  // The draft's own poster may still change who it is posted as, until it is published.
+  const mayChoosePostAs = repost.status === "draft" && repost.createdByUserId === session.user.id;
+  const postAsOptions = mayChoosePostAs ? await listPostAsWorkspaces(session.user.id) : [];
   return (
     <main className="page-shell app-page admin-page competition-form-page" data-layout="steps">
       {repost.takenDownAt !== null ? (
@@ -77,7 +81,8 @@ export default async function EditManualRepostPage({
           areSourceFieldsLocked={detail.sourceFieldsLocked}
           poster={{
             expectedUserId: session.user.id,
-            postAsOptions: [],
+            postAsOptions,
+            postAsInstitutionId: detail.isHouseWorkspace ? "" : repost.institutionId,
             lockedOrganizerName: detail.isHouseWorkspace ? null : detail.workspaceDisplayName,
           }}
         />

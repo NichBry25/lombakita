@@ -310,6 +310,28 @@ describe("the edit poster page", () => {
     );
   });
 
+  it("offers the draft's own poster the choice of who to post as, on the draft only", async () => {
+    mocks.getManualRepostDetail.mockResolvedValue(
+      manualDetail({ createdByUserId: POSTER_ID, institutionId: "workspace-1" }, false),
+    );
+    const ownDraft = formPropsOf(await EditManualRepostPage(editPageParams()));
+    mocks.getManualRepostDetail.mockResolvedValue(
+      manualDetail({ createdByUserId: "someone-else", institutionId: "workspace-1" }, false),
+    );
+    const othersDraft = formPropsOf(await EditManualRepostPage(editPageParams()));
+    mocks.getManualRepostDetail.mockResolvedValue(
+      manualDetail({ createdByUserId: POSTER_ID, status: "published" }),
+    );
+    const published = formPropsOf(await EditManualRepostPage(editPageParams()));
+
+    expect(ownDraft.poster).toMatchObject({
+      postAsOptions: [{ institutionId: "workspace-1", displayName: WORKSPACE_NAME }],
+      postAsInstitutionId: "workspace-1",
+    });
+    expect(othersDraft.poster).toMatchObject({ postAsOptions: [] });
+    expect(published.poster).toMatchObject({ postAsOptions: [], postAsInstitutionId: "" });
+  });
+
   it("locks the organiser name to the workspace of a workspace post", async () => {
     mocks.getManualRepostDetail.mockResolvedValue(manualDetail({}, false));
 
