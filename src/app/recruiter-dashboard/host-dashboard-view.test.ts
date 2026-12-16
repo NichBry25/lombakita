@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   HostDashboard,
+  HostDashboardCabang,
   HostDashboardLomba,
 } from "@/server/host-dashboard/host-dashboard-service";
 import type { UserInstitutionMembership } from "@/server/institution-workspace/institution-service";
@@ -49,6 +50,7 @@ const lombaOf = (patch: Partial<HostDashboardLomba> = {}): HostDashboardLomba =>
   submittedDocumentCount: 0,
   newestSubmittedDocumentAt: null,
   staffCheck: null,
+  cabang: [],
   ...patch,
 });
 
@@ -97,15 +99,77 @@ describe("the tasks that wait on an organizer", () => {
     ]);
   });
 
-  it.each([
-    ["turned_down", "draft_turned_down", "Draf dikembalikan staf"],
-    ["pending", "draft_in_check", "Draf sedang diperiksa staf"],
-  ] as const)("names a draft whose staff check is %s", (staffCheck, kind, text) => {
-    const draft = lombaOf({ status: "draft", staffCheck });
+  it("names a draft whose staff check turned it down", () => {
+    const draft = lombaOf({ status: "draft", staffCheck: "turned_down" });
 
     expect(hostTasksOf(dashboardOf([draft]), NOT_TRUSTED_WITH_EMAIL, NOW)).toMatchObject([
-      { kind, text, subject: "Lomba Esai", href: MANAGE },
+      { kind: "draft_turned_down", text: "Draf dikembalikan staf", subject: "Lomba Esai" },
     ]);
+  });
+
+  it("names no draft whose staff check is still open, since the organizer can do nothing", () => {
+    const draft = lombaOf({ status: "draft", staffCheck: "pending" });
+
+    expect(hostTasksOf(dashboardOf([draft]), NOT_TRUSTED_WITH_EMAIL, NOW)).toEqual([]);
+  });
+
+  describe("a lomba of several cabang", () => {
+    const cabangOf = (patch: Partial<HostDashboardCabang>): HostDashboardCabang => ({
+      id: "cabang-a",
+      title: "Fisika",
+      resultAnnouncementAt: daysFromNow(-2),
+      cancelledAt: null,
+      hasPublishedResult: false,
+      participantCount: 4,
+      awaitingProofCount: 0,
+      submittedDocumentCount: 0,
+      ...patch,
+    });
+
+    it("names each cabang whose own results are due, though another cabang published", () => {
+      const lomba = lombaOf({
+        hasPublishedResult: true,
+        cabang: [
+          cabangOf({ hasPublishedResult: true }),
+          cabangOf({ id: "cabang-b", title: "Kimia", resultAnnouncementAt: daysFromNow(-1) }),
+          cabangOf({ id: "cabang-c", title: "Biologi", resultAnnouncementAt: daysFromNow(3) }),
+        ],
+      });
+
+      expect(hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW)).toEqual([
+        {
+          key: "results_due:lomba-1:cabang-b",
+          kind: "results_due",
+          text: "Hasil belum diterbitkan",
+          subject: "Lomba Esai · Cabang Kimia",
+          href: `${MANAGE}/participants`,
+          dueAt: daysFromNow(-1).toISOString(),
+        },
+      ]);
+    });
+
+    it("names the cabang where proofs and documents wait", () => {
+      const lomba = lombaOf({
+        awaitingProofCount: 3,
+        submittedDocumentCount: 1,
+        cabang: [
+          cabangOf({ resultAnnouncementAt: daysFromNow(5), awaitingProofCount: 3 }),
+          cabangOf({
+            id: "cabang-b",
+            title: "Kimia",
+            resultAnnouncementAt: daysFromNow(5),
+            submittedDocumentCount: 1,
+          }),
+        ],
+      });
+
+      expect(
+        hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW).map((task) => [task.text, task.subject]),
+      ).toEqual([
+        ["3 bukti transfer menunggu keputusan", "Lomba Esai · Cabang Fisika"],
+        ["1 dokumen peserta menunggu diperiksa", "Lomba Esai · Cabang Kimia"],
+      ]);
+    });
   });
 
   it("asks nothing of a tepercaya account about a draft staff turned down earlier", () => {
@@ -242,7 +306,6 @@ describe("the tasks that wait on an organizer", () => {
       "draft_turned_down",
       "transfer_proofs",
       "documents",
-      "draft_in_check",
       "organization_email",
     ]);
   });

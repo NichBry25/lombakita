@@ -83,6 +83,7 @@ const lombaOf = (patch: Record<string, unknown> = {}) => ({
   submittedDocumentCount: 0,
   newestSubmittedDocumentAt: null,
   staffCheck: null,
+  cabang: [],
   ...patch,
 });
 

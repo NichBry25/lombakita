@@ -2,10 +2,13 @@ import { and, count, desc, eq, inArray, isNotNull, isNull, max, ne, or } from "d
 import { competitionHasPublishedResultSql } from "@/server/competitions/competition-public-service";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionCategories,
   competitionDocumentRequests,
   competitionRegistrations,
+  competitionResults,
   competitions,
   financeManualPaymentProofs,
+  financePayments,
   institutionVerificationSubmissions,
   recruiterVerificationSubmissions,
 } from "@/server/db/schema";
@@ -18,6 +21,18 @@ import {
 export type DraftStaffCheck = "pending" | "turned_down";
 
 // One hosted lomba of an institution the account runs, with what waits on its organizer.
+// One cabang of a lomba that has several, with what waits on its organizer in that cabang alone.
+export type HostDashboardCabang = {
+  id: string;
+  title: string;
+  resultAnnouncementAt: Date | null;
+  cancelledAt: Date | null;
+  hasPublishedResult: boolean;
+  participantCount: number;
+  awaitingProofCount: number;
+  submittedDocumentCount: number;
+};
+
 export type HostDashboardLomba = {
   id: string;
   slug: string;
@@ -40,6 +55,8 @@ export type HostDashboardLomba = {
   submittedDocumentCount: number;
   newestSubmittedDocumentAt: Date | null;
   staffCheck: DraftStaffCheck | null;
+  // The cabang of a lomba that has two or more, in their order. Empty for a lomba of one cabang.
+  cabang: HostDashboardCabang[];
 };
 
 export type HostDashboard = {
@@ -137,6 +154,128 @@ const tallySubmittedDocuments = (db: Database, lombaIds: string[]): Promise<Tall
     )
     .groupBy(competitionRegistrations.competitionId);
 
+type CabangCountRow = { categoryId: string | null; count: number };
+
+const countByCabang = (rows: CabangCountRow[]): Map<string, number> =>
+  new Map(
+    rows.flatMap((row) => (row.categoryId === null ? [] : [[row.categoryId, row.count] as const])),
+  );
+
+const readCabangOfLomba = (db: Database, lombaIds: string[]) =>
+  db
+    .select({
+      id: competitionCategories.id,
+      competitionId: competitionCategories.competitionId,
+      title: competitionCategories.title,
+      resultAnnouncementAt: competitionCategories.resultAnnouncementAt,
+      cancelledAt: competitionCategories.cancelledAt,
+    })
+    .from(competitionCategories)
+    .where(inArray(competitionCategories.competitionId, lombaIds))
+    .orderBy(competitionCategories.competitionId, competitionCategories.position);
+
+const countParticipantsByCabang = (db: Database, lombaIds: string[]) =>
+  db
+    .select({ categoryId: competitionRegistrations.categoryId, count: count() })
+    .from(competitionRegistrations)
+    .where(
+      and(
+        inArray(competitionRegistrations.competitionId, lombaIds),
+        ne(competitionRegistrations.status, "cancelled"),
+      ),
+    )
+    .groupBy(competitionRegistrations.categoryId);
+
+const countAwaitingProofsByCabang = (db: Database, lombaIds: string[]) =>
+  db
+    .select({ categoryId: competitionRegistrations.categoryId, count: count() })
+    .from(financeManualPaymentProofs)
+    .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, financePayments.competitionRegistrationId),
+    )
+    .where(
+      and(
+        inArray(financeManualPaymentProofs.competitionId, lombaIds),
+        eq(financeManualPaymentProofs.status, "pending_review"),
+      ),
+    )
+    .groupBy(competitionRegistrations.categoryId);
+
+const countSubmittedDocumentsByCabang = (db: Database, lombaIds: string[]) =>
+  db
+    .select({ categoryId: competitionRegistrations.categoryId, count: count() })
+    .from(competitionDocumentRequests)
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, competitionDocumentRequests.registrationId),
+    )
+    .where(
+      and(
+        inArray(competitionRegistrations.competitionId, lombaIds),
+        eq(competitionDocumentRequests.status, "submitted"),
+        ne(competitionRegistrations.status, "cancelled"),
+      ),
+    )
+    .groupBy(competitionRegistrations.categoryId);
+
+const readCabangWithPublishedResult = async (
+  db: Database,
+  lombaIds: string[],
+): Promise<Set<string>> => {
+  const rows = await db
+    .selectDistinct({ categoryId: competitionRegistrations.categoryId })
+    .from(competitionResults)
+    .innerJoin(
+      competitionRegistrations,
+      eq(competitionRegistrations.id, competitionResults.registrationId),
+    )
+    .where(
+      and(
+        inArray(competitionResults.competitionId, lombaIds),
+        eq(competitionResults.resultStatus, "published"),
+      ),
+    );
+  return new Set(rows.flatMap((row) => (row.categoryId === null ? [] : [row.categoryId])));
+};
+
+/** The cabang of each lomba that has two or more, with their own results and counts. */
+const readCabangByLomba = async (
+  db: Database,
+  lombaIds: string[],
+): Promise<Map<string, HostDashboardCabang[]>> => {
+  const [cabangRows, participants, proofs, documents, published] = await Promise.all([
+    readCabangOfLomba(db, lombaIds),
+    countParticipantsByCabang(db, lombaIds),
+    countAwaitingProofsByCabang(db, lombaIds),
+    countSubmittedDocumentsByCabang(db, lombaIds),
+    readCabangWithPublishedResult(db, lombaIds),
+  ]);
+  const participantsByCabang = countByCabang(participants);
+  const proofsByCabang = countByCabang(proofs);
+  const documentsByCabang = countByCabang(documents);
+  const cabangByLomba = new Map<string, HostDashboardCabang[]>();
+  for (const row of cabangRows) {
+    const list = cabangByLomba.get(row.competitionId) ?? [];
+    list.push({
+      id: row.id,
+      title: row.title,
+      resultAnnouncementAt: row.resultAnnouncementAt,
+      cancelledAt: row.cancelledAt,
+      hasPublishedResult: published.has(row.id),
+      participantCount: participantsByCabang.get(row.id) ?? 0,
+      awaitingProofCount: proofsByCabang.get(row.id) ?? 0,
+      submittedDocumentCount: documentsByCabang.get(row.id) ?? 0,
+    });
+    cabangByLomba.set(row.competitionId, list);
+  }
+  for (const [lombaId, list] of cabangByLomba) {
+    if (list.length < 2) cabangByLomba.delete(lombaId);
+  }
+  return cabangByLomba;
+};
+
 // An open check locks its draft for everyone who runs the institution, so it is read whoever opened
 // it. Otherwise the newest staff decision on the draft speaks: a turn-down always names a guideline
 // item, and a check closed for another reason names none and is not a decision.
@@ -232,11 +371,12 @@ export const readHostDashboard = async (
 
   const lombaIds = rows.map((row) => row.id);
   const draftIds = rows.filter((row) => row.status === "draft").map((row) => row.id);
-  const [participants, proofs, documents, staffCheckByDraft] = await Promise.all([
+  const [participants, proofs, documents, staffCheckByDraft, cabangByLomba] = await Promise.all([
     tallyParticipants(db, lombaIds),
     tallyAwaitingProofs(db, lombaIds),
     tallySubmittedDocuments(db, lombaIds),
     readStaffCheckOfDrafts(db, draftIds),
+    readCabangByLomba(db, lombaIds),
   ]);
   const participantsByLomba = tallyByLomba(participants);
   const proofsByLomba = tallyByLomba(proofs);
@@ -256,6 +396,7 @@ export const readHostDashboard = async (
       submittedDocumentCount: documentTally.count,
       newestSubmittedDocumentAt: documentTally.newestAt,
       staffCheck: staffCheckByDraft.get(row.id) ?? null,
+      cabang: cabangByLomba.get(row.id) ?? [],
     };
   });
   return { institutions, institutionIdsWithDocumentsInReview, lomba };

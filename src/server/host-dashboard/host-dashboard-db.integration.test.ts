@@ -244,6 +244,74 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
+    it("reads each cabang of a lomba of several with its own counts and its own published result", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+        const owned = await plantInstitution(tx, "Milik Sendiri", [
+          { userId: host, role: "institution_owner" },
+        ]);
+        const lombaId = await plantLomba(tx, owned, "Lomba Sains");
+        const physicsId = await plantCabangFromCompetition(tx, lombaId);
+        const announcedOn = new Date("2026-11-01T00:00:00Z");
+        const [chemistry] = await tx
+          .insert(schema.competitionCategories)
+          .values({
+            competitionId: lombaId,
+            position: 1,
+            title: "Kimia",
+            resultAnnouncementAt: announcedOn,
+          })
+          .returning({ id: schema.competitionCategories.id });
+        if (!chemistry) throw new Error("No second cabang");
+        const physicsEntry = await plantRegistration(tx, lombaId, physicsId, "confirmed");
+        const chemistryEntry = await plantRegistration(tx, lombaId, chemistry.id, "confirmed");
+        await plantRegistration(tx, lombaId, chemistry.id, "confirmed");
+        await plantSubmittedDocument(tx, chemistryEntry, new Date());
+        await tx.insert(schema.competitionResults).values({
+          registrationId: physicsEntry,
+          competitionId: lombaId,
+          resultStatus: "published",
+          publishedAt: new Date(),
+        });
+
+        const dashboard = await readHostDashboard(host, tx);
+
+        expect(dashboard.lomba[0]?.hasPublishedResult).toBe(true);
+        expect(dashboard.lomba[0]?.cabang).toMatchObject([
+          {
+            id: physicsId,
+            hasPublishedResult: true,
+            participantCount: 1,
+            submittedDocumentCount: 0,
+          },
+          {
+            id: chemistry.id,
+            title: "Kimia",
+            resultAnnouncementAt: announcedOn,
+            hasPublishedResult: false,
+            participantCount: 2,
+            submittedDocumentCount: 1,
+            awaitingProofCount: 0,
+          },
+        ]);
+      });
+    });
+
+    it("gives a lomba of one cabang no cabang list", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+        const owned = await plantInstitution(tx, "Milik Sendiri", [
+          { userId: host, role: "institution_owner" },
+        ]);
+        const lombaId = await plantLomba(tx, owned, "Lomba Esai");
+        await plantCabangFromCompetition(tx, lombaId);
+
+        const dashboard = await readHostDashboard(host, tx);
+
+        expect(dashboard.lomba[0]?.cabang).toEqual([]);
+      });
+    });
+
     it("reads where each draft stands with staff from its open check or its newest decision", async () => {
       await inRollback(async (tx) => {
         const host = await plantUser(tx, "host");

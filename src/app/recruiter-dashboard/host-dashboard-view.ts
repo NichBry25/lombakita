@@ -7,6 +7,7 @@ import {
 } from "@/server/candidate-registrations/deadline-utils";
 import type {
   HostDashboard,
+  HostDashboardCabang,
   HostDashboardLomba,
 } from "@/server/host-dashboard/host-dashboard-service";
 import type { HostStatus } from "@/server/host-trust/host-check-service";
@@ -18,7 +19,6 @@ export type HostTaskKind =
   | "draft_turned_down"
   | "transfer_proofs"
   | "documents"
-  | "draft_in_check"
   | "organization_email";
 
 // One thing that waits on the organizer, with the page where it is done.
@@ -26,7 +26,8 @@ export type HostTask = {
   key: string;
   kind: HostTaskKind;
   text: string;
-  // The lomba or the institution the task belongs to. Null for a task of the account itself.
+  // The lomba (with its cabang, for a lomba of several) or the institution the task belongs to.
+  // Null for a task of the account itself.
   subject: string | null;
   href: string;
   // The date the task is due by, as an ISO string, when it has one.
@@ -55,7 +56,6 @@ const UNDATED_KIND_ORDER: readonly HostTaskKind[] = [
   "draft_turned_down",
   "transfer_proofs",
   "documents",
-  "draft_in_check",
   "organization_email",
 ];
 
@@ -72,6 +72,51 @@ const resultDueDateOf = (lomba: HostDashboardLomba, now: Date): Date | null => {
   return due !== null && due.getTime() < now.getTime() ? due : null;
 };
 
+// A cabang owes its results from its own announcement date, or the lomba's when it names none, and
+// owes them until that cabang's own results are out.
+const cabangResultDueDateOf = (
+  lomba: HostDashboardLomba,
+  cabang: HostDashboardCabang,
+  now: Date,
+): Date | null => {
+  if (lomba.status !== "published" || lomba.cancelledAt !== null) return null;
+  if (cabang.cancelledAt !== null) return null;
+  if (cabang.hasPublishedResult || cabang.participantCount === 0) return null;
+  const due = cabang.resultAnnouncementAt ?? resolveResultAnnouncement(lomba).at;
+  return due !== null && due.getTime() < now.getTime() ? due : null;
+};
+
+// What a task waits in: the lomba as one, or each cabang of a lomba that has several, so a task
+// names the cabang where the organizer acts.
+type TaskScope = {
+  key: string;
+  subject: string;
+  resultDueDate: Date | null;
+  awaitingProofCount: number;
+  submittedDocumentCount: number;
+};
+
+const taskScopesOf = (lomba: HostDashboardLomba, now: Date): TaskScope[] => {
+  if (lomba.cabang.length === 0) {
+    return [
+      {
+        key: lomba.id,
+        subject: lomba.title,
+        resultDueDate: resultDueDateOf(lomba, now),
+        awaitingProofCount: lomba.awaitingProofCount,
+        submittedDocumentCount: lomba.submittedDocumentCount,
+      },
+    ];
+  }
+  return lomba.cabang.map((cabang) => ({
+    key: `${lomba.id}:${cabang.id}`,
+    subject: `${lomba.title} · Cabang ${cabang.title}`,
+    resultDueDate: cabangResultDueDateOf(lomba, cabang, now),
+    awaitingProofCount: cabang.awaitingProofCount,
+    submittedDocumentCount: cabang.submittedDocumentCount,
+  }));
+};
+
 const tasksOfLomba = (
   lomba: HostDashboardLomba,
   institution: UserInstitutionMembership,
@@ -79,35 +124,42 @@ const tasksOfLomba = (
   now: Date,
 ): HostTask[] => {
   const manageHref = manageHrefOf(institution, lomba);
-  const taskOf = (kind: HostTaskKind, text: string, href: string, dueAt: Date | null = null) => ({
-    key: `${kind}:${lomba.id}`,
+  const taskOf = (
+    scope: Pick<TaskScope, "key" | "subject">,
+    kind: HostTaskKind,
+    text: string,
+    href: string,
+    dueAt: Date | null = null,
+  ): HostTask => ({
+    key: `${kind}:${scope.key}`,
     kind,
     text,
-    subject: lomba.title,
+    subject: scope.subject,
     href,
     dueAt: dueAt?.toISOString() ?? null,
   });
 
   const tasks: HostTask[] = [];
-  const resultDueDate = resultDueDateOf(lomba, now);
-  if (resultDueDate !== null) {
-    const participantsHref = `${manageHref}/participants`;
-    tasks.push(taskOf("results_due", "Hasil belum diterbitkan", participantsHref, resultDueDate));
-  }
-  // A tepercaya account publishes without a staff check, so an old turn-down asks nothing of it.
+  const lombaScope = { key: lomba.id, subject: lomba.title };
+  // A tepercaya account publishes without a staff check, so an old turn-down asks nothing of it. A
+  // draft still in its check asks nothing of the organizer either, so it is no task.
   if (lomba.staffCheck === "turned_down" && hostStatus.state !== "trusted") {
-    tasks.push(taskOf("draft_turned_down", "Draf dikembalikan staf", manageHref));
+    tasks.push(taskOf(lombaScope, "draft_turned_down", "Draf dikembalikan staf", manageHref));
   }
-  if (lomba.awaitingProofCount > 0) {
-    const text = `${lomba.awaitingProofCount} bukti transfer menunggu keputusan`;
-    tasks.push(taskOf("transfer_proofs", text, `${manageHref}/payments`));
-  }
-  if (lomba.submittedDocumentCount > 0) {
-    const text = `${lomba.submittedDocumentCount} dokumen peserta menunggu diperiksa`;
-    tasks.push(taskOf("documents", text, `${manageHref}/participants`));
-  }
-  if (lomba.staffCheck === "pending") {
-    tasks.push(taskOf("draft_in_check", "Draf sedang diperiksa staf", manageHref));
+  for (const scope of taskScopesOf(lomba, now)) {
+    if (scope.resultDueDate !== null) {
+      const text = "Hasil belum diterbitkan";
+      const href = `${manageHref}/participants`;
+      tasks.push(taskOf(scope, "results_due", text, href, scope.resultDueDate));
+    }
+    if (scope.awaitingProofCount > 0) {
+      const text = `${scope.awaitingProofCount} bukti transfer menunggu keputusan`;
+      tasks.push(taskOf(scope, "transfer_proofs", text, `${manageHref}/payments`));
+    }
+    if (scope.submittedDocumentCount > 0) {
+      const text = `${scope.submittedDocumentCount} dokumen peserta menunggu diperiksa`;
+      tasks.push(taskOf(scope, "documents", text, `${manageHref}/participants`));
+    }
   }
   return tasks;
 };
