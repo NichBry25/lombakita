@@ -97,8 +97,8 @@ describe("TermsPage", () => {
   it("states version 2.0 and the effective date as published", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain("<span>Versi 2.0</span>");
-    expect(html).toContain("<span>Berlaku sejak 9 Desember 2026</span>");
+    expect(html).toContain("<span>Versi 2.1</span>");
+    expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
   });
 
   it("§4 says a host can mark winners who are named publicly after the results are announced", () => {

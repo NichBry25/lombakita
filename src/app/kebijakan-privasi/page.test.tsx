@@ -65,9 +65,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.0</span>");
-    expect(html).toContain("<span>Berlaku sejak 9 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 9 Desember 2026</span>");
+    expect(html).toContain("<span>Versi 2.1</span>");
+    expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 16 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
