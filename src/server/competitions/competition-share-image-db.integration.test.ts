@@ -558,17 +558,18 @@ describeDb("the blurred poster of a repost", () => {
       const metadata = await sharp(Buffer.from(await answer.arrayBuffer())).metadata();
       expect(metadata.format).toBe("jpeg");
       expect(metadata.width).toBe(1200);
-      // The 16 px wide copy of a 3:2 poster is 11 px high, so the enlarged copy is 825 and not 800.
-      expect(metadata.height).toBe(825);
+      // The 12 px wide copy of a 3:2 poster is 8 px high, so the enlarged copy keeps the 3:2 shape.
+      expect(metadata.height).toBe(800);
     });
   });
 
-  // Stripes 2 px wide stand for small print. Stripes 50 px wide stand for print as large as 24
-  // characters across the poster, which a copy only a little sharper than the one served keeps
-  // at full contrast (measured: a spread of 249 at 24 px of detail against 82 at 16).
+  // Stripes 2 px wide stand for small print. Stripes 50 and 75 px wide stand for print as large as
+  // 24 and 16 characters across the poster, which a copy only a little sharper than the one served
+  // keeps (measured on 75 px stripes: a spread of 232 at 16 px of detail against 79 at 12).
   it.each([
     { stripeWidth: 2, mostSpreadLeft: 40 },
     { stripeWidth: 50, mostSpreadLeft: 110 },
+    { stripeWidth: 75, mostSpreadLeft: 120 },
   ])(
     "flattens stripes $stripeWidth px wide, which the share image keeps",
     async ({ stripeWidth, mostSpreadLeft }) => {

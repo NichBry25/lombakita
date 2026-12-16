@@ -17,9 +17,8 @@ const SHARE_IMAGE_WIDTH_PX = 1200;
 const SHARE_IMAGE_JPEG_QUALITY = 85;
 
 // The blurred poster carries no more detail than a copy that fits this box, which keeps the colours
-// of a poster and loses its print and codes. Only print with a handful of characters across the
-// whole poster can still be made out.
-const BLURRED_POSTER_DETAIL_BOX_PX = { width: 16, height: 20 };
+// of a poster and loses its print and codes, large print included.
+const BLURRED_POSTER_DETAIL_BOX_PX = { width: 12, height: 15 };
 // The box the enlarged copy fits, so a very tall or very wide poster cannot ask for a huge picture.
 const BLURRED_POSTER_BOX_PX = { width: 1200, height: 2400 };
 const BLURRED_POSTER_JPEG_QUALITY = 70;
