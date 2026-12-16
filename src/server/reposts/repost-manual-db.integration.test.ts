@@ -1305,14 +1305,14 @@ describeDb("the address of a draft (real database)", () => {
   const slugOf = async (tx: Database, competitionId: string): Promise<string> =>
     (await rowOf(tx, competitionId)).slug;
 
-  it("gives every untitled draft an address of its own, past the count one word allows", async () => {
+  it("gives every draft whose title makes no address one of its own, past the count one word allows", async () => {
     await inRollback(async (tx) => {
       await stagePoster(tx);
       const untitledDraftCount = MAX_SLUG_ATTEMPTS + 2;
 
       const slugs: string[] = [];
       for (let made = 0; made < untitledDraftCount; made += 1) {
-        const created = await postDraft({});
+        const created = await postDraft({ title: "!!!" });
         expect(created.status, `draft ${made + 1}`).toBe(201);
         slugs.push(await slugOf(tx, created.body.repost.id));
       }
@@ -1326,7 +1326,7 @@ describeDb("the address of a draft (real database)", () => {
     await inRollback(async (tx) => {
       await stagePoster(tx);
       const part = freshPart();
-      const created = await postDraft({});
+      const created = await postDraft({ title: `Draf ${part}` });
       const draftId = created.body.repost.id;
 
       const titled = await patchRepost(draftId, lombaFields({ title: `Lomba Esai ${part}` }));
@@ -1354,7 +1354,7 @@ describeDb("the address of a draft (real database)", () => {
       await stagePoster(tx);
       const title = `Lomba Debat ${freshPart()}`;
       const firstId = await createBaseDraft(lombaFields({ title }));
-      const second = await postDraft({});
+      const second = await postDraft({ title: `Draf ${freshPart()}` });
 
       const saved = await patchRepost(second.body.repost.id, { title });
 
@@ -1364,15 +1364,16 @@ describeDb("the address of a draft (real database)", () => {
     });
   });
 
-  it("keeps the address of a draft whose title is cleared", async () => {
+  it("refuses to clear the title of a draft and keeps its address", async () => {
     await inRollback(async (tx) => {
       await stagePoster(tx);
       const draftId = await createBaseDraft(lombaFields({ title: `Lomba Poster ${freshPart()}` }));
       const before = await slugOf(tx, draftId);
 
-      const saved = await patchRepost(draftId, { title: "" });
+      const refused = await patchRepost(draftId, { title: "" });
 
-      expect(saved.status).toBe(200);
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.details.fields).toEqual(["title"]);
       expect(await slugOf(tx, draftId)).toBe(before);
     });
   });

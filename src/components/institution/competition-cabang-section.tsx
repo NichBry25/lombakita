@@ -598,7 +598,7 @@ export function CabangCard<T extends RepostCategoryValues>({
   onAdd,
   onRemove,
   fieldsOf,
-  panelActionsOf,
+  tabRowActionsOf,
 }: {
   cabang: T[];
   errors: RepostFieldErrors;
@@ -611,8 +611,8 @@ export function CabangCard<T extends RepostCategoryValues>({
   onAdd: () => void;
   onRemove: (position: number) => void;
   fieldsOf: (entry: T, position: number, showsName: boolean) => ReactNode;
-  // Controls of one cabang that sit before its bin, at the end of its heading line.
-  panelActionsOf?: (position: number) => ReactNode;
+  // Controls at the end of the tab row that act on the open cabang, such as its order.
+  tabRowActionsOf?: (openPosition: number) => ReactNode;
 }) {
   const isOnlyCabang = cabang.length === 1;
   const isFull = cabang.length >= MAX_REPOST_CATEGORIES;
@@ -670,6 +670,7 @@ export function CabangCard<T extends RepostCategoryValues>({
           selectedId={cabang[openPosition]?.key ?? ""}
           onSelect={setOpenKey}
           keepsHiddenPanels
+          endActions={tabRowActionsOf?.(openPosition)}
           tabs={cabang.map((entry, position) => ({
             id: entry.key,
             label: tabLabelOf(entry, position),
@@ -680,17 +681,14 @@ export function CabangCard<T extends RepostCategoryValues>({
                     {position + 1}
                   </span>
                   <h3 className="cabang-panel-title">{tabLabelOf(entry, position)}</h3>
-                  {locked && !panelActionsOf ? null : (
+                  {locked ? null : (
                     <span className="cabang-card-actions">
-                      {panelActionsOf?.(position)}
-                      {locked ? null : (
-                        <IconButton
-                          variant="outline"
-                          icon="trash"
-                          label={`Hapus cabang ${position + 1}`}
-                          onClick={() => onRemove(position)}
-                        />
-                      )}
+                      <IconButton
+                        variant="outline"
+                        icon="trash"
+                        label={`Hapus cabang ${position + 1}`}
+                        onClick={() => onRemove(position)}
+                      />
                     </span>
                   )}
                 </div>

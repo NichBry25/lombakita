@@ -76,6 +76,8 @@ export const createDraftWithFreeSlug = async <T>(
   db: Database,
   attempt: (slug: string) => Promise<T>,
 ): Promise<T> => {
+  // A body without the title key skips the title reader, so the creation checks the name itself.
+  if (title.trim() === "") throw invalidRepostValue("title", "Judul wajib diisi.");
   const baseSlug = slugBaseOfDraftTitle(title);
 
   for (let candidate = 0; candidate < MAX_SLUG_ATTEMPTS; candidate += 1) {

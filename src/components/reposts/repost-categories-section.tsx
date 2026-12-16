@@ -282,13 +282,13 @@ export function RepostCategoriesSection({
   today,
   onStructureChange,
   onCategoryChange,
-  confirmsRemoval = false,
+  isPublished,
 }: {
   categories: RepostCategoryValues[];
   errors: RepostFieldErrors;
   today: string;
-  // A cabang of a published repost is on the public page, so its removal is confirmed first.
-  confirmsRemoval?: boolean;
+  // A cabang of a published repost is on the public page, which its removal note says.
+  isPublished: boolean;
   // A cabang was added, removed or moved: errors filed under a position no longer point at the same cabang.
   onStructureChange: (categories: RepostCategoryValues[]) => void;
   onCategoryChange: (position: number, patch: Partial<RepostCategoryValues>) => void;
@@ -300,7 +300,9 @@ export function RepostCategoriesSection({
   const confirmRemoval = (position: number) => {
     openModal({
       title: `Hapus cabang ${position + 1}`,
-      body: "Cabang ini hilang dari halaman publik setelah Anda menekan Simpan.",
+      body: isPublished
+        ? "Cabang ini hilang dari halaman publik setelah Anda menekan Simpan."
+        : "Semua isian cabang ini ikut terhapus.",
       alert: true,
       actions: [
         { label: "Batal" },
@@ -326,12 +328,12 @@ export function RepostCategoriesSection({
       headingId={HEADING_ID}
       hint={categories.length === 1 ? undefined : CABANG_HINT}
       onAdd={addCategory}
-      onRemove={confirmsRemoval ? confirmRemoval : removeCategory}
-      panelActionsOf={(position) => (
+      onRemove={confirmRemoval}
+      tabRowActionsOf={(openPosition) => (
         <MoveButtons
-          position={position}
+          position={openPosition}
           total={categories.length}
-          onMove={(direction) => moveCategory(position, direction)}
+          onMove={(direction) => moveCategory(openPosition, direction)}
         />
       )}
       fieldsOf={(category, position, showsName) => (

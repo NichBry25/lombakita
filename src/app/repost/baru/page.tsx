@@ -53,8 +53,8 @@ export default async function NewRepostPage({
     await requireRolePage("platform_ops", { callbackPath: PAGE_PATH });
     return (
       <main className="page-shell app-page admin-page competition-form-page" data-layout="steps">
-        <PageHeader title={PAGE_TITLE} />
         <RepostForm
+          heading={PAGE_TITLE}
           competitionId={null}
           status="new"
           initialValues={initialValues}
@@ -86,8 +86,8 @@ export default async function NewRepostPage({
   const postAsOptions = await listPostAsWorkspaces(userId);
   return (
     <main className="page-shell app-page admin-page competition-form-page" data-layout="steps">
-      <PageHeader title={PAGE_TITLE} />
       <RepostForm
+        heading={PAGE_TITLE}
         competitionId={null}
         status="new"
         initialValues={initialValues}

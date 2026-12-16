@@ -185,8 +185,9 @@ describe("the new repost page for a poster", () => {
   it("renders a RepostForm for the poster whose props hold no function", async () => {
     const tree = await NewRepostPage(newPageParams());
 
-    expect(titleOf(tree)).toBe("Repost baru");
+    expect(titleOf(tree)).toBeUndefined();
     const props = formPropsOf(tree);
+    expect(props.heading).toBe("Repost baru");
     expect(containsFunction(props)).toBe(false);
     expect(props).toMatchObject({
       competitionId: null,
@@ -235,8 +236,9 @@ describe("the new repost page for platform staff", () => {
   it("renders the same form saving through the staff address, with no poster", async () => {
     const tree = await NewRepostPage(newPageParams());
 
-    expect(titleOf(tree)).toBe("Repost baru");
+    expect(titleOf(tree)).toBeUndefined();
     const props = formPropsOf(tree);
+    expect(props.heading).toBe("Repost baru");
     expect(containsFunction(props)).toBe(false);
     expect(props).toMatchObject({
       competitionId: null,

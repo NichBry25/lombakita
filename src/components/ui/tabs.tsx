@@ -12,6 +12,7 @@ export function Tabs({
   queryKey,
   onSelect,
   keepsHiddenPanels = false,
+  endActions,
 }: {
   label: string;
   tabs: readonly TabItem[];
@@ -23,6 +24,8 @@ export function Tabs({
   onSelect?: (id: string) => void;
   // For a public page: every panel stays in the page, hidden, so search engines read all of them.
   keepsHiddenPanels?: boolean;
+  // Controls at the right end of the tab row that act on the open tab.
+  endActions?: ReactNode;
 }) {
   const baseId = useId();
   const router = useRouter();
@@ -68,9 +71,8 @@ export function Tabs({
     selectAndFocus(targetIndex);
   };
 
-  return (
-    <div className="stack-md">
-      <div role="tablist" aria-label={label} className="ui-tablist">
+  const tabList = (
+    <div role="tablist" aria-label={label} className="ui-tablist">
         {tabs.map((tab, index) => {
           const isSelected = tab.id === currentId;
           return (
@@ -93,7 +95,19 @@ export function Tabs({
             </button>
           );
         })}
-      </div>
+    </div>
+  );
+
+  return (
+    <div className="stack-md">
+      {endActions ? (
+        <div className="ui-tablist-row">
+          {tabList}
+          <span className="ui-tablist-actions">{endActions}</span>
+        </div>
+      ) : (
+        tabList
+      )}
       {tabs.map((tab) => {
         const isSelected = tab.id === currentId;
         return (

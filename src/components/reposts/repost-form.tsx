@@ -11,10 +11,12 @@ import {
   FormTextareaWithLimit,
   IconButton,
   IconButtonLink,
+  PageHeader,
   focusFirstInvalidField,
   usePageTransition,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
 import { RepostCategoriesSection } from "@/components/reposts/repost-categories-section";
 import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
@@ -53,6 +55,8 @@ export type RepostPoster = {
 };
 
 type RepostFormProps = {
+  // The page title: "Repost baru" on a new form, the repost's title on a saved one.
+  heading: string;
   competitionId: string | null;
   status: RepostFormStatus;
   initialValues: RepostFormValues;
@@ -196,6 +200,7 @@ function TakedownReasonForm({
 }
 
 export function RepostForm({
+  heading,
   competitionId,
   status,
   initialValues,
@@ -211,6 +216,7 @@ export function RepostForm({
   const { openModal } = useModal();
   const { addToast } = useToast();
   const { runAndNavigate } = usePageTransition();
+  const confirmLeavingUnsavedChanges = useConfirmLeavingUnsavedChanges();
   const formRef = useRef<HTMLFormElement>(null);
   const expectedUserId = poster?.expectedUserId ?? null;
   const [startValues] = useState(() =>
@@ -239,6 +245,8 @@ export function RepostForm({
   const [errors, setErrors] = useState<RepostFieldErrors>({});
   const [formRefusal, setFormRefusal] = useState<Refusal | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  // The title follows the last save, so a new form reads as its draft once Simpan stored it.
+  const [shownHeading, setShownHeading] = useState(heading);
 
   const changeValue = <K extends keyof RepostFormValues>(key: K, value: RepostFormValues[K]) => {
     setValues((previous) => {
@@ -333,6 +341,7 @@ export function RepostForm({
       }
       const payload = (await response.json()) as { repost: { id: string } };
       setSavedBodyText(JSON.stringify(requestBody));
+      setShownHeading(requestBody.title.trim());
       return payload.repost.id;
     } catch {
       showRefusal({ message: NETWORK_ERROR_MESSAGE, fieldErrors: {}, listingPath: null });
@@ -373,6 +382,9 @@ export function RepostForm({
   };
 
   const isEmptyNewForm = repostId === null && isEmptyForm(values);
+  // A draft is kept only under a name, so the poster images and Isian AI, which save the draft
+  // first, wait for the Judul.
+  const waitsForTitle = repostId === null && values.title.trim() === "";
 
   const save = async () => {
     clearRefusal();
@@ -507,8 +519,10 @@ export function RepostForm({
   const backHref = back?.href ?? listHref;
   const backLabel = back?.label ?? LIST_BACK_LABEL;
   // Leaving a draft keeps what was typed. A published repost is not saved on the way out, because
-  // its changes show on the public page at once.
-  const savesOnLeave = !isPublished && hasUnsavedChanges && !isEmptyNewForm;
+  // its changes show on the public page at once, and a new form without a Judul makes no draft.
+  // Both ask before the typing is dropped.
+  const savesOnLeave = !isPublished && hasUnsavedChanges && !isEmptyNewForm && !waitsForTitle;
+  const asksBeforeLeaving = hasUnsavedChanges && !isEmptyNewForm && !savesOnLeave;
 
   const saveThenLeave = async (): Promise<boolean> => {
     clearRefusal();
@@ -523,7 +537,13 @@ export function RepostForm({
     void runAndNavigate(saveThenLeave, { message: "Menyimpan draf" });
   };
 
+  const leaveWithoutSaving = () => {
+    confirmLeavingUnsavedChanges(() => router.push(backHref));
+  };
+
   return (
+    <>
+    <PageHeader title={shownHeading === "" ? "Repost tanpa judul" : shownHeading} />
     <form
       id="repost-form"
       ref={formRef}
@@ -558,6 +578,7 @@ export function RepostForm({
             <RepostReadingControl
               apiBasePath={apiBasePath}
               resolveCompetitionId={ensureRepostId}
+              startDisabled={waitsForTitle}
               expectedUserId={expectedUserId}
               caption={caption}
               currentValues={values}
@@ -576,11 +597,12 @@ export function RepostForm({
           today={today}
           onStructureChange={changeCategoryStructure}
           onCategoryChange={changeCategory}
-          confirmsRemoval={isPublished}
+          isPublished={isPublished}
         />
         <CompetitionImageSection
           competitionId={repostId}
           createCompetitionId={ensureRepostId}
+          uploadDisabled={waitsForTitle}
           apiBasePath={apiBasePath}
           heading="Gambar"
           helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
@@ -590,13 +612,13 @@ export function RepostForm({
       </div>
       {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
       <FormActionBar>
-        {savesOnLeave ? (
+        {savesOnLeave || asksBeforeLeaving ? (
           <IconButton
             label={backLabel}
             icon="arrow-left"
             variant="outline"
             disabled={isSaving}
-            onClick={leave}
+            onClick={savesOnLeave ? leave : leaveWithoutSaving}
           />
         ) : (
           <IconButtonLink href={backHref} label={backLabel} icon="arrow-left" variant="outline" />
@@ -623,5 +645,6 @@ export function RepostForm({
         </div>
       </FormActionBar>
     </form>
+    </>
   );
 }

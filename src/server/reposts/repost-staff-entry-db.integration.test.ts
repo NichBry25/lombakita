@@ -252,8 +252,9 @@ const imageParamsOf = (competitionId: string, imageId: string) => ({
   params: Promise.resolve({ competitionId, imageId }),
 });
 
-const postDraft = async (body: unknown = {}): Promise<Reply> =>
-  reply(await createRoute(jsonRequest("POST", body)));
+// A repost is kept only under a name, so a draft a test makes carries one unless the test names it.
+const postDraft = async (body: Record<string, unknown> = {}): Promise<Reply> =>
+  reply(await createRoute(jsonRequest("POST", { title: `Draf uji ${freshPart()}`, ...body })));
 
 const patchRepost = async (competitionId: string, body: unknown): Promise<Reply> =>
   reply(await patchRoute(jsonRequest("PATCH", body), paramsOf(competitionId)));
@@ -598,7 +599,22 @@ describe("an address whose id is not shaped as an id (no database call)", () => 
 // ── Draft, save and audit ────────────────────────────────────────────────────────────────────
 
 describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", () => {
-  it("saves a draft with every field empty, in the house workspace, as the staff member", async () => {
+  it("refuses a draft with no Judul and stores nothing", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const before = await tx.select().from(schema.competitions);
+
+      const refused = await reply(await createRoute(jsonRequest("POST", {})));
+      const blank = await reply(await createRoute(jsonRequest("POST", { title: "   " })));
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.details.fields).toEqual(["title"]);
+      expect(blank.status).toBe(400);
+      expect(await tx.select().from(schema.competitions)).toHaveLength(before.length);
+    });
+  });
+
+  it("saves a draft with only a Judul, in the house workspace, as the staff member", async () => {
     await inRollback(async (tx) => {
       const staffId = await stageStaff(tx);
 
@@ -1096,7 +1112,7 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
 // ── Publish ──────────────────────────────────────────────────────────────────────────────────
 
 const BLANKED_LOMBA_FIELDS: Array<[string, Record<string, unknown>]> = [
-  ["title", { title: "" }],
+  ["title", { title: "Uji" }],
   ["sourcePlatform", { sourcePlatform: null }],
   ["originalPostUrl", { originalPostUrl: null }],
   ["sourceAccount", { sourceAccount: null }],

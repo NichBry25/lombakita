@@ -26,6 +26,8 @@ type CompetitionImageSectionProps = LombaOfImages & {
   expectedUserId: string | null;
   // Drawn as one part of a larger section, under a small heading, instead of a card of its own.
   embedded?: boolean;
+  // The form cannot create its lomba yet, so no image can be added.
+  uploadDisabled?: boolean;
 };
 
 const UPLOAD_FALLBACK = "Gambar gagal diunggah. Coba lagi.";
@@ -60,6 +62,7 @@ export function CompetitionImageSection({
   initialImages,
   expectedUserId,
   embedded = false,
+  uploadDisabled = false,
 }: CompetitionImageSectionProps) {
   const { openModal } = useModal();
   const { addToast } = useToast();
@@ -267,7 +270,7 @@ export function CompetitionImageSection({
           variant="outline"
           leadingIcon={<Icon name="upload" />}
           loading={pendingAction === "upload"}
-          disabled={isFull || (isBusy && pendingAction !== "upload")}
+          disabled={uploadDisabled || isFull || (isBusy && pendingAction !== "upload")}
           onClick={() => fileInputRef.current?.click()}
         >
           Unggah

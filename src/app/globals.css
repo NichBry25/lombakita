@@ -12605,6 +12605,24 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   border-block-end: var(--border-thin) solid var(--color-line);
 }
 
+/* A tab row with controls at its end that act on the open tab, such as the order of the cabang. */
+.ui-tablist-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.ui-tablist-row > .ui-tablist {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ui-tablist-actions {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-3);
+}
+
 .ui-tab {
   display: inline-flex;
   min-height: var(--touch-target);
