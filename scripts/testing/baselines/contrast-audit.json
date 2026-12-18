@@ -80,6 +80,33 @@
       "separation": 5.15,
       "need": 10,
       "detail": "the ink carries what separation there is; the grounds do not"
+    },
+    {
+      "key": "13-detail-done|light|div.detail-review-score > span.ui-star-rating > span.ui-star-rating-glyphs > span.ui-star-rating-empty|#e3dccbon#fbf6eb",
+      "class": "contrast",
+      "magnitude": 3.23,
+      "ratio": 1.27,
+      "need": 4.5,
+      "sample": "★★★★★",
+      "seenIn": "ci"
+    },
+    {
+      "key": "13-detail-done|light|div.detail-review-score > span.ui-star-rating > span.ui-star-rating-glyphs > span.ui-star-rating-filled|#f4632aon#fbf6eb",
+      "class": "contrast",
+      "magnitude": 1.58,
+      "ratio": 2.92,
+      "need": 4.5,
+      "sample": "★★★★★",
+      "seenIn": "ci"
+    },
+    {
+      "key": "13-detail-done|dark|div.detail-review-score > span.ui-star-rating > span.ui-star-rating-glyphs > span.ui-star-rating-empty|#1e4a42on#071b17",
+      "class": "contrast",
+      "magnitude": 2.71,
+      "ratio": 1.79,
+      "need": 4.5,
+      "sample": "★★★★★",
+      "seenIn": "ci"
     }
   ]
 }
