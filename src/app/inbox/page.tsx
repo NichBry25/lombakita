@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
@@ -126,16 +127,21 @@ function InboxDate({
 
 function NotificationRow({ item, userId }: { item: NotificationItem; userId: string }) {
   const isUnread = item.readAt === null;
+  const text = (
+    <>
+      <h3>
+        {item.title}
+        {isUnread ? <span className="sr-only"> (belum dibaca)</span> : null}
+      </h3>
+      <p>{item.body}</p>
+    </>
+  );
   return (
     <li className="inbox-row" data-unread={isUnread ? "true" : undefined}>
       {isUnread ? <span className="inbox-row-unread-dot" aria-hidden="true" /> : null}
       <InboxDate value={item.createdAt} />
       <div className="inbox-row-text">
-        <h3>
-          {item.title}
-          {isUnread ? <span className="sr-only"> (belum dibaca)</span> : null}
-        </h3>
-        <p>{item.body}</p>
+        {item.linkHref !== null ? <Link href={item.linkHref}>{text}</Link> : text}
       </div>
       <div className="inbox-actions">
         {isUnread ? <MarkReadButton notificationId={item.id} expectedUserId={userId} /> : null}

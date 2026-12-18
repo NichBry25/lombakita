@@ -1,0 +1,108 @@
+// @vitest-environment node
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ShortDateWithTime } from "@/components/ui/local-date";
+
+const mocks = vi.hoisted(() => ({
+  requireRolePage: vi.fn(),
+  loadDisputeLedgerState: vi.fn(),
+  loadDisputePaymentDetail: vi.fn(),
+  notFound: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
+vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mocks.requireRolePage }));
+vi.mock("@/server/finance/dispute-view", () => ({
+  loadDisputeLedgerState: mocks.loadDisputeLedgerState,
+  loadDisputePaymentDetail: mocks.loadDisputePaymentDetail,
+}));
+vi.mock("./dispute-proof-file-button", () => ({ DisputeProofFileButton: () => null }));
+
+import FinanceDisputePaymentDetailPage from "./page";
+
+const SENT_AT = new Date("2026-12-10T03:30:00.000Z");
+
+const detailOf = (overrides: Record<string, unknown>) => ({
+  paymentId: "pay-1",
+  payerUserId: "user-1",
+  proofId: "proof-1",
+  payerDisplayName: "Dimas Pratama",
+  sentByDisplayName: null,
+  competitionTitle: "Lomba Desain Poster",
+  institutionSlug: "acme",
+  owedAmount: 150_000,
+  currency: "IDR",
+  proofStatus: "pending_review",
+  submittedAt: SENT_AT,
+  dueAt: null,
+  originalFileName: "bukti3.jpg",
+  fileSizeBytes: 2048,
+  rejectionReason: null,
+  resubmissionAllowed: true,
+  resubmissionCount: 0,
+  history: [],
+  ...overrides,
+});
+
+const renderPage = async (): Promise<string> => {
+  const element = await FinanceDisputePaymentDetailPage({
+    params: Promise.resolve({ paymentId: "pay-1" }),
+  });
+  return renderToStaticMarkup(element);
+};
+
+const currentProofCardOf = (markup: string): string => {
+  const start = markup.indexOf("Bukti transfer terkini");
+  const end = markup.indexOf("Riwayat percobaan");
+  return markup.slice(start, end);
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.requireRolePage.mockResolvedValue({ user: { id: "ops-1" } });
+  mocks.loadDisputeLedgerState.mockResolvedValue({
+    status: "pending",
+    netRecordedAmount: 0,
+    currency: "IDR",
+  });
+});
+
+describe("the current proof card of the finance payment page", () => {
+  it("shows the attempt number and the sent time of the current proof", async () => {
+    mocks.loadDisputePaymentDetail.mockResolvedValue(detailOf({ resubmissionCount: 2 }));
+
+    const card = currentProofCardOf(await renderPage());
+
+    const sentTime = renderToStaticMarkup(<ShortDateWithTime value={SENT_AT} />);
+    expect(card).toContain("Percobaan ke-3");
+    expect(card).toContain(`<dt>Dikirim</dt><dd>${sentTime}</dd>`);
+  });
+
+  it("numbers a first attempt as the first", async () => {
+    mocks.loadDisputePaymentDetail.mockResolvedValue(detailOf({ resubmissionCount: 0 }));
+
+    expect(currentProofCardOf(await renderPage())).toContain("Percobaan ke-1");
+  });
+
+  it("keeps the warning for a payment with no proof", async () => {
+    mocks.loadDisputePaymentDetail.mockResolvedValue(
+      detailOf({
+        proofId: null,
+        proofStatus: null,
+        submittedAt: null,
+        originalFileName: null,
+        fileSizeBytes: null,
+        resubmissionCount: 0,
+      }),
+    );
+
+    const markup = await renderPage();
+
+    expect(markup).toContain(
+      "Peserta ini belum pernah mengirim bukti transfer untuk pembayaran tersebut.",
+    );
+    expect(markup).not.toContain("Percobaan ke-1</h3>");
+    expect(markup).not.toContain("Bukti transfer terkini");
+  });
+});

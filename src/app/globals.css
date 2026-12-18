@@ -9238,6 +9238,14 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-ink-soft);
 }
 
+/* An inbox link keeps the row's ink, so the underline is what marks it as a link. */
+.inbox-row-text a {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+  text-underline-offset: 4px;
+}
+
 .palm-block .inbox-row-day,
 .palm-block .inbox-row-text h3 {
   color: var(--brand-paper);

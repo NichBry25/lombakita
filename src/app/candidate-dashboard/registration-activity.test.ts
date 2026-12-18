@@ -30,6 +30,14 @@ describe("registrationActivityOf", () => {
     ).toEqual({ label: "Hasil dipublikasikan", at: AT });
   });
 
+  it("names an undone removal", () => {
+    expect(
+      registrationActivityOf(
+        registration({ newestActivity: { type: "participant_removal_undone", createdAt: AT } }),
+      ),
+    ).toEqual({ label: "Penghapusan dibatalkan", at: AT });
+  });
+
   it("falls back to the cancellation, then the confirmation", () => {
     expect(
       registrationActivityOf(registration({ registrationStatus: "cancelled", cancelledAt: AT })),

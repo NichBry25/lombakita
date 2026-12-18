@@ -124,6 +124,19 @@ describe("POST .../results/publish", () => {
     expect(enqueueResultPublished).not.toHaveBeenCalled();
   });
 
+  it("BR5 answers the refusal before the event end with its code and enqueues nothing", async () => {
+    stageAdminWorkspace();
+    publishCabangResults.mockRejectedValue(
+      new ResultError("result_publish_before_event_end", 409, "x"),
+    );
+
+    const res = await POST(requestWithBody('{"categoryId":"cat_1"}'), makeParams());
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("result_publish_before_event_end");
+    expect(enqueueResultPublished).not.toHaveBeenCalled();
+  });
+
   it("BR4 refuses a caller who administers no workspace of the slug", async () => {
     requireAuthenticatedSession.mockResolvedValue(staffSession);
     requireAdminInstitutionBySlug.mockRejectedValue(

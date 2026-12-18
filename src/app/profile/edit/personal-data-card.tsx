@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useEffect, useImperativeHandle, useState, type KeyboardEvent, type Ref } from "react";
 import { useRouter } from "next/navigation";
-import { BarNote, Button, FormInput, FormLabel, InfoHint, SelectField } from "@/components/ui";
+import { FormInput, FormLabel, InfoHint, SelectField } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
   readErrorCode,
@@ -31,13 +31,33 @@ export type PersonalDataValues = {
   dateOfBirth: string;
 };
 
+/** What the page's bar asks of this card. */
+export type PersonalDataCardHandle = {
+  hasUnsavedChanges: () => boolean;
+  // "saved" when the server took the fields, "stopped" when it refused or the connection failed.
+  save: () => Promise<"saved" | "stopped">;
+};
+
 type Props = {
   expectedUserId: string;
   initial: PersonalDataValues;
+  handleRef: Ref<PersonalDataCardHandle>;
+  onUnsavedChange: (hasUnsavedChanges: boolean) => void;
+  // Enter in a field of the card asks the page to run its one save.
+  onSaveRequested: () => void;
 };
 
-/** The four private fields of a candidate, saved on their own with the card's Simpan. */
-export function PersonalDataCard({ expectedUserId, initial }: Props) {
+/**
+ * The four private fields of a candidate. The card has no Simpan of its own: the page's one Simpan
+ * calls `save` through `handleRef` when the card has unsaved changes.
+ */
+export function PersonalDataCard({
+  expectedUserId,
+  initial,
+  handleRef,
+  onUnsavedChange,
+  onSaveRequested,
+}: Props) {
   const router = useRouter();
   const { addToast } = useToast();
 
@@ -45,17 +65,13 @@ export function PersonalDataCard({ expectedUserId, initial }: Props) {
   const [phoneNumber, setPhoneNumber] = useState(initial.phoneNumber);
   const [occupation, setOccupation] = useState(initial.occupation);
   const [dateOfBirth, setDateOfBirth] = useState(initial.dateOfBirth);
-  const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(initial);
   const current = { fullName, phoneNumber, occupation, dateOfBirth };
   const hasUnsavedChanges = (Object.keys(saved) as (keyof PersonalDataValues)[]).some(
     (key) => saved[key] !== current[key],
   );
 
-  const savePersonalData = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setIsSaving(true);
-
+  const save = async (): Promise<"saved" | "stopped"> => {
     try {
       const res = await sessionFetch(expectedUserId, "/api/v1/candidate/me/profile", {
         method: "PATCH",
@@ -75,17 +91,30 @@ export function PersonalDataCard({ expectedUserId, initial }: Props) {
             ? SESSION_MISMATCH_MESSAGE
             : "Gagal menyimpan data. Periksa kembali isian Anda.";
         addToast({ type: "error", message });
-        return;
+        return "stopped";
       }
 
       setSaved(current);
       addToast({ type: "success", message: "Data pribadi berhasil disimpan." });
       router.refresh();
+      return "saved";
     } catch {
       addToast({ type: "error", message: "Gagal menyimpan data karena gangguan koneksi." });
-    } finally {
-      setIsSaving(false);
+      return "stopped";
     }
+  };
+
+  useImperativeHandle(handleRef, () => ({ hasUnsavedChanges: () => hasUnsavedChanges, save }));
+
+  useEffect(() => {
+    onUnsavedChange(hasUnsavedChanges);
+  }, [hasUnsavedChanges, onUnsavedChange]);
+
+  const requestSaveOnEnter = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+    if (event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    onSaveRequested();
   };
 
   return (
@@ -100,7 +129,7 @@ export function PersonalDataCard({ expectedUserId, initial }: Props) {
           <InfoHint text={PERSONAL_DATA_HINT} label="Info data pribadi" />
         </span>
       </div>
-      <form className="profile-edit-form" onSubmit={savePersonalData}>
+      <div className="profile-edit-form" onKeyDown={requestSaveOnEnter}>
         <div className="pf-field-pair">
           <div className="form-field profile-edit-field">
             <FormLabel htmlFor="candidate-full-name" required>
@@ -153,13 +182,7 @@ export function PersonalDataCard({ expectedUserId, initial }: Props) {
             />
           </div>
         </div>
-        <div className="pf-editor-form-actions">
-          {hasUnsavedChanges ? <BarNote>Belum disimpan</BarNote> : null}
-          <Button type="submit" variant="outline" size="sm" loading={isSaving}>
-            Simpan
-          </Button>
-        </div>
-      </form>
+      </div>
     </section>
   );
 }

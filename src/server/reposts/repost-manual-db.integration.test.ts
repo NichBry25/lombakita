@@ -1144,6 +1144,22 @@ describeDb("what the poster may change (real database)", () => {
     });
   });
 
+  it("lists the stored reason of a taken-down repost for its poster", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const { competitionId: takenDownId } = await createPublishedBase();
+      const { competitionId: stillPublishedId } = await createPublishedBase();
+      const taken = await takedownRepost(takenDownId);
+
+      const mine = await listMyManualReposts(poster.id, tx);
+
+      expect(taken.status).toBe(200);
+      const reasonOf = (id: string) => mine.find((item) => item.id === id)?.takenDownReason;
+      expect(reasonOf(takenDownId)).toBe(TAKEDOWN_REASON);
+      expect(reasonOf(stillPublishedId)).toBeNull();
+    });
+  });
+
   it("takedown with an open whole-listing request is an organiser request", async () => {
     await inRollback(async (tx) => {
       await stagePoster(tx);

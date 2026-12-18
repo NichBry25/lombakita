@@ -115,6 +115,7 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
               </span>
             ) : null}
           </div>
+          <h3>{`Percobaan ke-${detail.resubmissionCount + 1}`}</h3>
           <p className="proof-file-line">
             <span>{detail.originalFileName}</span>
             {detail.fileSizeBytes ? (
@@ -122,6 +123,16 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
             ) : null}
             <DisputeProofFileButton proofId={detail.proofId} />
           </p>
+          {detail.submittedAt ? (
+            <dl className="attempt-row-facts">
+              <div>
+                <dt>Dikirim</dt>
+                <dd>
+                  <ShortDateWithTime value={detail.submittedAt} />
+                </dd>
+              </div>
+            </dl>
+          ) : null}
           {detail.rejectionReason ? (
             <Feedback tone="error">{`Alasan tercatat: ${detail.rejectionReason}`}</Feedback>
           ) : null}

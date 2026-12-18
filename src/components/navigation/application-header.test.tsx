@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const navigation = vi.hoisted(() => ({ pathname: "/" }));
 const linkStatus = vi.hoisted(() => ({ pending: false }));
 const auth = vi.hoisted(() => ({
-  session: null as null | { user: { role: string; verifiedRoles: string[] } },
+  session: null as null | { user: { role: string; verifiedRoles: string[]; mfaStatus?: string } },
   status: "unauthenticated" as "loading" | "authenticated" | "unauthenticated",
   signOut: vi.fn(),
 }));
@@ -35,8 +35,8 @@ type MediaChangeListener = (event: { matches: boolean }) => void;
 
 const mediaListeners: MediaChangeListener[] = [];
 
-function signInAs(role: string, verifiedRoles: string[]) {
-  auth.session = { user: { role, verifiedRoles } };
+function signInAs(role: string, verifiedRoles: string[], mfaStatus?: string) {
+  auth.session = { user: { role, verifiedRoles, mfaStatus } };
   auth.status = "authenticated";
 }
 
@@ -178,6 +178,28 @@ describe("ApplicationHeader while the session loads", () => {
 });
 
 describe("ApplicationHeader signed in", () => {
+  it.each(["enrolment_required", "challenge_required"])(
+    "draws no inbox bell for an operational account that has not passed its code (%s)",
+    (mfaStatus) => {
+      signInAs("platform_ops", [], mfaStatus);
+
+      render(<ApplicationHeader />);
+
+      expect(screen.queryByTestId("notification-bell")).toBeNull();
+    },
+  );
+
+  it.each(["satisfied", "not_applicable", undefined])(
+    "draws the inbox bell once the code is passed or none is needed (%s)",
+    (mfaStatus) => {
+      signInAs("platform_ops", [], mfaStatus);
+
+      render(<ApplicationHeader />);
+
+      expect(screen.getByTestId("notification-bell")).not.toBeNull();
+    },
+  );
+
   it("draws the inbox and one Akun control, and no sign-out icon or Masuk", () => {
     signInAs("candidate", ["candidate"]);
 

@@ -67,7 +67,7 @@ function ManageChoice() {
           <Icon name="arrow-right" size="sm" />
         </span>
       </span>
-      <h2 id="manage-choice-heading">Kelola</h2>
+      <h2 id="manage-choice-heading">Buat dan Kelola</h2>
       <p id="manage-choice-line">Pendaftaran, tim dan pembayaran berjalan di Lombakita.</p>
     </Link>
   );

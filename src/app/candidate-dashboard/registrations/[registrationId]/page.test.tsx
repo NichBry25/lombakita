@@ -577,3 +577,41 @@ describe("the Pendaftaran tab", () => {
     expect(panel).not.toContain("Pendaftaran ini sudah dibatalkan");
   });
 });
+
+describe("the next-step line of the registration page", () => {
+  const NEXT_STEP_LINE = "Cek tab Pembayaran dan dokumen dan Karya untuk melihat aksi selanjutnya.";
+  const timesIn = (html: string, text: string): number => html.split(text).length - 1;
+
+  it("shows the next-step line on a confirmed registration", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    expect(timesIn(await renderPage(), NEXT_STEP_LINE)).toBe(1);
+  });
+
+  it("shows the next-step line on a registration waiting for payment", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), registrationStatus: "pending_payment" });
+    mocks.loadPayment.mockResolvedValue(null);
+
+    expect(timesIn(await renderPage(), NEXT_STEP_LINE)).toBe(1);
+  });
+
+  it("shows the next-step line again on a second visit", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const firstVisit = await renderPage();
+    const secondVisit = await renderPage();
+
+    expect([timesIn(firstVisit, NEXT_STEP_LINE), timesIn(secondVisit, NEXT_STEP_LINE)]).toEqual([
+      1, 1,
+    ]);
+  });
+
+  it("shows no next-step line on a cancelled registration", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), registrationStatus: "cancelled" });
+    mocks.loadPayment.mockResolvedValue(null);
+
+    expect(timesIn(await renderPage(), NEXT_STEP_LINE)).toBe(0);
+  });
+});

@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { bulkPublishWaitMessageOf } from "@/lib/competitions/bulk-result-publish-window";
 import { SUSPENDED_WORKSPACE_EXPORTS_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { notFound, redirect } from "next/navigation";
@@ -544,6 +545,49 @@ describe("the organizer participants page per cabang", () => {
     });
     await renderPage({ cabang: "cat_2" });
     expect(mockCabangResultsPublishButton).not.toHaveBeenCalled();
+  });
+
+  describe("the wait line of the bulk publish", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const identityEndingAt = (eventEndAt: Date | null) =>
+      mockGetCompetitionIdentity.mockResolvedValue({
+        id: "comp-1",
+        title: "Lomba Puisi 2027",
+        eventStartAt: new Date(Date.now() - 4 * DAY),
+        eventEndAt,
+      });
+
+    const publishPropsAfterRendering = async () => {
+      pickCabang([BIOLOGI, FISIKA], "cat_2");
+      mockGetCabangParticipationSummary.mockResolvedValue(DECISION_DUE_SUMMARY);
+      await renderPage({ cabang: "cat_2" });
+      return mockCabangResultsPublishButton.mock.calls[0]![0];
+    };
+
+    it("hands the publish button the wait line before the event end", async () => {
+      const eventEndAt = new Date(Date.now() + 3 * DAY);
+      identityEndingAt(eventEndAt);
+
+      const props = await publishPropsAfterRendering();
+
+      expect(props.publishWaitMessage).toBe(bulkPublishWaitMessageOf(eventEndAt));
+    });
+
+    it("hands the publish button no wait line after the event end", async () => {
+      identityEndingAt(new Date(Date.now() - DAY));
+
+      const props = await publishPropsAfterRendering();
+
+      expect(props.publishWaitMessage).toBeNull();
+    });
+
+    it("hands the publish button the wait line when the competition has no event end", async () => {
+      identityEndingAt(null);
+
+      const props = await publishPropsAfterRendering();
+
+      expect(props.publishWaitMessage).toBe(bulkPublishWaitMessageOf(null));
+    });
   });
 
   it("gives a free cabang no payment filter and no payments link", async () => {

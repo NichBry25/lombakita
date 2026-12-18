@@ -1,7 +1,7 @@
 import type { CandidateRegistrationListItem } from "@/server/candidate-registrations/candidate-registration-service";
 import type { NotificationType } from "@/server/notifications/notification-types";
 
-// The notices that point at a registration (DEC-0346), named as the dashboard row shows them.
+// The notices that point at a registration (DEC-0346, DEC-0358), named as the dashboard row shows them.
 const LINKED_NOTICE_LABELS: Partial<Record<NotificationType, string>> = {
   result_published: "Hasil dipublikasikan",
   registration_document_requested: "Permintaan dokumen",
@@ -11,6 +11,7 @@ const LINKED_NOTICE_LABELS: Partial<Record<NotificationType, string>> = {
   participant_removed: "Dihapus penyelenggara",
   competition_cancelled: "Lomba dibatalkan",
   competition_event_start_moved: "Jadwal acara berubah",
+  participant_removal_undone: "Penghapusan dibatalkan",
 };
 
 const OTHER_NOTICE_LABEL = "Pembaruan";

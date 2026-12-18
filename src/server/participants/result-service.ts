@@ -32,6 +32,10 @@ import { assertCompetitionNotFrozen } from "@/server/competitions/competition-ac
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { CATEGORY_NOT_FOUND_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
 import { isActiveTeamMember } from "@/server/teams/team-membership-reads";
+import {
+  bulkPublishWaitMessageOf,
+  hasEventEnded,
+} from "@/lib/competitions/bulk-result-publish-window";
 
 assertServerOnly("server/participants/result-service");
 
@@ -48,7 +52,8 @@ export type ResultErrorCode =
   | "result_own_place"
   | "result_actor_is_entrant"
   | "competition_frozen"
-  | "result_category_not_found";
+  | "result_category_not_found"
+  | "result_publish_before_event_end";
 
 export class ResultError extends Error {
   constructor(
@@ -729,6 +734,26 @@ const planCabangEntries = (
   return { entries, skippedWithoutLabelCount: drafts.length - labelled.length };
 };
 
+// The bulk publish waits for the event end. A competition with no event end never passes it.
+const assertCompetitionEventHasEnded = async (
+  db: DbOrTx,
+  competitionId: string,
+  now: Date,
+): Promise<void> => {
+  const [competition] = await db
+    .select({ eventEndAt: competitions.eventEndAt })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  const eventEndAt = competition?.eventEndAt ?? null;
+  if (hasEventEnded(eventEndAt, now)) return;
+  throw new ResultError(
+    "result_publish_before_event_end",
+    409,
+    bulkPublishWaitMessageOf(eventEndAt),
+  );
+};
+
 /**
  * Publishes every draft result of one cabang in one transaction, as publishResult publishes one.
  * A draft with a blank label is left as it is and counted, a cancelled registration's draft is not
@@ -800,6 +825,8 @@ export const publishCabangResults = async (
     for (const entry of entries) {
       await assertResultIsNotOnOwnEntry(tx, competitionId, entry.registrationId, actorUserId);
     }
+
+    await assertCompetitionEventHasEnded(tx, competitionId, now);
 
     for (const entry of entries) {
       if (entry.teamId === null) {

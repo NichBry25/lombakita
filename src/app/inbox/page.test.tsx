@@ -111,7 +111,7 @@ describe("the inbox page", () => {
     }).toEqual({ saysExpiry: true, saysOpenUntilClose: false });
   });
 
-  const notice = (id: string, readAt: Date | null): InboxItem => ({
+  const notice = (id: string, readAt: Date | null, linkHref: string | null = null): InboxItem => ({
     kind: "notification",
     id,
     type: "result_published",
@@ -119,6 +119,31 @@ describe("the inbox page", () => {
     body: "Isi",
     readAt,
     createdAt: CLOSE,
+    linkHref,
+  });
+
+  const anchorsOfNotificationCard = (markup: string): string[] => {
+    const card = markup.slice(markup.indexOf("inbox-notification-card"));
+    return card.match(/<a [^>]*>[\s\S]*?<\/a>/g) ?? [];
+  };
+
+  it("renders title and body of a linked notice as one link", async () => {
+    const address = "/candidate-dashboard/registrations/reg_1?tab=pembayaran-dokumen";
+    const markup = await renderInboxWith([notice("n_1", CLOSE, address)]);
+
+    const anchors = anchorsOfNotificationCard(markup);
+
+    expect(anchors).toHaveLength(1);
+    expect(anchors[0]).toContain(`href="${address}"`);
+    expect(anchors[0]).toContain("<h3>Kabar n_1</h3>");
+    expect(anchors[0]).toContain("<p>Isi</p>");
+  });
+
+  it("renders a notice without an address as it did", async () => {
+    const markup = await renderInboxWith([notice("n_1", CLOSE, null)]);
+
+    expect(anchorsOfNotificationCard(markup)).toHaveLength(0);
+    expect(markup).toContain("<h3>Kabar n_1</h3>");
   });
 
   it("offers Tandai semua dibaca in the Notifikasi card while a notice is unread", async () => {

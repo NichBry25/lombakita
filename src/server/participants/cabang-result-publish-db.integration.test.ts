@@ -31,6 +31,7 @@ import {
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import type { Database } from "@/server/db/client";
+import { bulkPublishWaitMessageOf } from "@/lib/competitions/bulk-result-publish-window";
 
 const DATABASE_URL = TEST_DATABASE_URL;
 const client = DATABASE_URL ? postgres(DATABASE_URL, { max: 1 }) : null;
@@ -854,6 +855,35 @@ const freezeCompetitionOnReport = async (
   );
 };
 
+// The competitions here hold several cabang, so only the competition's own dates move: the copy
+// helper of the hosted cabang seed refuses a competition that does not hold exactly one.
+const moveTheEventEnd = async (
+  tx: Database,
+  competitionId: string,
+  eventEndAt: Date | null,
+): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({
+      registrationStartAt: new Date(Date.now() - 10 * DAY_MS),
+      registrationEndAt: new Date(Date.now() - 5 * DAY_MS),
+      eventStartAt: new Date(Date.now() - 3 * DAY_MS),
+      eventEndAt,
+    })
+    .where(eq(competitions.id, competitionId));
+};
+
+const endTheEvent = (tx: Database, competitionId: string): Promise<void> =>
+  moveTheEventEnd(tx, competitionId, new Date(Date.now() - DAY_MS));
+
+const eventEndOf = async (tx: Database, competitionId: string): Promise<Date | null> => {
+  const [row] = await tx
+    .select({ eventEndAt: competitions.eventEndAt })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  return row!.eventEndAt;
+};
+
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
 
 describe.skipIf(skipWithoutDatabase)(
@@ -875,6 +905,7 @@ describe.skipIf(skipWithoutDatabase)(
         await draftResultViaRoute(tx, host, competitionId, entrantB.registrationId, "Juara 2");
         await draftResultViaRoute(tx, host, competitionId, entrantC.registrationId, "Juara 1");
         await draftResultViaRoute(tx, host, competitionId, rowOfK, "Juara 3");
+        await endTheEvent(tx, competitionId);
 
         const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.biologi);
 
@@ -931,6 +962,7 @@ describe.skipIf(skipWithoutDatabase)(
         const draftOfL = await resultRowOf(tx, rowOfL);
         await waitUntilClockPasses(draftOfL!.updatedAt);
         await draftResultViaRoute(tx, host, competitionId, rowOfK, "Juara 3");
+        await endTheEvent(tx, competitionId);
 
         const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.kimia);
 
@@ -975,6 +1007,7 @@ describe.skipIf(skipWithoutDatabase)(
           .update(competitionRegistrations)
           .set({ status: "cancelled", cancelledAt: new Date(), cancellationReason: "Dikeluarkan" })
           .where(eq(competitionRegistrations.id, rowOfL));
+        await endTheEvent(tx, competitionId);
 
         const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.kimia);
 
@@ -1018,6 +1051,7 @@ describe.skipIf(skipWithoutDatabase)(
           "Berhalangan hadir",
           tx,
         );
+        await endTheEvent(tx, competitionId);
 
         const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.biologi);
 
@@ -1048,6 +1082,7 @@ describe.skipIf(skipWithoutDatabase)(
         await publishSingleResultViaRoute(tx, host, competitionId, entrantA.registrationId);
         const publishedAtOfAThen = await publishedAtOf(tx, entrantA.registrationId);
         await draftResultViaRoute(tx, host, competitionId, entrantB.registrationId, "Juara 2");
+        await endTheEvent(tx, competitionId);
 
         const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.biologi);
 
@@ -1207,6 +1242,7 @@ describe.skipIf(skipWithoutDatabase)(
           tx,
           T13,
         );
+        await endTheEvent(tx, competitionId);
 
         const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.biologi);
 
@@ -1422,6 +1458,90 @@ describe.skipIf(skipWithoutDatabase)(
           audited: [],
         });
         expect(enqueueSpies.enqueueResultPublished).not.toHaveBeenCalled();
+      });
+    });
+
+    it("RB13 refuses the bulk publish while the event end is ahead and changes nothing", async () => {
+      await inRollback(async (tx) => {
+        const fixture = await publishedFourCabang(tx, await seedHost(tx));
+        const { host, competitionId } = fixture;
+        const entrant = await registerIndividualAtT5(tx, competitionId, fixture.biologi, "a");
+        await draftResultViaRoute(tx, host, competitionId, entrant.registrationId, "Juara 1");
+        const storedEnd = await eventEndOf(tx, competitionId);
+
+        const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.biologi);
+
+        const refusal = refusalOfAnswer(answer, 409, "result_publish_before_event_end");
+        expect(storedEnd!.getTime()).toBeGreaterThan(Date.now());
+        expect(refusal.message).toBe(bulkPublishWaitMessageOf(storedEnd));
+        expect(await resultStatusOf(tx, entrant.registrationId)).toBe("draft");
+        expect(await publishedAuditMetadataOf(tx, host.institutionId)).toEqual([]);
+        expect(enqueueSpies.enqueueResultPublished).not.toHaveBeenCalled();
+      });
+    });
+
+    it("RB14 refuses the bulk publish when the competition has no event end", async () => {
+      await inRollback(async (tx) => {
+        const fixture = await publishedFourCabang(tx, await seedHost(tx));
+        const { host, competitionId } = fixture;
+        const entrant = await registerIndividualAtT5(tx, competitionId, fixture.biologi, "a");
+        await draftResultViaRoute(tx, host, competitionId, entrant.registrationId, "Juara 1");
+        await moveTheEventEnd(tx, competitionId, null);
+
+        const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.biologi);
+
+        const refusal = refusalOfAnswer(answer, 409, "result_publish_before_event_end");
+        expect(refusal.message).toBe(bulkPublishWaitMessageOf(null));
+        expect(await resultStatusOf(tx, entrant.registrationId)).toBe("draft");
+        expect(await publishedAuditMetadataOf(tx, host.institutionId)).toEqual([]);
+        expect(enqueueSpies.enqueueResultPublished).not.toHaveBeenCalled();
+      });
+    });
+
+    it("RB15 judges the end by the instant", async () => {
+      await inRollback(async (tx) => {
+        const fixture = await publishedFourCabang(tx, await seedHost(tx));
+        const { host, competitionId } = fixture;
+        const entrant = await registerIndividualAtT5(tx, competitionId, fixture.biologi, "a");
+        await draftResultViaRoute(tx, host, competitionId, entrant.registrationId, "Juara 1");
+
+        await moveTheEventEnd(tx, competitionId, new Date(Date.now() + 60 * 1000));
+        const beforeTheEnd = await publishCabangResultsAsOwner(
+          tx,
+          host,
+          competitionId,
+          fixture.biologi,
+        );
+        const statusBeforeTheEnd = await resultStatusOf(tx, entrant.registrationId);
+        await moveTheEventEnd(tx, competitionId, new Date(Date.now() - 60 * 1000));
+        const afterTheEnd = await publishCabangResultsAsOwner(
+          tx,
+          host,
+          competitionId,
+          fixture.biologi,
+        );
+
+        refusalOfAnswer(beforeTheEnd, 409, "result_publish_before_event_end");
+        expect(statusBeforeTheEnd).toBe("draft");
+        expect({ status: afterTheEnd.status, body: afterTheEnd.body }).toEqual({
+          status: 200,
+          body: { publishedCount: 1, skippedWithoutLabelCount: 0 },
+        });
+        expect(await resultStatusOf(tx, entrant.registrationId)).toBe("published");
+      });
+    });
+
+    it("RB16 the single publish still publishes one result while the event end is ahead", async () => {
+      await inRollback(async (tx) => {
+        const fixture = await publishedFourCabang(tx, await seedHost(tx));
+        const { host, competitionId } = fixture;
+        const entrant = await registerIndividualAtT5(tx, competitionId, fixture.biologi, "a");
+        await draftResultViaRoute(tx, host, competitionId, entrant.registrationId, "Juara 1");
+
+        await publishSingleResultViaRoute(tx, host, competitionId, entrant.registrationId);
+
+        expect(await resultStatusOf(tx, entrant.registrationId)).toBe("published");
+        expect((await eventEndOf(tx, competitionId))!.getTime()).toBeGreaterThan(Date.now());
       });
     });
   },

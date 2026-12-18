@@ -18,6 +18,8 @@ import {
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
 import { teamCabang, teamCabangJoinOn, teamRegistrationCloseSql } from "@/server/teams/team-cabang";
+import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
+import { registrationTabHrefOf } from "@/app/candidate-dashboard/registrations/[registrationId]/registration-tabs";
 
 // Unified inbox read model.
 //
@@ -36,6 +38,8 @@ export type InboxNotificationItem = {
   body: string;
   readAt: Date | null;
   createdAt: Date;
+  // The registration page this notice leads to, or null when it has none or the recipient cannot open it.
+  linkHref: string | null;
 };
 
 export type InboxInstitutionInviteItem = {
@@ -86,6 +90,49 @@ const openCaptainOfferCondition = (userId: string, now: Date) =>
     ),
   );
 
+const DOCUMENT_NOTICE_TYPES: readonly string[] = [
+  NOTIFICATION_TYPES.registrationDocumentRequested,
+  NOTIFICATION_TYPES.registrationDocumentsRequested,
+  NOTIFICATION_TYPES.registrationDocumentReviewed,
+];
+
+// The notice's registration, but only when the recipient can open its page now. The rule is that of
+// canAccessRegistration and loadRegistrationWithCompetition in submission-service, written in SQL so
+// the inbox reads every notice in one query. Tables and columns are written out, as in
+// registrationLinkSql of notification-service, so every reference stays qualified.
+const openRegistrationIdSql = (userId: string) =>
+  sql<string | null>`(
+    SELECT "competition_registrations"."id"
+    FROM "competition_registrations"
+    INNER JOIN "competitions" ON "competitions"."id" = "competition_registrations"."competition_id"
+    WHERE "competition_registrations"."id" = "notifications"."registration_id"
+      AND "competitions"."deleted_at" IS NULL
+      AND (
+        ("competition_registrations"."registration_type" = 'individual'
+          AND "competition_registrations"."student_id" = ${userId})
+        OR ("competition_registrations"."registration_type" <> 'individual'
+          AND "competition_registrations"."team_id" IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM "team_memberships"
+            WHERE "team_memberships"."team_id" = "competition_registrations"."team_id"
+              AND "team_memberships"."user_id" = ${userId}
+              AND "team_memberships"."status" = 'active'
+          ))
+      )
+  )`;
+
+const linkHrefOf = (type: string, openRegistrationId: string | null): string | null => {
+  if (openRegistrationId === null) {
+    return null;
+  }
+
+  if (DOCUMENT_NOTICE_TYPES.includes(type)) {
+    return registrationTabHrefOf(openRegistrationId, "pembayaran-dokumen");
+  }
+
+  return `/candidate-dashboard/registrations/${openRegistrationId}`;
+};
+
 export const listUserInbox = async (
   userId: string,
   db: Database = getDb(),
@@ -101,6 +148,7 @@ export const listUserInbox = async (
           body: notifications.body,
           readAt: notifications.readAt,
           createdAt: notifications.createdAt,
+          openRegistrationId: openRegistrationIdSql(userId),
         })
         .from(notifications)
         .where(eq(notifications.userId, userId))
@@ -175,6 +223,7 @@ export const listUserInbox = async (
         body: row.body,
         readAt: row.readAt,
         createdAt: row.createdAt,
+        linkHref: linkHrefOf(row.type, row.openRegistrationId),
       }),
     ),
     ...institutionInviteRows.map(

@@ -66,6 +66,11 @@ export function ApplicationHeader() {
   const role = session?.user?.role;
   const isOperationalAccount = isAuthenticated && !isSelfServiceRole(role);
   const showsParticipantNavigation = isAuthenticated && !isOperationalAccount;
+  // The inbox route refuses a session that has not passed its code, so the bell stays away until then.
+  const mfaStatus = session?.user?.mfaStatus;
+  const hasPassedCodeStep =
+    mfaStatus !== "enrolment_required" && mfaStatus !== "challenge_required";
+  const showsNotificationBell = isAuthenticated && hasPassedCodeStep;
   const showsPlatformOpsNavigation = role === "platform_ops";
   const showsFinanceOpsNavigation = role === "finance_ops";
   const verifiedRoles = session?.user?.verifiedRoles;
@@ -150,7 +155,7 @@ export function ApplicationHeader() {
           {isOperationalAccount ? null : (
             <IconButtonLink href="/saved" icon="bookmark" label="Lomba tersimpan" variant="plain" />
           )}
-          {isAuthenticated ? (
+          {showsNotificationBell ? (
             <NotificationBell isCurrentPage={pathname.startsWith("/inbox")} />
           ) : null}
           <IconButton

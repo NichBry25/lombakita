@@ -407,3 +407,55 @@ describe("after a sign-in", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith(signedInUrl));
   });
 });
+
+describe("the email example on the sign-in page", () => {
+  const INVALID_EMAIL_SENTENCE = "Format email tidak valid. Gunakan format seperti nama@email.com.";
+  const EMAIL_LABEL = /^Email(?: \* \(wajib\)| \(opsional\))?$/;
+
+  const openEmailStep = () => {
+    renderEntry();
+    fireEvent.click(screen.getByRole("button", { name: /Lanjut dengan email/ }));
+  };
+
+  it("shows an ordinary example address in the email field", () => {
+    openEmailStep();
+
+    const emailField = screen.getByLabelText(EMAIL_LABEL);
+
+    expect(emailField.getAttribute("placeholder")).toBe("nama@email.com");
+    expect(document.body.textContent).not.toContain("kampus.ac.id");
+  });
+
+  it("names the ordinary example when the identify call refuses the address", async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === IDENTIFY_URL) {
+        return jsonResponse(400, { error: { code: "invalid_payload" } });
+      }
+      return answerByUrl(url);
+    });
+    openEmailStep();
+    fireEvent.change(screen.getByLabelText(EMAIL_LABEL), { target: { value: EMAIL } });
+    fireEvent.change(screen.getByLabelText(/^Password(?: \* \(wajib\)| \(opsional\))?$/), {
+      target: { value: PASSWORD },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+    expect(await screen.findByText(INVALID_EMAIL_SENTENCE)).toBeTruthy();
+  });
+
+  it("names the ordinary example when the register route refuses the address", async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith(REGISTER_URL)) {
+        return jsonResponse(400, { error: { code: "invalid_email", message: "x" } });
+      }
+      return answerByUrl(url);
+    });
+    await reachDetailsStage();
+    fillCandidateProfile("Andi Saputra");
+
+    submitProfile();
+
+    expect(await screen.findByText(INVALID_EMAIL_SENTENCE)).toBeTruthy();
+  });
+});

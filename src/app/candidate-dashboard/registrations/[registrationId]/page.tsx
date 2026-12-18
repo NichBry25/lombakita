@@ -47,6 +47,7 @@ const LOMBA_NOT_PUBLIC_NOTE =
   "Lomba ini sudah tidak tayang, jadi pendaftaran tidak dapat diubah dari sini.";
 const SUPERSEDED_REGISTRATION_NOTE =
   "Pendaftaran ini sudah dibatalkan, dan Anda sudah mendaftar lagi ke lomba ini.";
+const NEXT_STEP_NOTE = "Cek tab Pembayaran dan dokumen dan Karya untuk melihat aksi selanjutnya.";
 
 // The registration cards of the lomba page's own Daftar address, for this registration's lomba and
 // cabang. Null when the lomba is no longer public, which leaves nothing to register or cancel.
@@ -396,6 +397,10 @@ export default async function RegistrationPage({
           {COMPETITION_UNDER_REVIEW_BODY}
         </Feedback>
       ) : null}
+
+      {view.registrationStatus === "cancelled" ? null : (
+        <Feedback tone="info">{NEXT_STEP_NOTE}</Feedback>
+      )}
 
       <Tabs
         label="Bagian pendaftaran"

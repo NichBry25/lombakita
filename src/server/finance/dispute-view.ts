@@ -89,6 +89,8 @@ export type DisputePaymentDetail = DisputePaymentSummary & {
   /** The live row's own reason, the verdict currently standing. */
   rejectionReason: string | null;
   resubmissionAllowed: boolean;
+  /** How many times the live proof was sent again. The first attempt is 0. */
+  resubmissionCount: number;
   /** Every CLOSED attempt, oldest first. Migration 0059's table is the only record of these. */
   history: DisputeAttempt[];
 };
@@ -169,6 +171,7 @@ export const loadDisputePaymentDetail = async (
       fileSizeBytes: financeManualPaymentProofs.fileSizeBytes,
       rejectionReason: financeManualPaymentProofs.rejectionReason,
       resubmissionAllowed: financeManualPaymentProofs.resubmissionAllowed,
+      resubmissionCount: financeManualPaymentProofs.resubmissionCount,
       username: users.username,
       fullName: candidateProfiles.fullName,
       senderUsername: senderUser.username,
@@ -221,6 +224,7 @@ export const loadDisputePaymentDetail = async (
     fileSizeBytes: row.fileSizeBytes,
     rejectionReason: row.rejectionReason,
     resubmissionAllowed: row.resubmissionAllowed ?? true,
+    resubmissionCount: row.resubmissionCount ?? 0,
     history,
   };
 };
